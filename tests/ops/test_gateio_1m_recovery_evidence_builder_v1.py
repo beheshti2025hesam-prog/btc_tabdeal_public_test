@@ -1,6 +1,8 @@
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 import json
+import os
+import stat
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -104,6 +106,24 @@ def test_rerun_uses_new_attempt_paths_and_preserves_prior_evidence(tmp_path, mon
     monkeypatch.setattr(builder, "_candidate_soak_wrapper_error", lambda *a, **k: None)
     monkeypatch.setattr(builder.subprocess, "run", lambda *a, **k: SimpleNamespace(
         returncode=0, stdout="HES_GLOBAL_MARKET_START\nHES_GLOBAL_MARKET_WS_SUBSCRIBED\n", stderr=""))
+    fsync_kinds = []
+    real_fsync = os.fsync
+    real_link = os.link
+
+    def tracked_fsync(fd):
+        mode = os.fstat(fd).st_mode
+        fsync_kinds.append("directory" if stat.S_ISDIR(mode) else "file")
+        return real_fsync(fd)
+
+    def tracked_link(source, destination, *args, **kwargs):
+        # Five immutable artifacts plus the evidence temp file, and both the
+        # artifact directory and its parent, must be durable before publication.
+        assert fsync_kinds.count("file") >= 6
+        assert fsync_kinds.count("directory") >= 2
+        return real_link(source, destination, *args, **kwargs)
+
+    monkeypatch.setattr(builder.os, "fsync", tracked_fsync)
+    monkeypatch.setattr(builder.os, "link", tracked_link)
     monkeypatch.setattr(builder, "verify_gateio_1m_recovery_evidence", lambda path, **kwargs: {
         "status": "VERIFIED", "evidence_sha256": "e" * 64,
         "run_id": "same-official-soak-run-001", "samples": 1441,
