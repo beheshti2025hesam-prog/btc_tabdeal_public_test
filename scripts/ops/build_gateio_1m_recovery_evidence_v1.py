@@ -413,7 +413,23 @@ def build_evidence(
     for artifact in artifact_dir.iterdir():
         if artifact.is_file():
             os.chmod(artifact, 0o444)
+            artifact_fd = os.open(artifact, os.O_RDONLY)
+            try:
+                os.fsync(artifact_fd)
+            finally:
+                os.close(artifact_fd)
     os.chmod(artifact_dir, 0o555)
+    artifact_dir_fd = os.open(artifact_dir, os.O_RDONLY)
+    try:
+        os.fsync(artifact_dir_fd)
+    finally:
+        os.close(artifact_dir_fd)
+    # Persist the attempt-directory entry before publishing evidence that points to it.
+    artifact_parent_fd = os.open(artifact_dir.parent, os.O_RDONLY)
+    try:
+        os.fsync(artifact_parent_fd)
+    finally:
+        os.close(artifact_parent_fd)
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix=".gateio-recovery-evidence.", dir=output_path.parent)
