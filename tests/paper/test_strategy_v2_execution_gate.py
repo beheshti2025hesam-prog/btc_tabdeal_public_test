@@ -338,6 +338,26 @@ class PaperExecutionGateTests(unittest.TestCase):
             self.assertEqual(result["candidate_head"], EXPECTED_RECOVERY_CANDIDATE_HEAD)
             self.assertEqual(result["new_closed_candles"], 1440)
 
+            run_scope = sha256(payload["run_id"].encode("utf-8")).hexdigest()[:24]
+            versioned_artifact_dir = root / "data/forward" / f"gateio_1m_recovery_24h_{run_scope}_attempt_10"
+            versioned_artifact_dir.mkdir()
+            for item in payload["artifacts"].values():
+                original_artifact = root / item["path"]
+                versioned_artifact = versioned_artifact_dir / original_artifact.name
+                versioned_artifact.write_bytes(original_artifact.read_bytes())
+                versioned_artifact.chmod(0o444)
+                item["path"] = f"data/forward/{versioned_artifact_dir.name}/{versioned_artifact.name}"
+            versioned_artifact_dir.chmod(0o555)
+            payload["evidence_sha256"] = _canonical_hash({k: v for k, v in payload.items() if k != "evidence_sha256"})
+            versioned_evidence = root / "data/forward/gateio_1m_recovery_24h_evidence_versioned.json"
+            versioned_evidence.write_text(json.dumps(payload), encoding="utf-8")
+            versioned_evidence.chmod(0o444)
+            versioned_result = verify_gateio_1m_recovery_evidence(
+                versioned_evidence, data_root=root, now=finished + timedelta(minutes=1)
+            )
+            self.assertEqual(versioned_result["status"], "VERIFIED")
+            self.assertEqual(versioned_result["run_id"], "fixture-official-soak-run")
+
             payload["candidate_head"] = "bad-head"
             payload["evidence_sha256"] = _canonical_hash({k: v for k, v in payload.items() if k != "evidence_sha256"})
             evidence.chmod(0o644)
