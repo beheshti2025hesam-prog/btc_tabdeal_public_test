@@ -112,14 +112,18 @@ def test_rerun_uses_new_attempt_paths_and_preserves_prior_evidence(tmp_path, mon
 
     def tracked_fsync(fd):
         mode = os.fstat(fd).st_mode
-        fsync_kinds.append("directory" if stat.S_ISDIR(mode) else "file")
+        if stat.S_ISDIR(mode):
+            fsync_kinds.append(("directory", True))
+        else:
+            fsync_kinds.append(("file", stat.S_IMODE(mode) & 0o222 == 0))
         return real_fsync(fd)
 
     def tracked_link(source, destination, *args, **kwargs):
-        # Five immutable artifacts plus the evidence temp file, and both the
-        # artifact directory and its parent, must be durable before publication.
-        assert fsync_kinds.count("file") >= 6
-        assert fsync_kinds.count("directory") >= 2
+        # Five immutable artifacts and the read-only evidence temp file, plus
+        # both artifact directories, must be durable before publication.
+        assert sum(kind == "file" for kind, _ in fsync_kinds) >= 7
+        assert sum(kind == "file" and read_only for kind, read_only in fsync_kinds) >= 6
+        assert sum(kind == "directory" for kind, _ in fsync_kinds) >= 2
         return real_link(source, destination, *args, **kwargs)
 
     monkeypatch.setattr(builder.os, "fsync", tracked_fsync)
@@ -276,3 +280,34 @@ def test_verified_legacy_evidence_is_reused_without_rewriting(tmp_path, monkeypa
     assert legacy_output.read_bytes() == before
     run_scope = sha256(run_id.encode("utf-8")).hexdigest()[:24]
     assert not (forward_root / f"gateio_1m_recovery_24h_{run_scope}").exists()
+
+
+def test_malformed_existing_evidence_artifact_entries_fail_closed(tmp_path, monkeypatch):
+    evidence = tmp_path / "existing-evidence.json"
+    evidence.write_text(json.dumps({
+        "run_id": "same-official-soak-run-001",
+        "artifacts": {
+            "sample_ledger": None,
+            "soak_wrapper": None,
+            "candidate_collector_manifest": None,
+        },
+    }), encoding="utf-8")
+    evidence.chmod(0o444)
+    monkeypatch.setattr(builder, "verify_gateio_1m_recovery_evidence", lambda *a, **k: {
+        "status": "BLOCKED", "reason": "RECOVERY_EVIDENCE_ARTIFACTS_MISSING_OR_UNKNOWN"
+    })
+    source = tmp_path / "source.bin"
+    source.write_bytes(b"source")
+
+    result = builder._reuse_existing_attempt(
+        evidence,
+        run_id="same-official-soak-run-001",
+        release={"release_manifest_sha256": "a" * 64},
+        soak_log=source,
+        soak_wrapper_path=source,
+        candidate_collector_manifest_path=source,
+        data_root=tmp_path,
+    )
+
+    assert result is None
+    assert evidence.read_text(encoding="utf-8")
