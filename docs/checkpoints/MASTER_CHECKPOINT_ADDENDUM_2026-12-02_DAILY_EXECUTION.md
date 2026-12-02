@@ -6,7 +6,7 @@
 ## 1. Tabdeal order contract — completed in isolated branch
 
 - Branch: feat/tabdeal-execution-contract-20261202
-- Commit: 655b0ec9a (main-based branch; PR #570)
+- Commit: 655b0ec9a (main-based branch; PR #570 open as draft, mergeable; no CI statuses yet)
 - Universal immutable OrderIntent added to the existing execution contract. It carries exact venue/product/symbol scope, side, order family, quantity/price/trigger, time-in-force, leverage, position/margin modes, risk decision and account snapshot references. Decimal arithmetic is mandatory; DISABLED remains the default.
 - Reused the existing Tabdeal read-only/preflight/safety planner, derivatives contract gate, paper futures simulator, book-cost estimator and historical fee reconciliation. No duplicate Mother/risk/journal or separate exchange brain was created.
 - Official Tabdeal FAPI v0.9.0 contract mapped. LIMIT/MARKET and GTC/IOC/FOK are documented; reduceOnly is unsupported; FAPI order lookup/cancel require orderId; whole-symbol position close is DELETE /fapi/v1/position. Ambiguous create outcomes must never be blindly retried.
