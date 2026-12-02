@@ -167,12 +167,17 @@ def _reuse_existing_attempt(
     artifacts = payload.get("artifacts")
     if not isinstance(artifacts, dict):
         return None
+    sample_ledger = artifacts.get("sample_ledger")
+    soak_wrapper = artifacts.get("soak_wrapper")
+    collector_manifest = artifacts.get("candidate_collector_manifest")
+    if not all(isinstance(item, dict) for item in (sample_ledger, soak_wrapper, collector_manifest)):
+        return None
     same_source = (
         payload.get("candidate_head") == EXPECTED_RECOVERY_CANDIDATE_HEAD
         and payload.get("release_manifest_sha256") == release["release_manifest_sha256"]
-        and artifacts.get("sample_ledger", {}).get("sha256") == _file_sha256(soak_log)
-        and artifacts.get("soak_wrapper", {}).get("sha256") == _file_sha256(soak_wrapper_path)
-        and artifacts.get("candidate_collector_manifest", {}).get("sha256") == _file_sha256(candidate_collector_manifest_path)
+        and sample_ledger.get("sha256") == _file_sha256(soak_log)
+        and soak_wrapper.get("sha256") == _file_sha256(soak_wrapper_path)
+        and collector_manifest.get("sha256") == _file_sha256(candidate_collector_manifest_path)
     )
     if verified.get("status") == "VERIFIED" and same_source:
         return _verified_result(verified, evidence_path)
@@ -440,6 +445,12 @@ def build_evidence(
             handle.flush()
             os.fsync(handle.fileno())
         os.chmod(temporary, 0o444)
+        # Persist the read-only mode metadata before publishing the evidence link.
+        evidence_fd = os.open(temporary, os.O_RDONLY)
+        try:
+            os.fsync(evidence_fd)
+        finally:
+            os.close(evidence_fd)
         # link() publishes atomically but never replaces an existing evidence file.
         os.link(temporary, output_path)
         os.unlink(temporary)
