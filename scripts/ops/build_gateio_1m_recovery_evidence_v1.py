@@ -121,6 +121,71 @@ def _release_provenance_and_reader(release_root: Path):
     }, reader
 
 
+def _run_scope_key(run_id: str) -> str:
+    if not isinstance(run_id, str) or not run_id.strip():
+        raise ValueError("official_soak_run_id_missing")
+    return hashlib.sha256(run_id.encode("utf-8")).hexdigest()[:24]
+
+
+def _verified_result(verified: dict[str, Any], evidence_path: Path) -> dict[str, Any]:
+    return {
+        "status": verified["status"],
+        "evidence_path": str(evidence_path),
+        "evidence_sha256": verified["evidence_sha256"],
+        "run_id": verified["run_id"],
+        "samples": verified["samples"],
+        "duration_seconds": verified["duration_seconds"],
+        "new_closed_candles": verified["new_closed_candles"],
+        "max_observed_candle_age_seconds": verified["max_observed_candle_age_seconds"],
+        "release_manifest_sha256": verified["release_manifest_sha256"],
+        "soak_script_sha256": verified["soak_script_sha256"],
+        "artifact_hashes": verified["artifacts"],
+    }
+
+
+def _reuse_existing_attempt(
+    evidence_path: Path,
+    *,
+    run_id: str,
+    release: dict[str, Any],
+    soak_log: Path,
+    soak_wrapper_path: Path,
+    candidate_collector_manifest_path: Path,
+    data_root: Path,
+) -> dict[str, Any] | None:
+    if not evidence_path.is_file() or evidence_path.is_symlink():
+        return None
+    verified = verify_gateio_1m_recovery_evidence(
+        evidence_path, data_root=data_root, now=datetime.now(timezone.utc)
+    )
+    try:
+        payload = json.loads(evidence_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return None
+    if not isinstance(payload, dict) or payload.get("run_id") != run_id:
+        return None
+    artifacts = payload.get("artifacts")
+    if not isinstance(artifacts, dict):
+        return None
+    sample_ledger = artifacts.get("sample_ledger")
+    soak_wrapper = artifacts.get("soak_wrapper")
+    collector_manifest = artifacts.get("candidate_collector_manifest")
+    if not all(isinstance(item, dict) for item in (sample_ledger, soak_wrapper, collector_manifest)):
+        return None
+    same_source = (
+        payload.get("candidate_head") == EXPECTED_RECOVERY_CANDIDATE_HEAD
+        and payload.get("release_manifest_sha256") == release["release_manifest_sha256"]
+        and sample_ledger.get("sha256") == _file_sha256(soak_log)
+        and soak_wrapper.get("sha256") == _file_sha256(soak_wrapper_path)
+        and collector_manifest.get("sha256") == _file_sha256(candidate_collector_manifest_path)
+    )
+    if verified.get("status") == "VERIFIED" and same_source:
+        return _verified_result(verified, evidence_path)
+    if verified.get("status") == "VERIFIED" and not same_source:
+        raise FileExistsError("same_run_id_source_conflict; prior evidence preserved")
+    return None
+
+
 def build_evidence(
     *,
     data_root: Path,
@@ -141,6 +206,9 @@ def build_evidence(
     soak_wrapper_path = soak_wrapper_path.resolve()
     candidate_collector_manifest_path = candidate_collector_manifest_path.resolve()
     output_path = output_path.resolve()
+    forward_root = data_root / "data/forward"
+    if forward_root.is_symlink() or not forward_root.is_dir() or not output_path.is_relative_to(forward_root.resolve()):
+        raise ValueError("evidence_output_must_be_inside_real_data_forward_root")
     expected_release = data_root / "releases" / EXPECTED_RECOVERY_CANDIDATE_HEAD
     expected_market_root = data_root / RECOVERY_MARKET_DATA_ROOT
     if release_root != expected_release:
@@ -159,12 +227,6 @@ def build_evidence(
         or not candidate_collector_manifest_path.is_file()
     ):
         raise ValueError("candidate_soak_or_collector_runtime_artifact_missing_or_unsafe")
-    artifact_dir = data_root / "data/forward/gateio_1m_recovery_24h"
-    if artifact_dir.exists() or artifact_dir.is_symlink():
-        raise FileExistsError("recovery_artifact_directory_already_exists")
-    if output_path.exists() or output_path.is_symlink():
-        raise FileExistsError("recovery_evidence_file_already_exists")
-
     release, reader = _release_provenance_and_reader(release_root)
     if release.get("code_release_id") != EXPECTED_RECOVERY_CANDIDATE_HEAD:
         raise ValueError("candidate_release_provenance_mismatch")
@@ -185,6 +247,8 @@ def build_evidence(
     if len(summaries) != 1 or not records or records[-1] is not summaries[0]:
         raise ValueError("official_soak_summary_missing_or_duplicated")
     summary = summaries[0]
+    run_id = summary.get("run_id")
+    run_scope = _run_scope_key(run_id)
     if (
         summary.get("passed") is not True
         or summary.get("execution_enabled") is not False
@@ -199,6 +263,57 @@ def build_evidence(
         or int(summary.get("duration_seconds", 0)) < 86400
     ):
         raise ValueError("official_soak_summary_not_accepted")
+
+    # Reuse a valid legacy fixed-path artifact when it is exactly this same run.
+    legacy_reusable = _reuse_existing_attempt(
+        output_path, run_id=run_id, release=release, soak_log=soak_log,
+        soak_wrapper_path=soak_wrapper_path,
+        candidate_collector_manifest_path=candidate_collector_manifest_path,
+        data_root=data_root,
+    )
+    if legacy_reusable is not None:
+        return legacy_reusable
+
+    base_artifact_dir = data_root / "data/forward" / f"gateio_1m_recovery_24h_{run_scope}"
+    base_output_path = output_path.with_name(
+        f"{output_path.stem}.{run_scope}{output_path.suffix or '.json'}"
+    )
+    artifact_dir = base_artifact_dir
+    output_path = base_output_path
+    if output_path.exists() or output_path.is_symlink() or artifact_dir.exists() or artifact_dir.is_symlink():
+        reusable = _reuse_existing_attempt(
+            output_path, run_id=run_id, release=release, soak_log=soak_log,
+            soak_wrapper_path=soak_wrapper_path,
+            candidate_collector_manifest_path=candidate_collector_manifest_path,
+            data_root=data_root,
+        )
+        if reusable is not None:
+            return reusable
+
+        # A prior interrupted/invalid attempt is immutable. Retry in a new namespace.
+        for attempt in range(2, 1002):
+            candidate_dir = base_artifact_dir.with_name(f"{base_artifact_dir.name}_attempt_{attempt}")
+            candidate_output = base_output_path.with_name(
+                f"{base_output_path.stem}.attempt-{attempt}{base_output_path.suffix}"
+            )
+            if candidate_output.exists() and not candidate_output.is_symlink():
+                reusable = _reuse_existing_attempt(
+                    candidate_output, run_id=run_id, release=release, soak_log=soak_log,
+                    soak_wrapper_path=soak_wrapper_path,
+                    candidate_collector_manifest_path=candidate_collector_manifest_path,
+                    data_root=data_root,
+                )
+                if reusable is not None:
+                    return reusable
+            if (
+                not candidate_dir.exists() and not candidate_dir.is_symlink()
+                and not candidate_output.exists() and not candidate_output.is_symlink()
+            ):
+                artifact_dir = candidate_dir
+                output_path = candidate_output
+                break
+        else:
+            raise FileExistsError("recovery_attempt_namespace_exhausted; prior evidence preserved")
 
     for index, sample in enumerate(samples, 1):
         services = sample.get("services")
@@ -246,25 +361,26 @@ def build_evidence(
     )
     collector_path.write_text(journal.stdout, encoding="utf-8")
 
+    artifact_prefix = artifact_dir.relative_to(data_root).as_posix()
     artifacts = {
         "sample_ledger": {
-            "path": "data/forward/gateio_1m_recovery_24h/soak.jsonl",
+            "path": f"{artifact_prefix}/soak.jsonl",
             "sha256": _file_sha256(sample_path),
         },
         "candle_ledger": {
-            "path": "data/forward/gateio_1m_recovery_24h/candles_1m.jsonl",
+            "path": f"{artifact_prefix}/candles_1m.jsonl",
             "sha256": _file_sha256(candle_path),
         },
         "collector_log": {
-            "path": "data/forward/gateio_1m_recovery_24h/collector_1m.log",
+            "path": f"{artifact_prefix}/collector_1m.log",
             "sha256": _file_sha256(collector_path),
         },
         "soak_wrapper": {
-            "path": "data/forward/gateio_1m_recovery_24h/soak_wrapper.py",
+            "path": f"{artifact_prefix}/soak_wrapper.py",
             "sha256": _file_sha256(wrapper_artifact_path),
         },
         "candidate_collector_manifest": {
-            "path": "data/forward/gateio_1m_recovery_24h/candidate_collector_manifest.json",
+            "path": f"{artifact_prefix}/candidate_collector_manifest.json",
             "sha256": _file_sha256(collector_manifest_artifact_path),
         },
     }
@@ -302,7 +418,23 @@ def build_evidence(
     for artifact in artifact_dir.iterdir():
         if artifact.is_file():
             os.chmod(artifact, 0o444)
+            artifact_fd = os.open(artifact, os.O_RDONLY)
+            try:
+                os.fsync(artifact_fd)
+            finally:
+                os.close(artifact_fd)
     os.chmod(artifact_dir, 0o555)
+    artifact_dir_fd = os.open(artifact_dir, os.O_RDONLY)
+    try:
+        os.fsync(artifact_dir_fd)
+    finally:
+        os.close(artifact_dir_fd)
+    # Persist the attempt-directory entry before publishing evidence that points to it.
+    artifact_parent_fd = os.open(artifact_dir.parent, os.O_RDONLY)
+    try:
+        os.fsync(artifact_parent_fd)
+    finally:
+        os.close(artifact_parent_fd)
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix=".gateio-recovery-evidence.", dir=output_path.parent)
@@ -313,7 +445,20 @@ def build_evidence(
             handle.flush()
             os.fsync(handle.fileno())
         os.chmod(temporary, 0o444)
-        os.replace(temporary, output_path)
+        # Persist the read-only mode metadata before publishing the evidence link.
+        evidence_fd = os.open(temporary, os.O_RDONLY)
+        try:
+            os.fsync(evidence_fd)
+        finally:
+            os.close(evidence_fd)
+        # link() publishes atomically but never replaces an existing evidence file.
+        os.link(temporary, output_path)
+        os.unlink(temporary)
+        directory_fd = os.open(output_path.parent, os.O_RDONLY)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
@@ -322,25 +467,9 @@ def build_evidence(
         output_path, data_root=data_root, now=datetime.now(timezone.utc)
     )
     if verified.get("status") != "VERIFIED":
-        try:
-            output_path.chmod(0o644)
-            output_path.unlink()
-        except OSError:
-            pass
+        # Preserve the immutable failed attempt for diagnosis; never erase evidence.
         raise RuntimeError("recovery_evidence_self_verification_failed:" + str(verified))
-    return {
-        "status": verified["status"],
-        "evidence_path": str(output_path),
-        "evidence_sha256": verified["evidence_sha256"],
-        "run_id": verified["run_id"],
-        "samples": verified["samples"],
-        "duration_seconds": verified["duration_seconds"],
-        "new_closed_candles": verified["new_closed_candles"],
-        "max_observed_candle_age_seconds": verified["max_observed_candle_age_seconds"],
-        "release_manifest_sha256": verified["release_manifest_sha256"],
-        "soak_script_sha256": verified["soak_script_sha256"],
-        "artifact_hashes": verified["artifacts"],
-    }
+    return _verified_result(verified, output_path)
 
 
 def main() -> int:
