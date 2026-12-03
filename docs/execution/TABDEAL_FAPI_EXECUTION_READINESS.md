@@ -46,3 +46,17 @@ See `TABDEAL_FAPI_ORDER_EXECUTION_CONTRACT_V1.md` for the canonical venue-neutra
 ## Scope
 
 This module is intentionally a public, read-only readiness probe. It is not a trading adapter and cannot submit/cancel orders, set leverage, transfer funds, or close positions.
+
+
+## Authenticated read-only evidence snapshot — 2026-12-03 07:38 UTC
+
+The existing `hes-tabdeal-private-readonly-snapshot.service` was run once using its encrypted systemd credentials. The client exposes signed GET methods only. The previous snapshot was preserved before replacement.
+
+- Account, all-symbol position-risk and balance read endpoints returned `OK`. The snapshot persists only response hashes and a non-amount balance summary; raw balances, trades and income rows are not persisted.
+- The leverage endpoint accepted `BTC_USDT` and rejected `BTCUSDT`. This is endpoint-specific evidence; automatic symbol rewriting remains disabled. The snapshot stores only the response hash, so the actual leverage value and tier remain **unverified**.
+- `userTrades` accepted `BTC_USDT` (6 rows in the latest capped response) and failed for `BTCUSDT`. Income accepted `BTC_USDT` (9 rows) and `BTCUSDT` (0 rows). `forceOrders` accepted both aliases (0 rows). Do not generalize one endpoint's alias behavior to another.
+- The `BTC_USDT` fee observation is `HISTORICAL_OBSERVATION_ONLY`, based on an end-time-only capped query with no lower-bound completeness guarantee. `fromId` pagination is documented as unused. Future fee tier and fee schedule remain unverified.
+- The account/position-risk read success does not expose or prove API-key permission scopes. Tabdeal's `TRADE` authentication label is not a read-only permission scope; a GET-only local client is not proof that the key cannot write.
+- `execution_enabled=false`, `orders_placed=false`, `write_endpoints_called=false`; no order, cancel, leverage mutation, transfer, SL/TP mutation or position close was attempted.
+
+The current snapshot narrows the exact private alias and confirms private GET reachability, but it does not clear the remaining gates: API-key scope, actual leverage tiers/value, tick/step/minimums, margin/position mode, maintenance/liquidation model, SL/TP lifecycle, and complete order/fill/position reconciliation.

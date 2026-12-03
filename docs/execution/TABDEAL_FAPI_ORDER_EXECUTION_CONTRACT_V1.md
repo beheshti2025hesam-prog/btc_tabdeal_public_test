@@ -74,3 +74,10 @@ Required tests: request schema and Decimal precision; exact symbol/product scopi
 ## 7. Venue sequence
 
 P0 Tabdeal contract, paper adapter and reconciliation acceptance. Only after these gates pass, P1 Wallex adapter on the same universal interface. Shared generic work is implemented once. Do not start a parallel Wallex implementation that delays Tabdeal.
+
+
+## 8. Stream sequence and event-identity boundary
+
+The public Tabdeal FAPI/Margin `special_margin/broadcast` documentation describes a `{"trade": {...}}` envelope but does not define the inner trade object or the semantics of a field named `trade.sequence`. HES must treat that field as opaque metadata: it is not an event-identity key, ordering guarantee, contiguous counter, gap detector, order ID, or fill ID. Do not infer missing trades from numeric jumps, deduplicate distinct payloads by repeated sequence values, or compare the value across reconnects. Preserve raw payload evidence and receive/event timestamps; exact raw-payload replay may be ignored idempotently only where the adapter explicitly supports that behavior.
+
+Execution order/fill reconciliation must use the documented order identifiers and the endpoint-specific REST responses, not an undocumented broadcast sequence. Gate.io public Spot BTC_USDT remains the authoritative market-analysis feed; Tabdeal broadcast sequence values do not become an alternative analysis-data authority.
