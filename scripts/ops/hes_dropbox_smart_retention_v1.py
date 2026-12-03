@@ -19,10 +19,11 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from hes_dropbox_retained_footprint_gate_v1 import evaluate_retained_footprint
+from hes_dropbox_revision_inventory_v2 import build_inventory
 
 MAX_TOTAL_BYTES = 400_000_000  # decimal MB; hard ceiling for all HES Dropbox folders
 GLOBAL_HES_ROOTS = ("HES Trade Agent Backups", "HES Trade Agent Backup Staging")
-REVISION_MANIFEST = Path("/var/lib/hes-backup-archive/dropbox-revision-inventory.partial.json")
+REVISION_MANIFEST = Path("/srv/hes-evidence/operations/storage-lifecycle/dropbox/dropbox-revision-inventory.v2.json")
 MAX_ARCHIVE_BYTES = 360_000_000
 TARGET_CORE_BYTES = 360_000_000  # preserve headroom under the 400 MB folder cap
 REMOTE_ROOT = "hesdropbox:HES Trade Agent Backups"
@@ -114,7 +115,11 @@ def inventory() -> tuple[list[dict[str, Any]], dict[str, Any]]:
 
 
 def global_hes_scope_audit(*, reserve_bytes: int = 0) -> dict[str, Any]:
-    """Read-only account-wide HES folder audit; canonical pruning stays separately gated."""
+    """Refresh and audit both HES Dropbox roots and every retained revision.
+
+    Inventory refresh is metadata-only. Any API/auth/pagination/schema failure
+    blocks the gate; a stale manifest is never used as a fallback.
+    """
     roots = []
     current_files: list[dict[str, Any]] = []
     for root in GLOBAL_HES_ROOTS:
@@ -122,32 +127,27 @@ def global_hes_scope_audit(*, reserve_bytes: int = 0) -> dict[str, Any]:
         items = _run_json(["rclone", "lsjson", remote, "--recursive", "--files-only"])
         files = [x for x in items if not x.get("IsDir")]
         current_files.extend({"path": f"{root}/{x.get('Path', '')}", "size_bytes": int(x.get("Size", 0))} for x in files)
-        roots.append({
-            "root": root,
-            "file_count": len(files),
-            "current_bytes": sum(int(x.get("Size", 0)) for x in files),
-        })
+        roots.append({"root": root, "file_count": len(files), "current_bytes": sum(int(x.get("Size", 0)) for x in files)})
     total = sum(x["current_bytes"] for x in roots)
-    revisions: dict[str, Any] = {"status": "NOT_AVAILABLE", "payload_export_complete": False}
+    manifest = None
     try:
-        manifest = json.loads(REVISION_MANIFEST.read_text(encoding="utf-8"))
-        summary = manifest.get("summary", {})
-        records = manifest.get("records", [])
+        manifest = build_inventory(output_path=REVISION_MANIFEST)
+        summary = manifest["summary"]
         revisions = {
-            "status": "METADATA_ONLY_PAYLOADS_NOT_EXPORTED",
-            "revision_records": int(summary.get("revision_records", len(records))),
-            "unique_content_objects": int(summary.get("unique_content_objects", len(manifest.get("objects", [])))),
-            "duplicate_revision_records": int(summary.get("duplicate_revision_records", 0)),
-            "logical_revision_bytes": int(summary.get("logical_revision_bytes", 0)),
-            "unique_content_bytes": int(summary.get("unique_content_bytes", 0)),
-            "duplicate_bytes_saved": int(summary.get("duplicate_bytes_saved", 0)),
-            "payload_sha256_verified_count": sum(bool(x.get("sha256")) for x in records),
-            "payload_export_complete": all(x.get("payload_export_status") == "EXPORTED_VERIFIED" for x in records) if records else False,
-            "scope_note": "The retained-footprint gate counts every revision once, including current revisions; unversioned current files are added separately to avoid omission or double-counting.",
+            "status": "COMPLETE_METADATA_ONLY_PAYLOADS_NOT_EXPORTED",
+            "manifest_path": str(REVISION_MANIFEST),
+            "current_file_count": int(manifest["coverage"]["current_file_count"]),
+            "revision_records": int(summary["revision_record_count"]),
+            "logical_revision_bytes": int(summary["logical_revision_bytes"]),
+            "historical_revision_count": int(summary["historical_revision_count"]),
+            "historical_revision_bytes": int(summary["historical_revision_bytes"]),
+            "content_hash_present_count": sum(bool(r.get("content_hash")) for f in manifest["files"] for r in f.get("revisions", [])),
+            "payload_export_complete": False,
+            "scope_note": "Dropbox metadata revisions only; every revision is counted once, including current revisions. File payloads are not downloaded.",
         }
     except Exception as exc:
-        revisions = {"status": "INVENTORY_READ_FAILED", "error": type(exc).__name__, "payload_export_complete": False}
-    retained = evaluate_retained_footprint(current_files, manifest if 'manifest' in locals() else None, reserve_bytes=reserve_bytes)
+        revisions = {"status": "INVENTORY_REFRESH_FAILED", "error": type(exc).__name__, "payload_export_complete": False}
+    retained = evaluate_retained_footprint(current_files, manifest, reserve_bytes=reserve_bytes)
     return {
         "schema": "hes_dropbox_global_hes_scope_audit_v1",
         "cap_bytes": MAX_TOTAL_BYTES,
