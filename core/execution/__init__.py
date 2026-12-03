@@ -19,7 +19,7 @@ __all__ += ["OrderEvent", "OrderState", "OrderStateMachine"]
 from .contract import (
     ExecutionAction, ExecutionMode, ExecutionRequest, ExecutionResult,
     OrderIntent, OrderIntentAdapter, OrderSide, OrderType, PositionEffect,
-    PositionSide, TimeInForce,
+    PositionMode, PositionSide, MarginMode, TimeInForce,
 )
 
 __all__ += [
