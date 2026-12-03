@@ -1,0 +1,221 @@
+{
+  "cap_bytes": 400000000,
+  "captured_date": "2026-12-02",
+  "current_file_bytes": 702942198,
+  "current_file_count": 28,
+  "current_file_over_cap_bytes": 302942198,
+  "files": [
+    {
+      "current_revision_bytes": 3873,
+      "file_id": "id:fkdOKKm59F0AAAAAAAAAkw",
+      "logical_revision_bytes": 11215,
+      "path": "HES Trade Agent Backups/RESTIC-RECOVERY-README.md",
+      "revision_count": 3
+    },
+    {
+      "current_revision_bytes": 14074645,
+      "file_id": "id:fkdOKKm59F0AAAAAAAABMQ",
+      "logical_revision_bytes": 112646014,
+      "path": "HES Trade Agent Backups/hes-nongit-candidate-content-latest.tar.zst.gpg",
+      "revision_count": 8
+    },
+    {
+      "current_revision_bytes": 4141,
+      "file_id": "id:fkdOKKm59F0AAAAAAAABDg",
+      "logical_revision_bytes": 4141,
+      "path": "HES Trade Agent Backups/HES_DROPBOX_RECOVERY_STATUS_2026-11-20-v4.md",
+      "revision_count": 1
+    },
+    {
+      "current_revision_bytes": 847,
+      "file_id": "id:fkdOKKm59F0AAAAAAAABPA",
+      "logical_revision_bytes": 847,
+      "path": "HES Trade Agent Backups/hes-current-release-overlay-20261124T083622Z.tar.zst.gpg.runbook.md",
+      "revision_count": 1
+    },
+    {
+      "current_revision_bytes": 123,
+      "file_id": "id:fkdOKKm59F0AAAAAAAABOg",
+      "logical_revision_bytes": 123,
+      "path": "HES Trade Agent Backups/hes-current-release-overlay-20261124T083622Z.tar.zst.gpg.sha256",
+      "revision_count": 1
+    },
+    {
+      "current_revision_bytes": 6804,
+      "file_id": "id:fkdOKKm59F0AAAAAAAABNg",
+      "logical_revision_bytes": 42687,
+      "path": "HES Trade Agent Backups/hes-recovery-core-latest.tar.zst.gpg.manifest.txt",
+      "revision_count": 8
+    },
+    {
+      "current_revision_bytes": 14469,
+      "file_id": "id:fkdOKKm59F0AAAAAAAABHw",
+      "logical_revision_bytes": 14469,
+      "path": "HES Trade Agent Backups/host-operations-supplements/hes-host-ops-supplement-20261123T155750Z.tar.zst.gpg",
+      "revision_count": 1
+    },
+    {
+      "current_revision_bytes": 114,
+      "file_id": "id:fkdOKKm59F0AAAAAAAABMw",
+      "logical_revision_bytes": 912,
+      "path": "HES Trade Agent Backups/hes-nongit-candidate-content-latest.tar.zst.gpg.sha256",
+      "revision_count": 8
+    },
+    {
+      "current_revision_bytes": 2169,
+      "file_id": "id:fkdOKKm59F0AAAAAAAABOA",
+      "logical_revision_bytes": 2169,
+      "path": "HES Trade Agent Backups/HES_DROPBOX_RECOVERY_STATUS_2026-11-24.md",
+      "revision_count": 1
+    },
+    {
+      "current_revision_bytes": 121,
+      "file_id": "id:fkdOKKm59F0AAAAAAAAADw",
+      "logical_revision_bytes": 305,
+      "path": "HES Trade Agent Backups/hes-offsite-decompress.py.sha256",
+      "revision_count": 3
+    },
+    {
+      "current_revision_bytes": 2036,
+      "file_id": "id:fkdOKKm59F0AAAAAAAAAFQ",
+      "logical_revision_bytes": 4656,
+      "path": "HES Trade Agent Backups/hes-recovery-core-latest.tar.zst.gpg.runbook.md",
+      "revision_count": 2
+    },
+    {
+      "current_revision_bytes": 314339289,
+      "file_id": "id:fkdOKKm59F0AAAAAAAABNA",
+      "logical_revision_bytes": 2162986703,
+      "path": "HES Trade Agent Backups/hes-recovery-core-latest.tar.zst.gpg",
+      "revision_count": 7
+    },
+    {
+      "current_revision_bytes": 103,
+      "file_id": "id:fkdOKKm59F0AAAAAAAABNQ",
+      "logical_revision_bytes": 878,
+      "path": "HES Trade Agent Backups/hes-recovery-core-latest.tar.zst.gpg.sha256",
+      "revision_count": 8
+    },
+    {
+      "current_revision_bytes": 3938,
+      "file_id": "id:fkdOKKm59F0AAAAAAAABDA",
+      "logical_revision_bytes": 6870,
+      "path": "HES Trade Agent Backups/hes_restic_delta_overlay_20261120.json",
+      "revision_count": 2
+    },
+    {
+      "current_revision_bytes": 216,
+      "file_id": "id:fkdOKKm59F0AAAAAAAABMg",
+      "logical_revision_bytes": 1296,
+      "path": "HES Trade Agent Backups/hes-nongit-candidate-content-latest.tar.zst.gpg.manifest.json",
+      "revision_count": 6
+    },
+    {
+      "current_revision_bytes": 2279,
+      "file_id": "id:fkdOKKm59F0AAAAAAAABNw",
+      "logical_revision_bytes": 18817,
+      "path": "HES Trade Agent Backups/hes-recovery-core-latest.tar.zst.gpg.manifest.json",
+      "revision_count": 9
+    },
+    {
+      "current_revision_bytes": 17378003,
+      "file_id": "id:fkdOKKm59F0AAAAAAAABOQ",
+      "logical_revision_bytes": 17378003,
+      "path": "HES Trade Agent Backups/hes-current-release-overlay-20261124T083622Z.tar.zst.gpg",
+      "revision_count": 1
+    },
+    {
+      "current_revision_bytes": 1029,
+      "file_id": "id:fkdOKKm59F0AAAAAAAABDw",
+      "logical_revision_bytes": 1029,
+      "path": "HES Trade Agent Backups/hes_restic_dropbox_revision_audit_20261120.json",
+      "revision_count": 1
+    },
+    {
+      "current_revision_bytes": 4314,
+      "file_id": "id:fkdOKKm59F0AAAAAAAABPQ",
+      "logical_revision_bytes": 4314,
+      "path": "HES Trade Agent Backups/HES_DROPBOX_RECOVERY_STATUS_2026-11-24-v2.md",
+      "revision_count": 1
+    },
+    {
+      "current_revision_bytes": 1203,
+      "file_id": "id:fkdOKKm59F0AAAAAAAABOw",
+      "logical_revision_bytes": 1203,
+      "path": "HES Trade Agent Backups/hes-current-release-overlay-20261124T083622Z.tar.zst.gpg.manifest.json",
+      "revision_count": 1
+    },
+    {
+      "current_revision_bytes": 1474,
+      "file_id": "id:fkdOKKm59F0AAAAAAAAADg",
+      "logical_revision_bytes": 4395,
+      "path": "HES Trade Agent Backups/hes-offsite-decompress.py",
+      "revision_count": 3
+    },
+    {
+      "current_revision_bytes": 8432,
+      "file_id": "id:fkdOKKm59F0AAAAAAAABRA",
+      "logical_revision_bytes": 8432,
+      "path": "HES Trade Agent Backup Staging/20261126T220354Z/hes-recovery-core-latest.tar.zst.gpg.manifest.txt",
+      "revision_count": 1
+    },
+    {
+      "current_revision_bytes": 343053692,
+      "file_id": "id:fkdOKKm59F0AAAAAAAABQg",
+      "logical_revision_bytes": 343053692,
+      "path": "HES Trade Agent Backup Staging/20261126T220354Z/hes-recovery-core-latest.tar.zst.gpg",
+      "revision_count": 1
+    },
+    {
+      "current_revision_bytes": 103,
+      "file_id": "id:fkdOKKm59F0AAAAAAAABQw",
+      "logical_revision_bytes": 103,
+      "path": "HES Trade Agent Backup Staging/20261126T220354Z/hes-recovery-core-latest.tar.zst.gpg.sha256",
+      "revision_count": 1
+    },
+    {
+      "current_revision_bytes": 3226,
+      "file_id": "id:fkdOKKm59F0AAAAAAAABRQ",
+      "logical_revision_bytes": 3226,
+      "path": "HES Trade Agent Backup Staging/20261126T220354Z/hes-recovery-core-latest.tar.zst.gpg.manifest.json",
+      "revision_count": 1
+    },
+    {
+      "current_revision_bytes": 216,
+      "file_id": "id:fkdOKKm59F0AAAAAAAABQA",
+      "logical_revision_bytes": 216,
+      "path": "HES Trade Agent Backup Staging/20261126T220354Z/hes-nongit-candidate-content-latest.tar.zst.gpg.manifest.json",
+      "revision_count": 1
+    },
+    {
+      "current_revision_bytes": 14035225,
+      "file_id": "id:fkdOKKm59F0AAAAAAAABPw",
+      "logical_revision_bytes": 14035225,
+      "path": "HES Trade Agent Backup Staging/20261126T220354Z/hes-nongit-candidate-content-latest.tar.zst.gpg",
+      "revision_count": 1
+    },
+    {
+      "current_revision_bytes": 114,
+      "file_id": "id:fkdOKKm59F0AAAAAAAABQQ",
+      "logical_revision_bytes": 114,
+      "path": "HES Trade Agent Backup Staging/20261126T220354Z/hes-nongit-candidate-content-latest.tar.zst.gpg.sha256",
+      "revision_count": 1
+    }
+  ],
+  "historical_revision_bytes": 1947289856,
+  "historical_revision_count": 55,
+  "logical_revision_bytes": 2650232054,
+  "logical_revision_over_cap_bytes": 2250232054,
+  "notes": [
+    "All sizes are logical bytes and every retained revision is counted; duplicate content is not deduplicated for the user hard-cap policy.",
+    "The 83 records include the latest revision for each of the 28 current files.",
+    "No Dropbox files or revisions were deleted, moved, replaced, or restored during this audit."
+  ],
+  "revision_record_count": 83,
+  "root_current_bytes": {
+    "HES Trade Agent Backup Staging": 357101008,
+    "HES Trade Agent Backups": 345841190
+  },
+  "schema": "hes_dropbox_revision_metadata_snapshot_v1",
+  "source": "Dropbox list_file_revisions for every current file in both HES backup roots; 28 files queried; each response included current revision and prior revisions"
+}
