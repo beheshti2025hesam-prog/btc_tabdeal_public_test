@@ -1,5 +1,8 @@
 from types import SimpleNamespace
+from datetime import datetime, timezone
+from decimal import Decimal
 import pytest
+from forward.strategy_gate_pipeline_v1 import evaluate_risk_evidence
 from forward.indicator_strategy_family_v1 import evaluate_indicator_family, geometry, IndicatorCandidate
 
 def snap(tf, regime, values):
@@ -48,3 +51,52 @@ def test_range_mean_reversion_fails_closed_on_unknown_or_transition_higher_timef
     assert evaluate_indicator_family(
         snap("15m","RANGE",vals),snap("1h","RANGE",vals),snap("4h","TRANSITION",vals),close=100
     ) == []
+
+def test_geometry_rounds_target_outward_to_match_strict_decimal_risk_gate():
+    # Reproduces the live paper candidate where float geometry passed its
+    # 1e-12 tolerance but the downstream strict Decimal >= 3R check rejected it.
+    for direction in ("LONG", "SHORT"):
+        candidate = IndicatorCandidate(
+            "indicator_strategy", "v1", "trend_confirmation", direction,
+            "BULLISH" if direction == "LONG" else "BEARISH", 1,
+            1155.9061336851883, 3467.7184010555575, (), {},
+        )
+        result = geometry(candidate, 52272.8)
+        assert result is not None
+        entry = Decimal(str(result["entry"]))
+        stop = Decimal(str(result["stop_loss"]))
+        target = Decimal(str(result["take_profit"]))
+        strict_rr = abs(target - entry) / abs(entry - stop)
+        assert strict_rr >= Decimal("3.0")
+        assert result["rr"] == pytest.approx(float(strict_rr))
+
+    # A genuinely sub-3R proposal must still fail closed; no policy relaxation.
+    below_minimum = IndicatorCandidate(
+        "indicator_strategy", "v1", "trend_confirmation", "LONG",
+        "BULLISH", 1, 10.0, 29.999999, (), {},
+    )
+    assert geometry(below_minimum, 100.0) is None
+
+def test_live_boundary_candidate_passes_full_paper_risk_gate_without_relaxing_3r():
+    candidate = IndicatorCandidate(
+        "indicator_strategy", "v1", "trend_confirmation", "SHORT",
+        "BEARISH", 1, 1155.9061336851883, 3467.7184010555575, (), {},
+    )
+    result = geometry(candidate, 52272.8)
+    assert result is not None
+
+    risk = evaluate_risk_evidence(
+        proposal=SimpleNamespace(
+            direction="SHORT",
+            entry=result["entry"],
+            stop_loss=result["stop_loss"],
+            take_profit=result["take_profit"],
+        ),
+        confirmation=SimpleNamespace(state="CONFIRMED_SHORT"),
+        observed_at=datetime.now(timezone.utc),
+    )
+    assert risk["risk_context_ok"] is True
+    assert risk["geometry_ok"] is True
+    assert risk["rr_ok"] is True
+    assert risk["risk"].state == "RISK_APPROVED"
+    assert all(check.state == "PASS" for check in risk["risk"].checks)
