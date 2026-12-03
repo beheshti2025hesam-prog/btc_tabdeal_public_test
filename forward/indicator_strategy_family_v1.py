@@ -1,6 +1,8 @@
 """Research-only indicator strategy family built on the validated universal indicator engine."""
 from __future__ import annotations
 from dataclasses import dataclass, asdict
+from decimal import Decimal
+from math import inf, nextafter
 from typing import Any
 
 FAMILY_ID = "indicator_strategy"
@@ -96,18 +98,56 @@ def _candidate(variant,direction,regime,snapshot,atr,features,reasons):
         stop_distance,stop_distance*RR_TARGET,tuple(reasons),dict(features))
 
 def geometry(candidate: IndicatorCandidate, entry: float):
-    if entry<=0: raise ValueError("INVALID_ENTRY")
-    if candidate.direction=="LONG":
-        stop,target=entry-candidate.stop_distance,entry+candidate.target_distance
-        valid=0<stop<entry<target
-    elif candidate.direction=="SHORT":
-        stop,target=entry+candidate.stop_distance,entry-candidate.target_distance
-        valid=0<target<entry<stop
-    else: raise ValueError("INVALID_DIRECTION")
-    rr=abs(target-entry)/abs(entry-stop) if valid else None
-    if not valid or rr is None or rr+1e-12<RR_TARGET:
+    if entry <= 0:
+        raise ValueError("INVALID_ENTRY")
+    if candidate.direction == "LONG":
+        stop = entry - candidate.stop_distance
+        target = entry + candidate.target_distance
+        valid = 0 < stop < entry < target
+        target_direction = inf
+    elif candidate.direction == "SHORT":
+        stop = entry + candidate.stop_distance
+        target = entry - candidate.target_distance
+        valid = 0 < target < entry < stop
+        target_direction = -inf
+    else:
+        raise ValueError("INVALID_DIRECTION")
+    if not valid:
         return None
-    return {"entry":float(entry),"stop_loss":float(stop),"take_profit":float(target),"rr":float(rr)}
+
+    # Match the strict Decimal comparison used by the downstream Risk Gate.
+    # Float arithmetic can place an intended 3R target a few ULPs inside the
+    # boundary; move only the target outward, never relax the 3R requirement.
+    try:
+        entry_decimal = Decimal(str(entry))
+        stop_decimal = Decimal(str(stop))
+        target_decimal = Decimal(str(target))
+        if not all(value.is_finite() for value in (entry_decimal, stop_decimal, target_decimal)):
+            return None
+        risk_distance = abs(entry_decimal - stop_decimal)
+        if risk_distance <= 0:
+            return None
+        minimum_rr = Decimal(str(RR_TARGET))
+        for _ in range(8):
+            actual_rr = abs(target_decimal - entry_decimal) / risk_distance
+            if actual_rr >= minimum_rr:
+                break
+            target = nextafter(target, target_direction)
+            target_decimal = Decimal(str(target))
+        else:
+            return None
+        if not target_decimal.is_finite() or actual_rr < minimum_rr:
+            return None
+    except (ArithmeticError, TypeError, ValueError):
+        return None
+
+    return {
+        "entry": float(entry),
+        "stop_loss": float(stop),
+        "take_profit": float(target),
+        "rr": float(actual_rr),
+    }
+
 
 def candidate_record(candidate, *, event_id, symbol, timeframe, entry=None, source="gateio_public_spot"):
     row={"schema":"hes_indicator_strategy_shadow_decision_v1","event_id":event_id,
