@@ -3,6 +3,11 @@
 import unittest
 from decimal import Decimal
 
+from core.execution import (
+    MarginMode as ExportedMarginMode,
+    PositionMode as ExportedPositionMode,
+)
+
 from core.execution.contract import (
     ExecutionAction,
     ExecutionMode,
@@ -13,6 +18,10 @@ from core.execution.contract import (
 
 
 class ExecutionContractTests(unittest.TestCase):
+    def test_package_exports_position_and_margin_modes(self):
+        self.assertIs(ExportedPositionMode, PositionMode)
+        self.assertIs(ExportedMarginMode, MarginMode)
+
     def test_request_defaults_to_disabled_mode(self):
         request = ExecutionRequest(
             request_id="req-1",
