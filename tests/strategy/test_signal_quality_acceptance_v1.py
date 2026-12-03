@@ -560,7 +560,7 @@ def test_family_paper_projection_is_excluded_from_precision_setup_validation(tmp
         "orders_placed": False,
     }
     with ledger.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(family_projection, sort_keys=True) + "\\n")
+        handle.write(json.dumps(family_projection, sort_keys=True) + "\n")
 
     result = evaluate(tmp_path)
     assert result["status"] == "PASS", result
@@ -586,7 +586,7 @@ def test_non_family_malformed_preapproval_setup_still_fails_closed(tmp_path):
         "orders_placed": False,
     }
     with ledger.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(malformed, sort_keys=True) + "\\n")
+        handle.write(json.dumps(malformed, sort_keys=True) + "\n")
 
     result = evaluate(tmp_path)
     assert result["status"] == "NOT_MET"
