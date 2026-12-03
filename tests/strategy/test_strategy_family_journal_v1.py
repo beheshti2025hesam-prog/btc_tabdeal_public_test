@@ -1,4 +1,5 @@
 import json
+from datetime import datetime
 
 import pytest
 
@@ -7,6 +8,8 @@ from forward.strategy_family_journal_v1 import (
     sync_strategy_family_result_journals,
 )
 from forward.strategy_family_router_v1 import route_strategy_family
+from forward.strategy_family_context_v1 import build_strategy_family_context
+from forward.strategy_entry_context_v1 import build_entry_context
 
 
 def _candidate(candidate_id, family_regime=None):
@@ -34,7 +37,33 @@ def _candidate(candidate_id, family_regime=None):
             timeframe="15m",
             regime=family_regime,
         ).as_dict()
-        payload["gate_evidence"] = {"strategy_family_route": route}
+        payload["gate_evidence"] = {
+            "strategy_family_route": route,
+            "structure": {"status": "OBSERVED", "regime": family_regime},
+        }
+        direction = "SHORT" if family_regime == "DOWNTREND" else "LONG"
+        payload["direction"] = direction
+        observed = datetime.fromisoformat(payload["observed_at"])
+        context = build_strategy_family_context(
+            source="gateio_public_spot",
+            symbol="BTC_USDT",
+            timeframe="15m",
+            regime=family_regime,
+            direction=direction,
+            observed_at=observed,
+            candidate={
+                "direction": direction,
+                "observed_at": payload["observed_at"],
+                "symbol": "BTC_USDT",
+                "timeframe": "15m",
+                "regime": family_regime,
+            },
+            gate_evidence=payload["gate_evidence"],
+        )
+        payload["strategy_family_context"] = context
+        payload["strategy_family_id"] = context["family_id"]
+        payload["strategy_family_version"] = context["family_version"]
+        payload["strategy_family_activation_state"] = context["family_activation_state"]
     return payload
 
 
@@ -182,14 +211,16 @@ def test_family_journal_rejects_conflicting_top_level_and_route_family_identity(
 def test_legacy_range_route_version_is_accepted_and_preserved(tmp_path):
     candidates = tmp_path / "candidates.jsonl"
     outcomes = tmp_path / "outcomes.jsonl"
-    candidate = _candidate("legacy-range-candidate", "RANGE")
+    candidate = _candidate("family-paper:legacy-range-candidate", "RANGE")
+    candidate["family_candidate_origin"] = "MOTHER_STRATEGY_FAMILY_PAPER_LANE"
     route = candidate["gate_evidence"]["strategy_family_route"]
+    route["paper_candidate_generation_authorized"] = True
     route["router_version"] = "hes-strategy-family-router-v1.0.0"
     route["family_version"] = "hes-range-mean-reversion-research-v1.1"
     candidate["strategy_family_id"] = "range_mean_reversion"
     candidate["strategy_family_version"] = "hes-range-mean-reversion-research-v1.1"
     candidate["strategy_family_activation_state"] = "RESEARCH_ONLY_NOT_ACTIVE"
-    outcome = _outcome("legacy-range-outcome", "legacy-range-candidate", "wins")
+    outcome = _outcome("legacy-range-outcome", "family-paper:legacy-range-candidate", "wins")
     outcome["strategy_family_id"] = "range_mean_reversion"
     outcome["strategy_family_version"] = "hes-range-mean-reversion-research-v1.1"
     outcome["strategy_family_activation_state"] = "RESEARCH_ONLY_NOT_ACTIVE"
@@ -238,14 +269,16 @@ def test_legacy_range_route_alias_rejects_unrecognized_router_version(tmp_path):
 def test_existing_legacy_range_journal_rows_replay_without_rewrite(tmp_path):
     candidates = tmp_path / "candidates.jsonl"
     outcomes = tmp_path / "outcomes.jsonl"
-    candidate = _candidate("legacy-range-candidate", "RANGE")
+    candidate = _candidate("family-paper:legacy-range-candidate", "RANGE")
+    candidate["family_candidate_origin"] = "MOTHER_STRATEGY_FAMILY_PAPER_LANE"
     route = candidate["gate_evidence"]["strategy_family_route"]
+    route["paper_candidate_generation_authorized"] = True
     route["router_version"] = "hes-strategy-family-router-v1.0.0"
     route["family_version"] = "hes-range-mean-reversion-research-v1.1"
     candidate["strategy_family_id"] = "range_mean_reversion"
     candidate["strategy_family_version"] = "hes-range-mean-reversion-research-v1.1"
     candidate["strategy_family_activation_state"] = "RESEARCH_ONLY_NOT_ACTIVE"
-    outcome = _outcome("legacy-range-outcome", "legacy-range-candidate", "wins")
+    outcome = _outcome("legacy-range-outcome", "family-paper:legacy-range-candidate", "wins")
     outcome["strategy_family_id"] = "range_mean_reversion"
     outcome["strategy_family_version"] = "hes-range-mean-reversion-research-v1.1"
     outcome["strategy_family_activation_state"] = "RESEARCH_ONLY_NOT_ACTIVE"
@@ -272,3 +305,125 @@ def test_existing_legacy_range_journal_rows_replay_without_rewrite(tmp_path):
     assert {row["family_version"] for row in _read(path)} == {
         "hes-range-mean-reversion-research-v1.1"
     }
+
+
+def test_route_only_no_trade_is_not_attributed_as_a_family_candidate(tmp_path):
+    candidates = tmp_path / "candidates.jsonl"
+    outcomes = tmp_path / "outcomes.jsonl"
+    route_only = _candidate("route-only-range", "RANGE")
+    route_only.pop("strategy_family_context")
+    route_only.pop("strategy_family_id")
+    route_only.pop("strategy_family_version")
+    route_only.pop("strategy_family_activation_state")
+    route_only["preapproval_paper_eligible"] = False
+    _write(candidates, [route_only])
+    _write(outcomes, [_outcome("route-only-outcome", "route-only-range", "losses")])
+
+    result = sync_strategy_family_result_journals(
+        candidates_path=candidates,
+        outcomes_path=outcomes,
+        output_dir=tmp_path / "family-results",
+    )
+    family = result["families"]["range_mean_reversion"]
+    assert family["candidate_count"] == 0
+    assert family["outcome_count"] == 0
+    assert family["journal_candidate_event_count"] == 0
+    assert family["journal_outcome_event_count"] == 0
+    assert result["unattributed_candidate_count"] == 1
+    assert result["unattributed_outcome_count"] == 1
+    assert not (tmp_path / "family-results" / FAMILY_FILES["range_mean_reversion"]).exists()
+
+
+def test_explicit_mother_family_paper_projection_is_attributed_without_precision_context(tmp_path):
+    candidates = tmp_path / "candidates.jsonl"
+    outcomes = tmp_path / "outcomes.jsonl"
+    candidate = _candidate("family-paper:mother-trend-001", "UPTREND")
+    candidate.pop("strategy_family_context")
+    candidate["family_candidate_origin"] = "MOTHER_STRATEGY_FAMILY_PAPER_LANE"
+    candidate["gate_evidence"]["strategy_family_route"]["paper_candidate_generation_authorized"] = True
+    _write(candidates, [candidate])
+    _write(outcomes, [_outcome("mother-trend-outcome", candidate["candidate_event_id"], "losses")])
+
+    result = sync_strategy_family_result_journals(
+        candidates_path=candidates,
+        outcomes_path=outcomes,
+        output_dir=tmp_path / "family-results",
+    )
+    family = result["families"]["trend_breakout"]
+    assert family["candidate_count"] == 1
+    assert family["outcome_count"] == 1
+    rows = _read(tmp_path / "family-results" / FAMILY_FILES["trend_breakout"])
+    assert rows[0]["attribution_source"] == "MOTHER_FAMILY_PAPER_SHADOW"
+
+
+def test_canonical_preapproval_setup_requires_immutable_15m_context(tmp_path):
+    candidates = tmp_path / "candidates.jsonl"
+    outcomes = tmp_path / "outcomes.jsonl"
+    candidate_time = 1_794_123_600
+    route = route_strategy_family(
+        source="gateio_public_spot", symbol="BTC_USDT", timeframe="15m", regime="UPTREND"
+    ).as_dict()
+    gate = {
+        "strategy_family_route": route,
+        "structure": {"status": "OBSERVED", "regime": "UPTREND"},
+        "confirmation": {"state": "CONFIRMED_LONG"},
+        "risk": {"state": "RISK_APPROVED"},
+        "strategy_run_provenance": {
+            "run_id": "HESV2-TEST-RUN",
+            "service_name": "test-paper-evaluator",
+            "code_release_id": "test-release",
+            "run_manifest_sha256": "a" * 64,
+        },
+    }
+    context = build_entry_context(
+        source="gateio_public_spot",
+        symbol="BTC_USDT",
+        candidate_time=candidate_time,
+        policy_version="test-policy-v1",
+        direction="LONG",
+        entry=100.0,
+        stop=99.0,
+        target=103.0,
+        gate_evidence=gate,
+    )
+    gate["entry_context"] = context
+    candidate_id = f"hes-v2-candidate-BTC_USDT-15m-{candidate_time}"
+    candidate = {
+        "schema": "hes_strategy_policy_v2_paper_candidate",
+        "event_id": candidate_id,
+        "candidate_event_id": candidate_id,
+        "candidate_time": candidate_time,
+        "observed_at": "2026-11-08T08:00:00+00:00",
+        "evaluation_mode": "PREAPPROVAL_PAPER_ONLY",
+        "preapproval_paper_eligible": True,
+        "entry_context": context,
+        "gate_evidence": gate,
+        "source": "gateio_public_spot",
+        "symbol": "BTC_USDT",
+        "direction": "LONG",
+        "entry": 100.0,
+        "stop_loss": 99.0,
+        "take_profit": 103.0,
+        "strategy_family_id": route["family_id"],
+        "strategy_family_version": route["family_version"],
+        "strategy_family_activation_state": route["activation_state"],
+        "final_gate_decision": "NO_TRADE",
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+    outcome = _outcome("canonical-preapproval-outcome", candidate_id, "losses")
+    outcome["preapproval_paper_eligible"] = True
+    _write(candidates, [candidate])
+    _write(outcomes, [outcome])
+
+    result = sync_strategy_family_result_journals(
+        candidates_path=candidates,
+        outcomes_path=outcomes,
+        output_dir=tmp_path / "family-results",
+    )
+    family = result["families"]["trend_breakout"]
+    assert family["candidate_count"] == 1
+    assert family["outcome_count"] == 1
+    assert family["preapproval_paper_eligible_outcomes"] == 1
+    row = _read(tmp_path / "family-results" / FAMILY_FILES["trend_breakout"])[0]
+    assert row["attribution_source"] == "CANONICAL_PREAPPROVAL_15M_SETUP"
