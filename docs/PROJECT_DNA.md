@@ -68,3 +68,48 @@ Local full Restic same-host restore and Dropbox compact-core remote restore are 
 ## Strategy-family activation boundary
 
 Strategy families may be enabled for a dedicated PAPER_SHADOW candidate lane without being activated for live decisions. Trend-family candidates must pass the existing independent market-structure/confirmation and risk gates, the current news veto, and the closed-candle data contract. The legacy indicator-family Range variant is not admitted to Mother candidates; Range v2 remains RESEARCH_ONLY_NOT_PROMOTED until its own evidence gate passes. Shadow activation never grants decision authority, risk-gate bypass, execution, orders, or capital mutation. Live policy/ruleset activation remains a separate evidence-backed promotion decision.
+
+
+## Same-VPS Recovery Lab, portability & independent restore — 2026-12-04
+
+### Canonical decision
+
+HES must retain one reusable Recovery Lab, not create parallel recovery implementations. The private GitHub repository [hes-recovery-lab](https://github.com/beheshti2025hesam-prog/hes-recovery-lab) is the procedure and evidence repository. The single current VPS hosts only the bounded staging/storage layer and, after preflight, an offline isolated test target. No second VPS, new paid storage provider, or new physical disk is assumed.
+
+### Current same-VPS layout
+
+- Root-owned staging directory: /srv/hes-recovery-lab, mode 0700; subdirectories: incoming, restore-root, reports, tmp, manifests, lxd-pool.
+- The staging directory and LXD pool are on /dev/vda1 ext4, the same root filesystem as production. This is logical separation, not a separate disk or mount.
+- LXD daemon: 5.21.10 LTS. Directory-backed pool hes-recovery-lab exists at /srv/hes-recovery-lab/lxd-pool.
+- Offline-only profile hes-recovery-lab-offline exists with 2 vCPU, 2 GiB RAM and a root disk on that pool; the profile has no NIC device.
+- Live LXD instance count is zero. The 2026-11-23 LXD fixture report is historical; the fixture is not present now.
+- The dir storage pool has no hard disk quota. Do not launch an instance or restore an archive until a fail-closed peak-space budget and production free-space reserve are proven.
+
+### Non-negotiable isolation and preservation
+
+- Production checkout, active release, dirty/untracked worktrees, services, timers, journals, evidence, backups, Restic snapshots, Dropbox revisions and rollback pointers remain untouched by lab tests.
+- No production path is mounted writable in the lab. Offline restore targets have no NIC/routes to production, exchanges or order endpoints.
+- Secrets, API credentials, SSH private keys, passwords, live environment values and Restic trust private keys never enter Git, ordinary archives, the staging directory or the lab image. Provision only approved public trust material separately.
+- Reuse the existing core/Restic restore drills, manifests, sidecar reader and evidence contracts. Do not duplicate the backup manager or restore-reader implementation.
+- A same-host restore, independent-host restore and migration acceptance are separate gates. Never promote one into another.
+
+### Recovery Lab roadmap
+
+1. **RL0 — Reuse/inventory:** reconcile the existing Recovery Lab repository, exact backup contracts, current scripts, artifacts and evidence.
+2. **RL1 — Capacity/isolation preflight:** measure disk/inodes, HES footprint, LXD pool usage and exact peak restore needs; enforce a hard capacity boundary or prove a safe fail-closed ceiling; verify no NIC/routes and no writable production mounts.
+3. **RL2 — Bounded isolated restore:** restore a verified, manifest-bound artifact into a disposable LXD rootfs; validate SHA-256, decryption/integrity, safe extraction, data scope, release and rollback pointers.
+4. **RL3 — Functional verification:** validate dependencies, release manifests, Git strategy reference, host configuration, journals/evidence, service/timer units, read-only dashboard smoke, regression and restart/rollback.
+5. **RL4 — Independent-host recovery:** restore the full required Restic scope on a distinct host/kernel and produce the signed replacement-host attestation using the separately governed public key.
+6. **RL5 — Migration acceptance:** verify security, data/model/journal continuity, services, dashboard/localization, no split-brain writers/collectors, rollback and explicit human approval.
+7. **RL6 — Retention/decommission:** consider only after independent recovery passes and the owner separately authorizes a reviewed retention plan.
+
+### Evidence and current disposition — 2026-12-04
+
+- Same-host core + sidecar candidate integration: PASS. Temporary candidate archive 352,815,077 bytes; SHA-256 d7fa0079434492a889705f192179df3ba840117f058cc9fedec870e1f24be6ac; full-core restore verified 3,143 release files. A 529,203,200-byte raw sidecar (168 changed paths, zero parent-reused objects, zero tombstones, 5,031 target paths) applied to a new copy; 5,031 final path entries reconciled; parent tree untouched; reader tests 26/26 PASS. Temporary artifacts were removed after evidence capture.
+- Historical LXD application restore (2026-11-23): offline Ubuntu 24.04.5 LTS container, 2 vCPU / 2 GiB, zero NIC/routes, 1,645 tests + 84 subtests passed, 26 service units and 11 timer units passed static validation, read-only dashboard HTTP 200. This fixture is absent from the current live LXD inventory.
+- Overall application recovery remains PASS_WITH_EXCEPTIONS. Same-host candidate integration is not independent-host recovery and is not a production backup.
+- Full-scope Restic replacement-host restore and signed attestation remain NOT PROVEN / NOT AVAILABLE; the Restic retention public key and attestation artifacts were absent in the recorded audit.
+- Current complete HES footprint: 30,927,888,384 bytes (30.928 GB) against the strict <5,000,000,000-byte target; target NOT ACHIEVED.
+- Retention deletion and broad cleanup remain BLOCKED; cleanup_authorized=false.
+
+**No-go:** no backup pruning, release/worktree/candidate retirement, service restart, production deployment, exchange authentication, or live trading is authorized by Recovery Lab documentation or a same-host test.
