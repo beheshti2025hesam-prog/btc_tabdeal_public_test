@@ -15,8 +15,8 @@ The current topology is one production VPS plus a root-owned staging directory a
 - Created /srv/hes-recovery-lab (root:root, mode 0700) with incoming, restore-root, reports, tmp, manifests and lxd-pool.
 - Created LXD directory-backed storage pool hes-recovery-lab at /srv/hes-recovery-lab/lxd-pool.
 - Created offline-only profile hes-recovery-lab-offline: 2 vCPU, 2 GiB RAM, root disk on the Recovery Lab pool, no NIC device.
-- Live LXD inventory: daemon active, version 5.21.10 LTS, zero instances. The 2026-11-23 LXD fixture report is historical; its fixture is not present now.
-- The dir pool uses /dev/vda1 ext4 and has no hard disk quota. No LXD image or instance has been created; no archive was copied/decrypted/extracted.
+- Live LXD inventory (read-only, 2026-12-04): daemon active, version 5.21.10 LTS; two containers exist and both are STOPPED, autostart=false, and attached to the offline-only profile with no NIC device: `hes-restic-clean-restore-20261204` and `hes-restic-recovery-target-final-20261204`. The latter's rootfs contains pre-existing secret copies and remains quarantined; no secret values were read. Running instance count is zero.
+- The dir pool uses /dev/vda1 ext4 and has no hard disk quota. Both current containers share the VPS kernel and root filesystem; they are same-host application recovery targets only. No container was started or mutated during this inspection.
 - Updated the Notion DNA/roadmap, Master Checkpoint, Dashboard backup/recovery documentation and Operations runbook.
 - Updated the separate Recovery Lab GitHub README, operating contract and live VPS preflight report.
 
@@ -49,7 +49,7 @@ This is same-host candidate validation, not an independent replacement-host rest
 - 1,645 tests + 84 subtests passed; active-release smoke passed.
 - 26 HES service units and 11 timer units passed static validation.
 - Read-only dashboard returned HTTP 200 on loopback.
-- The fixture was left STOPPED with autostart disabled at that time. The current live LXD inventory has zero instances; do not describe the old fixture as currently present.
+- The fixture was left STOPPED with autostart disabled at that time. The 2026-11-23 fixture is absent; current live inventory has two separate stopped 2026-12-04 containers (see current inventory above). Do not describe the historical fixture as currently present.
 - Overall application recovery: PASS_WITH_EXCEPTIONS. LXD shared the source VPS kernel and did not prove independent-host recovery.
 
 ## Open blockers and hard safety gates
