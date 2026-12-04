@@ -1,0 +1,72 @@
+name: Smart Cleanup Restore Gate v2
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "scripts/ops/hes_smart_cleanup_manager_v1.py"
+      - "scripts/ops/hes_restic_retention_plan_v1.py"
+      - "tests/test_hes_smart_cleanup_manager_v1.py"
+      - "tests/test_hes_smart_cleanup_restore_gate_*.py"
+      - "tests/ops/test_hes_backup_*.py"
+      - "tests/ops/test_hes_offsite_backup_scope_v2.py"
+      - "tests/ops/test_hes_restic_*.py"
+      - "tests/ops/test_hes_smart_storage_manager_v1.py"
+      - "tests/ops/test_hes_storage_content_dedupe*.py"
+      - "tests/ops/test_precision_entry_journal_retention_v1.py"
+      - "docs/checkpoints/SMART_CLEANUP_RESTORE_GATE_V2_2026-12-04.md"
+      - ".github/workflows/smart-cleanup-restore-gate-v2.yml"
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "scripts/ops/hes_smart_cleanup_manager_v1.py"
+      - "scripts/ops/hes_restic_retention_plan_v1.py"
+      - "tests/test_hes_smart_cleanup_manager_v1.py"
+      - "tests/test_hes_smart_cleanup_restore_gate_*.py"
+      - "tests/ops/test_hes_backup_*.py"
+      - "tests/ops/test_hes_offsite_backup_scope_v2.py"
+      - "tests/ops/test_hes_restic_*.py"
+      - "tests/ops/test_hes_smart_storage_manager_v1.py"
+      - "tests/ops/test_hes_storage_content_dedupe*.py"
+      - "tests/ops/test_precision_entry_journal_retention_v1.py"
+      - "docs/checkpoints/SMART_CLEANUP_RESTORE_GATE_V2_2026-12-04.md"
+      - ".github/workflows/smart-cleanup-restore-gate-v2.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  smart-cleanup-restore-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install test dependencies
+        run: python -m pip install --upgrade pip pytest
+      - name: Compile candidate modules
+        run: python -m py_compile scripts/ops/hes_smart_cleanup_manager_v1.py scripts/ops/hes_restic_retention_plan_v1.py
+      - name: Run storage and recovery regression suite
+        env:
+          PYTHONPATH: .
+        run: >-
+          pytest -q
+          tests/ops/test_hes_backup_archive_verify_v1.py
+          tests/ops/test_hes_backup_retention_v2.py
+          tests/ops/test_hes_encrypted_local_backup_v2.py
+          tests/ops/test_hes_offsite_backup_scope_v2.py
+          tests/ops/test_hes_restic_backup_scripts_v1.py
+          tests/ops/test_hes_restic_offsite_capacity_gate_v1.py
+          tests/ops/test_hes_restic_restore_drill_v1.py
+          tests/ops/test_hes_restic_retention_apply_v1.py
+          tests/ops/test_hes_restic_retention_plan_v1.py
+          tests/ops/test_hes_smart_storage_manager_v1.py
+          tests/ops/test_hes_storage_content_dedupe_units_v1.py
+          tests/ops/test_hes_storage_content_dedupe_v1.py
+          tests/test_hes_smart_cleanup_manager_v1.py
+          tests/test_hes_smart_cleanup_restore_gate_existing_v2.py
+          tests/test_hes_smart_cleanup_restore_gate_v2.py
+          tests/test_precision_entry_journal_retention_v1.py
