@@ -82,7 +82,7 @@ HES must retain one reusable Recovery Lab, not create parallel recovery implemen
 - The staging directory and LXD pool are on /dev/vda1 ext4, the same root filesystem as production. This is logical separation, not a separate disk or mount.
 - LXD daemon: 5.21.10 LTS. Directory-backed pool hes-recovery-lab exists at /srv/hes-recovery-lab/lxd-pool.
 - Offline-only profile hes-recovery-lab-offline exists with 2 vCPU, 2 GiB RAM and a root disk on that pool; the profile has no NIC device.
-- Live LXD instance count is zero. The 2026-11-23 LXD fixture report is historical; the fixture is not present now.
+- Live LXD inventory (read-only, 2026-12-04): two containers are present, both STOPPED, autostart=false, attached to `hes-recovery-lab-offline`, and without a NIC device: `hes-restic-clean-restore-20261204` and `hes-restic-recovery-target-final-20261204`. The latter remains quarantined because its rootfs contains pre-existing secret copies (no values were read). Both share the VPS kernel/root filesystem; running instance count is zero.
 - The dir storage pool has no hard disk quota. Do not launch an instance or restore an archive until a fail-closed peak-space budget and production free-space reserve are proven.
 
 ### Non-negotiable isolation and preservation
@@ -106,7 +106,7 @@ HES must retain one reusable Recovery Lab, not create parallel recovery implemen
 ### Evidence and current disposition — 2026-12-04
 
 - Same-host core + sidecar candidate integration: PASS. Temporary candidate archive 352,815,077 bytes; SHA-256 d7fa0079434492a889705f192179df3ba840117f058cc9fedec870e1f24be6ac; full-core restore verified 3,143 release files. A 529,203,200-byte raw sidecar (168 changed paths, zero parent-reused objects, zero tombstones, 5,031 target paths) applied to a new copy; 5,031 final path entries reconciled; parent tree untouched; reader tests 26/26 PASS. Temporary artifacts were removed after evidence capture.
-- Historical LXD application restore (2026-11-23): offline Ubuntu 24.04.5 LTS container, 2 vCPU / 2 GiB, zero NIC/routes, 1,645 tests + 84 subtests passed, 26 service units and 11 timer units passed static validation, read-only dashboard HTTP 200. This fixture is absent from the current live LXD inventory.
+- Historical LXD application restore (2026-11-23): offline Ubuntu 24.04.5 LTS container, 2 vCPU / 2 GiB, zero NIC/routes, 1,645 tests + 84 subtests passed, 26 service units and 11 timer units passed static validation, read-only dashboard HTTP 200. The 2026-11-23 fixture is absent; the two current 2026-12-04 containers are separate stopped recovery targets and do not prove independent-host recovery.
 - Overall application recovery remains PASS_WITH_EXCEPTIONS. Same-host candidate integration is not independent-host recovery and is not a production backup.
 - Full-scope Restic replacement-host restore and signed attestation remain NOT PROVEN / NOT AVAILABLE; the Restic retention public key and attestation artifacts were absent in the recorded audit.
 - Current complete HES footprint: 30,927,888,384 bytes (30.928 GB) against the strict <5,000,000,000-byte target; target NOT ACHIEVED.
