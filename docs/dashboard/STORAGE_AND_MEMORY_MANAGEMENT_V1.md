@@ -154,7 +154,7 @@ Never render READY from a same-host restore, a same-host sidecar test, an upload
 
 - Staging directory and directory-backed LXD pool hes-recovery-lab exist on /dev/vda1. The pool has no hard disk quota.
 - Offline-only profile hes-recovery-lab-offline exists: 2 vCPU, 2 GiB RAM, root disk only/no NIC.
-- LXD instance count: 0. The historical 2026-11-23 container test is not a current instance.
+- LXD inventory (2026-12-04): two containers exist; both are STOPPED, autostart disabled, and use the offline-only profile with no NIC device. One target (`hes-restic-recovery-target-final-20261204`) remains quarantined because its rootfs contains pre-existing secret copies; no values were read. Running instance count: 0. The 2026-11-23 fixture remains absent.
 - Same-host core + sidecar candidate integration: PASS (3,143 release files; 5,031 final path entries; reader tests 26/26). This is not independent-host proof.
 - Independent full-scope Restic replacement-host restore: NOT PROVEN; signed attestation unavailable; cleanup_authorized=false.
 - Complete HES footprint: 30.928 GB against <5 GB, NOT ACHIEVED.
