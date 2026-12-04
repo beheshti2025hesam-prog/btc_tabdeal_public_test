@@ -123,3 +123,46 @@ The dashboard must separate:
 - REVIEW_STALE_TEMP / REVIEW_TEMP: generic temporary paths only; review status is not deletion authorization.
 
 Show counts and allocated bytes for each class. No automated deletion of Git workspaces, archives, recovery data, model/data snapshots or test evidence.
+
+
+## Recovery Lab & portability observability — 2026-12-04
+
+The dashboard must expose the existing Recovery Lab as a separate **read-only status panel**, reusing the private [hes-recovery-lab repository](https://github.com/beheshti2025hesam-prog/hes-recovery-lab), its restore scripts, manifests and evidence. This panel is not a migration control plane.
+
+### Required fields
+
+- Staging path and permissions: /srv/hes-recovery-lab, root:root mode 0700; incoming, restore-root, reports, tmp, manifests and lxd-pool.
+- Storage location: /dev/vda1 ext4, shared with the production VPS. Explicitly label it as the same root filesystem, not a separate disk.
+- LXD daemon/version, storage pool name/driver/path, pool quota support, profile name, CPU/RAM limits, root-disk pool, NIC list, route count and live instance count.
+- Latest lab preflight timestamp, source artifact ID/commit, manifest version, bytes, SHA-256, encryption/integrity result, safe-extraction result and exact data-scope label.
+- Restore reconciliation: active/rollback/dashboard/precision release manifests, Git strategy ref, host configuration, journal/evidence coverage, service/timer static checks, read-only dashboard smoke, regression and restart/rollback evidence.
+- Resource use: root free bytes/inodes, LXD pool use, exact peak restore-space estimate and complete HES footprint versus the <5,000,000,000-byte target. These are separate measurements.
+- Evidence links and deterministic blocker/reason codes.
+
+### State semantics
+
+- NOT_PROVISIONED: staging exists but no LXD instance is present.
+- PREFLIGHT_BLOCKED: capacity, isolation, source identity or evidence prerequisites are missing.
+- SAME_HOST_LAB_RESTORE_PASS: exact scoped artifact restored and reconciled inside the isolated LXD target.
+- SAME_HOST_CANDIDATE_INTEGRATION_PASS: same-host core/sidecar integration validated, without implying an independent host.
+- INDEPENDENT_HOST_RESTORE_PASS: full required scope restored on a distinct host/kernel and signed attestation validated.
+- MIGRATION_ACCEPTED: security, data, service, dashboard, rollback and explicit human approval gates all passed.
+
+Never render READY from a same-host restore, a same-host sidecar test, an upload, or a historical LXD report. Missing/stale evidence is UNKNOWN/DEGRADED/NOT_PROVEN.
+
+### Current recorded state — 2026-12-04
+
+- Staging directory and directory-backed LXD pool hes-recovery-lab exist on /dev/vda1. The pool has no hard disk quota.
+- Offline-only profile hes-recovery-lab-offline exists: 2 vCPU, 2 GiB RAM, root disk only/no NIC.
+- LXD instance count: 0. The historical 2026-11-23 container test is not a current instance.
+- Same-host core + sidecar candidate integration: PASS (3,143 release files; 5,031 final path entries; reader tests 26/26). This is not independent-host proof.
+- Independent full-scope Restic replacement-host restore: NOT PROVEN; signed attestation unavailable; cleanup_authorized=false.
+- Complete HES footprint: 30.928 GB against <5 GB, NOT ACHIEVED.
+- No delete/prune/move/overwrite/upload/retention or production-control actions are exposed by this panel.
+
+### Acceptance and safety
+
+- Panel is read-only and supports existing Persian RTL / English, German and French LTR localization.
+- Never expose secret values, private keys, passphrases or sensitive credential paths.
+- Do not provide controls to create/start/stop/delete LXD instances, alter storage, change production traffic, mutate risk/strategy policy, or execute trades.
+- A same-VPS LXD target shares the host kernel and root filesystem. It is application-recovery rehearsal only, not a replacement-host acceptance.
