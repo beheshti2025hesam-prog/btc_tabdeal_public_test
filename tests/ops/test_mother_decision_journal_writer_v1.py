@@ -392,3 +392,49 @@ def test_direct_range_engine_evidence_and_independent_gates_survive_journal_proj
     assert projected["candidate_generation_authorized"] is False
     assert projected["execution_enabled"] is False
     assert projected["orders_placed"] is False
+
+
+def test_family_matrix_and_both_snapshot_evaluations_survive_mother_journal_append(tmp_path):
+    mother = _mother()
+    shared = "9" * 64
+    mother["strategy_family_paper_lane"]["family_evaluation_matrix"] = {
+        "schema": "hes_family_evaluation_matrix_v1",
+        "shared_snapshot_sha256": shared,
+        "families": {
+            "trend_breakout": {
+                "candidate_count": 1,
+                "candidates": [{
+                    "candidate_event_id": "trend-event-001",
+                    "shared_snapshot_sha256": shared,
+                    "confirmation": {"state": "UNCONFIRMED"},
+                    "risk": {"state": "RISK_REJECTED"},
+                }],
+            },
+            "range_mean_reversion": {
+                "candidate_state": "NO_CANDIDATE",
+                "candidate": {"state": "NO_CANDIDATE", "reason_codes": ["RANGE_CLASSIFIER_NOT_CONFIRMED"]},
+                "snapshot_sha256": shared,
+                "input_window_sha256": {"15m": "a" * 64, "1h": "b" * 64, "4h": "c" * 64},
+                "confirmation": {"state": "NOT_APPLICABLE"},
+                "risk": {"state": "NOT_APPLICABLE"},
+                "mother_selection_eligible": False,
+            },
+        },
+        "decision_authority": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+
+    expected = deepcopy(mother["strategy_family_paper_lane"]["family_evaluation_matrix"])
+    row = build_mother_journal_record(mother)
+    stored = row["gate_evidence"]["strategy_family_paper_lane"]["family_evaluation_matrix"]
+    assert stored == expected
+    assert stored["families"]["trend_breakout"]["candidates"][0]["shared_snapshot_sha256"] == shared
+    assert stored["families"]["range_mean_reversion"]["snapshot_sha256"] == shared
+    assert stored["execution_enabled"] is False
+    assert stored["orders_placed"] is False
+
+    path = tmp_path / "journal.jsonl"
+    assert ForwardJournalV1(path).append_event(row) is True
+    persisted = json.loads(path.read_text().splitlines()[0])
+    assert persisted["gate_evidence"]["strategy_family_paper_lane"]["family_evaluation_matrix"] == expected
