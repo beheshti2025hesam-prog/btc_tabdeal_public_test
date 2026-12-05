@@ -285,7 +285,7 @@ def _read_range_shadow_report(data_root: Path, *, now: datetime, max_age_seconds
         }
         if scenario["cost_pass"] + scenario["cost_reject"] != raw_candidates:
             raise OpportunityPerformanceDashboardError("range_shadow_cost_reconciliation_failed:" + basis_points)
-        if scenario["one_minute_window_complete"] + scenario["one_minute_window_missing"] != raw_candidates:
+        if scenario["one_minute_window_complete"] + scenario["one_minute_window_missing"] != scenario["cost_pass"]:
             raise OpportunityPerformanceDashboardError("range_shadow_precision_reconciliation_failed:" + basis_points)
         cost_summary[basis_points] = scenario
     top_reasons = [
