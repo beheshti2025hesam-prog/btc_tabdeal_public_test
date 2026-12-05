@@ -363,9 +363,55 @@ def evaluate_strategy_family_paper_lane(
                                  "structure_regime": structure.get("regime"),
                                  "reason_codes": blocked_reasons},
             "research_families": {"range_mean_reversion": range_research},
+        "family_evaluation_matrix": family_evaluation_matrix,
             "paper_candidate_generation_authorized": True, "decision_authority": False,
             "execution_enabled": False, "orders_placed": False,
         }
+    shared_snapshot_sha256 = range_research["snapshot_sha256"]
+    trend_family_evaluations = [
+        {
+            "family_id": candidate.get("parent_family_id", "trend_breakout"),
+            "candidate_event_id": candidate.get("event_id"),
+            "direction": candidate.get("direction"),
+            "status": candidate.get("status"),
+            "confirmation": dict(candidate.get("confirmation", {})),
+            "risk": dict(candidate.get("risk", {})),
+            "reason_codes": list(candidate.get("reason_codes", [])),
+            "execution_enabled": False,
+            "orders_placed": False,
+        }
+        for candidate in rows
+    ]
+    range_gates = range_research["shadow_gates"]
+    family_evaluation_matrix = {
+        "schema": "hes_family_evaluation_matrix_v1",
+        "shared_snapshot_sha256": shared_snapshot_sha256,
+        "source": SOURCE,
+        "symbol": SYMBOL,
+        "timeframe": "15m",
+        "families": {
+            "trend_breakout": {
+                "candidate_count": len(trend_family_evaluations),
+                "candidates": trend_family_evaluations,
+            },
+            "range_mean_reversion": {
+                "candidate_state": range_research["candidate"].get("state"),
+                "candidate_direction": range_research["candidate"].get("direction"),
+                "status": range_research["status"],
+                "confirmation": dict(range_gates.get("confirmation", {})),
+                "risk": dict(range_gates.get("risk", {})),
+                "reason_codes": list(range_research.get("reason_codes", [])),
+                "candidate_generation_authorized": False,
+                "mother_selection_eligible": False,
+                "exclusion_reason": "RANGE_RESEARCH_ONLY_NOT_AUTHORIZED_FOR_MOTHER_SELECTION",
+                "execution_enabled": False,
+                "orders_placed": False,
+            },
+        },
+        "decision_authority": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
     selected = rows[0] if len(rows) == 1 else None
     lane_status = selected["status"] if selected else "MULTIPLE_CANDIDATES_REVIEW_REQUIRED"
     return {
