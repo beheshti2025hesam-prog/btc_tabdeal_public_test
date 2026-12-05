@@ -182,3 +182,69 @@ def test_family_paper_lane_router_grants_only_paper_shadow_authority(monkeypatch
     assert route["candidate_generation_authorized"] is False
     assert route["execution_enabled"] is False and route["orders_placed"] is False
     assert result["regime_consensus"]["status"] == "ALIGNED"
+
+
+def test_verified_range_observation_is_exposed_only_as_research_not_candidate(monkeypatch):
+    _patch_engines(monkeypatch)
+    observation = {
+        "schema": "hes_range_research_observation_v1",
+        "observer_status": "VERIFIED",
+        "observation_id": "hes-range-observation-" + "a" * 64,
+        "source": lane.SOURCE,
+        "symbol": lane.SYMBOL,
+        "timeframe": "15m",
+        "state": "RESEARCH_CANDIDATE",
+        "direction": "LONG",
+        "reason_codes": ["PERSISTENT_TWO_SIDED_RANGE", "BOUNDARY_SWEEP_AND_RECLAIM"],
+        "candidate_generation_authorized": False,
+        "confirmation_approved": False,
+        "risk_approved": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+    result = lane.evaluate_strategy_family_paper_lane(
+        data=_inputs(),
+        structure={"status": "OBSERVED", "regime": "DOWNTREND", "events": ["BOS_BEARISH"]},
+        observed_at=datetime.now(timezone.utc),
+        precision_entry_1m={"status": "READY"},
+        news_context={"status": "READY", "veto_flags": []},
+        range_research_observation=observation,
+    )
+    research = result["research_families"]["range_mean_reversion"]
+    assert research["status"] == "RESEARCH_CANDIDATE_OBSERVED"
+    assert research["observation"]["observation_id"] == observation["observation_id"]
+    assert research["candidate_generation_authorized"] is False
+    assert research["paper_candidate_generation_authorized"] is False
+    assert research["confirmation_approved"] is False
+    assert research["risk_approved"] is False
+    assert research["execution_enabled"] is False
+    assert research["orders_placed"] is False
+    assert result["candidate_count"] == 1
+    assert result["selected_candidate"]["parent_family_id"] == "trend_breakout"
+    assert all(item["parent_family_id"] != "range_mean_reversion" for item in result["candidates"])
+
+
+def test_unverified_range_observation_fails_closed_and_never_changes_candidates(monkeypatch):
+    _patch_engines(monkeypatch)
+    result = lane.evaluate_strategy_family_paper_lane(
+        data=_inputs(),
+        structure={"status": "OBSERVED", "regime": "DOWNTREND", "events": ["BOS_BEARISH"]},
+        observed_at=datetime.now(timezone.utc),
+        precision_entry_1m={"status": "READY"},
+        news_context={"status": "READY", "veto_flags": []},
+        range_research_observation={
+            "schema": "hes_range_research_observation_v1",
+            "observer_status": "VERIFIED",
+            "source": lane.SOURCE,
+            "symbol": lane.SYMBOL,
+            "timeframe": "15m",
+            "state": "RESEARCH_CANDIDATE",
+            "candidate_generation_authorized": True,
+        },
+    )
+    research = result["research_families"]["range_mean_reversion"]
+    assert research["status"] == "OBSERVER_UNAVAILABLE"
+    assert research["candidate_generation_authorized"] is False
+    assert research["observation"]["observer_status"] == "BLOCKED"
+    assert result["candidate_count"] == 1
+    assert result["selected_candidate"]["parent_family_id"] == "trend_breakout"
