@@ -14,6 +14,7 @@ from .indicator_strategy_family_v1 import evaluate_indicator_family, geometry
 from .strategy_gate_pipeline_v1 import evaluate_confirmation_evidence, evaluate_risk_evidence
 from .strategy_family_router_v1 import route_strategy_family
 from .range_research_observer_v1 import build_range_observation_id
+from .range_family_shadow_gates_v1 import evaluate_range_family_shadow_gates
 
 LANE_VERSION = "hes-strategy-family-paper-lane-v1.1.0"
 SOURCE = "gateio_public_spot"
@@ -241,6 +242,16 @@ def evaluate_strategy_family_paper_lane(
     vetoes = sorted(set(x for x in supplied_vetoes if isinstance(x, str) and x in _NEWS_VETOES)) if isinstance(supplied_vetoes, (list, tuple)) else []
     if news_status != "READY":
         vetoes = sorted(set((*vetoes, "NEWS_CONTEXT_NOT_READY")))
+
+    # Range gets its own non-authorizing Confirmation/Risk evidence path.
+    # It remains outside the Trend candidate list and cannot acquire paper or
+    # execution authority from this diagnostic evaluation.
+    range_research["shadow_gates"] = evaluate_range_family_shadow_gates(
+        observation=observation if observation_verified else None,
+        observed_at=observed_at,
+        news_status=news_status,
+        news_veto_flags=vetoes,
+    )
 
     rows = []
     consensus_blocks: list[str] = []
