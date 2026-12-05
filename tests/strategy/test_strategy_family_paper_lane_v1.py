@@ -94,7 +94,7 @@ def test_legacy_range_variant_never_enters_mother_candidate_lane(monkeypatch):
     assert result["candidate_count"] == 1
     assert result["selected_candidate"]["variant_id"] == "trend_confirmation"
     research = result["research_families"]["range_mean_reversion"]
-    assert research["status"] == "RESEARCH_ONLY_NOT_PROMOTED"
+    assert research["status"] == "OBSERVER_UNAVAILABLE"
     assert research["legacy_indicator_variant_observed"] is True
     assert research["candidate_generation_authorized"] is False
     assert research["decision_authority"] is False
@@ -113,7 +113,7 @@ def test_range_only_indicator_candidate_does_not_become_signal(monkeypatch):
     assert result["status"] == "NO_CANDIDATE"
     assert result["selected_candidate"] is None
     assert result["candidate_count"] == 0
-    assert result["research_families"]["range_mean_reversion"]["status"] == "RESEARCH_ONLY_NOT_PROMOTED"
+    assert result["research_families"]["range_mean_reversion"]["status"] == "OBSERVER_UNAVAILABLE"
 
 
 def test_news_veto_overrides_confirmation_and_risk(monkeypatch):
