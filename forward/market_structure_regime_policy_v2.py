@@ -15,8 +15,7 @@ def assess_structure_regime_v2(
     """Classify directional structure without treating mixed HH/LL as a range.
 
     Directional states require both the latest same-kind swing labels and a
-    recent BOS/CHOCH sequence with at least two of the last three events aligned
-    and the latest event in the same direction. RANGE is reserved for a contracting
+    latest directional BOS/CHOCH event aligned with the latest high/low swing direction. RANGE is reserved for a contracting
     high/low structure with no directional break event. Ambiguous/expanding
     structures remain UNKNOWN (fail closed).
     """
@@ -56,32 +55,32 @@ def assess_structure_regime_v2(
     latest_low = low_labels[-1]
 
     if latest_high == "HH" and latest_low == "HL":
-        if len(recent_directions) >= 3 and recent_directions[-1] == "BULLISH" and recent_directions.count("BULLISH") >= 2:
+        if recent_directions and recent_directions[-1] == "BULLISH":
             return {
                 "policy_version": VERSION,
                 "regime": "UPTREND",
-                "reason_codes": ["CONFIRMED_HIGHER_HIGH_HIGHER_LOW_AND_BULLISH_BREAK_CONSENSUS"],
+                "reason_codes": ["CONFIRMED_HIGHER_HIGH_HIGHER_LOW_AND_LATEST_BULLISH_BREAK"],
                 "evidence": evidence,
             }
         return {
             "policy_version": VERSION,
             "regime": "UNKNOWN",
-            "reason_codes": ["BULLISH_SWING_STRUCTURE_WITHOUT_ALIGNED_BREAK_CONSENSUS"],
+            "reason_codes": ["BULLISH_SWING_STRUCTURE_WITHOUT_LATEST_BULLISH_BREAK"],
             "evidence": evidence,
         }
 
     if latest_high == "LH" and latest_low == "LL":
-        if len(recent_directions) >= 3 and recent_directions[-1] == "BEARISH" and recent_directions.count("BEARISH") >= 2:
+        if recent_directions and recent_directions[-1] == "BEARISH":
             return {
                 "policy_version": VERSION,
                 "regime": "DOWNTREND",
-                "reason_codes": ["CONFIRMED_LOWER_HIGH_LOWER_LOW_AND_BEARISH_BREAK_CONSENSUS"],
+                "reason_codes": ["CONFIRMED_LOWER_HIGH_LOWER_LOW_AND_LATEST_BEARISH_BREAK"],
                 "evidence": evidence,
             }
         return {
             "policy_version": VERSION,
             "regime": "UNKNOWN",
-            "reason_codes": ["BEARISH_SWING_STRUCTURE_WITHOUT_ALIGNED_BREAK_CONSENSUS"],
+            "reason_codes": ["BEARISH_SWING_STRUCTURE_WITHOUT_LATEST_BEARISH_BREAK"],
             "evidence": evidence,
         }
 
