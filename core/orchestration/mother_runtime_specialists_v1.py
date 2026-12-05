@@ -641,6 +641,7 @@ class DecisionSpecialistV1:
         lane_builder = getattr(self.market, "ensure_family_paper_lane", None)
         lane = lane_builder(context.get("news_context")) if callable(lane_builder) else {}
         decision["strategy_family_paper_lane"] = lane
+        decision["family_evaluation_matrix"] = lane.get("family_evaluation_matrix") if isinstance(lane, Mapping) else None
         refs = _unique((*self.market.batch_refs(),
                         "strategy_family_paper_lane_sha256:" + _canonical_hash(lane),
                         "final_gate_sha256:" + _canonical_hash(decision)))
