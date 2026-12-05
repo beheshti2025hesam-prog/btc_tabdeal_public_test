@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import forward.strategy_family_paper_lane_v1 as lane
+import core.orchestration.mother_runtime_specialists_v1 as mother_runtime
 from forward.indicator_strategy_family_v1 import IndicatorCandidate
 
 
@@ -170,3 +171,32 @@ def test_stored_observer_payload_cannot_change_range_result_or_snapshot_identity
     assert a["candidate"] == b["candidate"]
     assert a["reason_codes"] == b["reason_codes"]
     assert plain["selected_candidate"] == stale["selected_candidate"]
+
+
+
+def test_live_mother_family_lane_never_reads_persisted_range_observer(monkeypatch):
+    market = mother_runtime.LiveMarketContextV1.__new__(mother_runtime.LiveMarketContextV1)
+    data = _inputs()
+    market.snapshot_sha256 = "d" * 64
+    market.observed_at = _observed_at(data)
+    market.family_paper_lane = None
+    market.family_paper_lane_news_hash = None
+    market.precision_1m = {"status": "READY"}
+    market.load = lambda: data
+    market.ensure_structure = lambda: {"status": "OBSERVED", "regime": "RANGE"}
+    market.ensure_range_research_observation = lambda: (_ for _ in ()).throw(
+        AssertionError("persisted Observer must not be read by the family lane")
+    )
+    captured = {}
+
+    def evaluate(**kwargs):
+        captured.update(kwargs)
+        return {"status": "NO_CANDIDATE", "candidate_count": 0}
+
+    monkeypatch.setattr(mother_runtime, "evaluate_strategy_family_paper_lane", evaluate)
+    result = market.ensure_family_paper_lane({"status": "READY", "veto_flags": []})
+
+    assert result["status"] == "NO_CANDIDATE"
+    assert captured["range_research_observation"] is None
+    assert captured["data"] is data
+    assert captured["observed_at"] == market.observed_at
