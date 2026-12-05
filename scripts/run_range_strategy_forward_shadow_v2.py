@@ -8,6 +8,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from forward.range_strategy_engine_v2 import CostModel,evaluate_range_strategy
+from forward.range_research_observer_v1 import build_range_observation_id
 from forward.universal_indicator_engine_v1 import OHLCVBar
 
 DATA=Path("/opt/hes-trade-agent/data/forward")
@@ -36,6 +37,19 @@ def load(tf,path):
     return bars,hashlib.sha256(raw).hexdigest()
 
 
+def _window_sha256(bars):
+    payload = [
+        [bar.timestamp, bar.open, bar.high, bar.low, bar.close,
+         bar.volume, bar.quote_volume, bool(bar.closed)]
+        for bar in bars
+    ]
+    raw = json.dumps(
+        payload, sort_keys=True, separators=(",", ":"),
+        ensure_ascii=True, allow_nan=False,
+    ).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
 def main():
     loaded={}; hashes={}
     for tf,path in FILES.items():
@@ -48,6 +62,7 @@ def main():
         "one_minute_window_missing":0} for x in COSTS}
     rejects=Counter()
     sweep_prefilter=0
+    latest_observation=None
     for i in range(219,len(b15)):
         bar=b15[i]
         observed_epoch=bar.timestamp+900
@@ -62,6 +77,50 @@ def main():
         c=evaluate_range_strategy(source="gateio_public_spot",symbol="BTC_USDT",timeframe="15m",
             observed_at=observed,bars_15m=w15,bars_1h=w1,bars_4h=w4,
             cost_model=CostModel("ZERO_COST_SCREEN",0.0,False))
+        input_hashes = {
+            "15m": _window_sha256(w15),
+            "1h": _window_sha256(w1),
+            "4h": _window_sha256(w4),
+        }
+        latest_observation = {
+            "schema": "hes_range_research_observation_v1",
+            "observation_id": build_range_observation_id(
+                policy_version=c.policy_version,
+                observed_at=c.observed_at,
+                input_window_sha256=input_hashes,
+            ),
+            "family_id": c.family_id,
+            "family_version": c.family_version,
+            "policy_id": c.policy_id,
+            "policy_version": c.policy_version,
+            "source": "gateio_public_spot",
+            "symbol": "BTC_USDT",
+            "timeframe": "15m",
+            "observed_at": c.observed_at,
+            "last_closed_15m_open_time": w15[-1].timestamp,
+            "last_closed_15m_close_time": w15[-1].timestamp + 900,
+            "input_window_sha256": input_hashes,
+            "input_window_candles": {
+                "15m": len(w15), "1h": len(w1), "4h": len(w4),
+            },
+            "state": c.state,
+            "direction": c.direction,
+            "reason_codes": list(c.reason_codes),
+            "feature_snapshot": dict(c.feature_snapshot),
+            "entry_reference": c.entry_reference,
+            "stop_loss": c.stop_loss,
+            "take_profit": c.take_profit,
+            "gross_rr": c.gross_rr,
+            "net_rr_estimate": c.net_rr_estimate,
+            "cost_model_id": c.cost_model_id,
+            "cost_model_verified": False,
+            "research_only": True,
+            "candidate_generation_authorized": False,
+            "confirmation_approved": False,
+            "risk_approved": False,
+            "execution_enabled": False,
+            "orders_placed": False,
+        }
         if c.state!="RESEARCH_CANDIDATE":
             if c.reason_codes: rejects.update(c.reason_codes)
             # Count sweep/reclaim prefilter independently from the final policy result.
@@ -89,6 +148,9 @@ def main():
                 all(window[j+1].timestamp-window[j].timestamp==60 for j in range(len(window)-1)))
             item["one_minute_window_complete" if complete else "one_minute_window_missing"]+=1
     report={"schema":"hes_range_strategy_v2_forward_shadow_report","policy_version":"2.0.0-research",
+        "updated_at":datetime.now(timezone.utc).isoformat(),
+        "source":"gateio_public_spot","symbol":"BTC_USDT","timeframe":"15m",
+        "latest_observation":latest_observation,
         "status":"RESEARCH_ONLY_NOT_ACTIVE","execution_enabled":False,"orders_placed":False,
         "source_files":{tf:{"path":str(FILES[tf]),"sha256":hashes[tf],"rows":len(loaded[tf]),
             "first_open_utc":datetime.fromtimestamp(loaded[tf][0].timestamp,tz=timezone.utc).isoformat(),
