@@ -278,11 +278,16 @@ def _read_range_shadow_report(data_root: Path, *, now: datetime, max_age_seconds
         raw_candidates = _nonnegative_int(item.get("raw_candidates"), "range_raw_candidates_" + basis_points)
         if raw_candidates != candidate_count:
             raise OpportunityPerformanceDashboardError("range_shadow_cost_candidate_mismatch")
-        cost_summary[basis_points] = {
+        scenario = {
             key: _nonnegative_int(item.get(key), "range_cost_" + basis_points + "_" + key)
             for key in ("raw_candidates", "cost_pass", "cost_reject",
                         "one_minute_window_complete", "one_minute_window_missing")
         }
+        if scenario["cost_pass"] + scenario["cost_reject"] != raw_candidates:
+            raise OpportunityPerformanceDashboardError("range_shadow_cost_reconciliation_failed:" + basis_points)
+        if scenario["one_minute_window_complete"] + scenario["one_minute_window_missing"] != raw_candidates:
+            raise OpportunityPerformanceDashboardError("range_shadow_precision_reconciliation_failed:" + basis_points)
+        cost_summary[basis_points] = scenario
     top_reasons = [
         {"reason_code": key, "count": value,
          "share_pct": round(value * 100.0 / evaluated, 2) if evaluated else None}
@@ -415,11 +420,13 @@ def _read_indicator_forward_paper(data_root: Path, *, now: datetime, max_age_sec
         if candidate_id not in opened_event_ids:
             unmatched += 1
         if (
-            row.get("decision_authority") is not False
+            row.get("candidate_generation_authorized", safety["candidate_generation_authorized"]) is not False
+            or row.get("decision_authority") is not False
             or row.get("execution_enabled") is not False
             or row.get("orders_placed") is not False
             or row.get("performance_eligible") is not False
             or row.get("research_only") is not True
+            or row.get("risk_gate_bypass", safety["risk_gate_bypass"]) is not False
             or row.get("training_label_eligible") is not False
         ):
             raise OpportunityPerformanceDashboardError("indicator_paper_outcome_safety_violation")
@@ -612,9 +619,17 @@ def read_opportunity_performance_dashboard(
                         state_value = check.get("state")
                         check_counter[state_value if state_value in {"PASS", "FAIL"} else "UNKNOWN"] += 1
 
+    candidate_preapproval_by_id = {
+        row["candidate_event_id"]: row["preapproval_paper_eligible"] for row in candidates
+    }
     outcome_ids = set()
+    outcome_candidate_ids = set()
     outcome_counts = Counter()
     outcome_preapproval = Counter()
+    cohort_outcome_counts = {
+        "preapproval_paper": Counter(),
+        "research_only": Counter(),
+    }
     eligible_outcomes = 0
     unmatched_outcomes = 0
     for row in outcomes:
@@ -625,13 +640,29 @@ def read_opportunity_performance_dashboard(
         outcome_ids.add(event_id)
         if candidate_id not in candidate_ids:
             unmatched_outcomes += 1
+        else:
+            if candidate_id in outcome_candidate_ids:
+                raise OpportunityPerformanceDashboardError("duplicate_candidate_outcome")
+            outcome_candidate_ids.add(candidate_id)
         outcome = row.get("outcome")
         if not isinstance(outcome, str):
             raise OpportunityPerformanceDashboardError("outcome_class_invalid")
-        outcome_counts[outcome.lower()] += 1
+        normalized_outcome = outcome.lower()
+        outcome_counts[normalized_outcome] += 1
         if type(row.get("preapproval_paper_eligible")) is not bool or type(row.get("performance_eligible")) is not bool:
             raise OpportunityPerformanceDashboardError("outcome_eligibility_flag_invalid")
-        outcome_preapproval["ELIGIBLE" if row["preapproval_paper_eligible"] else "RESEARCH_ONLY"] += 1
+        if candidate_id in candidate_preapproval_by_id:
+            candidate_preapproval = candidate_preapproval_by_id[candidate_id]
+            if row["preapproval_paper_eligible"] is not candidate_preapproval:
+                raise OpportunityPerformanceDashboardError("outcome_candidate_cohort_mismatch")
+            if row["performance_eligible"] and not candidate_preapproval:
+                raise OpportunityPerformanceDashboardError("research_outcome_marked_performance_eligible")
+            cohort = "preapproval_paper" if candidate_preapproval else "research_only"
+            outcome_preapproval["ELIGIBLE" if candidate_preapproval else "RESEARCH_ONLY"] += 1
+            if normalized_outcome in {"win", "wins"}:
+                cohort_outcome_counts[cohort]["wins"] += 1
+            elif normalized_outcome in {"loss", "losses"}:
+                cohort_outcome_counts[cohort]["losses"] += 1
         eligible_outcomes += int(row["performance_eligible"])
     if unmatched_outcomes != _nonnegative_int(metrics.get("unmatched_outcome_records"), "unmatched_outcome_records"):
         raise OpportunityPerformanceDashboardError("outcome_linkage_report_mismatch")
@@ -697,6 +728,14 @@ def read_opportunity_performance_dashboard(
         raise OpportunityPerformanceDashboardError("preapproval_candidate_report_mismatch")
     if _nonnegative_int(metrics.get("preapproval_paper_outcomes"), "preapproval_outcomes") != preapproval_outcome_count:
         raise OpportunityPerformanceDashboardError("preapproval_outcome_report_mismatch")
+    for cohort, metric_prefix in (
+        ("preapproval_paper", "preapproval_paper"),
+        ("research_only", "research_only"),
+    ):
+        for result in ("wins", "losses"):
+            metric_value = _nonnegative_int(metrics.get(metric_prefix + "_" + result), metric_prefix + "_" + result)
+            if metric_value != cohort_outcome_counts[cohort].get(result, 0):
+                raise OpportunityPerformanceDashboardError("outcome_metric_ledger_mismatch:" + metric_prefix + "_" + result)
 
     funnel = {
         "strategy_candidate_records": candidate_count,
