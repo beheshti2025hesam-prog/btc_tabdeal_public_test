@@ -1,7 +1,7 @@
 # HES Dashboard — Smart Memory & Storage Management
 
-**Policy version:** 1.2 — 2026-12-05  
-**Current acceptance target:** application/runtime strictly below **10,000,000,000 bytes (10 decimal GB)** and aggregate HES service memory strictly below **5,000,000,000 bytes (5 decimal GB)**.  
+**Policy version:** 1.2 — 2026-12-05
+**Current acceptance target:** application/runtime strictly below **10,000,000,000 bytes (10 decimal GB)** and aggregate HES service memory strictly below **5,000,000,000 bytes (5 decimal GB)**.
 **Current state:** application/runtime disk OVER BUDGET; RAM sample below target but representative soak NOT_PROVEN. The historical 5 GB complete-footprint figure is a separate legacy diagnostic.
 
 ## 1. Scope and baseline
