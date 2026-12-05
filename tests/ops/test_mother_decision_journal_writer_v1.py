@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from datetime import datetime, timezone, timedelta
+from hashlib import sha256
 import json
 
 import pytest
@@ -242,3 +243,48 @@ def test_range_research_observation_is_attached_to_existing_mother_journal_evide
     assert stored["execution_enabled"] is False
     assert row["execution_enabled"] is False
     assert row["orders_placed"] is False
+
+
+def test_same_range_observation_is_idempotent_in_existing_mother_journal_identity():
+    def payload_with_observation(observation_id):
+        mother = _mother()
+        lane = mother["strategy_family_paper_lane"]
+        lane["research_families"] = {
+            "range_mean_reversion": {
+                "status": "NO_SETUP_ON_LATEST_WINDOW",
+                "observation": {
+                    "schema": "hes_range_research_observation_v1",
+                    "observer_status": "VERIFIED",
+                    "observation_id": observation_id,
+                    "candidate_generation_authorized": False,
+                    "confirmation_approved": False,
+                    "risk_approved": False,
+                    "execution_enabled": False,
+                    "orders_placed": False,
+                },
+                "candidate_generation_authorized": False,
+                "paper_candidate_generation_authorized": False,
+                "decision_authority": False,
+                "execution_enabled": False,
+                "orders_placed": False,
+            }
+        }
+        stable_lane_hash = sha256(json.dumps(
+            lane, sort_keys=True, separators=(",", ":"), ensure_ascii=True,
+        ).encode()).hexdigest()
+        mother["stages"][2]["evidence_refs"].append(
+            "strategy_family_paper_lane_sha256:" + stable_lane_hash
+        )
+        return mother
+
+    first = build_mother_journal_record(
+        payload_with_observation("hes-range-observation-" + "a" * 64)
+    )
+    repeated = build_mother_journal_record(
+        payload_with_observation("hes-range-observation-" + "a" * 64)
+    )
+    next_window = build_mother_journal_record(
+        payload_with_observation("hes-range-observation-" + "b" * 64)
+    )
+    assert first["event_id"] == repeated["event_id"]
+    assert first["event_id"] != next_window["event_id"]
