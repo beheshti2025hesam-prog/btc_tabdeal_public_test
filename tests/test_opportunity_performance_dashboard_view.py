@@ -346,6 +346,19 @@ class OpportunityPerformanceViewTests(unittest.TestCase):
         self.assertEqual(range_view["source_hash_mismatch_timeframes"], ["1m"])
         self.assertEqual(range_view["evaluated_setup_windows"], 5)
 
+    def test_range_precision_window_counts_reconcile_only_after_cost_pass(self):
+        report, journal, now = fixture_files(self.root)
+        range_path = self.root / "range_strategy_v2_forward_shadow_latest.json"
+        payload = json.loads(range_path.read_text(encoding="utf-8"))
+        payload["candidate_setup_count"] = 1
+        scenario = payload["cost_scenarios"]["5"]
+        scenario.update({"raw_candidates": 1, "cost_pass": 1, "cost_reject": 0,
+                         "one_minute_window_complete": 0, "one_minute_window_missing": 0})
+        range_path.write_text(json.dumps(payload), encoding="utf-8")
+        view = read_opportunity_performance_dashboard(report_path=report, journal_path=journal, now=now)
+        self.assertEqual(view["range_research"]["status"], "BLOCKED")
+        self.assertIn("range_shadow_precision_reconciliation_failed:5", view["range_research"]["reason"])
+
     def test_range_setup_source_mismatch_marks_replay_stale(self):
         report, journal, now = fixture_files(self.root)
         (self.root / "global_market_candles_v1.jsonl").write_text("changed-15m-source", encoding="utf-8")
