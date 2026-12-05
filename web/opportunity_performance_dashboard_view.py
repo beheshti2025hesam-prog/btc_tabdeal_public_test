@@ -13,6 +13,11 @@ import os
 EXPECTED_REPORT_SCHEMA = "hes_strategy_policy_v2_forward_evaluation"
 EXPECTED_SOURCE = "gateio_public_spot"
 EXPECTED_SYMBOL = "BTC_USDT"
+LEGACY_FAMILY_ROUTE_VERSIONS = {
+    "range_mean_reversion": {
+        "hes-range-mean-reversion-research-v1.1": "hes-strategy-family-router-v1.0.0",
+    },
+}
 CANDIDATE_SCHEMA = "hes_strategy_policy_v2_paper_candidate"
 OUTCOME_SCHEMA = "hes_strategy_policy_v2_paper_outcome"
 MOTHER_SCHEMA = "hes_mother_decision_journal_event_v1"
@@ -678,21 +683,124 @@ def read_opportunity_performance_dashboard(
     risk = gate.get("risk") if isinstance(gate.get("risk"), dict) else {}
 
     families_raw = family_report.get("families")
-    if not isinstance(families_raw, dict):
-        raise OpportunityPerformanceDashboardError("family_attribution_missing")
+    if (
+        not isinstance(families_raw, dict)
+        or not families_raw
+        or family_report.get("execution_enabled") is not False
+        or family_report.get("orders_placed") is not False
+    ):
+        raise OpportunityPerformanceDashboardError("family_attribution_missing_or_unsafe")
+    family_candidates = Counter()
+    family_outcomes = Counter()
+    family_raw_outcomes: dict[str, Counter] = {}
+    family_performance_eligible = Counter()
+    family_preapproval_outcomes = Counter()
+    candidate_family_by_id: dict[str, str | None] = {}
+    unattributed_family_candidates = 0
+    unattributed_family_outcomes = 0
+    for candidate in candidates:
+        evidence = candidate.get("gate_evidence")
+        candidate_route = evidence.get("strategy_family_route") if isinstance(evidence, dict) else None
+        family_id = (
+            candidate.get("strategy_family_id")
+            or (candidate_route.get("family_id") if isinstance(candidate_route, dict) else None)
+        )
+        if not isinstance(candidate_route, dict) or not isinstance(family_id, str) or family_id not in families_raw:
+            candidate_family_by_id[candidate["candidate_event_id"]] = None
+            unattributed_family_candidates += 1
+            continue
+        family_item = families_raw[family_id]
+        expected_version = family_item.get("family_version")
+        expected_activation = family_item.get("activation_state", family_item.get("status"))
+        route_version = candidate_route.get("family_version")
+        candidate_version = candidate.get("strategy_family_version")
+        candidate_activation = candidate.get("strategy_family_activation_state") or candidate_route.get("activation_state")
+        legacy_router = LEGACY_FAMILY_ROUTE_VERSIONS.get(family_id, {}).get(route_version)
+        route_version_is_current = route_version == expected_version
+        route_version_is_known_legacy = (
+            isinstance(legacy_router, str)
+            and candidate_route.get("router_version") == legacy_router
+        )
+        if (
+            candidate_route.get("family_id") != family_id
+            or not (route_version_is_current or route_version_is_known_legacy)
+            or candidate_version not in (None, route_version)
+            or candidate_activation != expected_activation
+            or candidate_route.get("activation_state") != expected_activation
+            or candidate.get("source") != EXPECTED_SOURCE
+            or candidate.get("symbol") != EXPECTED_SYMBOL
+            or candidate_route.get("symbol") != EXPECTED_SYMBOL
+            or candidate_route.get("timeframe") != "15m"
+            or candidate_route.get("candidate_generation_authorized") is not False
+            or candidate_route.get("execution_enabled") is not False
+            or candidate_route.get("orders_placed") is not False
+            or candidate.get("execution_enabled") is not False
+            or candidate.get("orders_placed") is not False
+        ):
+            raise OpportunityPerformanceDashboardError("family_candidate_identity_or_safety_mismatch")
+        candidate_family_by_id[candidate["candidate_event_id"]] = family_id
+        family_candidates[family_id] += 1
+
+    for outcome in outcomes:
+        family_id = candidate_family_by_id.get(outcome["candidate_event_id"])
+        if family_id is None:
+            unattributed_family_outcomes += 1
+            continue
+        family_outcomes[family_id] += 1
+        outcome_name = str(outcome.get("outcome", "UNKNOWN"))
+        family_raw_outcomes.setdefault(family_id, Counter())[outcome_name] += 1
+        if outcome.get("performance_eligible") is True and outcome_name in {"wins", "losses", "flats"}:
+            family_performance_eligible[family_id] += 1
+        if outcome.get("preapproval_paper_eligible") is True:
+            family_preapproval_outcomes[family_id] += 1
+
+    if (
+        _nonnegative_int(family_report.get("unattributed_candidate_count"), "family_unattributed_candidates")
+        != unattributed_family_candidates
+        or _nonnegative_int(family_report.get("unattributed_outcome_count"), "family_unattributed_outcomes")
+        != unattributed_family_outcomes
+        or _nonnegative_int(family_report.get("unmatched_outcome_count"), "family_unmatched_outcomes")
+        != unmatched_outcomes
+    ):
+        raise OpportunityPerformanceDashboardError("family_report_linkage_reconciliation_failed")
+
     families = []
     for family_id, item in sorted(families_raw.items()):
         if not isinstance(item, dict):
             raise OpportunityPerformanceDashboardError("family_attribution_invalid")
+        candidate_count_for_family = _nonnegative_int(item.get("candidate_count"), "family_candidate_count")
+        outcome_count_for_family = _nonnegative_int(item.get("outcome_count"), "family_outcome_count")
+        raw_counts = item.get("raw_outcome_counts")
+        if not isinstance(raw_counts, dict):
+            raise OpportunityPerformanceDashboardError("family_raw_outcome_counts_invalid")
+        normalized_raw_counts = {
+            str(name): _nonnegative_int(count, "family_raw_outcome_count")
+            for name, count in raw_counts.items()
+        }
+        eligible_count = _nonnegative_int(item.get("performance_eligible_resolved"), "family_eligible_resolved")
+        preapproval_count = _nonnegative_int(item.get("preapproval_paper_eligible_outcomes"), "family_preapproval_outcomes")
+        if (
+            candidate_count_for_family != family_candidates.get(family_id, 0)
+            or outcome_count_for_family != family_outcomes.get(family_id, 0)
+            or normalized_raw_counts != dict(family_raw_outcomes.get(family_id, Counter()))
+            or eligible_count != family_performance_eligible.get(family_id, 0)
+            or preapproval_count != family_preapproval_outcomes.get(family_id, 0)
+            or item.get("execution_enabled") is not False
+            or item.get("orders_placed") is not False
+        ):
+            raise OpportunityPerformanceDashboardError("family_report_ledger_reconciliation_failed:" + str(family_id))
+        journal_event_count = item.get("journal_event_count")
+        if journal_event_count is not None and _nonnegative_int(journal_event_count, "family_journal_event_count") != candidate_count_for_family + outcome_count_for_family:
+            raise OpportunityPerformanceDashboardError("family_journal_event_count_mismatch:" + str(family_id))
         families.append({
             "family_id": family_id,
             "family_version": item.get("family_version"),
             "activation_state": item.get("activation_state", item.get("status", "UNKNOWN")),
-            "candidate_count": _nonnegative_int(item.get("candidate_count"), "family_candidate_count"),
-            "outcome_count": _nonnegative_int(item.get("outcome_count"), "family_outcome_count"),
-            "raw_outcome_counts": item.get("raw_outcome_counts") if isinstance(item.get("raw_outcome_counts"), dict) else {},
-            "performance_eligible_resolved": _nonnegative_int(item.get("performance_eligible_resolved"), "family_eligible_resolved"),
-            "preapproval_paper_eligible_outcomes": _nonnegative_int(item.get("preapproval_paper_eligible_outcomes"), "family_preapproval_outcomes"),
+            "candidate_count": candidate_count_for_family,
+            "outcome_count": outcome_count_for_family,
+            "raw_outcome_counts": normalized_raw_counts,
+            "performance_eligible_resolved": eligible_count,
+            "preapproval_paper_eligible_outcomes": preapproval_count,
         })
 
     mother, journal_meta = _journal_summary(journal_file)
