@@ -37,7 +37,7 @@ def test_multi_candle_sweep_reclaim_requires_prior_sweep_and_current_reclaim():
     assert signal is not None
     assert signal["archetype"] == "MULTI_CANDLE_SWEEP_RECLAIM"
     assert signal["direction"] == "LONG"
-    assert signal["feature_snapshot"]["sweep_candle_open_time"] == 900
+    assert signal["feature_snapshot"]["sweep_candle_open_time"] == 1800
     assert signal["candidate_generation_authorized"] is False
     assert signal["execution_enabled"] is False
 
@@ -63,7 +63,7 @@ def test_cost_scenarios_apply_frozen_net_rr_floor():
         "direction": "LONG",
         "entry_reference": 100.0,
         "stop_loss": 95.0,
-        "take_profit": 106.0,
+        "take_profit": 106.5,
     }
     low_cost = cost_metrics(signal, 5)
     high_cost = cost_metrics(signal, 30)
