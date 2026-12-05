@@ -92,6 +92,7 @@ const dashboardBaseUrl = process.env.HES_DASHBOARD_SMOKE_BASE_URL || "http://127
     let directMarketDataRequest = false;
     let chartAssetResponse = null;
     let logoAssetResponse = null;
+    let emblemAssetResponse = null;
     const consoleErrors = [];
     const pageErrors = [];
     const requestFailures = [];
@@ -115,7 +116,10 @@ const dashboardBaseUrl = process.env.HES_DASHBOARD_SMOKE_BASE_URL || "http://127
         if (responseUrl.pathname === "/static/third_party/lightweight-charts/5.0.8/lightweight-charts.standalone.production.js") {
           chartAssetResponse = { status: response.status(), content_type: response.headers()["content-type"] || null };
         }
-        if (responseUrl.pathname === "/static/hes-mark.svg") {
+        if (responseUrl.pathname === "/static/hes-official-emblem.png") {
+          emblemAssetResponse = { status: response.status(), content_type: response.headers()["content-type"] || null };
+        }
+        if (responseUrl.pathname === "/static/hes-official-logo.png") {
           logoAssetResponse = { status: response.status(), content_type: response.headers()["content-type"] || null };
         }
         const url = new URL(response.url());
@@ -276,8 +280,14 @@ const dashboardBaseUrl = process.env.HES_DASHBOARD_SMOKE_BASE_URL || "http://127
     assert.equal(candlePayload.taker_buy_flow_available, false);
     assert.equal(candlePayload.venue, "gateio");
     assert.equal(candlePayload.execution_enabled, false);
-    assert.equal(logoAssetResponse?.status, 200, "HES logo asset must be served locally");
-    assert.ok((logoAssetResponse?.content_type || "").startsWith("image/svg+xml"), "HES logo must be served as SVG");
+    const emblemCheck = await page.request.get(`${dashboardBaseUrl}/static/hes-official-emblem.png`);
+    const wordmarkCheck = await page.request.get(`${dashboardBaseUrl}/static/hes-official-logo.png`);
+    emblemAssetResponse = { status: emblemCheck.status(), content_type: emblemCheck.headers()["content-type"] || null };
+    logoAssetResponse = { status: wordmarkCheck.status(), content_type: wordmarkCheck.headers()["content-type"] || null };
+    assert.equal(emblemAssetResponse.status, 200, "official HES emblem must be served locally");
+    assert.ok((emblemAssetResponse.content_type || "").startsWith("image/png"), "official HES emblem must be served as PNG");
+    assert.equal(logoAssetResponse.status, 200, "official HES wordmark must be served locally");
+    assert.ok((logoAssetResponse.content_type || "").startsWith("image/png"), "official HES wordmark must be served as PNG");
     assert.equal(externalChartCdnRequested, false, "chart must not request a remote CDN");
     assert.equal(directMarketDataRequest, false, "dashboard must read the persisted global feed, not call an exchange REST endpoint");
 
@@ -423,6 +433,7 @@ const dashboardBaseUrl = process.env.HES_DASHBOARD_SMOKE_BASE_URL || "http://127
       chart_script_integrity: ui.chartScriptIntegrity,
       chart_asset_response: chartAssetResponse,
       logo_asset_response: logoAssetResponse,
+      emblem_asset_response: emblemAssetResponse,
       logo_rendered: !!ui.logo && ui.logo.complete && ui.logo.naturalWidth > 0 && ui.logo.naturalHeight > 0,
       visible_candle_pixels: candlePixels,
       console_errors: consoleErrors,
@@ -651,6 +662,7 @@ const dashboardBaseUrl = process.env.HES_DASHBOARD_SMOKE_BASE_URL || "http://127
       chart_all_candles_match_api_batch: true,
       execution_enabled: false,
       logo_asset_response: logoAssetResponse,
+      emblem_asset_response: emblemAssetResponse,
       logo_rendered: !!ui.logo && ui.logo.complete && ui.logo.naturalWidth > 0 && ui.logo.naturalHeight > 0,
       message: oneMinuteUi.message
     };
