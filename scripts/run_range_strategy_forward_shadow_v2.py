@@ -11,7 +11,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from forward.range_strategy_diagnostics_v1 import diagnose_range_candidate
+from forward.range_strategy_diagnostics_v1 import (
+    SCHEMA as DIAGNOSTIC_SCHEMA,
+    VERSION as DIAGNOSTIC_VERSION,
+    diagnose_range_candidate,
+)
 from forward.range_strategy_engine_v2 import CostModel, evaluate_range_strategy
 from forward.sealed_jsonl_segments_v1 import logical_sha256, read_jsonl_records
 from forward.universal_indicator_engine_v1 import OHLCVBar
@@ -260,8 +264,8 @@ def main():
         "candidate_setup_count": candidate_count,
         "rejection_reason_counts": dict(first_failure_counts),
         "diagnostics": {
-            "schema": "hes_range_strategy_multi_failure_report_v1",
-            "version": "hes-range-multi-failure-diagnostics-v1.0.0",
+            "schema": DIAGNOSTIC_SCHEMA,
+            "version": DIAGNOSTIC_VERSION,
             "status": diagnostic_status,
             "method": "OVERLAPPING_INDEPENDENT_PREDICATE_COUNTS",
             "evaluated_windows": evaluated_windows,
