@@ -13,26 +13,37 @@ EXPECTED_HOST = "hes-vps-recovery-v1"
 BASE_REQUIRED_FULL_PATHS = frozenset({
     "/etc/apt", "/etc/cloud", "/etc/cron.d", "/etc/cron.daily",
     "/etc/cron.hourly", "/etc/cron.weekly", "/etc/environment", "/etc/fstab",
-    "/etc/hes-trade-agent", "/etc/hostname", "/etc/hosts", "/etc/logrotate.d",
+    "/etc/hes-trade-agent", "/etc/passwd", "/etc/group", "/etc/shadow", "/etc/gshadow", "/etc/subuid", "/etc/subgid", "/etc/hostname", "/etc/hosts", "/etc/logrotate.d",
     "/etc/modules-load.d", "/etc/netplan", "/etc/network", "/etc/nftables.conf",
     "/etc/security", "/etc/sentinelx", "/etc/ssh", "/etc/sudoers",
     "/etc/sudoers.d", "/etc/sysctl.d", "/etc/systemd/system", "/etc/ufw",
     "/opt/hes-trade-agent",
     "/root/.config/rclone", "/root/.ssh", "/srv/hes-evidence",
     "/var/lib/apt/extended_states", "/var/lib/cloud", "/var/lib/dpkg/status",
-    "/var/lib/hes-operational-health", "/var/lib/sentinelx/audit.jsonl",
+    "/var/lib/hes-operational-health",
+    "/var/lib/hes-gateio-1m-integrity",
+    "/var/lib/hes-mother-decision-journal-writer",
+    "/var/lib/hes-news-monitor",
+    "/var/lib/hes-pulse-observation-v1",
+    "/var/lib/hes-tabdeal-readonly", "/var/lib/sentinelx/audit.jsonl",
     "/var/lib/sentinelx/hes-release-live-replay-8e31",
     "/var/lib/sentinelx/hes-release-manifests", "/var/lib/sentinelx/hes-runtime-snapshots",
     "/var/lib/systemd", "/var/spool/cron/crontabs",
     "/usr/local/sbin/hes-operational-healthcheck",
     "/usr/local/sbin/hes-restic-incremental-backup",
     "/usr/local/sbin/hes-restic-production-dropbox-sync",
+    "/usr/local/lib/hes-storage-v1",
+    "/usr/local/sbin/hes-dropbox-smart-retention-apply",
+    "/usr/local/sbin/hes-smart-storage-maintenance-v1.py",
+    "/usr/local/sbin/hes-dashboard-release-guard.py",
+    "/usr/local/sbin/hes-encrypted-local-backup",
 })
 PROJECT_ROOT = Path("/opt/hes-trade-agent")
 ACTIVE_RELEASE_POINTERS = (
     PROJECT_ROOT / "current",
     PROJECT_ROOT / "current-before-4329a3df",
     PROJECT_ROOT / "dashboard-current",
+    PROJECT_ROOT / "precision-current",
 )
 # Resolve symlinks at runtime; a missing pointer resolves to its own path and
 # therefore fails closed against a snapshot that lacks a real release target.

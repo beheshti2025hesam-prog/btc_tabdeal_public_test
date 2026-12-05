@@ -1,25 +1,27 @@
 # HES Dashboard — Smart Memory & Storage Management
 
-**Policy version:** 1.1 — 2026-11-20  
-**Target:** less than **5,000,000,000 bytes (5 decimal GB)** complete local HES footprint.  
-**Current state:** OVER BUDGET; no claim of target achievement.
+**Policy version:** 1.2 — 2026-12-05
+**Current acceptance target:** application/runtime strictly below **10,000,000,000 bytes (10 decimal GB)** and aggregate HES service memory strictly below **5,000,000,000 bytes (5 decimal GB)**.
+**Current state:** application/runtime disk OVER BUDGET; RAM sample below target but representative soak NOT_PROVEN. The historical 5 GB complete-footprint figure is a separate legacy diagnostic.
 
 ## 1. Scope and baseline
 
-The HES budget includes the project checkout (including releases, candidates and worktrees), independent `/srv/hes-evidence`, and local backup/offsite-staging roots. Ubuntu and SentinelX platform files are reported separately. Do not conflate this HES budget with the Dropbox Basic 400,000,000-byte folder cap.
+The application/runtime acceptance budget includes /opt/hes-trade-agent plus HES-owned runtime state/logs only. Independent /srv/hes-evidence, local backup/offsite-staging roots, and HES temporary/restore artifacts are reported as separate subtotals and are not subtracted from application/runtime size. Ubuntu and SentinelX platform files are reported separately. The historical 5 GB complete-local-footprint figure is a legacy diagnostic, not the current application/runtime acceptance gate. Do not conflate either metric with the Dropbox Basic 400,000,000-byte folder cap.
 
-Latest complete IDLM + dependency-aware Smart Cleanup + Smart Storage snapshot (2026-11-20 13:04 UTC):
+Latest exact IDLM + dependency-aware Smart Cleanup + Smart Storage candidate snapshot (2026-12-05 09:01 UTC):
 
-| Component | Allocated bytes |
+| Component | Unique physical bytes |
 |---|---:|
-| Project checkout, releases, candidates, worktrees | 13,583,405,056 |
-| Independent evidence store | 436,072,448 |
-| Local backups and offsite staging | 5,469,429,760 |
-| **Complete local HES footprint** | **19,488,907,264 (~19.49 GB)** |
-| Agent core excluding backup copies | 14,019,477,504 |
-| Hard target | **5,000,000,000 bytes** |
+| Project checkout, releases, candidates, worktrees | 10,365,517,824 |
+| HES runtime state/logs | 319,365,120 |
+| **Application/runtime** | **10,684,882,944 (10.685 GB) — FAIL** |
+| Independent evidence store (separate) | 1,158,864,896 |
+| Local backups and offsite staging (separate) | 18,153,435,136 |
+| HES temporary/restore artifacts (separate) | 2,368,729,088 |
+| **Complete local HES footprint, including backups** | **32,365,912,064 (32.366 GB)** |
+| Application/runtime target | **strictly below 10,000,000,000 bytes** |
 
-IDLM inventoried 1,291 rows with zero scan errors. Smart Cleanup: 378 KEEP, 913 REVIEW_ONLY, 337 live-referenced, zero dependency-unknown, zero deletion authorization. The full archive/replacement-host/remote restore gate is NOT_PROVEN.
+Application/runtime exceeds the strict limit by **684,882,945 bytes** above the maximum allowed value (9,999,999,999). IDLM inventoried 592 items with zero scan errors and zero unclassified temporary items. Smart Cleanup: 487 KEEP, 105 REVIEW_ONLY, 310 live-referenced, zero dependency-unknown, zero deletion authorization. Disk free: 44.56%. Full-snapshot restore and replacement-host/key recovery remain NOT_PROVEN.
 
 ## 2. Automated safe maintenance
 
@@ -55,11 +57,13 @@ Unknown or uncertain means KEEP. No full-restore proof means no backup-retention
 
 ## 5. Acceptance criteria
 
-- Complete local HES footprint below 5,000,000,000 allocated bytes, independently calculated from the exact IDLM snapshot with no double counting.
+- Application/runtime is strictly below 10,000,000,000 unique allocated bytes, independently calculated from the exact IDLM snapshot with global inode deduplication.
+- Aggregate HES service-cgroup memory remains strictly below 5,000,000,000 bytes during a representative soak; point-in-time readings are displayed separately from soak acceptance.
+- The legacy complete-local-footprint 5 GB diagnostic is reported separately and cannot substitute for application/runtime acceptance.
 - Active and rollback deployment pointers still resolve; required services pass health checks.
 - Git branches/commits and all retained evidence remain recoverable.
 - Gate.io data continuity, journals and model service are unchanged.
-- Full backup restore and remote recovery evidence pass before any backup archive pruning.
+- Full backup restore, remote recovery and independent replacement-host/key evidence pass before backup archive pruning or migration.
 - Daily maintenance timer succeeds; each cleanup has a machine-readable manifest and exact byte accounting.
 
 **Status:** safe temporary/cache/log maintenance is active; 5 GB budget is not yet met. Release/worktree/candidate compaction and full backup recovery are separate blocked gates, not authorized by this report.
@@ -86,34 +90,42 @@ The 5 GB objective is not yet met. Remaining footprint is not disposable cache; 
 
 ## Dashboard contract update — 2026-11-23
 
-### Hard budget and accounting
-- Target: complete local HES footprint **strictly below 5,000,000,000 allocated bytes (decimal 5 GB)**.
-- Scope: project checkout/releases/candidates/worktrees, independent evidence, local backups/offsite staging, HES-owned temporary/restore artifacts, and HES runtime state/logs.
-- Use the exact IDLM snapshot and global (st_dev, st_ino) deduplication. Show:
-  - total_local_hes_bytes_including_backups — conservative physical allocation;
-  - total_local_hes_logical_path_bytes — path-summed allocation;
-  - shared_inode_path_bytes_not_double_counted — duplicate inode paths not counted twice;
-  - component bytes for project, evidence, backups, HES temp/restore, HES runtime, and unclassified temp.
-- allocated_bytes is the logical path sum; unique_allocated_bytes is the unique physical value used for the hard budget. Never sum hardlinked paths as separate disk use.
-- HES-owned /tmp and /var/tmp plus /var/lib/hes-*, /var/log/hes-*, and /var/cache/hes-* must be included. Platform-private temp roots are excluded. Unclassified temp paths are counted conservatively and block acceptance.
+### Current application/runtime and memory budget
+- Application/runtime target: strictly below **10,000,000,000 allocated bytes (decimal 10 GB)**; scope is /opt/hes-trade-agent plus HES-owned runtime state/logs.
+- RAM target: aggregate HES service-cgroup memory strictly below **5,000,000,000 bytes (decimal 5 GB)** during a representative soak.
+- The historical 5 GB complete-local-footprint metric is a legacy diagnostic only. Evidence, backups/offsite staging and temporary/restore artifacts are separate subtotals and are not part of the application/runtime numerator.
+- Use the exact IDLM snapshot and global (st_dev, st_ino) deduplication. Show logical path bytes, unique physical allocated bytes and shared-inode path bytes separately.
+- Show the current and soak memory readings, HES cgroup count, scan errors, missing roots, unclassified temporary paths and the last successful audit.
 
 ### Status semantics
 - WITHIN_BUDGET: complete/error-free scope and physical total below the target.
 - OVER_BUDGET: complete/error-free scope but physical total exceeds the target.
 - SCOPE_INCOMPLETE: unknown temp ownership or incomplete scope; no compliance claim.
 - SCOPE_INCOMPLETE_OVER_BUDGET: scope is incomplete and the known/conservative total already exceeds the target.
-- Display scan errors, missing roots, unclassified temp item count/bytes, and last successful daily audit. Do not show a green/pass state unless scope_complete=true and complete_footprint_within_target=true.
+- Display scan errors, missing roots, unclassified temp item count/bytes, and last successful daily audit. Do not show a green/pass state unless scope_complete=true, application_runtime.within_target=true, and the representative HES memory soak is below its strict limit.
 
 ### Safety and operations
 - The daily hes-smart-storage-maintenance.timer runs the existing IDLM → Smart Cleanup → Smart Storage chain.
 - Automatic cleanup is cache-only and bounded. Release/worktree, model, dataset, evidence, and backup deletion/pruning remain disabled.
 - Preserve active/rollback releases and every dirty, unpushed, open, referenced, or unverified path.
 - Backup pruning stays blocked until remote restore, replacement-host recovery, and external key escrow are proven.
-- The 5 GB objective is currently **NOT MET**; a previous manager path-sum is not acceptance-grade until global inode-aware accounting and full HES scope are in place.
+- The application/runtime 10 GB objective is currently **NOT MET**; RAM is below target in the current sample but soak acceptance is **NOT_PROVEN**. The historical 5 GB full-footprint figure remains a separate diagnostic.
 
 ### Worktree reference semantics — 2026-11-23
 
 The dashboard must distinguish the primary repository root from child worktrees. The primary repo root itself must not make every project directory appear referenced. A child worktree path and any parent container that would remove that worktree remain blocked; unrelated sibling paths can proceed to dependency-aware review. The correction is covered by regression tests.
+
+
+
+### VPS migration prerequisites — 2026-12-05
+
+1. Reduce application/runtime below 10 GB before transfer; preserve dirty/untracked work, active/rollback releases, canonical market data, journals, evidence and backups.
+2. Validate aggregate HES service memory below 5 GB during a representative soak; do not change cgroup limits or restart services just to improve the metric.
+3. Keep the 2026-12-04 same-VPS isolated portability result (PASS_WITH_EXCEPTIONS) scoped to application portability only; it is not independent replacement-host or full OS recovery proof. Current LXD inventory has no configured storage pool or instance, so reconcile the recovery-lab inventory before another drill.
+4. Confirm a replacement provider outside Iran at no more than 10 USDT/month, verify exact disk/RAM specifications, and assume resources may be similar to or lower than the current VPS. Keep exactly one VPS active; do not provision a parallel server in advance. Calculate restore peak plus a safe root-disk reserve. Do not reduce the current VPS HDD before the target disk size and post-reduction budget are proven.
+5. Prove exact-current-snapshot full restore, remote recovery, independent replacement-host recovery and key escrow before migration or backup pruning.
+
+Current measured HES cgroup sample (2026-12-05): 9 service cgroups, 1,270,185,984 bytes aggregate current memory; 1,466,376,192 bytes sum of per-service peaks (upper bound, not simultaneous). This is below 5 GB at sample time; representative soak remains pending.
 
 ### Temporary-path safety classification — 2026-11-23
 

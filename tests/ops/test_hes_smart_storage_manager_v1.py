@@ -322,3 +322,42 @@ def test_load_inventory_fails_closed_when_cleanup_drops_physical_fields():
     cleanup["items"][0].pop("unique_allocated_bytes")
     with pytest.raises(ValueError,match="malformed"):
         load_inventory(idlm,cleanup,NOW)
+
+
+
+def test_application_runtime_budget_is_separate_from_evidence_backup_and_temp():
+    from scripts.ops.hes_smart_storage_manager_v1 import storage_budget
+    items=[
+      {"path":"/opt/hes-trade-agent/releases","allocated_bytes":1000,"logical_allocated_bytes":1000,"unique_allocated_bytes":600,"shared_inode_path_bytes":400,"ownership_scope":"HES_PROJECT"},
+      {"path":"/srv/hes-evidence/gateio","allocated_bytes":100,"logical_allocated_bytes":100,"unique_allocated_bytes":100,"shared_inode_path_bytes":0,"ownership_scope":"HES_EVIDENCE"},
+      {"path":"/var/backups/hes-trade-agent/encrypted-local","allocated_bytes":200,"logical_allocated_bytes":200,"unique_allocated_bytes":200,"shared_inode_path_bytes":0,"ownership_scope":"HES_BACKUP"},
+      {"path":"/tmp/hes-review","allocated_bytes":300,"logical_allocated_bytes":300,"unique_allocated_bytes":300,"shared_inode_path_bytes":0,"ownership_scope":"HES_TEMP"},
+      {"path":"/var/lib/hes-runtime","allocated_bytes":400,"logical_allocated_bytes":400,"unique_allocated_bytes":400,"shared_inode_path_bytes":0,"ownership_scope":"HES_RUNTIME"},
+    ]
+    summary={"scan_errors":0,"unclassified_temp_items":0,"unclassified_temp_bytes":0,"missing_roots":[],"global_inode_dedup":True}
+    result=storage_budget(items,target_gb=5,scan_summary=summary)
+    app=result["application_runtime"]
+    assert app["target_bytes"]==10_000_000_000
+    assert app["strictly_less_than_target_required"] is True
+    assert app["unique_allocated_bytes"]==1000
+    assert app["logical_path_bytes"]==1400
+    assert app["shared_inode_path_bytes_not_double_counted"]==400
+    assert app["components_bytes"]=={"project_checkout":600,"hes_runtime_state_and_logs":400}
+    assert app["within_target"] is True
+    assert result["components_bytes"]["independent_evidence_store"]==100
+    assert result["components_bytes"]["local_backups_and_offsite_staging"]==200
+    assert result["components_bytes"]["hes_owned_temporary_and_restore_artifacts"]==300
+
+
+def test_application_runtime_budget_uses_strict_less_than_10gb_boundary():
+    from scripts.ops.hes_smart_storage_manager_v1 import storage_budget
+    items=[
+      {"path":"/opt/hes-trade-agent/releases","allocated_bytes":9_999_999_999,"logical_allocated_bytes":9_999_999_999,"unique_allocated_bytes":9_999_999_999,"shared_inode_path_bytes":0,"ownership_scope":"HES_PROJECT"},
+      {"path":"/var/lib/hes-runtime","allocated_bytes":1,"logical_allocated_bytes":1,"unique_allocated_bytes":1,"shared_inode_path_bytes":0,"ownership_scope":"HES_RUNTIME"},
+    ]
+    summary={"scan_errors":0,"unclassified_temp_items":0,"unclassified_temp_bytes":0,"missing_roots":[],"global_inode_dedup":True}
+    app=storage_budget(items,target_gb=5,scan_summary=summary)["application_runtime"]
+    assert app["unique_allocated_bytes"]==10_000_000_000
+    assert app["within_target"] is False
+    assert app["over_target_bytes"]==0
+    assert app["bytes_over_strict_limit"]==1
