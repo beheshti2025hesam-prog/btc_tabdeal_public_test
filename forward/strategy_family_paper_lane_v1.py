@@ -10,6 +10,9 @@ from typing import Any, Mapping
 from .global_market_data_reader_v1 import MarketDataRejected
 from .universal_indicator_engine_v1 import build_snapshot
 from .indicator_strategy_family_v1 import evaluate_indicator_family, geometry
+from .indicator_strategy_diagnostics_v1 import (
+    MOTHER_VARIANTS, RESEARCH_ONLY_VARIANTS, diagnose_indicator_family,
+)
 from .strategy_gate_pipeline_v1 import evaluate_confirmation_evidence, evaluate_risk_evidence
 from .strategy_family_router_v1 import route_strategy_family
 
@@ -124,6 +127,38 @@ def evaluate_strategy_family_paper_lane(
     indicator_candidates = evaluate_indicator_family(
         snapshots["15m"], snapshots["1h"], snapshots["4h"], close=last_close,
     )
+    # Sidecar diagnostics explain candidate yield only; they never alter eligibility or authority.
+    try:
+        diagnostic_result = diagnose_indicator_family(
+            snapshots["15m"], snapshots["1h"], snapshots["4h"], close=last_close,
+        )
+    except Exception as exc:  # diagnostics must never block the existing decision path
+        diagnostic_result = {
+            "schema": "hes_indicator_strategy_diagnostics_v1",
+            "status": "DIAGNOSTICS_UNAVAILABLE",
+            "reason_codes": ["DIAGNOSTICS_ERROR:" + type(exc).__name__],
+            "candidate_count": 0,
+            "variant_diagnostics": [],
+        }
+    diagnostic_rows = diagnostic_result.get("variant_diagnostics", [])
+    candidate_diagnostics = {
+        **diagnostic_result,
+        "mother_candidate_count": sum(
+            1 for item in diagnostic_rows
+            if item.get("eligible") is True and item.get("variant_id") in MOTHER_VARIANTS
+        ),
+        "research_only_candidate_count": sum(
+            1 for item in diagnostic_rows
+            if item.get("eligible") is True and item.get("variant_id") in RESEARCH_ONLY_VARIANTS
+        ),
+        "mother_candidate_variants": list(MOTHER_VARIANTS),
+        "research_only_candidate_variants": list(RESEARCH_ONLY_VARIANTS),
+        "thresholds_changed": False,
+        "candidate_generation_authorized": False,
+        "decision_authority": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
     # The legacy indicator-family range variant is not the accepted Range v2
     # contract. Never promote it into the Mother candidate path.
     candidates = [c for c in indicator_candidates if c.variant_id in ("trend_confirmation", "momentum_breakout")]
@@ -227,6 +262,7 @@ def evaluate_strategy_family_paper_lane(
             "direction": candidate.direction,
             "market_regime": candidate.regime,
             "indicator_regimes": indicator_regimes,
+            "candidate_diagnostics": candidate_diagnostics,
             "source": SOURCE, "symbol": SYMBOL, "setup_timeframe": "15m",
             "precision_timeframe": "1m", "observed_at": observed_at.isoformat(),
             "candidate_observed_at": candidate.observed_at,
@@ -281,6 +317,7 @@ def evaluate_strategy_family_paper_lane(
             "reason_codes": blocked_reasons or router_reasons or ["NO_TREND_FAMILY_CANDIDATE"],
             "candidate_count": 0, "candidates": [], "selected_candidate": None,
             "indicator_regimes": indicator_regimes,
+            "candidate_diagnostics": candidate_diagnostics,
             "regime_consensus": {"status": "CONFLICT" if blocked_reasons else "NOT_EVALUATED",
                                  "indicator_regimes": indicator_regimes,
                                  "structure_regime": structure.get("regime"),
@@ -309,6 +346,20 @@ def _blocked(reason: str) -> dict[str, Any]:
         "schema": "hes_strategy_family_paper_lane_v1", "lane_version": LANE_VERSION,
         "status": "BLOCKED", "reason_codes": [reason], "candidate_count": 0,
         "candidates": [], "selected_candidate": None,
+        "candidate_diagnostics": {
+            "schema": "hes_indicator_strategy_diagnostics_v1",
+            "status": "NOT_EVALUATED",
+            "reason_codes": [reason],
+            "candidate_count": 0,
+            "variant_diagnostics": [],
+            "mother_candidate_count": 0,
+            "research_only_candidate_count": 0,
+            "thresholds_changed": False,
+            "candidate_generation_authorized": False,
+            "decision_authority": False,
+            "execution_enabled": False,
+            "orders_placed": False,
+        },
         "paper_candidate_generation_authorized": False, "decision_authority": False,
         "execution_enabled": False, "orders_placed": False,
     }
