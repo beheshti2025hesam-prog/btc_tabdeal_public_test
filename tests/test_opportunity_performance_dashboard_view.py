@@ -75,6 +75,8 @@ def fixture_files(root: Path, *, now=None, unmatched=False, unsafe_mother=False)
         "schema": "hes_strategy_policy_v2_paper_outcome",
         "event_id": "outcome-1",
         "candidate_event_id": outcome_candidate,
+        "direction": "LONG",
+        "final_gate_decision": "NO_TRADE",
         "outcome": "wins",
         "preapproval_paper_eligible": True,
         "performance_eligible": False,
@@ -300,6 +302,33 @@ class OpportunityPerformanceViewTests(unittest.TestCase):
         rows[0]["preapproval_paper_eligible"] = False
         write_jsonl(outcomes_path, rows)
         with self.assertRaisesRegex(OpportunityPerformanceDashboardError, "outcome_candidate_cohort_mismatch"):
+            read_opportunity_performance_dashboard(report_path=report, journal_path=journal, now=now)
+
+    def test_performance_eligible_outcome_requires_gate_approved_candidate(self):
+        report, journal, now = fixture_files(self.root)
+        outcomes_path = self.root / "strategy_policy_v2_eval_outcomes.jsonl"
+        rows = [json.loads(line) for line in outcomes_path.read_text(encoding="utf-8").splitlines()]
+        rows[0]["performance_eligible"] = True
+        outcomes_path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+        with self.assertRaisesRegex(OpportunityPerformanceDashboardError, "outcome_performance_not_gate_approved"):
+            read_opportunity_performance_dashboard(report_path=report, journal_path=journal, now=now)
+
+    def test_outcome_direction_must_match_its_candidate(self):
+        report, journal, now = fixture_files(self.root)
+        outcomes_path = self.root / "strategy_policy_v2_eval_outcomes.jsonl"
+        rows = [json.loads(line) for line in outcomes_path.read_text(encoding="utf-8").splitlines()]
+        rows[0]["direction"] = "SHORT"
+        outcomes_path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+        with self.assertRaisesRegex(OpportunityPerformanceDashboardError, "outcome_candidate_direction_mismatch"):
+            read_opportunity_performance_dashboard(report_path=report, journal_path=journal, now=now)
+
+    def test_outcome_final_gate_decision_must_match_its_candidate(self):
+        report, journal, now = fixture_files(self.root)
+        outcomes_path = self.root / "strategy_policy_v2_eval_outcomes.jsonl"
+        rows = [json.loads(line) for line in outcomes_path.read_text(encoding="utf-8").splitlines()]
+        rows[0]["final_gate_decision"] = "LONG"
+        outcomes_path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+        with self.assertRaisesRegex(OpportunityPerformanceDashboardError, "outcome_candidate_gate_decision_mismatch"):
             read_opportunity_performance_dashboard(report_path=report, journal_path=journal, now=now)
 
     def test_outcome_cohort_metrics_must_reconcile_with_canonical_ledger(self):
