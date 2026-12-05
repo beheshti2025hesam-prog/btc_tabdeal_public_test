@@ -34,6 +34,20 @@ def _candidate():
 def _patch_engines(monkeypatch, *, confirmation_state="CONFIRMED_SHORT", risk_state="RISK_APPROVED"):
     monkeypatch.setattr(lane, "build_snapshot", lambda *a, **k: SimpleNamespace(regime=SimpleNamespace(label="BEARISH")))
     monkeypatch.setattr(lane, "evaluate_indicator_family", lambda *a, **k: [_candidate()])
+    def fake_diagnostics(*args, **kwargs):
+        candidates = lane.evaluate_indicator_family(*args, **kwargs)
+        rows = [
+            {"variant_id": item.variant_id, "direction": item.direction,
+             "eligible": True, "reason_codes": []}
+            for item in candidates
+        ]
+        return {
+            "schema": "hes_indicator_strategy_diagnostics_v1",
+            "status": "READY", "as_of": 1_700_000_000,
+            "reason_codes": [], "candidate_count": len(rows),
+            "variant_diagnostics": rows,
+        }
+    monkeypatch.setattr(lane, "diagnose_indicator_family", fake_diagnostics)
     monkeypatch.setattr(lane, "geometry", lambda *a, **k: {
         "entry": 100.0, "stop_loss": 110.0, "take_profit": 70.0, "rr": 3.0,
     })
@@ -77,6 +91,9 @@ def test_family_paper_lane_generates_candidate_but_never_execution(monkeypatch):
     assert result["paper_lane_activation_state"] == "PAPER_SHADOW_ACTIVE"
     assert candidate["entry_semantics"] == "CLOSED_15M_REFERENCE_NOT_EXECUTION_FILL"
     assert candidate["paper_candidate_generation_authorized"] is True
+    assert result["candidate_diagnostics"]["mother_candidate_count"] == 1
+    assert result["candidate_diagnostics"]["research_only_candidate_count"] == 0
+    assert result["candidate_diagnostics"]["candidate_generation_authorized"] is False
     assert candidate["decision_authority"] is False
     assert candidate["execution_enabled"] is False and candidate["orders_placed"] is False
 
@@ -113,6 +130,8 @@ def test_range_only_indicator_candidate_does_not_become_signal(monkeypatch):
     assert result["status"] == "NO_CANDIDATE"
     assert result["selected_candidate"] is None
     assert result["candidate_count"] == 0
+    assert result["candidate_diagnostics"]["mother_candidate_count"] == 0
+    assert result["candidate_diagnostics"]["research_only_candidate_count"] == 1
     assert result["research_families"]["range_mean_reversion"]["status"] == "RESEARCH_ONLY_NOT_PROMOTED"
 
 
@@ -149,6 +168,7 @@ def test_noncanonical_source_and_missing_history_block(monkeypatch):
     )
     assert result["status"] == "BLOCKED"
     assert result["reason_codes"] == ["NON_CANONICAL_MARKET_IDENTITY"]
+    assert result["candidate_diagnostics"]["status"] == "NOT_EVALUATED"
     data = _inputs(); data["timeframes"]["15m"] = data["timeframes"]["15m"][:219]
     result = lane.evaluate_strategy_family_paper_lane(
         data=data, structure={}, observed_at=datetime.now(timezone.utc),
