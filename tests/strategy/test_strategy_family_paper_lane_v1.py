@@ -263,7 +263,7 @@ def test_unverified_range_observation_fails_closed_and_never_changes_candidates(
         },
     )
     research = result["research_families"]["range_mean_reversion"]
-    assert research["status"] == "OBSERVER_UNAVAILABLE"
+    assert research["status"] == "NO_CANDIDATE_ON_SHARED_SNAPSHOT"
     assert research["candidate_generation_authorized"] is False
     assert research["observation"]["observer_status"] == "DIRECT_ENGINE"
     assert research["candidate"]["state"] == "NO_CANDIDATE"
