@@ -290,6 +290,89 @@ class MotherRuntimeSpecialistsTests(TestCase):
         self.assertFalse(result["orders_placed"])
 
 
+    def test_evaluation_deduplicates_range_observations_by_stable_id(self):
+        def observation(observation_id):
+            return {
+                "schema": "hes_range_research_observation_v1",
+                "observer_status": "VERIFIED",
+                "observation_id": observation_id,
+                "state": "NO_CANDIDATE",
+                "direction": "NONE",
+                "candidate_generation_authorized": False,
+                "confirmation_approved": False,
+                "risk_approved": False,
+                "execution_enabled": False,
+                "orders_placed": False,
+            }
+
+        journal = {
+            "status": "VERIFIED",
+            "count": 3,
+            "decision_count": 3,
+            "truncated": False,
+            "events": [
+                {"event_id": "e3", "event_sha256": "c" * 64,
+                 "range_research_observation": observation("hes-range-observation-" + "b" * 64)},
+                {"event_id": "e2", "event_sha256": "b" * 64,
+                 "range_research_observation": observation("hes-range-observation-" + "a" * 64)},
+                {"event_id": "e1", "event_sha256": "a" * 64,
+                 "range_research_observation": observation("hes-range-observation-" + "a" * 64)},
+            ],
+        }
+        result = runtime.EvaluationSpecialistV1(
+            SimpleNamespace(ensure_journal=lambda: journal)
+        ).evaluate({})
+
+        self.assertEqual(result.state, "OBSERVED")
+        self.assertEqual(result.payload["range_research_observation_count"], 2)
+        self.assertEqual(result.payload["range_research_observation_duplicate_event_count"], 1)
+        self.assertEqual(result.payload["range_research_observation_conflict_count"], 0)
+        self.assertEqual(
+            result.payload["range_research_latest_observation_id"],
+            "hes-range-observation-" + "b" * 64,
+        )
+        self.assertTrue(result.payload["range_research_observation_count_complete"])
+        self.assertFalse(result.payload["outcomes_inferred"])
+
+    def test_evaluation_flags_conflicting_payloads_for_same_range_observation_id(self):
+        observation_id = "hes-range-observation-" + "a" * 64
+        first = {
+            "schema": "hes_range_research_observation_v1",
+            "observer_status": "VERIFIED",
+            "observation_id": observation_id,
+            "state": "NO_CANDIDATE",
+            "direction": "NONE",
+            "reason_codes": ["TREND_STRENGTH_TOO_HIGH"],
+            "candidate_generation_authorized": False,
+            "confirmation_approved": False,
+            "risk_approved": False,
+            "execution_enabled": False,
+            "orders_placed": False,
+        }
+        conflicting = dict(first)
+        conflicting["reason_codes"] = ["BOUNDARY_TOUCHES_NOT_PERSISTENT"]
+        journal = {
+            "status": "VERIFIED",
+            "count": 2,
+            "decision_count": 2,
+            "truncated": False,
+            "events": [
+                {"event_id": "e2", "event_sha256": "b" * 64,
+                 "range_research_observation": first},
+                {"event_id": "e1", "event_sha256": "a" * 64,
+                 "range_research_observation": conflicting},
+            ],
+        }
+        result = runtime.EvaluationSpecialistV1(
+            SimpleNamespace(ensure_journal=lambda: journal)
+        ).evaluate({})
+
+        self.assertEqual(result.payload["range_research_observation_count"], 1)
+        self.assertEqual(result.payload["range_research_observation_duplicate_event_count"], 0)
+        self.assertEqual(result.payload["range_research_observation_conflict_count"], 1)
+        self.assertIn("RANGE_RESEARCH_OBSERVATION_ID_CONFLICT", result.reason_codes)
+        self.assertFalse(result.payload["outcomes_inferred"])
+
 if __name__ == "__main__":
     import unittest
     unittest.main()
