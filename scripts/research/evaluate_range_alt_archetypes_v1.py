@@ -15,14 +15,9 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from forward.range_strategy_engine_v2 import (
-    BOUNDARY_LOOKBACK,
-    BOUNDARY_HIGH_QUANTILE,
-    BOUNDARY_LOW_QUANTILE,
     MIN_NET_RR_RESEARCH,
     STOP_BUFFER_ATR,
     CostModel,
-    RangeCandidate,
-    _percentile,
     evaluate_range_strategy,
 )
 from forward.range_strategy_diagnostics_v1 import diagnose_range_candidate
@@ -117,6 +112,7 @@ def _geometry(
         "gross_rr": reward / risk,
         "feature_snapshot": dict(feature_snapshot),
         "research_only": True,
+        "cost_model_verified": False,
         "candidate_generation_authorized": False,
         "confirmation_approved": False,
         "risk_approved": False,
@@ -347,6 +343,7 @@ def run_research(data_dir: Path) -> dict[str, Any]:
     close_4h = [bar.timestamp + 14400 for bar in bars_4h]
     open_1m = [bar.timestamp for bar in bars_1m]
     eligible = 0
+    eligible_windows: list[dict[str, Any]] = []
     first_failure_counts = Counter()
     multi_signals: list[dict[str, Any]] = []
     rejection_signals: list[dict[str, Any]] = []
@@ -386,6 +383,12 @@ def run_research(data_dir: Path) -> dict[str, Any]:
         ):
             continue
         eligible += 1
+        eligible_windows.append({
+            "observed_at": observed.isoformat(),
+            "observed_close_time": observed_epoch,
+            "diagnostic_status": diagnostic["status"],
+            "diagnostic_failed_reason_codes": diagnostic["failed_reason_codes"],
+        })
         multi = build_multi_candle_signal(w15, candidate.feature_snapshot)
         rejection = build_boundary_rejection_signal(w15, candidate.feature_snapshot)
         if multi:
@@ -418,6 +421,7 @@ def run_research(data_dir: Path) -> dict[str, Any]:
             "diagnostic_failed_reason_codes_exact": ["NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL"],
             "quality_gates_relaxed": False,
             "eligible_window_count": eligible,
+            "eligible_windows": eligible_windows,
         },
         "first_failure_reason_counts_all_windows": dict(first_failure_counts),
         "hypotheses": {
