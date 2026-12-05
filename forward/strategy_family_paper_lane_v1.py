@@ -12,6 +12,7 @@ from .universal_indicator_engine_v1 import build_snapshot
 from .indicator_strategy_family_v1 import evaluate_indicator_family, geometry
 from .strategy_gate_pipeline_v1 import evaluate_confirmation_evidence, evaluate_risk_evidence
 from .strategy_family_router_v1 import route_strategy_family
+from .range_research_observer_v1 import build_range_observation_id
 
 LANE_VERSION = "hes-strategy-family-paper-lane-v1.0.0"
 SOURCE = "gateio_public_spot"
@@ -132,17 +133,50 @@ def evaluate_strategy_family_paper_lane(
         dict(range_research_observation)
         if isinstance(range_research_observation, Mapping) else {}
     )
-    observation_verified = (
-        observation.get("schema") == "hes_range_research_observation_v1"
-        and observation.get("observer_status") == "VERIFIED"
-        and observation.get("source") == SOURCE
-        and observation.get("symbol") == SYMBOL
-        and observation.get("timeframe") == "15m"
-        and all(observation.get(key) is False for key in (
-            "candidate_generation_authorized", "confirmation_approved",
-            "risk_approved", "execution_enabled", "orders_placed",
-        ))
-    )
+    observation_verified = False
+    try:
+        observation_time = datetime.fromisoformat(
+            str(observation.get("observed_at", "")).replace("Z", "+00:00")
+        )
+        expected_close = int(rows_by_tf["15m"][-1]["close_time"])
+        input_hashes = observation.get("input_window_sha256")
+        input_counts = observation.get("input_window_candles")
+        expected_observation_id = build_range_observation_id(
+            policy_version=str(observation.get("policy_version", "")),
+            observed_at=observation_time.astimezone(timezone.utc).isoformat(),
+            input_window_sha256=input_hashes,
+        ) if isinstance(input_hashes, Mapping) else None
+        observation_verified = (
+            observation.get("schema") == "hes_range_research_observation_v1"
+            and observation.get("observer_status") == "VERIFIED"
+            and observation.get("observation_id") == expected_observation_id
+            and observation.get("family_id") == "range_mean_reversion"
+            and observation.get("family_version") == "hes-range-mean-reversion-v2.0.0-research"
+            and observation.get("policy_id") == "HES_RANGE_BOUNDARY_SWEEP_RECLAIM_V2"
+            and observation.get("policy_version") == "2.0.0-research"
+            and observation.get("source") == SOURCE
+            and observation.get("symbol") == SYMBOL
+            and observation.get("timeframe") == "15m"
+            and int(observation_time.timestamp()) == expected_close
+            and observation.get("state") in ("NO_CANDIDATE", "RESEARCH_CANDIDATE")
+            and (
+                (observation.get("state") == "NO_CANDIDATE" and observation.get("direction") == "NONE")
+                or (observation.get("state") == "RESEARCH_CANDIDATE" and observation.get("direction") in ("LONG", "SHORT"))
+            )
+            and isinstance(observation.get("reason_codes"), list)
+            and bool(observation.get("reason_codes"))
+            and isinstance(observation.get("feature_snapshot"), Mapping)
+            and isinstance(input_counts, Mapping)
+            and all(isinstance(input_counts.get(tf), int) and input_counts.get(tf) >= 220 for tf in ("15m", "1h", "4h"))
+            and observation.get("research_only") is True
+            and observation.get("cost_model_verified") is False
+            and all(observation.get(key) is False for key in (
+                "candidate_generation_authorized", "confirmation_approved",
+                "risk_approved", "execution_enabled", "orders_placed",
+            ))
+        )
+    except (KeyError, TypeError, ValueError, OverflowError):
+        observation_verified = False
     if observation_verified:
         observation_state = observation.get("state")
         range_status = (
