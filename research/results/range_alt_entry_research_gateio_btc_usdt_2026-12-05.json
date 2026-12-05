@@ -1,0 +1,397 @@
+{
+  "authority": {
+    "candidate_generation_authorized": false,
+    "capital_mutated": false,
+    "confirmation_approved": false,
+    "execution_enabled": false,
+    "orders_placed": false,
+    "research_only": true,
+    "risk_approved": false
+  },
+  "data_source": "gateio_public_spot",
+  "first_failure_reason_counts_all_windows": {
+    "BOUNDARY_TOUCHES_NOT_PERSISTENT": 1226,
+    "NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL": 25,
+    "RANGE_CLASSIFIER_NOT_CONFIRMED": 1438,
+    "RANGE_WIDTH_OUT_OF_BOUNDS": 200,
+    "TREND_STRENGTH_TOO_HIGH": 187
+  },
+  "generated_at": "2026-12-05T13:49:57.931272+00:00",
+  "htf_timeframes": [
+    "1h",
+    "4h"
+  ],
+  "hypotheses": {
+    "boundary_rejection_rotation": {
+      "cost_scenarios": {
+        "10": {
+          "net_rr_estimate_max_all_signals": null,
+          "net_rr_estimate_mean_all_signals": null,
+          "net_rr_estimate_mean_cost_pass": null,
+          "net_rr_estimate_min_all_signals": null
+        },
+        "15": {
+          "net_rr_estimate_max_all_signals": null,
+          "net_rr_estimate_mean_all_signals": null,
+          "net_rr_estimate_mean_cost_pass": null,
+          "net_rr_estimate_min_all_signals": null
+        },
+        "30": {
+          "net_rr_estimate_max_all_signals": null,
+          "net_rr_estimate_mean_all_signals": null,
+          "net_rr_estimate_mean_cost_pass": null,
+          "net_rr_estimate_min_all_signals": null
+        },
+        "5": {
+          "net_rr_estimate_max_all_signals": null,
+          "net_rr_estimate_mean_all_signals": null,
+          "net_rr_estimate_mean_cost_pass": null,
+          "net_rr_estimate_min_all_signals": null
+        }
+      },
+      "raw_signal_count": 0,
+      "unique_signal_windows": 0
+    },
+    "multi_candle_sweep_reclaim": {
+      "cost_scenarios": {
+        "10": {
+          "cost_reject": 1,
+          "net_rr_estimate_max_all_signals": 0.8763159312001755,
+          "net_rr_estimate_mean_all_signals": 0.8763159312001755,
+          "net_rr_estimate_mean_cost_pass": null,
+          "net_rr_estimate_min_all_signals": 0.8763159312001755
+        },
+        "15": {
+          "cost_reject": 1,
+          "net_rr_estimate_max_all_signals": 0.6920022766148046,
+          "net_rr_estimate_mean_all_signals": 0.6920022766148046,
+          "net_rr_estimate_mean_cost_pass": null,
+          "net_rr_estimate_min_all_signals": 0.6920022766148046
+        },
+        "30": {
+          "cost_reject": 1,
+          "net_rr_estimate_max_all_signals": 0.3068732392324648,
+          "net_rr_estimate_mean_all_signals": 0.3068732392324648,
+          "net_rr_estimate_mean_cost_pass": null,
+          "net_rr_estimate_min_all_signals": 0.3068732392324648
+        },
+        "5": {
+          "cost_reject": 1,
+          "net_rr_estimate_max_all_signals": 1.1056939615064267,
+          "net_rr_estimate_mean_all_signals": 1.1056939615064267,
+          "net_rr_estimate_mean_cost_pass": null,
+          "net_rr_estimate_min_all_signals": 1.1056939615064267
+        }
+      },
+      "raw_signal_count": 1,
+      "unique_signal_windows": 1
+    },
+    "overlap_window_count": 0
+  },
+  "limitations": [
+    "Entry is a closed-15m reference price, not a verified fill.",
+    "Round-trip costs are assumptions, not verified fees or slippage.",
+    "24h outcomes use only complete contiguous 1m windows; incomplete horizons remain pending.",
+    "This sample is restricted to windows passing all existing V2 quality gates and failing only the current entry pattern.",
+    "This report is descriptive research only and cannot promote or authorize a strategy family."
+  ],
+  "outcome_timeframe": "1m",
+  "policy_version": "2.0.0-research",
+  "preregistration_id": "HES-RANGE-ALT-ARCHETYPES-PREREG-V1-20261205",
+  "sample_selection": {
+    "diagnostic_failed_reason_codes_exact": [
+      "NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL"
+    ],
+    "diagnostic_status_required": "COMPLETE",
+    "eligible_window_count": 25,
+    "eligible_windows": [
+      {
+        "diagnostic_failed_reason_codes": [
+          "NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL"
+        ],
+        "diagnostic_status": "COMPLETE",
+        "observed_at": "2026-11-03T16:45:00+00:00",
+        "observed_close_time": 1793724300
+      },
+      {
+        "diagnostic_failed_reason_codes": [
+          "NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL"
+        ],
+        "diagnostic_status": "COMPLETE",
+        "observed_at": "2026-11-24T18:45:00+00:00",
+        "observed_close_time": 1795545900
+      },
+      {
+        "diagnostic_failed_reason_codes": [
+          "NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL"
+        ],
+        "diagnostic_status": "COMPLETE",
+        "observed_at": "2026-11-25T09:15:00+00:00",
+        "observed_close_time": 1795598100
+      },
+      {
+        "diagnostic_failed_reason_codes": [
+          "NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL"
+        ],
+        "diagnostic_status": "COMPLETE",
+        "observed_at": "2026-11-25T09:30:00+00:00",
+        "observed_close_time": 1795599000
+      },
+      {
+        "diagnostic_failed_reason_codes": [
+          "NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL"
+        ],
+        "diagnostic_status": "COMPLETE",
+        "observed_at": "2026-11-25T09:45:00+00:00",
+        "observed_close_time": 1795599900
+      },
+      {
+        "diagnostic_failed_reason_codes": [
+          "NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL"
+        ],
+        "diagnostic_status": "COMPLETE",
+        "observed_at": "2026-11-26T12:45:00+00:00",
+        "observed_close_time": 1795697100
+      },
+      {
+        "diagnostic_failed_reason_codes": [
+          "NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL"
+        ],
+        "diagnostic_status": "COMPLETE",
+        "observed_at": "2026-11-26T14:45:00+00:00",
+        "observed_close_time": 1795704300
+      },
+      {
+        "diagnostic_failed_reason_codes": [
+          "NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL"
+        ],
+        "diagnostic_status": "COMPLETE",
+        "observed_at": "2026-11-26T15:00:00+00:00",
+        "observed_close_time": 1795705200
+      },
+      {
+        "diagnostic_failed_reason_codes": [
+          "NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL"
+        ],
+        "diagnostic_status": "COMPLETE",
+        "observed_at": "2026-11-26T19:15:00+00:00",
+        "observed_close_time": 1795720500
+      },
+      {
+        "diagnostic_failed_reason_codes": [
+          "NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL"
+        ],
+        "diagnostic_status": "COMPLETE",
+        "observed_at": "2026-11-26T19:30:00+00:00",
+        "observed_close_time": 1795721400
+      },
+      {
+        "diagnostic_failed_reason_codes": [
+          "NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL"
+        ],
+        "diagnostic_status": "COMPLETE",
+        "observed_at": "2026-11-26T19:45:00+00:00",
+        "observed_close_time": 1795722300
+      },
+      {
+        "diagnostic_failed_reason_codes": [
+          "NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL"
+        ],
+        "diagnostic_status": "COMPLETE",
+        "observed_at": "2026-11-26T20:00:00+00:00",
+        "observed_close_time": 1795723200
+      },
+      {
+        "diagnostic_failed_reason_codes": [
+          "NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL"
+        ],
+        "diagnostic_status": "COMPLETE",
+        "observed_at": "2026-11-26T20:30:00+00:00",
+        "observed_close_time": 1795725000
+      },
+      {
+        "diagnostic_failed_reason_codes": [
+          "NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL"
+        ],
+        "diagnostic_status": "COMPLETE",
+        "observed_at": "2026-11-26T20:45:00+00:00",
+        "observed_close_time": 1795725900
+      },
+      {
+        "diagnostic_failed_reason_codes": [
+          "NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL"
+        ],
+        "diagnostic_status": "COMPLETE",
+        "observed_at": "2026-11-26T21:00:00+00:00",
+        "observed_close_time": 1795726800
+      },
+      {
+        "diagnostic_failed_reason_codes": [
+          "NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL"
+        ],
+        "diagnostic_status": "COMPLETE",
+        "observed_at": "2026-11-27T01:30:00+00:00",
+        "observed_close_time": 1795743000
+      },
+      {
+        "diagnostic_failed_reason_codes": [
+          "NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL"
+        ],
+        "diagnostic_status": "COMPLETE",
+        "observed_at": "2026-11-30T17:30:00+00:00",
+        "observed_close_time": 1796059800
+      },
+      {
+        "diagnostic_failed_reason_codes": [
+          "NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL"
+        ],
+        "diagnostic_status": "COMPLETE",
+        "observed_at": "2026-12-01T18:45:00+00:00",
+        "observed_close_time": 1796150700
+      },
+      {
+        "diagnostic_failed_reason_codes": [
+          "NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL"
+        ],
+        "diagnostic_status": "COMPLETE",
+        "observed_at": "2026-12-01T19:45:00+00:00",
+        "observed_close_time": 1796154300
+      },
+      {
+        "diagnostic_failed_reason_codes": [
+          "NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL"
+        ],
+        "diagnostic_status": "COMPLETE",
+        "observed_at": "2026-12-02T03:15:00+00:00",
+        "observed_close_time": 1796181300
+      },
+      {
+        "diagnostic_failed_reason_codes": [
+          "NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL"
+        ],
+        "diagnostic_status": "COMPLETE",
+        "observed_at": "2026-12-02T03:30:00+00:00",
+        "observed_close_time": 1796182200
+      },
+      {
+        "diagnostic_failed_reason_codes": [
+          "NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL"
+        ],
+        "diagnostic_status": "COMPLETE",
+        "observed_at": "2026-12-02T03:45:00+00:00",
+        "observed_close_time": 1796183100
+      },
+      {
+        "diagnostic_failed_reason_codes": [
+          "NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL"
+        ],
+        "diagnostic_status": "COMPLETE",
+        "observed_at": "2026-12-02T04:00:00+00:00",
+        "observed_close_time": 1796184000
+      },
+      {
+        "diagnostic_failed_reason_codes": [
+          "NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL"
+        ],
+        "diagnostic_status": "COMPLETE",
+        "observed_at": "2026-12-02T04:15:00+00:00",
+        "observed_close_time": 1796184900
+      },
+      {
+        "diagnostic_failed_reason_codes": [
+          "NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL"
+        ],
+        "diagnostic_status": "COMPLETE",
+        "observed_at": "2026-12-02T17:30:00+00:00",
+        "observed_close_time": 1796232600
+      }
+    ],
+    "existing_engine_first_failure": "NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL",
+    "existing_engine_state": "NO_CANDIDATE",
+    "quality_gates_relaxed": false
+  },
+  "schema": "hes_range_alt_entry_research_v1",
+  "setup_timeframe": "15m",
+  "signals": {
+    "boundary_rejection_rotation": [],
+    "multi_candle_sweep_reclaim": [
+      {
+        "archetype": "MULTI_CANDLE_SWEEP_RECLAIM",
+        "candidate_generation_authorized": false,
+        "confirmation_approved": false,
+        "cost_model_verified": false,
+        "diagnostic_failed_reason_codes": [
+          "NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL"
+        ],
+        "diagnostic_status": "COMPLETE",
+        "direction": "SHORT",
+        "entry_reference": 77476.5,
+        "execution_enabled": false,
+        "feature_snapshot": {
+          "adx_14_15m": 22.767214423308065,
+          "adx_14_1h": 21.254161771539344,
+          "adx_14_4h": 24.585992222616362,
+          "atr_14": 226.27500195848341,
+          "choppiness_14": 61.455180373574855,
+          "efficiency_ratio_20": 0.17882210756286496,
+          "ema50_slope_atr_1h": 0.025900915714098176,
+          "ema50_slope_atr_4h": 0.34673474512654906,
+          "lower_boundary_touches": 12,
+          "mfi_14": 55.248250433535226,
+          "mfi_14_previous": 56.00305334284336,
+          "range_lower": 76557.20999999999,
+          "range_midpoint": 77087.39,
+          "range_persistence": 0.96875,
+          "range_upper": 77617.57,
+          "range_width": 1060.3600000000151,
+          "range_width_atr": 4.686156185271267,
+          "reclaim_candle_open_time": 1793723400,
+          "rsi_14": 55.258984436645854,
+          "rsi_14_previous": 58.485898764048144,
+          "sweep_candle_high": 77720.7,
+          "sweep_candle_open_time": 1793721600,
+          "upper_boundary_touches": 7
+        },
+        "gross_rr": 1.398965452226234,
+        "observed_at": "2026-11-03T16:45:00+00:00",
+        "observed_close_time": 1793724300,
+        "orders_placed": false,
+        "research_only": true,
+        "risk_approved": false,
+        "stop_loss": 77754.64125029377,
+        "take_profit": 77087.39
+      }
+    ]
+  },
+  "source_files": {
+    "15m": {
+      "closed_rows": 3295,
+      "first_open_utc": "2026-11-01T06:00:00+00:00",
+      "last_close_utc": "2026-12-05T13:45:00+00:00",
+      "logical_sha256": "ea92036a48a159eae138e4688e21108086b3362ba493d9214cd57d7fc8f648a0",
+      "path": "/opt/hes-trade-agent/data/forward/global_market_candles_v1.jsonl"
+    },
+    "1h": {
+      "closed_rows": 1509,
+      "first_open_utc": "2026-10-03T16:00:00+00:00",
+      "last_close_utc": "2026-12-05T13:00:00+00:00",
+      "logical_sha256": "03809101e7baf1b0b4847e95dda21ab842e98d4f21fc6f1479c7257646ad49ec",
+      "path": "/opt/hes-trade-agent/data/forward/global_market_candles_1h_v1.jsonl"
+    },
+    "1m": {
+      "closed_rows": 43418,
+      "first_open_utc": "2026-11-05T10:10:00+00:00",
+      "last_close_utc": "2026-12-05T13:48:00+00:00",
+      "logical_sha256": "0979135bcd4887dbc908a99adadfbfe461e3871723bfb8956f5ec324cc4c47ef",
+      "path": "/opt/hes-trade-agent/data/forward/global_market_candles_1m_v1.jsonl"
+    },
+    "4h": {
+      "closed_rows": 752,
+      "first_open_utc": "2026-08-02T04:00:00+00:00",
+      "last_close_utc": "2026-12-05T12:00:00+00:00",
+      "logical_sha256": "a7911b50df14efa10da652c69ead8127dde2f3ffc25a68c4a5fe9f325453ff87",
+      "path": "/opt/hes-trade-agent/data/forward/global_market_candles_4h_v1.jsonl"
+    }
+  },
+  "symbol": "BTC_USDT"
+}
