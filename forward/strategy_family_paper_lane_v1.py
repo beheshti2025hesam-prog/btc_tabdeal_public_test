@@ -210,6 +210,8 @@ def evaluate_strategy_family_paper_lane(
     if news_status != "READY":
         vetoes = sorted(set((*vetoes, "NEWS_CONTEXT_NOT_READY")))
 
+    shared_snapshot_sha256 = observation["snapshot_sha256"]
+
     # Range gets its own non-authorizing Confirmation/Risk evidence path.
     # It remains outside the Trend candidate list and cannot acquire paper or
     # execution authority from this diagnostic evaluation.
@@ -286,7 +288,8 @@ def evaluate_strategy_family_paper_lane(
             status = "CONFIRMED_RISK_APPROVED_PAPER_ONLY"
         event_id = "family-paper:" + _hash({
             "source": SOURCE, "symbol": SYMBOL, "timeframe": "15m",
-            "observed_at": candidate.observed_at, "variant": candidate.variant_id,
+            "observed_at": candidate.observed_at, "shared_snapshot_sha256": shared_snapshot_sha256,
+            "variant": candidate.variant_id,
             "direction": candidate.direction, "version": candidate.family_version,
             "router_version": route.get("router_version"), "regime_consensus": consensus,
         })[:32]
@@ -294,6 +297,7 @@ def evaluate_strategy_family_paper_lane(
             "schema": "hes_strategy_family_paper_candidate_v1",
             "event_id": event_id,
             "lane_version": LANE_VERSION,
+            "shared_snapshot_sha256": shared_snapshot_sha256,
             "status": status,
             "paper_lane_activation_state": "PAPER_SHADOW_ACTIVE",
             "live_activation_state": route.get("activation_state"),
@@ -346,10 +350,10 @@ def evaluate_strategy_family_paper_lane(
             "position_created": False, "future_outcomes_used": False,
         })
 
-    shared_snapshot_sha256 = range_research["snapshot_sha256"]
     trend_family_evaluations = [
         {
             "family_id": candidate.get("parent_family_id", "trend_breakout"),
+            "shared_snapshot_sha256": candidate.get("shared_snapshot_sha256"),
             "candidate_event_id": candidate.get("event_id"),
             "direction": candidate.get("direction"),
             "status": candidate.get("status"),
@@ -376,6 +380,9 @@ def evaluate_strategy_family_paper_lane(
             "range_mean_reversion": {
                 "candidate_state": range_research["candidate"].get("state"),
                 "candidate_direction": range_research["candidate"].get("direction"),
+                "candidate": dict(range_research["candidate"]),
+                "snapshot_sha256": range_research["snapshot_sha256"],
+                "input_window_sha256": dict(range_research["input_window_sha256"]),
                 "status": range_research["status"],
                 "confirmation": dict(range_gates.get("confirmation", {})),
                 "risk": dict(range_gates.get("risk", {})),
