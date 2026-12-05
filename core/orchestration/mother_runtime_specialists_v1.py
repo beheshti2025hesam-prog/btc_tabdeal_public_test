@@ -193,22 +193,22 @@ class LiveMarketContextV1:
         return self.range_research_observation
 
     def ensure_family_paper_lane(self, news_context: Mapping[str, Any] | None = None) -> dict[str, Any]:
-        """Build one cached, fail-closed paper-only family lane for this snapshot."""
+        """Build one cached, fail-closed family lane from the shared market snapshot."""
         data = self.load()
         structure = self.ensure_structure()
         news = news_context if isinstance(news_context, Mapping) else {}
-        observation = self.ensure_range_research_observation()
+        # Range v2 is evaluated directly from this same candle snapshot. A
+        # persisted Observer report must not influence family generation or cache identity.
         cache_key = _canonical_hash({
             "news": news,
-            "range_observation_id": observation.get("observation_id"),
-            "range_observer_status": observation.get("observer_status"),
-            "range_observer_reasons": observation.get("reason_codes"),
+            "market_snapshot_sha256": self.snapshot_sha256,
+            "observed_at": self.observed_at.isoformat(),
         })
         if self.family_paper_lane is None or self.family_paper_lane_news_hash != cache_key:
             self.family_paper_lane = evaluate_strategy_family_paper_lane(
                 data=data, structure=structure, observed_at=self.observed_at,
                 precision_entry_1m=self.precision_1m, news_context=news,
-                range_research_observation=observation,
+                range_research_observation=None,
             )
             self.family_paper_lane_news_hash = cache_key
         return self.family_paper_lane
