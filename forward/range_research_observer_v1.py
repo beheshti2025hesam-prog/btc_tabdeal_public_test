@@ -101,6 +101,12 @@ def validate_range_shadow_report(
         return _blocked("RANGE_SHADOW_REPORT_AUTHORITY_VIOLATION")
     if report.get("policy_version") != POLICY_VERSION:
         return _blocked("RANGE_SHADOW_POLICY_VERSION_MISMATCH")
+    if (
+        report.get("source") != SOURCE
+        or report.get("symbol") != SYMBOL
+        or report.get("timeframe") != TIMEFRAME
+    ):
+        return _blocked("RANGE_SHADOW_REPORT_SCOPE_MISMATCH")
 
     updated_at = _parse_utc(report.get("updated_at"))
     if updated_at is None:
