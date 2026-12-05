@@ -1,0 +1,2015 @@
+{
+  "assumptions": {
+    "1m": "not used; distinct forward precision feed",
+    "costs_bps_round_trip": [
+      10,
+      20,
+      30,
+      50
+    ],
+    "costs_verified": false,
+    "entry": "next 15m open after closed setup",
+    "max_holding_bars": 96,
+    "overlap": "one open position per family",
+    "same_candle_stop_target": "STOP_FIRST_ADVERSE",
+    "short_economics": "NOT_TESTABLE_FROM_GATEIO_SPOT",
+    "structure_gate": "Existing causal Structure Policy V1 + OpportunityPolicyV1; 2-right-candle pivot confirmation; only closed contiguous 15m candles; exact policy parity checked against strategy_gate_pipeline_v1.",
+    "trend_pullback_predicate": "hes-btcusdt-15m-trend-pullback-v1.0.0"
+  },
+  "created_at_utc": "2026-11-12T15:18:55.752894+00:00",
+  "data_manifest_sha256": "dcb978345a84cae88a06a422ee0c0df1ab79fe4787aba06d78eff29552100fb4",
+  "dataset_rows": {
+    "15m": 8639,
+    "1h": 2159,
+    "4h": 539
+  },
+  "eligible_start_open_time": null,
+  "families": {
+    "range_band_reentry": {
+      "cost_scenarios": {
+        "10bps": {
+          "by_chronological_fold": {
+            "1": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "2": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "3": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            }
+          },
+          "by_regime": {
+            "DOWNTREND": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "RANGE": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "UNKNOWN": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "UPTREND": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            }
+          },
+          "candidate_events": 0,
+          "long_metrics": {
+            "avg_hold_bars": null,
+            "cvar5_pct": null,
+            "expectancy_pct": null,
+            "losses": 0,
+            "max_drawdown_pct": null,
+            "net_compounded_return_pct": null,
+            "pending_count": 0,
+            "profit_factor": null,
+            "trade_count": 0,
+            "wins": 0,
+            "worst_trade_pct": null
+          },
+          "overlap_skipped": 0,
+          "short_candidates_not_testable": 0
+        },
+        "20bps": {
+          "by_chronological_fold": {
+            "1": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "2": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "3": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            }
+          },
+          "by_regime": {
+            "DOWNTREND": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "RANGE": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "UNKNOWN": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "UPTREND": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            }
+          },
+          "candidate_events": 0,
+          "long_metrics": {
+            "avg_hold_bars": null,
+            "cvar5_pct": null,
+            "expectancy_pct": null,
+            "losses": 0,
+            "max_drawdown_pct": null,
+            "net_compounded_return_pct": null,
+            "pending_count": 0,
+            "profit_factor": null,
+            "trade_count": 0,
+            "wins": 0,
+            "worst_trade_pct": null
+          },
+          "overlap_skipped": 0,
+          "short_candidates_not_testable": 0
+        },
+        "30bps": {
+          "by_chronological_fold": {
+            "1": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "2": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "3": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            }
+          },
+          "by_regime": {
+            "DOWNTREND": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "RANGE": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "UNKNOWN": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "UPTREND": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            }
+          },
+          "candidate_events": 0,
+          "long_metrics": {
+            "avg_hold_bars": null,
+            "cvar5_pct": null,
+            "expectancy_pct": null,
+            "losses": 0,
+            "max_drawdown_pct": null,
+            "net_compounded_return_pct": null,
+            "pending_count": 0,
+            "profit_factor": null,
+            "trade_count": 0,
+            "wins": 0,
+            "worst_trade_pct": null
+          },
+          "overlap_skipped": 0,
+          "short_candidates_not_testable": 0
+        },
+        "50bps": {
+          "by_chronological_fold": {
+            "1": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "2": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "3": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            }
+          },
+          "by_regime": {
+            "DOWNTREND": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "RANGE": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "UNKNOWN": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "UPTREND": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            }
+          },
+          "candidate_events": 0,
+          "long_metrics": {
+            "avg_hold_bars": null,
+            "cvar5_pct": null,
+            "expectancy_pct": null,
+            "losses": 0,
+            "max_drawdown_pct": null,
+            "net_compounded_return_pct": null,
+            "pending_count": 0,
+            "profit_factor": null,
+            "trade_count": 0,
+            "wins": 0,
+            "worst_trade_pct": null
+          },
+          "overlap_skipped": 0,
+          "short_candidates_not_testable": 0
+        }
+      }
+    },
+    "range_sweep_reclaim": {
+      "cost_scenarios": {
+        "10bps": {
+          "by_chronological_fold": {
+            "1": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "2": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "3": {
+              "avg_hold_bars": 2,
+              "cvar5_pct": -0.254965,
+              "expectancy_pct": -0.254965,
+              "losses": 1,
+              "max_drawdown_pct": 0.254965,
+              "net_compounded_return_pct": -0.254965,
+              "pending_count": 0,
+              "profit_factor": 0.0,
+              "trade_count": 1,
+              "win_rate_pct": 0.0,
+              "wins": 0,
+              "worst_trade_pct": -0.254965
+            }
+          },
+          "by_regime": {
+            "DOWNTREND": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "RANGE": {
+              "avg_hold_bars": 2,
+              "cvar5_pct": -0.254965,
+              "expectancy_pct": -0.254965,
+              "losses": 1,
+              "max_drawdown_pct": 0.254965,
+              "net_compounded_return_pct": -0.254965,
+              "pending_count": 0,
+              "profit_factor": 0.0,
+              "trade_count": 1,
+              "win_rate_pct": 0.0,
+              "wins": 0,
+              "worst_trade_pct": -0.254965
+            },
+            "UNKNOWN": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "UPTREND": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            }
+          },
+          "candidate_events": 2,
+          "long_metrics": {
+            "avg_hold_bars": 2,
+            "cvar5_pct": -0.254965,
+            "expectancy_pct": -0.254965,
+            "losses": 1,
+            "max_drawdown_pct": 0.254965,
+            "net_compounded_return_pct": -0.254965,
+            "pending_count": 0,
+            "profit_factor": 0.0,
+            "trade_count": 1,
+            "win_rate_pct": 0.0,
+            "wins": 0,
+            "worst_trade_pct": -0.254965
+          },
+          "overlap_skipped": 0,
+          "short_candidates_not_testable": 1
+        },
+        "20bps": {
+          "by_chronological_fold": {
+            "1": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "2": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "3": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            }
+          },
+          "by_regime": {
+            "DOWNTREND": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "RANGE": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "UNKNOWN": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "UPTREND": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            }
+          },
+          "candidate_events": 1,
+          "long_metrics": {
+            "avg_hold_bars": null,
+            "cvar5_pct": null,
+            "expectancy_pct": null,
+            "losses": 0,
+            "max_drawdown_pct": null,
+            "net_compounded_return_pct": null,
+            "pending_count": 0,
+            "profit_factor": null,
+            "trade_count": 0,
+            "wins": 0,
+            "worst_trade_pct": null
+          },
+          "overlap_skipped": 0,
+          "short_candidates_not_testable": 1
+        },
+        "30bps": {
+          "by_chronological_fold": {
+            "1": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "2": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "3": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            }
+          },
+          "by_regime": {
+            "DOWNTREND": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "RANGE": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "UNKNOWN": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "UPTREND": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            }
+          },
+          "candidate_events": 0,
+          "long_metrics": {
+            "avg_hold_bars": null,
+            "cvar5_pct": null,
+            "expectancy_pct": null,
+            "losses": 0,
+            "max_drawdown_pct": null,
+            "net_compounded_return_pct": null,
+            "pending_count": 0,
+            "profit_factor": null,
+            "trade_count": 0,
+            "wins": 0,
+            "worst_trade_pct": null
+          },
+          "overlap_skipped": 0,
+          "short_candidates_not_testable": 0
+        },
+        "50bps": {
+          "by_chronological_fold": {
+            "1": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "2": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "3": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            }
+          },
+          "by_regime": {
+            "DOWNTREND": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "RANGE": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "UNKNOWN": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "UPTREND": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            }
+          },
+          "candidate_events": 0,
+          "long_metrics": {
+            "avg_hold_bars": null,
+            "cvar5_pct": null,
+            "expectancy_pct": null,
+            "losses": 0,
+            "max_drawdown_pct": null,
+            "net_compounded_return_pct": null,
+            "pending_count": 0,
+            "profit_factor": null,
+            "trade_count": 0,
+            "wins": 0,
+            "worst_trade_pct": null
+          },
+          "overlap_skipped": 0,
+          "short_candidates_not_testable": 0
+        }
+      }
+    },
+    "trend_breakout": {
+      "cost_scenarios": {
+        "10bps": {
+          "by_chronological_fold": {
+            "1": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "2": {
+              "avg_hold_bars": 13.833,
+              "cvar5_pct": -0.416421,
+              "expectancy_pct": 0.445264,
+              "losses": 2,
+              "max_drawdown_pct": 0.416421,
+              "net_compounded_return_pct": 2.682405,
+              "pending_count": 0,
+              "profit_factor": 4.273208,
+              "trade_count": 6,
+              "win_rate_pct": 66.6667,
+              "wins": 4,
+              "worst_trade_pct": -0.416421
+            },
+            "3": {
+              "avg_hold_bars": 5,
+              "cvar5_pct": -0.444173,
+              "expectancy_pct": -0.365699,
+              "losses": 3,
+              "max_drawdown_pct": 1.093142,
+              "net_compounded_return_pct": -1.093142,
+              "pending_count": 0,
+              "profit_factor": 0.0,
+              "trade_count": 3,
+              "win_rate_pct": 0.0,
+              "wins": 0,
+              "worst_trade_pct": -0.444173
+            }
+          },
+          "by_regime": {
+            "DOWNTREND": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "RANGE": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "UNKNOWN": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "UPTREND": {
+              "avg_hold_bars": 10.889,
+              "cvar5_pct": -0.444173,
+              "expectancy_pct": 0.174943,
+              "losses": 5,
+              "max_drawdown_pct": 1.488547,
+              "net_compounded_return_pct": 1.559941,
+              "pending_count": 0,
+              "profit_factor": 1.822918,
+              "trade_count": 9,
+              "win_rate_pct": 44.4444,
+              "wins": 4,
+              "worst_trade_pct": -0.444173
+            }
+          },
+          "candidate_events": 25,
+          "long_metrics": {
+            "avg_hold_bars": 10.889,
+            "cvar5_pct": -0.444173,
+            "expectancy_pct": 0.174943,
+            "losses": 5,
+            "max_drawdown_pct": 1.488547,
+            "net_compounded_return_pct": 1.559941,
+            "pending_count": 0,
+            "profit_factor": 1.822918,
+            "trade_count": 9,
+            "win_rate_pct": 44.4444,
+            "wins": 4,
+            "worst_trade_pct": -0.444173
+          },
+          "overlap_skipped": 3,
+          "short_candidates_not_testable": 4
+        },
+        "20bps": {
+          "by_chronological_fold": {
+            "1": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "2": {
+              "avg_hold_bars": 13.833,
+              "cvar5_pct": -0.516421,
+              "expectancy_pct": 0.345264,
+              "losses": 3,
+              "max_drawdown_pct": 0.540125,
+              "net_compounded_return_pct": 2.070528,
+              "pending_count": 0,
+              "profit_factor": 2.960335,
+              "trade_count": 6,
+              "win_rate_pct": 50.0,
+              "wins": 3,
+              "worst_trade_pct": -0.516421
+            },
+            "3": {
+              "avg_hold_bars": 5,
+              "cvar5_pct": -0.544173,
+              "expectancy_pct": -0.465699,
+              "losses": 3,
+              "max_drawdown_pct": 1.390653,
+              "net_compounded_return_pct": -1.390653,
+              "pending_count": 0,
+              "profit_factor": 0.0,
+              "trade_count": 3,
+              "win_rate_pct": 0.0,
+              "wins": 0,
+              "worst_trade_pct": -0.544173
+            }
+          },
+          "by_regime": {
+            "DOWNTREND": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "RANGE": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "UNKNOWN": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "UPTREND": {
+              "avg_hold_bars": 10.889,
+              "cvar5_pct": -0.544173,
+              "expectancy_pct": 0.074943,
+              "losses": 6,
+              "max_drawdown_pct": 1.923267,
+              "net_compounded_return_pct": 0.651082,
+              "pending_count": 0,
+              "profit_factor": 1.274869,
+              "trade_count": 9,
+              "win_rate_pct": 33.3333,
+              "wins": 3,
+              "worst_trade_pct": -0.544173
+            }
+          },
+          "candidate_events": 25,
+          "long_metrics": {
+            "avg_hold_bars": 10.889,
+            "cvar5_pct": -0.544173,
+            "expectancy_pct": 0.074943,
+            "losses": 6,
+            "max_drawdown_pct": 1.923267,
+            "net_compounded_return_pct": 0.651082,
+            "pending_count": 0,
+            "profit_factor": 1.274869,
+            "trade_count": 9,
+            "win_rate_pct": 33.3333,
+            "wins": 3,
+            "worst_trade_pct": -0.544173
+          },
+          "overlap_skipped": 3,
+          "short_candidates_not_testable": 4
+        },
+        "30bps": {
+          "by_chronological_fold": {
+            "1": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "2": {
+              "avg_hold_bars": 13.833,
+              "cvar5_pct": -0.616421,
+              "expectancy_pct": 0.245264,
+              "losses": 3,
+              "max_drawdown_pct": 0.739485,
+              "net_compounded_return_pct": 1.461693,
+              "pending_count": 0,
+              "profit_factor": 2.084639,
+              "trade_count": 6,
+              "win_rate_pct": 50.0,
+              "wins": 3,
+              "worst_trade_pct": -0.616421
+            },
+            "3": {
+              "avg_hold_bars": 5,
+              "cvar5_pct": -0.644173,
+              "expectancy_pct": -0.565699,
+              "losses": 3,
+              "max_drawdown_pct": 1.687566,
+              "net_compounded_return_pct": -1.687566,
+              "pending_count": 0,
+              "profit_factor": 0.0,
+              "trade_count": 3,
+              "win_rate_pct": 0.0,
+              "wins": 0,
+              "worst_trade_pct": -0.644173
+            }
+          },
+          "by_regime": {
+            "DOWNTREND": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "RANGE": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "UNKNOWN": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "UPTREND": {
+              "avg_hold_bars": 10.889,
+              "cvar5_pct": -0.644173,
+              "expectancy_pct": -0.025057,
+              "losses": 6,
+              "max_drawdown_pct": 2.414572,
+              "net_compounded_return_pct": -0.25054,
+              "pending_count": 0,
+              "profit_factor": 0.926154,
+              "trade_count": 9,
+              "win_rate_pct": 33.3333,
+              "wins": 3,
+              "worst_trade_pct": -0.644173
+            }
+          },
+          "candidate_events": 25,
+          "long_metrics": {
+            "avg_hold_bars": 10.889,
+            "cvar5_pct": -0.644173,
+            "expectancy_pct": -0.025057,
+            "losses": 6,
+            "max_drawdown_pct": 2.414572,
+            "net_compounded_return_pct": -0.25054,
+            "pending_count": 0,
+            "profit_factor": 0.926154,
+            "trade_count": 9,
+            "win_rate_pct": 33.3333,
+            "wins": 3,
+            "worst_trade_pct": -0.644173
+          },
+          "overlap_skipped": 3,
+          "short_candidates_not_testable": 4
+        },
+        "50bps": {
+          "by_chronological_fold": {
+            "1": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "2": {
+              "avg_hold_bars": 13.833,
+              "cvar5_pct": -0.816421,
+              "expectancy_pct": 0.045264,
+              "losses": 3,
+              "max_drawdown_pct": 1.137604,
+              "net_compounded_return_pct": 0.253099,
+              "pending_count": 0,
+              "profit_factor": 1.138793,
+              "trade_count": 6,
+              "win_rate_pct": 50.0,
+              "wins": 3,
+              "worst_trade_pct": -0.816421
+            },
+            "3": {
+              "avg_hold_bars": 5,
+              "cvar5_pct": -0.844173,
+              "expectancy_pct": -0.765699,
+              "losses": 3,
+              "max_drawdown_pct": 2.279605,
+              "net_compounded_return_pct": -2.279605,
+              "pending_count": 0,
+              "profit_factor": 0.0,
+              "trade_count": 3,
+              "win_rate_pct": 0.0,
+              "wins": 0,
+              "worst_trade_pct": -0.844173
+            }
+          },
+          "by_regime": {
+            "DOWNTREND": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "RANGE": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "UNKNOWN": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "UPTREND": {
+              "avg_hold_bars": 10.889,
+              "cvar5_pct": -0.844173,
+              "expectancy_pct": -0.225057,
+              "losses": 6,
+              "max_drawdown_pct": 3.391276,
+              "net_compounded_return_pct": -2.032275,
+              "pending_count": 0,
+              "profit_factor": 0.523839,
+              "trade_count": 9,
+              "win_rate_pct": 33.3333,
+              "wins": 3,
+              "worst_trade_pct": -0.844173
+            }
+          },
+          "candidate_events": 25,
+          "long_metrics": {
+            "avg_hold_bars": 10.889,
+            "cvar5_pct": -0.844173,
+            "expectancy_pct": -0.225057,
+            "losses": 6,
+            "max_drawdown_pct": 3.391276,
+            "net_compounded_return_pct": -2.032275,
+            "pending_count": 0,
+            "profit_factor": 0.523839,
+            "trade_count": 9,
+            "win_rate_pct": 33.3333,
+            "wins": 3,
+            "worst_trade_pct": -0.844173
+          },
+          "overlap_skipped": 3,
+          "short_candidates_not_testable": 4
+        }
+      }
+    },
+    "trend_pullback": {
+      "cost_scenarios": {
+        "10bps": {
+          "by_chronological_fold": {
+            "1": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "2": {
+              "avg_hold_bars": 12.167,
+              "cvar5_pct": -1.892752,
+              "expectancy_pct": -0.394103,
+              "losses": 4,
+              "max_drawdown_pct": 3.533563,
+              "net_compounded_return_pct": -2.370077,
+              "pending_count": 0,
+              "profit_factor": 0.405336,
+              "trade_count": 6,
+              "win_rate_pct": 33.3333,
+              "wins": 2,
+              "worst_trade_pct": -1.892752
+            },
+            "3": {
+              "avg_hold_bars": 25,
+              "cvar5_pct": -0.542367,
+              "expectancy_pct": -0.515346,
+              "losses": 2,
+              "max_drawdown_pct": 1.028043,
+              "net_compounded_return_pct": -1.028043,
+              "pending_count": 0,
+              "profit_factor": 0.0,
+              "trade_count": 2,
+              "win_rate_pct": 0.0,
+              "wins": 0,
+              "worst_trade_pct": -0.542367
+            }
+          },
+          "by_regime": {
+            "DOWNTREND": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "RANGE": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "UNKNOWN": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "UPTREND": {
+              "avg_hold_bars": 15.375,
+              "cvar5_pct": -1.892752,
+              "expectancy_pct": -0.424414,
+              "losses": 6,
+              "max_drawdown_pct": 4.525279,
+              "net_compounded_return_pct": -3.373754,
+              "pending_count": 0,
+              "profit_factor": 0.321899,
+              "trade_count": 8,
+              "win_rate_pct": 25.0,
+              "wins": 2,
+              "worst_trade_pct": -1.892752
+            }
+          },
+          "candidate_events": 10,
+          "long_metrics": {
+            "avg_hold_bars": 15.375,
+            "cvar5_pct": -1.892752,
+            "expectancy_pct": -0.424414,
+            "losses": 6,
+            "max_drawdown_pct": 4.525279,
+            "net_compounded_return_pct": -3.373754,
+            "pending_count": 0,
+            "profit_factor": 0.321899,
+            "trade_count": 8,
+            "win_rate_pct": 25.0,
+            "wins": 2,
+            "worst_trade_pct": -1.892752
+          },
+          "overlap_skipped": 1,
+          "short_candidates_not_testable": 1
+        },
+        "20bps": {
+          "by_chronological_fold": {
+            "1": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "2": {
+              "avg_hold_bars": 12.167,
+              "cvar5_pct": -1.992752,
+              "expectancy_pct": -0.494103,
+              "losses": 4,
+              "max_drawdown_pct": 4.018414,
+              "net_compounded_return_pct": -2.956757,
+              "pending_count": 0,
+              "profit_factor": 0.322589,
+              "trade_count": 6,
+              "win_rate_pct": 33.3333,
+              "wins": 2,
+              "worst_trade_pct": -1.992752
+            },
+            "3": {
+              "avg_hold_bars": 25,
+              "cvar5_pct": -0.642367,
+              "expectancy_pct": -0.615346,
+              "losses": 2,
+              "max_drawdown_pct": 1.226912,
+              "net_compounded_return_pct": -1.226912,
+              "pending_count": 0,
+              "profit_factor": 0.0,
+              "trade_count": 2,
+              "win_rate_pct": 0.0,
+              "wins": 0,
+              "worst_trade_pct": -0.642367
+            }
+          },
+          "by_regime": {
+            "DOWNTREND": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "RANGE": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "UNKNOWN": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "UPTREND": {
+              "avg_hold_bars": 15.375,
+              "cvar5_pct": -1.992752,
+              "expectancy_pct": -0.524414,
+              "losses": 6,
+              "max_drawdown_pct": 5.196024,
+              "net_compounded_return_pct": -4.147392,
+              "pending_count": 0,
+              "profit_factor": 0.251785,
+              "trade_count": 8,
+              "win_rate_pct": 25.0,
+              "wins": 2,
+              "worst_trade_pct": -1.992752
+            }
+          },
+          "candidate_events": 10,
+          "long_metrics": {
+            "avg_hold_bars": 15.375,
+            "cvar5_pct": -1.992752,
+            "expectancy_pct": -0.524414,
+            "losses": 6,
+            "max_drawdown_pct": 5.196024,
+            "net_compounded_return_pct": -4.147392,
+            "pending_count": 0,
+            "profit_factor": 0.251785,
+            "trade_count": 8,
+            "win_rate_pct": 25.0,
+            "wins": 2,
+            "worst_trade_pct": -1.992752
+          },
+          "overlap_skipped": 1,
+          "short_candidates_not_testable": 1
+        },
+        "30bps": {
+          "by_chronological_fold": {
+            "1": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "2": {
+              "avg_hold_bars": 12.167,
+              "cvar5_pct": -2.092752,
+              "expectancy_pct": -0.594103,
+              "losses": 4,
+              "max_drawdown_pct": 4.501314,
+              "net_compounded_return_pct": -3.540497,
+              "pending_count": 0,
+              "profit_factor": 0.253701,
+              "trade_count": 6,
+              "win_rate_pct": 33.3333,
+              "wins": 2,
+              "worst_trade_pct": -2.092752
+            },
+            "3": {
+              "avg_hold_bars": 25,
+              "cvar5_pct": -0.742367,
+              "expectancy_pct": -0.715346,
+              "losses": 2,
+              "max_drawdown_pct": 1.425581,
+              "net_compounded_return_pct": -1.425581,
+              "pending_count": 0,
+              "profit_factor": 0.0,
+              "trade_count": 2,
+              "win_rate_pct": 0.0,
+              "wins": 0,
+              "worst_trade_pct": -0.742367
+            }
+          },
+          "by_regime": {
+            "DOWNTREND": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "RANGE": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "UNKNOWN": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "UPTREND": {
+              "avg_hold_bars": 15.375,
+              "cvar5_pct": -2.092752,
+              "expectancy_pct": -0.624414,
+              "losses": 6,
+              "max_drawdown_pct": 5.862725,
+              "net_compounded_return_pct": -4.915605,
+              "pending_count": 0,
+              "profit_factor": 0.195225,
+              "trade_count": 8,
+              "win_rate_pct": 25.0,
+              "wins": 2,
+              "worst_trade_pct": -2.092752
+            }
+          },
+          "candidate_events": 10,
+          "long_metrics": {
+            "avg_hold_bars": 15.375,
+            "cvar5_pct": -2.092752,
+            "expectancy_pct": -0.624414,
+            "losses": 6,
+            "max_drawdown_pct": 5.862725,
+            "net_compounded_return_pct": -4.915605,
+            "pending_count": 0,
+            "profit_factor": 0.195225,
+            "trade_count": 8,
+            "win_rate_pct": 25.0,
+            "wins": 2,
+            "worst_trade_pct": -2.092752
+          },
+          "overlap_skipped": 1,
+          "short_candidates_not_testable": 1
+        },
+        "50bps": {
+          "by_chronological_fold": {
+            "1": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "2": {
+              "avg_hold_bars": 12.167,
+              "cvar5_pct": -2.292752,
+              "expectancy_pct": -0.794103,
+              "losses": 4,
+              "max_drawdown_pct": 5.461282,
+              "net_compounded_return_pct": -4.699201,
+              "pending_count": 0,
+              "profit_factor": 0.145574,
+              "trade_count": 6,
+              "win_rate_pct": 33.3333,
+              "wins": 2,
+              "worst_trade_pct": -2.292752
+            },
+            "3": {
+              "avg_hold_bars": 25,
+              "cvar5_pct": -0.942367,
+              "expectancy_pct": -0.915346,
+              "losses": 2,
+              "max_drawdown_pct": 1.82232,
+              "net_compounded_return_pct": -1.82232,
+              "pending_count": 0,
+              "profit_factor": 0.0,
+              "trade_count": 2,
+              "win_rate_pct": 0.0,
+              "wins": 0,
+              "worst_trade_pct": -0.942367
+            }
+          },
+          "by_regime": {
+            "DOWNTREND": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "RANGE": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "UNKNOWN": {
+              "avg_hold_bars": null,
+              "cvar5_pct": null,
+              "expectancy_pct": null,
+              "losses": 0,
+              "max_drawdown_pct": null,
+              "net_compounded_return_pct": null,
+              "pending_count": 0,
+              "profit_factor": null,
+              "trade_count": 0,
+              "wins": 0,
+              "worst_trade_pct": null
+            },
+            "UPTREND": {
+              "avg_hold_bars": 15.375,
+              "cvar5_pct": -2.292752,
+              "expectancy_pct": -0.824414,
+              "losses": 6,
+              "max_drawdown_pct": 7.18408,
+              "net_compounded_return_pct": -6.435886,
+              "pending_count": 0,
+              "profit_factor": 0.109595,
+              "trade_count": 8,
+              "win_rate_pct": 25.0,
+              "wins": 2,
+              "worst_trade_pct": -2.292752
+            }
+          },
+          "candidate_events": 10,
+          "long_metrics": {
+            "avg_hold_bars": 15.375,
+            "cvar5_pct": -2.292752,
+            "expectancy_pct": -0.824414,
+            "losses": 6,
+            "max_drawdown_pct": 7.18408,
+            "net_compounded_return_pct": -6.435886,
+            "pending_count": 0,
+            "profit_factor": 0.109595,
+            "trade_count": 8,
+            "win_rate_pct": 25.0,
+            "wins": 2,
+            "worst_trade_pct": -2.292752
+          },
+          "overlap_skipped": 1,
+          "short_candidates_not_testable": 1
+        }
+      }
+    }
+  },
+  "limitations": [
+    "Exploratory dataset was previously inspected; this is not an OOS holdout.",
+    "Trend breakout includes the existing causal structure-event gate but does not model 1m precision-entry refinement.",
+    "Trend pullback v1 is now frozen and tested, but this historical screen is exploratory and cannot establish OOS performance.",
+    "Trend pullback's 1m precision-entry comparison is not included; 1m must remain downstream of a valid 15m setup.",
+    "SHORT price paths are not scored as economic outcomes from Spot candles."
+  ],
+  "runner_sha256": "c39e463c9788ae189aa6f14d7ed98f5f6ef38d21e40d170d9642ee74bbc29885",
+  "safety": {
+    "execution_enabled": false,
+    "orders_placed": false,
+    "strategy_promoted": false
+  },
+  "schema": "hes_strategy_family_replay_report_v1",
+  "status": "EXPLORATORY_REPLAY_NOT_HOLDOUT_NOT_PROMOTION_ELIGIBLE",
+  "structure_gate_summary": {
+    "10": {
+      "combined_long_eligible": 21,
+      "combined_short_not_testable": 4,
+      "geometry_rejected": 9,
+      "policy_v2_directional": 104,
+      "regimes": {
+        "DOWNTREND": 19,
+        "RANGE": 46,
+        "UNKNOWN": 5,
+        "UPTREND": 34
+      },
+      "structure_candidate_directional": 45,
+      "structure_gate_rejected": 79
+    },
+    "20": {
+      "combined_long_eligible": 21,
+      "combined_short_not_testable": 4,
+      "geometry_rejected": 9,
+      "policy_v2_directional": 104,
+      "regimes": {
+        "DOWNTREND": 19,
+        "RANGE": 46,
+        "UNKNOWN": 5,
+        "UPTREND": 34
+      },
+      "structure_candidate_directional": 45,
+      "structure_gate_rejected": 79
+    },
+    "30": {
+      "combined_long_eligible": 21,
+      "combined_short_not_testable": 4,
+      "geometry_rejected": 9,
+      "policy_v2_directional": 104,
+      "regimes": {
+        "DOWNTREND": 19,
+        "RANGE": 46,
+        "UNKNOWN": 5,
+        "UPTREND": 34
+      },
+      "structure_candidate_directional": 45,
+      "structure_gate_rejected": 79
+    },
+    "50": {
+      "combined_long_eligible": 21,
+      "combined_short_not_testable": 4,
+      "geometry_rejected": 9,
+      "policy_v2_directional": 104,
+      "regimes": {
+        "DOWNTREND": 19,
+        "RANGE": 46,
+        "UNKNOWN": 5,
+        "UPTREND": 34
+      },
+      "structure_candidate_directional": 45,
+      "structure_gate_rejected": 79
+    }
+  },
+  "trend_pullback": {
+    "candidate_count_by_cost": {
+      "10": 10,
+      "20": 10,
+      "30": 10,
+      "50": 10
+    },
+    "predicate_version": "hes-btcusdt-15m-trend-pullback-v1.0.0",
+    "state_machine": {
+      "10": {
+        "invalidated": 46,
+        "invalidated_reasons": {
+          "DIRECTIONAL_REGIME_OR_HTF_ALIGNMENT_LOST": 5,
+          "OPPOSING_SWING_HIGH_BROKEN": 17,
+          "OPPOSING_SWING_LOW_BROKEN": 24
+        },
+        "touch_armed": 56,
+        "touch_resets": 19
+      },
+      "20": {
+        "invalidated": 46,
+        "invalidated_reasons": {
+          "DIRECTIONAL_REGIME_OR_HTF_ALIGNMENT_LOST": 5,
+          "OPPOSING_SWING_HIGH_BROKEN": 17,
+          "OPPOSING_SWING_LOW_BROKEN": 24
+        },
+        "touch_armed": 56,
+        "touch_resets": 19
+      },
+      "30": {
+        "invalidated": 46,
+        "invalidated_reasons": {
+          "DIRECTIONAL_REGIME_OR_HTF_ALIGNMENT_LOST": 5,
+          "OPPOSING_SWING_HIGH_BROKEN": 17,
+          "OPPOSING_SWING_LOW_BROKEN": 24
+        },
+        "touch_armed": 56,
+        "touch_resets": 19
+      },
+      "50": {
+        "invalidated": 46,
+        "invalidated_reasons": {
+          "DIRECTIONAL_REGIME_OR_HTF_ALIGNMENT_LOST": 5,
+          "OPPOSING_SWING_HIGH_BROKEN": 17,
+          "OPPOSING_SWING_LOW_BROKEN": 24
+        },
+        "touch_armed": 56,
+        "touch_resets": 19
+      }
+    },
+    "status": "FROZEN_RESEARCH_PREDICATE_EXPLORATORY_ONLY"
+  },
+  "trend_pullback_predicate_sha256": "7d4a42053e78dd395a6ec92990972bffb4d5d26c262339e34702a48bd148f4e2",
+  "trend_pullback_spec_sha256": "1d6aaf0d0e29d9b22970195b43b063c966d8992971de209766b70abd3819ded7"
+}
