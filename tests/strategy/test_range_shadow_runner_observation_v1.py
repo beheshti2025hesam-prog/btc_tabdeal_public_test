@@ -38,7 +38,8 @@ def test_shadow_runner_publishes_causal_latest_observation_consumable_by_mother(
     rows_1h = _rows("1h", start, 220, 3_600)
     rows_15m = _rows("15m", rows_4h[-1]["close_time"], 240, 900)
     paths = {}
-    for timeframe, rows in (("15m", rows_15m), ("1h", rows_1h), ("4h", rows_4h), ("1m", [])):
+    rows_1m = _rows("1m", rows_15m[0]["open_time"], 1, 60)
+    for timeframe, rows in (("15m", rows_15m), ("1h", rows_1h), ("4h", rows_4h), ("1m", rows_1m)):
         path = tmp_path / f"{timeframe}.jsonl"
         path.write_text(
             "".join(json.dumps(row, sort_keys=True) + "\n" for row in rows),
