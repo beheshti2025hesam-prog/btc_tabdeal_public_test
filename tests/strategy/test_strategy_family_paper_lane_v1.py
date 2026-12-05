@@ -96,8 +96,7 @@ def test_legacy_range_variant_never_enters_mother_candidate_lane(monkeypatch):
     assert result["candidate_count"] == 1
     assert result["selected_candidate"]["variant_id"] == "trend_confirmation"
     research = result["research_families"]["range_mean_reversion"]
-    assert research["status"] == "OBSERVER_UNAVAILABLE"
-    assert research["legacy_indicator_variant_observed"] is True
+    assert research["status"] == "NO_CANDIDATE_ON_SHARED_SNAPSHOT"
     assert research["candidate_generation_authorized"] is False
     assert research["decision_authority"] is False
     assert research["execution_enabled"] is False
@@ -115,7 +114,9 @@ def test_range_only_indicator_candidate_does_not_become_signal(monkeypatch):
     assert result["status"] == "NO_CANDIDATE"
     assert result["selected_candidate"] is None
     assert result["candidate_count"] == 0
-    assert result["research_families"]["range_mean_reversion"]["status"] == "OBSERVER_UNAVAILABLE"
+    assert result["research_families"]["range_mean_reversion"]["status"] == "NO_CANDIDATE_ON_SHARED_SNAPSHOT"
+    assert result["family_evaluation_matrix"]["families"]["trend_breakout"]["candidate_count"] == 0
+    assert result["family_evaluation_matrix"]["families"]["range_mean_reversion"]["mother_selection_eligible"] is False
 
 
 def test_news_veto_overrides_confirmation_and_risk(monkeypatch):
@@ -230,8 +231,10 @@ def test_verified_range_observation_is_exposed_only_as_research_not_candidate(mo
         range_research_observation=observation,
     )
     research = result["research_families"]["range_mean_reversion"]
-    assert research["status"] == "RESEARCH_CANDIDATE_OBSERVED"
-    assert research["observation"]["observation_id"] == observation["observation_id"]
+    assert research["status"] == "NO_CANDIDATE_ON_SHARED_SNAPSHOT"
+    assert research["observation"]["schema"] == "hes_range_direct_engine_evaluation_v1"
+    assert research["observation"]["observer_status"] == "DIRECT_ENGINE"
+    assert research["candidate"]["state"] == "NO_CANDIDATE"
     assert research["candidate_generation_authorized"] is False
     assert research["paper_candidate_generation_authorized"] is False
     assert research["confirmation_approved"] is False
@@ -262,9 +265,10 @@ def test_unverified_range_observation_fails_closed_and_never_changes_candidates(
         },
     )
     research = result["research_families"]["range_mean_reversion"]
-    assert research["status"] == "OBSERVER_UNAVAILABLE"
+    assert research["status"] == "NO_CANDIDATE_ON_SHARED_SNAPSHOT"
     assert research["candidate_generation_authorized"] is False
-    assert research["observation"]["observer_status"] == "BLOCKED"
+    assert research["observation"]["observer_status"] == "DIRECT_ENGINE"
+    assert research["candidate"]["state"] == "NO_CANDIDATE"
     assert result["candidate_count"] == 1
     assert result["selected_candidate"]["parent_family_id"] == "trend_breakout"
 
@@ -305,5 +309,5 @@ def test_range_observation_wrong_identity_or_candle_close_is_not_trusted(monkeyp
         news_context={"status": "READY", "veto_flags": []},
         range_research_observation=observation,
     )
-    assert result["research_families"]["range_mean_reversion"]["status"] == "OBSERVER_UNAVAILABLE"
+    assert result["research_families"]["range_mean_reversion"]["status"] == "NO_CANDIDATE_ON_SHARED_SNAPSHOT"
     assert result["candidate_count"] == 1

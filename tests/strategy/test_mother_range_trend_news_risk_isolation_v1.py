@@ -2,88 +2,47 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import forward.strategy_family_paper_lane_v1 as lane
-import forward.range_family_shadow_gates_v1 as range_gates
+import core.orchestration.mother_runtime_specialists_v1 as mother_runtime
 from forward.indicator_strategy_family_v1 import IndicatorCandidate
-from forward.range_research_observer_v1 import build_range_observation_id
 
 
-NOW = datetime(2026, 12, 5, 12, 0, tzinfo=timezone.utc)
+BASE = 1_700_000_000
 
 
-def _rows(tf):
+def _rows(tf, end_time):
     seconds = {"15m": 900, "1h": 3600, "4h": 14400}[tf]
+    start = end_time - 220 * seconds
     return [{
-        "open_time": 1_700_000_000 + i * seconds,
-        "close_time": 1_700_000_000 + (i + 1) * seconds,
+        "open_time": start + i * seconds,
+        "close_time": start + (i + 1) * seconds,
         "open": "100", "high": "102", "low": "98", "close": "101",
         "volume": "10", "quote_volume": "1000", "closed": True,
     } for i in range(220)]
 
 
 def _inputs():
+    observed_close = BASE + 220 * 900
     return {
         "source": lane.SOURCE,
         "symbol": lane.SYMBOL,
-        "timeframes": {tf: _rows(tf) for tf in lane.TIMEFRAMES},
+        "timeframes": {
+            tf: _rows(tf, observed_close)
+            for tf in lane.TIMEFRAMES
+        },
     }
+
+
+def _observed_at(data):
+    close_time = data["timeframes"]["15m"][-1]["close_time"]
+    return datetime.fromtimestamp(close_time, timezone.utc)
 
 
 def _trend_candidate():
     return IndicatorCandidate(
         "indicator_strategy", "indicator-v1", "trend_confirmation", "SHORT",
-        "BEARISH", 1_700_000_000, 10.0, 30.0,
+        "BEARISH", BASE, 10.0, 30.0,
         ("HTF_ALIGNMENT", "EMA_STACK"), {"adx_14": 25.0},
     )
-
-
-def _range_observation():
-    close_time = _inputs()["timeframes"]["15m"][-1]["close_time"]
-    observed_at = datetime.fromtimestamp(close_time, timezone.utc).isoformat()
-    hashes = {"15m": "a" * 64, "1h": "b" * 64, "4h": "c" * 64}
-    return {
-        "schema": "hes_range_research_observation_v1",
-        "observer_status": "VERIFIED",
-        "observation_id": build_range_observation_id(
-            policy_version="2.0.0-research",
-            observed_at=observed_at,
-            input_window_sha256=hashes,
-        ),
-        "family_id": "range_mean_reversion",
-        "family_version": "hes-range-mean-reversion-v2.0.0-research",
-        "policy_id": "HES_RANGE_BOUNDARY_SWEEP_RECLAIM_V2",
-        "policy_version": "2.0.0-research",
-        "source": lane.SOURCE,
-        "symbol": lane.SYMBOL,
-        "timeframe": "15m",
-        "observed_at": observed_at,
-        "input_window_sha256": hashes,
-        "input_window_candles": {"15m": 240, "1h": 240, "4h": 240},
-        "state": "RESEARCH_CANDIDATE",
-        "direction": "LONG",
-        "entry_reference": 96.5,
-        "stop_loss": 92.7,
-        "take_profit": 102.5,
-        "net_rr_estimate": 1.45,
-        "reason_codes": ["PERSISTENT_TWO_SIDED_RANGE", "BOUNDARY_SWEEP_AND_RECLAIM"],
-        "feature_snapshot": {
-            "range_width_atr": 6.0, "range_persistence": 0.9,
-            "choppiness_14": 62.0, "efficiency_ratio_20": 0.12,
-            "adx_14_15m": 18.0, "adx_14_1h": 20.0, "adx_14_4h": 21.0,
-            "ema50_slope_atr_1h": 0.2, "ema50_slope_atr_4h": 0.2,
-            "lower_boundary_touches": 3, "upper_boundary_touches": 3,
-            "range_lower": 95.0, "range_upper": 110.0, "atr_14": 2.0,
-            "signal_open": 96.0, "signal_high": 97.0, "signal_low": 93.0,
-            "signal_close": 96.5, "rsi_14": 40.0, "rsi_14_previous": 44.0,
-            "mfi_14": 45.0, "mfi_14_previous": 42.0,
-        },
-        "cost_model_verified": False,
-        "research_only": True,
-        "candidate_generation_authorized": False,
-        "confirmation_approved": False,
-        "risk_approved": False,
-        "execution_enabled": False,
-        "orders_placed": False,
-    }
 
 
 def _patch_trend_lane(monkeypatch):
@@ -108,68 +67,89 @@ def _patch_trend_lane(monkeypatch):
     )
 
 
-def test_mother_keeps_range_and_trend_isolated_under_simultaneous_news_and_risk_vetoes(monkeypatch):
+def _evaluate(monkeypatch, *, news, legacy_observer=None):
     _patch_trend_lane(monkeypatch)
+    data = _inputs()
     result = lane.evaluate_strategy_family_paper_lane(
-        data=_inputs(),
+        data=data,
         structure={"status": "OBSERVED", "regime": "DOWNTREND", "events": ["BOS_BEARISH"]},
-        observed_at=NOW,
+        observed_at=_observed_at(data),
         precision_entry_1m={"status": "READY"},
-        news_context={
+        news_context=news,
+        range_research_observation=legacy_observer,
+    )
+    return result
+
+
+def test_range_is_evaluated_from_shared_snapshot_and_news_veto_blocks_trend(monkeypatch):
+    result = _evaluate(
+        monkeypatch,
+        news={
             "status": "READY",
             "veto_flags": ["HIGH_IMPACT_NEWS_REQUIRES_CONFIRMATION"],
         },
-        range_research_observation=_range_observation(),
+        legacy_observer={
+            "schema": "hes_range_research_observation_v1",
+            "observer_status": "VERIFIED",
+            "state": "RESEARCH_CANDIDATE",
+            "direction": "LONG",
+            "reason_codes": ["STALE_PERSISTED_REPORT_MUST_BE_IGNORED"],
+        },
     )
 
     range_result = result["research_families"]["range_mean_reversion"]
     trend_result = result["selected_candidate"]
 
-    assert range_result["status"] == "RESEARCH_CANDIDATE_OBSERVED"
+    assert range_result["status"] == "NO_CANDIDATE_ON_SHARED_SNAPSHOT"
+    assert range_result["candidate"]["state"] == "NO_CANDIDATE"
+    assert range_result["observation"]["schema"] == "hes_range_direct_engine_evaluation_v1"
+    assert range_result["observation"]["observer_status"] == "DIRECT_ENGINE"
+    assert "STALE_PERSISTED_REPORT_MUST_BE_IGNORED" not in range_result["reason_codes"]
+    assert range_result["snapshot_sha256"]
+    assert set(range_result["input_window_sha256"]) == {"15m", "1h", "4h"}
     assert range_result["candidate_generation_authorized"] is False
-    assert range_result["shadow_gates"]["confirmation"]["state"] == "UNCONFIRMED"
-    assert range_result["shadow_gates"]["risk"]["state"] == "RISK_REJECTED"
-    assert "HIGH_IMPACT_NEWS_REQUIRES_CONFIRMATION" in range_result["shadow_gates"]["reason_codes"]
+    assert range_result["shadow_gates"]["execution_enabled"] is False
+    assert range_result["shadow_gates"]["orders_placed"] is False
 
     assert result["candidate_count"] == 1
     assert trend_result["parent_family_id"] == "trend_breakout"
     assert result["status"] == "BLOCKED_NEWS_VETO"
     assert trend_result["confirmation"]["state"] == "UNCONFIRMED"
     assert trend_result["risk"]["state"] == "RISK_REJECTED"
-
-    assert any(
-        check["name"] == "confirmation_valid" and check["state"] == "FAIL"
-        for check in range_result["shadow_gates"]["risk"]["checks"]
-    )
-    assert any(
-        check["name"] == "confirmation_valid" and check["state"] == "FAIL"
-        for check in trend_result["risk"]["checks"]
-    )
-    assert all(item["parent_family_id"] != "range_mean_reversion" for item in result["candidates"])
     assert result["decision_authority"] is False
     assert result["execution_enabled"] is False
     assert result["orders_placed"] is False
-    assert range_result["shadow_gates"]["execution_enabled"] is False
-    assert range_result["shadow_gates"]["orders_placed"] is False
+    matrix = result["family_evaluation_matrix"]
+    assert matrix["schema"] == "hes_family_evaluation_matrix_v1"
+    assert matrix["shared_snapshot_sha256"] == range_result["snapshot_sha256"]
+    assert matrix["families"]["trend_breakout"]["candidate_count"] == 1
+    assert matrix["families"]["trend_breakout"]["candidates"][0]["confirmation"]["state"] == "UNCONFIRMED"
+    assert matrix["families"]["trend_breakout"]["candidates"][0]["shared_snapshot_sha256"] == matrix["shared_snapshot_sha256"]
+    assert matrix["families"]["range_mean_reversion"]["candidate_state"] == "NO_CANDIDATE"
+    assert matrix["families"]["range_mean_reversion"]["candidate"]["state"] == "NO_CANDIDATE"
+    assert matrix["families"]["range_mean_reversion"]["snapshot_sha256"] == matrix["shared_snapshot_sha256"]
+    assert matrix["families"]["range_mean_reversion"]["confirmation"]["state"] == "NOT_APPLICABLE"
+    assert matrix["families"]["range_mean_reversion"]["risk"]["state"] == "NOT_APPLICABLE"
+    assert matrix["families"]["range_mean_reversion"]["mother_selection_eligible"] is False
+    assert matrix["decision_authority"] is False
 
 
-def test_range_research_candidate_cannot_replace_or_suppress_trend_candidate_without_news_veto(monkeypatch):
-    _patch_trend_lane(monkeypatch)
-    result = lane.evaluate_strategy_family_paper_lane(
-        data=_inputs(),
-        structure={"status": "OBSERVED", "regime": "DOWNTREND", "events": ["BOS_BEARISH"]},
-        observed_at=NOW,
-        precision_entry_1m={"status": "READY"},
-        news_context={"status": "READY", "veto_flags": []},
-        range_research_observation=_range_observation(),
+def test_range_direct_evaluation_does_not_replace_or_suppress_trend_candidate(monkeypatch):
+    result = _evaluate(
+        monkeypatch,
+        news={"status": "READY", "veto_flags": []},
+        legacy_observer={
+            "schema": "hes_range_research_observation_v1",
+            "observer_status": "VERIFIED",
+            "state": "RESEARCH_CANDIDATE",
+            "direction": "LONG",
+            "reason_codes": ["STALE_REPORT"],
+        },
     )
 
     range_result = result["research_families"]["range_mean_reversion"]
-    assert range_result["shadow_gates"]["risk"]["state"] == "RISK_REJECTED"
-    assert any(
-        check["name"] == "risk_reward_gate_passed" and check["state"] == "FAIL"
-        for check in range_result["shadow_gates"]["risk"]["checks"]
-    )
+    assert range_result["candidate"]["state"] == "NO_CANDIDATE"
+    assert range_result["observation"]["observer_status"] == "DIRECT_ENGINE"
     assert result["selected_candidate"]["risk"]["state"] == "RISK_APPROVED"
     assert all(check["state"] == "PASS" for check in result["selected_candidate"]["risk"]["checks"])
     assert result["candidate_count"] == 1
@@ -177,3 +157,59 @@ def test_range_research_candidate_cannot_replace_or_suppress_trend_candidate_wit
     assert result["status"] == "CONFIRMED_RISK_APPROVED_PAPER_ONLY"
     assert result["selected_candidate"]["execution_enabled"] is False
     assert result["selected_candidate"]["orders_placed"] is False
+
+
+def test_stored_observer_payload_cannot_change_range_result_or_snapshot_identity(monkeypatch):
+    plain = _evaluate(
+        monkeypatch,
+        news={"status": "READY", "veto_flags": []},
+        legacy_observer=None,
+    )
+    stale = _evaluate(
+        monkeypatch,
+        news={"status": "READY", "veto_flags": []},
+        legacy_observer={
+            "schema": "hes_range_research_observation_v1",
+            "observer_status": "VERIFIED",
+            "state": "RESEARCH_CANDIDATE",
+            "direction": "SHORT",
+            "reason_codes": ["INJECTED_STALE_OBSERVER_RESULT"],
+            "entry_reference": 999999.0,
+        },
+    )
+
+    a = plain["research_families"]["range_mean_reversion"]
+    b = stale["research_families"]["range_mean_reversion"]
+    assert a["snapshot_sha256"] == b["snapshot_sha256"]
+    assert a["candidate"] == b["candidate"]
+    assert a["reason_codes"] == b["reason_codes"]
+    assert plain["selected_candidate"] == stale["selected_candidate"]
+
+
+
+def test_live_mother_family_lane_never_reads_persisted_range_observer(monkeypatch):
+    market = mother_runtime.LiveMarketContextV1.__new__(mother_runtime.LiveMarketContextV1)
+    data = _inputs()
+    market.snapshot_sha256 = "d" * 64
+    market.observed_at = _observed_at(data)
+    market.family_paper_lane = None
+    market.family_paper_lane_news_hash = None
+    market.precision_1m = {"status": "READY"}
+    market.load = lambda: data
+    market.ensure_structure = lambda: {"status": "OBSERVED", "regime": "RANGE"}
+    market.ensure_range_research_observation = lambda: (_ for _ in ()).throw(
+        AssertionError("persisted Observer must not be read by the family lane")
+    )
+    captured = {}
+
+    def evaluate(**kwargs):
+        captured.update(kwargs)
+        return {"status": "NO_CANDIDATE", "candidate_count": 0}
+
+    monkeypatch.setattr(mother_runtime, "evaluate_strategy_family_paper_lane", evaluate)
+    result = market.ensure_family_paper_lane({"status": "READY", "veto_flags": []})
+
+    assert result["status"] == "NO_CANDIDATE"
+    assert captured["range_research_observation"] is None
+    assert captured["data"] is data
+    assert captured["observed_at"] == market.observed_at
