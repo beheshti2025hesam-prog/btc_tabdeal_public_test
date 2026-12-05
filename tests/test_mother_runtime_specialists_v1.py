@@ -456,3 +456,32 @@ if __name__ == "__main__":
         self.assertEqual(result.payload["range_research_latest_snapshot_sha256"], "d" * 64)
         self.assertTrue(result.payload["range_research_observation_count_complete"])
         self.assertFalse(result.payload["outcomes_inferred"])
+
+
+
+    def test_mother_decision_carries_shared_snapshot_family_evaluation_matrix(self):
+        matrix = {
+            "schema": "hes_family_evaluation_matrix_v1",
+            "shared_snapshot_sha256": "d" * 64,
+            "families": {
+                "trend_breakout": {"candidate_count": 1},
+                "range_mean_reversion": {
+                    "candidate_state": "RESEARCH_CANDIDATE",
+                    "mother_selection_eligible": False,
+                },
+            },
+            "decision_authority": False,
+            "execution_enabled": False,
+            "orders_placed": False,
+        }
+        lane = {"family_evaluation_matrix": matrix}
+        market = SimpleNamespace(
+            ensure_final_gate=lambda: {"decision": "NO_TRADE", "reasons": ["RANGE_RESEARCH_ONLY"]},
+            paper_execution_gate=lambda: {"status": "BLOCKED"},
+            ensure_family_paper_lane=lambda news: lane,
+            batch_refs=lambda: ("market_batch:test",),
+        )
+        result = runtime.DecisionSpecialistV1(market).evaluate({"news_context": {"status": "READY"}})
+        self.assertEqual(result.payload["decision"], "NO_TRADE")
+        self.assertIs(result.payload["family_evaluation_matrix"], matrix)
+        self.assertFalse(result.payload["family_evaluation_matrix"]["decision_authority"])
