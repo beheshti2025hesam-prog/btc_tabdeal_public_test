@@ -211,3 +211,34 @@ def test_mother_writer_uses_parent_family_route_and_reference_entry():
     assert row["candidate_event_id"] == "family-paper:test-001"
     assert row["candidate_entry_semantics"] == "CLOSED_15M_REFERENCE_NOT_EXECUTION_FILL"
     assert row["witness_verified"] is True
+
+
+def test_range_research_observation_is_attached_to_existing_mother_journal_evidence():
+    mother = _mother()
+    mother["strategy_family_paper_lane"]["research_families"] = {
+        "range_mean_reversion": {
+            "status": "NO_SETUP_ON_LATEST_WINDOW",
+            "observation": {
+                "schema": "hes_range_research_observation_v1",
+                "observer_status": "VERIFIED",
+                "observation_id": "hes-range-observation-" + "a" * 64,
+                "candidate_generation_authorized": False,
+                "confirmation_approved": False,
+                "risk_approved": False,
+                "execution_enabled": False,
+                "orders_placed": False,
+            },
+            "candidate_generation_authorized": False,
+            "paper_candidate_generation_authorized": False,
+            "decision_authority": False,
+            "execution_enabled": False,
+            "orders_placed": False,
+        }
+    }
+    row = build_mother_journal_record(mother)
+    stored = row["gate_evidence"]["strategy_family_paper_lane"]["research_families"]["range_mean_reversion"]
+    assert stored["observation"]["observation_id"] == "hes-range-observation-" + "a" * 64
+    assert stored["candidate_generation_authorized"] is False
+    assert stored["execution_enabled"] is False
+    assert row["execution_enabled"] is False
+    assert row["orders_placed"] is False
