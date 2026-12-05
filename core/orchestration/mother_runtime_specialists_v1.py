@@ -39,7 +39,7 @@ SOURCE = "gateio_public_spot"
 SYMBOL = "BTC_USDT"
 TIMEFRAME = "15m"
 DATA_QUALITY_VERSION = "hes-global-market-data-reader-runtime-v1"
-EVALUATION_VERSION = "hes-forward-journal-observation-v1"
+EVALUATION_VERSION = "hes-forward-journal-observation-v1.1.0"
 _REQUIRED = (
     "data_quality",
     "market_structure",
