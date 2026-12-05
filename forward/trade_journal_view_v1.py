@@ -123,6 +123,112 @@ def _gate_summary(record: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+def _range_research_observation(record: dict[str, Any]) -> dict[str, Any] | None:
+    """Project only a validated, non-authorizing Range observer from Mother evidence."""
+    evidence = record.get("gate_evidence")
+    lane = evidence.get("strategy_family_paper_lane") if isinstance(evidence, dict) else None
+    families = lane.get("research_families") if isinstance(lane, dict) else None
+    family = families.get("range_mean_reversion") if isinstance(families, dict) else None
+    observation = family.get("observation") if isinstance(family, dict) else None
+    if not isinstance(observation, dict):
+        return None
+
+    def blocked(reason: str) -> dict[str, Any]:
+        return {
+            "schema": "hes_range_research_observation_v1",
+            "observer_status": "BLOCKED",
+            "reason_codes": [reason],
+            "candidate_generation_authorized": False,
+            "confirmation_approved": False,
+            "risk_approved": False,
+            "execution_enabled": False,
+            "orders_placed": False,
+        }
+
+    if observation.get("schema") != "hes_range_research_observation_v1":
+        return blocked("JOURNAL_RANGE_OBSERVATION_SCHEMA_INVALID")
+    if observation.get("observer_status") != "VERIFIED":
+        return blocked("JOURNAL_RANGE_OBSERVATION_NOT_VERIFIED")
+    observation_id = observation.get("observation_id")
+    if (
+        not isinstance(observation_id, str)
+        or not observation_id.startswith("hes-range-observation-")
+        or len(observation_id) != len("hes-range-observation-") + 64
+        or any(char not in "0123456789abcdef" for char in observation_id[-64:])
+    ):
+        return blocked("JOURNAL_RANGE_OBSERVATION_ID_INVALID")
+    if (
+        observation.get("family_id") != "range_mean_reversion"
+        or observation.get("family_version") != "hes-range-mean-reversion-v2.0.0-research"
+        or observation.get("policy_version") != "2.0.0-research"
+        or observation.get("source") != "gateio_public_spot"
+        or observation.get("symbol") != "BTC_USDT"
+        or observation.get("timeframe") != "15m"
+    ):
+        return blocked("JOURNAL_RANGE_OBSERVATION_SCOPE_INVALID")
+    stamp = observation.get("observed_at")
+    if not isinstance(stamp, str):
+        return blocked("JOURNAL_RANGE_OBSERVATION_TIMESTAMP_INVALID")
+    try:
+        parsed = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    except ValueError:
+        return blocked("JOURNAL_RANGE_OBSERVATION_TIMESTAMP_INVALID")
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        return blocked("JOURNAL_RANGE_OBSERVATION_TIMESTAMP_INVALID")
+    state = observation.get("state")
+    direction = observation.get("direction")
+    if state not in {"NO_CANDIDATE", "RESEARCH_CANDIDATE"}:
+        return blocked("JOURNAL_RANGE_OBSERVATION_STATE_INVALID")
+    if (state == "NO_CANDIDATE" and direction != "NONE") or (
+        state == "RESEARCH_CANDIDATE" and direction not in {"LONG", "SHORT"}
+    ):
+        return blocked("JOURNAL_RANGE_OBSERVATION_DIRECTION_INVALID")
+    reasons = observation.get("reason_codes")
+    if not isinstance(reasons, list) or not reasons or not all(
+        isinstance(value, str) and value for value in reasons
+    ):
+        return blocked("JOURNAL_RANGE_OBSERVATION_REASONS_INVALID")
+    hashes = observation.get("input_window_sha256")
+    if not isinstance(hashes, dict) or set(hashes) != {"15m", "1h", "4h"} or not all(
+        isinstance(hashes.get(tf), str)
+        and len(hashes[tf]) == 64
+        and all(char in "0123456789abcdef" for char in hashes[tf])
+        for tf in ("15m", "1h", "4h")
+    ):
+        return blocked("JOURNAL_RANGE_OBSERVATION_INPUT_HASH_INVALID")
+    if observation.get("research_only") is not True or observation.get("cost_model_verified") is not False:
+        return blocked("JOURNAL_RANGE_OBSERVATION_RESEARCH_FLAGS_INVALID")
+    for key in (
+        "candidate_generation_authorized", "confirmation_approved",
+        "risk_approved", "execution_enabled", "orders_placed",
+    ):
+        if observation.get(key) is not False:
+            return blocked("JOURNAL_RANGE_OBSERVATION_AUTHORITY_VIOLATION")
+    return {
+        "schema": "hes_range_research_observation_v1",
+        "observer_status": "VERIFIED",
+        "observation_id": observation_id,
+        "family_id": "range_mean_reversion",
+        "family_version": "hes-range-mean-reversion-v2.0.0-research",
+        "policy_version": "2.0.0-research",
+        "source": "gateio_public_spot",
+        "symbol": "BTC_USDT",
+        "timeframe": "15m",
+        "observed_at": parsed.astimezone(timezone.utc).isoformat(),
+        "state": state,
+        "direction": direction,
+        "reason_codes": list(reasons),
+        "input_window_sha256": dict(hashes),
+        "research_only": True,
+        "cost_model_verified": False,
+        "candidate_generation_authorized": False,
+        "confirmation_approved": False,
+        "risk_approved": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+
+
 def _decision_verification(event_id: str, observed_at: datetime, records: dict[str, dict[str, Any]], now: datetime) -> dict[str, Any]:
     """Classify NO_TRADE only when a matured, gate-qualified, instrument-verified counterfactual exists."""
     row = records.get(event_id)
@@ -349,6 +455,7 @@ def read_decision_journal(
                     ),
                     "strategy_family_context_status": record.get("strategy_family_context_status"),
                     "gate_summary": _gate_summary(record),
+                    "range_research_observation": _range_research_observation(record),
                     "market_data_batch_sha256_by_timeframe": _market_batch_hashes(record),
                     "code_release_id": record.get("code_release_id") or (
                         record.get("strategy_run_provenance", {}).get("code_release_id")
