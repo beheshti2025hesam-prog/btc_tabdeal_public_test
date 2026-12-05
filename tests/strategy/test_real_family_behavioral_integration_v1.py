@@ -77,6 +77,10 @@ def test_real_trend_candidate_confirmation_and_risk_use_closed_market_candles():
     assert candidate["risk_gate_bypass"] is False
     assert candidate["execution_enabled"] is False
     assert candidate["orders_placed"] is False
+    assert candidate["shared_snapshot_sha256"] == result["family_evaluation_matrix"]["shared_snapshot_sha256"]
+    assert result["family_evaluation_matrix"]["families"]["trend_breakout"]["candidates"][0]["shared_snapshot_sha256"] == result["family_evaluation_matrix"]["shared_snapshot_sha256"]
+    assert result["family_evaluation_matrix"]["families"]["range_mean_reversion"]["candidate"]["state"] == "NO_CANDIDATE"
+    assert result["family_evaluation_matrix"]["families"]["range_mean_reversion"]["snapshot_sha256"] == result["family_evaluation_matrix"]["shared_snapshot_sha256"]
     assert all(item["parent_family_id"] != "range_mean_reversion" for item in result["candidates"])
 
 
