@@ -3,6 +3,8 @@ from datetime import datetime, timezone
 import math
 from types import SimpleNamespace
 
+from core.orchestration.mother_runtime_specialists_v1 import SignalSpecialistV1
+
 from forward.strategy_gate_pipeline_v1 import (
     evaluate_confirmation_evidence,
     evaluate_risk_evidence,
@@ -128,3 +130,27 @@ def test_real_central_risk_gate_rejects_sub_three_r_even_with_confirmed_structur
         check.name == "risk_reward_gate_passed" and check.state == "FAIL"
         for check in risk_bundle["risk"].checks
     )
+
+
+def test_mother_signal_specialist_does_not_fabricate_family_quality_score():
+    proposal = SimpleNamespace(
+        decision="NO_TRADE", direction="NONE", quality_score=None,
+        entry=None, stop_loss=None, take_profit=None, rr=None,
+        checks={}, reasons=("LEGACY_NO_TRADE",),
+        as_dict=lambda: {"decision": "NO_TRADE", "direction": "NONE"},
+    )
+    selected = {
+        "direction": "LONG", "reference_price": 100.0,
+        "stop_loss": 98.0, "take_profit": 106.0, "rr": 3.0,
+        "reason_codes": ["REAL_FAMILY_CANDIDATE"],
+    }
+    lane = {"selected_candidate": selected, "status": "CONFIRMED_RISK_APPROVED_PAPER_ONLY"}
+    market = SimpleNamespace(
+        ensure_proposal=lambda: proposal,
+        ensure_family_paper_lane=lambda news: lane,
+        batch_refs=lambda: ("market_batch:test",),
+    )
+    result = SignalSpecialistV1(market).evaluate({"news_context": {"status": "READY"}})
+    assert result.payload["decision"] == "LONG"
+    assert result.payload["quality_score"] is None
+    assert result.payload["strategy_family_paper_lane"] is lane
