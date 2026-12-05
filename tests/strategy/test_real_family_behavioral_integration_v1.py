@@ -5,7 +5,6 @@ from types import SimpleNamespace
 
 from core.orchestration.mother_runtime_specialists_v1 import SignalSpecialistV1
 
-from forward.universal_indicator_engine_v1 import build_snapshot
 from forward.strategy_gate_pipeline_v1 import (
     evaluate_confirmation_evidence,
     evaluate_risk_evidence,
@@ -24,8 +23,8 @@ def _market():
     for timeframe, seconds in (("15m", 900), ("1h", 3600), ("4h", 14400)):
         rows = []
         for index in range(240):
-            # A deterministic, accelerating bullish trend with enough pullbacks
-            # to keep RSI inside the production Trend confirmation band.
+            # Deterministic accelerating bullish trend with pullbacks that keep
+            # RSI inside the production Trend confirmation band.
             close = 100 + 0.04 * index + 0.00008 * index * index + 4 * math.sin(index * 0.22)
             open_ = close - 0.04
             rows.append({
