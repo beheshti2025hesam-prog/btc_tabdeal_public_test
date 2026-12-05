@@ -39,7 +39,7 @@ def _observation(*, cost_verified=True, net_rr=4.0):
             "range_upper": 112.0,
             "signal_open": 99.9,
             "signal_high": 100.2,
-            "signal_low": 99.6,
+            "signal_low": 97.7,
             "signal_close": 100.0,
             "atr_14": 1.0,
             "rsi_14": 40.0,
