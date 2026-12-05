@@ -73,7 +73,7 @@ def inspect_structure(rows, observed_at):
         "events": event_names,
         "policy_note": (
             "Versioned causal swing policy v2: pivots require two right-side closed contiguous candles; "
-            "regime v2 requires aligned swing direction and recent BOS/CHOCH evidence. "
+            "regime uses the latest same-kind swing pair; BOS/CHOCH remains separate confirmation evidence. "
             "Mixed/expanding structure is UNKNOWN, not RANGE."
         ),
     }
