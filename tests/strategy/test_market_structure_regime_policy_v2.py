@@ -100,6 +100,6 @@ def test_inspect_structure_uses_v2_regime_policy(monkeypatch):
     assert structure["status"] == "OBSERVED"
     assert structure["regime"] == "DOWNTREND"
     assert structure["regime_policy_version"] == VERSION
-    assert structure["regime_evidence"]["recent_directional_events"] == [
+    assert structure["regime_evidence"]["evidence"]["recent_directional_events"] == [
         "BEARISH", "BEARISH", "BEARISH"
     ]
