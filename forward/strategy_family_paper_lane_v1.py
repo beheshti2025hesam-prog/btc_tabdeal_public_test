@@ -97,6 +97,7 @@ def _regime_consensus(indicator_regimes: Mapping[str, str], structure: Mapping[s
 def evaluate_strategy_family_paper_lane(
     *, data: Mapping[str, Any], structure: Mapping[str, Any], observed_at: datetime,
     precision_entry_1m: Mapping[str, Any], news_context: Mapping[str, Any] | None = None,
+    range_research_observation: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Generate and independently gate shadow candidates from the canonical market snapshot."""
     if not isinstance(observed_at, datetime) or observed_at.tzinfo is None or observed_at.utcoffset() is None:
@@ -127,12 +128,53 @@ def evaluate_strategy_family_paper_lane(
     # The legacy indicator-family range variant is not the accepted Range v2
     # contract. Never promote it into the Mother candidate path.
     candidates = [c for c in indicator_candidates if c.variant_id in ("trend_confirmation", "momentum_breakout")]
+    observation = (
+        dict(range_research_observation)
+        if isinstance(range_research_observation, Mapping) else {}
+    )
+    observation_verified = (
+        observation.get("schema") == "hes_range_research_observation_v1"
+        and observation.get("observer_status") == "VERIFIED"
+        and observation.get("source") == SOURCE
+        and observation.get("symbol") == SYMBOL
+        and observation.get("timeframe") == "15m"
+        and all(observation.get(key) is False for key in (
+            "candidate_generation_authorized", "confirmation_approved",
+            "risk_approved", "execution_enabled", "orders_placed",
+        ))
+    )
+    if observation_verified:
+        observation_state = observation.get("state")
+        range_status = (
+            "RESEARCH_CANDIDATE_OBSERVED"
+            if observation_state == "RESEARCH_CANDIDATE"
+            else "NO_SETUP_ON_LATEST_WINDOW"
+        )
+        range_reasons = list(observation.get("reason_codes", []))
+    else:
+        range_status = "OBSERVER_UNAVAILABLE"
+        range_reasons = list(observation.get("reason_codes", []))
+        if not range_reasons:
+            range_reasons = ["RANGE_RESEARCH_OBSERVER_UNAVAILABLE"]
     range_research = {
-        "status": "RESEARCH_ONLY_NOT_PROMOTED",
-        "reason_codes": ["DEDICATED_RANGE_ENGINE_V2_REQUIRED", "NO_MOTHER_CANDIDATE_AUTHORITY"],
+        "status": range_status,
+        "reason_codes": range_reasons,
         "legacy_indicator_variant_observed": any(c.variant_id == "range_mean_reversion" for c in indicator_candidates),
+        "observation": observation if observation_verified else {
+            "schema": "hes_range_research_observation_v1",
+            "observer_status": "BLOCKED",
+            "reason_codes": range_reasons,
+            "candidate_generation_authorized": False,
+            "confirmation_approved": False,
+            "risk_approved": False,
+            "execution_enabled": False,
+            "orders_placed": False,
+        },
         "candidate_generation_authorized": False,
+        "paper_candidate_generation_authorized": False,
         "decision_authority": False,
+        "confirmation_approved": False,
+        "risk_approved": False,
         "execution_enabled": False,
         "orders_placed": False,
     }
