@@ -8,7 +8,6 @@ from forward.range_strategy_engine_v2 import (
     BOUNDARY_HIGH_QUANTILE,
     BOUNDARY_LOW_QUANTILE,
     BOUNDARY_TOUCH_ATR,
-    CostModel,
     RangeCandidate,
     _percentile,
 )
