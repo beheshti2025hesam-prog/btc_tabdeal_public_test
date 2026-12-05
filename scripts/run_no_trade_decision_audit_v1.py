@@ -33,6 +33,47 @@ def read_jsonl(path):
         out.append(row)
     return out
 def sha(path): return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None
+def resolve_structure_regime(gate_evidence):
+    """Resolve structure regime with explicit provenance and conflict reporting."""
+    ge = gate_evidence if isinstance(gate_evidence, dict) else {}
+    structure = ge.get('structure') if isinstance(ge.get('structure'), dict) else {}
+    lane = ge.get('strategy_family_paper_lane') if isinstance(ge.get('strategy_family_paper_lane'), dict) else {}
+    consensus = lane.get('regime_consensus') if isinstance(lane.get('regime_consensus'), dict) else {}
+
+    direct = structure.get('regime')
+    lane_regime = consensus.get('structure_regime')
+    direct = str(direct).strip().upper() if isinstance(direct, str) and direct.strip() else None
+    lane_regime = str(lane_regime).strip().upper() if isinstance(lane_regime, str) and lane_regime.strip() else None
+    if direct in ('UNKNOWN', 'NONE', 'NULL'):
+        direct = None
+    if lane_regime in ('UNKNOWN', 'NONE', 'NULL'):
+        lane_regime = None
+
+    conflict = bool(direct and lane_regime and direct != lane_regime)
+    if direct:
+        return {
+            'regime': direct,
+            'source': 'GATE_EVIDENCE_STRUCTURE',
+            'conflict': conflict,
+            'direct_regime': direct,
+            'lane_regime': lane_regime,
+        }
+    if lane_regime:
+        return {
+            'regime': lane_regime,
+            'source': 'STRATEGY_FAMILY_PAPER_LANE_REGIME_CONSENSUS',
+            'conflict': False,
+            'direct_regime': None,
+            'lane_regime': lane_regime,
+        }
+    return {
+        'regime': 'UNKNOWN',
+        'source': 'UNAVAILABLE',
+        'conflict': False,
+        'direct_regime': None,
+        'lane_regime': None,
+    }
+
 def build_audit(now=None):
     now=parse_dt(now if now is not None else datetime.now(timezone.utc)); start=now-timedelta(hours=24)
     journal=read_jsonl(JOURNAL); neutral=read_jsonl(NEUTRAL); candle_rows=read_jsonl(CANDLES)
@@ -73,7 +114,7 @@ def build_audit(now=None):
         h=str(r.get('horizon','UNKNOWN'))
         if h in followups[eid]: duplicate+=1; continue
         followups[eid][h]=r
-    records=[]; status_counts=Counter(); flagged=[]; gate_state_counts=Counter(); gate_reason_counts=Counter(); regime_counts=Counter(); candle_quality_counts=Counter()
+    records=[]; status_counts=Counter(); flagged=[]; gate_state_counts=Counter(); gate_reason_counts=Counter(); regime_counts=Counter(); regime_source_counts=Counter(); regime_conflict_count=0; candle_quality_counts=Counter()
     for eid,(ts,r) in sorted(selected.items(),key=lambda kv:(kv[1][0],kv[0])):
         horizons=followups.get(eid,{})
         completed={h:x for h,x in horizons.items() if h in HORIZONS and x.get('horizon_complete') is True}
@@ -112,7 +153,10 @@ def build_audit(now=None):
             if state: gate_state_counts[f'{gate_name}:{state}']+=1
             for code in codes: gate_reason_counts[str(code)]+=1
         structure=ge.get('structure') if isinstance(ge.get('structure'),dict) else {}
-        regime=str(structure.get('regime') or 'UNKNOWN'); regime_counts[regime]+=1
+        regime_resolution=resolve_structure_regime(ge)
+        regime=regime_resolution['regime']; regime_counts[regime]+=1
+        regime_source_counts[regime_resolution['source']]+=1
+        if regime_resolution['conflict']: regime_conflict_count+=1
         # Preserve frozen proposal geometry separately from the final NO_TRADE direction.
         # A journal row can correctly have direction='NONE' while proposal_direction carries
         # the rejected LONG/SHORT proposal that the neutral tracker evaluated counterfactually.
@@ -129,10 +173,10 @@ def build_audit(now=None):
                 proposal_geometry_available = False
         raw_reasons=r.get('gate_reasons') or r.get('final_gate_reasons') or r.get('no_trade_reason') or []
         if isinstance(raw_reasons,str): raw_reasons=[x for x in raw_reasons.split('|') if x]
-        rec={'schema':'hes_no_trade_decision_audit_record_v1','event_id':eid,'observed_at':ts.isoformat(),'decision':'NO_TRADE','direction':r.get('direction') or r.get('proposal_direction') or 'NONE','policy_version':r.get('policy_version'),'gate_reasons':raw_reasons,'gate_snapshot':gate_snapshot,'structure_regime':regime,'structure_events':structure.get('events') or [],'proposal_direction':proposal_direction,'proposal_entry':proposal_entry,'proposal_stop_loss':proposal_stop,'proposal_take_profit':proposal_target,'candidate_geometry_available':proposal_geometry_available,'source':r.get('evidence_source') or 'gateio_public_spot','symbol':r.get('symbol','BTC_USDT'),'timeframe':r.get('timeframe','15m'),'completed_horizons':sorted(completed),'pending_horizons':[h for h in HORIZONS if h not in completed],'close_change_pct_by_horizon':changes,'max_abs_close_change_pct':max_abs,'independent_ohlc_forward_audit':ohlc_metrics,'max_abs_ohlc_excursion_pct':ohlc_max_excursion,'screening_threshold_abs_close_change_pct':LARGE_MOVE_ABS_CLOSE_CHANGE_PCT,'screen_status':status,'outcome_classes_by_horizon':{h:x.get('outcome_class','UNKNOWN') for h,x in completed.items()},'directional_counterfactuals_by_horizon':{h:x.get('hypothetical_trade_outcome') for h,x in completed.items() if x.get('directional_proposal') in ('LONG','SHORT') and x.get('hypothetical_trade_outcome')},'interpretation':'Screen flags and directional proposal counterfactuals are review-only. A later TP/SL on a proposal rejected by decision-time confirmation/structure/risk gates is not a missed trade or avoided loss; use gate-qualified matured validation for those hypotheses. Directionless movement is not assigned a trade direction.','policy_mutation_enabled':False,'execution_enabled':False,'orders_placed':False}
+        rec={'schema':'hes_no_trade_decision_audit_record_v1','event_id':eid,'observed_at':ts.isoformat(),'decision':'NO_TRADE','direction':r.get('direction') or r.get('proposal_direction') or 'NONE','policy_version':r.get('policy_version'),'gate_reasons':raw_reasons,'gate_snapshot':gate_snapshot,'structure_regime':regime,'structure_regime_source':regime_resolution['source'],'structure_regime_conflict':regime_resolution['conflict'],'structure_regime_direct':regime_resolution['direct_regime'],'structure_regime_lane':regime_resolution['lane_regime'],'structure_events':structure.get('events') or [],'proposal_direction':proposal_direction,'proposal_entry':proposal_entry,'proposal_stop_loss':proposal_stop,'proposal_take_profit':proposal_target,'candidate_geometry_available':proposal_geometry_available,'source':r.get('evidence_source') or 'gateio_public_spot','symbol':r.get('symbol','BTC_USDT'),'timeframe':r.get('timeframe','15m'),'completed_horizons':sorted(completed),'pending_horizons':[h for h in HORIZONS if h not in completed],'close_change_pct_by_horizon':changes,'max_abs_close_change_pct':max_abs,'independent_ohlc_forward_audit':ohlc_metrics,'max_abs_ohlc_excursion_pct':ohlc_max_excursion,'screening_threshold_abs_close_change_pct':LARGE_MOVE_ABS_CLOSE_CHANGE_PCT,'screen_status':status,'outcome_classes_by_horizon':{h:x.get('outcome_class','UNKNOWN') for h,x in completed.items()},'directional_counterfactuals_by_horizon':{h:x.get('hypothetical_trade_outcome') for h,x in completed.items() if x.get('directional_proposal') in ('LONG','SHORT') and x.get('hypothetical_trade_outcome')},'interpretation':'Screen flags and directional proposal counterfactuals are review-only. A later TP/SL on a proposal rejected by decision-time confirmation/structure/risk gates is not a missed trade or avoided loss; use gate-qualified matured validation for those hypotheses. Directionless movement is not assigned a trade direction.','policy_mutation_enabled':False,'execution_enabled':False,'orders_placed':False}
         records.append(rec); status_counts[status]+=1
         if status=='LARGE_MOVE_REVIEW_ONLY': flagged.append(eid)
-    out={'schema':'hes_no_trade_decision_audit_24h_v1','generated_at':now.isoformat(),'window_start':start.isoformat(),'window_end':now.isoformat(),'window_hours':24,'source':'gateio_public_spot','symbol':'BTC_USDT','timeframe':'15m','candle_feed_freshness':candle_feed_freshness,'screening_threshold_abs_close_change_pct':LARGE_MOVE_ABS_CLOSE_CHANGE_PCT,'threshold_note':'Predefined triage threshold only; not a trading rule or profitability claim.','unique_no_trade_decisions':len(records),'invalid_timestamps_excluded':invalid_ts,'duplicate_followups_ignored':duplicate,'followups_not_linked_to_window_no_trade_events':unlinked,'followups_linked_to_window_no_trade_events':len(neutral)-unlinked,'followups_known_but_outside_current_window':known_outside_window,'orphan_followup_records':orphan_followups,'unique_orphan_followup_event_ids':len(orphan_ids),'screen_status_counts':dict(status_counts),'ohlc_candle_quality_counts':dict(candle_quality_counts),'invalid_candle_records_excluded':invalid_candles,'structure_regime_counts':dict(regime_counts),'gate_state_counts':dict(gate_state_counts),'gate_reason_code_counts':dict(gate_reason_counts),'large_move_review_event_ids':flagged,'records_sha256':hashlib.sha256(('\n'.join(json.dumps(x,sort_keys=True,separators=(',',':')) for x in records)+'\n').encode()).hexdigest(),'source_sha256':{'journal':sha(JOURNAL),'neutral_outcomes':sha(NEUTRAL),'closed_market_candles':sha(CANDLES)},'limitations':['OHLC excursion is a market-context screen, not a directional trade P&L','Freshness checks do not prove that the source has no silent data gaps outside the inspected horizons','A large move is not evidence that a valid signal existed','Directional hypothetical outcomes remain counterfactual','Transaction costs are unconfigured','No policy tuning or live execution'], 'policy_mutation_enabled':False,'execution_enabled':False,'orders_placed':False}
+    out={'schema':'hes_no_trade_decision_audit_24h_v1','generated_at':now.isoformat(),'window_start':start.isoformat(),'window_end':now.isoformat(),'window_hours':24,'source':'gateio_public_spot','symbol':'BTC_USDT','timeframe':'15m','candle_feed_freshness':candle_feed_freshness,'screening_threshold_abs_close_change_pct':LARGE_MOVE_ABS_CLOSE_CHANGE_PCT,'threshold_note':'Predefined triage threshold only; not a trading rule or profitability claim.','unique_no_trade_decisions':len(records),'invalid_timestamps_excluded':invalid_ts,'duplicate_followups_ignored':duplicate,'followups_not_linked_to_window_no_trade_events':unlinked,'followups_linked_to_window_no_trade_events':len(neutral)-unlinked,'followups_known_but_outside_current_window':known_outside_window,'orphan_followup_records':orphan_followups,'unique_orphan_followup_event_ids':len(orphan_ids),'screen_status_counts':dict(status_counts),'ohlc_candle_quality_counts':dict(candle_quality_counts),'invalid_candle_records_excluded':invalid_candles,'structure_regime_counts':dict(regime_counts),'structure_regime_source_counts':dict(regime_source_counts),'structure_regime_conflict_count':regime_conflict_count,'gate_state_counts':dict(gate_state_counts),'gate_reason_code_counts':dict(gate_reason_counts),'large_move_review_event_ids':flagged,'records_sha256':hashlib.sha256(('\n'.join(json.dumps(x,sort_keys=True,separators=(',',':')) for x in records)+'\n').encode()).hexdigest(),'source_sha256':{'journal':sha(JOURNAL),'neutral_outcomes':sha(NEUTRAL),'closed_market_candles':sha(CANDLES)},'limitations':['OHLC excursion is a market-context screen, not a directional trade P&L','Freshness checks do not prove that the source has no silent data gaps outside the inspected horizons','A large move is not evidence that a valid signal existed','Directional hypothetical outcomes remain counterfactual','Transaction costs are unconfigured','No policy tuning or live execution'], 'policy_mutation_enabled':False,'execution_enabled':False,'orders_placed':False}
     # Both outputs are atomically replaced; malformed input raises before touching existing files.
     tmp=RECORDS.with_suffix(RECORDS.suffix+'.tmp'); tmp.write_text(''.join(json.dumps(x,sort_keys=True)+'\n' for x in records),encoding='utf-8'); tmp.replace(RECORDS)
     tmp=REPORT.with_suffix(REPORT.suffix+'.tmp'); tmp.write_text(json.dumps(out,indent=2,sort_keys=True)+'\n',encoding='utf-8'); tmp.replace(REPORT)
