@@ -72,7 +72,7 @@ def inspect_structure(rows, observed_at):
         "last_swing_low": str(last_low.price) if last_low else None,
         "events": event_names,
         "policy_note": (
-            "Causal swing pivots require two right-side closed contiguous candles; "
+            "Versioned causal swing policy v2: pivots require two right-side closed contiguous candles; "
             "regime v2 requires aligned swing direction and recent BOS/CHOCH evidence. "
             "Mixed/expanding structure is UNKNOWN, not RANGE."
         ),
