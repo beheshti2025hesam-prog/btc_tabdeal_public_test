@@ -165,7 +165,7 @@ def main():
             "A complete 1m window is only a data-availability check; the 1m precision-entry contract is not implemented here.",
             "Cost scenarios are assumptions, not verified fills or fee schedules.",
             "No candidate is an approval; all family candidates remain research-only."]}
-    out=ROOT/"research/range_strategy_v2/forward_shadow_20261119.json"
+    out=DATA/"range_strategy_v2_forward_shadow_latest.json"
     out.parent.mkdir(parents=True,exist_ok=True)
     out.write_text(json.dumps(report,indent=2,sort_keys=True,allow_nan=False)+"\n")
     print(json.dumps({"output":str(out),"rows":{tf:len(loaded[tf]) for tf in FILES},
