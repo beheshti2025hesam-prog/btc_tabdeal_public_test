@@ -108,6 +108,112 @@ refreshTechnicalIntelligence();setInterval(refreshTechnicalIntelligence,30000);
 async function refreshStrategyV2(){const status=$('v2Status');try{const r=await fetchWithTimeout('/api/strategy-v2',{cache:'no-store'});const j=await r.json();if(!r.ok)throw Error(j.reason||'Canonical V2 report unavailable');$('v2Decision').textContent=j.decision||'NO_TRADE';status.textContent=j.status||'BLOCKED';$('v2Regime').textContent=j.market_regime||'UNKNOWN';$('v2Version').textContent=j.agent_version||'—';$('v2Outcomes').textContent=String(j.wins??0)+' W / '+String(j.losses??0)+' L / '+String(j.timeouts??0)+' T';$('v2Journal').textContent=String(j.journal?.decision_count??0)+' decisions';const reasons=[...(j.latest_gate_evidence?.confirmation?.reason_codes||[]),...(j.latest_gate_evidence?.risk?.reason_codes||[])];$('v2Reasons').textContent=reasons.join(' · ')||'No gate reason codes supplied';$('v2Evidence').textContent='Gate.io public Spot BTC_USDT · market evidence age '+Number(j.market_evidence_age_seconds||0).toFixed(0)+'s · report age '+Number(j.report_age_seconds||0).toFixed(0)+'s · SHA-256 '+String(j.report_sha256||'').slice(0,16)+'… · execution OFF';}catch(e){$('v2Decision').textContent='NO_TRADE';status.textContent='BLOCKED';$('v2Regime').textContent='UNKNOWN';$('v2Version').textContent='—';$('v2Outcomes').textContent='—';$('v2Journal').textContent='—';$('v2Reasons').textContent='FAIL CLOSED · '+e.message;$('v2Evidence').textContent='Canonical V2 evidence is unavailable or invalid. No stale values or alternate strategy are substituted; execution remains disabled.'}}
 $('refresh').addEventListener('click',refreshStrategyV2);refreshStrategyV2();setInterval(refreshStrategyV2,15000);
 
+function opportunityCell(row,value){const td=document.createElement('td');td.dataset.noTranslate='true';td.textContent=String(value??'—');row.appendChild(td);return td;}
+function opportunityRow(target,values){const tr=document.createElement('tr');for(const value of values)opportunityCell(tr,value);target.appendChild(tr);}
+function opportunityNumber(value){return Number.isSafeInteger(value)&&value>=0?String(value):'—';}
+async function refreshOpportunityPerformance(){
+ const status=$('opportunityPerformanceStatus'),gateRows=$('opportunityGateRows'),familyRows=$('opportunityFamilyRows'),reasonRows=$('opportunityReasonRows');
+ try{
+  const response=await fetchWithTimeout('/api/opportunity-performance',{cache:'no-store'},20000),j=await response.json();
+  if(!response.ok||j.status!=='VERIFIED')throw Error(j.reason||'Opportunity evidence unavailable');
+  if(j.schema!=='hes.opportunity_performance_dashboard.v1'||j.source!=='gateio_public_spot'||j.symbol!=='BTC_USDT'||j.execution_enabled!==false||j.orders_placed!==false||j.policy_mutation_enabled!==false||j.outcomes_inferred!==false||j.read_only!==true)throw Error('Opportunity evidence identity or safety contract failed');
+  const f=j.funnel||{},runtime=j.latest_runtime||{},denom=opportunityNumber(j.funnel_denominator);
+  $('oppRegimeFamily').textContent=String(runtime.market_regime||'UNKNOWN')+' · '+String(runtime.family_id||'NO FAMILY')+' · '+String(runtime.family_activation_state||'UNKNOWN');
+  $('oppCandidates').textContent=opportunityNumber(f.strategy_candidate_records);
+  $('oppActiveCandidates').textContent=opportunityNumber(f.active_candidates_latest_run);
+  $('oppConfirmed').textContent=opportunityNumber(f.confirmation_passed)+' / '+denom;
+  $('oppRiskApproved').textContent=opportunityNumber(f.risk_approved)+' / '+denom;
+  $('oppPaperEligible').textContent=opportunityNumber(f.preapproval_paper_eligible)+' / '+denom;
+  $('oppOutcomes').textContent=opportunityNumber(f.outcome_records)+' · '+opportunityNumber(f.preapproval_paper_outcomes)+' preapproval';
+  $('oppPerformanceEligible').textContent=opportunityNumber(f.performance_eligible_outcomes);
+  const directions=j.direction_split||{};$('oppDirection').textContent=opportunityNumber(directions.LONG||0)+' / '+opportunityNumber(directions.SHORT||0);
+  const routeReasons=(runtime.route_reason_codes||[]).join(' · ');
+  $('oppRuntimeBlocker').textContent='Live route: '+String(runtime.family_route_state||'UNKNOWN')+' · candidate generation '+(runtime.candidate_generation_authorized?'AUTHORIZED':'NOT AUTHORIZED')+' · paper candidate generation '+(runtime.paper_candidate_generation_authorized?'AUTHORIZED':'NOT AUTHORIZED')+' · confirmation '+String(runtime.confirmation_state||'UNKNOWN')+' · risk '+String(runtime.risk_state||'UNKNOWN')+' · '+routeReasons;
+  gateRows.replaceChildren();
+  const checks=j.gates?.candidate_checks||{};
+  for(const [name,count] of Object.entries(checks))opportunityRow(gateRows,[name,count.passed,count.rejected,count.unknown]);
+  const stageRows=[
+   ['Confirmation stage',f.confirmation_passed,f.confirmation_rejected,Math.max(0,(f.strategy_candidate_records||0)-(f.confirmation_passed||0)-(f.confirmation_rejected||0))],
+   ['Risk stage',f.risk_approved,f.risk_rejected,Math.max(0,(f.strategy_candidate_records||0)-(f.risk_approved||0)-(f.risk_rejected||0))],
+   ['Paper preapproval',f.preapproval_paper_eligible,f.preapproval_paper_blocked,0],
+   ['Final policy gate',f.final_policy_approved,f.final_policy_no_trade,0]
+  ];
+  for(const values of stageRows)opportunityRow(gateRows,values);
+  familyRows.replaceChildren();
+  for(const family of (j.families||[])){
+   const raw=family.raw_outcome_counts||{};
+   opportunityRow(familyRows,[family.family_id+' · '+String(family.family_version||'—'),family.activation_state,family.candidate_count,family.outcome_count,String(raw.wins??0)+' / '+String(raw.losses??0),family.performance_eligible_resolved]);
+  }
+  const range=j.range_research||{},rangeRows=$('rangeFirstFailRows');
+  rangeRows.replaceChildren();
+  if(['VERIFIED_RESEARCH_ONLY','STALE_SETUP_SOURCE_MISMATCH'].includes(range.status)){
+   $('rangeEvaluated').textContent=opportunityNumber(range.evaluated_setup_windows);
+   $('rangeCandidates').textContent=opportunityNumber(range.research_candidate_setups);
+   $('rangeActivation').textContent=String(range.activation_state||'UNKNOWN')+' · PAPER OFF';
+   const mismatches=(range.source_hash_mismatch_timeframes||[]).join(', ');
+   const statusLabel=range.status==='STALE_SETUP_SOURCE_MISMATCH'?'STALE SETUP SOURCE SNAPSHOT':(range.precision_data_verified===false?'SETUP SOURCE VERIFIED · 1M PRECISION DATA CHANGED':'SOURCE VERIFIED');
+   $('rangeResearchStatus').textContent=statusLabel+' · report '+String(range.generated_at||'—')+' · age '+String(range.report_age_seconds??'—')+'s'+(mismatches?' · source hash mismatch: '+mismatches:'');
+   for(const item of (range.first_failure_reason_counts||[]).slice(0,8))opportunityRow(rangeRows,[item.reason_code,item.count,(item.share_pct??'—')+'%']);
+   const sourceNote=range.status==='STALE_SETUP_SOURCE_MISMATCH'?'Historical report only; setup source changed: '+String((range.setup_source_mismatch_timeframes||[]).join(', '))+'. ':((range.precision_data_verified===false?'15m/1h/4h setup sources verified; 1m precision source changed, so cost-window completeness is not current. ':'All source hashes verified. '));
+   $('rangeResearchNote').textContent='First-failure attribution only; counts are not independent gate failures. '+sourceNote+'No Paper authority, decision authority or execution.';
+  }else{
+   $('rangeEvaluated').textContent='—';$('rangeCandidates').textContent='—';$('rangeActivation').textContent='BLOCKED';
+   $('rangeResearchStatus').textContent='BLOCKED · '+String(range.reason||'Range research report unavailable');
+   $('rangeResearchNote').textContent='No stale or unverified Range replay metrics are presented.';
+   opportunityRow(rangeRows,['No verified replay','','']);
+  }
+  const indicator=j.indicator_research||{},indicatorRows=$('indicatorStatusRows'),indicatorReasons=$('indicatorReasonRows');
+  indicatorRows.replaceChildren();indicatorReasons.replaceChildren();
+  if(indicator.status==='VERIFIED_RESEARCH_ONLY'){
+   $('indicatorDecisionRecords').textContent=opportunityNumber(indicator.decision_records);
+   $('indicatorResearchOpens').textContent=opportunityNumber(indicator.research_only_open_records);
+   $('indicatorOutcomes').textContent=opportunityNumber(indicator.outcome_records);
+   $('indicatorActive').textContent=opportunityNumber(indicator.active_research_positions);
+   const rawOutcomes=indicator.outcome_counts||{};
+   $('indicatorRawResults').textContent=String(rawOutcomes.TAKE_PROFIT??0)+' TP / '+String(rawOutcomes.STOP_LOSS??0)+' SL · '+String(indicator.raw_research_win_rate_pct??'—')+'% raw';
+   $('indicatorEligible').textContent=opportunityNumber(indicator.performance_eligible_outcomes);
+   $('indicatorAuthorizedPaper').textContent=opportunityNumber(indicator.authorized_paper_trade_count);
+   const statuses=indicator.status_counts||{};
+   for(const [name,count] of Object.entries(statuses))opportunityRow(indicatorRows,[name,count]);
+   for(const item of (indicator.reason_counts||[]).slice(0,8)){
+    const li=document.createElement('li');li.dataset.noTranslate='true';li.textContent=String(item.reason_code)+' · '+String(item.count);indicatorReasons.appendChild(li);
+   }
+   $('indicatorResearchStatus').textContent='VERIFIED RESEARCH ONLY · '+String(indicator.daemon_status||'UNKNOWN')+' · updated '+String(indicator.generated_at||'—')+' · age '+String(indicator.report_age_seconds??'—')+'s';
+   $('indicatorResearchNote').textContent='Opened direction: '+String(indicator.research_only_open_direction_counts?.LONG||0)+' LONG / '+String(indicator.research_only_open_direction_counts?.SHORT||0)+' SHORT. All records have candidate generation and decision authority OFF; execution OFF; '+String(indicator.cost_assumption_round_trip_bps??'—')+' bps assumed costs; SHORT economics not validated from Spot; research labels are not training labels or performance-eligible outcomes.';
+   const authority=j.paper_authority||{};
+   const strategyPaperStatus=authority.strategy_v2_approved_paper_trade_count==null?'NOT REPORTED':String(authority.strategy_v2_approved_paper_trade_count);
+   $('oppPaperAuthority').textContent='Approved Paper trades: Strategy V2 count '+strategyPaperStatus+' · Indicator lane authorized Paper trades '+String(authority.indicator_authorized_paper_trade_count??'—')+' (research-only; no decision authority).';
+  }else{
+   ['indicatorDecisionRecords','indicatorResearchOpens','indicatorOutcomes','indicatorActive','indicatorRawResults','indicatorEligible','indicatorAuthorizedPaper'].forEach(id=>$(id).textContent='—');
+   $('indicatorResearchStatus').textContent='BLOCKED · '+String(indicator.reason||'Indicator research evidence unavailable');
+   $('indicatorResearchNote').textContent='No stale or unverified Indicator research metrics are presented.';
+   $('oppPaperAuthority').textContent='Approved Paper trade count is not available from verified authority evidence.';
+   opportunityRow(indicatorRows,['No verified Indicator report','']);
+   const li=document.createElement('li');li.textContent='No verified Indicator reason tags.';indicatorReasons.appendChild(li);
+  }
+  reasonRows.replaceChildren();
+  for(const item of (j.top_rejection_reasons||[]).slice(0,12)){
+   const li=document.createElement('li');li.dataset.noTranslate='true';li.textContent=String(item.stage)+' · '+String(item.reason_code)+' · '+String(item.count);reasonRows.appendChild(li);
+  }
+  if(!reasonRows.children.length){const li=document.createElement('li');li.textContent='No rejection reason counts were supplied.';reasonRows.appendChild(li);}
+  const o=j.outcomes||{};
+  const assumption=String(o.cost_basis||'COST_BASIS_UNKNOWN');
+  $('oppOutcomeDetails').textContent='Preapproval paper: '+String(o.preapproval_paper_wins??0)+' W / '+String(o.preapproval_paper_losses??0)+' L · '+String(o.preapproval_paper_win_rate_pct??'—')+'% · net R '+String(o.preapproval_paper_net_R_sum_assumption_based??'—')+' (assumption-based). Research-only: '+String(o.research_only_wins??0)+' W / '+String(o.research_only_losses??0)+' L · '+String(o.research_only_win_rate_pct??'—')+'% · net R '+String(o.research_only_net_R_sum_assumption_based??'—')+' (assumption-based). Performance-eligible resolved: '+String(o.performance_eligible_resolved??0)+' · win rate '+String(o.performance_eligible_win_rate_pct??'NOT ESTABLISHED')+' · '+assumption;
+  const mother=j.mother_journal||{},motherGates=Object.entries(mother.gate_counts||{}).map(([k,v])=>k+' '+v).join(' · ');
+  const motherReasons=(mother.top_reason_codes||[]).slice(0,3).map(x=>x.reason_code+' '+x.count).join(' · ');
+  $('oppMotherSummary').textContent='Mother journal: '+String(mother.decision_records??0)+' NO_TRADE decisions · gate attribution: '+(motherGates||'—')+' · frequent reason codes (non-exclusive): '+(motherReasons||'—');
+  const quality=j.data_quality||{};
+  $('oppDataQuality').textContent='Data integrity: '+String(quality.candidate_records??0)+' candidates · '+String(quality.outcome_records??0)+' outcomes · '+String(quality.unmatched_outcome_records??0)+' unmatched outcomes · '+String(quality.unattributed_candidate_records??0)+' unattributed candidates · '+String(quality.unattributed_outcome_records??0)+' unattributed outcomes · '+String(quality.journal_records??0)+' journal records.';
+  status.textContent='VERIFIED · '+String(j.symbol)+' · '+String(j.report_updated_at||'')+' · report age '+String(j.report_age_seconds??'—')+'s · run '+String(j.run_id||'—')+' · SHA-256 '+String(j.report_sha256||'').slice(0,16)+'…';
+ }catch(error){
+  status.textContent='BLOCKED · '+error.message;
+  ['oppRegimeFamily','oppCandidates','oppActiveCandidates','oppConfirmed','oppRiskApproved','oppPaperEligible','oppOutcomes','oppPerformanceEligible','oppDirection','oppRuntimeBlocker','oppOutcomeDetails','oppMotherSummary','oppDataQuality','rangeEvaluated','rangeCandidates','rangeActivation','rangeResearchStatus','rangeResearchNote','indicatorDecisionRecords','indicatorResearchOpens','indicatorOutcomes','indicatorActive','indicatorRawResults','indicatorEligible','indicatorAuthorizedPaper','indicatorResearchStatus','indicatorResearchNote','oppPaperAuthority'].forEach(id=>$(id).textContent='—');
+  gateRows.replaceChildren();familyRows.replaceChildren();reasonRows.replaceChildren();$('rangeFirstFailRows').replaceChildren();$('indicatorStatusRows').replaceChildren();$('indicatorReasonRows').replaceChildren();
+  const li=document.createElement('li');li.textContent='No unverified or stale rejection reasons are shown.';reasonRows.appendChild(li);
+ }
+}
+$('refresh').addEventListener('click',refreshOpportunityPerformance);refreshOpportunityPerformance();setInterval(refreshOpportunityPerformance,60000);
+
 async function refreshMother(){const status=$('motherStatus'),witness=$('motherWitness'),trace=$('motherTrace'),reasons=$('motherReasons'),stages=$('motherStages'),familyLane=$('motherFamilyLane');try{const r=await fetchWithTimeout('/api/mother',{cache:'no-store'}),j=await r.json();if(!r.ok)throw Error((j.reason_codes||[]).join(' · ')||j.status||'Mother live runtime unavailable');status.textContent=j.status||'UNKNOWN';witness.textContent=j.witness?.verified?'VERIFIED':'NOT VERIFIED';trace.textContent=String(j.trace_id||'—').slice(0,16)+'… / '+String(j.audit_sha256||'').slice(0,12)+'…';reasons.textContent=(j.reason_codes||[]).join(' · ')||'All observation stages completed; execution remains unauthorized.';const lane=j.strategy_family_paper_lane||{},familyCandidates=Array.isArray(lane.candidates)?lane.candidates:[];familyLane.textContent=familyCandidates.length?String(lane.paper_lane_activation_state||'PAPER_SHADOW_ACTIVE')+' · '+familyCandidates.slice(0,3).map(c=>String(c.variant_id||c.family_id||'family')+' '+String(c.direction||'NONE')+' '+String(c.market_regime||'UNKNOWN')+' · '+String(c.status||lane.status||'UNKNOWN')+' · '+String(c.rr??'—')+'R · confirmation '+String(c.confirmation?.state||'UNKNOWN')+' · risk '+String(c.risk?.state||'UNKNOWN')+' · news '+(c.news_veto_flags||[]).join(',' )+' · live '+String(c.live_activation_state||'LOCKED')).join(' | ')+' · range '+String(lane.research_families?.range_mean_reversion?.status||'RESEARCH_ONLY_NOT_PROMOTED')+' · execution OFF':String(lane.status||'BLOCKED')+' · range '+String(lane.research_families?.range_mean_reversion?.status||'RESEARCH_ONLY_NOT_PROMOTED')+' · '+(lane.reason_codes||['NO_FAMILY_CANDIDATE']).join(' · ')+' · live activation locked · execution OFF';stages.replaceChildren();const executed=new Map((j.stages||[]).map(s=>[s.agent,s]));for(const item of (j.registered_specialists||[])){const name=typeof item==='string'?item:item.name;const s=executed.get(name);const li=document.createElement('li');li.textContent=name+' · '+(s?(s.state+(s.reason_codes?.length?' · '+s.reason_codes.join(', '):'')):'WIRED · WAITING FOR UPSTREAM GATE');stages.appendChild(li)}if(!stages.children.length){const li=document.createElement('li');li.textContent='No verified runtime specialists.';stages.appendChild(li)}$('motherEvidence').textContent='Live snapshot '+String(j.snapshot_sha256||'').slice(0,16)+' · '+String(j.executed_count??(j.stages||[]).length)+' / '+String(j.registered_count??7)+' specialists executed · Gate.io Public Spot BTC_USDT · witness '+(j.witness?.verified?'verified':'not verified')+' · candle-time continuity only · trade.sequence unused · consensus '+String(j.consensus?.decision||'NO_TRADE')+'/'+String(j.consensus?.conflict_class||'UNVERIFIED')+' · consensus SHA '+String(j.consensus?.audit_sha256||'').slice(0,12)+'… · execution OFF · outcomes not inferred';const pg=j.paper_execution_gate||{};$('motherPaperGate').textContent='Paper simulation gate: '+String(pg.status||'BLOCKED')+' · '+(pg.reason_codes||[]).join(' · ');}catch(e){status.textContent='BLOCKED';witness.textContent='NOT VERIFIED';trace.textContent='—';reasons.textContent='FAIL CLOSED · '+e.message;stages.replaceChildren();const li=document.createElement('li');li.textContent='No verified runtime stages; no stale values substituted.';stages.appendChild(li);$('motherEvidence').textContent='The live Mother runtime could not verify the current Gate.io data and specialist chain. Execution remains disabled.';$('motherPaperGate').textContent='Paper simulation gate: BLOCKED · live evidence unavailable.';$('motherFamilyLane').textContent='BLOCKED · live family evidence unavailable · execution OFF'}}
 refreshMother();setInterval(refreshMother,15000);
 
@@ -372,7 +478,117 @@ refreshPrecisionEntry();setInterval(refreshPrecisionEntry,15000);
   ['DESCRIPTIVE ONLY','صرفاً توصیفی','NUR BESCHREIBEND','DESCRIPTIF UNIQUEMENT'],
   ['SETUP AUTHORITY','مرجع ستاپ','SETUP-AUTORITÄT','AUTORITÉ DE CONFIGURATION'],
   ['PRECISION REFINEMENT','بهبود دقت','PRÄZISIONSVERFEINERUNG','AFFINAGE DE PRÉCISION'],
-  ['HIGHER TIMEFRAME CONTEXT','زمینه تایم‌فریم بالاتر','KONTEXT HÖHERER ZEITRAHMEN','CONTEXTE DE TEMPS SUPÉRIEUR']
+  ['HIGHER TIMEFRAME CONTEXT','زمینه تایم‌فریم بالاتر','KONTEXT HÖHERER ZEITRAHMEN','CONTEXTE DE TEMPS SUPÉRIEUR'],
+  ['Opportunity','فرصت','Chance','Opportunité'],
+  ['Opportunity → Performance · evidence funnel','فرصت تا عملکرد · قیف شواهد','Chance → Leistung · Evidenztrichter','Opportunité → performance · entonnoir de preuves'],
+  ['Live regime / family','رژیم زنده / خانواده','Aktuelles Regime / Familie','Régime en direct / famille'],
+  ['Strategy candidates','کاندیداهای استراتژی','Strategie-Kandidaten','Candidats de stratégie'],
+  ['Confirmation passed','عبور از تأیید','Bestätigte Kandidaten','Confirmations réussies'],
+  ['Risk approved','تأییدشده توسط ریسک','Vom Risiko freigegeben','Approuvés par le risque'],
+  ['Paper preapproval','پیش‌تأیید Paper','Paper-Vorabfreigabe','Préapprobation Paper'],
+  ['Outcome records','نتایج ثبت‌شده','Ergebnisdatensätze','Résultats enregistrés'],
+  ['Performance eligible','واجد شرایط عملکرد','Performancefähig','Éligibles à la performance'],
+  ['Direction split · LONG / SHORT','تفکیک جهت · LONG / SHORT','Richtungsverteilung · LONG / SHORT','Répartition des directions · LONG / SHORT'],
+  ['Gate pass / rejection attribution','نسبت عبور / رد در گیت‌ها','Gate-Pass / Ablehnungszuordnung','Attribution des validations / rejets des gates'],
+  ['Gate / check','گیت / بررسی','Gate / Prüfung','Gate / vérification'],
+  ['Passed','عبورکرده','Bestanden','Validés'],
+  ['Rejected','ردشده','Abgelehnt','Rejetés'],
+  ['Unknown','نامشخص','Unbekannt','Inconnu'],
+  ['Confirmation stage','مرحلهٔ تأیید','Bestätigungsstufe','Étape de confirmation'],
+  ['Risk stage','مرحلهٔ ریسک','Risikostufe','Étape de risque'],
+  ['Strategy-family scorecard','کارنامهٔ خانواده‌های استراتژی','Strategiefamilien-Kennzahlen','Tableau des familles de stratégies'],
+  ['Family / version','خانواده / نسخه','Familie / Version','Famille / version'],
+  ['Activation','وضعیت فعال‌سازی','Aktivierung','Activation'],
+  ['Candidates','کاندیداها','Kandidaten','Candidats'],
+  ['Outcomes','نتایج','Ergebnisse','Résultats'],
+  ['Raw W / L','برد / باخت خام','Rohe Gewinne / Verluste','Gains / pertes bruts'],
+  ['Eligible','واجد شرایط','Qualifiziert','Éligible'],
+  ['Most frequent rejection reasons','پرتکرارترین دلایل رد','Häufigste Ablehnungsgründe','Motifs de rejet les plus fréquents'],
+  ['Read-only evidence · no threshold relaxation','شواهد فقط‌خواندنی · بدون کاهش آستانه‌ها','Nur-Lese-Nachweise · keine Lockerung der Schwellenwerte','Preuves en lecture seule · aucun assouplissement des seuils'],
+  ['Counts are attributed to their own cohorts; gate reasons can overlap and must not be summed as unique opportunities. Research-only and preapproval outcomes are not performance-eligible. Cost and net-R figures remain assumption-based until independently verified. The 100-outcome milestone is a later evidence requirement, not an operating objective. Risk Gate and live execution remain unchanged.','شمارش‌ها به گروه دادهٔ مربوط به خود منتسب‌اند؛ دلایل گیت ممکن است هم‌پوشانی داشته باشند و نباید به‌عنوان فرصت‌های یکتا جمع شوند. نتایج پژوهشی و پیش‌تأییدشده واجد شرایط سنجش عملکرد نیستند. هزینه و خالص R تا زمان راستی‌آزمایی مستقل مبتنی بر فرض باقی می‌مانند. هدف ۱۰۰ نتیجهٔ حل‌شده، شرط آماریِ بعدی است نه هدف عملیاتی. گیت ریسک و اجرای زنده بدون تغییر می‌مانند.','Zählungen gehören zu ihren jeweiligen Kohorten; Gate-Gründe können sich überschneiden und dürfen nicht als eindeutige Chancen addiert werden. Forschungs- und Vorabfreigabe-Ergebnisse sind nicht performancefähig. Kosten und Netto-R bleiben bis zur unabhängigen Verifizierung annahmenbasiert. 100 aufgelöste Ergebnisse sind eine spätere statistische Evidenzanforderung, kein Betriebsziel. Risiko-Gate und Live-Ausführung bleiben unverändert.','Les comptes appartiennent à leurs cohortes respectives ; les motifs de gate peuvent se chevaucher et ne doivent pas être additionnés comme des opportunités uniques. Les résultats de recherche et de préapprobation ne sont pas éligibles à la performance. Les coûts et le R net restent fondés sur des hypothèses jusqu’à vérification indépendante. Le seuil de 100 résultats résolus est une exigence statistique ultérieure, pas un objectif opérationnel. Le filtre de risque et l’exécution réelle restent inchangés.'],
+  ['Live route: ','مسیر زنده: ','Aktuelle Route: ','Route en direct : '],
+  ['candidate generation ','تولید کاندیدا ','Kandidatenerzeugung ','Génération de candidats '],
+  ['paper candidate generation ','تولید کاندیدای Paper ','Paper-Kandidatenerzeugung ','Génération de candidats Paper '],
+  ['AUTHORIZED','مجاز','AUTORISIERT','AUTORISÉ'],
+  ['NOT AUTHORIZED','غیرمجاز','NICHT AUTORISIERT','NON AUTORISÉ'],
+  ['confirmation ','تأیید ','Bestätigung ','confirmation '],
+  ['risk ','ریسک ','Risiko ','risque '],
+  ['VERIFIED','تأییدشده','VERIFIZIERT','VÉRIFIÉ'],
+  ['BLOCKED','مسدود','BLOCKIERT','BLOQUÉ'],
+  ['report age ','سن گزارش ','Berichtsalter ','âge du rapport '],
+  ['s · run ','ثانیه · اجرا ','s · Lauf ','s · exécution '],
+  ['Mother journal: ','ژورنال Mother: ','Mother-Journal: ','Journal Mother : '],
+  [' NO_TRADE decisions · gate attribution: ',' تصمیم NO_TRADE · انتساب گیت: ',' NO_TRADE-Entscheidungen · Gate-Zuordnung: ',' décisions NO_TRADE · attribution des gates : '],
+  [' · frequent reason codes (non-exclusive): ',' · کدهای پرتکرار دلیل (غیرانحصاری): ',' · häufige Ursachencodes (nicht exklusiv): ',' · codes de motifs fréquents (non exclusifs) : '],
+  ['Preapproval paper: ','Paper پیش‌تأیید: ','Paper-Vorabfreigabe: ','Paper préapprouvé : '],
+  [' W / ',' برد / ',' G / ',' V / '],
+  [' L · ',' باخت · ',' V · ',' P · '],
+  ['% · net R ','% · خالص R ','% · Netto-R ','% · R net '],
+  [' (assumption-based). Research-only: ',' (مبتنی بر فرض). فقط پژوهشی: ',' (annahmenbasiert). Nur Forschung: ',' (fondé sur des hypothèses). Recherche uniquement : '],
+  ['Performance-eligible resolved: ','نتایج واجد شرایط عملکرد: ','Performancefähige aufgelöste Ergebnisse: ','Résultats résolus éligibles à la performance : '],
+  [' · win rate ',' · نرخ برد ',' · Gewinnrate ',' · taux de réussite '],
+  ['NOT ESTABLISHED','هنوز اثبات نشده','NICHT NACHGEWIESEN','NON ÉTABLI'],
+  ['No rejection reason counts were supplied.','شمارش دلیل رد ارائه نشده است.','Keine Zählung der Ablehnungsgründe vorhanden.','Aucun décompte des motifs de rejet fourni.'],
+  ['No unverified or stale rejection reasons are shown.','دلایل ردِ تأییدنشده یا قدیمی نمایش داده نمی‌شوند.','Nicht verifizierte oder veraltete Ablehnungsgründe werden nicht angezeigt.','Les motifs de rejet non vérifiés ou périmés ne sont pas affichés.'],
+  ['Active candidates (latest run)','کاندیداهای فعال (آخرین اجرا)','Aktive Kandidaten (letzter Lauf)','Candidats actifs (dernier cycle)'],
+  ['Final policy gate','گیت سیاست نهایی','Finales Richtlinien-Gate','Gate de politique finale'],
+  ['Range V2 · research-only discovery','کشف فرصت پژوهشی Range V2','Range V2 · reine Forschungs-Erkennung','Détection de recherche Range V2'],
+  ['Range setups evaluated (last report)','ستاپ‌های بررسی‌شدهٔ Range (آخرین گزارش)','Ausgewertete Range-Setups (letzter Bericht)','Setups Range évalués (dernier rapport)'],
+  ['Range research candidates','کاندیداهای پژوهشی Range','Range-Forschungskandidaten','Candidats de recherche Range'],
+  ['Activation / Paper authority','فعال‌سازی / مجوز Paper','Aktivierung / Paper-Berechtigung','Activation / autorisation Paper'],
+  ['First failure reason','نخستین دلیل رد','Erster Ablehnungsgrund','Premier motif de rejet'],
+  ['Share','سهم','Anteil','Part'],
+  ['Waiting for the latest source-verified Range research replay…','در انتظار آخرین بازپخش پژوهشی Range با منشأ تأییدشده…','Warte auf den neuesten quellenverifizierten Range-Forschungsdurchlauf…','En attente du dernier rejeu de recherche Range vérifié par la source…'],
+  ['Range replay is research-only. Each setup is counted at its first failing condition; these are not independent per-gate failure counts.','بازپخش Range فقط پژوهشی است. هر ستاپ فقط در نخستین شرط ناموفق شمرده می‌شود؛ این اعداد شمارش مستقل رد در هر گیت نیستند.','Der Range-Replay ist nur Forschung. Jedes Setup wird nur bei seiner ersten fehlgeschlagenen Bedingung gezählt; dies sind keine unabhängigen Fehlerzahlen je Gate.','Le rejeu Range est réservé à la recherche. Chaque setup est compté à sa première condition échouée ; ces nombres ne représentent pas des échecs indépendants par gate.'],
+  ['STALE SOURCE SNAPSHOT','تصویر منبع قدیمی','VERALTETER QUELL-SNAPSHOT','INSTANTANÉ SOURCE PÉRIMÉ'],
+  ['SOURCE VERIFIED','منبع تأیید شد','QUELLE VERIFIZIERT','SOURCE VÉRIFIÉE'],
+  ['source hash mismatch: ','عدم تطابق هش منبع: ','Quell-Hash-Abweichung: ','incohérence du hash source : '],
+  ['First-failure attribution only; counts are not independent gate failures. ','فقط انتساب نخستین دلیل رد؛ شمارش‌ها شکست مستقل گیت‌ها نیستند. ','Nur Zuordnung des ersten Fehlers; keine unabhängigen Gate-Fehlerzahlen. ','Attribution au premier échec uniquement ; les comptes ne sont pas des échecs indépendants par gate. '],
+  ['Historical report only; changed source timeframe(s): ','فقط گزارش تاریخی؛ بازه‌های زمانی با منبع تغییرکرده: ','Nur historischer Bericht; geänderte Quell-Zeiträume: ','Rapport historique uniquement ; unités temporelles source modifiées : '],
+  ['All source hashes verified. ','هش همهٔ منابع تأیید شد. ','Alle Quell-Hashes verifiziert. ','Tous les hashes sources sont vérifiés. '],
+  ['No Paper authority, decision authority or execution.','بدون مجوز Paper، اختیار تصمیم‌گیری یا اجرا.','Keine Paper-Berechtigung, Entscheidungsbefugnis oder Ausführung.','Aucune autorisation Paper, autorité de décision ou exécution.'],
+  ['No stale or unverified Range replay metrics are presented.','هیچ آمار قدیمی یا تأییدنشدهٔ بازپخش Range نمایش داده نمی‌شود.','Es werden keine veralteten oder unverifizierten Range-Replay-Metriken angezeigt.','Aucune métrique de rejeu Range périmée ou non vérifiée n’est affichée.'],
+  ['No verified replay','بازپخش تأییدشده‌ای وجود ندارد','Kein verifizierter Replay','Aucun rejeu vérifié'],
+  ['PAPER OFF','Paper خاموش','PAPER AUS','PAPER DÉSACTIVÉ'],
+  [' · report ',' · گزارش ',' · Bericht ',' · rapport '],
+  [' · age ',' · سن ',' · Alter ',' · âge '],
+  ['STALE SETUP SOURCE SNAPSHOT','تصویر منبع ستاپ قدیمی','VERALTETER SETUP-QUELL-SNAPSHOT','INSTANTANÉ SOURCE DE SETUP PÉRIMÉ'],
+  ['SETUP SOURCE VERIFIED · 1M PRECISION DATA CHANGED','منبع ستاپ تأیید شد · دادهٔ دقت ۱ دقیقه تغییر کرده','SETUP-QUELLE VERIFIZIERT · 1M-PRÄZISIONSDATEN GEÄNDERT','SOURCE DU SETUP VÉRIFIÉE · DONNÉES DE PRÉCISION 1M MODIFIÉES'],
+  ['15m/1h/4h setup sources verified; 1m precision source changed, so cost-window completeness is not current. ','منابع ستاپ ۱۵ دقیقه، ۱ ساعت و ۴ ساعت تأیید شده‌اند؛ منبع دقت ۱ دقیقه تغییر کرده، بنابراین کامل‌بودن پنجرهٔ هزینه به‌روز نیست. ','15m/1h/4h-Setupquellen verifiziert; 1m-Präzisionsquelle geändert, daher ist die Vollständigkeit des Kostenfensters nicht aktuell. ','Sources de setup 15m/1h/4h vérifiées ; la source de précision 1m a changé, la complétude de la fenêtre de coût n’est donc pas actuelle. '],
+  ['Historical report only; setup source changed: ','فقط گزارش تاریخی؛ منبع ستاپ تغییر کرده: ','Nur historischer Bericht; Setup-Quelle geändert: ','Rapport historique uniquement ; source du setup modifiée : '],
+  ['Data integrity: ','یکپارچگی داده: ','Datenintegrität: ','Intégrité des données : '],
+  [' candidates · ',' کاندیدا · ',' Kandidaten · ',' candidats · '],
+  [' outcomes · ',' نتیجه · ',' Ergebnisse · ',' résultats · '],
+  [' unmatched outcomes · ',' نتیجهٔ بدون تطبیق · ',' nicht zugeordnete Ergebnisse · ',' résultats non appariés · '],
+  [' unattributed candidates · ',' کاندیدای بدون انتساب · ',' nicht zugeordnete Kandidaten · ',' candidats non attribués · '],
+  [' unattributed outcomes · ',' نتیجهٔ بدون انتساب · ',' nicht zugeordnete Ergebnisse · ',' résultats non attribués · '],
+  [' journal records.',' رکورد ژورنال.',' Journaldatensätze.',' enregistrements du journal.'],
+  ['Data integrity and attribution checks are waiting for verified evidence.','بررسی یکپارچگی داده و انتساب در انتظار شواهد تأییدشده است.','Datenintegritäts- und Zuordnungsprüfungen warten auf verifizierte Nachweise.','Les contrôles d’intégrité et d’attribution attendent des preuves vérifiées.'],
+  ['Indicator · research-only forward lane','مسیر پیشروی پژوهشی Indicator','Indicator · reiner Forschungs-Forward-Lane','Voie forward de recherche Indicator'],
+  ['Decision records','رکوردهای تصمیم','Entscheidungsdatensätze','Enregistrements de décision'],
+  ['Research-only opens','ورودهای شبیه‌سازی‌شدهٔ پژوهشی','Reine Forschungs-Einstiege','Entrées de recherche uniquement'],
+  ['Resolved outcomes','نتایج نهایی‌شده','Abgeschlossene Ergebnisse','Résultats résolus'],
+  ['Active research positions','موقعیت‌های پژوهشی باز','Aktive Forschungspositionen','Positions de recherche actives'],
+  ['Raw TP / SL · research only','هدف / حدضرر خام · فقط پژوهشی','Rohe TP / SL · nur Forschung','TP / SL bruts · recherche uniquement'],
+  ['Authorized Paper trades','معاملات Paper مجاز','Autorisierte Paper-Trades','Trades Paper autorisés'],
+  ['Decision status','وضعیت تصمیم','Entscheidungsstatus','Statut de décision'],
+  ['Records','رکوردها','Datensätze','Enregistrements'],
+  ['Most frequent reason tags (non-exclusive)','پرتکرارترین برچسب‌های دلیل (غیرانحصاری)','Häufigste Ursachentags (nicht exklusiv)','Tags de motifs les plus fréquents (non exclusifs)'],
+  ['Indicator outcomes remain research-only and are not performance-eligible or approved Paper trades.','نتایج Indicator فقط پژوهشی هستند و نه واجد شرایط عملکردند و نه معاملات Paper تأییدشده.','Indicator-Ergebnisse bleiben reine Forschung und sind weder performancefähig noch genehmigte Paper-Trades.','Les résultats Indicator restent réservés à la recherche et ne sont ni éligibles à la performance ni des trades Paper approuvés.'],
+  ['Approved Paper trade count is waiting for canonical authority evidence.','شمار معاملات Paper تأییدشده در انتظار شواهد مرجع مجوز است.','Die Anzahl genehmigter Paper-Trades wartet auf kanonische Berechtigungsnachweise.','Le nombre de trades Paper approuvés attend une preuve d’autorité canonique.'],
+  ['VERIFIED RESEARCH ONLY','تأییدشده · فقط پژوهشی','VERIFIZIERT · NUR FORSCHUNG','VÉRIFIÉ · RECHERCHE UNIQUEMENT'],
+  ['updated ','به‌روزرسانی ','aktualisiert ','mis à jour '],
+  ['Opened direction: ','جهت ورودها: ','Eröffnete Richtung: ','Direction des entrées : '],
+  [' LONG / ',' لانگ / ',' LONG / ',' LONG / '],
+  [' SHORT. All records have candidate generation and decision authority OFF; execution OFF; ',' شورت. تولید کاندیدا و اختیار تصمیم‌گیری در تمام رکوردها خاموش است؛ اجرا خاموش؛ ',' SHORT. Kandidatenerzeugung und Entscheidungsbefugnis sind für alle Datensätze AUS; Ausführung AUS; ',' SHORT. La génération de candidats et l’autorité de décision sont désactivées pour tous les enregistrements ; exécution désactivée ; '],
+  [' bps assumed costs; SHORT economics not validated from Spot; research labels are not training labels or performance-eligible outcomes.',' واحد پایه هزینهٔ فرضی؛ اقتصاد معاملات SHORT با داده Spot اعتبارسنجی نشده؛ برچسب پژوهشی، برچسب آموزش یا نتیجهٔ واجد شرایط عملکرد نیست.',' Basispunkte angenommene Kosten; SHORT-Ökonomie ist mit Spot-Daten nicht validiert; Forschungslabels sind keine Trainingslabels oder performancefähigen Ergebnisse.',' points de base de coûts supposés ; l’économie SHORT n’est pas validée à partir des données Spot ; les labels de recherche ne sont ni des labels d’entraînement ni des résultats éligibles à la performance.'],
+  ['Approved Paper trades: Strategy V2 count ','معاملات Paper تأییدشده: شمار Strategy V2 ','Genehmigte Paper-Trades: Strategy-V2-Anzahl ','Trades Paper approuvés : nombre Strategy V2 '],
+  [' · Indicator lane authorized Paper trades ',' · معاملات Paper مجاز در مسیر Indicator ',' · autorisierte Paper-Trades im Indicator-Lane ',' · trades Paper autorisés dans la voie Indicator '],
+  [' (research-only; no decision authority).',' (فقط پژوهشی؛ بدون اختیار تصمیم‌گیری).',' (nur Forschung; keine Entscheidungsbefugnis).',' (recherche uniquement ; aucune autorité de décision).'],
+  ['No verified Indicator reason tags.','برچسب دلیل تأییدشده‌ای برای Indicator وجود ندارد.','Keine verifizierten Indicator-Ursachentags.','Aucun tag de motif Indicator vérifié.'],
+  ['No verified Indicator report','گزارش تأییدشده‌ای برای Indicator وجود ندارد','Kein verifizierter Indicator-Bericht','Aucun rapport Indicator vérifié'],
+  ['NOT REPORTED','گزارش نشده','NICHT GEMELDET','NON COMMUNIQUÉ'],
+  ['Approved Paper trade count is not available from verified authority evidence.','شمار معاملات Paper تأییدشده از شواهد معتبر مجوز در دسترس نیست.','Die Anzahl genehmigter Paper-Trades ist aus verifizierten Berechtigungsnachweisen nicht verfügbar.','Le nombre de trades Paper approuvés n’est pas disponible à partir de preuves d’autorité vérifiées.']
  ];
  const maps={};
  const CLEAN_COPY=COPY.filter(row=>Array.isArray(row)&&row.length===4);
