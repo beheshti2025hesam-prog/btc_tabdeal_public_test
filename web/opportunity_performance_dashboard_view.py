@@ -577,6 +577,7 @@ def read_opportunity_performance_dashboard(
     candidate_ids = {row["candidate_event_id"] for row in candidates if isinstance(row.get("candidate_event_id"), str)}
     if len(candidate_ids) != len(candidates):
         raise OpportunityPerformanceDashboardError("candidate_link_identity_invalid")
+    candidate_by_id = {row["candidate_event_id"]: row for row in candidates}
 
     direction_counts = Counter()
     final_gate_decisions = Counter()
@@ -643,12 +644,17 @@ def read_opportunity_performance_dashboard(
         if not isinstance(event_id, str) or not isinstance(candidate_id, str) or event_id in outcome_ids:
             raise OpportunityPerformanceDashboardError("outcome_event_identity_invalid")
         outcome_ids.add(event_id)
-        if candidate_id not in candidate_ids:
+        candidate = candidate_by_id.get(candidate_id)
+        if candidate is None:
             unmatched_outcomes += 1
         else:
             if candidate_id in outcome_candidate_ids:
                 raise OpportunityPerformanceDashboardError("duplicate_candidate_outcome")
             outcome_candidate_ids.add(candidate_id)
+            if row.get("direction") != candidate.get("direction"):
+                raise OpportunityPerformanceDashboardError("outcome_candidate_direction_mismatch")
+            if row.get("final_gate_decision") != candidate.get("final_gate_decision"):
+                raise OpportunityPerformanceDashboardError("outcome_candidate_gate_decision_mismatch")
         outcome = row.get("outcome")
         if not isinstance(outcome, str):
             raise OpportunityPerformanceDashboardError("outcome_class_invalid")
@@ -662,6 +668,8 @@ def read_opportunity_performance_dashboard(
                 raise OpportunityPerformanceDashboardError("outcome_candidate_cohort_mismatch")
             if row["performance_eligible"] and not candidate_preapproval:
                 raise OpportunityPerformanceDashboardError("research_outcome_marked_performance_eligible")
+            if row["performance_eligible"] and candidate.get("final_gate_decision") not in {"LONG", "SHORT"}:
+                raise OpportunityPerformanceDashboardError("outcome_performance_not_gate_approved")
             cohort = "preapproval_paper" if candidate_preapproval else "research_only"
             outcome_preapproval["ELIGIBLE" if candidate_preapproval else "RESEARCH_ONLY"] += 1
             if normalized_outcome in {"win", "wins"}:
@@ -789,8 +797,8 @@ def read_opportunity_performance_dashboard(
             or item.get("orders_placed") is not False
         ):
             raise OpportunityPerformanceDashboardError("family_report_ledger_reconciliation_failed:" + str(family_id))
-        journal_event_count = item.get("journal_event_count")
-        if journal_event_count is not None and _nonnegative_int(journal_event_count, "family_journal_event_count") != candidate_count_for_family + outcome_count_for_family:
+        journal_event_count = _nonnegative_int(item.get("journal_event_count"), "family_journal_event_count")
+        if journal_event_count != candidate_count_for_family + outcome_count_for_family:
             raise OpportunityPerformanceDashboardError("family_journal_event_count_mismatch:" + str(family_id))
         families.append({
             "family_id": family_id,
