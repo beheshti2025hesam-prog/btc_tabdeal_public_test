@@ -119,6 +119,16 @@ def test_range_is_evaluated_from_shared_snapshot_and_news_veto_blocks_trend(monk
     assert result["decision_authority"] is False
     assert result["execution_enabled"] is False
     assert result["orders_placed"] is False
+    matrix = result["family_evaluation_matrix"]
+    assert matrix["schema"] == "hes_family_evaluation_matrix_v1"
+    assert matrix["shared_snapshot_sha256"] == range_result["snapshot_sha256"]
+    assert matrix["families"]["trend_breakout"]["candidate_count"] == 1
+    assert matrix["families"]["trend_breakout"]["candidates"][0]["confirmation"]["state"] == "UNCONFIRMED"
+    assert matrix["families"]["range_mean_reversion"]["candidate_state"] == "NO_CANDIDATE"
+    assert matrix["families"]["range_mean_reversion"]["confirmation"]["state"] == "NOT_APPLICABLE"
+    assert matrix["families"]["range_mean_reversion"]["risk"]["state"] == "NOT_APPLICABLE"
+    assert matrix["families"]["range_mean_reversion"]["mother_selection_eligible"] is False
+    assert matrix["decision_authority"] is False
 
 
 def test_range_direct_evaluation_does_not_replace_or_suppress_trend_candidate(monkeypatch):
