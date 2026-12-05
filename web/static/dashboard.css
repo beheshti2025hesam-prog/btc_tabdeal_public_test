@@ -393,3 +393,18 @@ a{color:#91bbff}
 
 /* Evidence-qualified decision verification; neutral/pending states are never colored as correct or incorrect. */
 .decision-verification{display:inline-flex;align-items:center;gap:.35rem;font-weight:650;white-space:normal}.decision-verification-correct{color:#1c9b68}.decision-verification-incorrect{color:#d94b57}.decision-verification-pending,.decision-verification-validation_pending{color:var(--muted,#8994a8)}.decision-verification-not_classifiable,.decision-verification-potential_only{color:var(--muted,#8994a8)}
+
+/* HES official full wordmark in the footer; official emblem is used in the header. */
+.brand-footer-art{display:flex;justify-content:center;align-items:center;margin:18px auto 4px;max-width:100%;background:transparent;border:0;box-shadow:none}
+.brand-footer-art img{display:block;width:auto;height:auto;max-width:min(100%,560px);max-height:260px;object-fit:contain;border-radius:8px;background:transparent}
+@media(max-width:600px){.brand-footer-art{margin-top:14px}.brand-footer-art img{max-height:190px}}
+.journal-financial-impact{display:inline-block;min-width:150px;font-variant-numeric:tabular-nums;color:var(--muted)}
+#journalPanel .journal-scroll{max-height:68vh;overflow:auto}
+#journalPanel .journal-table{min-width:1120px}
+#journalVerificationSummary{margin:12px 0 16px;grid-template-columns:repeat(4,minmax(0,1fr))}
+#journalVerificationSummary .metric strong{font-variant-numeric:tabular-nums}
+#journalCorrectCount{color:#1c9b68}#journalPotentialCount{color:#b88927}#journalIncorrectCount{color:#d94b57}
+@media(max-width:720px){#journalVerificationSummary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Official emblem artwork replaces the incorrect header mark. */
+.brand-mark{object-fit:contain;background:transparent;border:0;border-radius:0;padding:0}
