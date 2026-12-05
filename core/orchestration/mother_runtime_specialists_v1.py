@@ -31,6 +31,7 @@ from forward.strategy_gate_pipeline_v1 import (
 from forward.strategy_policy_v2 import POLICY_VERSION, evaluate as evaluate_strategy
 from forward.strategy_policy_gate_v1 import GATE_VERSION, enforce_final_gates
 from forward.strategy_family_paper_lane_v1 import LANE_VERSION, evaluate_strategy_family_paper_lane
+from forward.range_research_observer_v1 import read_range_research_observation
 from forward.trade_journal_view_v1 import JournalProjectionError, read_decision_journal
 from scripts.analyze_gateio_snapshot_v1 import snapshot
 
@@ -106,6 +107,7 @@ class LiveMarketContextV1:
         self.snapshot_sha256 = ""
         self.family_paper_lane: dict[str, Any] | None = None
         self.family_paper_lane_news_hash: str | None = None
+        self.range_research_observation: dict[str, Any] | None = None
 
     def load(self) -> dict[str, Any]:
         if self._loaded:
@@ -178,18 +180,37 @@ class LiveMarketContextV1:
             self.structure = inspect_structure(data["timeframes"]["15m"], self.observed_at)
         return self.structure
 
+    def ensure_range_research_observation(self) -> dict[str, Any]:
+        """Read a validated, same-window Range observer result without granting authority."""
+        if self.range_research_observation is None:
+            data = self.load()
+            expected_close = int(data["timeframes"]["15m"][-1]["close_time"])
+            self.range_research_observation = read_range_research_observation(
+                data_root=self.root,
+                now=self.observed_at,
+                expected_close_time=expected_close,
+            )
+        return self.range_research_observation
+
     def ensure_family_paper_lane(self, news_context: Mapping[str, Any] | None = None) -> dict[str, Any]:
         """Build one cached, fail-closed paper-only family lane for this snapshot."""
         data = self.load()
         structure = self.ensure_structure()
         news = news_context if isinstance(news_context, Mapping) else {}
-        news_hash = _canonical_hash(news)
-        if self.family_paper_lane is None or self.family_paper_lane_news_hash != news_hash:
+        observation = self.ensure_range_research_observation()
+        cache_key = _canonical_hash({
+            "news": news,
+            "range_observation_id": observation.get("observation_id"),
+            "range_observer_status": observation.get("observer_status"),
+            "range_observer_reasons": observation.get("reason_codes"),
+        })
+        if self.family_paper_lane is None or self.family_paper_lane_news_hash != cache_key:
             self.family_paper_lane = evaluate_strategy_family_paper_lane(
                 data=data, structure=structure, observed_at=self.observed_at,
                 precision_entry_1m=self.precision_1m, news_context=news,
+                range_research_observation=observation,
             )
-            self.family_paper_lane_news_hash = news_hash
+            self.family_paper_lane_news_hash = cache_key
         return self.family_paper_lane
 
     def ensure_proposal(self):
