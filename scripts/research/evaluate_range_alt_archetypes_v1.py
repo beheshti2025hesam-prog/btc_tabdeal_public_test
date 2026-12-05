@@ -305,8 +305,10 @@ def _summarize_signals(
     for bps in COST_BPS:
         stats = Counter()
         net_rr_values = []
+        all_net_rr_values = []
         for signal in signals:
             metrics = cost_metrics(signal, bps)
+            all_net_rr_values.append(metrics["net_rr_estimate"])
             stats["cost_pass" if metrics["cost_pass"] else "cost_reject"] += 1
             if not metrics["cost_pass"]:
                 continue
@@ -315,6 +317,11 @@ def _summarize_signals(
             net_rr_values.append(metrics["net_rr_estimate"])
         result["cost_scenarios"][str(bps)] = {
             **dict(stats),
+            "net_rr_estimate_min_all_signals": min(all_net_rr_values) if all_net_rr_values else None,
+            "net_rr_estimate_mean_all_signals": (
+                sum(all_net_rr_values) / len(all_net_rr_values) if all_net_rr_values else None
+            ),
+            "net_rr_estimate_max_all_signals": max(all_net_rr_values) if all_net_rr_values else None,
             "net_rr_estimate_mean_cost_pass": (
                 sum(net_rr_values) / len(net_rr_values) if net_rr_values else None
             ),
