@@ -22,7 +22,7 @@ def test_current_mother_swing_sequence_is_bearish_when_recent_breaks_confirm():
     assert result["regime"] == "DOWNTREND"
     assert result["policy_version"] == VERSION
     assert result["reason_codes"] == [
-        "CONFIRMED_LOWER_HIGH_LOWER_LOW_AND_BEARISH_BREAK_SEQUENCE"
+        "CONFIRMED_LOWER_HIGH_LOWER_LOW_AND_BEARISH_BREAK_CONSENSUS"
     ]
 
 
@@ -53,6 +53,13 @@ def test_bearish_swings_without_aligned_break_sequence_fail_closed():
     events = ["BOS_BULLISH", "CHOCH_BEARISH", "BOS_BULLISH"]
 
     assert infer_structure_regime_v2(labels, events) == "UNKNOWN"
+
+
+def test_two_of_three_latest_breaks_may_confirm_direction_when_latest_agrees():
+    labels = ["HH", "LL", "LH", "LL"]
+    events = ["BOS_BEARISH", "CHOCH_BULLISH", "BOS_BEARISH"]
+
+    assert infer_structure_regime_v2(labels, events) == "DOWNTREND"
 
 
 def test_insufficient_same_kind_swings_fail_closed():
