@@ -123,19 +123,40 @@ def _gate_summary(record: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
-def _decision_verification(event_id: str, observed_at: datetime, records: dict[str, dict[str, Any]], now: datetime) -> dict[str, Any]:
+def _decision_verification(event_id: str, observed_at: datetime, records: dict[str, dict[str, Any]], neutral: dict[str, dict[str, Any]], now: datetime) -> dict[str, Any]:
     """Classify NO_TRADE only when a matured, gate-qualified, instrument-verified counterfactual exists."""
     row = records.get(event_id)
     if row is None:
         age = max(0.0, (now - observed_at).total_seconds())
         state = "PENDING" if age < 24 * 3600 else "VALIDATION_PENDING"
-        return {"state": state, "icon": "…", "label": state, "missed_profit": "UNKNOWN", "horizon": "24h", "reason": "MATURITY_RECORD_NOT_AVAILABLE"}
+        return {"state": state, "icon": "…", "label": state, "missed_profit": "UNKNOWN", "financial_impact": {"status": "PENDING", "kind": "UNKNOWN", "amount_usdt": None, "return_pct": None, "r_multiple": None, "realized": False}, "horizon": "24h", "reason": "MATURITY_RECORD_NOT_AVAILABLE"}
     if row.get("validation_status") != "VALIDATED_24H":
-        return {"state": "PENDING", "icon": "…", "label": "PENDING · incomplete forward coverage", "missed_profit": "UNKNOWN", "horizon": "24h", "reason": "INCOMPLETE_FORWARD_COVERAGE"}
+        return {"state": "PENDING", "icon": "…", "label": "PENDING · incomplete forward coverage", "missed_profit": "UNKNOWN", "financial_impact": {"status": "PENDING", "kind": "UNKNOWN", "amount_usdt": None, "return_pct": None, "r_multiple": None, "realized": False}, "horizon": "24h", "reason": "INCOMPLETE_FORWARD_COVERAGE"}
     qualification = row.get("gate_qualification") if isinstance(row.get("gate_qualification"), dict) else {}
     candidate = row.get("independent_candidate_attribution") if isinstance(row.get("independent_candidate_attribution"), dict) else {}
     shadow = row.get("structure_only_shadow") if isinstance(row.get("structure_only_shadow"), dict) else {}
     h24 = shadow.get("horizons", {}).get("24h", {}) if isinstance(shadow.get("horizons"), dict) else {}
+    # Final-policy holds are a distinct, explicitly non-authorized cohort.
+    # Their 24h neutral tracker outcomes may be displayed as hypotheses only.
+    neutral_24h = neutral.get(event_id)
+    preapproval = (
+        qualification.get("status") == "QUALIFIED"
+        and qualification.get("geometry_valid") is True
+        and qualification.get("confirmation_state") in {"CONFIRMED_LONG", "CONFIRMED_SHORT"}
+        and qualification.get("risk_state") == "RISK_APPROVED"
+        and qualification.get("final_policy_pending") is True
+        and candidate.get("independent_candidate_detected") is True
+        and candidate.get("candidate_valid_pass") is True
+        and candidate.get("proposal_exists") is True
+        and candidate.get("proposal_direction") == candidate.get("candidate_direction")
+    )
+    if preapproval and neutral_24h is not None:
+        outcome = neutral_24h.get("outcome_class")
+        gross_r = neutral_24h.get("gross_R")
+        if outcome == "TAKE_PROFIT":
+            return {"state": "POTENTIAL_ONLY", "icon": "~", "label": "POTENTIAL ONLY · final-policy hold / missed-profit hypothesis", "missed_profit": "YES_HYPOTHETICAL", "financial_impact": {"status": "PREAPPROVAL_SHADOW_ONLY", "kind": "POTENTIAL_MISSED_PROFIT", "amount_usdt": None, "return_pct": None, "r_multiple": gross_r, "realized": False, "counted_in_performance": False}, "learning_feedback": {"eligible_for_hypothesis_review": True, "performance_eligible": False, "policy_mutation_enabled": False}, "horizon": "24h", "reason": "ALL_OPERATIONAL_GATES_PASSED_FINAL_POLICY_APPROVAL_PENDING"}
+        if outcome == "STOP_LOSS":
+            return {"state": "CORRECT", "icon": "✓", "label": "CORRECT · final-policy hold / avoided-loss hypothesis", "missed_profit": "NO", "financial_impact": {"status": "PREAPPROVAL_SHADOW_ONLY", "kind": "POTENTIAL_AVOIDED_LOSS", "amount_usdt": None, "return_pct": None, "r_multiple": gross_r, "realized": False, "counted_in_performance": False}, "learning_feedback": {"eligible_for_hypothesis_review": True, "performance_eligible": False, "policy_mutation_enabled": False}, "horizon": "24h", "reason": "ALL_OPERATIONAL_GATES_PASSED_FINAL_POLICY_APPROVAL_PENDING"}
     qualified = (
         qualification.get("status") == "QUALIFIED"
         and qualification.get("geometry_valid") is True
@@ -146,24 +167,37 @@ def _decision_verification(event_id: str, observed_at: datetime, records: dict[s
         and shadow.get("economic_status") == "EXECUTION_INSTRUMENT_VERIFIED"
     )
     if not qualified:
+        independent_candidate = candidate.get("independent_candidate_detected") is True
+        # A target touch on an unqualified proposal is context only, never missed profit.
         potential = h24.get("outcome_class") == "SHADOW_TARGET_HIT"
+        state = "POTENTIAL_ONLY" if potential else "NOT_CLASSIFIABLE"
         return {
-            "state": "POTENTIAL_ONLY" if potential else "NOT_CLASSIFIABLE",
+            "state": state,
             "icon": "~" if potential else "—",
             "label": "POTENTIAL ONLY · rejected/unqualified setup" if potential else "NOT CLASSIFIABLE · gate not qualified",
             "missed_profit": "POTENTIAL_NOT_COUNTED" if potential else "NOT_ESTABLISHED",
+            "financial_impact": {
+                "status": "SHADOW_ONLY" if potential else "NOT_ESTABLISHED",
+                "kind": "POTENTIAL_MISSED_PROFIT" if potential else "UNKNOWN",
+                "amount_usdt": None,
+                "return_pct": h24.get("gross_return_pct") if potential else None,
+                "r_multiple": h24.get("gross_r") if potential else None,
+                "realized": False,
+                "counted_in_performance": False,
+            },
+            "learning_feedback": {"eligible_for_hypothesis_review": True, "performance_eligible": False, "policy_mutation_enabled": False},
             "horizon": "24h",
-            "reason": "GATE_OR_EXECUTION_INSTRUMENT_EVIDENCE_INCOMPLETE",
+            "reason": "UNQUALIFIED_SHADOW_ONLY_NOT_ECONOMIC_PROOF" if potential else "GATE_OR_EXECUTION_INSTRUMENT_EVIDENCE_INCOMPLETE",
         }
     outcome = h24.get("outcome_class")
     complete = h24.get("observed_1m_candles") == h24.get("expected_1m_candles") and h24.get("ambiguous_same_candle") is False
     if not complete:
-        return {"state": "PENDING", "icon": "…", "label": "PENDING · 24h evidence incomplete", "missed_profit": "UNKNOWN", "horizon": "24h", "reason": "INCOMPLETE_OR_AMBIGUOUS_HORIZON"}
+        return {"state": "PENDING", "icon": "…", "label": "PENDING · 24h evidence incomplete", "missed_profit": "UNKNOWN", "financial_impact": {"status": "PENDING", "kind": "UNKNOWN", "amount_usdt": None, "return_pct": None, "r_multiple": None, "realized": False}, "horizon": "24h", "reason": "INCOMPLETE_OR_AMBIGUOUS_HORIZON"}
     if outcome == "SHADOW_STOP_HIT":
-        return {"state": "CORRECT", "icon": "✓", "label": "CORRECT · avoided-loss hypothesis", "missed_profit": "NO", "horizon": "24h", "reason": "QUALIFIED_SETUP_WOULD_HAVE_HIT_STOP"}
+        return {"state": "CORRECT", "icon": "✓", "label": "CORRECT · avoided-loss hypothesis", "missed_profit": "NO", "financial_impact": {"status": "SHADOW_ONLY", "kind": "POTENTIAL_AVOIDED_LOSS", "amount_usdt": None, "return_pct": h24.get("gross_return_pct"), "r_multiple": h24.get("gross_r"), "realized": False, "counted_in_performance": False}, "learning_feedback": {"eligible_for_hypothesis_review": True, "performance_eligible": False, "policy_mutation_enabled": False}, "horizon": "24h", "reason": "QUALIFIED_SETUP_WOULD_HAVE_HIT_STOP"}
     if outcome == "SHADOW_TARGET_HIT":
-        return {"state": "INCORRECT", "icon": "✕", "label": "INCORRECT · missed-profit hypothesis", "missed_profit": "YES_HYPOTHETICAL", "horizon": "24h", "reason": "QUALIFIED_SETUP_WOULD_HAVE_HIT_TARGET"}
-    return {"state": "NOT_CLASSIFIABLE", "icon": "—", "label": "NOT CLASSIFIABLE · no decisive barrier", "missed_profit": "NOT_ESTABLISHED", "horizon": "24h", "reason": "NO_DECISIVE_24H_OUTCOME"}
+        return {"state": "INCORRECT", "icon": "✕", "label": "INCORRECT · missed-profit hypothesis", "missed_profit": "YES_HYPOTHETICAL", "financial_impact": {"status": "SHADOW_ONLY", "kind": "POTENTIAL_MISSED_PROFIT", "amount_usdt": None, "return_pct": h24.get("gross_return_pct"), "r_multiple": h24.get("gross_r"), "realized": False, "counted_in_performance": False}, "learning_feedback": {"eligible_for_hypothesis_review": True, "performance_eligible": False, "policy_mutation_enabled": False}, "horizon": "24h", "reason": "QUALIFIED_SETUP_WOULD_HAVE_HIT_TARGET"}
+    return {"state": "NOT_CLASSIFIABLE", "icon": "—", "label": "NOT CLASSIFIABLE · no decisive barrier", "missed_profit": "NOT_ESTABLISHED", "financial_impact": {"status": "NOT_ESTABLISHED", "kind": "UNKNOWN", "amount_usdt": None, "return_pct": None, "r_multiple": None, "realized": False}, "horizon": "24h", "reason": "NO_DECISIVE_24H_OUTCOME"}
 
 
 def _load_matured_verifications(path: str | Path | None) -> dict[str, dict[str, Any]]:
@@ -194,6 +228,38 @@ def _load_matured_verifications(path: str | Path | None) -> dict[str, dict[str, 
     return result
 
 
+def _load_neutral_24h_outcomes(path: str | Path | None) -> dict[str, dict[str, Any]]:
+    if path is None:
+        return {}
+    file_path = Path(path)
+    if not file_path.exists():
+        return {}
+    if file_path.is_symlink() or not file_path.is_file():
+        raise JournalProjectionError("neutral_outcome_not_regular_file")
+    result: dict[str, dict[str, Any]] = {}
+    with file_path.open("rb") as handle:
+        for line_no, raw in enumerate(handle, 1):
+            if len(raw) > MAX_LINE_BYTES or not raw.endswith(b"\n"):
+                raise JournalProjectionError(f"invalid_neutral_outcome_record:{line_no}")
+            try:
+                row = json.loads(raw.decode("utf-8", errors="strict"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise JournalProjectionError(f"invalid_neutral_outcome_json:{line_no}") from exc
+            if not isinstance(row, dict) or row.get("schema") != "hes_neutral_decision_outcome_v1":
+                raise JournalProjectionError(f"invalid_neutral_outcome_schema:{line_no}")
+            if row.get("horizon") != "24h" or row.get("horizon_complete") is not True:
+                continue
+            if row.get("execution_enabled") is not False or row.get("orders_placed") is not False or row.get("policy_mutation_enabled") is not False:
+                raise JournalProjectionError(f"neutral_outcome_safety_boundary_violation:{line_no}")
+            event_id = row.get("decision_event_id")
+            if not isinstance(event_id, str) or not event_id:
+                raise JournalProjectionError(f"invalid_neutral_decision_event_id:{line_no}")
+            if event_id in result:
+                raise JournalProjectionError(f"duplicate_neutral_24h_outcome:{line_no}")
+            result[event_id] = row
+    return result
+
+
 class JournalProjectionError(ValueError):
     """The canonical journal cannot safely be projected to the UI."""
 
@@ -202,6 +268,7 @@ def read_decision_journal(
     path: str | Path,
     *,
     limit: int = 50,
+    neutral_outcome_path: str | Path | None = None,
     now: datetime | None = None,
     expected_source: str | None = None,
     expected_symbol: str | None = None,
@@ -231,6 +298,7 @@ def read_decision_journal(
     if current.tzinfo is None or current.utcoffset() is None:
         raise JournalProjectionError("verifier_clock_not_timezone_aware")
     matured = _load_matured_verifications(matured_verification_path)
+    neutral = _load_neutral_24h_outcomes(neutral_outcome_path)
     events: list[dict[str, Any]] = []
     seen: set[str] = set()
     total_records = 0
@@ -365,23 +433,41 @@ def read_decision_journal(
                     "event_sha256": sha256(raw_line.rstrip(b"\r\n")).hexdigest(),
                     "execution": "OFF" if record.get("execution_enabled") is False and record.get("orders_placed") is False else "UNKNOWN",
                     "realized_outcome": "NOT_LINKED",
-                    "decision_verification": _decision_verification(event_id, parsed, matured, current) if record["decision"] == "NO_TRADE" else {"state": "PENDING", "icon": "…", "label": "PENDING · paper outcome linkage", "missed_profit": "UNKNOWN", "horizon": "24h", "reason": "DIRECTIONAL_PAPER_OUTCOME_LINK_REQUIRED"},
+                    "decision_verification": _decision_verification(event_id, parsed, matured, neutral, current) if record["decision"] == "NO_TRADE" else {"state": "PENDING", "icon": "…", "label": "PENDING · paper outcome linkage", "missed_profit": "UNKNOWN", "financial_impact": {"status": "PENDING", "kind": "UNKNOWN", "amount_usdt": None, "return_pct": None, "r_multiple": None, "realized": False}, "horizon": "24h", "reason": "DIRECTIONAL_PAPER_OUTCOME_LINK_REQUIRED"},
                 })
-                if len(events) > MAX_ROWS * 2:
+                if len(events) > MAX_ROWS * 6:
                     events.sort(key=lambda item: (item["observed_at"], item["event_id"]), reverse=True)
-                    del events[MAX_ROWS:]
+                    del events[MAX_ROWS * 3:]
     except JournalProjectionError:
         raise
     except OSError as exc:
         raise JournalProjectionError("journal_unavailable") from exc
 
     events.sort(key=lambda item: (item["observed_at"], item["event_id"]), reverse=True)
+    # Keep the latest operational journal view plus the complete matured NO_TRADE
+    # cohort so 24h outcomes do not disappear merely because they are older than
+    # the newest 200 events. These are projections only; the source journal is untouched.
+    matured_ids = set(matured)
+    matured_events = [item for item in events if item["event_id"] in matured_ids]
+    verification_counts: dict[str, int] = {}
+    for item in matured_events:
+        state = str(item["decision_verification"].get("state", "UNKNOWN"))
+        verification_counts[state] = verification_counts.get(state, 0) + 1
     return {
         "schema": "hes.trade_journal_view.v1",
         "status": "VERIFIED",
         "count": total_records,
         "decision_count": decision_total,
         "events": events[:limit],
+        "matured_verification_events": matured_events,
+        "verification_summary": {
+            "matured_events": len(matured_events),
+            "states": verification_counts,
+            "potential_financial_amount_usdt": None,
+            "realized_pnl_usdt": None,
+            "performance_eligible": False,
+            "policy_mutation_enabled": False,
+        },
         "truncated": total_records > limit,
         "execution_enabled": False,
         "outcomes_inferred": False,
@@ -402,4 +488,5 @@ def configured_decision_journal(*, journal_path: str | Path | None = None, limit
             "outcomes_inferred": False,
         }
     matured_path = os.environ.get("HES_MATURED_NO_TRADE_VALIDATION_PATH", "").strip() or (path.parent / "matured_no_trade_validation_v1.jsonl")
-    return read_decision_journal(path, limit=limit, matured_verification_path=matured_path)
+    neutral_path = os.environ.get("HES_NEUTRAL_DECISION_OUTCOMES_PATH", "").strip() or (path.parent / "neutral_decision_outcomes_v1.jsonl")
+    return read_decision_journal(path, limit=limit, matured_verification_path=matured_path, neutral_outcome_path=neutral_path)
