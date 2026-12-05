@@ -35,7 +35,18 @@ def fixture_files(root: Path, *, now=None, unmatched=False, unsafe_mother=False)
             "preapproval_paper_eligible": True,
             "preapproval_paper_reasons": [],
             "final_gate_reasons": [],
+            "source": "gateio_public_spot",
+            "symbol": "BTC_USDT",
+            "execution_enabled": False,
+            "orders_placed": False,
             "gate_evidence": {
+                "strategy_family_route": {
+                    "family_id": "trend_breakout", "family_version": "trend-v1",
+                    "activation_state": "CANDIDATE_LOCKED_NOT_ACTIVE",
+                    "candidate_generation_authorized": False,
+                    "execution_enabled": False, "orders_placed": False,
+                    "symbol": "BTC_USDT", "timeframe": "15m",
+                },
                 "confirmation": {"state": "CONFIRMED_LONG", "reason_codes": ["ALL_REQUIRED_CONFIRMATIONS_PASSED"],
                                  "checks": [{"name": "candidate_valid", "state": "PASS"}]},
                 "risk": {"state": "RISK_APPROVED", "reason_codes": ["ALL_RISK_GATES_PASSED"],
@@ -200,15 +211,20 @@ def fixture_files(root: Path, *, now=None, unmatched=False, unsafe_mother=False)
             "unattributed_candidate_count": 1,
             "unattributed_outcome_count": 0,
             "unmatched_outcome_count": 0,
+            "execution_enabled": False,
+            "orders_placed": False,
             "families": {
                 "trend_breakout": {
                     "family_version": "trend-v1",
                     "activation_state": "CANDIDATE_LOCKED_NOT_ACTIVE",
                     "candidate_count": 1,
                     "outcome_count": 1,
-                    "raw_outcome_counts": {"wins": 1, "losses": 0},
+                    "raw_outcome_counts": {"wins": 1},
                     "performance_eligible_resolved": 0,
                     "preapproval_paper_eligible_outcomes": 1,
+                    "execution_enabled": False,
+                    "orders_placed": False,
+                    "journal_event_count": 2,
                 }
             },
         },
@@ -293,6 +309,60 @@ class OpportunityPerformanceViewTests(unittest.TestCase):
         report.write_text(json.dumps(payload), encoding="utf-8")
         with self.assertRaisesRegex(OpportunityPerformanceDashboardError, "outcome_metric_ledger_mismatch"):
             read_opportunity_performance_dashboard(report_path=report, journal_path=journal, now=now)
+
+    def test_family_report_counts_must_reconcile_with_canonical_family_routes(self):
+        report, journal, now = fixture_files(self.root)
+        payload = json.loads(report.read_text(encoding="utf-8"))
+        payload["strategy_family_results"]["families"]["trend_breakout"]["candidate_count"] = 2
+        report.write_text(json.dumps(payload), encoding="utf-8")
+        with self.assertRaisesRegex(OpportunityPerformanceDashboardError, "family_report_ledger_reconciliation_failed"):
+            read_opportunity_performance_dashboard(report_path=report, journal_path=journal, now=now)
+
+    def test_family_report_unattributed_counts_must_reconcile(self):
+        report, journal, now = fixture_files(self.root)
+        payload = json.loads(report.read_text(encoding="utf-8"))
+        payload["strategy_family_results"]["unattributed_candidate_count"] = 0
+        report.write_text(json.dumps(payload), encoding="utf-8")
+        with self.assertRaisesRegex(OpportunityPerformanceDashboardError, "family_report_linkage_reconciliation_failed"):
+            read_opportunity_performance_dashboard(report_path=report, journal_path=journal, now=now)
+
+    def test_family_candidate_version_mismatch_fails_closed(self):
+        report, journal, now = fixture_files(self.root)
+        outcomes_path = self.root / "strategy_policy_v2_eval_candidates.jsonl"
+        rows = [json.loads(line) for line in outcomes_path.read_text(encoding="utf-8").splitlines()]
+        rows[0]["gate_evidence"]["strategy_family_route"]["family_version"] = "other-version"
+        write_jsonl(outcomes_path, rows)
+        with self.assertRaisesRegex(OpportunityPerformanceDashboardError, "family_candidate_identity_or_safety_mismatch"):
+            read_opportunity_performance_dashboard(report_path=report, journal_path=journal, now=now)
+
+    def test_known_legacy_family_route_version_is_accepted_only_with_legacy_router_identity(self):
+        report, journal, now = fixture_files(self.root)
+        outcomes_path = self.root / "strategy_policy_v2_eval_candidates.jsonl"
+        rows = [json.loads(line) for line in outcomes_path.read_text(encoding="utf-8").splitlines()]
+        route = rows[0]["gate_evidence"]["strategy_family_route"]
+        route["family_version"] = "hes-range-mean-reversion-research-v1.1"
+        route["router_version"] = "hes-strategy-family-router-v1.0.0"
+        route["family_id"] = "range_mean_reversion"
+        route["activation_state"] = "RESEARCH_ONLY_NOT_ACTIVE"
+        payload = json.loads(report.read_text(encoding="utf-8"))
+        payload["strategy_family_results"]["families"]["range_mean_reversion"] = {
+            "family_version": "hes-range-mean-reversion-v2.0.0-research",
+            "activation_state": "RESEARCH_ONLY_NOT_ACTIVE",
+            "candidate_count": 1, "outcome_count": 1,
+            "raw_outcome_counts": {"wins": 1},
+            "performance_eligible_resolved": 0,
+            "preapproval_paper_eligible_outcomes": 1,
+            "execution_enabled": False, "orders_placed": False,
+            "journal_event_count": 2,
+        }
+        del payload["strategy_family_results"]["families"]["trend_breakout"]
+        payload["strategy_family_results"]["unattributed_candidate_count"] = 1
+        payload["strategy_family_results"]["unattributed_outcome_count"] = 0
+        write_jsonl(outcomes_path, rows)
+        report.write_text(json.dumps(payload), encoding="utf-8")
+        view = read_opportunity_performance_dashboard(report_path=report, journal_path=journal, now=now)
+        self.assertEqual(view["status"], "VERIFIED")
+        self.assertEqual(view["families"][0]["family_id"], "range_mean_reversion")
 
     def test_indicator_outcome_risk_bypass_flag_blocks_indicator_lane(self):
         report, journal, now = fixture_files(self.root)
