@@ -1,0 +1,134 @@
+{
+  "schema": "hes_strategy_family_pinned_sources_v1",
+  "parent_manifest_path": "evidence/research/strategy_family_forward_20261112/manifest.json",
+  "parent_manifest_sha256": "8febca58060f36815464d5fb9a34e7ef2f69e16ec35e588a8870dc4de4d67dd4",
+  "purpose": "Exact SHA-256 source snapshots used by the sealed 2026-11-12 strategy-family forward window. Historical reproduction only; these snapshots do not confer current strategy authority.",
+  "sources": [
+    {
+      "name": "active_v2_forward_evaluator",
+      "original_path": "current/scripts/run_strategy_policy_v2_forward_eval.py",
+      "stored_path": "evidence/research/strategy_family_forward_20261112/pinned_sources/active_v2_forward_evaluator.py",
+      "sha256": "913cc5e9da41b082a5a36cac295fd73604a33eba590ec0226fa47a9e87c375f3",
+      "resolved_from": "git_history_exact",
+      "git_commit": "525af1e9d199e6b010f690e2846a08270c53ad59"
+    },
+    {
+      "name": "candle_normalizer_v1",
+      "original_path": "forward/candle_normalizer_v1.py",
+      "stored_path": "evidence/research/strategy_family_forward_20261112/pinned_sources/candle_normalizer_v1.py",
+      "sha256": "df2756c23bf16a6a1b1c2059deb12698bdc7d5cdf03c04124125af81ccfd7cfb",
+      "resolved_from": "working_tree_exact",
+      "git_commit": null
+    },
+    {
+      "name": "causal_structure_policy_v1",
+      "original_path": "forward/structure_policy_v1.py",
+      "stored_path": "evidence/research/strategy_family_forward_20261112/pinned_sources/causal_structure_policy_v1.py",
+      "sha256": "4c61f2d4c986a66eb88bb36a446bdbd94a982d639068a4addb94474241170b62",
+      "resolved_from": "working_tree_exact",
+      "git_commit": null
+    },
+    {
+      "name": "market_structure_primitives_v1",
+      "original_path": "forward/market_structure_v1.py",
+      "stored_path": "evidence/research/strategy_family_forward_20261112/pinned_sources/market_structure_primitives_v1.py",
+      "sha256": "9f1f842fcc3623b8fdcd940dde318d244c083c06efd18fbd323b2be4b893046c",
+      "resolved_from": "working_tree_exact",
+      "git_commit": null
+    },
+    {
+      "name": "opportunity_detector_v1",
+      "original_path": "forward/opportunity_detector_v1.py",
+      "stored_path": "evidence/research/strategy_family_forward_20261112/pinned_sources/opportunity_detector_v1.py",
+      "sha256": "bdfec9a61132c4c46741b2db9cd7c12d638e6c4b124996becaf568e6517254d2",
+      "resolved_from": "working_tree_exact",
+      "git_commit": null
+    },
+    {
+      "name": "opportunity_policy_v1",
+      "original_path": "forward/opportunity_policy_v1.py",
+      "stored_path": "evidence/research/strategy_family_forward_20261112/pinned_sources/opportunity_policy_v1.py",
+      "sha256": "7189110805760710d62b51a1a6da10e21eee4de3c0e2d8fb18b0b7ed54b6b9d8",
+      "resolved_from": "working_tree_exact",
+      "git_commit": null
+    },
+    {
+      "name": "precision_entry_journal",
+      "original_path": "current/scripts/run_precision_entry_journal_v1.py",
+      "stored_path": "evidence/research/strategy_family_forward_20261112/pinned_sources/precision_entry_journal.py",
+      "sha256": "18f072a67b464a2fb4ec67d2be35e6a604e9ed448f0cc806c63b21a7371b2dac",
+      "resolved_from": "git_history_exact",
+      "git_commit": "bc01021316aa97b190d18da3c976e08420eb40b5"
+    },
+    {
+      "name": "range_band_reentry",
+      "original_path": "forward/range_band_reversion_policy_v1.py",
+      "stored_path": "evidence/research/strategy_family_forward_20261112/pinned_sources/range_band_reentry.py",
+      "sha256": "bd4e8003c81ad33bc74431d0570d1df1917741114d64ebca22bb031c0221d02c",
+      "resolved_from": "working_tree_exact",
+      "git_commit": null
+    },
+    {
+      "name": "range_sweep_reclaim",
+      "original_path": "forward/range_opportunity_policy_v1.py",
+      "stored_path": "evidence/research/strategy_family_forward_20261112/pinned_sources/range_sweep_reclaim.py",
+      "sha256": "6ac192f6b9a23c152fcb2c09325e6462ea5c374d2f59128ce76767db7fafcba9",
+      "resolved_from": "working_tree_exact",
+      "git_commit": null
+    },
+    {
+      "name": "snapshot_analyzer",
+      "original_path": "releases/f5d505567522555ee1be9c260e83085347515721/scripts/analyze_gateio_snapshot_v1.py",
+      "stored_path": "evidence/research/strategy_family_forward_20261112/pinned_sources/snapshot_analyzer.py",
+      "sha256": "b888ffcd356261d505b2e832e024220e047c3b938f0741337458d130244e97b4",
+      "resolved_from": "git_history_exact",
+      "git_commit": "ff90f64d6f0b57c5c812bc30e6f5a7ec5ea18ed9"
+    },
+    {
+      "name": "strategy_evidence_provider_v1",
+      "original_path": "releases/f5d505567522555ee1be9c260e83085347515721/forward/strategy_evidence_provider_v1.py",
+      "stored_path": "evidence/research/strategy_family_forward_20261112/pinned_sources/strategy_evidence_provider_v1.py",
+      "sha256": "e0a03ffc16bd8f3961e0543aaa3c97a4014cdbbc89032372dd34174516ab8efd",
+      "resolved_from": "git_history_exact",
+      "git_commit": "ff90f64d6f0b57c5c812bc30e6f5a7ec5ea18ed9"
+    },
+    {
+      "name": "strategy_family_context",
+      "original_path": "forward/strategy_family_context_v1.py",
+      "stored_path": "evidence/research/strategy_family_forward_20261112/pinned_sources/strategy_family_context.py",
+      "sha256": "4766550b65425fab491a8b80a3f2126838f1432f960d0d8340575623985abc14",
+      "resolved_from": "working_tree_exact",
+      "git_commit": null
+    },
+    {
+      "name": "strategy_family_router",
+      "original_path": "forward/strategy_family_router_v1.py",
+      "stored_path": "evidence/research/strategy_family_forward_20261112/pinned_sources/strategy_family_router.py",
+      "sha256": "926a2d0f54a6875fa057c6f1df0bd6605b6900b51bedccd7bb5589e68954031f",
+      "resolved_from": "working_tree_exact",
+      "git_commit": null
+    },
+    {
+      "name": "strategy_policy_v1",
+      "original_path": "releases/f5d505567522555ee1be9c260e83085347515721/forward/strategy_policy_v1.py",
+      "stored_path": "evidence/research/strategy_family_forward_20261112/pinned_sources/strategy_policy_v1.py",
+      "sha256": "7f7a71ad86f574340fab573b0ee735e7421d4b88203f8749cabb73e4bda08103",
+      "resolved_from": "git_history_exact",
+      "git_commit": "ff90f64d6f0b57c5c812bc30e6f5a7ec5ea18ed9"
+    },
+    {
+      "name": "strategy_policy_v2",
+      "original_path": "releases/f5d505567522555ee1be9c260e83085347515721/forward/strategy_policy_v2.py",
+      "stored_path": "evidence/research/strategy_family_forward_20261112/pinned_sources/strategy_policy_v2.py",
+      "sha256": "78012b9dbbef6d73b2eda5708f099391532e201dae91d46a206bbed7a4f165b1",
+      "resolved_from": "git_history_exact",
+      "git_commit": "ff90f64d6f0b57c5c812bc30e6f5a7ec5ea18ed9"
+    }
+  ],
+  "safety": {
+    "candidate_generation_authorized": false,
+    "strategy_promoted": false,
+    "execution_enabled": false,
+    "orders_placed": false
+  }
+}
