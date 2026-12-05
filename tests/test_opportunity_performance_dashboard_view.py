@@ -277,6 +277,56 @@ class OpportunityPerformanceViewTests(unittest.TestCase):
         self.assertFalse(view["sample_size_policy"]["is_operating_objective"])
         self.assertNotIn("ALL_REQUIRED_CONFIRMATIONS_PASSED", [x["reason_code"] for x in view["top_rejection_reasons"]])
 
+    def test_outcome_cohort_must_match_its_candidate(self):
+        report, journal, now = fixture_files(self.root)
+        outcomes_path = self.root / "strategy_policy_v2_eval_outcomes.jsonl"
+        rows = [json.loads(line) for line in outcomes_path.read_text(encoding="utf-8").splitlines()]
+        rows[0]["preapproval_paper_eligible"] = False
+        write_jsonl(outcomes_path, rows)
+        with self.assertRaisesRegex(OpportunityPerformanceDashboardError, "outcome_candidate_cohort_mismatch"):
+            read_opportunity_performance_dashboard(report_path=report, journal_path=journal, now=now)
+
+    def test_outcome_cohort_metrics_must_reconcile_with_canonical_ledger(self):
+        report, journal, now = fixture_files(self.root)
+        payload = json.loads(report.read_text(encoding="utf-8"))
+        payload["performance_metrics"]["preapproval_paper_wins"] = 0
+        report.write_text(json.dumps(payload), encoding="utf-8")
+        with self.assertRaisesRegex(OpportunityPerformanceDashboardError, "outcome_metric_ledger_mismatch"):
+            read_opportunity_performance_dashboard(report_path=report, journal_path=journal, now=now)
+
+    def test_indicator_outcome_risk_bypass_flag_blocks_indicator_lane(self):
+        report, journal, now = fixture_files(self.root)
+        outcomes_path = self.root / "indicator_strategy_forward_paper_outcomes_v1.jsonl"
+        rows = [json.loads(line) for line in outcomes_path.read_text(encoding="utf-8").splitlines()]
+        rows[0]["risk_gate_bypass"] = True
+        write_jsonl(outcomes_path, rows)
+        view = read_opportunity_performance_dashboard(report_path=report, journal_path=journal, now=now)
+        self.assertEqual(view["status"], "VERIFIED")
+        self.assertEqual(view["indicator_research"]["status"], "BLOCKED")
+        self.assertEqual(view["indicator_research"]["reason"], "indicator_paper_outcome_safety_violation")
+
+    def test_indicator_outcome_legacy_missing_flags_use_verified_report_safety_contract(self):
+        report, journal, now = fixture_files(self.root)
+        outcomes_path = self.root / "indicator_strategy_forward_paper_outcomes_v1.jsonl"
+        rows = [json.loads(line) for line in outcomes_path.read_text(encoding="utf-8").splitlines()]
+        rows[0].pop("candidate_generation_authorized")
+        rows[0].pop("risk_gate_bypass")
+        write_jsonl(outcomes_path, rows)
+        view = read_opportunity_performance_dashboard(report_path=report, journal_path=journal, now=now)
+        self.assertEqual(view["indicator_research"]["status"], "VERIFIED_RESEARCH_ONLY")
+        self.assertFalse(view["indicator_research"]["candidate_generation_authorized"])
+        self.assertFalse(view["indicator_research"]["decision_authority"])
+
+    def test_range_cost_scenario_counts_must_reconcile(self):
+        report, journal, now = fixture_files(self.root)
+        range_path = self.root / "range_strategy_v2_forward_shadow_latest.json"
+        payload = json.loads(range_path.read_text(encoding="utf-8"))
+        payload["cost_scenarios"]["5"]["cost_pass"] = 1
+        range_path.write_text(json.dumps(payload), encoding="utf-8")
+        view = read_opportunity_performance_dashboard(report_path=report, journal_path=journal, now=now)
+        self.assertEqual(view["range_research"]["status"], "BLOCKED")
+        self.assertIn("range_shadow_cost_reconciliation_failed:5", view["range_research"]["reason"])
+
     def test_stale_report_fails_closed(self):
         report, journal, now = fixture_files(self.root)
         with self.assertRaisesRegex(OpportunityPerformanceDashboardError, "report_stale_or_future"):
