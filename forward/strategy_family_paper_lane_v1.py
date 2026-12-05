@@ -15,7 +15,7 @@ from .strategy_gate_pipeline_v1 import evaluate_confirmation_evidence, evaluate_
 from .strategy_family_router_v1 import route_strategy_family
 from .range_research_observer_v1 import build_range_observation_id
 
-LANE_VERSION = "hes-strategy-family-paper-lane-v1.0.0"
+LANE_VERSION = "hes-strategy-family-paper-lane-v1.1.0"
 SOURCE = "gateio_public_spot"
 SYMBOL = "BTC_USDT"
 TIMEFRAMES = ("15m", "1h", "4h")
