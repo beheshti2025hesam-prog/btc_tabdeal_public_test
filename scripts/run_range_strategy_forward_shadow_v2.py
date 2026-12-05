@@ -167,7 +167,6 @@ def main():
         if diagnostic["status"] == "COMPLETE":
             feature_complete_windows += 1
             multi_failure_counts.update(diagnostic["failed_reason_codes"])
-            side_details = diagnostic.get("boundary_touch_details", {})
             checks = diagnostic.get("checks", {})
             for check_name in (
                 "lower_boundary_touch_separation",
@@ -262,6 +261,7 @@ def main():
         "rejection_reason_counts": dict(first_failure_counts),
         "diagnostics": {
             "schema": "hes_range_strategy_multi_failure_report_v1",
+            "version": "hes-range-multi-failure-diagnostics-v1.0.0",
             "status": diagnostic_status,
             "method": "OVERLAPPING_INDEPENDENT_PREDICATE_COUNTS",
             "evaluated_windows": evaluated_windows,
