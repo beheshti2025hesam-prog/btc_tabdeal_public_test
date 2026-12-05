@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from hashlib import sha256
 import json
+import math
 from datetime import datetime, timezone
 from typing import Any, Mapping
 
@@ -157,7 +158,17 @@ def evaluate_strategy_family_paper_lane(
             and observation.get("source") == SOURCE
             and observation.get("symbol") == SYMBOL
             and observation.get("timeframe") == "15m"
+            and observation_time.tzinfo is not None
+            and observation_time.utcoffset() is not None
             and int(observation_time.timestamp()) == expected_close
+            and isinstance(input_hashes, Mapping)
+            and set(input_hashes) == {"15m", "1h", "4h"}
+            and all(
+                isinstance(input_hashes.get(tf), str)
+                and len(input_hashes[tf]) == 64
+                and all(char in "0123456789abcdef" for char in input_hashes[tf])
+                for tf in ("15m", "1h", "4h")
+            )
             and observation.get("state") in ("NO_CANDIDATE", "RESEARCH_CANDIDATE")
             and (
                 (observation.get("state") == "NO_CANDIDATE" and observation.get("direction") == "NONE")
@@ -165,9 +176,21 @@ def evaluate_strategy_family_paper_lane(
             )
             and isinstance(observation.get("reason_codes"), list)
             and bool(observation.get("reason_codes"))
+            and all(isinstance(code, str) and code for code in observation.get("reason_codes", []))
             and isinstance(observation.get("feature_snapshot"), Mapping)
+            and all(
+                not isinstance(value, bool)
+                and isinstance(value, (str, int, float))
+                and (not isinstance(value, float) or math.isfinite(value))
+                for value in observation.get("feature_snapshot", {}).values()
+            )
             and isinstance(input_counts, Mapping)
-            and all(isinstance(input_counts.get(tf), int) and input_counts.get(tf) >= 220 for tf in ("15m", "1h", "4h"))
+            and all(
+                isinstance(input_counts.get(tf), int)
+                and not isinstance(input_counts.get(tf), bool)
+                and input_counts.get(tf) >= 220
+                for tf in ("15m", "1h", "4h")
+            )
             and observation.get("research_only") is True
             and observation.get("cost_model_verified") is False
             and all(observation.get(key) is False for key in (
