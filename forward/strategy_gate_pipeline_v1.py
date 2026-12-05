@@ -4,7 +4,7 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any
-from .market_structure_v1 import SwingPoint, infer_regime
+from .market_structure_regime_policy_v2 import assess_structure_regime_v2, VERSION as REGIME_POLICY_VERSION
 from .candle_normalizer_v1 import Candle15m
 from .structure_policy_v1 import confirm_swings_v1, label_confirmed_swings_v1, build_structure_events_v1
 from .opportunity_policy_v1 import OpportunityPolicyV1
@@ -20,7 +20,7 @@ from .risk_policy_v1 import RiskPolicyV1
 from .strategy_family_router_v1 import route_strategy_family
 from .strategy_family_context_v1 import build_strategy_family_context, verify_strategy_family_context
 
-PIPELINE_VERSION = "hes-strategy-gate-pipeline-v1.0.2"
+PIPELINE_VERSION = "hes-strategy-gate-pipeline-v1.1.0"
 
 def _dt(value: Any) -> datetime:
     if isinstance(value, datetime): return value.astimezone(timezone.utc)
@@ -28,34 +28,55 @@ def _dt(value: Any) -> datetime:
     return datetime.fromisoformat(str(value).replace("Z","+00:00")).astimezone(timezone.utc)
 
 def inspect_structure(rows, observed_at):
-    """Use the versioned causal swing policy; only contiguous, closed 15m candles count."""
-    obs=_dt(observed_at)
-    candles=[]
-    for i,row in enumerate(rows):
-        close_time=_dt(row["close_time"]); open_time=_dt(row["open_time"])
+    """Use causal pivots plus versioned directional-event regime policy v2."""
+    obs = _dt(observed_at)
+    candles = []
+    for i, row in enumerate(rows):
+        close_time = _dt(row["close_time"])
+        open_time = _dt(row["open_time"])
         if close_time > obs or row.get("closed") is False:
             continue
-        candles.append(Candle15m("BTC_USDT","15m",open_time,close_time,
-            Decimal(str(row["open"])),Decimal(str(row["high"])),Decimal(str(row["low"])),
-            Decimal(str(row["close"])),Decimal(str(row.get("volume",0))),0,i,i,open_time,close_time))
-    swings=confirm_swings_v1(candles,observed_at=obs)
-    labeled=label_confirmed_swings_v1(swings)
-    labels=[label for _,label in labeled if label != "UNCLASSIFIED"]
-    regime=infer_regime(labels)
-    events=build_structure_events_v1(swings,observed_at=obs)
+        candles.append(
+            Candle15m(
+                "BTC_USDT", "15m", open_time, close_time,
+                Decimal(str(row["open"])), Decimal(str(row["high"])),
+                Decimal(str(row["low"])), Decimal(str(row["close"])),
+                Decimal(str(row.get("volume", 0))), 0, i, i, open_time, close_time,
+            )
+        )
+    swings = confirm_swings_v1(candles, observed_at=obs)
+    labeled = label_confirmed_swings_v1(swings)
+    labels = [label for _, label in labeled if label != "UNCLASSIFIED"]
+    events = build_structure_events_v1(swings, observed_at=obs)
+
     # Expose only concrete directional BOS/CHOCH events; ambiguous None events stay diagnostic.
-    directional=[]
-    for e in events:
-        if e.event in ("BOS","CHOCH") and e.direction in ("BULLISH","BEARISH"):
-            directional.append((e.event,e.direction))
-    last_high=next((x for x in reversed(swings) if x.kind=="SWING_HIGH"),None)
-    last_low=next((x for x in reversed(swings) if x.kind=="SWING_LOW"),None)
-    event_names=[f"{kind}_{direction}" for kind,direction in directional]
-    return {"observed_at":obs.isoformat(),"status":"OBSERVED" if swings else "UNKNOWN",
-            "regime":regime,"labels":labels[-8:],"swing_count":len(swings),
-            "last_swing_high":str(last_high.price) if last_high else None,
-            "last_swing_low":str(last_low.price) if last_low else None,
-            "events":event_names,"policy_note":"Versioned causal swing policy; pivot requires two right-side closed contiguous candles."}
+    directional = []
+    for event in events:
+        if event.event in ("BOS", "CHOCH") and event.direction in ("BULLISH", "BEARISH"):
+            directional.append((event.event, event.direction))
+    event_names = [f"{kind}_{direction}" for kind, direction in directional]
+    regime_evidence = assess_structure_regime_v2(labels, event_names)
+    regime = regime_evidence["regime"]
+
+    last_high = next((x for x in reversed(swings) if x.kind == "SWING_HIGH"), None)
+    last_low = next((x for x in reversed(swings) if x.kind == "SWING_LOW"), None)
+    return {
+        "observed_at": obs.isoformat(),
+        "status": "OBSERVED" if swings else "UNKNOWN",
+        "regime": regime,
+        "regime_policy_version": REGIME_POLICY_VERSION,
+        "regime_evidence": regime_evidence,
+        "labels": labels[-8:],
+        "swing_count": len(swings),
+        "last_swing_high": str(last_high.price) if last_high else None,
+        "last_swing_low": str(last_low.price) if last_low else None,
+        "events": event_names,
+        "policy_note": (
+            "Versioned causal swing policy v2: pivots require two right-side closed contiguous candles; "
+            "regime uses the latest same-kind swing pair; BOS/CHOCH remains separate confirmation evidence. "
+            "Mixed/expanding structure is UNKNOWN, not RANGE."
+        ),
+    }
 
 def evaluate_confirmation_evidence(*, proposal, structure, source, symbol, observed_at):
     """Run the independent opportunity and confirmation specialists only."""
