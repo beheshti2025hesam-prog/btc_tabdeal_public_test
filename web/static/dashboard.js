@@ -108,7 +108,7 @@ refreshTechnicalIntelligence();setInterval(refreshTechnicalIntelligence,30000);
 async function refreshStrategyV2(){const status=$('v2Status');try{const r=await fetchWithTimeout('/api/strategy-v2',{cache:'no-store'});const j=await r.json();if(!r.ok)throw Error(j.reason||'Canonical V2 report unavailable');$('v2Decision').textContent=j.decision||'NO_TRADE';status.textContent=j.status||'BLOCKED';$('v2Regime').textContent=j.market_regime||'UNKNOWN';$('v2Version').textContent=j.agent_version||'—';$('v2Outcomes').textContent=String(j.wins??0)+' W / '+String(j.losses??0)+' L / '+String(j.timeouts??0)+' T';$('v2Journal').textContent=String(j.journal?.decision_count??0)+' decisions';const reasons=[...(j.latest_gate_evidence?.confirmation?.reason_codes||[]),...(j.latest_gate_evidence?.risk?.reason_codes||[])];$('v2Reasons').textContent=reasons.join(' · ')||'No gate reason codes supplied';$('v2Evidence').textContent='Gate.io public Spot BTC_USDT · market evidence age '+Number(j.market_evidence_age_seconds||0).toFixed(0)+'s · report age '+Number(j.report_age_seconds||0).toFixed(0)+'s · SHA-256 '+String(j.report_sha256||'').slice(0,16)+'… · execution OFF';}catch(e){$('v2Decision').textContent='NO_TRADE';status.textContent='BLOCKED';$('v2Regime').textContent='UNKNOWN';$('v2Version').textContent='—';$('v2Outcomes').textContent='—';$('v2Journal').textContent='—';$('v2Reasons').textContent='FAIL CLOSED · '+e.message;$('v2Evidence').textContent='Canonical V2 evidence is unavailable or invalid. No stale values or alternate strategy are substituted; execution remains disabled.'}}
 $('refresh').addEventListener('click',refreshStrategyV2);refreshStrategyV2();setInterval(refreshStrategyV2,15000);
 
-function opportunityCell(row,value){const td=document.createElement('td');td.textContent=String(value??'—');row.appendChild(td);return td;}
+function opportunityCell(row,value){const td=document.createElement('td');td.dataset.noTranslate='true';td.textContent=String(value??'—');row.appendChild(td);return td;}
 function opportunityRow(target,values){const tr=document.createElement('tr');for(const value of values)opportunityCell(tr,value);target.appendChild(tr);}
 function opportunityNumber(value){return Number.isSafeInteger(value)&&value>=0?String(value):'—';}
 async function refreshOpportunityPerformance(){
@@ -176,7 +176,7 @@ async function refreshOpportunityPerformance(){
    const statuses=indicator.status_counts||{};
    for(const [name,count] of Object.entries(statuses))opportunityRow(indicatorRows,[name,count]);
    for(const item of (indicator.reason_counts||[]).slice(0,8)){
-    const li=document.createElement('li');li.textContent=String(item.reason_code)+' · '+String(item.count);indicatorReasons.appendChild(li);
+    const li=document.createElement('li');li.dataset.noTranslate='true';li.textContent=String(item.reason_code)+' · '+String(item.count);indicatorReasons.appendChild(li);
    }
    $('indicatorResearchStatus').textContent='VERIFIED RESEARCH ONLY · '+String(indicator.daemon_status||'UNKNOWN')+' · updated '+String(indicator.generated_at||'—')+' · age '+String(indicator.report_age_seconds??'—')+'s';
    $('indicatorResearchNote').textContent='Opened direction: '+String(indicator.research_only_open_direction_counts?.LONG||0)+' LONG / '+String(indicator.research_only_open_direction_counts?.SHORT||0)+' SHORT. All records have candidate generation and decision authority OFF; execution OFF; '+String(indicator.cost_assumption_round_trip_bps??'—')+' bps assumed costs; SHORT economics not validated from Spot; research labels are not training labels or performance-eligible outcomes.';
@@ -193,7 +193,7 @@ async function refreshOpportunityPerformance(){
   }
   reasonRows.replaceChildren();
   for(const item of (j.top_rejection_reasons||[]).slice(0,12)){
-   const li=document.createElement('li');li.textContent=String(item.stage)+' · '+String(item.reason_code)+' · '+String(item.count);reasonRows.appendChild(li);
+   const li=document.createElement('li');li.dataset.noTranslate='true';li.textContent=String(item.stage)+' · '+String(item.reason_code)+' · '+String(item.count);reasonRows.appendChild(li);
   }
   if(!reasonRows.children.length){const li=document.createElement('li');li.textContent='No rejection reason counts were supplied.';reasonRows.appendChild(li);}
   const o=j.outcomes||{};
