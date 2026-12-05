@@ -115,6 +115,8 @@ def test_range_only_indicator_candidate_does_not_become_signal(monkeypatch):
     assert result["selected_candidate"] is None
     assert result["candidate_count"] == 0
     assert result["research_families"]["range_mean_reversion"]["status"] == "NO_CANDIDATE_ON_SHARED_SNAPSHOT"
+    assert result["family_evaluation_matrix"]["families"]["trend_breakout"]["candidate_count"] == 0
+    assert result["family_evaluation_matrix"]["families"]["range_mean_reversion"]["mother_selection_eligible"] is False
 
 
 def test_news_veto_overrides_confirmation_and_risk(monkeypatch):
