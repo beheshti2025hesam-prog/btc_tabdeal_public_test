@@ -705,6 +705,41 @@ class EvaluationSpecialistV1:
                 self.name, "BLOCKED", ("DECISION_JOURNAL_EVENTS_INVALID",),
                 (f"decision_journal_status_sha256:{digest}",), payload, self.VERSION,
             )
+        range_observations_by_id: dict[str, str] = {}
+        range_duplicate_event_count = 0
+        range_observation_conflict_count = 0
+        latest_range_observation_id = None
+        for event in events:
+            observation = event.get("range_research_observation")
+            if not isinstance(observation, Mapping) or observation.get("observer_status") != "VERIFIED":
+                continue
+            if any(observation.get(key) is not False for key in (
+                "candidate_generation_authorized", "confirmation_approved",
+                "risk_approved", "execution_enabled", "orders_placed",
+            )):
+                continue
+            observation_id = observation.get("observation_id")
+            if not isinstance(observation_id, str) or not observation_id.startswith("hes-range-observation-"):
+                continue
+            signature = _canonical_hash(observation)
+            if observation_id in range_observations_by_id:
+                if range_observations_by_id[observation_id] == signature:
+                    range_duplicate_event_count += 1
+                else:
+                    range_observation_conflict_count += 1
+            else:
+                range_observations_by_id[observation_id] = signature
+                if latest_range_observation_id is None:
+                    latest_range_observation_id = observation_id
+
+        range_observation_audit = {
+            "unique_observation_count": len(range_observations_by_id),
+            "duplicate_event_count": range_duplicate_event_count,
+            "conflict_count": range_observation_conflict_count,
+            "latest_observation_id": latest_range_observation_id,
+            "projection_truncated": bool(journal.get("truncated")),
+        }
+        range_observation_audit_sha = _canonical_hash(range_observation_audit)
         digest = _canonical_hash({
             "record_count": journal.get("count", 0),
             "decision_count": journal.get("decision_count", 0),
@@ -718,12 +753,26 @@ class EvaluationSpecialistV1:
             "latest_event_id": latest.get("event_id") if isinstance(latest, Mapping) else None,
             "latest_decision": latest.get("decision") if isinstance(latest, Mapping) else None,
             "journal_projection_sha256": digest,
+            "range_research_observation_count": range_observation_audit["unique_observation_count"],
+            "range_research_observation_duplicate_event_count": range_duplicate_event_count,
+            "range_research_observation_conflict_count": range_observation_conflict_count,
+            "range_research_latest_observation_id": latest_range_observation_id,
+            "range_research_observation_count_scope": "CURRENT_JOURNAL_PROJECTION",
+            "range_research_observation_count_complete": not bool(journal.get("truncated")),
+            "range_research_observation_audit_sha256": range_observation_audit_sha,
             "outcomes_inferred": False,
-            "evaluation_scope": "DECISION_OBSERVATION_ONLY",
+            "evaluation_scope": "DECISION_AND_RANGE_RESEARCH_OBSERVATION_ONLY",
         }
-        refs = (f"decision_journal_projection_sha256:{digest}",)
-        reasons = ("NO_DECISION_EVENTS_RECORDED",) if not events else ()
-        return AgentResult(self.name, "OBSERVED", reasons, refs, payload, self.VERSION)
+        refs = (
+            f"decision_journal_projection_sha256:{digest}",
+            f"range_research_observation_audit_sha256:{range_observation_audit_sha}",
+        )
+        reasons = []
+        if not events:
+            reasons.append("NO_DECISION_EVENTS_RECORDED")
+        if range_observation_conflict_count:
+            reasons.append("RANGE_RESEARCH_OBSERVATION_ID_CONFLICT")
+        return AgentResult(self.name, "OBSERVED", tuple(reasons), refs, payload, self.VERSION)
 
 
 def live_specialists_v1(market: LiveMarketContextV1) -> dict[str, Any]:
