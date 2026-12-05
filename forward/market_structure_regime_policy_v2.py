@@ -1,0 +1,95 @@
+"""Versioned structural-regime policy; BOS/CHOCH remains separate confirmation evidence."""
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import Any
+
+VERSION = "hes-market-structure-regime-policy-v2.0.0"
+_VALID_LABELS = {"HH", "HL", "LH", "LL"}
+
+
+def assess_structure_regime_v2(
+    labels: Sequence[str],
+    directional_events: Sequence[str],
+) -> dict[str, Any]:
+    """Classify directional structure without treating mixed HH/LL as a range.
+
+    Directional states require the latest same-kind swing labels to agree:
+    HH+HL for UPTREND and LH+LL for DOWNTREND. BOS/CHOCH remains separate
+    confirmation evidence and is reported, not duplicated as a regime gate.
+    RANGE is reserved for a contracting high/low structure with no directional
+    break event. Ambiguous/expanding structures remain UNKNOWN (fail closed).
+    """
+    clean_labels = [value for value in labels if isinstance(value, str) and value in _VALID_LABELS]
+    recent_labels = clean_labels[-8:]
+    high_labels = [value for value in recent_labels if value in ("HH", "LH")]
+    low_labels = [value for value in recent_labels if value in ("HL", "LL")]
+
+    directions = []
+    for event in directional_events:
+        if not isinstance(event, str):
+            continue
+        if event.endswith("_BULLISH"):
+            directions.append("BULLISH")
+        elif event.endswith("_BEARISH"):
+            directions.append("BEARISH")
+    recent_directions = directions[-3:]
+
+    evidence = {
+        "recent_labels": recent_labels,
+        "recent_high_labels": high_labels[-2:],
+        "recent_low_labels": low_labels[-2:],
+        "recent_directional_events": recent_directions,
+        "high_swing_count": len(high_labels),
+        "low_swing_count": len(low_labels),
+    }
+
+    if len(high_labels) < 2 or len(low_labels) < 2:
+        return {
+            "policy_version": VERSION,
+            "regime": "UNKNOWN",
+            "reason_codes": ["INSUFFICIENT_HIGH_LOW_SWING_EVIDENCE"],
+            "evidence": evidence,
+        }
+
+    latest_high = high_labels[-1]
+    latest_low = low_labels[-1]
+
+    if latest_high == "HH" and latest_low == "HL":
+        return {
+            "policy_version": VERSION,
+            "regime": "UPTREND",
+            "reason_codes": ["CONFIRMED_HIGHER_HIGH_HIGHER_LOW_SWING_STRUCTURE"],
+            "evidence": evidence,
+        }
+
+    if latest_high == "LH" and latest_low == "LL":
+        return {
+            "policy_version": VERSION,
+            "regime": "DOWNTREND",
+            "reason_codes": ["CONFIRMED_LOWER_HIGH_LOWER_LOW_SWING_STRUCTURE"],
+            "evidence": evidence,
+        }
+
+    if latest_high == "LH" and latest_low == "HL" and not recent_directions:
+        return {
+            "policy_version": VERSION,
+            "regime": "RANGE",
+            "reason_codes": ["CONTRACTING_HIGH_LOW_STRUCTURE_WITHOUT_DIRECTIONAL_BREAK"],
+            "evidence": evidence,
+        }
+
+    return {
+        "policy_version": VERSION,
+        "regime": "UNKNOWN",
+        "reason_codes": ["MIXED_OR_EXPANDING_STRUCTURE_NOT_CLASSIFIED_AS_RANGE"],
+        "evidence": evidence,
+    }
+
+
+def infer_structure_regime_v2(
+    labels: Sequence[str],
+    directional_events: Sequence[str],
+) -> str:
+    """Convenience wrapper returning only the structural regime label."""
+    return str(assess_structure_regime_v2(labels, directional_events)["regime"])
