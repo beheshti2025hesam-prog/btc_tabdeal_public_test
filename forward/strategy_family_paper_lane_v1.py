@@ -346,27 +346,6 @@ def evaluate_strategy_family_paper_lane(
             "position_created": False, "future_outcomes_used": False,
         })
 
-    if not rows:
-        blocked_reasons = sorted(set(consensus_blocks))
-        router_reasons = sorted(set(router_blocks))
-        blocked = bool(blocked_reasons or router_reasons)
-        return {
-            "schema": "hes_strategy_family_paper_lane_v1", "lane_version": LANE_VERSION,
-            "status": ("BLOCKED_REGIME_CONSENSUS" if blocked_reasons else
-                       "BLOCKED_ROUTER_AUTHORITY" if router_reasons else "NO_CANDIDATE"),
-            "paper_lane_activation_state": "PAPER_SHADOW_ACTIVE",
-            "reason_codes": blocked_reasons or router_reasons or ["NO_TREND_FAMILY_CANDIDATE"],
-            "candidate_count": 0, "candidates": [], "selected_candidate": None,
-            "indicator_regimes": indicator_regimes,
-            "regime_consensus": {"status": "CONFLICT" if blocked_reasons else "NOT_EVALUATED",
-                                 "indicator_regimes": indicator_regimes,
-                                 "structure_regime": structure.get("regime"),
-                                 "reason_codes": blocked_reasons},
-            "research_families": {"range_mean_reversion": range_research},
-        "family_evaluation_matrix": family_evaluation_matrix,
-            "paper_candidate_generation_authorized": True, "decision_authority": False,
-            "execution_enabled": False, "orders_placed": False,
-        }
     shared_snapshot_sha256 = range_research["snapshot_sha256"]
     trend_family_evaluations = [
         {
@@ -412,6 +391,27 @@ def evaluate_strategy_family_paper_lane(
         "execution_enabled": False,
         "orders_placed": False,
     }
+    if not rows:
+        blocked_reasons = sorted(set(consensus_blocks))
+        router_reasons = sorted(set(router_blocks))
+        blocked = bool(blocked_reasons or router_reasons)
+        return {
+            "schema": "hes_strategy_family_paper_lane_v1", "lane_version": LANE_VERSION,
+            "status": ("BLOCKED_REGIME_CONSENSUS" if blocked_reasons else
+                       "BLOCKED_ROUTER_AUTHORITY" if router_reasons else "NO_CANDIDATE"),
+            "paper_lane_activation_state": "PAPER_SHADOW_ACTIVE",
+            "reason_codes": blocked_reasons or router_reasons or ["NO_TREND_FAMILY_CANDIDATE"],
+            "candidate_count": 0, "candidates": [], "selected_candidate": None,
+            "indicator_regimes": indicator_regimes,
+            "regime_consensus": {"status": "CONFLICT" if blocked_reasons else "NOT_EVALUATED",
+                                 "indicator_regimes": indicator_regimes,
+                                 "structure_regime": structure.get("regime"),
+                                 "reason_codes": blocked_reasons},
+            "research_families": {"range_mean_reversion": range_research},
+        "family_evaluation_matrix": family_evaluation_matrix,
+            "paper_candidate_generation_authorized": True, "decision_authority": False,
+            "execution_enabled": False, "orders_placed": False,
+        }
     selected = rows[0] if len(rows) == 1 else None
     lane_status = selected["status"] if selected else "MULTIPLE_CANDIDATES_REVIEW_REQUIRED"
     return {
