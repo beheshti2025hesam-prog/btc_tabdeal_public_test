@@ -94,7 +94,7 @@ def test_legacy_range_variant_never_enters_mother_candidate_lane(monkeypatch):
     assert result["candidate_count"] == 1
     assert result["selected_candidate"]["variant_id"] == "trend_confirmation"
     research = result["research_families"]["range_mean_reversion"]
-    assert research["status"] == "RESEARCH_ONLY_NOT_PROMOTED"
+    assert research["status"] == "NO_RESEARCH_SETUP"
     assert research["legacy_indicator_variant_observed"] is True
     assert research["candidate_generation_authorized"] is False
     assert research["decision_authority"] is False
@@ -182,3 +182,99 @@ def test_family_paper_lane_router_grants_only_paper_shadow_authority(monkeypatch
     assert route["candidate_generation_authorized"] is False
     assert route["execution_enabled"] is False and route["orders_placed"] is False
     assert result["regime_consensus"]["status"] == "ALIGNED"
+
+
+def _range_candidate(state="NO_CANDIDATE"):
+    is_candidate = state == "RESEARCH_CANDIDATE"
+    return SimpleNamespace(
+        state=state,
+        family_id="range_mean_reversion",
+        family_version="hes-range-mean-reversion-v2.0.0-research",
+        policy_id="HES_RANGE_BOUNDARY_SWEEP_RECLAIM_V2",
+        policy_version="2.0.0-research",
+        direction="LONG" if is_candidate else "NONE",
+        observed_at="2023-11-14T22:13:20+00:00",
+        entry_reference=100.0 if is_candidate else None,
+        stop_loss=95.0 if is_candidate else None,
+        take_profit=105.0 if is_candidate else None,
+        gross_rr=1.0 if is_candidate else None,
+        net_rr_estimate=0.9 if is_candidate else None,
+        cost_model_id="HES_PAPER_RISK_CONTEXT_V1:1.0.0:UNVERIFIED",
+        cost_model_verified=False,
+        feature_snapshot={"range_width_atr": 4.0, "choppiness_14": 60.0},
+        reason_codes=("BOUNDARY_SWEEP_RECLAIM_NOT_CONFIRMED",) if is_candidate
+                     else ("RANGE_CLASSIFIER_NOT_CONFIRMED",),
+    )
+
+
+def test_range_v2_research_diagnostic_uses_same_snapshot_and_never_authorizes(monkeypatch):
+    _patch_engines(monkeypatch)
+    monkeypatch.setattr(lane, "evaluate_indicator_family", lambda *a, **k: [])
+    captured = {}
+
+    def fake_range_engine(**kwargs):
+        captured.update(kwargs)
+        return _range_candidate()
+
+    monkeypatch.setattr(lane, "evaluate_range_strategy", fake_range_engine)
+    result = lane.evaluate_strategy_family_paper_lane(
+        data=_inputs(), structure={"status": "OBSERVED", "regime": "RANGE", "events": []},
+        observed_at=datetime.now(timezone.utc), precision_entry_1m={"status": "READY"},
+        news_context={"status": "READY", "veto_flags": []},
+    )
+    research = result["research_families"]["range_mean_reversion"]
+    assert captured["source"] == "gateio_public_spot"
+    assert captured["symbol"] == "BTC_USDT"
+    assert captured["timeframe"] == "15m"
+    assert captured["observed_at"].timestamp() == _rows("15m")[-1]["open_time"] + 900
+    assert len(captured["bars_15m"]) == len(captured["bars_1h"]) == len(captured["bars_4h"]) == 220
+    assert captured["cost_model"].verified is False
+    assert captured["cost_model"].round_trip_cost_fraction == pytest.approx(0.003)
+    assert result["candidate_count"] == 0
+    assert result["selected_candidate"] is None
+    assert research["status"] == "NO_RESEARCH_SETUP"
+    assert research["engine_state"] == "NO_CANDIDATE"
+    assert research["reason_codes"] == ["RANGE_CLASSIFIER_NOT_CONFIRMED"]
+    assert research["research_only"] is True
+    assert research["candidate_generation_authorized"] is False
+    assert research["paper_candidate_generation_authorized"] is False
+    assert research["decision_authority"] is False
+    assert research["confirmation_approved"] is False
+    assert research["risk_approved"] is False
+    assert research["execution_enabled"] is False and research["orders_placed"] is False
+
+
+def test_range_v2_research_setup_is_exposed_but_never_added_to_paper_candidates(monkeypatch):
+    _patch_engines(monkeypatch)
+    monkeypatch.setattr(lane, "evaluate_indicator_family", lambda *a, **k: [])
+    candidate = _range_candidate("RESEARCH_CANDIDATE")
+    monkeypatch.setattr(lane, "evaluate_range_strategy", lambda **kwargs: candidate)
+    monkeypatch.setattr(
+        lane, "build_range_family_context",
+        lambda value: {
+            "family_id": value.family_id,
+            "candidate_generation_authorized": False,
+            "execution_enabled": False,
+            "orders_placed": False,
+        },
+    )
+    result = lane.evaluate_strategy_family_paper_lane(
+        data=_inputs(), structure={"status": "OBSERVED", "regime": "RANGE", "events": []},
+        observed_at=datetime.now(timezone.utc), precision_entry_1m={"status": "READY"},
+        news_context={"status": "READY", "veto_flags": []},
+    )
+    research = result["research_families"]["range_mean_reversion"]
+    assert research["status"] == "RESEARCH_SETUP_OBSERVED_NOT_AUTHORIZED"
+    assert research["engine_state"] == "RESEARCH_CANDIDATE"
+    assert research["setup_observation"]["direction"] == "LONG"
+    assert research["strategy_family_context"]["candidate_generation_authorized"] is False
+    assert research["gate_path_status"] == "NOT_EVALUATED_FAMILY_RESEARCH_ONLY"
+    assert result["candidate_count"] == 0
+    assert result["candidates"] == []
+    assert result["selected_candidate"] is None
+    assert research["candidate_generation_authorized"] is False
+    assert research["paper_candidate_generation_authorized"] is False
+    assert research["decision_authority"] is False
+    assert research["confirmation_approved"] is False
+    assert research["risk_approved"] is False
+    assert research["execution_enabled"] is False and research["orders_placed"] is False
