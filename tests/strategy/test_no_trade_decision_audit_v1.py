@@ -192,3 +192,32 @@ def test_missing_structure_sources_remain_unknown():
         'direct_regime': None,
         'lane_regime': None,
     }
+
+
+def test_build_audit_reports_lane_fallback_regime_and_source(tmp_path, monkeypatch):
+    setup(tmp_path, monkeypatch)
+    now = datetime(2026, 10, 27, 12, tzinfo=timezone.utc)
+    event = {
+        'event_id': 'mother-lane-fallback',
+        'observed_at': now.isoformat(),
+        'decision': 'NO_TRADE',
+        'gate_evidence': {
+            'strategy_family_paper_lane': {
+                'regime_consensus': {'structure_regime': 'RANGE'}
+            }
+        },
+    }
+    mod.JOURNAL.write_text(json.dumps(event) + '\\n')
+    mod.NEUTRAL.write_text('')
+
+    report = mod.build_audit(now)
+    record = json.loads(mod.RECORDS.read_text().splitlines()[0])
+
+    assert record['structure_regime'] == 'RANGE'
+    assert record['structure_regime_source'] == 'STRATEGY_FAMILY_PAPER_LANE_REGIME_CONSENSUS'
+    assert record['structure_regime_conflict'] is False
+    assert report['structure_regime_counts'] == {'RANGE': 1}
+    assert report['structure_regime_source_counts'] == {
+        'STRATEGY_FAMILY_PAPER_LANE_REGIME_CONSENSUS': 1
+    }
+    assert report['structure_regime_conflict_count'] == 0
