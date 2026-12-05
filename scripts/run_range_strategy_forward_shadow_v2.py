@@ -17,6 +17,7 @@ from forward.range_strategy_diagnostics_v1 import (
     diagnose_range_candidate,
 )
 from forward.range_strategy_engine_v2 import CostModel, evaluate_range_strategy
+from forward.range_research_observer_v1 import build_range_observation_id
 from forward.sealed_jsonl_segments_v1 import logical_sha256, read_jsonl_records
 from forward.universal_indicator_engine_v1 import OHLCVBar
 
@@ -83,6 +84,20 @@ def load(tf: str, path: Path):
     return bars, digest
 
 
+def _window_sha256(bars):
+    payload = [
+        [bar.timestamp, bar.open, bar.high, bar.low, bar.close,
+         bar.volume, bar.quote_volume, bool(bar.closed)]
+        for bar in bars
+    ]
+    raw = json.dumps(
+        payload, sort_keys=True, separators=(",", ":"),
+        ensure_ascii=True, allow_nan=False,
+    ).encode("utf-8")
+    import hashlib
+    return hashlib.sha256(raw).hexdigest()
+
+
 def _quantile(values, probability):
     if not values:
         return None
@@ -141,6 +156,7 @@ def main():
     evaluated_windows = 0
     feature_complete_windows = 0
     candidate_count = 0
+    latest_observation = None
 
     for index in range(219, len(bars_15m)):
         bar = bars_15m[index]
@@ -166,6 +182,50 @@ def main():
             bars_4h=window_4h,
             cost_model=CostModel("ZERO_COST_SCREEN", 0.0, False),
         )
+        input_hashes = {
+            "15m": _window_sha256(window_15m),
+            "1h": _window_sha256(window_1h),
+            "4h": _window_sha256(window_4h),
+        }
+        latest_observation = {
+            "schema": "hes_range_research_observation_v1",
+            "observation_id": build_range_observation_id(
+                policy_version=candidate.policy_version,
+                observed_at=candidate.observed_at,
+                input_window_sha256=input_hashes,
+            ),
+            "family_id": candidate.family_id,
+            "family_version": candidate.family_version,
+            "policy_id": candidate.policy_id,
+            "policy_version": candidate.policy_version,
+            "source": "gateio_public_spot",
+            "symbol": "BTC_USDT",
+            "timeframe": "15m",
+            "observed_at": candidate.observed_at,
+            "last_closed_15m_open_time": window_15m[-1].timestamp,
+            "last_closed_15m_close_time": window_15m[-1].timestamp + 900,
+            "input_window_sha256": input_hashes,
+            "input_window_candles": {
+                "15m": len(window_15m), "1h": len(window_1h), "4h": len(window_4h),
+            },
+            "state": candidate.state,
+            "direction": candidate.direction,
+            "reason_codes": list(candidate.reason_codes),
+            "feature_snapshot": dict(candidate.feature_snapshot),
+            "entry_reference": candidate.entry_reference,
+            "stop_loss": candidate.stop_loss,
+            "take_profit": candidate.take_profit,
+            "gross_rr": candidate.gross_rr,
+            "net_rr_estimate": candidate.net_rr_estimate,
+            "cost_model_id": candidate.cost_model_id,
+            "cost_model_verified": False,
+            "research_only": True,
+            "candidate_generation_authorized": False,
+            "confirmation_approved": False,
+            "risk_approved": False,
+            "execution_enabled": False,
+            "orders_placed": False,
+        }
 
         diagnostic = diagnose_range_candidate(candidate, window_15m)
         if diagnostic["status"] == "COMPLETE":
@@ -235,6 +295,10 @@ def main():
         "schema": "hes_range_strategy_v2_forward_shadow_report",
         "policy_version": "2.0.0-research",
         "updated_at": updated_at,
+        "source": "gateio_public_spot",
+        "symbol": "BTC_USDT",
+        "timeframe": "15m",
+        "latest_observation": latest_observation,
         "status": "RESEARCH_ONLY_NOT_ACTIVE",
         "execution_enabled": False,
         "orders_placed": False,

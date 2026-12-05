@@ -5,12 +5,14 @@ from types import SimpleNamespace
 import pytest
 
 import forward.strategy_family_paper_lane_v1 as lane
+from forward.range_research_observer_v1 import build_range_observation_id
 from forward.indicator_strategy_family_v1 import IndicatorCandidate
 
 
 def _rows(tf):
     return [{
         "open_time": 1_700_000_000 + i * {"15m": 900, "1h": 3600, "4h": 14400}[tf],
+        "close_time": 1_700_000_000 + (i + 1) * {"15m": 900, "1h": 3600, "4h": 14400}[tf],
         "open": "100", "high": "102", "low": "98", "close": "101",
         "volume": "10", "quote_volume": "1000", "closed": True,
     } for i in range(220)]
@@ -94,7 +96,7 @@ def test_legacy_range_variant_never_enters_mother_candidate_lane(monkeypatch):
     assert result["candidate_count"] == 1
     assert result["selected_candidate"]["variant_id"] == "trend_confirmation"
     research = result["research_families"]["range_mean_reversion"]
-    assert research["status"] == "RESEARCH_ONLY_NOT_PROMOTED"
+    assert research["status"] == "OBSERVER_UNAVAILABLE"
     assert research["legacy_indicator_variant_observed"] is True
     assert research["candidate_generation_authorized"] is False
     assert research["decision_authority"] is False
@@ -113,7 +115,7 @@ def test_range_only_indicator_candidate_does_not_become_signal(monkeypatch):
     assert result["status"] == "NO_CANDIDATE"
     assert result["selected_candidate"] is None
     assert result["candidate_count"] == 0
-    assert result["research_families"]["range_mean_reversion"]["status"] == "RESEARCH_ONLY_NOT_PROMOTED"
+    assert result["research_families"]["range_mean_reversion"]["status"] == "OBSERVER_UNAVAILABLE"
 
 
 def test_news_veto_overrides_confirmation_and_risk(monkeypatch):
@@ -182,3 +184,126 @@ def test_family_paper_lane_router_grants_only_paper_shadow_authority(monkeypatch
     assert route["candidate_generation_authorized"] is False
     assert route["execution_enabled"] is False and route["orders_placed"] is False
     assert result["regime_consensus"]["status"] == "ALIGNED"
+
+
+def test_verified_range_observation_is_exposed_only_as_research_not_candidate(monkeypatch):
+    _patch_engines(monkeypatch)
+    close_time = _inputs()["timeframes"]["15m"][-1]["close_time"]
+    observed_at = datetime.fromtimestamp(close_time, timezone.utc).isoformat()
+    input_hashes = {"15m": "a" * 64, "1h": "b" * 64, "4h": "c" * 64}
+    observation = {
+        "schema": "hes_range_research_observation_v1",
+        "observer_status": "VERIFIED",
+        "observation_id": build_range_observation_id(
+            policy_version="2.0.0-research",
+            observed_at=observed_at,
+            input_window_sha256=input_hashes,
+        ),
+        "family_id": "range_mean_reversion",
+        "family_version": "hes-range-mean-reversion-v2.0.0-research",
+        "policy_id": "HES_RANGE_BOUNDARY_SWEEP_RECLAIM_V2",
+        "policy_version": "2.0.0-research",
+        "source": lane.SOURCE,
+        "symbol": lane.SYMBOL,
+        "timeframe": "15m",
+        "observed_at": observed_at,
+        "input_window_sha256": input_hashes,
+        "input_window_candles": {"15m": 240, "1h": 240, "4h": 240},
+        "state": "RESEARCH_CANDIDATE",
+        "direction": "LONG",
+        "reason_codes": ["PERSISTENT_TWO_SIDED_RANGE", "BOUNDARY_SWEEP_AND_RECLAIM"],
+        "feature_snapshot": {"adx_14_15m": 18.0},
+        "cost_model_verified": False,
+        "research_only": True,
+        "candidate_generation_authorized": False,
+        "confirmation_approved": False,
+        "risk_approved": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+    result = lane.evaluate_strategy_family_paper_lane(
+        data=_inputs(),
+        structure={"status": "OBSERVED", "regime": "DOWNTREND", "events": ["BOS_BEARISH"]},
+        observed_at=datetime.now(timezone.utc),
+        precision_entry_1m={"status": "READY"},
+        news_context={"status": "READY", "veto_flags": []},
+        range_research_observation=observation,
+    )
+    research = result["research_families"]["range_mean_reversion"]
+    assert research["status"] == "RESEARCH_CANDIDATE_OBSERVED"
+    assert research["observation"]["observation_id"] == observation["observation_id"]
+    assert research["candidate_generation_authorized"] is False
+    assert research["paper_candidate_generation_authorized"] is False
+    assert research["confirmation_approved"] is False
+    assert research["risk_approved"] is False
+    assert research["execution_enabled"] is False
+    assert research["orders_placed"] is False
+    assert result["candidate_count"] == 1
+    assert result["selected_candidate"]["parent_family_id"] == "trend_breakout"
+    assert all(item["parent_family_id"] != "range_mean_reversion" for item in result["candidates"])
+
+
+def test_unverified_range_observation_fails_closed_and_never_changes_candidates(monkeypatch):
+    _patch_engines(monkeypatch)
+    result = lane.evaluate_strategy_family_paper_lane(
+        data=_inputs(),
+        structure={"status": "OBSERVED", "regime": "DOWNTREND", "events": ["BOS_BEARISH"]},
+        observed_at=datetime.now(timezone.utc),
+        precision_entry_1m={"status": "READY"},
+        news_context={"status": "READY", "veto_flags": []},
+        range_research_observation={
+            "schema": "hes_range_research_observation_v1",
+            "observer_status": "VERIFIED",
+            "source": lane.SOURCE,
+            "symbol": lane.SYMBOL,
+            "timeframe": "15m",
+            "state": "RESEARCH_CANDIDATE",
+            "candidate_generation_authorized": True,
+        },
+    )
+    research = result["research_families"]["range_mean_reversion"]
+    assert research["status"] == "OBSERVER_UNAVAILABLE"
+    assert research["candidate_generation_authorized"] is False
+    assert research["observation"]["observer_status"] == "BLOCKED"
+    assert result["candidate_count"] == 1
+    assert result["selected_candidate"]["parent_family_id"] == "trend_breakout"
+
+
+def test_range_observation_wrong_identity_or_candle_close_is_not_trusted(monkeypatch):
+    _patch_engines(monkeypatch)
+    observation = {
+        "schema": "hes_range_research_observation_v1",
+        "observer_status": "VERIFIED",
+        "observation_id": "hes-range-observation-" + "a" * 64,
+        "family_id": "range_mean_reversion",
+        "family_version": "hes-range-mean-reversion-v2.0.0-research",
+        "policy_id": "HES_RANGE_BOUNDARY_SWEEP_RECLAIM_V2",
+        "policy_version": "2.0.0-research",
+        "source": lane.SOURCE,
+        "symbol": lane.SYMBOL,
+        "timeframe": "15m",
+        "observed_at": datetime.fromtimestamp(1_700_000_000, timezone.utc).isoformat(),
+        "input_window_sha256": {"15m": "a" * 64, "1h": "b" * 64, "4h": "c" * 64},
+        "input_window_candles": {"15m": 240, "1h": 240, "4h": 240},
+        "state": "NO_CANDIDATE",
+        "direction": "NONE",
+        "reason_codes": ["TREND_STRENGTH_TOO_HIGH"],
+        "feature_snapshot": {},
+        "cost_model_verified": False,
+        "research_only": True,
+        "candidate_generation_authorized": False,
+        "confirmation_approved": False,
+        "risk_approved": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+    result = lane.evaluate_strategy_family_paper_lane(
+        data=_inputs(),
+        structure={"status": "OBSERVED", "regime": "DOWNTREND", "events": ["BOS_BEARISH"]},
+        observed_at=datetime.now(timezone.utc),
+        precision_entry_1m={"status": "READY"},
+        news_context={"status": "READY", "veto_flags": []},
+        range_research_observation=observation,
+    )
+    assert result["research_families"]["range_mean_reversion"]["status"] == "OBSERVER_UNAVAILABLE"
+    assert result["candidate_count"] == 1
