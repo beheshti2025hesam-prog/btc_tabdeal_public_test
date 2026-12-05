@@ -1,0 +1,271 @@
+{
+  "candidate_families": {
+    "range_band_reentry": "forward/range_band_reversion_policy_v1.py; research-only.",
+    "range_sweep_reclaim": "forward/range_opportunity_policy_v1.py; research-only.",
+    "trend_breakout": "Frozen active HES Strategy Policy V2 + existing causal structure evidence; no gate relaxation.",
+    "trend_pullback": "Research-only candidate; requires a separately pinned, explicit pullback setup predicate before it can be scored."
+  },
+  "created_at_utc": "2026-11-12T14:03:30.146654+00:00",
+  "evaluation_rules": {
+    "entry": "Next eligible executable 15m open after a completed setup; 1m refinement is reported separately and cannot rewrite the 15m signal.",
+    "max_holding_bars_15m": 96,
+    "minimum_independent_resolved_trades_per_claimed_cell": 100,
+    "overlap": "One open position per family; overlapping signals retained as events but not counted as independent trades.",
+    "promotion": "No promotion from this seven-day interim review; require verified costs, adequate independent sample, OOS stability, risk review, and paper validation.",
+    "report_cells": [
+      "family",
+      "regime",
+      "direction",
+      "chronological_fold"
+    ],
+    "same_candle_stop_target": "STOP_FIRST_ADVERSE"
+  },
+  "execution_and_economics": {
+    "1m_role": "Entry refinement only after a valid 15m setup; not an independent signal authority.",
+    "costs_verified": false,
+    "execution_enabled": false,
+    "orders_placed": false,
+    "round_trip_cost_sensitivity_bps": [
+      10,
+      20,
+      30,
+      50
+    ],
+    "short_economics": "NOT_TESTABLE_FROM_GATEIO_SPOT"
+  },
+  "feed_baselines": {
+    "15m": {
+      "baseline_file_sha256": "c46b2626cac46349850a3e0250d4da5bcb4baaff2f0c62bd44b27e7b0eea828d",
+      "baseline_prefix_sha256": "c46b2626cac46349850a3e0250d4da5bcb4baaff2f0c62bd44b27e7b0eea828d",
+      "baseline_rows": 1088,
+      "duplicate_count": 0,
+      "first_open_time": 1793512800,
+      "gap_count": 0,
+      "invalid_count": 0,
+      "last_closed_age_seconds": 210,
+      "last_closed_close_time": 1794492000,
+      "last_closed_close_utc": "2026-11-12T14:00:00+00:00",
+      "last_closed_open_time": 1794491100,
+      "next_eligible_open_time": 1794492900,
+      "next_eligible_open_utc": "2026-11-12T14:15:00+00:00",
+      "path": "data/forward/global_market_candles_v1.jsonl"
+    },
+    "1h": {
+      "baseline_file_sha256": "e8715fa195b261070f8c08cdde911f7158c4c4828f05a9740a7b09a72244028e",
+      "baseline_prefix_sha256": "e8715fa195b261070f8c08cdde911f7158c4c4828f05a9740a7b09a72244028e",
+      "baseline_rows": 958,
+      "duplicate_count": 0,
+      "first_open_time": 1791043200,
+      "gap_count": 0,
+      "invalid_count": 0,
+      "last_closed_age_seconds": 210,
+      "last_closed_close_time": 1794492000,
+      "last_closed_close_utc": "2026-11-12T14:00:00+00:00",
+      "last_closed_open_time": 1794488400,
+      "next_eligible_open_time": 1794495600,
+      "next_eligible_open_utc": "2026-11-12T15:00:00+00:00",
+      "path": "data/forward/global_market_candles_1h_v1.jsonl"
+    },
+    "1m": {
+      "baseline_file_sha256": "59dac3122b85791495eac1ea0987ac2732bce54eb62050aa8c37b81b465c8de3",
+      "baseline_prefix_sha256": "59dac3122b85791495eac1ea0987ac2732bce54eb62050aa8c37b81b465c8de3",
+      "baseline_rows": 10313,
+      "duplicate_count": 0,
+      "first_open_time": 1793873400,
+      "gap_count": 0,
+      "invalid_count": 0,
+      "last_closed_age_seconds": 30,
+      "last_closed_close_time": 1794492180,
+      "last_closed_close_utc": "2026-11-12T14:03:00+00:00",
+      "last_closed_open_time": 1794492120,
+      "next_eligible_open_time": 1794492240,
+      "next_eligible_open_utc": "2026-11-12T14:04:00+00:00",
+      "path": "data/forward/global_market_candles_1m_v1.jsonl"
+    },
+    "4h": {
+      "baseline_file_sha256": "2663bbc9ded7bc508f291d2c6fd3ff954b068bf0b97cd6a98327d96c519187d5",
+      "baseline_prefix_sha256": "2663bbc9ded7bc508f291d2c6fd3ff954b068bf0b97cd6a98327d96c519187d5",
+      "baseline_rows": 614,
+      "duplicate_count": 0,
+      "first_open_time": 1785643200,
+      "gap_count": 0,
+      "invalid_count": 0,
+      "last_closed_age_seconds": 7410,
+      "last_closed_close_time": 1794484800,
+      "last_closed_close_utc": "2026-11-12T12:00:00+00:00",
+      "last_closed_open_time": 1794470400,
+      "next_eligible_open_time": 1794499200,
+      "next_eligible_open_utc": "2026-11-12T16:00:00+00:00",
+      "path": "data/forward/global_market_candles_4h_v1.jsonl"
+    }
+  },
+  "historical_comparison": {
+    "data_manifest_path": "evidence/research/gateio_btcusdt_90d_20261104/manifest.json",
+    "data_manifest_sha256": "dcb978345a84cae88a06a422ee0c0df1ab79fe4787aba06d78eff29552100fb4",
+    "interpretation": "The 2026-11-12 90d family screen is exploratory and previously inspected. It is not a holdout and must not be re-labelled as out-of-sample.",
+    "report_path": "evidence/research/strategy_family_comparison_20261112/report.json",
+    "report_sha256": "25328a6571ceca438f331775cc63465d6ed3110d529f552cd2956aece02fc0b7",
+    "runner_sha256": null,
+    "runner_status": "MISSING_REPRODUCIBLE_HISTORICAL_RUNNER"
+  },
+  "known_blockers": [
+    "The historical family-comparison runner used on 2026-11-12 was ephemeral and is not present; exact historical result reproduction is therefore blocked until a new retained runner is implemented and independently tested.",
+    "Trend-pullback forward predicate must be explicitly pinned before scoring.",
+    "Gate.io Spot cannot establish executable SHORT economics.",
+    "Actual fees, spread, slippage, funding/borrow and intended execution instrument are not verified.",
+    "Trend-pullback predicate is not frozen and remains NOT_TESTABLE in the replay runner.",
+    "The retained breakout replay is a base Strategy V2 diagnostic and does not yet integrate the separate causal structure-event gate; do not use it as full-strategy promotion evidence.",
+    "Trend-pullback remains NOT_TESTABLE because the exact EMA50/VWAP20 pullback zone, resumption candle rule and stop/target geometry were not frozen before outcomes.",
+    "1m precision-entry refinement has not been replayed as a separate execution-price layer."
+  ],
+  "policy_sources": {
+    "active_v2_forward_evaluator": {
+      "immutable": false,
+      "path": "current/scripts/run_strategy_policy_v2_forward_eval.py",
+      "sha256": "913cc5e9da41b082a5a36cac295fd73604a33eba590ec0226fa47a9e87c375f3"
+    },
+    "candle_normalizer_v1": {
+      "immutable": false,
+      "note": "Explicit source dependency of the causal structure-gated replay; exact hash pinned in this manifest extension.",
+      "path": "forward/candle_normalizer_v1.py",
+      "sha256": "df2756c23bf16a6a1b1c2059deb12698bdc7d5cdf03c04124125af81ccfd7cfb"
+    },
+    "causal_structure_policy_v1": {
+      "immutable": false,
+      "note": "Explicit source dependency of the causal structure-gated replay; exact hash pinned in this manifest extension.",
+      "path": "forward/structure_policy_v1.py",
+      "sha256": "4c61f2d4c986a66eb88bb36a446bdbd94a982d639068a4addb94474241170b62"
+    },
+    "market_structure_primitives_v1": {
+      "immutable": false,
+      "note": "Explicit source dependency of the causal structure-gated replay; exact hash pinned in this manifest extension.",
+      "path": "forward/market_structure_v1.py",
+      "sha256": "9f1f842fcc3623b8fdcd940dde318d244c083c06efd18fbd323b2be4b893046c"
+    },
+    "opportunity_detector_v1": {
+      "immutable": false,
+      "note": "Explicit source dependency of the causal structure-gated replay; exact hash pinned in this manifest extension.",
+      "path": "forward/opportunity_detector_v1.py",
+      "sha256": "bdfec9a61132c4c46741b2db9cd7c12d638e6c4b124996becaf568e6517254d2"
+    },
+    "opportunity_policy_v1": {
+      "immutable": false,
+      "note": "Explicit source dependency of the causal structure-gated replay; exact hash pinned in this manifest extension.",
+      "path": "forward/opportunity_policy_v1.py",
+      "sha256": "7189110805760710d62b51a1a6da10e21eee4de3c0e2d8fb18b0b7ed54b6b9d8"
+    },
+    "precision_entry_journal": {
+      "immutable": false,
+      "path": "current/scripts/run_precision_entry_journal_v1.py",
+      "sha256": "18f072a67b464a2fb4ec67d2be35e6a604e9ed448f0cc806c63b21a7371b2dac"
+    },
+    "range_band_reentry": {
+      "immutable": false,
+      "path": "forward/range_band_reversion_policy_v1.py",
+      "sha256": "bd4e8003c81ad33bc74431d0570d1df1917741114d64ebca22bb031c0221d02c"
+    },
+    "range_sweep_reclaim": {
+      "immutable": false,
+      "path": "forward/range_opportunity_policy_v1.py",
+      "sha256": "6ac192f6b9a23c152fcb2c09325e6462ea5c374d2f59128ce76767db7fafcba9"
+    },
+    "snapshot_analyzer": {
+      "immutable": true,
+      "path": "releases/f5d505567522555ee1be9c260e83085347515721/scripts/analyze_gateio_snapshot_v1.py",
+      "sha256": "b888ffcd356261d505b2e832e024220e047c3b938f0741337458d130244e97b4"
+    },
+    "strategy_evidence_provider_v1": {
+      "immutable": true,
+      "path": "releases/f5d505567522555ee1be9c260e83085347515721/forward/strategy_evidence_provider_v1.py",
+      "sha256": "e0a03ffc16bd8f3961e0543aaa3c97a4014cdbbc89032372dd34174516ab8efd"
+    },
+    "strategy_family_context": {
+      "immutable": false,
+      "path": "forward/strategy_family_context_v1.py",
+      "sha256": "4766550b65425fab491a8b80a3f2126838f1432f960d0d8340575623985abc14"
+    },
+    "strategy_family_router": {
+      "immutable": false,
+      "path": "forward/strategy_family_router_v1.py",
+      "sha256": "926a2d0f54a6875fa057c6f1df0bd6605b6900b51bedccd7bb5589e68954031f"
+    },
+    "strategy_policy_v1": {
+      "immutable": true,
+      "path": "releases/f5d505567522555ee1be9c260e83085347515721/forward/strategy_policy_v1.py",
+      "sha256": "7f7a71ad86f574340fab573b0ee735e7421d4b88203f8749cabb73e4bda08103"
+    },
+    "strategy_policy_v2": {
+      "immutable": true,
+      "path": "releases/f5d505567522555ee1be9c260e83085347515721/forward/strategy_policy_v2.py",
+      "sha256": "78012b9dbbef6d73b2eda5708f099391532e201dae91d46a206bbed7a4f165b1"
+    }
+  },
+  "protocol": "HES_STRATEGY_FAMILY_FORWARD_VALIDATION_V1",
+  "protocol_addendum_2026_11_12": {
+    "change": "Corrected replay v1 to include the causal structure-event confirmation gate already required by preregistration v1; no thresholds or strategy policies were relaxed or changed.",
+    "exploratory_report_path": "evidence/research/strategy_family_replay_v1_structure_gated_exploratory.json",
+    "exploratory_report_sha256": "93ab1812056784a80ee457095d164a51dc6c9565620bb28f03cddcab45ccca42",
+    "interpretation": "Previously inspected 90d diagnostic only; not a holdout and not promotion evidence. 1m not merged.",
+    "structure_gate_counts_on_exploratory_90d": {
+      "combined_directional_candidates": 25,
+      "combined_long_candidates": 21,
+      "combined_short_not_testable": 4,
+      "invalid_next_open_geometry": 9,
+      "overlap_skipped": 3,
+      "resolved_long_trades": 9,
+      "strategy_v2_directional_proposals": 104,
+      "structure_gate_rejected": 79
+    }
+  },
+  "replay_runner": {
+    "forward_mode": "READ_ONLY_REQUIRES_REVIEW_NOT_BEFORE_UTC_AND_BASELINE_PREFIX_VERIFICATION",
+    "historical_mode": "EXPLORATORY_ONLY_PREVIOUSLY_INSPECTED_DATA_NOT_A_HOLDOUT",
+    "limitations": [
+      "trend_pullback predicate not frozen; reported NOT_TESTABLE",
+      "1m precision refinement remains separate from 15m family scoring",
+      "short execution economics and actual costs remain NOT_TESTABLE"
+    ],
+    "runner_path": "scripts/strategy_family_replay_v1.py",
+    "runner_sha256": "1550e1bcd93d01ede9892d5b7aded4854d3ac945c37164ea7f8d4cc0293795de",
+    "status": "HASH_PINNED_READ_ONLY_V1_STRUCTURE_GATED",
+    "structure_policy": "forward.structure_policy_v1.confirm_swings_v1 + build_structure_events_v1 semantics, reproduced incrementally and parity-checked against forward.strategy_gate_pipeline_v1.inspect_structure",
+    "test_path": "tests/strategy/test_strategy_family_replay_v1.py",
+    "test_sha256": "5632f93eb81373a4e0c328edf70db55d84dee179ad6f9b120e184e174ea85b14"
+  },
+  "review_not_before_utc": "2026-11-19T14:03:30.146654+00:00",
+  "safety": {
+    "candidate_generation_authorized": false,
+    "execution_enabled": false,
+    "orders_placed": false,
+    "strategy_promoted": false
+  },
+  "schema": "hes_strategy_family_forward_window_manifest_v1",
+  "scope": {
+    "precision_timeframe": "1m",
+    "setup_timeframe": "15m",
+    "source": "gateio_public_spot",
+    "symbol": "BTC_USDT"
+  },
+  "status": "SEALED_START_COLLECTING",
+  "tooling": {
+    "family_replay_runner": {
+      "note": "deterministic read-only replay; now includes exact causal Structure Policy V1 and OpportunityPolicyV1 gate parity",
+      "path": "scripts/strategy_family_replay_v1.py",
+      "sha256": "1550e1bcd93d01ede9892d5b7aded4854d3ac945c37164ea7f8d4cc0293795de"
+    },
+    "family_replay_tests": {
+      "note": "unit tests including causal structure parity against existing gate pipeline",
+      "path": "tests/strategy/test_strategy_family_replay_v1.py",
+      "sha256": "5632f93eb81373a4e0c328edf70db55d84dee179ad6f9b120e184e174ea85b14"
+    },
+    "integrity_verifier": {
+      "path": "scripts/verify_strategy_forward_window_v1.py",
+      "sha256": "6feb797c62a1d9d2210ac918cd7b333d18f203358a316fbc72bf9230269da356"
+    },
+    "manifest_builder": {
+      "path": "scripts/seal_strategy_forward_window_v1.py",
+      "sha256": "87d46211af3faf880396af79737b2d455ee618b3fa25318114783de2d3fb27e6"
+    }
+  },
+  "window_rule": "Only closed candles with open_time >= each timeframe's next_eligible_open_time are forward observations. Earlier rows are context only. Feed files are append-only; baseline prefix hashes must remain unchanged."
+}
