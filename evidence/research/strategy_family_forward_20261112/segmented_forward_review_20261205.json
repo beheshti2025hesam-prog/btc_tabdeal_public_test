@@ -1,0 +1,191 @@
+{
+  "schema": "hes_segmented_strategy_family_forward_review_v1",
+  "verified_date": "2026-12-05",
+  "parent_manifest": {
+    "path": "evidence/research/strategy_family_forward_20261112/manifest.json",
+    "sha256": "8febca58060f36815464d5fb9a34e7ef2f69e16ec35e588a8870dc4de4d67dd4"
+  },
+  "pinned_sources": {
+    "path": "evidence/research/strategy_family_forward_20261112/pinned_sources_manifest.json",
+    "source_count": 15
+  },
+  "segment_archive": {
+    "manifest_snapshot_path": "evidence/research/strategy_family_forward_20261112/segments_1m_manifest_20261205.json",
+    "manifest_sha256": "ac2b58642f8beb29a958a8f60e5f5e3373dfaf5b02a3cda75c5b6913b1cafc7e",
+    "segment": {
+      "path": "data/forward/global_market_candles_1m_v1.jsonl.segments/segment-00000001-b46cc6039664-d3bb6965.jsonl.zst",
+      "compressed_sha256": "7aed6934213522ec5da8ebcc01a57a4d944fec0c73d8af232eff4a18f7420caa",
+      "compressed_bytes": 1154966,
+      "source_sha256": "b46cc60396646817d49ba8982c6cfe399eba4ff9558a5c32cd6ff204943d0611",
+      "source_bytes": 9095227,
+      "record_count": 27272,
+      "first_open_time": 1793873400,
+      "last_open_time": 1795509660
+    },
+    "current_tail_snapshot": {
+      "path": "data/forward/global_market_candles_1m_v1.jsonl",
+      "sha256": "90394961a08ea380e42f4bcf3162f6ff8ddbeae96eb0513ce303f609434e216c",
+      "bytes": 5260611,
+      "record_count": 15759,
+      "first_open_time": 1795509720,
+      "last_open_time": 1796455200
+    }
+  },
+  "materialization": {
+    "method": "Decompress each declared Zstandard segment in manifest order, concatenate the verified raw JSONL bytes, then append the current raw tail. No deduplication, backfill, or live-file mutation.",
+    "total_records": 43031,
+    "first_open_time": 1793873400,
+    "last_open_time": 1796455200,
+    "segment_to_tail_boundary_delta_seconds": 60,
+    "all_open_time_deltas_60_seconds": true,
+    "all_rows_closed": true,
+    "baseline_rows": 10313,
+    "baseline_prefix_sha256_expected": "59dac3122b85791495eac1ea0987ac2732bce54eb62050aa8c37b81b465c8de3",
+    "baseline_prefix_sha256_actual": "59dac3122b85791495eac1ea0987ac2732bce54eb62050aa8c37b81b465c8de3",
+    "baseline_prefix_match": true,
+    "next_eligible_open_time": 1794492240,
+    "eligible_forward_rows": 32717
+  },
+  "original_v1_verifier": {
+    "status": "FORWARD_WINDOW_BASELINE_INTEGRITY_OK",
+    "policy_source_hashes_verified": 15,
+    "execution_enabled": false,
+    "orders_placed": false,
+    "feed_checks": [
+      {
+        "timeframe": "15m",
+        "baseline_rows": 1088,
+        "appended_rows": 2181,
+        "eligible_forward_rows": 2180,
+        "transition_rows_excluded": 1,
+        "first_appended_open": 1794492000,
+        "last_appended_open": 1796454000,
+        "prefix_hash_ok": true,
+        "post_window_boundary_ok": true
+      },
+      {
+        "timeframe": "1h",
+        "baseline_rows": 958,
+        "appended_rows": 545,
+        "eligible_forward_rows": 544,
+        "transition_rows_excluded": 1,
+        "first_appended_open": 1794492000,
+        "last_appended_open": 1796450400,
+        "prefix_hash_ok": true,
+        "post_window_boundary_ok": true
+      },
+      {
+        "timeframe": "1m",
+        "baseline_rows": 10313,
+        "appended_rows": 32718,
+        "eligible_forward_rows": 32717,
+        "transition_rows_excluded": 1,
+        "first_appended_open": 1794492180,
+        "last_appended_open": 1796455200,
+        "prefix_hash_ok": true,
+        "post_window_boundary_ok": true
+      },
+      {
+        "timeframe": "4h",
+        "baseline_rows": 614,
+        "appended_rows": 136,
+        "eligible_forward_rows": 135,
+        "transition_rows_excluded": 1,
+        "first_appended_open": 1794484800,
+        "last_appended_open": 1796428800,
+        "prefix_hash_ok": true,
+        "post_window_boundary_ok": true
+      }
+    ],
+    "method": "Temporary materialized 1m file plus temporary overlay populated from exact SHA-256-pinned source snapshots. No production feed, baseline, manifest, or segment was modified."
+  },
+  "replay_loader_defect": {
+    "status": "CONFIRMED",
+    "error": "KeyError: '1m'",
+    "cause": "The v1 replay runner validate_rows step map omits the 60-second 1m timeframe even though the sealed manifest contains a 1m feed.",
+    "temporary_workaround": "A read-only in-memory validator for 1m=60 seconds allowed replay to complete; no production code was changed."
+  },
+  "candidate_yield_diagnostic": {
+    "data_window_role": "Diagnostic only; not an untouched OOS performance holdout.",
+    "eligible_15m_bars_evaluated": 2179,
+    "policy_v2": {
+      "no_trade": 2086,
+      "long": 0,
+      "short": 93,
+      "no_trade_reasons_overlapping": {
+        "NO_CONFIRMED_20_BAR_BREAKOUT": 2036,
+        "MOMENTUM_OR_FLOW_NOT_CONFIRMED": 1568,
+        "PRICE_NOT_ALIGNED_WITH_EMA50_AND_VWAP": 1119
+      }
+    },
+    "structure_gate": {
+      "short_short_event_ok_pass": 26,
+      "short_no_structure_event_not_ok_rejected": 58,
+      "short_vs_long_direction_conflict_rejected": 9,
+      "structure_rejections_total": 67,
+      "combined_long_eligible": 0
+    },
+    "structure_policy_reasons_all_eligible_bars": {
+      "REGIME_NOT_DIRECTIONAL": 1112,
+      "EVENT_DIRECTION_NOT_TRACEABLE": 138,
+      "LATEST_STRUCTURAL_EVENT": 929
+    },
+    "range_sweep_reclaim_first_failure": {
+      "TREND_STRENGTH_TOO_HIGH": 1896,
+      "NO_UNAMBIGUOUS_BOUNDARY_RECLAIM": 234,
+      "RANGE_NOT_PERSISTENT": 45,
+      "RANGE_WIDTH_OUT_OF_BOUNDS": 4
+    },
+    "range_band_reentry_first_failure": {
+      "RANGE_CLASSIFIER_NOT_CONFIRMED": 1728,
+      "TREND_STRENGTH_TOO_HIGH": 338,
+      "NO_UNAMBIGUOUS_BAND_REENTRY": 99,
+      "RANGE_NOT_PERSISTENT": 14
+    },
+    "range_families_candidate_count_by_cost_bps": {
+      "10": 0,
+      "20": 0,
+      "30": 0,
+      "50": 0
+    },
+    "limitations": [
+      "Trend Pullback exact 15m predicate was not frozen and remains NOT_TESTABLE.",
+      "SHORT economic outcomes are not scored from Spot candles.",
+      "Trend Breakout replay does not model 1m precision-entry refinement.",
+      "This diagnostic sample must not be used for threshold tuning or strategy promotion."
+    ]
+  },
+  "range_strategy_engine_v2_diagnostic": {
+    "release": "6f03a3fd42adfec6ab2e425f6709ef456ede8ea8",
+    "evaluated_15m_bars": 2180,
+    "cost_model": {
+      "id": "UNVERIFIED_DIAGNOSTIC_20BPS",
+      "round_trip_cost_fraction": 0.002,
+      "verified": false
+    },
+    "research_candidates": 0,
+    "first_failure_reasons": {
+      "RANGE_CLASSIFIER_NOT_CONFIRMED": 1019,
+      "BOUNDARY_TOUCHES_NOT_PERSISTENT": 887,
+      "RANGE_WIDTH_OUT_OF_BOUNDS": 135,
+      "TREND_STRENGTH_TOO_HIGH": 115,
+      "NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL": 24
+    },
+    "performance_note": "Full-history four-cost-scenario evaluation timed out at 180 seconds; 220-bar causal rolling-window evaluation completed."
+  },
+  "safety": {
+    "candidate_generation_authorized": false,
+    "strategy_promoted": false,
+    "execution_enabled": false,
+    "orders_placed": false,
+    "live_data_modified": false
+  },
+  "next_p0_actions": [
+    "Version a segment-aware replay v2 and add 1m=60-second validation without changing the sealed v1 manifest.",
+    "Add Structure Gate and range-family rejection attribution to the research replay.",
+    "Reconcile StrategyFamilyRouter and active Mother strategy-family coverage.",
+    "Design SHORT paper outcomes with explicit configurable derivatives fees/funding/borrow; never assume zero cost.",
+    "Optimize historical range-engine evaluation with precomputed/vectorized indicators.",
+    "Freeze strategy predicates and outcome costs, then establish a new untouched forward window."
+  ]
+}
