@@ -22,7 +22,7 @@ def test_current_mother_swing_sequence_is_bearish_when_recent_breaks_confirm():
     assert result["regime"] == "DOWNTREND"
     assert result["policy_version"] == VERSION
     assert result["reason_codes"] == [
-        "CONFIRMED_LOWER_HIGH_LOWER_LOW_AND_LATEST_BEARISH_BREAK"
+        "CONFIRMED_LOWER_HIGH_LOWER_LOW_SWING_STRUCTURE"
     ]
 
 
@@ -48,18 +48,19 @@ def test_mixed_higher_high_lower_low_is_not_mislabelled_as_range():
     assert result["reason_codes"] == ["MIXED_OR_EXPANDING_STRUCTURE_NOT_CLASSIFIED_AS_RANGE"]
 
 
-def test_bearish_swings_without_aligned_break_sequence_fail_closed():
+def test_bearish_swing_regime_is_separate_from_confirmation_events():
     labels = ["HH", "LL", "LH", "LL"]
     events = ["BOS_BULLISH", "CHOCH_BEARISH", "BOS_BULLISH"]
 
-    assert infer_structure_regime_v2(labels, events) == "UNKNOWN"
+    result = assess_structure_regime_v2(labels, events)
+    assert result["regime"] == "DOWNTREND"
+    assert result["evidence"]["recent_directional_events"] == ["BULLISH", "BEARISH", "BULLISH"]
 
 
-def test_latest_directional_break_may_confirm_aligned_bearish_swings():
+def test_bearish_swing_regime_does_not_require_bos_choch_to_be_repeated():
     labels = ["HH", "LL", "LH", "LL"]
-    events = ["BOS_BULLISH", "CHOCH_BEARISH"]
 
-    assert infer_structure_regime_v2(labels, events) == "DOWNTREND"
+    assert infer_structure_regime_v2(labels, []) == "DOWNTREND"
 
 
 def test_insufficient_same_kind_swings_fail_closed():
