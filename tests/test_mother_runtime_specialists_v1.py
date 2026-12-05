@@ -293,3 +293,46 @@ class MotherRuntimeSpecialistsTests(TestCase):
 if __name__ == "__main__":
     import unittest
     unittest.main()
+
+
+    def test_range_observer_is_bound_to_same_closed_15m_window_and_passed_to_lane(self):
+        observer = {
+            "schema": "hes_range_research_observation_v1",
+            "observer_status": "VERIFIED",
+            "observation_id": "hes-range-observation-" + "a" * 64,
+            "candidate_generation_authorized": False,
+            "confirmation_approved": False,
+            "risk_approved": False,
+            "execution_enabled": False,
+            "orders_placed": False,
+        }
+        lane_result = {"schema": "hes_strategy_family_paper_lane_v1", "candidate_count": 0}
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(runtime, "load_market_input", return_value=self.data))
+            stack.enter_context(patch.object(runtime, "build_market_data_batch_provenance", return_value={
+                "source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframes": {},
+            }))
+            stack.enter_context(patch.object(runtime, "read_closed_candles", return_value=self.one_minute))
+            stack.enter_context(patch.object(runtime, "canonical_market_batch_sha256", return_value="b" * 64))
+            stack.enter_context(patch.object(runtime, "verify_gateio_1m_recovery_evidence", return_value={
+                "status": "BLOCKED", "reason": "TEST",
+            }))
+            stack.enter_context(patch.object(runtime, "inspect_structure", return_value={
+                "status": "OBSERVED", "regime": "UPTREND",
+            }))
+            observer_reader = stack.enter_context(patch.object(
+                runtime, "read_range_research_observation", return_value=observer,
+            ))
+            lane_builder = stack.enter_context(patch.object(
+                runtime, "evaluate_strategy_family_paper_lane", return_value=lane_result,
+            ))
+            market = runtime.LiveMarketContextV1(
+                data_root=self.temp.name, observed_at=self.now,
+            )
+            result = market.ensure_family_paper_lane({"status": "READY", "veto_flags": []})
+
+        expected_close = self.data["timeframes"]["15m"][-1]["close_time"]
+        self.assertEqual(observer_reader.call_args.kwargs["expected_close_time"], expected_close)
+        self.assertEqual(lane_builder.call_args.kwargs["range_research_observation"], observer)
+        self.assertEqual(result, lane_result)
+        self.assertFalse(observer["candidate_generation_authorized"])
