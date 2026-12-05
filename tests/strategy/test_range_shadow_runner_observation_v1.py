@@ -52,11 +52,6 @@ def test_shadow_runner_publishes_causal_latest_observation_consumable_by_mother(
     output_dir.mkdir(parents=True)
     monkeypatch.setattr(runner, "FILES", paths)
     monkeypatch.setattr(runner, "DATA", output_dir)
-    monkeypatch.setattr(
-        runner, "read_jsonl_records",
-        lambda path: rows_by_timeframe[Path(path).stem.split("_")[0]]
-        if Path(path).stem in rows_by_timeframe else json.loads(Path(path).read_text().splitlines()[0]),
-    )
     # Sealed JSONL reader contract: provide parsed logical rows and deterministic logical hashes.
     monkeypatch.setattr(
         runner, "read_jsonl_records",
