@@ -7,9 +7,16 @@ import json
 from datetime import datetime, timezone
 from typing import Any, Mapping
 
+from pathlib import Path
+
 from .global_market_data_reader_v1 import MarketDataRejected
-from .universal_indicator_engine_v1 import build_snapshot
+from .universal_indicator_engine_v1 import OHLCVBar, build_snapshot
 from .indicator_strategy_family_v1 import evaluate_indicator_family, geometry
+from .range_strategy_engine_v2 import (
+    CostModel as RangeCostModel,
+    build_range_family_context,
+    evaluate_range_strategy,
+)
 from .strategy_gate_pipeline_v1 import evaluate_confirmation_evidence, evaluate_risk_evidence
 from .strategy_family_router_v1 import route_strategy_family
 
@@ -94,6 +101,138 @@ def _regime_consensus(indicator_regimes: Mapping[str, str], structure: Mapping[s
             "structure_regime": structure.get("regime"), "reason_codes": []}
 
 
+def _range_research_blocked(reason: str, *, mother_observed_at: datetime) -> dict[str, Any]:
+    return {
+        "status": "BLOCKED",
+        "engine_state": "BLOCKED",
+        "reason_codes": [reason],
+        "mother_observed_at": mother_observed_at.isoformat(),
+        "research_only": True,
+        "candidate_generation_authorized": False,
+        "paper_candidate_generation_authorized": False,
+        "decision_authority": False,
+        "confirmation_approved": False,
+        "risk_approved": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+
+
+def _range_research_observation(
+    normalized_rows_by_tf: Mapping[str, list[dict[str, Any]]],
+    mother_observed_at: datetime,
+) -> dict[str, Any]:
+    """Expose the existing Range v2 result to Mother as diagnostics only.
+
+    This deliberately does not create a family-paper candidate, invoke the
+    Confirmation/Risk approval path, or grant any decision/execution authority.
+    Range v2 remains research-only until its separate acceptance gates pass.
+    """
+    if not isinstance(mother_observed_at, datetime) or mother_observed_at.tzinfo is None:
+        return _range_research_blocked(
+            "MOTHER_OBSERVATION_TIME_INVALID", mother_observed_at=datetime.now(timezone.utc)
+        )
+    try:
+        cost_path = Path(__file__).with_name("paper_risk_context_v1.json")
+        cost_config = json.loads(cost_path.read_text(encoding="utf-8"))
+        scope = cost_config.get("scope")
+        safety = cost_config.get("safety")
+        if (
+            cost_config.get("status") != "SIMULATION_ONLY_NOT_LIVE_APPROVAL"
+            or scope != {"source": SOURCE, "symbol": SYMBOL, "timeframe": "15m"}
+            or not isinstance(safety, Mapping)
+            or safety.get("live_execution_enabled") is not False
+            or safety.get("orders_placed") is not False
+            or safety.get("historical_inputs_allowed_for_decision") is not False
+        ):
+            return _range_research_blocked(
+                "RANGE_RESEARCH_COST_CONTEXT_INVALID", mother_observed_at=mother_observed_at
+            )
+        fee = float(cost_config["fee_fraction_per_side"])
+        slippage = float(cost_config["slippage_fraction_per_side"])
+        if not all(math.isfinite(v) and v >= 0 for v in (fee, slippage)):
+            return _range_research_blocked(
+                "RANGE_RESEARCH_COST_ASSUMPTION_INVALID", mother_observed_at=mother_observed_at
+            )
+        cost_model = RangeCostModel(
+            model_id=f'{cost_config.get("policy_id", "HES_PAPER_RISK_CONTEXT_V1")}:{cost_config.get("version", "unknown")}:UNVERIFIED',
+            round_trip_cost_fraction=2.0 * (fee + slippage),
+            verified=False,
+        )
+        bars_by_tf = {
+            tf: tuple(
+                OHLCVBar(
+                    int(row["timestamp"]), float(row["open"]), float(row["high"]),
+                    float(row["low"]), float(row["close"]), float(row["volume"]),
+                    float(row["quote_volume"]), True,
+                )
+                for row in normalized_rows_by_tf[tf]
+            )
+            for tf in TIMEFRAMES
+        }
+        # The Range engine evaluates a closed 15m setup, so bind its timestamp
+        # to that candle's close rather than the later Mother wall-clock time.
+        range_observed_at = datetime.fromtimestamp(
+            max(bar.timestamp for bar in bars_by_tf["15m"]) + 900,
+            tz=timezone.utc,
+        )
+        candidate = evaluate_range_strategy(
+            source=SOURCE, symbol=SYMBOL, timeframe="15m",
+            observed_at=range_observed_at,
+            bars_15m=bars_by_tf["15m"],
+            bars_1h=bars_by_tf["1h"],
+            bars_4h=bars_by_tf["4h"],
+            cost_model=cost_model,
+        )
+        is_research_candidate = candidate.state == "RESEARCH_CANDIDATE"
+        context = build_range_family_context(candidate) if is_research_candidate else None
+        setup = None
+        if is_research_candidate:
+            setup = {
+                "direction": candidate.direction,
+                "entry_reference": candidate.entry_reference,
+                "stop_loss": candidate.stop_loss,
+                "take_profit": candidate.take_profit,
+                "gross_rr": candidate.gross_rr,
+                "net_rr_estimate": candidate.net_rr_estimate,
+            }
+        return {
+            "status": "RESEARCH_SETUP_OBSERVED_NOT_AUTHORIZED" if is_research_candidate else "NO_RESEARCH_SETUP",
+            "engine_state": candidate.state,
+            "family_id": candidate.family_id,
+            "family_version": candidate.family_version,
+            "policy_id": candidate.policy_id,
+            "policy_version": candidate.policy_version,
+            "mother_observed_at": mother_observed_at.isoformat(),
+            "observed_at": range_observed_at.isoformat(),
+            "reason_codes": list(candidate.reason_codes),
+            "feature_snapshot": dict(candidate.feature_snapshot),
+            "setup_observation": setup,
+            "strategy_family_context": context,
+            "cost_model": {
+                "model_id": cost_model.model_id,
+                "round_trip_cost_fraction": cost_model.round_trip_cost_fraction,
+                "verified": False,
+                "source": cost_path.name,
+                "assumption_notice": cost_config.get("assumption_notice"),
+            },
+            "research_only": True,
+            "candidate_generation_authorized": False,
+            "paper_candidate_generation_authorized": False,
+            "decision_authority": False,
+            "confirmation_approved": False,
+            "risk_approved": False,
+            "gate_path_status": "NOT_EVALUATED_FAMILY_RESEARCH_ONLY",
+            "execution_enabled": False,
+            "orders_placed": False,
+        }
+    except Exception as exc:
+        return _range_research_blocked(
+            "RANGE_RESEARCH_DIAGNOSTIC_FAILED:" + type(exc).__name__,
+            mother_observed_at=mother_observed_at,
+        )
+
+
 def evaluate_strategy_family_paper_lane(
     *, data: Mapping[str, Any], structure: Mapping[str, Any], observed_at: datetime,
     precision_entry_1m: Mapping[str, Any], news_context: Mapping[str, Any] | None = None,
@@ -109,9 +248,13 @@ def evaluate_strategy_family_paper_lane(
         return _blocked("REQUIRED_TIMEFRAMES_MISSING")
 
     try:
+        normalized_rows_by_tf = {
+            tf: _normalized_rows(list(rows_by_tf[tf]))
+            for tf in TIMEFRAMES
+        }
         snapshots = {
             tf: build_snapshot(
-                _normalized_rows(list(rows_by_tf[tf])), venue="gateio", market="spot",
+                normalized_rows_by_tf[tf], venue="gateio", market="spot",
                 symbol=SYMBOL, timeframe=tf, volume_semantics_qualified=True,
             )
             for tf in TIMEFRAMES
@@ -125,17 +268,13 @@ def evaluate_strategy_family_paper_lane(
         snapshots["15m"], snapshots["1h"], snapshots["4h"], close=last_close,
     )
     # The legacy indicator-family range variant is not the accepted Range v2
-    # contract. Never promote it into the Mother candidate path.
+    # contract. Never promote it into the Mother candidate path. Run the existing
+    # dedicated engine on this same validated snapshot for diagnostics only.
     candidates = [c for c in indicator_candidates if c.variant_id in ("trend_confirmation", "momentum_breakout")]
-    range_research = {
-        "status": "RESEARCH_ONLY_NOT_PROMOTED",
-        "reason_codes": ["DEDICATED_RANGE_ENGINE_V2_REQUIRED", "NO_MOTHER_CANDIDATE_AUTHORITY"],
-        "legacy_indicator_variant_observed": any(c.variant_id == "range_mean_reversion" for c in indicator_candidates),
-        "candidate_generation_authorized": False,
-        "decision_authority": False,
-        "execution_enabled": False,
-        "orders_placed": False,
-    }
+    range_research = _range_research_observation(normalized_rows_by_tf, observed_at)
+    range_research["legacy_indicator_variant_observed"] = any(
+        c.variant_id == "range_mean_reversion" for c in indicator_candidates
+    )
     news = news_context if isinstance(news_context, Mapping) else {}
     news_status = str(news.get("status") or "BLOCKED")
     supplied_vetoes = news.get("veto_flags", [])
