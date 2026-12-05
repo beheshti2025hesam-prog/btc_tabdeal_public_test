@@ -124,7 +124,10 @@ def test_range_is_evaluated_from_shared_snapshot_and_news_veto_blocks_trend(monk
     assert matrix["shared_snapshot_sha256"] == range_result["snapshot_sha256"]
     assert matrix["families"]["trend_breakout"]["candidate_count"] == 1
     assert matrix["families"]["trend_breakout"]["candidates"][0]["confirmation"]["state"] == "UNCONFIRMED"
+    assert matrix["families"]["trend_breakout"]["candidates"][0]["shared_snapshot_sha256"] == matrix["shared_snapshot_sha256"]
     assert matrix["families"]["range_mean_reversion"]["candidate_state"] == "NO_CANDIDATE"
+    assert matrix["families"]["range_mean_reversion"]["candidate"]["state"] == "NO_CANDIDATE"
+    assert matrix["families"]["range_mean_reversion"]["snapshot_sha256"] == matrix["shared_snapshot_sha256"]
     assert matrix["families"]["range_mean_reversion"]["confirmation"]["state"] == "NOT_APPLICABLE"
     assert matrix["families"]["range_mean_reversion"]["risk"]["state"] == "NOT_APPLICABLE"
     assert matrix["families"]["range_mean_reversion"]["mother_selection_eligible"] is False
