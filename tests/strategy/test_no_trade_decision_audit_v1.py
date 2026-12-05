@@ -207,7 +207,7 @@ def test_build_audit_reports_lane_fallback_regime_and_source(tmp_path, monkeypat
             }
         },
     }
-    mod.JOURNAL.write_text(json.dumps(event) + '\\n')
+    mod.JOURNAL.write_text(json.dumps(event) + '\n')
     mod.NEUTRAL.write_text('')
 
     report = mod.build_audit(now)
