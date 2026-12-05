@@ -147,7 +147,7 @@ class MotherRuntimeSpecialistsTests(TestCase):
     def test_family_paper_candidate_is_wired_through_mother_confirmation_and_risk(self):
         lane = {
             "schema": "hes_strategy_family_paper_lane_v1",
-            "lane_version": "hes-strategy-family-paper-lane-v1.0.0",
+            "lane_version": "hes-strategy-family-paper-lane-v1.1.0",
             "status": "CONFIRMED_RISK_APPROVED_PAPER_ONLY",
             "paper_lane_activation_state": "PAPER_SHADOW_ACTIVE",
             "candidate_count": 1,
