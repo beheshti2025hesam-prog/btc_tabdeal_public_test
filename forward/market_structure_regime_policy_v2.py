@@ -1,4 +1,4 @@
-"""Versioned structural-regime policy using swing direction and confirmed BOS/CHOCH sequence."""
+"""Versioned structural-regime policy; BOS/CHOCH remains separate confirmation evidence."""
 from __future__ import annotations
 
 from collections.abc import Sequence
