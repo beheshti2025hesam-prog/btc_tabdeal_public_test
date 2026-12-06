@@ -62,6 +62,22 @@ Created `docs/checkpoints/RANGE_STRUCTURE_V3_FORWARD_HOLDOUT_PREREG_2026-12-06.m
 - 100% causal-integrity invariants; no tuning, no extension after inspecting results.
 - This is prospective classifier observation only, not Validation, profitability evidence, Mother integration, or trading authorization.
 
+## Holdout capture readiness — 2026-12-06
+
+Created `docs/checkpoints/RANGE_STRUCTURE_V3_HOLDOUT_CAPTURE_READINESS_2026-12-06.md`.
+
+- All three VPS Gate.io feed services (15m/1h/4h) were active.
+- Full persisted-file audit passed: 3,373 15m / 1,529 1h / 757 4h closed candles; zero gaps, duplicates, malformed rows, or ordering errors.
+- Independent latest REST overlap: 499 closed rows per timeframe; zero semantic differences and zero REST gaps.
+- Frozen warm-up archive created and independently hash-verified on the VPS:
+  `/opt/hes-trade-agent/evidence/research/range_structure_v3_forward_holdout_20261207_20270106`.
+- Archive manifest SHA-256: `25d6d73c111a02244d4e86fe5e87e01748c68071f7384d186925734bde9462c2`.
+- Exact raw REST probe bodies and warm-up JSONL files are preserved with mode 0600. The live source files were not modified.
+- Collector recovery is bounded to 500 candles for each timeframe: approximately 5.2 days (15m), 20.8 days (1h), 83.3 days (4h). A longer outage can exceed auto-recovery, especially on 15m; any gap must be paginated from Gate.io with raw page evidence or the affected segment fails closed.
+- The mutable VPS checkout remains dirty/untracked and was not touched. Runtime release HEAD is `30794d906e2a8ec4ea401c967c32bee1b1c08164`; PR #592/#593 are not deployed.
+- Journal logs were not readable under current SentinelX permissions; no clean-log claim is made.
+- No service was restarted, no code deployed, and no orders/Paper/Live activity occurred.
+
 ## Hard boundaries
 
 - No Range v2 entry thresholds or parameters changed.
