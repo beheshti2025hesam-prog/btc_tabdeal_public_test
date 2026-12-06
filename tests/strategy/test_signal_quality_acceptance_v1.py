@@ -592,3 +592,34 @@ def test_non_family_malformed_preapproval_setup_still_fails_closed(tmp_path):
     assert result["status"] == "NOT_MET"
     assert result["precision_entry_ledger"]["invalid_15m_setup_records"] == 1
     assert "INVALID_15M_SETUP_CONTEXT_RECORDS" in result["reasons"]
+
+
+
+def test_unprovenanced_family_paper_projection_is_excluded_from_precision_setup_validation(tmp_path):
+    base, _, _ = write_artifacts(tmp_path)
+    ledger = base / "strategy_policy_v2_eval_candidates.jsonl"
+    legacy_projection = {
+        "schema": "hes_strategy_policy_v2_paper_candidate",
+        "candidate_event_id": "family-paper:legacy-unprovenanced-acceptance-001",
+        "event_id": "family-paper:legacy-unprovenanced-acceptance-001",
+        "candidate_time": START,
+        "evaluation_mode": "PREAPPROVAL_PAPER_ONLY",
+        "preapproval_paper_eligible": True,
+        "entry_context": {
+            "entry_semantics": "legacy_compact_projection",
+            "fill_model": "unknown",
+            "precision_entry_1m_feed_ready": True,
+        },
+        "gate_evidence": {"confirmation": {"state": "CONFIRMED_SHORT"}},
+        "source": "gateio_public_spot",
+        "symbol": "BTC_USDT",
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+    with ledger.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(legacy_projection, sort_keys=True) + "\\n")
+
+    result = evaluate(tmp_path)
+    assert result["status"] == "PASS", result
+    assert result["precision_entry_ledger"]["invalid_15m_setup_records"] == 0
+    assert result["resolved_closed_trade_count"] == 100
