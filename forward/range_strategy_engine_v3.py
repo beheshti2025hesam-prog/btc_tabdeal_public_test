@@ -233,6 +233,16 @@ def _confirmed_pivots(bars: Sequence[OHLCVBar], *, kind: str, lookback: int) -> 
     return out
 
 
+def _latest_separated_pair(pivots: Sequence[Pivot]) -> tuple[Pivot, Pivot] | None:
+    """Choose the latest confirmed pivot and its latest predecessor at least 8 bars earlier."""
+    if len(pivots) < MIN_PIVOTS_PER_SIDE:
+        return None
+    right = pivots[-1]
+    left = next((pivot for pivot in reversed(pivots[:-1])
+                 if right.index - pivot.index >= MIN_PIVOT_SEPARATION_BARS), None)
+    return (left, right) if left is not None else None
+
+
 def _range_boundaries(prior: Sequence[OHLCVBar], config: RangeV3Config, atr: float):
     if len(prior) < max(config.pivot_lookback_bars + PIVOT_RIGHT_BARS + 1, CONTAINMENT_WINDOW_BARS):
         return None, "INSUFFICIENT_PRIOR_RANGE_HISTORY"
@@ -240,10 +250,11 @@ def _range_boundaries(prior: Sequence[OHLCVBar], config: RangeV3Config, atr: flo
     lows = _confirmed_pivots(prior, kind="LOW", lookback=config.pivot_lookback_bars)
     if len(highs) < MIN_PIVOTS_PER_SIDE or len(lows) < MIN_PIVOTS_PER_SIDE:
         return None, "INSUFFICIENT_CONFIRMED_SWING_PIVOTS"
-    hi_pair, lo_pair = highs[-2:], lows[-2:]
-    if hi_pair[-1].index - hi_pair[0].index < MIN_PIVOT_SEPARATION_BARS:
+    hi_pair = _latest_separated_pair(highs)
+    lo_pair = _latest_separated_pair(lows)
+    if hi_pair is None:
         return None, "UPPER_PIVOT_SEPARATION_TOO_SMALL"
-    if lo_pair[-1].index - lo_pair[0].index < MIN_PIVOT_SEPARATION_BARS:
+    if lo_pair is None:
         return None, "LOWER_PIVOT_SEPARATION_TOO_SMALL"
     if max(p.price for p in hi_pair) - min(p.price for p in hi_pair) > config.pivot_cluster_tolerance_atr * atr:
         return None, "UPPER_PIVOTS_NOT_CLUSTERED"

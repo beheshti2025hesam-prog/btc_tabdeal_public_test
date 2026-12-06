@@ -211,3 +211,15 @@ def test_research_journal_detects_same_evaluation_id_with_changed_payload(tmp_pa
     changed = replace(result, feature_snapshot={**result.feature_snapshot, "tampered": True})
     with pytest.raises(ValueError, match="RANGE_V3_JOURNAL_ID_COLLISION"):
         append_evaluation(path, changed)
+
+
+def test_latest_pivot_pair_skips_too_close_last_pivot_without_lowering_separation():
+    from forward.range_strategy_engine_v3 import Pivot, _latest_separated_pair
+    pivots = [
+        Pivot(100, 1_800_000_000, 100.0, 1_800_002_700, "HIGH"),
+        Pivot(110, 1_800_009_000, 101.0, 1_800_011_700, "HIGH"),
+        Pivot(114, 1_800_012_600, 100.5, 1_800_015_300, "HIGH"),
+    ]
+    pair = _latest_separated_pair(pivots)
+    assert pair == (pivots[0], pivots[2])
+    assert pair[1].index-pair[0].index >= 8

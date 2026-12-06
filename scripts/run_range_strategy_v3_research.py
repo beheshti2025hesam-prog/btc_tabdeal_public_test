@@ -155,6 +155,7 @@ def summarize(trades, rejects):
 def scan_signals(bars, config, start_index, end_index):
     signals = []
     rejection_counts = {}
+    boundary_rejection_counts = {}
     for i in range(max(MIN_BARS_15M-1, start_index), min(end_index, len(bars)-1)):
         window = bars[max(0, i-239):i+1]
         observed = datetime.fromtimestamp(bars[i].timestamp+BAR_SECONDS, tz=timezone.utc)
@@ -168,7 +169,10 @@ def scan_signals(bars, config, start_index, end_index):
         else:
             for reason in evaluation.reason_codes:
                 rejection_counts[reason] = rejection_counts.get(reason, 0) + 1
-    return signals, rejection_counts
+            nested = evaluation.feature_snapshot.get("boundary_rejection_counts", {})
+            for reason, count in nested.items():
+                boundary_rejection_counts[reason] = boundary_rejection_counts.get(reason, 0) + int(count)
+    return signals, rejection_counts, boundary_rejection_counts
 
 
 def replay_segment(bars, signals, cost_bps, segment_start, segment_end):
@@ -192,7 +196,7 @@ def replay_segment(bars, signals, cost_bps, segment_start, segment_end):
 
 def evaluate_config(bars, config, segment):
     start, end = segment
-    signals, rejection_counts = scan_signals(bars, config, start, end-EMBARGO_BARS)
+    signals, rejection_counts, boundary_rejection_counts = scan_signals(bars, config, start, end-EMBARGO_BARS)
     result = {
         "config_id": config.config_id,
         "parameters": {
@@ -203,6 +207,7 @@ def evaluate_config(bars, config, segment):
         },
         "raw_candidate_signals": len(signals),
         "rejection_reason_counts": rejection_counts,
+        "boundary_rejection_detail_counts": boundary_rejection_counts,
         "cost_scenarios": {},
     }
     for cost in COSTS_BPS:
