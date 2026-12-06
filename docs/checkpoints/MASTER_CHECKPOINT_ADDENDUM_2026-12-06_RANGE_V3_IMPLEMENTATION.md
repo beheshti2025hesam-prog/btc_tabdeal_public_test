@@ -1,7 +1,7 @@
 # Master Checkpoint Addendum — Range v3 Research
 
-**Date:** 2026-12-06  
-**PR:** #588 — feat(range): preregister and implement isolated Range v3 research  
+**Date:** 2026-12-06
+**PR:** #588 — feat(range): preregister and implement isolated Range v3 research
 **Status:** DRAFT / HOLD / RESEARCH ONLY
 
 ## Frozen decision
@@ -46,3 +46,26 @@ All authority flags remain false:
 candidate_generation_authorized=false, mother_selection_eligible=false, execution_enabled=false, orders_placed=false.
 
 No v2 edits, router/Mother/Confirmation/Risk changes, production Journal writes, Paper/Live activation, deployment, service restart, merge, or orders.
+
+## Corrected Train result
+
+The corrected Train-only run completed on the frozen 100-day source and the unchanged 16-configuration grid:
+
+- Status: INSUFFICIENT_DEVELOPMENT_EVENTS.
+- No configuration selected; Validation was not run.
+- Only one underlying market event appeared across the grid. Eight parameter combinations emitted that same event; these are not eight independent observations.
+- The event was SHORT, signalled at 2026-10-11 03:00 UTC. The next 15m open was 83,082.1; the midpoint target was reached on the next candle.
+- Cost sensitivity for that one event: +0.2595R at 5 bp, -0.0848R at 10 bp, -0.2812R at 15 bp, and -0.5628R at 30 bp.
+- At the primary 15 bp assumption, the only resolved event was negative after costs. The 100-event and positive-expectancy gates both fail.
+- The dominant remaining rejection is unclustered upper swing pivots (13,007 boundary rejections for the 0.50 ATR cluster setting in the report); the tighter 0.25 ATR setting rejects still more.
+- Eight config-specific evaluation records for the same underlying event were preserved in the research JSONL journal.
+
+Decision: H3-FA is not viable for promotion on this development sample. Do not widen the cluster tolerance, lower the evidence requirement, run Validation, or start a prospective holdout for this hypothesis. Keep v2 frozen and H3-FA research-only. Any different Range family must have a distinct hypothesis, a new preregistration, and its own untouched prospective holdout.
+
+## Final local validation
+
+- Full repository regression after the pivot-pair correction and journal-path hardening: 1,837 passed, 84 subtests passed.
+- Focused Range v3 engine and replay tests: 28 passed.
+- The corrected Train report, single-event audit, and idempotent candidate journal are preserved in research/range_strategy_v3/.
+- PR #588 remains Draft/HOLD pending exact-head GitHub Actions. No merge or deployment.
+\n

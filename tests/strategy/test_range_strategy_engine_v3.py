@@ -233,3 +233,10 @@ def test_engine_uses_latest_earlier_separated_pivot_when_last_two_are_too_close(
     assert result.state == "RESEARCH_CANDIDATE"
     assert result.feature_snapshot["upper_pivot_timestamps"] == [rows[180].timestamp, rows[215].timestamp]
     assert result.feature_snapshot["lower_pivot_timestamps"] == [rows[195].timestamp, rows[230].timestamp]
+
+
+def test_research_journal_rejects_research_named_subdirectory_under_data(tmp_path):
+    result = _evaluate()
+    unsafe = tmp_path / "data" / "forward" / "research" / "events.jsonl"
+    with pytest.raises(ValueError, match="RANGE_V3_JOURNAL_PATH_NOT_RESEARCH"):
+        append_evaluation(unsafe, result)

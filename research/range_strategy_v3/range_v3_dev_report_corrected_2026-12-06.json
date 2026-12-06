@@ -1,0 +1,1458 @@
+{
+  "audit_status": "CORRECTED_TRAIN_ONLY_RESULT",
+  "candidate_event_journal_path": "research/range_strategy_v3/range_v3_candidate_journal.jsonl",
+  "candidate_event_journal_sha256": "e7cafd1d4bfffbb55c29df1803a7b9f33088354b9f522b1632a149e9f215ddd4",
+  "candidate_generation_authorized": false,
+  "engine_sha256": "4a8ba49253275c7a0a4b5aa8e5cf228b972b7e62c6784dadb683739cec7961ba",
+  "execution_enabled": false,
+  "family_version": "hes-range-mean-reversion-v3.0.0-research",
+  "grid_configurations": 16,
+  "grid_sha256": "d30aeec5d5a8520e75dddb9596f6230271ad0f6a7ad08999f50079e5d871a1d4",
+  "historical_diagnostic": null,
+  "hypothesis_id": "H3-FA",
+  "implementation_correction": "LATEST_CONFIRMED_PIVOT_PLUS_MOST_RECENT_PREDECESSOR_AT_LEAST_8_BARS",
+  "interpretation": "Only one underlying event appeared across the 16 configurations; eight configurations represented that same event. One resolved replay at the primary 15 bp cost assumption had net -0.2812R. No configuration met the 100 resolved non-overlapping event and positive-expectancy selection gate. Validation and prospective holdout were not run.",
+  "journal_writer_sha256": "dc043eb4a3a555a191ec209168f8cb9bfc506f9a984c347cdee177c816d8d5bd",
+  "limitations": [
+    "The 90-day source overlaps this 100-day source and is not an independent sample.",
+    "The historical final 20 percent is a diagnostic only, not independent OOS.",
+    "Costs are 5/10/15/30 bp assumptions, not verified execution costs.",
+    "No historical News context is included.",
+    "15m stop-first resolution is used; no 1m precision execution model is inferred."
+  ],
+  "mother_selection_eligible": false,
+  "orders_placed": false,
+  "prospective_holdout_started": false,
+  "runner_sha256": "2ef9ee15db760df5b06b8775278a0c0314f3ac8b3e80fea9c2e901a98c6c431d",
+  "schema": "hes_range_v3_development_report_v1",
+  "segments": {
+    "historical_diagnostic": {
+      "eligible_signal_rows": 1792,
+      "end_index_exclusive": 9600,
+      "start_index": 7744
+    },
+    "train": {
+      "eligible_signal_rows": 5477,
+      "end_index_exclusive": 5760,
+      "start_index": 219
+    },
+    "validation": {
+      "eligible_signal_rows": 1792,
+      "end_index_exclusive": 7680,
+      "start_index": 5824
+    }
+  },
+  "selected_config_id": null,
+  "selection_rule": "train_only_max_mean_net_R_at_15bp_subject_to_100_resolved_events_and_positive_expectancy",
+  "source_end_utc": "2026-12-05T18:15:00+00:00",
+  "source_rows": 9600,
+  "source_sha256": "185df68cd1bd73fdd5373d551507332a336c92ec86bcbddf808ee22e20ecfd3a",
+  "source_start_utc": "2026-08-27T18:15:00+00:00",
+  "split_method": "chronological_60_20_20_with_64_bar_embargo",
+  "status": "INSUFFICIENT_DEVELOPMENT_EVENTS",
+  "train_configurations": [
+    {
+      "boundary_rejection_detail_counts": {
+        "LOWER_PIVOTS_NOT_CLUSTERED": 1299,
+        "STRUCTURAL_RANGE_CONTAINMENT_NOT_CONFIRMED": 114,
+        "UPPER_PIVOTS_NOT_CLUSTERED": 15009
+      },
+      "config_id": "H3FA-14b1c188c65d",
+      "cost_scenarios": {
+        "10": {
+          "cvar_95_net_r": null,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": null,
+          "median_net_r": null,
+          "outcomes": {},
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 0,
+          "total_net_r": 0.0,
+          "win_rate_95pct_wilson_ci": null,
+          "win_rate_pct": null,
+          "wins": 0
+        },
+        "15": {
+          "cvar_95_net_r": null,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": null,
+          "median_net_r": null,
+          "outcomes": {},
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 0,
+          "total_net_r": 0.0,
+          "win_rate_95pct_wilson_ci": null,
+          "win_rate_pct": null,
+          "wins": 0
+        },
+        "30": {
+          "cvar_95_net_r": null,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": null,
+          "median_net_r": null,
+          "outcomes": {},
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 0,
+          "total_net_r": 0.0,
+          "win_rate_95pct_wilson_ci": null,
+          "win_rate_pct": null,
+          "wins": 0
+        },
+        "5": {
+          "cvar_95_net_r": null,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": null,
+          "median_net_r": null,
+          "outcomes": {},
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 0,
+          "total_net_r": 0.0,
+          "win_rate_95pct_wilson_ci": null,
+          "win_rate_pct": null,
+          "wins": 0
+        }
+      },
+      "parameters": {
+        "minimum_breach_excursion_atr": 0.1,
+        "pivot_cluster_tolerance_atr": 0.25,
+        "pivot_lookback_bars": 64,
+        "stop_buffer_atr": 0.1
+      },
+      "raw_candidate_signals": 0,
+      "rejection_reason_counts": {
+        "NO_BOUNDARY_BREACH_WITHIN_REENTRY_WINDOW": 2,
+        "STRUCTURAL_RANGE_NOT_CONFIRMED": 5475
+      }
+    },
+    {
+      "boundary_rejection_detail_counts": {
+        "LOWER_PIVOTS_NOT_CLUSTERED": 1299,
+        "STRUCTURAL_RANGE_CONTAINMENT_NOT_CONFIRMED": 114,
+        "UPPER_PIVOTS_NOT_CLUSTERED": 15009
+      },
+      "config_id": "H3FA-30266f007262",
+      "cost_scenarios": {
+        "10": {
+          "cvar_95_net_r": null,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": null,
+          "median_net_r": null,
+          "outcomes": {},
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 0,
+          "total_net_r": 0.0,
+          "win_rate_95pct_wilson_ci": null,
+          "win_rate_pct": null,
+          "wins": 0
+        },
+        "15": {
+          "cvar_95_net_r": null,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": null,
+          "median_net_r": null,
+          "outcomes": {},
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 0,
+          "total_net_r": 0.0,
+          "win_rate_95pct_wilson_ci": null,
+          "win_rate_pct": null,
+          "wins": 0
+        },
+        "30": {
+          "cvar_95_net_r": null,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": null,
+          "median_net_r": null,
+          "outcomes": {},
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 0,
+          "total_net_r": 0.0,
+          "win_rate_95pct_wilson_ci": null,
+          "win_rate_pct": null,
+          "wins": 0
+        },
+        "5": {
+          "cvar_95_net_r": null,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": null,
+          "median_net_r": null,
+          "outcomes": {},
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 0,
+          "total_net_r": 0.0,
+          "win_rate_95pct_wilson_ci": null,
+          "win_rate_pct": null,
+          "wins": 0
+        }
+      },
+      "parameters": {
+        "minimum_breach_excursion_atr": 0.1,
+        "pivot_cluster_tolerance_atr": 0.25,
+        "pivot_lookback_bars": 64,
+        "stop_buffer_atr": 0.2
+      },
+      "raw_candidate_signals": 0,
+      "rejection_reason_counts": {
+        "NO_BOUNDARY_BREACH_WITHIN_REENTRY_WINDOW": 2,
+        "STRUCTURAL_RANGE_NOT_CONFIRMED": 5475
+      }
+    },
+    {
+      "boundary_rejection_detail_counts": {
+        "LOWER_PIVOTS_NOT_CLUSTERED": 1299,
+        "STRUCTURAL_RANGE_CONTAINMENT_NOT_CONFIRMED": 114,
+        "UPPER_PIVOTS_NOT_CLUSTERED": 15009
+      },
+      "config_id": "H3FA-85d2d7143f34",
+      "cost_scenarios": {
+        "10": {
+          "cvar_95_net_r": null,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": null,
+          "median_net_r": null,
+          "outcomes": {},
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 0,
+          "total_net_r": 0.0,
+          "win_rate_95pct_wilson_ci": null,
+          "win_rate_pct": null,
+          "wins": 0
+        },
+        "15": {
+          "cvar_95_net_r": null,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": null,
+          "median_net_r": null,
+          "outcomes": {},
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 0,
+          "total_net_r": 0.0,
+          "win_rate_95pct_wilson_ci": null,
+          "win_rate_pct": null,
+          "wins": 0
+        },
+        "30": {
+          "cvar_95_net_r": null,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": null,
+          "median_net_r": null,
+          "outcomes": {},
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 0,
+          "total_net_r": 0.0,
+          "win_rate_95pct_wilson_ci": null,
+          "win_rate_pct": null,
+          "wins": 0
+        },
+        "5": {
+          "cvar_95_net_r": null,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": null,
+          "median_net_r": null,
+          "outcomes": {},
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 0,
+          "total_net_r": 0.0,
+          "win_rate_95pct_wilson_ci": null,
+          "win_rate_pct": null,
+          "wins": 0
+        }
+      },
+      "parameters": {
+        "minimum_breach_excursion_atr": 0.2,
+        "pivot_cluster_tolerance_atr": 0.25,
+        "pivot_lookback_bars": 64,
+        "stop_buffer_atr": 0.1
+      },
+      "raw_candidate_signals": 0,
+      "rejection_reason_counts": {
+        "NO_BOUNDARY_BREACH_WITHIN_REENTRY_WINDOW": 2,
+        "STRUCTURAL_RANGE_NOT_CONFIRMED": 5475
+      }
+    },
+    {
+      "boundary_rejection_detail_counts": {
+        "LOWER_PIVOTS_NOT_CLUSTERED": 1299,
+        "STRUCTURAL_RANGE_CONTAINMENT_NOT_CONFIRMED": 114,
+        "UPPER_PIVOTS_NOT_CLUSTERED": 15009
+      },
+      "config_id": "H3FA-5228d298fd26",
+      "cost_scenarios": {
+        "10": {
+          "cvar_95_net_r": null,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": null,
+          "median_net_r": null,
+          "outcomes": {},
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 0,
+          "total_net_r": 0.0,
+          "win_rate_95pct_wilson_ci": null,
+          "win_rate_pct": null,
+          "wins": 0
+        },
+        "15": {
+          "cvar_95_net_r": null,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": null,
+          "median_net_r": null,
+          "outcomes": {},
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 0,
+          "total_net_r": 0.0,
+          "win_rate_95pct_wilson_ci": null,
+          "win_rate_pct": null,
+          "wins": 0
+        },
+        "30": {
+          "cvar_95_net_r": null,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": null,
+          "median_net_r": null,
+          "outcomes": {},
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 0,
+          "total_net_r": 0.0,
+          "win_rate_95pct_wilson_ci": null,
+          "win_rate_pct": null,
+          "wins": 0
+        },
+        "5": {
+          "cvar_95_net_r": null,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": null,
+          "median_net_r": null,
+          "outcomes": {},
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 0,
+          "total_net_r": 0.0,
+          "win_rate_95pct_wilson_ci": null,
+          "win_rate_pct": null,
+          "wins": 0
+        }
+      },
+      "parameters": {
+        "minimum_breach_excursion_atr": 0.2,
+        "pivot_cluster_tolerance_atr": 0.25,
+        "pivot_lookback_bars": 64,
+        "stop_buffer_atr": 0.2
+      },
+      "raw_candidate_signals": 0,
+      "rejection_reason_counts": {
+        "NO_BOUNDARY_BREACH_WITHIN_REENTRY_WINDOW": 2,
+        "STRUCTURAL_RANGE_NOT_CONFIRMED": 5475
+      }
+    },
+    {
+      "boundary_rejection_detail_counts": {
+        "LOWER_PIVOTS_NOT_CLUSTERED": 2658,
+        "STRUCTURAL_RANGE_CONTAINMENT_NOT_CONFIRMED": 711,
+        "UPPER_PIVOTS_NOT_CLUSTERED": 13007
+      },
+      "config_id": "H3FA-abaf6c16ca8e",
+      "cost_scenarios": {
+        "10": {
+          "cvar_95_net_r": -0.08476179,
+          "max_drawdown_r": 0.08476179,
+          "mean_net_r": -0.08476179,
+          "median_net_r": -0.08476179,
+          "outcomes": {
+            "TARGET": 1
+          },
+          "profit_factor": 0.0,
+          "rejects": {},
+          "resolved_trades": 1,
+          "total_net_r": -0.08476179,
+          "win_rate_95pct_wilson_ci": [
+            0.0,
+            79.3451
+          ],
+          "win_rate_pct": 0.0,
+          "wins": 0
+        },
+        "15": {
+          "cvar_95_net_r": -0.28122593,
+          "max_drawdown_r": 0.28122593,
+          "mean_net_r": -0.28122593,
+          "median_net_r": -0.28122593,
+          "outcomes": {
+            "TARGET": 1
+          },
+          "profit_factor": 0.0,
+          "rejects": {},
+          "resolved_trades": 1,
+          "total_net_r": -0.28122593,
+          "win_rate_95pct_wilson_ci": [
+            0.0,
+            79.3451
+          ],
+          "win_rate_pct": 0.0,
+          "wins": 0
+        },
+        "30": {
+          "cvar_95_net_r": -0.5627834,
+          "max_drawdown_r": 0.5627834,
+          "mean_net_r": -0.5627834,
+          "median_net_r": -0.5627834,
+          "outcomes": {
+            "TARGET": 1
+          },
+          "profit_factor": 0.0,
+          "rejects": {},
+          "resolved_trades": 1,
+          "total_net_r": -0.5627834,
+          "win_rate_95pct_wilson_ci": [
+            0.0,
+            79.3451
+          ],
+          "win_rate_pct": 0.0,
+          "wins": 0
+        },
+        "5": {
+          "cvar_95_net_r": 0.25950028,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": 0.25950028,
+          "median_net_r": 0.25950028,
+          "outcomes": {
+            "TARGET": 1
+          },
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 1,
+          "total_net_r": 0.25950028,
+          "win_rate_95pct_wilson_ci": [
+            20.6549,
+            100.0
+          ],
+          "win_rate_pct": 100.0,
+          "wins": 1
+        }
+      },
+      "parameters": {
+        "minimum_breach_excursion_atr": 0.1,
+        "pivot_cluster_tolerance_atr": 0.5,
+        "pivot_lookback_bars": 64,
+        "stop_buffer_atr": 0.1
+      },
+      "raw_candidate_signals": 1,
+      "rejection_reason_counts": {
+        "BREACH_PENDING_OR_EPISODE_INVALIDATED": 7,
+        "NO_BOUNDARY_BREACH_WITHIN_REENTRY_WINDOW": 6,
+        "STRUCTURAL_RANGE_NOT_CONFIRMED": 5463
+      }
+    },
+    {
+      "boundary_rejection_detail_counts": {
+        "LOWER_PIVOTS_NOT_CLUSTERED": 2658,
+        "STRUCTURAL_RANGE_CONTAINMENT_NOT_CONFIRMED": 711,
+        "UPPER_PIVOTS_NOT_CLUSTERED": 13007
+      },
+      "config_id": "H3FA-e41d58223bbb",
+      "cost_scenarios": {
+        "10": {
+          "cvar_95_net_r": -0.08211541,
+          "max_drawdown_r": 0.08211541,
+          "mean_net_r": -0.08211541,
+          "median_net_r": -0.08211541,
+          "outcomes": {
+            "TARGET": 1
+          },
+          "profit_factor": 0.0,
+          "rejects": {},
+          "resolved_trades": 1,
+          "total_net_r": -0.08211541,
+          "win_rate_95pct_wilson_ci": [
+            0.0,
+            79.3451
+          ],
+          "win_rate_pct": 0.0,
+          "wins": 0
+        },
+        "15": {
+          "cvar_95_net_r": -0.27428391,
+          "max_drawdown_r": 0.27428391,
+          "mean_net_r": -0.27428391,
+          "median_net_r": -0.27428391,
+          "outcomes": {
+            "TARGET": 1
+          },
+          "profit_factor": 0.0,
+          "rejects": {},
+          "resolved_trades": 1,
+          "total_net_r": -0.27428391,
+          "win_rate_95pct_wilson_ci": [
+            0.0,
+            79.3451
+          ],
+          "win_rate_pct": 0.0,
+          "wins": 0
+        },
+        "30": {
+          "cvar_95_net_r": -0.55425051,
+          "max_drawdown_r": 0.55425051,
+          "mean_net_r": -0.55425051,
+          "median_net_r": -0.55425051,
+          "outcomes": {
+            "TARGET": 1
+          },
+          "profit_factor": 0.0,
+          "rejects": {},
+          "resolved_trades": 1,
+          "total_net_r": -0.55425051,
+          "win_rate_95pct_wilson_ci": [
+            0.0,
+            79.3451
+          ],
+          "win_rate_pct": 0.0,
+          "wins": 0
+        },
+        "5": {
+          "cvar_95_net_r": 0.24848023,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": 0.24848023,
+          "median_net_r": 0.24848023,
+          "outcomes": {
+            "TARGET": 1
+          },
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 1,
+          "total_net_r": 0.24848023,
+          "win_rate_95pct_wilson_ci": [
+            20.6549,
+            100.0
+          ],
+          "win_rate_pct": 100.0,
+          "wins": 1
+        }
+      },
+      "parameters": {
+        "minimum_breach_excursion_atr": 0.1,
+        "pivot_cluster_tolerance_atr": 0.5,
+        "pivot_lookback_bars": 64,
+        "stop_buffer_atr": 0.2
+      },
+      "raw_candidate_signals": 1,
+      "rejection_reason_counts": {
+        "BREACH_PENDING_OR_EPISODE_INVALIDATED": 7,
+        "NO_BOUNDARY_BREACH_WITHIN_REENTRY_WINDOW": 6,
+        "STRUCTURAL_RANGE_NOT_CONFIRMED": 5463
+      }
+    },
+    {
+      "boundary_rejection_detail_counts": {
+        "LOWER_PIVOTS_NOT_CLUSTERED": 2658,
+        "STRUCTURAL_RANGE_CONTAINMENT_NOT_CONFIRMED": 711,
+        "UPPER_PIVOTS_NOT_CLUSTERED": 13007
+      },
+      "config_id": "H3FA-5be4b7233b6a",
+      "cost_scenarios": {
+        "10": {
+          "cvar_95_net_r": -0.08476179,
+          "max_drawdown_r": 0.08476179,
+          "mean_net_r": -0.08476179,
+          "median_net_r": -0.08476179,
+          "outcomes": {
+            "TARGET": 1
+          },
+          "profit_factor": 0.0,
+          "rejects": {},
+          "resolved_trades": 1,
+          "total_net_r": -0.08476179,
+          "win_rate_95pct_wilson_ci": [
+            0.0,
+            79.3451
+          ],
+          "win_rate_pct": 0.0,
+          "wins": 0
+        },
+        "15": {
+          "cvar_95_net_r": -0.28122593,
+          "max_drawdown_r": 0.28122593,
+          "mean_net_r": -0.28122593,
+          "median_net_r": -0.28122593,
+          "outcomes": {
+            "TARGET": 1
+          },
+          "profit_factor": 0.0,
+          "rejects": {},
+          "resolved_trades": 1,
+          "total_net_r": -0.28122593,
+          "win_rate_95pct_wilson_ci": [
+            0.0,
+            79.3451
+          ],
+          "win_rate_pct": 0.0,
+          "wins": 0
+        },
+        "30": {
+          "cvar_95_net_r": -0.5627834,
+          "max_drawdown_r": 0.5627834,
+          "mean_net_r": -0.5627834,
+          "median_net_r": -0.5627834,
+          "outcomes": {
+            "TARGET": 1
+          },
+          "profit_factor": 0.0,
+          "rejects": {},
+          "resolved_trades": 1,
+          "total_net_r": -0.5627834,
+          "win_rate_95pct_wilson_ci": [
+            0.0,
+            79.3451
+          ],
+          "win_rate_pct": 0.0,
+          "wins": 0
+        },
+        "5": {
+          "cvar_95_net_r": 0.25950028,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": 0.25950028,
+          "median_net_r": 0.25950028,
+          "outcomes": {
+            "TARGET": 1
+          },
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 1,
+          "total_net_r": 0.25950028,
+          "win_rate_95pct_wilson_ci": [
+            20.6549,
+            100.0
+          ],
+          "win_rate_pct": 100.0,
+          "wins": 1
+        }
+      },
+      "parameters": {
+        "minimum_breach_excursion_atr": 0.2,
+        "pivot_cluster_tolerance_atr": 0.5,
+        "pivot_lookback_bars": 64,
+        "stop_buffer_atr": 0.1
+      },
+      "raw_candidate_signals": 1,
+      "rejection_reason_counts": {
+        "BREACH_PENDING_OR_EPISODE_INVALIDATED": 7,
+        "NO_BOUNDARY_BREACH_WITHIN_REENTRY_WINDOW": 6,
+        "STRUCTURAL_RANGE_NOT_CONFIRMED": 5463
+      }
+    },
+    {
+      "boundary_rejection_detail_counts": {
+        "LOWER_PIVOTS_NOT_CLUSTERED": 2658,
+        "STRUCTURAL_RANGE_CONTAINMENT_NOT_CONFIRMED": 711,
+        "UPPER_PIVOTS_NOT_CLUSTERED": 13007
+      },
+      "config_id": "H3FA-be98b24ab2f1",
+      "cost_scenarios": {
+        "10": {
+          "cvar_95_net_r": -0.08211541,
+          "max_drawdown_r": 0.08211541,
+          "mean_net_r": -0.08211541,
+          "median_net_r": -0.08211541,
+          "outcomes": {
+            "TARGET": 1
+          },
+          "profit_factor": 0.0,
+          "rejects": {},
+          "resolved_trades": 1,
+          "total_net_r": -0.08211541,
+          "win_rate_95pct_wilson_ci": [
+            0.0,
+            79.3451
+          ],
+          "win_rate_pct": 0.0,
+          "wins": 0
+        },
+        "15": {
+          "cvar_95_net_r": -0.27428391,
+          "max_drawdown_r": 0.27428391,
+          "mean_net_r": -0.27428391,
+          "median_net_r": -0.27428391,
+          "outcomes": {
+            "TARGET": 1
+          },
+          "profit_factor": 0.0,
+          "rejects": {},
+          "resolved_trades": 1,
+          "total_net_r": -0.27428391,
+          "win_rate_95pct_wilson_ci": [
+            0.0,
+            79.3451
+          ],
+          "win_rate_pct": 0.0,
+          "wins": 0
+        },
+        "30": {
+          "cvar_95_net_r": -0.55425051,
+          "max_drawdown_r": 0.55425051,
+          "mean_net_r": -0.55425051,
+          "median_net_r": -0.55425051,
+          "outcomes": {
+            "TARGET": 1
+          },
+          "profit_factor": 0.0,
+          "rejects": {},
+          "resolved_trades": 1,
+          "total_net_r": -0.55425051,
+          "win_rate_95pct_wilson_ci": [
+            0.0,
+            79.3451
+          ],
+          "win_rate_pct": 0.0,
+          "wins": 0
+        },
+        "5": {
+          "cvar_95_net_r": 0.24848023,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": 0.24848023,
+          "median_net_r": 0.24848023,
+          "outcomes": {
+            "TARGET": 1
+          },
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 1,
+          "total_net_r": 0.24848023,
+          "win_rate_95pct_wilson_ci": [
+            20.6549,
+            100.0
+          ],
+          "win_rate_pct": 100.0,
+          "wins": 1
+        }
+      },
+      "parameters": {
+        "minimum_breach_excursion_atr": 0.2,
+        "pivot_cluster_tolerance_atr": 0.5,
+        "pivot_lookback_bars": 64,
+        "stop_buffer_atr": 0.2
+      },
+      "raw_candidate_signals": 1,
+      "rejection_reason_counts": {
+        "BREACH_PENDING_OR_EPISODE_INVALIDATED": 7,
+        "NO_BOUNDARY_BREACH_WITHIN_REENTRY_WINDOW": 6,
+        "STRUCTURAL_RANGE_NOT_CONFIRMED": 5463
+      }
+    },
+    {
+      "boundary_rejection_detail_counts": {
+        "LOWER_PIVOTS_NOT_CLUSTERED": 1299,
+        "STRUCTURAL_RANGE_CONTAINMENT_NOT_CONFIRMED": 114,
+        "UPPER_PIVOTS_NOT_CLUSTERED": 15009
+      },
+      "config_id": "H3FA-f190ee872613",
+      "cost_scenarios": {
+        "10": {
+          "cvar_95_net_r": null,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": null,
+          "median_net_r": null,
+          "outcomes": {},
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 0,
+          "total_net_r": 0.0,
+          "win_rate_95pct_wilson_ci": null,
+          "win_rate_pct": null,
+          "wins": 0
+        },
+        "15": {
+          "cvar_95_net_r": null,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": null,
+          "median_net_r": null,
+          "outcomes": {},
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 0,
+          "total_net_r": 0.0,
+          "win_rate_95pct_wilson_ci": null,
+          "win_rate_pct": null,
+          "wins": 0
+        },
+        "30": {
+          "cvar_95_net_r": null,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": null,
+          "median_net_r": null,
+          "outcomes": {},
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 0,
+          "total_net_r": 0.0,
+          "win_rate_95pct_wilson_ci": null,
+          "win_rate_pct": null,
+          "wins": 0
+        },
+        "5": {
+          "cvar_95_net_r": null,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": null,
+          "median_net_r": null,
+          "outcomes": {},
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 0,
+          "total_net_r": 0.0,
+          "win_rate_95pct_wilson_ci": null,
+          "win_rate_pct": null,
+          "wins": 0
+        }
+      },
+      "parameters": {
+        "minimum_breach_excursion_atr": 0.1,
+        "pivot_cluster_tolerance_atr": 0.25,
+        "pivot_lookback_bars": 96,
+        "stop_buffer_atr": 0.1
+      },
+      "raw_candidate_signals": 0,
+      "rejection_reason_counts": {
+        "NO_BOUNDARY_BREACH_WITHIN_REENTRY_WINDOW": 2,
+        "STRUCTURAL_RANGE_NOT_CONFIRMED": 5475
+      }
+    },
+    {
+      "boundary_rejection_detail_counts": {
+        "LOWER_PIVOTS_NOT_CLUSTERED": 1299,
+        "STRUCTURAL_RANGE_CONTAINMENT_NOT_CONFIRMED": 114,
+        "UPPER_PIVOTS_NOT_CLUSTERED": 15009
+      },
+      "config_id": "H3FA-b4a6923e7f50",
+      "cost_scenarios": {
+        "10": {
+          "cvar_95_net_r": null,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": null,
+          "median_net_r": null,
+          "outcomes": {},
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 0,
+          "total_net_r": 0.0,
+          "win_rate_95pct_wilson_ci": null,
+          "win_rate_pct": null,
+          "wins": 0
+        },
+        "15": {
+          "cvar_95_net_r": null,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": null,
+          "median_net_r": null,
+          "outcomes": {},
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 0,
+          "total_net_r": 0.0,
+          "win_rate_95pct_wilson_ci": null,
+          "win_rate_pct": null,
+          "wins": 0
+        },
+        "30": {
+          "cvar_95_net_r": null,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": null,
+          "median_net_r": null,
+          "outcomes": {},
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 0,
+          "total_net_r": 0.0,
+          "win_rate_95pct_wilson_ci": null,
+          "win_rate_pct": null,
+          "wins": 0
+        },
+        "5": {
+          "cvar_95_net_r": null,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": null,
+          "median_net_r": null,
+          "outcomes": {},
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 0,
+          "total_net_r": 0.0,
+          "win_rate_95pct_wilson_ci": null,
+          "win_rate_pct": null,
+          "wins": 0
+        }
+      },
+      "parameters": {
+        "minimum_breach_excursion_atr": 0.1,
+        "pivot_cluster_tolerance_atr": 0.25,
+        "pivot_lookback_bars": 96,
+        "stop_buffer_atr": 0.2
+      },
+      "raw_candidate_signals": 0,
+      "rejection_reason_counts": {
+        "NO_BOUNDARY_BREACH_WITHIN_REENTRY_WINDOW": 2,
+        "STRUCTURAL_RANGE_NOT_CONFIRMED": 5475
+      }
+    },
+    {
+      "boundary_rejection_detail_counts": {
+        "LOWER_PIVOTS_NOT_CLUSTERED": 1299,
+        "STRUCTURAL_RANGE_CONTAINMENT_NOT_CONFIRMED": 114,
+        "UPPER_PIVOTS_NOT_CLUSTERED": 15009
+      },
+      "config_id": "H3FA-78bf169bfb47",
+      "cost_scenarios": {
+        "10": {
+          "cvar_95_net_r": null,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": null,
+          "median_net_r": null,
+          "outcomes": {},
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 0,
+          "total_net_r": 0.0,
+          "win_rate_95pct_wilson_ci": null,
+          "win_rate_pct": null,
+          "wins": 0
+        },
+        "15": {
+          "cvar_95_net_r": null,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": null,
+          "median_net_r": null,
+          "outcomes": {},
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 0,
+          "total_net_r": 0.0,
+          "win_rate_95pct_wilson_ci": null,
+          "win_rate_pct": null,
+          "wins": 0
+        },
+        "30": {
+          "cvar_95_net_r": null,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": null,
+          "median_net_r": null,
+          "outcomes": {},
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 0,
+          "total_net_r": 0.0,
+          "win_rate_95pct_wilson_ci": null,
+          "win_rate_pct": null,
+          "wins": 0
+        },
+        "5": {
+          "cvar_95_net_r": null,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": null,
+          "median_net_r": null,
+          "outcomes": {},
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 0,
+          "total_net_r": 0.0,
+          "win_rate_95pct_wilson_ci": null,
+          "win_rate_pct": null,
+          "wins": 0
+        }
+      },
+      "parameters": {
+        "minimum_breach_excursion_atr": 0.2,
+        "pivot_cluster_tolerance_atr": 0.25,
+        "pivot_lookback_bars": 96,
+        "stop_buffer_atr": 0.1
+      },
+      "raw_candidate_signals": 0,
+      "rejection_reason_counts": {
+        "NO_BOUNDARY_BREACH_WITHIN_REENTRY_WINDOW": 2,
+        "STRUCTURAL_RANGE_NOT_CONFIRMED": 5475
+      }
+    },
+    {
+      "boundary_rejection_detail_counts": {
+        "LOWER_PIVOTS_NOT_CLUSTERED": 1299,
+        "STRUCTURAL_RANGE_CONTAINMENT_NOT_CONFIRMED": 114,
+        "UPPER_PIVOTS_NOT_CLUSTERED": 15009
+      },
+      "config_id": "H3FA-adf100636562",
+      "cost_scenarios": {
+        "10": {
+          "cvar_95_net_r": null,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": null,
+          "median_net_r": null,
+          "outcomes": {},
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 0,
+          "total_net_r": 0.0,
+          "win_rate_95pct_wilson_ci": null,
+          "win_rate_pct": null,
+          "wins": 0
+        },
+        "15": {
+          "cvar_95_net_r": null,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": null,
+          "median_net_r": null,
+          "outcomes": {},
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 0,
+          "total_net_r": 0.0,
+          "win_rate_95pct_wilson_ci": null,
+          "win_rate_pct": null,
+          "wins": 0
+        },
+        "30": {
+          "cvar_95_net_r": null,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": null,
+          "median_net_r": null,
+          "outcomes": {},
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 0,
+          "total_net_r": 0.0,
+          "win_rate_95pct_wilson_ci": null,
+          "win_rate_pct": null,
+          "wins": 0
+        },
+        "5": {
+          "cvar_95_net_r": null,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": null,
+          "median_net_r": null,
+          "outcomes": {},
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 0,
+          "total_net_r": 0.0,
+          "win_rate_95pct_wilson_ci": null,
+          "win_rate_pct": null,
+          "wins": 0
+        }
+      },
+      "parameters": {
+        "minimum_breach_excursion_atr": 0.2,
+        "pivot_cluster_tolerance_atr": 0.25,
+        "pivot_lookback_bars": 96,
+        "stop_buffer_atr": 0.2
+      },
+      "raw_candidate_signals": 0,
+      "rejection_reason_counts": {
+        "NO_BOUNDARY_BREACH_WITHIN_REENTRY_WINDOW": 2,
+        "STRUCTURAL_RANGE_NOT_CONFIRMED": 5475
+      }
+    },
+    {
+      "boundary_rejection_detail_counts": {
+        "LOWER_PIVOTS_NOT_CLUSTERED": 2658,
+        "STRUCTURAL_RANGE_CONTAINMENT_NOT_CONFIRMED": 711,
+        "UPPER_PIVOTS_NOT_CLUSTERED": 13007
+      },
+      "config_id": "H3FA-0d985ac944a9",
+      "cost_scenarios": {
+        "10": {
+          "cvar_95_net_r": -0.08476179,
+          "max_drawdown_r": 0.08476179,
+          "mean_net_r": -0.08476179,
+          "median_net_r": -0.08476179,
+          "outcomes": {
+            "TARGET": 1
+          },
+          "profit_factor": 0.0,
+          "rejects": {},
+          "resolved_trades": 1,
+          "total_net_r": -0.08476179,
+          "win_rate_95pct_wilson_ci": [
+            0.0,
+            79.3451
+          ],
+          "win_rate_pct": 0.0,
+          "wins": 0
+        },
+        "15": {
+          "cvar_95_net_r": -0.28122593,
+          "max_drawdown_r": 0.28122593,
+          "mean_net_r": -0.28122593,
+          "median_net_r": -0.28122593,
+          "outcomes": {
+            "TARGET": 1
+          },
+          "profit_factor": 0.0,
+          "rejects": {},
+          "resolved_trades": 1,
+          "total_net_r": -0.28122593,
+          "win_rate_95pct_wilson_ci": [
+            0.0,
+            79.3451
+          ],
+          "win_rate_pct": 0.0,
+          "wins": 0
+        },
+        "30": {
+          "cvar_95_net_r": -0.5627834,
+          "max_drawdown_r": 0.5627834,
+          "mean_net_r": -0.5627834,
+          "median_net_r": -0.5627834,
+          "outcomes": {
+            "TARGET": 1
+          },
+          "profit_factor": 0.0,
+          "rejects": {},
+          "resolved_trades": 1,
+          "total_net_r": -0.5627834,
+          "win_rate_95pct_wilson_ci": [
+            0.0,
+            79.3451
+          ],
+          "win_rate_pct": 0.0,
+          "wins": 0
+        },
+        "5": {
+          "cvar_95_net_r": 0.25950028,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": 0.25950028,
+          "median_net_r": 0.25950028,
+          "outcomes": {
+            "TARGET": 1
+          },
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 1,
+          "total_net_r": 0.25950028,
+          "win_rate_95pct_wilson_ci": [
+            20.6549,
+            100.0
+          ],
+          "win_rate_pct": 100.0,
+          "wins": 1
+        }
+      },
+      "parameters": {
+        "minimum_breach_excursion_atr": 0.1,
+        "pivot_cluster_tolerance_atr": 0.5,
+        "pivot_lookback_bars": 96,
+        "stop_buffer_atr": 0.1
+      },
+      "raw_candidate_signals": 1,
+      "rejection_reason_counts": {
+        "BREACH_PENDING_OR_EPISODE_INVALIDATED": 7,
+        "NO_BOUNDARY_BREACH_WITHIN_REENTRY_WINDOW": 6,
+        "STRUCTURAL_RANGE_NOT_CONFIRMED": 5463
+      }
+    },
+    {
+      "boundary_rejection_detail_counts": {
+        "LOWER_PIVOTS_NOT_CLUSTERED": 2658,
+        "STRUCTURAL_RANGE_CONTAINMENT_NOT_CONFIRMED": 711,
+        "UPPER_PIVOTS_NOT_CLUSTERED": 13007
+      },
+      "config_id": "H3FA-efd885380d18",
+      "cost_scenarios": {
+        "10": {
+          "cvar_95_net_r": -0.08211541,
+          "max_drawdown_r": 0.08211541,
+          "mean_net_r": -0.08211541,
+          "median_net_r": -0.08211541,
+          "outcomes": {
+            "TARGET": 1
+          },
+          "profit_factor": 0.0,
+          "rejects": {},
+          "resolved_trades": 1,
+          "total_net_r": -0.08211541,
+          "win_rate_95pct_wilson_ci": [
+            0.0,
+            79.3451
+          ],
+          "win_rate_pct": 0.0,
+          "wins": 0
+        },
+        "15": {
+          "cvar_95_net_r": -0.27428391,
+          "max_drawdown_r": 0.27428391,
+          "mean_net_r": -0.27428391,
+          "median_net_r": -0.27428391,
+          "outcomes": {
+            "TARGET": 1
+          },
+          "profit_factor": 0.0,
+          "rejects": {},
+          "resolved_trades": 1,
+          "total_net_r": -0.27428391,
+          "win_rate_95pct_wilson_ci": [
+            0.0,
+            79.3451
+          ],
+          "win_rate_pct": 0.0,
+          "wins": 0
+        },
+        "30": {
+          "cvar_95_net_r": -0.55425051,
+          "max_drawdown_r": 0.55425051,
+          "mean_net_r": -0.55425051,
+          "median_net_r": -0.55425051,
+          "outcomes": {
+            "TARGET": 1
+          },
+          "profit_factor": 0.0,
+          "rejects": {},
+          "resolved_trades": 1,
+          "total_net_r": -0.55425051,
+          "win_rate_95pct_wilson_ci": [
+            0.0,
+            79.3451
+          ],
+          "win_rate_pct": 0.0,
+          "wins": 0
+        },
+        "5": {
+          "cvar_95_net_r": 0.24848023,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": 0.24848023,
+          "median_net_r": 0.24848023,
+          "outcomes": {
+            "TARGET": 1
+          },
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 1,
+          "total_net_r": 0.24848023,
+          "win_rate_95pct_wilson_ci": [
+            20.6549,
+            100.0
+          ],
+          "win_rate_pct": 100.0,
+          "wins": 1
+        }
+      },
+      "parameters": {
+        "minimum_breach_excursion_atr": 0.1,
+        "pivot_cluster_tolerance_atr": 0.5,
+        "pivot_lookback_bars": 96,
+        "stop_buffer_atr": 0.2
+      },
+      "raw_candidate_signals": 1,
+      "rejection_reason_counts": {
+        "BREACH_PENDING_OR_EPISODE_INVALIDATED": 7,
+        "NO_BOUNDARY_BREACH_WITHIN_REENTRY_WINDOW": 6,
+        "STRUCTURAL_RANGE_NOT_CONFIRMED": 5463
+      }
+    },
+    {
+      "boundary_rejection_detail_counts": {
+        "LOWER_PIVOTS_NOT_CLUSTERED": 2658,
+        "STRUCTURAL_RANGE_CONTAINMENT_NOT_CONFIRMED": 711,
+        "UPPER_PIVOTS_NOT_CLUSTERED": 13007
+      },
+      "config_id": "H3FA-d41c767b3460",
+      "cost_scenarios": {
+        "10": {
+          "cvar_95_net_r": -0.08476179,
+          "max_drawdown_r": 0.08476179,
+          "mean_net_r": -0.08476179,
+          "median_net_r": -0.08476179,
+          "outcomes": {
+            "TARGET": 1
+          },
+          "profit_factor": 0.0,
+          "rejects": {},
+          "resolved_trades": 1,
+          "total_net_r": -0.08476179,
+          "win_rate_95pct_wilson_ci": [
+            0.0,
+            79.3451
+          ],
+          "win_rate_pct": 0.0,
+          "wins": 0
+        },
+        "15": {
+          "cvar_95_net_r": -0.28122593,
+          "max_drawdown_r": 0.28122593,
+          "mean_net_r": -0.28122593,
+          "median_net_r": -0.28122593,
+          "outcomes": {
+            "TARGET": 1
+          },
+          "profit_factor": 0.0,
+          "rejects": {},
+          "resolved_trades": 1,
+          "total_net_r": -0.28122593,
+          "win_rate_95pct_wilson_ci": [
+            0.0,
+            79.3451
+          ],
+          "win_rate_pct": 0.0,
+          "wins": 0
+        },
+        "30": {
+          "cvar_95_net_r": -0.5627834,
+          "max_drawdown_r": 0.5627834,
+          "mean_net_r": -0.5627834,
+          "median_net_r": -0.5627834,
+          "outcomes": {
+            "TARGET": 1
+          },
+          "profit_factor": 0.0,
+          "rejects": {},
+          "resolved_trades": 1,
+          "total_net_r": -0.5627834,
+          "win_rate_95pct_wilson_ci": [
+            0.0,
+            79.3451
+          ],
+          "win_rate_pct": 0.0,
+          "wins": 0
+        },
+        "5": {
+          "cvar_95_net_r": 0.25950028,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": 0.25950028,
+          "median_net_r": 0.25950028,
+          "outcomes": {
+            "TARGET": 1
+          },
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 1,
+          "total_net_r": 0.25950028,
+          "win_rate_95pct_wilson_ci": [
+            20.6549,
+            100.0
+          ],
+          "win_rate_pct": 100.0,
+          "wins": 1
+        }
+      },
+      "parameters": {
+        "minimum_breach_excursion_atr": 0.2,
+        "pivot_cluster_tolerance_atr": 0.5,
+        "pivot_lookback_bars": 96,
+        "stop_buffer_atr": 0.1
+      },
+      "raw_candidate_signals": 1,
+      "rejection_reason_counts": {
+        "BREACH_PENDING_OR_EPISODE_INVALIDATED": 7,
+        "NO_BOUNDARY_BREACH_WITHIN_REENTRY_WINDOW": 6,
+        "STRUCTURAL_RANGE_NOT_CONFIRMED": 5463
+      }
+    },
+    {
+      "boundary_rejection_detail_counts": {
+        "LOWER_PIVOTS_NOT_CLUSTERED": 2658,
+        "STRUCTURAL_RANGE_CONTAINMENT_NOT_CONFIRMED": 711,
+        "UPPER_PIVOTS_NOT_CLUSTERED": 13007
+      },
+      "config_id": "H3FA-1ac6534a8dfb",
+      "cost_scenarios": {
+        "10": {
+          "cvar_95_net_r": -0.08211541,
+          "max_drawdown_r": 0.08211541,
+          "mean_net_r": -0.08211541,
+          "median_net_r": -0.08211541,
+          "outcomes": {
+            "TARGET": 1
+          },
+          "profit_factor": 0.0,
+          "rejects": {},
+          "resolved_trades": 1,
+          "total_net_r": -0.08211541,
+          "win_rate_95pct_wilson_ci": [
+            0.0,
+            79.3451
+          ],
+          "win_rate_pct": 0.0,
+          "wins": 0
+        },
+        "15": {
+          "cvar_95_net_r": -0.27428391,
+          "max_drawdown_r": 0.27428391,
+          "mean_net_r": -0.27428391,
+          "median_net_r": -0.27428391,
+          "outcomes": {
+            "TARGET": 1
+          },
+          "profit_factor": 0.0,
+          "rejects": {},
+          "resolved_trades": 1,
+          "total_net_r": -0.27428391,
+          "win_rate_95pct_wilson_ci": [
+            0.0,
+            79.3451
+          ],
+          "win_rate_pct": 0.0,
+          "wins": 0
+        },
+        "30": {
+          "cvar_95_net_r": -0.55425051,
+          "max_drawdown_r": 0.55425051,
+          "mean_net_r": -0.55425051,
+          "median_net_r": -0.55425051,
+          "outcomes": {
+            "TARGET": 1
+          },
+          "profit_factor": 0.0,
+          "rejects": {},
+          "resolved_trades": 1,
+          "total_net_r": -0.55425051,
+          "win_rate_95pct_wilson_ci": [
+            0.0,
+            79.3451
+          ],
+          "win_rate_pct": 0.0,
+          "wins": 0
+        },
+        "5": {
+          "cvar_95_net_r": 0.24848023,
+          "max_drawdown_r": 0.0,
+          "mean_net_r": 0.24848023,
+          "median_net_r": 0.24848023,
+          "outcomes": {
+            "TARGET": 1
+          },
+          "profit_factor": null,
+          "rejects": {},
+          "resolved_trades": 1,
+          "total_net_r": 0.24848023,
+          "win_rate_95pct_wilson_ci": [
+            20.6549,
+            100.0
+          ],
+          "win_rate_pct": 100.0,
+          "wins": 1
+        }
+      },
+      "parameters": {
+        "minimum_breach_excursion_atr": 0.2,
+        "pivot_cluster_tolerance_atr": 0.5,
+        "pivot_lookback_bars": 96,
+        "stop_buffer_atr": 0.2
+      },
+      "raw_candidate_signals": 1,
+      "rejection_reason_counts": {
+        "BREACH_PENDING_OR_EPISODE_INVALIDATED": 7,
+        "NO_BOUNDARY_BREACH_WITHIN_REENTRY_WINDOW": 6,
+        "STRUCTURAL_RANGE_NOT_CONFIRMED": 5463
+      }
+    }
+  ],
+  "underlying_candidate_event_count_across_grid": 1,
+  "validation": null,
+  "validation_run": false
+}
