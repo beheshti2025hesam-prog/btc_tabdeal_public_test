@@ -53,8 +53,8 @@ The implementation must satisfy all of the following. Exact tunable numeric para
 ### 4.2 Failed-auction event
 
 - A breach is measured against the already-confirmed boundary and normalized by ATR known at that time.
-- The event begins on the first closed candle that breaches the boundary by the frozen minimum excursion.
-- Re-entry occurs only when a subsequent closed 15m candle closes back inside the same boundary. The maximum breach-to-re-entry horizon is selected from the preregistered finite grid and then frozen.
+- The event begins on the first closed candle that breaches the boundary by the frozen minimum excursion **and closes outside that boundary**. A wick-only breach that closes back inside on the same candle is excluded; this keeps H3-FA distinct from v2's same-candle sweep/reclaim.
+- Re-entry occurs only when a subsequent closed 15m candle closes back inside the same boundary. The maximum breach-to-re-entry horizon is fixed at three closed bars.
 - The event is invalidated if the re-entry deadline expires, the range structure is invalidated, or required data are missing/gapped.
 - Use the most extreme price from the breach episode for stop geometry. Do not use any candle after the re-entry decision to set the entry, stop, target, or features.
 - Record breach time, re-entry time, boundary snapshot, ATR, excursion, pivot identities/availability times, and all input candle hashes in the candidate evidence.
@@ -87,7 +87,7 @@ The exact finite grid is frozen in `docs/checkpoints/RANGE_STRATEGY_V3_PARAMETER
 - The grid file and hash must be treated as immutable before the first v3 historical run. Do not expand the grid after seeing results.
 - Train must contain at least 100 resolved, non-overlapping events for parameter selection. If it does not, stop with `INSUFFICIENT_DEVELOPMENT_EVENTS`; do not widen the grid or lower the sample requirement.
 - Select one configuration on train by maximizing mean net R under the 15 bp round-trip assumption, constrained to valid causal data, non-overlapping events, and positive mean net R. Deterministic tie-breaks: lower max drawdown R, then higher resolved event count, then lexicographic config ID.
-- Validation is a one-shot reject-only check of the selected configuration. It cannot trigger a new search, parameter change, or alternate winner. Report all 16 configurations and account for multiple comparisons; the best in-sample result is not proof of edge.
+- Validation is a one-shot reject-only check of the selected configuration. It cannot trigger a new search, parameter change, or alternate winner. Zero resolved validation events means `VALIDATION_INCONCLUSIVE` and no prospective holdout starts; non-positive mean net R at 15 bp means `VALIDATION_REJECTED`. Positive validation expectancy means only `VALIDATION_NOT_REJECTED`, never acceptance. Report all 16 configurations and account for multiple comparisons; the best in-sample result is not proof of edge.
 - If no configuration meets the train constraints or validation rejects it, stop and redesign under a new preregistration rather than widening this grid.
 
 ### 5.3 Prospective untouched holdout
