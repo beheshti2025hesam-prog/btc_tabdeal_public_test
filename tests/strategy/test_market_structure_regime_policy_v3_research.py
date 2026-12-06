@@ -64,3 +64,20 @@ def test_future_directional_event_fails_closed():
     future = StructureEvent("BOS", "BULLISH", NOW, NOW + timedelta(minutes=15), Decimal("101"), "FUTURE")
     with pytest.raises(ValueError, match="STRUCTURE_V3_FUTURE_EVENT"):
         assess_structure_regime_v3_research(_contracting_swings(), [future], observed_at=NOW)
+
+
+def test_invalid_swing_label_fails_closed_instead_of_silently_dropping_evidence():
+    import pytest
+    malformed = _contracting_swings()
+    malformed[-1] = (malformed[-1][0], "NOT_A_STRUCTURE_LABEL")
+    with pytest.raises(ValueError, match="STRUCTURE_V3_SWING_LABEL_INVALID"):
+        assess_structure_regime_v3_research(malformed, [], observed_at=NOW)
+
+
+def test_invalid_swing_kind_fails_closed():
+    import pytest
+    malformed = _contracting_swings()
+    malformed[-1] = (SwingPoint("NOT_A_SWING_KIND", Decimal("100"),
+                                NOW - timedelta(minutes=60), 60), "HL")
+    with pytest.raises(ValueError, match="STRUCTURE_V3_SWING_LABEL_INVALID"):
+        assess_structure_regime_v3_research(malformed, [], observed_at=NOW)
