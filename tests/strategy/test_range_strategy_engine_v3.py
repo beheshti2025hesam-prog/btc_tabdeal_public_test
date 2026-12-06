@@ -223,3 +223,13 @@ def test_latest_pivot_pair_skips_too_close_last_pivot_without_lowering_separatio
     pair = _latest_separated_pair(pivots)
     assert pair == (pivots[0], pivots[2])
     assert pair[1].index-pair[0].index >= 8
+
+
+def test_engine_uses_latest_earlier_separated_pivot_when_last_two_are_too_close():
+    rows = _bars()
+    rows[215] = OHLCVBar(rows[215].timestamp, 100.0, 110.0, 99.0, 100.5, 10.0, 1005.0, True)
+    rows[230] = OHLCVBar(rows[230].timestamp, 100.0, 101.0, 90.0, 99.5, 10.0, 995.0, True)
+    result = _evaluate(rows)
+    assert result.state == "RESEARCH_CANDIDATE"
+    assert result.feature_snapshot["upper_pivot_timestamps"] == [rows[180].timestamp, rows[215].timestamp]
+    assert result.feature_snapshot["lower_pivot_timestamps"] == [rows[195].timestamp, rows[230].timestamp]
