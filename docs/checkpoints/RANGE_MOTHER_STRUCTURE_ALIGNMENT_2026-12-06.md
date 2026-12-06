@@ -66,6 +66,18 @@ Of the 700 contracting-pair snapshots, 654 became RANGE under v3; 46 remained UN
 
 The new structural check is deliberately conservative. With current v2 coverage, Range Confirmation remains blocked; this is safer than silently treating Range's internal indicator filters as independent structural proof.
 
+## Independent historical development replay
+
+The timestamp-aware v3 hypothesis was frozen in docs/checkpoints/RANGE_STRUCTURE_V3_DEV_PREREG_2026-12-06.md before replaying a separate archived interval, with an exclusive cutoff of 2026-11-01 00:00 UTC. No candle at or after the cutoff was used.
+
+On 4,752 eligible snapshots from the earlier Gate.io archive:
+- v2: 1,445 UPTREND, 1,286 DOWNTREND, 2,021 UNKNOWN, zero RANGE.
+- v3 research: 1,445 UPTREND, 1,286 DOWNTREND, 894 RANGE, 1,127 UNKNOWN.
+- 1,003 contracting LH/HL pairs were found; 894 were classified RANGE by v3, while 109 remained UNKNOWN due to a directional break inside the current contraction episode.
+- Directional regime counts were unchanged between v2 and v3.
+
+This independent historical development replay supports the classifier-coverage hypothesis, but it is still not chronological forward validation: the hypothesis was discovered on a later period. A future holdout after 2026-12-06 is still required before acceptance or Mother integration.
+
 ## Data provenance
 
 - Source: Gate.io public Spot, BTC_USDT.
