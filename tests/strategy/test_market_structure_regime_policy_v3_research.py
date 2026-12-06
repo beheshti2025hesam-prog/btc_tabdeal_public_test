@@ -81,3 +81,59 @@ def test_invalid_swing_kind_fails_closed():
                                 NOW - timedelta(minutes=60), 60), "HL")
     with pytest.raises(ValueError, match="STRUCTURE_V3_SWING_LABEL_INVALID"):
         assess_structure_regime_v3_research(malformed, [], observed_at=NOW)
+
+
+
+def test_supported_non_directional_structure_label_event_is_valid_and_does_not_veto_range():
+    label_event = StructureEvent("HH", "NONE", NOW, NOW - timedelta(minutes=120), Decimal("101"), "LABEL")
+    result = assess_structure_regime_v3_research(
+        _contracting_swings(), [_event(150), label_event], observed_at=NOW,
+    )
+    assert result["regime"] == "RANGE"
+    assert result["evidence"]["active_directional_events"] == []
+
+
+def test_unknown_event_name_cannot_be_ignored_even_outside_contraction_episode():
+    import pytest
+    malformed = StructureEvent("SWEEP", "NONE", NOW, NOW - timedelta(minutes=150), Decimal("99"), "UNKNOWN")
+    up = [
+        _s("SWING_HIGH", "LH", 180), _s("SWING_LOW", "HL", 165),
+        _s("SWING_HIGH", "HH", 90), _s("SWING_LOW", "HL", 60),
+    ]
+    with pytest.raises(ValueError, match="STRUCTURE_V3_EVENT_KIND_DIRECTION_INVALID"):
+        assess_structure_regime_v3_research(up, [malformed], observed_at=NOW)
+
+
+def test_bos_or_choch_with_none_direction_is_rejected_on_contracting_swings():
+    import pytest
+    malformed = StructureEvent("BOS", "NONE", NOW, NOW - timedelta(minutes=150), Decimal("99"), "NO_DIRECTION")
+    with pytest.raises(ValueError, match="STRUCTURE_V3_EVENT_KIND_DIRECTION_INVALID"):
+        assess_structure_regime_v3_research(_contracting_swings(), [malformed], observed_at=NOW)
+
+
+def test_structure_label_with_directional_direction_is_rejected():
+    import pytest
+    malformed = StructureEvent("HH", "BULLISH", NOW, NOW - timedelta(minutes=150), Decimal("99"), "WRONG_PAIR")
+    with pytest.raises(ValueError, match="STRUCTURE_V3_EVENT_KIND_DIRECTION_INVALID"):
+        assess_structure_regime_v3_research(_contracting_swings(), [malformed], observed_at=NOW)
+
+
+def test_malformed_event_observed_at_is_rejected_before_classification():
+    import pytest
+    malformed = StructureEvent("BOS", "BEARISH", "not-a-datetime", NOW - timedelta(minutes=150), Decimal("99"), "BAD_TIME")
+    with pytest.raises(ValueError, match="STRUCTURE_V3_EVENT_OBSERVED_AT_INVALID"):
+        assess_structure_regime_v3_research(_contracting_swings(), [malformed], observed_at=NOW)
+
+
+def test_naive_event_timestamp_is_rejected():
+    import pytest
+    malformed = StructureEvent("BOS", "BEARISH", NOW.replace(tzinfo=None), NOW - timedelta(minutes=150), Decimal("99"), "NAIVE_TIME")
+    with pytest.raises(ValueError, match="STRUCTURE_V3_EVENT_OBSERVED_AT_INVALID"):
+        assess_structure_regime_v3_research(_contracting_swings(), [malformed], observed_at=NOW)
+
+
+def test_future_event_observed_at_is_rejected_even_when_reference_time_is_old():
+    import pytest
+    malformed = StructureEvent("BOS", "BEARISH", NOW + timedelta(minutes=1), NOW - timedelta(minutes=150), Decimal("99"), "FUTURE_EVENT_TIME")
+    with pytest.raises(ValueError, match="STRUCTURE_V3_FUTURE_EVENT_OBSERVED_AT"):
+        assess_structure_regime_v3_research(_contracting_swings(), [malformed], observed_at=NOW)
