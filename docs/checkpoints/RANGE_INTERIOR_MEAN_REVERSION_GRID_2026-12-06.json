@@ -1,0 +1,133 @@
+{
+  "schema": "hes_range_interior_mean_reversion_grid_v1",
+  "hypothesis_id": "HES-RANGE-IMR-01",
+  "created_on": "2026-12-06",
+  "frozen": true,
+  "dimensions": {
+    "deviation_threshold_atr": [
+      1.5,
+      2,
+      2.5
+    ],
+    "stop_distance_atr": [
+      0.75,
+      1,
+      1.25
+    ],
+    "max_holding_15m_bars": [
+      8,
+      16
+    ]
+  },
+  "configuration_count": 18,
+  "configurations": [
+    {
+      "config_id": "IMR01-01",
+      "deviation_threshold_atr": 1.5,
+      "stop_distance_atr": 0.75,
+      "max_holding_15m_bars": 8
+    },
+    {
+      "config_id": "IMR01-02",
+      "deviation_threshold_atr": 1.5,
+      "stop_distance_atr": 0.75,
+      "max_holding_15m_bars": 16
+    },
+    {
+      "config_id": "IMR01-03",
+      "deviation_threshold_atr": 1.5,
+      "stop_distance_atr": 1,
+      "max_holding_15m_bars": 8
+    },
+    {
+      "config_id": "IMR01-04",
+      "deviation_threshold_atr": 1.5,
+      "stop_distance_atr": 1,
+      "max_holding_15m_bars": 16
+    },
+    {
+      "config_id": "IMR01-05",
+      "deviation_threshold_atr": 1.5,
+      "stop_distance_atr": 1.25,
+      "max_holding_15m_bars": 8
+    },
+    {
+      "config_id": "IMR01-06",
+      "deviation_threshold_atr": 1.5,
+      "stop_distance_atr": 1.25,
+      "max_holding_15m_bars": 16
+    },
+    {
+      "config_id": "IMR01-07",
+      "deviation_threshold_atr": 2,
+      "stop_distance_atr": 0.75,
+      "max_holding_15m_bars": 8
+    },
+    {
+      "config_id": "IMR01-08",
+      "deviation_threshold_atr": 2,
+      "stop_distance_atr": 0.75,
+      "max_holding_15m_bars": 16
+    },
+    {
+      "config_id": "IMR01-09",
+      "deviation_threshold_atr": 2,
+      "stop_distance_atr": 1,
+      "max_holding_15m_bars": 8
+    },
+    {
+      "config_id": "IMR01-10",
+      "deviation_threshold_atr": 2,
+      "stop_distance_atr": 1,
+      "max_holding_15m_bars": 16
+    },
+    {
+      "config_id": "IMR01-11",
+      "deviation_threshold_atr": 2,
+      "stop_distance_atr": 1.25,
+      "max_holding_15m_bars": 8
+    },
+    {
+      "config_id": "IMR01-12",
+      "deviation_threshold_atr": 2,
+      "stop_distance_atr": 1.25,
+      "max_holding_15m_bars": 16
+    },
+    {
+      "config_id": "IMR01-13",
+      "deviation_threshold_atr": 2.5,
+      "stop_distance_atr": 0.75,
+      "max_holding_15m_bars": 8
+    },
+    {
+      "config_id": "IMR01-14",
+      "deviation_threshold_atr": 2.5,
+      "stop_distance_atr": 0.75,
+      "max_holding_15m_bars": 16
+    },
+    {
+      "config_id": "IMR01-15",
+      "deviation_threshold_atr": 2.5,
+      "stop_distance_atr": 1,
+      "max_holding_15m_bars": 8
+    },
+    {
+      "config_id": "IMR01-16",
+      "deviation_threshold_atr": 2.5,
+      "stop_distance_atr": 1,
+      "max_holding_15m_bars": 16
+    },
+    {
+      "config_id": "IMR01-17",
+      "deviation_threshold_atr": 2.5,
+      "stop_distance_atr": 1.25,
+      "max_holding_15m_bars": 8
+    },
+    {
+      "config_id": "IMR01-18",
+      "deviation_threshold_atr": 2.5,
+      "stop_distance_atr": 1.25,
+      "max_holding_15m_bars": 16
+    }
+  ]
+}
