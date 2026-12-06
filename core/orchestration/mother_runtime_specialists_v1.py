@@ -31,7 +31,9 @@ from forward.strategy_gate_pipeline_v1 import (
 from forward.strategy_policy_v2 import POLICY_VERSION, evaluate as evaluate_strategy
 from forward.strategy_policy_gate_v1 import GATE_VERSION, enforce_final_gates
 from forward.strategy_family_paper_lane_v1 import LANE_VERSION, evaluate_strategy_family_paper_lane
-from forward.range_research_observer_v1 import read_range_research_observation
+from forward.range_research_observer_v1 import (
+    build_range_input_window_provenance, read_range_research_observation,
+)
 from forward.trade_journal_view_v1 import JournalProjectionError, read_decision_journal
 from scripts.analyze_gateio_snapshot_v1 import snapshot
 
@@ -185,10 +187,12 @@ class LiveMarketContextV1:
         if self.range_research_observation is None:
             data = self.load()
             expected_close = int(data["timeframes"]["15m"][-1]["close_time"])
+            expected_provenance = build_range_input_window_provenance(data["timeframes"])
             self.range_research_observation = read_range_research_observation(
                 data_root=self.root,
                 now=self.observed_at,
                 expected_close_time=expected_close,
+                expected_input_window_provenance=expected_provenance,
             )
         return self.range_research_observation
 
