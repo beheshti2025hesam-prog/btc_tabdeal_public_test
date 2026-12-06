@@ -1,7 +1,7 @@
 # HES Trade Agent — Final Review Checkpoint
 ## 2026-12-06
 
-Status: technical review and read-only verification only. No strategy-policy code, Range thresholds, holdout rules, runtime release, service state, Paper/Live authorization, or orders were changed.
+Status: technical review, isolated audit-harness correction, and CI verification. No strategy-policy code, Range thresholds, preregistered holdout rules, runtime release, service state, Paper/Live authorization, or orders were changed.
 
 ## 1. PR #592 — Range observer snapshot binding
 
@@ -13,22 +13,30 @@ Status: technical review and read-only verification only. No strategy-policy cod
 
 ## 2. PR #593 — Mother structural evidence and v3 research policy
 
-- Exact head at review: `8877ec8495c15f6c251dcc9dd859c386dd3e2e3f`.
+- Exact head at final verification: `f89e750f278782fa51530f667d8057ab38067f93`.
 - Base: PR #592 head `7d686fb135206333f2b8bdcf17418b001005476d`.
 - State: Draft / open / unmerged.
-- Exact-head CI: 3/3 workflows successful.
-- The earlier fail-closed finding about malformed event kinds/directions and timestamps was addressed in the current head. That correction is not an independent reviewer approval.
+- Exact-head CI: 3/3 workflows successful; full repository suite: **1,834 passed, 84 subtests passed**.
+- The fail-closed checks for malformed event kinds/directions and timestamps remain in place. No independent reviewer approval is recorded.
 
-### New review blocker: historical replay/audit harness
+### Historical replay/audit harness — corrected and regression-tested
 
-`scripts/audit_range_mother_structure_alignment_v1.py` builds all structure events once with `build_structure_events_v1(all_swings, observed_at=latest)`, then reuses subsets of those events for earlier historical snapshots. The current v3 policy validates every event's `observed_at` against each snapshot's `observed_at` and rejects future-dated events. Therefore, for any earlier snapshot that receives a directional event, the replay now raises `STRUCTURE_V3_FUTURE_EVENT_OBSERVED_AT`. The current unit tests do not execute the full historical audit script, so green CI does not prove that replay path works.
+The audit previously built all structure events once using the final dataset timestamp, then reused those events for earlier snapshots. This conflicted with the v3 policy's future-event validation.
 
-Required correction is in the audit/collector harness: construct evidence with the correct per-snapshot availability timestamp (or an equivalent causal per-snapshot event set), add a full replay regression, and verify deterministic results. Do not weaken the classifier's fail-closed validation to hide this mismatch.
+Correction committed on the PR branch:
+- Each historical snapshot now slices only swings confirmed by that snapshot.
+- Structure events are rebuilt with that snapshot's own `observed_at`.
+- The audit explicitly guards against any directional event whose observed timestamp differs from the current snapshot.
+- Added regression coverage for per-snapshot event timestamps and exclusion of not-yet-confirmed swings.
+
+The first CI run caught a small test contract mismatch (list versus tuple); it was corrected by making the helper return immutable tuple evidence. The latest exact-head full repository run passes: **1,834 passed, 84 subtests passed**. The other two workflow checks also pass.
+
+This resolves the identified historical replay timestamp defect in the audit harness. It does not validate or accept policy v3, authorize strategy candidates, or change any registered holdout rule.
 
 ### Holdout preregistration mismatch
 
 - Forward holdout preregistration freezes implementation commit `8d8621b150bf4027f34b8f0a6c890c47db206b19`.
-- Current PR #593 head `8877ec8495c15f6c251dcc9dd859c386dd3e2e3f` is 8 commits ahead of that frozen commit and includes subsequent policy/test changes.
+- Current PR #593 head `f89e750f278782fa51530f667d8057ab38067f93` is later than that frozen implementation and includes subsequent policy/test and audit-harness changes.
 - The preregistration explicitly says a required code change invalidates that holdout and requires a new preregistration before replacement collection.
 - The frozen commit predates the later event-collection hardening; the current head cannot silently replace it. Do not start the registered holdout with either version until the protocol/code pairing is reconciled through a new, explicit preregistration. Keep all existing rule values unchanged unless the owner explicitly approves a new protocol.
 
@@ -62,7 +70,7 @@ Required correction is in the audit/collector harness: construct evidence with t
 ## Next actions
 
 1. Keep #592 and #593 Draft/unmerged. Obtain a genuine independent review before merge consideration.
-2. Fix and fully replay-test the #593 historical audit harness; then reconcile the preregistered implementation and collector under a new preregistration if any code change is required. Preserve the existing classification rules.
+2. Historical replay timestamp defect in #593's audit harness is corrected and the full repository suite is green. Next reconcile the preregistered implementation and collector under a new preregistration before forward holdout capture. Preserve the existing classification rules.
 3. Build/verify the v3 collector only under the reconciled protocol; capture raw source evidence, hashes, daily coverage, causal event availability and skipped intervals.
 4. Prove Range and Trend candidate-to-Mother-to-Journal paths separately without granting live authority.
 5. Version Learning provenance as a v2 projection while retaining v1 history unchanged.
