@@ -617,7 +617,7 @@ def test_unprovenanced_family_paper_projection_is_excluded_from_precision_setup_
         "orders_placed": False,
     }
     with ledger.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(legacy_projection, sort_keys=True) + "\\n")
+        handle.write(json.dumps(legacy_projection, sort_keys=True) + "\n")
 
     result = evaluate(tmp_path)
     assert result["status"] == "PASS", result
