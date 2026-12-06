@@ -427,3 +427,33 @@ def test_canonical_preapproval_setup_requires_immutable_15m_context(tmp_path):
     assert family["preapproval_paper_eligible_outcomes"] == 1
     row = _read(tmp_path / "family-results" / FAMILY_FILES["trend_breakout"])[0]
     assert row["attribution_source"] == "CANONICAL_PREAPPROVAL_15M_SETUP"
+
+
+def test_unprovenanced_legacy_family_paper_projection_is_not_attributed(tmp_path):
+    candidates = tmp_path / "candidates.jsonl"
+    outcomes = tmp_path / "outcomes.jsonl"
+    candidate = _candidate("family-paper:legacy-unprovenanced-001", "UPTREND")
+    candidate.pop("strategy_family_context")
+    candidate.pop("family_candidate_origin", None)
+    candidate["entry_context"] = {
+        "entry_semantics": "legacy_compact_projection",
+        "fill_model": "unknown",
+        "precision_entry_1m_feed_ready": True,
+    }
+    _write(candidates, [candidate])
+    _write(outcomes, [
+        _outcome("legacy-unprovenanced-outcome", candidate["candidate_event_id"], "losses")
+    ])
+
+    result = sync_strategy_family_result_journals(
+        candidates_path=candidates,
+        outcomes_path=outcomes,
+        output_dir=tmp_path / "family-results",
+    )
+
+    assert result["unattributed_candidate_count"] == 1
+    assert result["unattributed_outcome_count"] == 1
+    assert result["unmatched_outcome_count"] == 0
+    assert result["families"]["trend_breakout"]["candidate_count"] == 0
+    assert result["families"]["trend_breakout"]["outcome_count"] == 0
+    assert not (tmp_path / "family-results" / FAMILY_FILES["trend_breakout"]).exists()
