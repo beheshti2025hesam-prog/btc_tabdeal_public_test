@@ -100,7 +100,11 @@ def evaluate_range_family_shadow_gates(
     news_status: str,
     news_veto_flags: list[str] | tuple[str, ...],
 ) -> dict[str, Any]:
-    """Run Range-specific confirmation and central risk checks without authority."""
+    """Run Range-specific confirmation and central risk checks without authority.
+
+    DIRECT_ENGINE envelopes are built in-memory from the current shared market snapshot;
+    they do not depend on persisted Observer reports.
+    """
     base = {
         "schema": "hes_range_family_shadow_gates_v1",
         "mode": "RESEARCH_DIAGNOSTIC_ONLY",
@@ -113,7 +117,7 @@ def evaluate_range_family_shadow_gates(
         "capital_mutated": False,
         "venue_adapter_called": False,
     }
-    if not isinstance(observation, Mapping) or observation.get("observer_status") != "VERIFIED":
+    if not isinstance(observation, Mapping) or observation.get("observer_status") not in ("VERIFIED", "DIRECT_ENGINE"):
         return {
             **base,
             "status": "BLOCKED_OBSERVER",

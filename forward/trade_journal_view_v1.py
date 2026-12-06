@@ -145,6 +145,85 @@ def _range_research_observation(record: dict[str, Any]) -> dict[str, Any] | None
             "orders_placed": False,
         }
 
+    if observation.get("schema") == "hes_range_direct_engine_evaluation_v1":
+        candidate = family.get("candidate") if isinstance(family, dict) else None
+        gates = family.get("shadow_gates") if isinstance(family, dict) else None
+        if observation.get("observer_status") != "DIRECT_ENGINE":
+            return blocked("JOURNAL_RANGE_DIRECT_ENGINE_STATUS_INVALID")
+        if (
+            observation.get("family_id") != "range_mean_reversion"
+            or observation.get("family_version") != "hes-range-mean-reversion-v2.0.0-research"
+            or observation.get("policy_version") != "2.0.0-research"
+            or observation.get("source") != "gateio_public_spot"
+            or observation.get("symbol") != "BTC_USDT"
+            or observation.get("timeframe") != "15m"
+        ):
+            return blocked("JOURNAL_RANGE_DIRECT_ENGINE_SCOPE_INVALID")
+        stamp = observation.get("observed_at")
+        try:
+            parsed = datetime.fromisoformat(stamp.replace("Z", "+00:00")) if isinstance(stamp, str) else None
+        except ValueError:
+            parsed = None
+        if parsed is None or parsed.tzinfo is None or parsed.utcoffset() is None:
+            return blocked("JOURNAL_RANGE_DIRECT_ENGINE_TIMESTAMP_INVALID")
+        hashes = observation.get("input_window_sha256")
+        if not isinstance(hashes, dict) or set(hashes) != {"15m", "1h", "4h"} or not all(
+            isinstance(hashes.get(tf), str) and len(hashes[tf]) == 64
+            and all(char in "0123456789abcdef" for char in hashes[tf])
+            for tf in ("15m", "1h", "4h")
+        ):
+            return blocked("JOURNAL_RANGE_DIRECT_ENGINE_INPUT_HASH_INVALID")
+        snapshot_hash = observation.get("snapshot_sha256")
+        if not isinstance(snapshot_hash, str) or len(snapshot_hash) != 64 or any(
+            char not in "0123456789abcdef" for char in snapshot_hash
+        ):
+            return blocked("JOURNAL_RANGE_DIRECT_ENGINE_SNAPSHOT_HASH_INVALID")
+        if (
+            observation.get("research_only") is not True
+            or not isinstance(observation.get("cost_model_verified"), bool)
+            or any(observation.get(key) is not False for key in (
+                "candidate_generation_authorized", "confirmation_approved",
+                "risk_approved", "execution_enabled", "orders_placed",
+            ))
+        ):
+            return blocked("JOURNAL_RANGE_DIRECT_ENGINE_AUTHORITY_VIOLATION")
+        if not isinstance(candidate, dict) or candidate.get("state") != observation.get("state"):
+            return blocked("JOURNAL_RANGE_DIRECT_ENGINE_CANDIDATE_INVALID")
+        if not isinstance(gates, dict) or any(gates.get(key) is not False for key in (
+            "candidate_generation_authorized", "paper_candidate_generation_authorized",
+            "decision_authority", "execution_enabled", "orders_placed",
+            "capital_mutated", "venue_adapter_called",
+        )):
+            return blocked("JOURNAL_RANGE_DIRECT_ENGINE_GATES_INVALID")
+        return {
+            "schema": "hes_range_direct_engine_evaluation_v1",
+            "observer_status": "DIRECT_ENGINE",
+            "family_id": "range_mean_reversion",
+            "family_version": "hes-range-mean-reversion-v2.0.0-research",
+            "policy_version": "2.0.0-research",
+            "source": "gateio_public_spot",
+            "symbol": "BTC_USDT",
+            "timeframe": "15m",
+            "observed_at": parsed.astimezone(timezone.utc).isoformat(),
+            "state": observation.get("state"),
+            "direction": observation.get("direction"),
+            "reason_codes": _reason_list(observation.get("reason_codes")),
+            "input_window_sha256": dict(hashes),
+            "snapshot_sha256": snapshot_hash,
+            "input_window_candles": dict(observation.get("input_window_candles", {})),
+            "feature_snapshot": dict(observation.get("feature_snapshot", {}))
+            if isinstance(observation.get("feature_snapshot"), dict) else {},
+            "candidate": dict(candidate),
+            "shadow_gates": dict(gates),
+            "research_only": True,
+            "cost_model_verified": observation.get("cost_model_verified"),
+            "candidate_generation_authorized": False,
+            "confirmation_approved": False,
+            "risk_approved": False,
+            "execution_enabled": False,
+            "orders_placed": False,
+        }
+
     if observation.get("schema") != "hes_range_research_observation_v1":
         return blocked("JOURNAL_RANGE_OBSERVATION_SCHEMA_INVALID")
     if observation.get("observer_status") != "VERIFIED":

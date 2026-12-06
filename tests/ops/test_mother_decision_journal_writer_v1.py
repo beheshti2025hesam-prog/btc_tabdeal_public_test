@@ -312,3 +312,129 @@ def test_same_range_observation_is_idempotent_in_existing_mother_journal_identit
     )
     assert first["event_id"] == repeated["event_id"]
     assert first["event_id"] != next_window["event_id"]
+
+
+
+def test_direct_range_engine_evidence_and_independent_gates_survive_journal_projection(tmp_path):
+    mother = _mother()
+    hashes = {"15m": "a" * 64, "1h": "b" * 64, "4h": "c" * 64}
+    candidate = {
+        "family_id": "range_mean_reversion",
+        "family_version": "hes-range-mean-reversion-v2.0.0-research",
+        "state": "NO_CANDIDATE",
+        "direction": "NONE",
+        "reason_codes": ["RANGE_CLASSIFIER_NOT_CONFIRMED"],
+        "research_only": True,
+        "candidate_generation_authorized": False,
+        "confirmation_approved": False,
+        "risk_approved": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+    observation = {
+        **candidate,
+        "schema": "hes_range_direct_engine_evaluation_v1",
+        "observer_status": "DIRECT_ENGINE",
+        "policy_version": "2.0.0-research",
+        "source": "gateio_public_spot",
+        "symbol": "BTC_USDT",
+        "timeframe": "15m",
+        "observed_at": mother["observed_at"],
+        "input_window_sha256": hashes,
+        "input_window_candles": {"15m": 240, "1h": 240, "4h": 240},
+        "snapshot_sha256": "d" * 64,
+        "feature_snapshot": {"adx_14_15m": 28.0},
+        "cost_model_verified": False,
+    }
+    shadow_gates = {
+        "status": "NO_CANDIDATE",
+        "confirmation": {"state": "NOT_APPLICABLE", "reason_codes": ["NO_RANGE_CANDIDATE"]},
+        "risk": {"state": "NOT_APPLICABLE", "reason_codes": ["NO_RANGE_CANDIDATE"]},
+        "candidate_generation_authorized": False,
+        "paper_candidate_generation_authorized": False,
+        "decision_authority": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+        "capital_mutated": False,
+        "venue_adapter_called": False,
+    }
+    mother["strategy_family_paper_lane"]["research_families"] = {
+        "range_mean_reversion": {
+            "status": "NO_CANDIDATE_ON_SHARED_SNAPSHOT",
+            "reason_codes": ["RANGE_CLASSIFIER_NOT_CONFIRMED"],
+            "candidate": candidate,
+            "observation": observation,
+            "snapshot_sha256": "d" * 64,
+            "input_window_sha256": hashes,
+            "shadow_gates": shadow_gates,
+            "candidate_generation_authorized": False,
+            "paper_candidate_generation_authorized": False,
+            "decision_authority": False,
+            "execution_enabled": False,
+            "orders_placed": False,
+        }
+    }
+
+    row = build_mother_journal_record(mother)
+    path = tmp_path / "journal.jsonl"
+    assert ForwardJournalV1(path).append_event(row) is True
+    projection = read_decision_journal(
+        path, limit=20, matured_verification_path=tmp_path / "matured.jsonl"
+    )
+    projected = projection["events"][0]["range_research_observation"]
+    assert projected["schema"] == "hes_range_direct_engine_evaluation_v1"
+    assert projected["observer_status"] == "DIRECT_ENGINE"
+    assert projected["snapshot_sha256"] == "d" * 64
+    assert projected["input_window_sha256"] == hashes
+    assert projected["candidate"]["state"] == "NO_CANDIDATE"
+    assert projected["shadow_gates"]["confirmation"]["state"] == "NOT_APPLICABLE"
+    assert projected["shadow_gates"]["risk"]["state"] == "NOT_APPLICABLE"
+    assert projected["candidate_generation_authorized"] is False
+    assert projected["execution_enabled"] is False
+    assert projected["orders_placed"] is False
+
+
+def test_family_matrix_and_both_snapshot_evaluations_survive_mother_journal_append(tmp_path):
+    mother = _mother()
+    shared = "9" * 64
+    mother["strategy_family_paper_lane"]["family_evaluation_matrix"] = {
+        "schema": "hes_family_evaluation_matrix_v1",
+        "shared_snapshot_sha256": shared,
+        "families": {
+            "trend_breakout": {
+                "candidate_count": 1,
+                "candidates": [{
+                    "candidate_event_id": "trend-event-001",
+                    "shared_snapshot_sha256": shared,
+                    "confirmation": {"state": "UNCONFIRMED"},
+                    "risk": {"state": "RISK_REJECTED"},
+                }],
+            },
+            "range_mean_reversion": {
+                "candidate_state": "NO_CANDIDATE",
+                "candidate": {"state": "NO_CANDIDATE", "reason_codes": ["RANGE_CLASSIFIER_NOT_CONFIRMED"]},
+                "snapshot_sha256": shared,
+                "input_window_sha256": {"15m": "a" * 64, "1h": "b" * 64, "4h": "c" * 64},
+                "confirmation": {"state": "NOT_APPLICABLE"},
+                "risk": {"state": "NOT_APPLICABLE"},
+                "mother_selection_eligible": False,
+            },
+        },
+        "decision_authority": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+
+    expected = deepcopy(mother["strategy_family_paper_lane"]["family_evaluation_matrix"])
+    row = build_mother_journal_record(mother)
+    stored = row["gate_evidence"]["strategy_family_paper_lane"]["family_evaluation_matrix"]
+    assert stored == expected
+    assert stored["families"]["trend_breakout"]["candidates"][0]["shared_snapshot_sha256"] == shared
+    assert stored["families"]["range_mean_reversion"]["snapshot_sha256"] == shared
+    assert stored["execution_enabled"] is False
+    assert stored["orders_placed"] is False
+
+    path = tmp_path / "journal.jsonl"
+    assert ForwardJournalV1(path).append_event(row) is True
+    persisted = json.loads(path.read_text().splitlines()[0])
+    assert persisted["gate_evidence"]["strategy_family_paper_lane"]["family_evaluation_matrix"] == expected
