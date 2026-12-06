@@ -17,6 +17,10 @@ from .confirmation_engine_v1 import (
     ConfirmationResult,
 )
 from .strategy_gate_pipeline_v1 import evaluate_risk_evidence
+from .market_structure_regime_policy_v2 import (
+    assess_structure_regime_v2,
+    VERSION as STRUCTURE_POLICY_VERSION,
+)
 
 
 @dataclass(frozen=True)
@@ -42,6 +46,7 @@ class _RangeConfirmationPolicy:
     REQUIRED = (
         "candidate_geometry_valid",
         "range_regime_evidence_valid",
+        "mother_structure_regime_valid",
         "sweep_reclaim_evidence_valid",
         "cost_model_verified",
         "news_context_ready",
@@ -93,16 +98,104 @@ def _check(name: str, ok: bool, reason: str, observed_at: datetime) -> Confirmat
     )
 
 
+def _mother_structure_alignment(
+    structure: Mapping[str, Any] | None,
+    observed_at: datetime,
+) -> dict[str, Any]:
+    """Validate same-snapshot Mother structure evidence without granting authority."""
+    unknown = {
+        "state": "UNKNOWN",
+        "regime": "UNKNOWN",
+        "policy_version": None,
+        "reason_codes": ["MOTHER_STRUCTURE_EVIDENCE_MISSING"],
+    }
+    if not isinstance(structure, Mapping):
+        return unknown
+    try:
+        stamp = datetime.fromisoformat(str(structure.get("observed_at", "")).replace("Z", "+00:00"))
+        regime = structure.get("regime")
+        policy_version = structure.get("regime_policy_version")
+        evidence = structure.get("regime_evidence")
+        labels = structure.get("labels")
+        events = structure.get("events")
+        if (
+            stamp.tzinfo is None or stamp.utcoffset() is None
+            or stamp.astimezone(observed_at.tzinfo) != observed_at
+            or structure.get("status") != "OBSERVED"
+            or policy_version != STRUCTURE_POLICY_VERSION
+            or regime not in ("UPTREND", "DOWNTREND", "RANGE", "UNKNOWN")
+            or not isinstance(evidence, Mapping)
+            or evidence.get("policy_version") != STRUCTURE_POLICY_VERSION
+            or evidence.get("regime") != regime
+            or not isinstance(evidence.get("reason_codes"), list)
+            or not evidence.get("reason_codes")
+            or not isinstance(evidence.get("evidence"), Mapping)
+            or not isinstance(labels, list)
+            or not isinstance(events, list)
+            or any(not isinstance(item, str) for item in labels + events)
+        ):
+            return {
+                **unknown,
+                "reason_codes": ["MOTHER_STRUCTURE_EVIDENCE_INVALID_OR_STALE"],
+            }
+        detail = evidence["evidence"]
+        recent_directions = [
+            "BULLISH" if item.endswith("_BULLISH") else "BEARISH"
+            for item in events
+            if item.endswith("_BULLISH") or item.endswith("_BEARISH")
+        ][-3:]
+        if (
+            detail.get("recent_labels") != labels[-8:]
+            or detail.get("recent_directional_events") != recent_directions
+        ):
+            return {
+                **unknown,
+                "reason_codes": ["MOTHER_STRUCTURE_EVIDENCE_INTERNAL_MISMATCH"],
+            }
+        recomputed = assess_structure_regime_v2(labels, events)
+        if (
+            recomputed.get("regime") != regime
+            or recomputed.get("reason_codes") != evidence.get("reason_codes")
+            or recomputed.get("evidence") != detail
+        ):
+            return {
+                **unknown,
+                "reason_codes": ["MOTHER_STRUCTURE_EVIDENCE_POLICY_REPLAY_MISMATCH"],
+            }
+        if regime == "RANGE":
+            return {
+                "state": "PASS", "regime": regime,
+                "policy_version": policy_version,
+                "reason_codes": ["MOTHER_STRUCTURAL_RANGE_CONFIRMED"],
+            }
+        if regime in ("UPTREND", "DOWNTREND"):
+            return {
+                "state": "FAIL", "regime": regime,
+                "policy_version": policy_version,
+                "reason_codes": ["MOTHER_STRUCTURE_NOT_RANGE"],
+            }
+        return {
+            "state": "UNKNOWN", "regime": regime,
+            "policy_version": policy_version,
+            "reason_codes": ["MOTHER_STRUCTURE_REGIME_UNKNOWN"],
+        }
+    except (TypeError, ValueError, OverflowError):
+        return {**unknown, "reason_codes": ["MOTHER_STRUCTURE_EVIDENCE_INVALID_OR_STALE"]}
+
+
 def evaluate_range_family_shadow_gates(
     *,
     observation: Mapping[str, Any] | None,
+    structure: Mapping[str, Any] | None = None,
     observed_at: datetime,
     news_status: str,
     news_veto_flags: list[str] | tuple[str, ...],
 ) -> dict[str, Any]:
     """Run Range-specific confirmation and central risk checks without authority."""
+    structure_alignment = _mother_structure_alignment(structure, observed_at)
     base = {
         "schema": "hes_range_family_shadow_gates_v1",
+        "mother_structure_alignment": structure_alignment,
         "mode": "RESEARCH_DIAGNOSTIC_ONLY",
         "candidate_generation_authorized": False,
         "paper_candidate_generation_authorized": False,
@@ -211,9 +304,16 @@ def evaluate_range_family_shadow_gates(
 
     cost_verified = observation.get("cost_model_verified") is True
     news_ok = news_status == "READY" and not news_veto_flags
+    structure_check = ConfirmationCheck(
+        name="mother_structure_regime_valid",
+        state=structure_alignment["state"],
+        evidence_ref="mother_structure:" + ",".join(structure_alignment["reason_codes"]),
+        observed_at=observed_at,
+    )
     checks = (
         _check("candidate_geometry_valid", geometry_ok, "geometry_and_net_rr", observed_at),
         _check("range_regime_evidence_valid", bool(range_ok), "range_features_and_two_sided_touches", observed_at),
+        structure_check,
         _check("sweep_reclaim_evidence_valid", wick_ok, "closed_candle_sweep_reclaim_and_rsi_mfi", observed_at),
         _check("cost_model_verified", cost_verified, "verified_cost_model", observed_at),
         _check("news_context_ready", news_ok, "news_context_and_veto_flags", observed_at),
