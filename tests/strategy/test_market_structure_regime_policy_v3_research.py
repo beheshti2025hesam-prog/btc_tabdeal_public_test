@@ -137,3 +137,25 @@ def test_future_event_observed_at_is_rejected_even_when_reference_time_is_old():
     malformed = StructureEvent("BOS", "BEARISH", NOW + timedelta(minutes=1), NOW - timedelta(minutes=150), Decimal("99"), "FUTURE_EVENT_TIME")
     with pytest.raises(ValueError, match="STRUCTURE_V3_FUTURE_EVENT_OBSERVED_AT"):
         assess_structure_regime_v3_research(_contracting_swings(), [malformed], observed_at=NOW)
+
+
+
+def test_unknown_event_name_on_contracting_swings_cannot_be_ignored_into_range():
+    import pytest
+    malformed = StructureEvent("SWEEP", "NONE", NOW, NOW - timedelta(minutes=45), Decimal("99"), "UNKNOWN")
+    with pytest.raises(ValueError, match="STRUCTURE_V3_EVENT_KIND_DIRECTION_INVALID"):
+        assess_structure_regime_v3_research(_contracting_swings(), [malformed], observed_at=NOW)
+
+
+def test_malformed_reference_candle_timestamp_is_rejected():
+    import pytest
+    malformed = StructureEvent("BOS", "BEARISH", NOW, "not-a-datetime", Decimal("99"), "BAD_REFERENCE_TIME")
+    with pytest.raises(ValueError, match="STRUCTURE_V3_EVENT_TIME_INVALID"):
+        assess_structure_regime_v3_research(_contracting_swings(), [malformed], observed_at=NOW)
+
+
+def test_naive_reference_candle_timestamp_is_rejected():
+    import pytest
+    malformed = StructureEvent("BOS", "BEARISH", NOW, NOW.replace(tzinfo=None), Decimal("99"), "NAIVE_REFERENCE_TIME")
+    with pytest.raises(ValueError, match="STRUCTURE_V3_EVENT_TIME_INVALID"):
+        assess_structure_regime_v3_research(_contracting_swings(), [malformed], observed_at=NOW)
