@@ -60,6 +60,27 @@ def load(tf: str, path: Path):
     return rows, bars, hashlib.sha256(raw).hexdigest()
 
 
+def build_causal_structure_evidence(all_swings, all_labeled, swing_available_at, observed):
+    """Rebuild structure events from only swings confirmed by this snapshot.
+
+    Event observed_at is deliberately the current snapshot time, never the
+    final timestamp of the entire historical dataset. This preserves causal
+    availability and satisfies the v3 fail-closed timestamp contract.
+    """
+    swing_count = bisect.bisect_right(swing_available_at, observed)
+    causal_swings = all_swings[:swing_count]
+    labeled = all_labeled[:swing_count]
+    events = build_structure_events_v1(causal_swings, observed_at=observed)
+    directional = [
+        event for event in events
+        if event.event in ("BOS", "CHOCH")
+        and event.direction in ("BULLISH", "BEARISH")
+    ]
+    if any(event.observed_at != observed for event in directional):
+        raise ValueError("NONCAUSAL_STRUCTURE_EVENT_OBSERVED_AT")
+    return labeled, directional
+
+
 def main() -> None:
     loaded = {tf: load(tf, path) for tf, path in FILES.items()}
     rows15, raw15, _ = loaded["15m"]
@@ -79,7 +100,6 @@ def main() -> None:
     latest = candles[-1].close_time
     all_swings = confirm_swings_v1(candles, observed_at=latest)
     all_labeled = label_confirmed_swings_v1(all_swings)
-    all_events = build_structure_events_v1(all_swings, observed_at=latest)
     swing_available_at = [
         swing.candle_time + timedelta(minutes=30) for swing in all_swings
     ]
@@ -103,18 +123,10 @@ def main() -> None:
         if n1 < 220 or n4 < 220:
             continue
 
-        swing_count = bisect.bisect_right(swing_available_at, observed)
-        labeled = all_labeled[:swing_count]
+        labeled, directional = build_causal_structure_evidence(
+            all_swings, all_labeled, swing_available_at, observed,
+        )
         causal_labels = [label for _, label in labeled if label != "UNCLASSIFIED"]
-        causal_events = [
-            event for event in all_events
-            if event.reference_candle_time + timedelta(minutes=30) <= observed
-        ]
-        directional = [
-            event for event in causal_events
-            if event.event in ("BOS", "CHOCH")
-            and event.direction in ("BULLISH", "BEARISH")
-        ]
         event_names = [f"{event.event}_{event.direction}" for event in directional]
         v2 = assess_structure_regime_v2(causal_labels, event_names)
         v3 = assess_structure_regime_v3_research(
