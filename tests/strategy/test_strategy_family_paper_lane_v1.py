@@ -10,9 +10,13 @@ from forward.indicator_strategy_family_v1 import IndicatorCandidate
 
 
 def _rows(tf):
+    seconds = {"15m": 900, "1h": 3600, "4h": 14400}[tf]
+    shared_15m_close = ((1_700_000_000 // 900) + 220) * 900
+    last_close = (shared_15m_close // seconds) * seconds
+    first_open = last_close - 220 * seconds
     return [{
-        "open_time": 1_700_000_000 + i * {"15m": 900, "1h": 3600, "4h": 14400}[tf],
-        "close_time": 1_700_000_000 + (i + 1) * {"15m": 900, "1h": 3600, "4h": 14400}[tf],
+        "open_time": first_open + i * seconds,
+        "close_time": first_open + (i + 1) * seconds,
         "open": "100", "high": "102", "low": "98", "close": "101",
         "volume": "10", "quote_volume": "1000", "closed": True,
     } for i in range(220)]
@@ -311,3 +315,40 @@ def test_range_observation_wrong_identity_or_candle_close_is_not_trusted(monkeyp
     )
     assert result["research_families"]["range_mean_reversion"]["status"] == "NO_CANDIDATE_ON_SHARED_SNAPSHOT"
     assert result["candidate_count"] == 1
+
+
+def test_range_engine_uses_last_closed_15m_timestamp_not_wall_clock(monkeypatch):
+    _patch_engines(monkeypatch)
+    data = _inputs()
+    expected_close = int(data["timeframes"]["15m"][-1]["close_time"])
+    expected_observed_at = datetime.fromtimestamp(expected_close, timezone.utc)
+    captured = {}
+
+    def fake_range_engine(**kwargs):
+        captured["observed_at"] = kwargs["observed_at"]
+        return SimpleNamespace(
+            state="NO_CANDIDATE",
+            reason_codes=("TEST_NO_CANDIDATE",),
+            as_dict=lambda: {
+                "state": "NO_CANDIDATE", "direction": "NONE",
+                "reason_codes": ["TEST_NO_CANDIDATE"],
+                "observed_at": kwargs["observed_at"].isoformat(),
+                "cost_model_verified": False,
+            },
+        )
+
+    monkeypatch.setattr(lane, "evaluate_range_strategy", fake_range_engine)
+    result = lane.evaluate_strategy_family_paper_lane(
+        data=data,
+        structure={"status": "OBSERVED", "regime": "DOWNTREND", "events": ["BOS_BEARISH"]},
+        observed_at=datetime.now(timezone.utc),
+        precision_entry_1m={"status": "READY"},
+        news_context={"status": "READY", "veto_flags": []},
+    )
+    research = result["research_families"]["range_mean_reversion"]
+    assert captured["observed_at"] == expected_observed_at
+    assert research["observation"]["observed_at"] == expected_observed_at.isoformat()
+    assert research["snapshot_sha256"] == result["family_evaluation_matrix"]["shared_snapshot_sha256"]
+    assert research["candidate_generation_authorized"] is False
+    assert result["execution_enabled"] is False
+    assert result["orders_placed"] is False

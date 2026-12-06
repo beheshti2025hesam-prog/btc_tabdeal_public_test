@@ -6,12 +6,13 @@ import core.orchestration.mother_runtime_specialists_v1 as mother_runtime
 from forward.indicator_strategy_family_v1 import IndicatorCandidate
 
 
-BASE = 1_700_000_000
+BASE = (1_700_000_000 // 900) * 900
 
 
 def _rows(tf, end_time):
     seconds = {"15m": 900, "1h": 3600, "4h": 14400}[tf]
-    start = end_time - 220 * seconds
+    last_close = (end_time // seconds) * seconds
+    start = last_close - 220 * seconds
     return [{
         "open_time": start + i * seconds,
         "close_time": start + (i + 1) * seconds,

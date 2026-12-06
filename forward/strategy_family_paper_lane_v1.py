@@ -16,7 +16,7 @@ from .strategy_family_router_v1 import route_strategy_family
 from .range_strategy_engine_v2 import CostModel, evaluate_range_strategy
 from .range_family_shadow_gates_v1 import evaluate_range_family_shadow_gates
 
-LANE_VERSION = "hes-strategy-family-paper-lane-v1.1.0"
+LANE_VERSION = "hes-strategy-family-paper-lane-v1.2.0"
 SOURCE = "gateio_public_spot"
 SYMBOL = "BTC_USDT"
 TIMEFRAMES = ("15m", "1h", "4h")
@@ -152,9 +152,15 @@ def evaluate_strategy_family_paper_lane(
         round_trip_cost_fraction=0.0,
         verified=False,
     )
+    # Range v2 binds its observation to the close of the latest closed 15m
+    # candle, not the wall-clock request time. The latter can be seconds or
+    # minutes after the candle close and is not a valid market snapshot ID.
+    range_observed_at = datetime.fromtimestamp(
+        int(rows_by_tf["15m"][-1]["close_time"]), timezone.utc,
+    )
     range_candidate = evaluate_range_strategy(
         source=SOURCE, symbol=SYMBOL, timeframe="15m",
-        observed_at=observed_at,
+        observed_at=range_observed_at,
         bars_15m=range_bars["15m"], bars_1h=range_bars["1h"],
         bars_4h=range_bars["4h"], cost_model=effective_range_cost,
     )
@@ -172,7 +178,7 @@ def evaluate_strategy_family_paper_lane(
         "input_window_candles": {tf: len(range_bars[tf]) for tf in TIMEFRAMES},
         "snapshot_sha256": _hash({
             "source": SOURCE, "symbol": SYMBOL,
-            "observed_at": observed_at.isoformat(),
+            "observed_at": range_observed_at.isoformat(),
             "input_window_sha256": range_input_hashes,
         }),
         "research_only": True,
