@@ -13,7 +13,8 @@ from .range_strategy_engine_v3 import RangeV3Evaluation, _canonical_json
 def append_evaluation(path: Path, evaluation: RangeV3Evaluation) -> str:
     """Append one evaluation under a research/staging path; duplicate IDs are no-ops."""
     target = Path(path)
-    if not any(part in {"research", "staging"} for part in target.parts):
+    resolved_target = target.resolve()
+    if not any(part in {"research", "staging"} for part in resolved_target.parts):
         raise ValueError("RANGE_V3_JOURNAL_PATH_NOT_RESEARCH")
     if not isinstance(evaluation, RangeV3Evaluation):
         raise TypeError("RANGE_V3_EVALUATION_REQUIRED")

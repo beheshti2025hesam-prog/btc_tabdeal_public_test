@@ -129,6 +129,14 @@ class RangeV3Evaluation:
     execution_enabled: bool = False
     orders_placed: bool = False
 
+    def __post_init__(self) -> None:
+        if self.research_only is not True or any(
+            flag is not False for flag in (
+                self.candidate_generation_authorized, self.confirmation_approved,
+                self.risk_approved, self.mother_selection_eligible,
+                self.execution_enabled, self.orders_placed)):
+            raise ValueError("RANGE_V3_AUTHORITY_FLAGS_MUST_REMAIN_DISABLED")
+
     def as_dict(self) -> dict:
         result = asdict(self)
         result["reason_codes"] = list(self.reason_codes)
@@ -294,6 +302,7 @@ def evaluate_range_strategy_v3(*, source: str, symbol: str, timeframe: str,
         "config_id": config.config_id, "family_version": FAMILY_VERSION,
         "cost_model_id": cost_model.model_id,
         "cost_fraction": cost_model.round_trip_cost_fraction,
+        "cost_model_verified": cost_model.verified,
     })).hexdigest()[:24]
     last_index = len(bars) - 1
     possible = []

@@ -194,3 +194,20 @@ def test_boolean_and_float_lookback_values_are_not_accepted_as_integer_config():
         RangeV3Config(True, 0.50, 0.10, 0.10)
     with pytest.raises(ValueError, match="RANGE_V3_CONFIG_LOOKBACK_OUTSIDE_FROZEN_GRID"):
         RangeV3Config(64.0, 0.50, 0.10, 0.10)
+
+
+def test_evaluation_dataclass_cannot_be_constructed_with_authority_enabled():
+    from dataclasses import replace
+    candidate = _evaluate()
+    with pytest.raises(ValueError, match="RANGE_V3_AUTHORITY_FLAGS_MUST_REMAIN_DISABLED"):
+        replace(candidate, execution_enabled=True)
+
+
+def test_research_journal_detects_same_evaluation_id_with_changed_payload(tmp_path):
+    from dataclasses import replace
+    result = _evaluate()
+    path = tmp_path / "research" / "range_v3_collision.jsonl"
+    assert append_evaluation(path, result) == "RECORDED"
+    changed = replace(result, feature_snapshot={**result.feature_snapshot, "tampered": True})
+    with pytest.raises(ValueError, match="RANGE_V3_JOURNAL_ID_COLLISION"):
+        append_evaluation(path, changed)
