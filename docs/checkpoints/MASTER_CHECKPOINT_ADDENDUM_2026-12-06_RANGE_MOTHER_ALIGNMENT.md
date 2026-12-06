@@ -7,14 +7,14 @@
 ## Current PR state
 
 - PR #592 — Range Observer Snapshot-Binding fix. Draft, open, unmerged. All three GitHub Actions workflows completed successfully on head `7d686fb135206333f2b8bdcf17418b001005476d`.
-- PR #593 — independent Mother structural evidence for Range + timestamp-aware v3 research audit. Draft, open, based on PR #592. The original code-bearing commit passed all three workflows. A fail-closed hardening change was added at head `8d8621b150bf4027f34b8f0a6c890c47db206b19`; its new CI must complete before review is closed.
+- PR #593 — independent Mother structural evidence for Range + timestamp-aware v3 research audit. Draft, open, based on PR #592. The original code-bearing commit passed all three workflows. A fail-closed hardening change was added at code head `8d8621b150bf4027f34b8f0a6c890c47db206b19`. All three GitHub Actions workflows now pass on that exact code commit: Native OHLCV Dashboard Single Path, Native OHLCV Browser Render Smoke, and full repository regression.
 - Do not merge PR #593 before PR #592. No production deployment, service restart, Paper/Live activation, or orders.
 
 ## PR #592 finding and fix
 
 The Range v2 observer previously accepted self-consistent hashes without proving that they described the actual candles loaded by Mother. PR #592 recomputes 15m/1h/4h bounded OHLCV hashes from Mother's loaded snapshot and checks exact hash/count equality in both the observer and Paper-lane adapter. Invalid observations fail closed and untrusted reason codes are not propagated.
 
-The PR #592 head has all three Actions workflows successful. It remains Draft/open/unmerged pending dependency-ordered review.
+The PR #592 head has all three Actions workflows successful. I also compared its canonical hash payload and last-240-row window against the Range v2 runner's actual selection and serialization; the representations match. It remains Draft/open/unmerged pending dependency-ordered review.
 
 ## PR #593 Mother ↔ Range alignment
 
@@ -50,7 +50,7 @@ This is historical development evidence only, not chronological forward validati
 
 ## Additional fail-closed defect fixed
 
-Review found that v3 silently skipped invalid swing labels/kinds. This contradicted the preregistered fail-closed rule and could let malformed input disappear before classification. The policy now raises deterministic errors for malformed Swing records, invalid labels/kinds, and non-aware swing timestamps. Two regression tests were added. Latest head: `8d8621b150bf4027f34b8f0a6c890c47db206b19`. Await fresh CI before accepting the fix.
+Review found that v3 silently skipped invalid swing labels/kinds. This contradicted the preregistered fail-closed rule and could let malformed input disappear before classification. The policy now raises deterministic errors for malformed Swing records, invalid labels/kinds, and non-aware swing timestamps. Two regression tests were added. Latest code commit: `8d8621b150bf4027f34b8f0a6c890c47db206b19`; all three GitHub Actions workflows pass on this exact code commit. Later commits add only documentation.
 
 ## Prospective forward holdout preregistration
 
@@ -73,4 +73,4 @@ Created `docs/checkpoints/RANGE_STRUCTURE_V3_FORWARD_HOLDOUT_PREREG_2026-12-06.m
 
 ## Next action
 
-Review PR #592 first, then PR #593 after its fresh CI passes. Do not merge either automatically. Begin prospective data collection only after the frozen implementation is reviewed and the holdout archive/collection process is verified. Any code change invalidates the holdout preregistration.
+Review PR #592 first, then PR #593. Both are still Draft/open/unmerged; CI is green on both code heads. Do not merge either automatically. Begin prospective data collection only after the frozen implementation is reviewed and the holdout archive/collection process is verified. Any code change invalidates the holdout preregistration.
