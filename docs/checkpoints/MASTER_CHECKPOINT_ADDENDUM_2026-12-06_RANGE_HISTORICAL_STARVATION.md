@@ -24,15 +24,15 @@ Determine whether the Range v2 zero-candidate result was caused only by the rece
   `/opt/hes-trade-agent/staging/range-historical-sweep-20261206.json`
 - Report SHA-256: `92bf8e00071fb08a25d17f764635c3ec3bced8c7551f7d568df4dee67b845b30`.
 
-## Independent corroboration
-The existing 90-day Range v2 research report also recorded zero raw candidates. Its source had 8,639 closed 15m candles and no gaps; its HTF candles were also causally resampled from the same 15m source. This confirms candidate starvation predates the PR #587 timestamp correction.
+## Prior research comparison (not independent OOS)
+A separate earlier 90-day Range v2 report also recorded zero raw candidates (8,639 closed 15m candles, zero source gaps). Its source interval, 2026-08-06 through 2026-11-04, overlaps the current 100-day interval, 2026-08-27 through 2026-12-05. It is a separate prior research run, but **not an independent holdout** and must not be presented as independent OOS corroboration.
 
 ## Interpretation
 - The timestamp defect in PR #587 was a real integration defect and is fixed, but it was not the reason for the historical zero-candidate result.
 - Current Range v2 policy has not demonstrated candidate-generation viability on either historical study.
 - First-failure counts identify where the policy most often stops, but do not establish which thresholds should change. No threshold or policy mutation is justified by these counts.
 - Do not lower filters merely to manufacture candidates.
-- A separate, versioned Range research hypothesis is needed, with preregistered changes, causal feature definitions, chronological train/validation/holdout partitions, realistic cost sensitivity, and minimum sample requirements. Keep current v2 frozen as the control.
+- A separate, versioned Range research hypothesis is needed, with preregistered changes, a distinct untouched holdout, causal feature definitions, realistic cost sensitivity, and minimum sample requirements. Keep current v2 frozen as the control.
 
 ## Mother / execution boundary
 - Range remains research-only and excluded from Mother selection.
