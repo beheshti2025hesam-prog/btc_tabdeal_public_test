@@ -45,7 +45,7 @@ The implementation must satisfy all of the following. Exact tunable numeric para
 
 - Use confirmed 15m swing pivots, not the v2 rolling 10th/90th percentile boundary calculation.
 - A pivot may be used only after its right-side confirmation candles have closed. The initial implementation proposal is a symmetric two-bar left/right pivot; the pivot timestamp remains the original pivot bar, while its availability timestamp is the close of the final confirmation bar.
-- Build upper and lower boundary clusters from confirmed pivots in a finite prior-only lookback. The cluster tolerance, lookback, minimum pivot count per side, and minimum separation are train-selected from a small, preregistered grid.
+- Build upper and lower boundary clusters from confirmed pivots in a finite prior-only lookback. The lookback and cluster tolerance are selected from the frozen grid. Minimum pivot count (two per side) and minimum separation (eight bars) are fixed, not tuned.
 - Boundary values are derived deterministically from the qualifying pivot cluster (median pivot price). The current signal candle is excluded from boundary construction.
 - The range-state filter is structural: repeated upper and lower pivots plus a bounded share of closes remaining inside the envelope. CHOP and Efficiency Ratio may be recorded as diagnostic features, but v2's hard CHOP/ER conjunction is not copied into v3 by default.
 - Any 1h/4h context must use fully closed candles available at the 15m decision timestamp. Resampled context must be labeled as derived from the same 15m source, not as an independent feed.
