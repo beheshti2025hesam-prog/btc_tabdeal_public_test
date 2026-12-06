@@ -1,0 +1,52 @@
+{
+  "authority": {
+    "candidate_generation_authorized": false,
+    "execution_enabled": false,
+    "mother_selection_eligible": false,
+    "orders_placed": false
+  },
+  "cost_sensitivity_bps_round_trip": [5, 10, 15, 30],
+  "family_version": "hes-range-mean-reversion-v3.0.0-research",
+  "fixed": {
+    "breach_to_reentry_max_bars": 3,
+    "entry": "next_contiguous_15m_open_after_reentry_close",
+    "intrabar_ambiguity": "stop_first_unless_complete_1m_sequence_resolves",
+    "maximum_holding_bars": 64,
+    "minimum_confirmed_pivots_per_side": 2,
+    "minimum_pivot_separation_bars": 8,
+    "pivot_left_bars": 2,
+    "pivot_right_bars": 2,
+    "range_containment_min_share": 0.70,
+    "range_containment_window_bars": 64,
+    "stop": "episode_extreme_plus_configured_atr_buffer",
+    "target": "range_midpoint"
+  },
+  "grid": {
+    "minimum_breach_excursion_atr": [0.10, 0.20],
+    "pivot_cluster_tolerance_atr": [0.25, 0.50],
+    "pivot_lookback_bars": [64, 96],
+    "stop_buffer_atr": [0.10, 0.20]
+  },
+  "grid_cardinality": 16,
+  "hypothesis_id": "H3-FA",
+  "schema": "hes_range_v3_parameter_grid_v1",
+  "selection": {
+    "constraints": [
+      "valid_causal_data",
+      "non_overlapping_events",
+      "positive_mean_net_R_at_primary_cost"
+    ],
+    "objective": "maximize_mean_net_R",
+    "primary_cost_bps": 15,
+    "tie_break_order": [
+      "lower_max_drawdown_R",
+      "higher_resolved_event_count",
+      "lexicographic_config_id"
+    ],
+    "train_minimum_resolved_non_overlapping_events": 100,
+    "validation": "one_shot_reject_only_no_retuning"
+  },
+  "setup_timeframe": "15m",
+  "source": "gateio_public_spot",
+  "symbol": "BTC_USDT"
+}

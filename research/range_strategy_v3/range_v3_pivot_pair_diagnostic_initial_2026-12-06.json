@@ -1,0 +1,27 @@
+{
+  "boundary_evaluation_count": 16422,
+  "boundary_rejection_counts": {
+    "LOWER_PIVOTS_NOT_CLUSTERED": 336,
+    "LOWER_PIVOT_SEPARATION_TOO_SMALL": 3339,
+    "STRUCTURAL_RANGE_CONTAINMENT_NOT_CONFIRMED": 150,
+    "UPPER_PIVOTS_NOT_CLUSTERED": 2277,
+    "UPPER_PIVOT_SEPARATION_TOO_SMALL": 10305
+  },
+  "breach_candles_after_valid_boundaries": {
+    "SHORT": 3
+  },
+  "config": {
+    "minimum_breach_excursion_atr": 0.1,
+    "pivot_cluster_tolerance_atr": 0.5,
+    "pivot_lookback_bars": 64,
+    "stop_buffer_atr": 0.1
+  },
+  "interpretation": "The last-two-pivots selection rule was stricter than the preregistered minimum-separation definition. No parameter threshold was changed. The selector now uses the latest confirmed pivot and the latest predecessor at least 8 bars earlier, then applies the unchanged cluster tolerance.",
+  "prospective_holdout_started": false,
+  "schema": "hes_range_v3_initial_pivot_pair_diagnostic_v1",
+  "source_sha256": "185df68cd1bd73fdd5373d551507332a336c92ec86bcbddf808ee22e20ecfd3a",
+  "status": "DIAGNOSTIC_ONLY_SUPERSEDED",
+  "train_end_index": 5760,
+  "valid_boundary_evaluations": 15,
+  "validation_run": false
+}

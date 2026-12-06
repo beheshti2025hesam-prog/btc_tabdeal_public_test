@@ -1,0 +1,33 @@
+{
+  "all_authority_flags_false": true,
+  "candidate_signal_index": 4258,
+  "config_id": "H3FA-abaf6c16ca8e",
+  "direction": "SHORT",
+  "engine_sha256": "4a8ba49253275c7a0a4b5aa8e5cf228b972b7e62c6784dadb683739cec7961ba",
+  "entry_method": "NEXT_CONTIGUOUS_15M_OPEN_AFTER_REENTRY_CLOSE",
+  "entry_price_next_open": 83082.1,
+  "evaluation_id": "H3FA-EVAL-bf958819f9f515c397009f15",
+  "event_id": "H3FA-EVENT-871f5ab60a63cd69a8a2b0a9",
+  "exit_index": 4259,
+  "exit_outcome": "TARGET",
+  "exit_price": 83011.9,
+  "exit_timeframe": "15m",
+  "grid_sha256": "d30aeec5d5a8520e75dddb9596f6230271ad0f6a7ad08999f50079e5d871a1d4",
+  "gross_rr_at_signal": 1.0159722703276615,
+  "hypothesis_id": "H3-FA",
+  "interpretation": "The single event reached the midpoint target on the next 15m candle, but the assumed round-trip cost exceeded the gross reward at 10 bp and above. This is one observation only and cannot establish edge or a stable win rate.",
+  "net_r_by_round_trip_cost_bps": {
+    "10": -0.08476179,
+    "15": -0.28122593,
+    "30": -0.5627834,
+    "5": 0.25950028
+  },
+  "prospective_holdout_started": false,
+  "runner_sha256": "2ef9ee15db760df5b06b8775278a0c0314f3ac8b3e80fea9c2e901a98c6c431d",
+  "schema": "hes_range_v3_single_candidate_event_audit_v1",
+  "signal_close_time_utc": "2026-10-11T03:00:00+00:00",
+  "source_sha256": "185df68cd1bd73fdd5373d551507332a336c92ec86bcbddf808ee22e20ecfd3a",
+  "stop_loss": 83150.99794615201,
+  "take_profit_midpoint": 83011.9,
+  "validation_run": false
+}
