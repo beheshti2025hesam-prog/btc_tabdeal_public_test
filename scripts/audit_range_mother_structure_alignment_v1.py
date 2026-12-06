@@ -71,11 +71,11 @@ def build_causal_structure_evidence(all_swings, all_labeled, swing_available_at,
     causal_swings = all_swings[:swing_count]
     labeled = all_labeled[:swing_count]
     events = build_structure_events_v1(causal_swings, observed_at=observed)
-    directional = [
+    directional = tuple(
         event for event in events
         if event.event in ("BOS", "CHOCH")
         and event.direction in ("BULLISH", "BEARISH")
-    ]
+    )
     if any(event.observed_at != observed for event in directional):
         raise ValueError("NONCAUSAL_STRUCTURE_EVENT_OBSERVED_AT")
     return labeled, directional
