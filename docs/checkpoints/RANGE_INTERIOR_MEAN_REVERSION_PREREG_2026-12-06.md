@@ -41,7 +41,7 @@ The frozen VWAP reference, ATR, range envelope, regime provenance, signal close,
 
 ## 4. Frozen configuration grid
 
-The complete Cartesian grid is stored in `docs/checkpoints/RANGE_INTERIOR_MEAN_REVERSION_GRID_2026-12-06.json` and SHA-256 recorded in the PR description/checkpoint.
+The complete Cartesian grid is stored in `docs/checkpoints/RANGE_INTERIOR_MEAN_REVERSION_GRID_2026-12-06.json` and SHA-256 `6ceb815c1145d3bf7ef4b19213eecfe855b7eba768a99276062dbe278fb22971`.
 
 - Deviation threshold z: 1.5, 2.0, 2.5 ATR.
 - Stop distance: 0.75, 1.00, 1.25 ATR from next-open entry.
