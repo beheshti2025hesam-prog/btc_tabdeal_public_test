@@ -1,0 +1,62 @@
+{
+  "base_volume_used": false,
+  "duplicates": 0,
+  "end_exclusive_utc": "2026-05-01T00:00:00+00:00",
+  "gaps": 0,
+  "monthly_sources": [
+    {
+      "compressed_bytes": 16114,
+      "month": "202601",
+      "raw_bytes": 40122,
+      "rows_in_interval": 744,
+      "sha256_csv": "6e9b8d718419091dd562a56b45bb06c987603c2b78dd425152c677af0eed6e7a",
+      "sha256_gzip": "575fe9d4821aacdc1c8c89579fc05d95f39b3ac2c46830af728b4d07e0a65fde",
+      "url": "https://download.gatedata.org/spot/candlesticks_1h/202601/BTC_USDT-202601.csv.gz"
+    },
+    {
+      "compressed_bytes": 14901,
+      "month": "202602",
+      "raw_bytes": 36354,
+      "rows_in_interval": 672,
+      "sha256_csv": "4cd291d0e68c4b235d19df8823453e8c09b15a42ca2be74dc55688736ec1e762",
+      "sha256_gzip": "3cf315a9ee59ea49494b3d5d5b58f5c2139974da30f19f306f1ff4a5cf632ac9",
+      "url": "https://download.gatedata.org/spot/candlesticks_1h/202602/BTC_USDT-202602.csv.gz"
+    },
+    {
+      "compressed_bytes": 16323,
+      "month": "202603",
+      "raw_bytes": 40181,
+      "rows_in_interval": 744,
+      "sha256_csv": "ee9d02317c254c66223b6300c639e7755a074e691d0fe60a8cb891e003d75cbc",
+      "sha256_gzip": "6e51143baa12b2efd1c1e4ce335453cef1d04ebabcfd5ecfc70fb85c3c2e5ec2",
+      "url": "https://download.gatedata.org/spot/candlesticks_1h/202603/BTC_USDT-202603.csv.gz"
+    },
+    {
+      "compressed_bytes": 15505,
+      "month": "202604",
+      "raw_bytes": 38737,
+      "rows_in_interval": 720,
+      "sha256_csv": "df7e68aa93aa1267042f74820a71a0baf24c203748423490b878e9d5afbef3cd",
+      "sha256_gzip": "6c8b2365d8e171157b7376151248d3f76dffda59e06c24606fc4abeb2ce2593c",
+      "url": "https://download.gatedata.org/spot/candlesticks_1h/202604/BTC_USDT-202604.csv.gz"
+    }
+  ],
+  "normalized_bytes": 627714,
+  "normalized_file": "/opt/hes-trade-agent/evidence/research/imr_02/gateio_btcusdt_1h_dev_20260101_20260501.jsonl",
+  "normalized_sha256": "ad8d42e398753dab11ec4223e8c242024680d8d0cd4d4ecf0de8ad538f822165",
+  "outcome_inspected_before_preregistration": false,
+  "overlap_with_imr01": false,
+  "quote_volume_available": false,
+  "rows": 2880,
+  "schema": "hes_imr_02_dev_dataset_manifest_v1",
+  "signal_fields_used": [
+    "open",
+    "high",
+    "low",
+    "close"
+  ],
+  "source": "Gate.io official spot historical candlesticks archive",
+  "start_utc": "2026-01-01T00:00:00+00:00",
+  "symbol": "BTC_USDT",
+  "timeframe": "1h"
+}
