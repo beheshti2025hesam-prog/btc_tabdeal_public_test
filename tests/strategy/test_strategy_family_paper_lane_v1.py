@@ -5,7 +5,9 @@ from types import SimpleNamespace
 import pytest
 
 import forward.strategy_family_paper_lane_v1 as lane
-from forward.range_research_observer_v1 import build_range_observation_id
+from forward.range_research_observer_v1 import (
+    build_range_input_window_provenance, build_range_observation_id,
+)
 from forward.indicator_strategy_family_v1 import IndicatorCandidate
 
 
@@ -190,7 +192,8 @@ def test_verified_range_observation_is_exposed_only_as_research_not_candidate(mo
     _patch_engines(monkeypatch)
     close_time = _inputs()["timeframes"]["15m"][-1]["close_time"]
     observed_at = datetime.fromtimestamp(close_time, timezone.utc).isoformat()
-    input_hashes = {"15m": "a" * 64, "1h": "b" * 64, "4h": "c" * 64}
+    input_provenance = build_range_input_window_provenance(_inputs()["timeframes"])
+    input_hashes = input_provenance["input_window_sha256"]
     observation = {
         "schema": "hes_range_research_observation_v1",
         "observer_status": "VERIFIED",
@@ -208,7 +211,7 @@ def test_verified_range_observation_is_exposed_only_as_research_not_candidate(mo
         "timeframe": "15m",
         "observed_at": observed_at,
         "input_window_sha256": input_hashes,
-        "input_window_candles": {"15m": 240, "1h": 240, "4h": 240},
+        "input_window_candles": input_provenance["input_window_candles"],
         "state": "RESEARCH_CANDIDATE",
         "direction": "LONG",
         "reason_codes": ["PERSISTENT_TWO_SIDED_RANGE", "BOUNDARY_SWEEP_AND_RECLAIM"],
@@ -307,3 +310,43 @@ def test_range_observation_wrong_identity_or_candle_close_is_not_trusted(monkeyp
     )
     assert result["research_families"]["range_mean_reversion"]["status"] == "OBSERVER_UNAVAILABLE"
     assert result["candidate_count"] == 1
+
+
+def test_self_consistent_range_observation_hashes_must_match_mother_snapshot(monkeypatch):
+    _patch_engines(monkeypatch)
+    data = _inputs()
+    close_time = data["timeframes"]["15m"][-1]["close_time"]
+    observed_at = datetime.fromtimestamp(close_time, timezone.utc).isoformat()
+    fake_hashes = {"15m": "f" * 64, "1h": "e" * 64, "4h": "d" * 64}
+    observation = {
+        "schema": "hes_range_research_observation_v1",
+        "observer_status": "VERIFIED",
+        "observation_id": build_range_observation_id(
+            policy_version="2.0.0-research", observed_at=observed_at,
+            input_window_sha256=fake_hashes,
+        ),
+        "family_id": "range_mean_reversion",
+        "family_version": "hes-range-mean-reversion-v2.0.0-research",
+        "policy_id": "HES_RANGE_BOUNDARY_SWEEP_RECLAIM_V2",
+        "policy_version": "2.0.0-research",
+        "source": lane.SOURCE, "symbol": lane.SYMBOL, "timeframe": "15m",
+        "observed_at": observed_at,
+        "input_window_sha256": fake_hashes,
+        "input_window_candles": {"15m": 220, "1h": 220, "4h": 220},
+        "state": "RESEARCH_CANDIDATE", "direction": "LONG",
+        "reason_codes": ["PERSISTENT_TWO_SIDED_RANGE"],
+        "feature_snapshot": {"range_width_atr": 6.0},
+        "cost_model_verified": False, "research_only": True,
+        "candidate_generation_authorized": False, "confirmation_approved": False,
+        "risk_approved": False, "execution_enabled": False, "orders_placed": False,
+    }
+    result = lane.evaluate_strategy_family_paper_lane(
+        data=data,
+        structure={"status": "OBSERVED", "regime": "DOWNTREND", "events": ["BOS_BEARISH"]},
+        observed_at=datetime.now(timezone.utc),
+        precision_entry_1m={"status": "READY"},
+        news_context={"status": "READY", "veto_flags": []},
+        range_research_observation=observation,
+    )
+    assert result["research_families"]["range_mean_reversion"]["status"] == "OBSERVER_UNAVAILABLE"
+    assert result["research_families"]["range_mean_reversion"]["reason_codes"] == ["RANGE_OBSERVATION_INPUT_WINDOW_SNAPSHOT_MISMATCH"]
