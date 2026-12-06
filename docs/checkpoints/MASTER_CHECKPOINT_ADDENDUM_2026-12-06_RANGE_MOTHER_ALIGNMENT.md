@@ -6,17 +6,24 @@
 
 ## Current PR state
 
-- PR #592 — Range Observer Snapshot-Binding fix. Draft, open, unmerged. All three GitHub Actions workflows previously completed successfully.
-- PR #593 — independent Mother structural evidence for Range + timestamp-aware v3 research audit. Draft, open, based on PR #592. GitHub Actions currently running; local full regression passed.
+- PR #592 — Range Observer Snapshot-Binding fix. Draft, open, unmerged. All three GitHub Actions workflows completed successfully on head `7d686fb135206333f2b8bdcf17418b001005476d`.
+- PR #593 — independent Mother structural evidence for Range + timestamp-aware v3 research audit. Draft, open, based on PR #592. The original code-bearing commit passed all three workflows. A fail-closed hardening change was added at head `8d8621b150bf4027f34b8f0a6c890c47db206b19`; its new CI must complete before review is closed.
 - Do not merge PR #593 before PR #592. No production deployment, service restart, Paper/Live activation, or orders.
 
-## Verified technical finding
+## PR #592 finding and fix
 
-The Range v2 engine and Mother structure classifier were independent, but Range's shadow Confirmation did not require a separate same-snapshot Mother structural regime check. PR #593 adds that independent check:
-- Mother RANGE → structural check PASS.
+The Range v2 observer previously accepted self-consistent hashes without proving that they described the actual candles loaded by Mother. PR #592 recomputes 15m/1h/4h bounded OHLCV hashes from Mother's loaded snapshot and checks exact hash/count equality in both the observer and Paper-lane adapter. Invalid observations fail closed and untrusted reason codes are not propagated.
+
+The PR #592 head has all three Actions workflows successful. It remains Draft/open/unmerged pending dependency-ordered review.
+
+## PR #593 Mother ↔ Range alignment
+
+Range's independent shadow Confirmation now requires a separately validated Mother structural regime result:
+- Mother RANGE → PASS.
 - Mother UPTREND/DOWNTREND → FAIL.
-- UNKNOWN, missing, stale, malformed, or policy-replay mismatch → UNKNOWN.
-This is non-authorizing and remains a hard confirmation requirement.
+- UNKNOWN, missing, stale, malformed, or policy replay mismatch → UNKNOWN.
+
+The Mother runtime builds this structure from the same cached market input via `inspect_structure(data["timeframes"]["15m"], observed_at)`, then passes that structure and the Range observation into the family lane. The check is non-authorizing and remains a hard Confirmation requirement.
 
 ## Structural policy coverage finding
 
@@ -30,7 +37,7 @@ All 700 snapshots with a latest LH high + HL low pair were vetoed because v2 rec
 
 ## Timestamp-aware research hypothesis
 
-A separate research-only policy v3 scopes BOS/CHOCH vetoes to the current contraction episode, starting at the earlier timestamp of the latest LH high and HL low pivots. A break at or after this episode start blocks RANGE; older breaks are treated as prior-episode evidence.
+Research-only policy v3 scopes BOS/CHOCH vetoes to the current contraction episode, starting at the earlier timestamp of the latest LH high and HL low pivots. A break at or after this episode start blocks RANGE; older breaks are treated as prior-episode evidence.
 
 Independent historical development replay, frozen/preregistered before replay and truncated strictly before 2026-11-01 UTC:
 - 4,752 eligible snapshots.
@@ -39,7 +46,21 @@ Independent historical development replay, frozen/preregistered before replay an
 - Of 1,003 contracting pairs, 894 were classified RANGE; 109 remained UNKNOWN due to a directional break during the current episode.
 - Deterministic summary rerun matched.
 
-This is historical development evidence only, not chronological forward validation or profitability evidence. v3 is not accepted and is not integrated into Mother. A future holdout after 2026-12-06 is still required.
+This is historical development evidence only, not chronological forward validation or profitability evidence. v3 is not accepted and is not integrated into Mother.
+
+## Additional fail-closed defect fixed
+
+Review found that v3 silently skipped invalid swing labels/kinds. This contradicted the preregistered fail-closed rule and could let malformed input disappear before classification. The policy now raises deterministic errors for malformed Swing records, invalid labels/kinds, and non-aware swing timestamps. Two regression tests were added. Latest head: `8d8621b150bf4027f34b8f0a6c890c47db206b19`. Await fresh CI before accepting the fix.
+
+## Prospective forward holdout preregistration
+
+Created `docs/checkpoints/RANGE_STRUCTURE_V3_FORWARD_HOLDOUT_PREREG_2026-12-06.md`:
+- Frozen implementation commit: `8d8621b150bf4027f34b8f0a6c890c47db206b19`.
+- Gate.io public Spot BTC_USDT; 15m/1h/4h.
+- Fixed observation interval: 2026-12-07 00:00 UTC through 2027-01-06 00:00 UTC (end exclusive).
+- Minimum sufficiency: 1,000 eligible snapshots and 30 distinct contraction episodes.
+- 100% causal-integrity invariants; no tuning, no extension after inspecting results.
+- This is prospective classifier observation only, not Validation, profitability evidence, Mother integration, or trading authorization.
 
 ## Hard boundaries
 
@@ -52,4 +73,4 @@ This is historical development evidence only, not chronological forward validati
 
 ## Next action
 
-Wait for PR #593 CI, review PR #592 and PR #593 in dependency order, then preregister a future forward holdout for v3 before any Mother integration decision.
+Review PR #592 first, then PR #593 after its fresh CI passes. Do not merge either automatically. Begin prospective data collection only after the frozen implementation is reviewed and the holdout archive/collection process is verified. Any code change invalidates the holdout preregistration.
