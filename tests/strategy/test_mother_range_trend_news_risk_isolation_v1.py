@@ -4,7 +4,9 @@ from types import SimpleNamespace
 import forward.strategy_family_paper_lane_v1 as lane
 import forward.range_family_shadow_gates_v1 as range_gates
 from forward.indicator_strategy_family_v1 import IndicatorCandidate
-from forward.range_research_observer_v1 import build_range_observation_id
+from forward.range_research_observer_v1 import (
+    build_range_input_window_provenance, build_range_observation_id,
+)
 
 
 NOW = datetime(2026, 12, 5, 12, 0, tzinfo=timezone.utc)
@@ -39,7 +41,7 @@ def _trend_candidate():
 def _range_observation():
     close_time = _inputs()["timeframes"]["15m"][-1]["close_time"]
     observed_at = datetime.fromtimestamp(close_time, timezone.utc).isoformat()
-    hashes = {"15m": "a" * 64, "1h": "b" * 64, "4h": "c" * 64}
+    hashes = build_range_input_window_provenance(_inputs()["timeframes"])["input_window_sha256"]
     return {
         "schema": "hes_range_research_observation_v1",
         "observer_status": "VERIFIED",
@@ -57,7 +59,7 @@ def _range_observation():
         "timeframe": "15m",
         "observed_at": observed_at,
         "input_window_sha256": hashes,
-        "input_window_candles": {"15m": 240, "1h": 240, "4h": 240},
+        "input_window_candles": build_range_input_window_provenance(_inputs()["timeframes"])["input_window_candles"],
         "state": "RESEARCH_CANDIDATE",
         "direction": "LONG",
         "entry_reference": 96.5,

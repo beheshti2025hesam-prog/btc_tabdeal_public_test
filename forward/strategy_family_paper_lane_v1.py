@@ -13,7 +13,9 @@ from .universal_indicator_engine_v1 import build_snapshot
 from .indicator_strategy_family_v1 import evaluate_indicator_family, geometry
 from .strategy_gate_pipeline_v1 import evaluate_confirmation_evidence, evaluate_risk_evidence
 from .strategy_family_router_v1 import route_strategy_family
-from .range_research_observer_v1 import build_range_observation_id
+from .range_research_observer_v1 import (
+    build_range_input_window_provenance, build_range_observation_id,
+)
 from .range_family_shadow_gates_v1 import evaluate_range_family_shadow_gates
 
 LANE_VERSION = "hes-strategy-family-paper-lane-v1.1.0"
@@ -136,6 +138,7 @@ def evaluate_strategy_family_paper_lane(
         if isinstance(range_research_observation, Mapping) else {}
     )
     observation_verified = False
+    observation_invalid_reason = "RANGE_RESEARCH_OBSERVER_UNAVAILABLE"
     try:
         observation_time = datetime.fromisoformat(
             str(observation.get("observed_at", "")).replace("Z", "+00:00")
@@ -143,6 +146,16 @@ def evaluate_strategy_family_paper_lane(
         expected_close = int(rows_by_tf["15m"][-1]["close_time"])
         input_hashes = observation.get("input_window_sha256")
         input_counts = observation.get("input_window_candles")
+        expected_provenance = build_range_input_window_provenance(rows_by_tf)
+        if (
+            isinstance(input_hashes, Mapping)
+            and isinstance(input_counts, Mapping)
+            and (
+                dict(input_hashes) != expected_provenance["input_window_sha256"]
+                or dict(input_counts) != expected_provenance["input_window_candles"]
+            )
+        ):
+            observation_invalid_reason = "RANGE_OBSERVATION_INPUT_WINDOW_SNAPSHOT_MISMATCH"
         expected_observation_id = build_range_observation_id(
             policy_version=str(observation.get("policy_version", "")),
             observed_at=observation_time.astimezone(timezone.utc).isoformat(),
@@ -192,6 +205,8 @@ def evaluate_strategy_family_paper_lane(
                 and input_counts.get(tf) >= 220
                 for tf in ("15m", "1h", "4h")
             )
+            and dict(input_hashes) == expected_provenance["input_window_sha256"]
+            and dict(input_counts) == expected_provenance["input_window_candles"]
             and observation.get("research_only") is True
             and observation.get("cost_model_verified") is False
             and all(observation.get(key) is False for key in (
@@ -211,9 +226,7 @@ def evaluate_strategy_family_paper_lane(
         range_reasons = list(observation.get("reason_codes", []))
     else:
         range_status = "OBSERVER_UNAVAILABLE"
-        range_reasons = list(observation.get("reason_codes", []))
-        if not range_reasons:
-            range_reasons = ["RANGE_RESEARCH_OBSERVER_UNAVAILABLE"]
+        range_reasons = [observation_invalid_reason]
     range_research = {
         "status": range_status,
         "reason_codes": range_reasons,
