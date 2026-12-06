@@ -1,0 +1,56 @@
+{
+  "duplicates": 0,
+  "end_exclusive_utc": "2026-08-27T00:00:00+00:00",
+  "gaps": 0,
+  "monthly_sources": [
+    {
+      "compressed_bytes": 15977,
+      "month": "202605",
+      "raw_bytes": 40093,
+      "sha256_csv": "a10c3dfa565a8202a79425d53f92bdb00ad4361a4237cdfc4729b30654e84057",
+      "sha256_gzip": "f3e3a6dac179e5b57017dc5ec72976e7059793bfce35bc999ac34eb1d78eb4e1",
+      "url": "https://download.gatedata.org/spot/candlesticks_1h/202605/BTC_USDT-202605.csv.gz"
+    },
+    {
+      "compressed_bytes": 16233,
+      "month": "202606",
+      "raw_bytes": 39566,
+      "sha256_csv": "f4ee989906f9ec4ed3142fa78cf1621f9c72bcc7e01b28b5b8296ce5e88e21f1",
+      "sha256_gzip": "57780a6dbbcf4de4e1676d6c2ae959a7364b08ac575fb33afe09004f333e1168",
+      "url": "https://download.gatedata.org/spot/candlesticks_1h/202606/BTC_USDT-202606.csv.gz"
+    },
+    {
+      "compressed_bytes": 15957,
+      "month": "202607",
+      "raw_bytes": 40011,
+      "sha256_csv": "95a912f4103eccc6e3b8c74caea55012375e99841cb52fcd58716821c1bad96c",
+      "sha256_gzip": "d7b0ac4136b85af98b8ae3eaf28a235ef6ac1662e2abef88b08fe3eae3923475",
+      "url": "https://download.gatedata.org/spot/candlesticks_1h/202607/BTC_USDT-202607.csv.gz"
+    },
+    {
+      "compressed_bytes": 15912,
+      "month": "202608",
+      "raw_bytes": 39906,
+      "sha256_csv": "5ab02b631389c77ba5e927b9a4175e4f5a32b92b4ddee192b11adba7048b79a1",
+      "sha256_gzip": "f97559f32d4885c80a103467c5dbe18b9fa5f052d7b5b73300c0c1b1441a11bf",
+      "url": "https://download.gatedata.org/spot/candlesticks_1h/202608/BTC_USDT-202608.csv.gz"
+    }
+  ],
+  "normalized_bytes": 863978,
+  "normalized_file": "/opt/hes-trade-agent/evidence/research/imr_01/gateio_btcusdt_1h_dev_20260501_20260827.jsonl",
+  "normalized_sha256": "713649768edfe151bf4e05168618d6ea7e621a9e9f218b82593b07bd954ee997",
+  "notes": [
+    "1h candles are direct Gate.io archive bars; no 15m resampling was used.",
+    "The source interval ends before the 2026-08-27 18:15 UTC start of the already-used 100-day 15m research file.",
+    "This is development data only, not validation or prospective holdout."
+  ],
+  "overlap_with_v2_v3_100d_15m_dataset": false,
+  "quote_volume_available": false,
+  "quote_volume_semantics": "not supplied by official archive; IMR-01 engine must not use quote volume or claim VWAP",
+  "rows": 2832,
+  "schema": "hes_imr_01_dev_dataset_manifest_v1",
+  "source": "Gate.io official spot historical candlesticks archive",
+  "start_utc": "2026-05-01T00:00:00+00:00",
+  "symbol": "BTC_USDT",
+  "timeframe": "1h"
+}
