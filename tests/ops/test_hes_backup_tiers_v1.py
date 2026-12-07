@@ -75,3 +75,13 @@ def test_weekly_remote_restore_drill_checks_live_release_trees_and_writes_eviden
     assert "ProtectHome=read-only" in service
     assert "ReadWritePaths=/run/hes-restic /run/lock /var/lib/hes-operational-health" in service
     assert "Sun *-*-* 05:00:00 UTC" in timer
+
+
+
+def test_capsule_inventory_skips_dangling_historical_pointers_but_requires_current():
+    s = (ROOT / "scripts/ops/hes_dropbox_recovery_capsule_v1.sh").read_text()
+    assert 'if not (root/"current").is_symlink()' in s
+    assert "CAPSULE_DANGLING_POINTER_SKIPPED" in s
+    assert "CAPSULE_REQUIRED_RELEASE_TARGET_MISSING" in s
+    assert 'name != "dashboard-rollback"' in s
+    assert 'for n in ("current","current-before-4329a3df")' not in s
