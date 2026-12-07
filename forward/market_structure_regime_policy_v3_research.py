@@ -18,6 +18,7 @@ _VALID_SWING_KINDS = {"SWING_HIGH", "SWING_LOW"}
 _VALID_STRUCTURE_LABELS = {"HH", "HL", "LH", "LL"}
 _VALID_DIRECTIONAL_EVENT_NAMES = {"BOS", "CHOCH"}
 _VALID_DIRECTIONS = {"BULLISH", "BEARISH"}
+_VALID_INPUT_SWING_LABELS = _VALID_LABELS | {"UNCLASSIFIED"}
 
 
 def _validate_directional_events(
@@ -91,6 +92,8 @@ def assess_structure_regime_v3_research(
     validated_events = _validate_directional_events(
         directional_events, observed_at=observed_at,
     )
+    if not isinstance(labeled_swings, Sequence) or isinstance(labeled_swings, (str, bytes)):
+        raise ValueError("STRUCTURE_V3_SWING_COLLECTION_INVALID")
     clean = []
     for item in labeled_swings:
         if not isinstance(item, tuple) or len(item) != 2:
@@ -98,7 +101,9 @@ def assess_structure_regime_v3_research(
         swing, label = item
         if not isinstance(swing, SwingPoint):
             raise ValueError("STRUCTURE_V3_SWING_RECORD_INVALID")
-        if swing.kind not in _VALID_SWING_KINDS or label not in _VALID_LABELS:
+        if not isinstance(swing.kind, str) or swing.kind not in _VALID_SWING_KINDS:
+            raise ValueError("STRUCTURE_V3_SWING_KIND_INVALID")
+        if not isinstance(label, str) or label not in _VALID_INPUT_SWING_LABELS:
             raise ValueError("STRUCTURE_V3_SWING_LABEL_INVALID")
         if (
             not isinstance(swing.candle_time, datetime)
@@ -108,7 +113,8 @@ def assess_structure_regime_v3_research(
             raise ValueError("STRUCTURE_V3_SWING_TIME_INVALID")
         if swing.candle_time > observed_at:
             raise ValueError("STRUCTURE_V3_FUTURE_SWING")
-        clean.append((swing, label))
+        if label != "UNCLASSIFIED":
+            clean.append((swing, label))
     clean.sort(key=lambda item: (item[0].candle_time, item[0].kind))
     recent = clean[-8:]
     highs = [(s, label) for s, label in recent if s.kind == "SWING_HIGH"]
