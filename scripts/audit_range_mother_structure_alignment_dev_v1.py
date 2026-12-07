@@ -92,7 +92,6 @@ def main() -> None:
     latest = candles[-1].close_time
     all_swings = confirm_swings_v1(candles, observed_at=latest)
     all_labeled = label_confirmed_swings_v1(all_swings)
-    all_events = build_structure_events_v1(all_swings, observed_at=latest)
     swing_available_at = [swing.candle_time + timedelta(minutes=30) for swing in all_swings]
     h1_close_times = [int(row["close_time"]) for row in bars1]
     h4_close_times = [int(row["close_time"]) for row in bars4]
@@ -113,17 +112,17 @@ def main() -> None:
             continue
 
         swing_count = bisect.bisect_right(swing_available_at, observed)
+        causal_swings = all_swings[:swing_count]
         labeled = all_labeled[:swing_count]
         causal_labels = [label for _, label in labeled if label != "UNCLASSIFIED"]
-        causal_events = [
-            event for event in all_events
-            if event.reference_candle_time + timedelta(minutes=30) <= observed
-        ]
-        directional = [
+        causal_events = build_structure_events_v1(causal_swings, observed_at=observed)
+        directional = tuple(
             event for event in causal_events
             if event.event in ("BOS", "CHOCH")
             and event.direction in ("BULLISH", "BEARISH")
-        ]
+        )
+        if any(event.observed_at != observed for event in directional):
+            raise ValueError("NONCAUSAL_STRUCTURE_EVENT_OBSERVED_AT")
         event_names = [f"{event.event}_{event.direction}" for event in directional]
         v2 = assess_structure_regime_v2(causal_labels, event_names)
         v3 = assess_structure_regime_v3_research(labeled, directional, observed_at=observed)
