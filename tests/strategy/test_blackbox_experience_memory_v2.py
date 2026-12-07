@@ -193,3 +193,29 @@ def test_family_identity_normalization_does_not_merge_distinct_aliases():
     assert memory.normalize_family_identity("hes-btcusdt-mtf-confirmed-breakout-v2.0.0") != (
         memory.normalize_family_identity("trend_breakout")
     )
+
+
+
+def test_v2_fails_closed_if_any_source_ledger_changes_during_projection(tmp_path, monkeypatch):
+    base = tmp_path / "data" / "forward"
+    row = {
+        "event_id": "context-003",
+        "decision": "NO_TRADE",
+        "observed_at": "2026-12-01T09:00:00+00:00",
+        "symbol": "BTC_USDT",
+        "timeframe": "15m",
+        "market_regime": "RANGE",
+    }
+    _write(base / "trade_journal_v2.jsonl", [row])
+    original = memory.logical_sha256
+    calls = {"trade_journal_v2.jsonl": 0}
+
+    def changing_hash(path):
+        if path.name == "trade_journal_v2.jsonl":
+            calls[path.name] += 1
+            return ("a" if calls[path.name] == 1 else "b") * 64
+        return original(path)
+
+    monkeypatch.setattr(memory, "logical_sha256", changing_hash)
+    with pytest.raises(ValueError, match="SOURCE_LEDGER_CHANGED_DURING_PROJECTION"):
+        memory.build_memory_v2_projection(tmp_path)
