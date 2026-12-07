@@ -35,8 +35,16 @@ if (root/"dashboard-current").is_symlink():
  for rp in reversed(sorted(state.glob("dashboard-deploy-*/postdeploy.json"))):
   d=json.loads(rp.read_text())
   if d.get("result")!="DEPLOYED_HEALTHY": continue
-  c=d.get("checks") or {}; rollback=c.get("rollback_target") or d.get("previous_release")
-  if rollback: break
+  c=d.get("checks") or {}; candidate=c.get("rollback_target") or d.get("previous_release")
+  if not candidate: continue
+  candidate_path=Path(candidate)
+  if not candidate_path.is_absolute(): candidate_path=root/candidate_path
+  try: candidate_path=candidate_path.resolve(strict=True)
+  except FileNotFoundError:
+   skipped_dangling.append("dashboard-rollback:"+str(candidate)); print("CAPSULE_DANGLING_POINTER_SKIPPED dashboard-rollback:"+str(candidate)); continue
+  if candidate_path.parent!=(root/"releases").resolve(strict=True) or not candidate_path.is_dir():
+   raise SystemExit("CAPSULE_UNSAFE_DASHBOARD_ROLLBACK_TARGET "+str(candidate_path))
+  rollback=str(candidate_path); break
  if not rollback: raise SystemExit("CAPSULE_DASHBOARD_ROLLBACK_UNVERIFIED")
  add("dashboard-rollback",rollback,required=True)
 rows=[{"path":str(p),"archive_path":p.relative_to("/").as_posix(),"pointers":sorted(v)} for p,v in sorted(targets.items(),key=lambda x:str(x[0]))]
