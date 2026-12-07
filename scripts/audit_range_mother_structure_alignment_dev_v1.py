@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import bisect
+from dataclasses import replace
 import hashlib
 import json
 from collections import Counter
@@ -92,6 +93,7 @@ def main() -> None:
     latest = candles[-1].close_time
     all_swings = confirm_swings_v1(candles, observed_at=latest)
     all_labeled = label_confirmed_swings_v1(all_swings)
+    all_events = build_structure_events_v1(all_swings, observed_at=latest)
     swing_available_at = [swing.candle_time + timedelta(minutes=30) for swing in all_swings]
     h1_close_times = [int(row["close_time"]) for row in bars1]
     h4_close_times = [int(row["close_time"]) for row in bars4]
@@ -112,10 +114,17 @@ def main() -> None:
             continue
 
         swing_count = bisect.bisect_right(swing_available_at, observed)
-        causal_swings = all_swings[:swing_count]
         labeled = all_labeled[:swing_count]
         causal_labels = [label for _, label in labeled if label != "UNCLASSIFIED"]
-        causal_events = build_structure_events_v1(causal_swings, observed_at=observed)
+        # Event type/direction are determined only by the referenced swing and
+        # its predecessors. Rebind observed_at to this snapshot after the
+        # reference swing's confirmation delay; this is causal and avoids
+        # rebuilding the full event history for every 15m observation.
+        causal_events = [
+            replace(event, observed_at=observed)
+            for event in all_events
+            if event.reference_candle_time + timedelta(minutes=30) <= observed
+        ]
         directional = tuple(
             event for event in causal_events
             if event.event in ("BOS", "CHOCH")
