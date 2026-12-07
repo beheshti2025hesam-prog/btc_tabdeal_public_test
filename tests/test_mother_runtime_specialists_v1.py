@@ -147,7 +147,7 @@ class MotherRuntimeSpecialistsTests(TestCase):
     def test_family_paper_candidate_is_wired_through_mother_confirmation_and_risk(self):
         lane = {
             "schema": "hes_strategy_family_paper_lane_v1",
-            "lane_version": "hes-strategy-family-paper-lane-v1.1.0",
+            "lane_version": "hes-strategy-family-paper-lane-v1.2.0",
             "status": "CONFIRMED_RISK_APPROVED_PAPER_ONLY",
             "paper_lane_activation_state": "PAPER_SHADOW_ACTIVE",
             "candidate_count": 1,
@@ -419,3 +419,69 @@ if __name__ == "__main__":
         self.assertEqual(lane_builder.call_args.kwargs["range_research_observation"], observer)
         self.assertEqual(result, lane_result)
         self.assertFalse(observer["candidate_generation_authorized"])
+
+
+
+    def test_evaluation_audits_direct_range_engine_snapshot_without_observer_id(self):
+        direct = {
+            "schema": "hes_range_direct_engine_evaluation_v1",
+            "observer_status": "DIRECT_ENGINE",
+            "family_id": "range_mean_reversion",
+            "family_version": "hes-range-mean-reversion-v2.0.0-research",
+            "source": "gateio_public_spot",
+            "symbol": "BTC_USDT",
+            "timeframe": "15m",
+            "snapshot_sha256": "d" * 64,
+            "candidate_generation_authorized": False,
+            "confirmation_approved": False,
+            "risk_approved": False,
+            "execution_enabled": False,
+            "orders_placed": False,
+        }
+        market = SimpleNamespace(ensure_journal=lambda: {
+            "status": "VERIFIED",
+            "count": 1,
+            "decision_count": 1,
+            "truncated": False,
+            "events": [{
+                "event_id": "fixture-range-event",
+                "event_sha256": "e" * 64,
+                "range_research_observation": direct,
+            }],
+        })
+        result = runtime.EvaluationSpecialistV1(market).evaluate({})
+        self.assertEqual(result.state, "OBSERVED")
+        self.assertEqual(result.payload["range_research_observation_count"], 1)
+        self.assertEqual(result.payload["range_research_observation_blocked_event_count"], 0)
+        self.assertEqual(result.payload["range_research_latest_snapshot_sha256"], "d" * 64)
+        self.assertTrue(result.payload["range_research_observation_count_complete"])
+        self.assertFalse(result.payload["outcomes_inferred"])
+
+
+
+    def test_mother_decision_carries_shared_snapshot_family_evaluation_matrix(self):
+        matrix = {
+            "schema": "hes_family_evaluation_matrix_v1",
+            "shared_snapshot_sha256": "d" * 64,
+            "families": {
+                "trend_breakout": {"candidate_count": 1},
+                "range_mean_reversion": {
+                    "candidate_state": "RESEARCH_CANDIDATE",
+                    "mother_selection_eligible": False,
+                },
+            },
+            "decision_authority": False,
+            "execution_enabled": False,
+            "orders_placed": False,
+        }
+        lane = {"family_evaluation_matrix": matrix}
+        market = SimpleNamespace(
+            ensure_final_gate=lambda: {"decision": "NO_TRADE", "reasons": ["RANGE_RESEARCH_ONLY"]},
+            paper_execution_gate=lambda: {"status": "BLOCKED"},
+            ensure_family_paper_lane=lambda news: lane,
+            batch_refs=lambda: ("market_batch:test",),
+        )
+        result = runtime.DecisionSpecialistV1(market).evaluate({"news_context": {"status": "READY"}})
+        self.assertEqual(result.payload["decision"], "NO_TRADE")
+        self.assertIs(result.payload["family_evaluation_matrix"], matrix)
+        self.assertFalse(result.payload["family_evaluation_matrix"]["decision_authority"])
