@@ -115,7 +115,7 @@ def _source_row_for_event(
         for row in _source_rows(root, filename):
             digest = canonical_sha256(row)
             if filename == "neutral_decision_outcomes_v1.jsonl":
-                keys = ("outcome_id", "decision_event_id")
+                keys = ("outcome_id",) if row.get("outcome_id") else ("decision_event_id",)
             elif filename == OUTCOME_LEDGER and not row.get("event_id"):
                 keys = ("candidate_event_id",)
             else:
