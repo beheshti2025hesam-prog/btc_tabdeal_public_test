@@ -105,3 +105,41 @@ The installed helper at `/usr/local/lib/hes-storage-v1/hes_restic_restore_drill_
 4. Build the Blackbox Memory V2 projection as an append-only, provenance-normalizing read-only view; keep training eligibility at zero until verified matured outcomes exist.
 5. Use the existing IDLM/Smart Cleanup inventory to reconcile dirty/divergent worktrees and candidate/release dependencies before any explicitly approved compaction. Preserve every unresolved path.
 6. Continue candidate diagnostics and real candidate-to-Mother-to-Journal proof without lowering frozen quality, cost, confirmation, or risk gates.
+
+
+## 6. Follow-up execution — restore-helper correction and Memory V2 projection (2026-12-07 15:45 UTC)
+
+### Restore helper correction candidate
+
+The mutable-state comparison defect has now been corrected in the existing Smart Cleanup / Restic restore PR #575; no duplicate PR was created.
+
+- Source file: `scripts/ops/hes_restic_restore_drill_v1.py`.
+- The restore verifier now hashes and inventories helper code from the restored snapshot itself; it no longer compares an older snapshot's helper bytes with today's live helper bytes.
+- Mutable runtime roots (Gate.io 1m integrity, Mother journal writer, News monitor, Pulse observation, and Tabdeal read-only state) are validated structurally. Every restored JSONL row is parsed; invalid JSONL fails closed.
+- Host account state files are checked for restored presence/nonempty content, not compared to current live account databases.
+- Four regression tests cover old valid append-only state, malformed JSONL, helper snapshot-local hashing, and separation of immutable code from mutable state.
+- Exact-head CI initially surfaced one ResourceWarning from an unclosed host-account file handle (1,823 tests passed, 84 subtests passed; full gate failed only on that warning). The handle was corrected with a context manager. Current PR #575 head is `b0c57141369fe4f16d757748e0ef46e291900775`; 27/33 workflows have completed successfully and 6 remain pending at this checkpoint. Do not claim final CI PASS until all 33 complete.
+
+The correction is a Draft candidate only. It has not been installed on the VPS and no production restore helper, service, timer, or release pointer was changed. The previous full-snapshot same-VPS restore PASS remains valid; a fresh source-candidate restore drill is still required after exact-head CI.
+
+### Blackbox Experience Memory V2
+
+A separate Draft PR #597 was created because no existing PR owns the V2 provenance-normalizing projection. It is not a duplicate of PR #573: #573 fixes family candidate/outcome attribution in V1; #597 builds a separate read-only projection with distinct provenance fields.
+
+- V2 resolves every V1 reference to its canonical source row and verifies the row payload SHA-256.
+- It captures logical SHA-256 fingerprints for all seven canonical source ledgers before and after projection; any ledger movement rejects the build.
+- It separates Mother-trace provenance from canonical Strategy V2 paper-outcome provenance.
+- It preserves explicit family IDs, does not infer a family from policy version, and does not merge unverified aliases.
+- Family-journal events remain blocked until the separate attribution-manifest gate is consumed.
+- V2 default operation is read-only summary output. No append, training, policy mutation, or execution path exists; derived report output is mode 0600 and barred from the canonical data/forward directory.
+- Isolated VPS tests: **8 passed**.
+- Live read-only projection: **28,086 references** across seven source ledgers; stable ledger fingerprints; **1,624** Mother-trace-provenance-complete references; **0** complete Strategy V2 paper-outcome provenance records; **0** verified-cost records; **0** event-level training-eligible records.
+- Exact-head GitHub Actions for PR #597 were triggered by the focused workflow; results are pending. PR remains Draft/unmerged/undeployed.
+
+### Offsite backup clarification
+
+A read-only Dropbox listing confirms that compact HES recovery-core and release-overlay objects with sidecars are present remotely. This is distinct from the full Restic mirror, which remains empty/incomplete. The compact archive's existence does not prove a current independent replacement-host/key recovery, and no new upload, overwrite, prune, or Dropbox mutation was performed.
+
+### Safety boundary
+
+No VPS production files were changed, no restore helper was installed, no service/timer was enabled, no cleanup or backup pruning was run, no V1 memory/history was rewritten, no live trading was activated, and no orders were placed.
