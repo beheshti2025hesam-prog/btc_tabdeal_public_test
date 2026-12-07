@@ -53,9 +53,9 @@ A read-only Blackbox Experience Memory V1 preview on the current canonical VPS l
 - Four-state counts: BEARISH 3,418; BULLISH 2,795; RANGE 4,127; NO_TRADE 17,715.
 - Experience types: NO_TRADE counterfactual 16,176; market context 9,390; family research 2,153; rejected proposals 152; trade outcomes 184.
 - **0 training-eligible events**.
-- Family tournament status: `WAITING_FOR_VERIFIED_FAMILY_EVIDENCE`; neither Trend nor Range has gate-approved resolved outcomes or verified paired net-R evidence. Trend has 82 raw outcomes (29 wins, 46 losses, 7 timeouts) and 27 preapproval paper-eligible outcomes; Range has 54 raw outcomes (17 wins, 37 losses). These raw counts are diagnostics only and are not accepted performance evidence.
+- Family tournament status: `WAITING_FOR_VERIFIED_FAMILY_EVIDENCE`; neither Trend nor Range has gate-approved resolved outcomes or verified paired net-R evidence. The active V1 preview's 82 Trend / 54 Range raw counts are pre-attribution and must not be used as family-performance evidence. Existing PR #573 corrects the attribution defect in an unmerged candidate: invalid precision setup rows 8 → 0; 31 valid Trend candidates / 31 outcomes; 0 valid Range candidates / 0 outcomes; 24 Trend + 44 Range route-only candidate/outcome pairs remain preserved but excluded from family attribution. Of the 31 Trend outcomes, 19 were preapproval-paper outcomes (5 wins / 14 losses); **0 are performance-eligible**. This is a provenance correction, not proof of edge.
 
-The required v2 projection remains open: preserve V1 history, separate Mother-trace provenance from execution/outcome provenance, and normalize family identity. No training label, policy mutation, or production-memory append is authorized by this preview.
+PR #573 is the existing V1 family-attribution/provenance repair and must be reused rather than rebuilt; it remains unmerged and requires fresh exact-head CI/review. The full self-managing Memory V2 projection remains open: preserve V1 history, separate Mother-trace provenance from execution/outcome provenance, normalize family identity, and make source/hash lineage explicit. No training label, policy mutation, or production-memory append is authorized by this preview.
 
 Storage facts:
 
