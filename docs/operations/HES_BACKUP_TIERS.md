@@ -47,3 +47,13 @@ The latest full Restic snapshot measured 3.434 GiB raw repository data and 2.844
 
 
 References: Google storage allowance https://support.google.com/googleone/answer/9004014 ; rclone Drive backend/scopes and client ID requirements https://rclone.org/drive/.
+
+
+## Current remote capsule proof — 2026-12-07
+
+- Fresh capsule: 18,369,148 bytes; SHA-256 8cf69926ae8951e2bfedc4ea37d9008648f9701d4b1d118b21c171ec40ac2bf1.
+- Dropbox path: HES Trade Agent Backups/recovery-capsules/hes-recovery-capsule-20261207T155315Z.tar.zst.gpg with SHA-256 and manifest sidecars.
+- Immutable upload and remote read-back passed. A separate remote download and isolated extraction verified six release trees, 4,653 files / 445,855,072 bytes, seven symlink pointers and six critical configuration roots.
+- This is a compact bootstrap tier, not the full Restic repository. The Restic mirror remains incomplete/empty.
+- The remote restore drill used the passphrase available on the same VPS. Independent owner-controlled key escrow and replacement-host recovery are still NOT PROVEN.
+- One-time upload only: no rotation/pruning, no timer enablement, no object deletion or overwrite.
