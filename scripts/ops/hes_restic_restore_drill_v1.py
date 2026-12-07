@@ -296,10 +296,12 @@ def verify_mutable_runtime_state(
         restored = restore_root / account_file.relative_to(Path("/"))
         if not restored.is_file() or restored.stat().st_size == 0:
             raise ValueError(f"restored host account state missing or empty: {restored}")
+        with restored.open("r", encoding="utf-8") as stream:
+            account_lines = sum(1 for line in stream if line.strip())
         account_results.append({
             "path": str(restored.relative_to(restore_root)),
             "bytes": restored.stat().st_size,
-            "lines": sum(1 for line in restored.open("r", encoding="utf-8") if line.strip()),
+            "lines": account_lines,
         })
     return {
         "roots": root_results,
