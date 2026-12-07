@@ -1,0 +1,104 @@
+# HES Trade Agent — 2026-12-07 Operational Priorities Checkpoint
+
+**As of:** 2026-12-07 UTC  
+**Purpose:** Record the five owner-prioritized workstreams without duplicating existing PRs or weakening safety gates.  
+**Disposition:** SELF_REPAIR_CONTRACT_SYNCED_IN_DRAFT / TRADE_EVIDENCE_CHAIN_VALIDATED_FOR_NO_TRADE / CANDIDATE_STARVATION_ATTRIBUTED / MEMORY_V2_AND_STORAGE_REDUCTION_OPEN / SELECTED_ROOT_RESTORE_PASS / FULL_SNAPSHOT_AND_REPLACEMENT_HOST_NOT_PROVEN
+
+## 1. Self-repair contract alignment — completed as a documentation correction
+
+The deployed implementation and the contract had drifted:
+
+- Active `current` pointer: `/opt/hes-trade-agent/releases/6f03a3fd42adfec6ab2e425f6709ef456ede8ea8`.
+- The five-minute `hes-operational-healthcheck.timer` is enabled and active.
+- The service is a root-owned oneshot and is expected to show inactive/dead between timer invocations.
+- A systemd drop-in pins the healthcheck executable to verifier release `63c5ef219f69d367a685db26fff8375ebaedd2bd`; the verifier checks the active `current` release. The healthcheck source hash is identical in the active and pinned releases.
+- Latest inspected run at 2026-12-07 14:52:41 UTC exited successfully; runtime health was `OK` with no reported issues.
+- The deployed `REPAIR_ORDER` contains four workers, not the three previously listed in the contract: paper evaluator, learning loop, precision-entry journal, and indicator forward-paper worker. All four were enabled and active at inspection time.
+- Focused tests from the pinned verifier release: **22 passed**.
+
+The contract was corrected on branch `docs/self-repair-contract-runtime-sync-20261207`, commit `a6299ba73b055b542bed973a53907bb1eaf0f282`. It remains a documentation-only Draft candidate; no runtime, service, timer, release pointer, or recovery policy was changed.
+
+## 2. Trade evidence chain and NO_TRADE causality — validated on the isolated integration candidate
+
+Reuse the existing integration work; do not rebuild it.
+
+PR #595 remains Draft/HOLD and unmerged. Its exact head is `20a335313e355845c421be5c5f0b345b99a90679`. Recorded validation:
+
+- Focused integration suite: **66 passed**.
+- Full repository regression: **1,872 passed, 84 subtests passed**.
+- Exact-head GitHub Actions: **3/3 successful**.
+- Real witnessed Mother runtime evaluation: News context READY with explicitly partial coverage; Trend candidate count 0; direct Range v2 returned `NO_CANDIDATE`; Mother returned `NO_TRADE`.
+- Multi-failure diagnostics confirmed that the Range classifier, trend-strength, and sweep/reclaim predicates were not satisfied. No threshold was relaxed.
+- A real witnessed Mother payload was appended only to a temporary journal. Read-back projection returned VERIFIED and reconstructed the same direct-engine Range observation and family-matrix snapshot hash. Production candle, lock, and journal files were unchanged.
+
+This is strong evidence for the observed NO_TRADE path. It is not proof that all strategy families can yet produce a valid candidate and pass independent Confirmation, Risk, Mother selection, and Journal read-back. Range remains research-only; no Paper/Live authority or order path is enabled.
+
+## 3. Weak Candidate performance — root causes attributed; no filter relaxation
+
+Existing diagnostic work is reused:
+
+- PR #577 adds per-variant, per-direction candidate-rejection reasons for Trend Confirmation, Momentum Breakout, and the legacy Range research variant. It is diagnostics-only and remains Draft.
+- PR #580 adds overlapping multi-failure attribution for Range v2. Its 3,070-window replay had zero candidates and complete first-failure parity.
+- The newer PR #587 / #595 replay evaluates 6,074 valid snapshots from 9,600 gap-free 15m candles and again produced zero Range candidates. First-failure attribution: classifier not confirmed 2,812; boundary touches not persistent 2,496; trend strength too high 376; width out of bounds 322; no unambiguous sweep/reclaim 68. These are first-failure counts, not independent/overlapping gate counts.
+- Current live snapshot: Trend produced zero candidates with structure UNKNOWN; Range v2 was NO_CANDIDATE. This is a real gate outcome, not evidence that thresholds should be loosened.
+- Research alternatives remain weak under frozen cost assumptions: H3-FA had one Train event and negative net R at 15 bp; IMR-01 had 7 resolved outcomes and negative mean net R across tested costs; IMR-02 had 43 resolved outcomes and negative mean net R across tested costs; the alternative entry archetypes produced one H1 signal that failed the frozen net-RR floor and zero H2 signals.
+
+Decision: keep thresholds frozen. Continue to separate candidate starvation, candidate quality, cost failure, and downstream vetoes. Do not manufacture a signal to make the dashboard look active.
+
+## 4. Self-managing memory and storage reduction — measured; not yet complete
+
+A read-only Blackbox Experience Memory V1 preview on the current canonical VPS ledgers returned:
+
+- **28,055** reference events across seven source ledgers.
+- Four-state counts: BEARISH 3,418; BULLISH 2,795; RANGE 4,127; NO_TRADE 17,715.
+- Experience types: NO_TRADE counterfactual 16,176; market context 9,390; family research 2,153; rejected proposals 152; trade outcomes 184.
+- **0 training-eligible events**.
+- Family tournament status: `WAITING_FOR_VERIFIED_FAMILY_EVIDENCE`; neither Trend nor Range has gate-approved resolved outcomes or verified paired net-R evidence. Trend has 82 raw outcomes (29 wins, 46 losses, 7 timeouts) and 27 preapproval paper-eligible outcomes; Range has 54 raw outcomes (17 wins, 37 losses). These raw counts are diagnostics only and are not accepted performance evidence.
+
+The required v2 projection remains open: preserve V1 history, separate Mother-trace provenance from execution/outcome provenance, and normalize family identity. No training label, policy mutation, or production-memory append is authorized by this preview.
+
+Storage facts:
+
+- The project checkout measures approximately **11 GB** by `du`; largest buckets are registered worktrees 4.1 GB, candidates 2.2 GB, releases 1.8 GB, archive 789 MB, staging 548 MB, and forward data 645 MB.
+- The latest daily Smart Storage report (2026-12-07 03:46 UTC) reported a complete HES footprint of **33.886 GB** against its legacy 5 GB complete-footprint diagnostic. This is not the current <10 GB application/runtime acceptance numerator; keep the scopes separate.
+- Content-dedupe audited 470 candidate files and found **zero duplicate groups / zero saved bytes**.
+- Smart Storage reported `cleanup_authorized=0`; no project data, worktree, candidate, release, evidence, backup, or archive was deleted.
+
+The current <10 GB application/runtime target is not yet demonstrated. The worktree/candidate/release inventory contains dirty and unverified items; they remain protected. No wildcard cleanup or automatic retirement is allowed.
+
+## 5. Backup restoration — selected-root proof PASS; full restore remains open
+
+Latest local Restic full-recovery snapshot currently available:
+
+- Snapshot ID: `d8a650b7962d7f84aa6753c0935c068443f19f1b2395412c461aa4c36082290c`
+- Snapshot time: 2026-12-05 05:42:56 UTC.
+- Repository metadata and a sampled data-read check passed before this checkpoint.
+
+A fresh isolated selected-root restore was completed to temporary storage and removed after verification. A separate mode-scoped marker was written at `/var/lib/hes-operational-health/restic-selected-root-restore-20261207.json`:
+
+- Status: PASS; scope explicitly `SELECTED_ROOTS_NOT_FULL_SNAPSHOT`.
+- Four active/rollback/dashboard/precision release roles verified; **3,143 release files** passed manifest/hash checks.
+- **15 immutable helper files** verified byte-for-byte.
+- **655 JSONL files / 216,413 rows** in the selected mutable runtime-state roots parsed successfully.
+- Git strategy ref and commit verified; host config present; SentinelX audit log restored; evidence sample SHA-256 matched.
+- The dashboard protected-baseline file was explicitly included as a dependency of the dashboard release verifier.
+
+A defect was exposed in the installed restore helper: it compares mutable append-only state (including the 1m integrity observations ledger) in an older restored snapshot against the live file as of today. The live file had legitimately grown from 4,876,213 to 5,236,473 bytes since the snapshot, so the byte-for-byte comparison failed. That comparison is invalid for mutable runtime data. The independent selected-root verification therefore hashes immutable release/helper code and validates restored mutable state structurally/JSONL-parseably, without comparing old snapshot state to today's live state.
+
+The installed helper at `/usr/local/lib/hes-storage-v1/hes_restic_restore_drill_v1.py` is not identical in behavior to the simpler version-controlled main-branch source. This source/runtime parity gap and its tests remain to be corrected. **Do not relabel selected-root proof as full-snapshot proof.** Full-snapshot restore and independent replacement-host/key recovery remain NOT_PROVEN. The latest local backup snapshot is from 2026-12-05; the Restic incremental backup timer is currently disabled. No backup pruning or Dropbox retention change was performed.
+
+## Safety and release boundary
+
+- No merge to main, deployment, release-pointer change, service/timer/feed mutation, strategy-policy mutation, Paper/Live activation, leverage change, or order placement.
+- No deletion, pruning, worktree removal, backup retention mutation, or production Journal/Learning ledger mutation.
+- PR #595 and the new self-repair documentation PR must remain Draft/HOLD pending review.
+- Preserve all append-only V1 evidence and existing recovery assets.
+
+## Next actions
+
+1. Obtain independent review of the self-repair contract correction and PR #595 before any merge decision.
+2. Reconcile the installed Restic restore helper with version-controlled source; fix mutable-state verification semantics and add a regression test that restores an older valid append-only file.
+3. Run a fresh full-snapshot restore only after the helper correction; separately pursue independent replacement-host/key attestation.
+4. Build the Blackbox Memory V2 projection as an append-only, provenance-normalizing read-only view; keep training eligibility at zero until verified matured outcomes exist.
+5. Use the existing IDLM/Smart Cleanup inventory to reconcile dirty/divergent worktrees and candidate/release dependencies before any explicitly approved compaction. Preserve every unresolved path.
+6. Continue candidate diagnostics and real candidate-to-Mother-to-Journal proof without lowering frozen quality, cost, confirmation, or risk gates.
