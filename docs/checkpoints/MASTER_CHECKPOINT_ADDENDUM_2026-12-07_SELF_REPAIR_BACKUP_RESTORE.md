@@ -2,7 +2,7 @@
 
 **As of:** 2026-12-07 UTC  
 **Purpose:** Record the five owner-prioritized workstreams without duplicating existing PRs or weakening safety gates.  
-**Disposition:** SELF_REPAIR_CONTRACT_SYNCED_IN_DRAFT / TRADE_EVIDENCE_CHAIN_VALIDATED_FOR_NO_TRADE / CANDIDATE_STARVATION_ATTRIBUTED / MEMORY_V2_AND_STORAGE_REDUCTION_OPEN / SELECTED_ROOT_RESTORE_PASS / FULL_SNAPSHOT_AND_REPLACEMENT_HOST_NOT_PROVEN
+**Disposition:** SELF_REPAIR_CONTRACT_SYNCED_IN_DRAFT / TRADE_EVIDENCE_CHAIN_VALIDATED_FOR_NO_TRADE / CANDIDATE_STARVATION_ATTRIBUTED / MEMORY_V2_AND_STORAGE_REDUCTION_OPEN / FULL_SNAPSHOT_SAME_VPS_RESTORE_PASS / REPLACEMENT_HOST_AND_KEY_RECOVERY_NOT_PROVEN
 
 ## 1. Self-repair contract alignment — completed as a documentation correction
 
@@ -59,14 +59,14 @@ The required v2 projection remains open: preserve V1 history, separate Mother-tr
 
 Storage facts:
 
-- The project checkout measures approximately **11 GB** by `du`; largest buckets are registered worktrees 4.1 GB, candidates 2.2 GB, releases 1.8 GB, archive 789 MB, staging 548 MB, and forward data 645 MB.
+- The exact IDLM/Smart Storage scope measured project checkout at **11,703,218,176 unique allocated bytes** plus HES runtime state/logs at **319,627,264 bytes**, for **12,022,845,440 bytes** against the strict `<10,000,000,000` application/runtime target. This fails by **2,022,845,441 bytes** above the maximum permitted value. The IDLM scan covered 702 items, 43 registered worktrees, zero scan errors, zero missing roots and zero unclassified temporary items. Smart Cleanup classified 491 KEEP / 211 REVIEW_ONLY and `delete_authorized=0`. Largest checkout buckets by `du`: worktrees 4.1 GB, candidates 2.2 GB, releases 1.8 GB, archive 789 MB, staging 548 MB, and forward data 645 MB.
 - The latest daily Smart Storage report (2026-12-07 03:46 UTC) reported a complete HES footprint of **33.886 GB** against its legacy 5 GB complete-footprint diagnostic. This is not the current <10 GB application/runtime acceptance numerator; keep the scopes separate.
 - Content-dedupe audited 470 candidate files and found **zero duplicate groups / zero saved bytes**.
 - Smart Storage reported `cleanup_authorized=0`; no project data, worktree, candidate, release, evidence, backup, or archive was deleted.
 
 The current <10 GB application/runtime target is not yet demonstrated. The worktree/candidate/release inventory contains dirty and unverified items; they remain protected. No wildcard cleanup or automatic retirement is allowed.
 
-## 5. Backup restoration — selected-root proof PASS; full restore remains open
+## 5. Backup restoration — full-snapshot same-VPS proof PASS; independent host remains open
 
 Latest local Restic full-recovery snapshot currently available:
 
@@ -83,9 +83,11 @@ A fresh isolated selected-root restore was completed to temporary storage and re
 - Git strategy ref and commit verified; host config present; SentinelX audit log restored; evidence sample SHA-256 matched.
 - The dashboard protected-baseline file was explicitly included as a dependency of the dashboard release verifier.
 
-A defect was exposed in the installed restore helper: it compares mutable append-only state (including the 1m integrity observations ledger) in an older restored snapshot against the live file as of today. The live file had legitimately grown from 4,876,213 to 5,236,473 bytes since the snapshot, so the byte-for-byte comparison failed. That comparison is invalid for mutable runtime data. The independent selected-root verification therefore hashes immutable release/helper code and validates restored mutable state structurally/JSONL-parseably, without comparing old snapshot state to today's live state.
+A second, unfiltered full-snapshot restore then completed to a separate temporary root on the same VPS: **77,295 files/directories (8.858 GiB)** restored in 1m40s; **61/61 snapshot path roots** were present. The same independent verifier validated all four release roles (**3,143 release files**), Git strategy ref/commit, host config, SentinelX audit, evidence SHA, 15 immutable helper files, and 655 mutable JSONL files / 216,413 parsed rows. The temporary restore tree was removed after verification. A mode-0600 marker was written at `/var/lib/hes-operational-health/restic-full-snapshot-restore-20261207.json` with scope `FULL_SNAPSHOT_RESTORED_TO_ISOLATED_TEMP_ROOT_ON_SAME_VPS`.
 
-The installed helper at `/usr/local/lib/hes-storage-v1/hes_restic_restore_drill_v1.py` is not identical in behavior to the simpler version-controlled main-branch source. This source/runtime parity gap and its tests remain to be corrected. **Do not relabel selected-root proof as full-snapshot proof.** Full-snapshot restore and independent replacement-host/key recovery remain NOT_PROVEN. The latest local backup snapshot is from 2026-12-05; the Restic incremental backup timer is currently disabled. No backup pruning or Dropbox retention change was performed.
+A defect remains in the installed restore helper: it compares mutable append-only state (including the 1m integrity observations ledger) in an older restored snapshot against the live file as of today. The live file had legitimately grown from 4,876,213 to 5,236,473 bytes since the snapshot, so the helper's byte-for-byte comparison failed. That comparison is invalid for mutable runtime data. The independent selected-root and full-snapshot verifications therefore hash immutable release/helper code and validate restored mutable state structurally/JSONL-parseably, without comparing old snapshot state to today's live state.
+
+The installed helper at `/usr/local/lib/hes-storage-v1/hes_restic_restore_drill_v1.py` is not identical in behavior to the simpler version-controlled main-branch source. This source/runtime parity gap and its tests remain to be corrected. **Do not relabel same-VPS proof as independent-host proof.** Full-snapshot restore on the same VPS is PASS; independent replacement-host/key recovery remains NOT_PROVEN. The latest local backup snapshot is from 2026-12-05; the Restic incremental backup timer is currently disabled. No backup pruning or Dropbox retention change was performed.
 
 ## Safety and release boundary
 
