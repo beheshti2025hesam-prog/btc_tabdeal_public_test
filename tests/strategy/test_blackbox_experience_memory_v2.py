@@ -219,3 +219,20 @@ def test_v2_fails_closed_if_any_source_ledger_changes_during_projection(tmp_path
     monkeypatch.setattr(memory, "logical_sha256", changing_hash)
     with pytest.raises(ValueError, match="SOURCE_LEDGER_CHANGED_DURING_PROJECTION"):
         memory.build_memory_v2_projection(tmp_path)
+
+
+
+def test_v2_output_is_private_derived_json_and_refuses_canonical_ledger_paths(tmp_path):
+    projection = {"schema": memory.SCHEMA, "events": []}
+    target = tmp_path / "derived" / "memory-v2-preview.json"
+    result = memory.write_projection(target, projection)
+
+    assert target.is_file()
+    assert result["kind"] == "DERIVED_PROJECTION_REPORT_NOT_CANONICAL_MEMORY_LEDGER"
+    assert target.stat().st_mode & 0o777 == 0o600
+    assert json.loads(target.read_text(encoding="utf-8")) == projection
+
+    with pytest.raises(ValueError, match="MUST_BE_JSON"):
+        memory.write_projection(tmp_path / "data" / "forward" / "memory-v2.jsonl", projection)
+    with pytest.raises(ValueError, match="CANONICAL_DATA_DIRECTORY"):
+        memory.write_projection(tmp_path / "data" / "forward" / "memory-v2.json", projection)
