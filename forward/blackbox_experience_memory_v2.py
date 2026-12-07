@@ -114,7 +114,13 @@ def _source_row_for_event(
         index: dict[str, dict[str, Any]] = {}
         for row in _source_rows(root, filename):
             digest = canonical_sha256(row)
-            for key in ("event_id", "outcome_id", "decision_event_id", "candidate_event_id"):
+            if filename == "neutral_decision_outcomes_v1.jsonl":
+                keys = ("outcome_id", "decision_event_id")
+            elif filename == OUTCOME_LEDGER and not row.get("event_id"):
+                keys = ("candidate_event_id",)
+            else:
+                keys = ("event_id",)
+            for key in keys:
                 value = row.get(key)
                 if value is None or str(value) == "":
                     continue
