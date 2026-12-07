@@ -187,3 +187,39 @@ Reused existing PR #580 multi-failure diagnostics and ran them in a temporary wo
 - Latest 16:00 UTC snapshot's canonical first reason was RANGE_CLASSIFIER_NOT_CONFIRMED (choppiness 44.76 below frozen floor 58); ADX15 32.79 and ADX4h 43.78 also exceed frozen trend caps. The multi-failure sidecar exposes these simultaneous blockers without changing the engine's first-failure decision.
 
 These results explain the current zero-candidate behavior. They do **not** justify relaxing thresholds, promoting a family, or selecting a strategy. IMR-01, IMR-02 and H3-FA remain negative/insufficient development results; no prospective holdout or 100-outcome evidence gate has been passed.
+
+
+## 10. End-of-session state and safe stopping point (2026-12-07 16:15 UTC)
+
+### Live VPS invariants
+
+- Active release pointer remains `/opt/hes-trade-agent/releases/6f03a3fd42adfec6ab2e425f6709ef456ede8ea8`.
+- Operational health timer is active; all four bounded paper workers are active.
+- Filesystem: **34 GiB free**; no production service or release pointer changed during this session.
+- Full same-VPS Restic snapshot restore marker: PASS, mode 0600.
+- PR-source selected-root restore marker: PASS, mode 0600.
+- Dropbox capsule remote isolated-restore marker: PASS, mode 0600.
+- All temporary restore/diagnostic workspaces used in this session were removed.
+
+### Storage decision
+
+The current measured application/runtime remains **12,022,845,440 bytes**, over the strict <10,000,000,000-byte target by **2,022,845,441 bytes**. The protected buckets are worktrees 4.167 GB, candidates 2.342 GB, releases 1.925 GB unique, archive 827 MB, forward data 676 MB, and staging 574 MB. Git reports 45 registered worktrees: 29 dirty, 16 clean, six detached. Because many worktrees contain uncommitted code/evidence and candidates/releases/data are protected, no cleanup/deletion is authorized or claimed. REVIEW_TEMP/REVIEW_STALE_TEMP/REVIEW_REGENERABLE_CACHE are review classifications only. The 10 GB delivery gate remains open.
+
+### Current PR boundaries
+
+- #575 restore-helper correction: 33/33 Actions PASS; full regression 1,824 + 84 subtests; source candidate selected-root restore PASS. Not installed or merged.
+- #597 Memory V2: 33/33 Actions PASS; focused 8/8; full regression 1,779 + 84 subtests; read-only only. Not merged/deployed.
+- #577 Trend rejection diagnostics and #580 Range multi-failure diagnostics: existing implementations reused; live evidence appended to their PRs; no thresholds changed.
+- #595 shared-snapshot Range/Mother integration: 3/3 Actions PASS; remains Draft/HOLD.
+- #556 compact Dropbox capsule: current candidate built, immutably uploaded and remotely restored; current branch includes dangling-pointer fallback, but exact-head CI/review still needs refresh and PR is not mergeable. No capsule timer enabled.
+- #596 checkpoint/self-repair contract docs: Draft; no merge.
+- PR #573 family attribution correction remains the existing V1 repair; no duplicate implementation.
+
+### Remaining owner/review gates
+
+1. Store/verify the backup passphrase in an owner-controlled secure location outside this VPS. The Dropbox capsule remote restore used the same VPS key file; independent key escrow is not proven.
+2. Complete path-by-path ownership/process/schedule/evidence review for >2 GB storage reduction; do not delete dirty worktrees, candidates, releases or journals to meet the target artificially.
+3. Refresh exact-head CI and independent review for PR #556; review PR #575/#597 and the stacked Mother/Range integration before any merge.
+4. Keep strategy selection and training closed until independent outcome provenance, verified costs, sufficient resolved events, and positive net expectancy pass. Current Trend/Range zero-candidate results are explainable and must not be “fixed” by threshold relaxation.
+
+No production deploy, merge, live-trading activation, policy mutation, order placement, service/timer change, cleanup or Restic pruning occurred.
