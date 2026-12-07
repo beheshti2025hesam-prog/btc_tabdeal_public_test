@@ -17,10 +17,19 @@ from .blackbox_experience_memory_v1 import (
     canonical_sha256,
     collect_canonical_experiences,
 )
-from .sealed_jsonl_segments_v1 import has_sealed_segments, read_jsonl_records
+from .sealed_jsonl_segments_v1 import has_sealed_segments, logical_sha256, read_jsonl_records
 
 SCHEMA = "hes_blackbox_experience_memory_v2_projection_v1"
 PROJECTION_VERSION = 2
+SOURCE_LEDGER_NAMES = (
+    "trade_journal_v2.jsonl",
+    "neutral_decision_outcomes_v1.jsonl",
+    "strategy_policy_v2_eval_outcomes.jsonl",
+    "indicator_strategy_shadow_outcomes_v1.jsonl",
+    "indicator_strategy_forward_paper_journal_v1.jsonl",
+    "strategy_family_trend_breakout_results_v1.jsonl",
+    "strategy_family_range_mean_reversion_results_v1.jsonl",
+)
 FAMILY_LEDGER_NAMES = {
     "strategy_family_trend_breakout_results_v1.jsonl",
     "strategy_family_range_mean_reversion_results_v1.jsonl",
@@ -93,6 +102,19 @@ def _source_rows(root: Path, filename: str) -> list[dict[str, Any]]:
     if any(not isinstance(row, dict) for row in rows):
         raise ValueError(f"SOURCE_ROW_NOT_OBJECT:{filename}")
     return rows
+
+
+def _source_ledger_fingerprints(root: Path) -> dict[str, str | None]:
+    """Capture logical hashes so a projection cannot mix moving ledger versions."""
+    result: dict[str, str | None] = {}
+    for filename in SOURCE_LEDGER_NAMES:
+        path = root / "data" / "forward" / filename
+        result[filename] = (
+            logical_sha256(path)
+            if path.exists() or has_sealed_segments(path)
+            else None
+        )
+    return result
 
 
 def _source_row_for_event(
@@ -273,12 +295,20 @@ def _projection_event(v1_event: dict[str, Any], row: dict[str, Any], filename: s
 def build_memory_v2_projection(data_root: str | Path) -> dict[str, Any]:
     """Build a deterministic, read-only projection; no ledger or policy is modified."""
     root = Path(data_root).resolve()
+    source_hashes_before = _source_ledger_fingerprints(root)
     v1_events, source_counts = collect_canonical_experiences(root)
     cache: dict[str, dict[str, dict[str, Any]]] = {}
     events = []
     for event in v1_events:
         filename, row = _source_row_for_event(root, event, cache)
         events.append(_projection_event(event, row, filename))
+    source_hashes_after = _source_ledger_fingerprints(root)
+    changed_ledgers = sorted(
+        name for name in SOURCE_LEDGER_NAMES
+        if source_hashes_before.get(name) != source_hashes_after.get(name)
+    )
+    if changed_ledgers:
+        raise ValueError("SOURCE_LEDGER_CHANGED_DURING_PROJECTION:" + ",".join(changed_ledgers))
     type_counts: dict[str, int] = {}
     family_counts: dict[str, int] = {}
     identity_counts: dict[str, int] = {}
@@ -295,6 +325,8 @@ def build_memory_v2_projection(data_root: str | Path) -> dict[str, Any]:
         "projection_version": PROJECTION_VERSION,
         "mode": "READ_ONLY_PROJECTION",
         "source_counts": source_counts,
+        "source_ledger_sha256": source_hashes_after,
+        "snapshot_consistency_status": "PASS_STABLE_SOURCE_LEDGER_HASHES",
         "event_count": len(events),
         "training_eligible_count": sum(bool(e["training_eligible"]) for e in events),
         "mother_trace_provenance_complete_count": sum(bool(e["mother_trace_provenance_complete"]) for e in events),
