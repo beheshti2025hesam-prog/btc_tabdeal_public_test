@@ -79,7 +79,7 @@ def test_invalid_swing_kind_fails_closed():
     malformed = _contracting_swings()
     malformed[-1] = (SwingPoint("NOT_A_SWING_KIND", Decimal("100"),
                                 NOW - timedelta(minutes=60), 60), "HL")
-    with pytest.raises(ValueError, match="STRUCTURE_V3_SWING_LABEL_INVALID"):
+    with pytest.raises(ValueError, match="STRUCTURE_V3_SWING_KIND_INVALID"):
         assess_structure_regime_v3_research(malformed, [], observed_at=NOW)
 
 
@@ -159,3 +159,48 @@ def test_naive_reference_candle_timestamp_is_rejected():
     malformed = StructureEvent("BOS", "BEARISH", NOW, NOW.replace(tzinfo=None), Decimal("99"), "NAIVE_REFERENCE_TIME")
     with pytest.raises(ValueError, match="STRUCTURE_V3_EVENT_TIME_INVALID"):
         assess_structure_regime_v3_research(_contracting_swings(), [malformed], observed_at=NOW)
+
+
+
+def test_unhashable_swing_kind_fails_closed_with_stable_error():
+    import pytest
+    malformed = _contracting_swings()
+    swing, label = malformed[-1]
+    malformed[-1] = (SwingPoint(["SWING_LOW"], Decimal("100"), NOW - timedelta(minutes=60), 60), label)
+    with pytest.raises(ValueError, match="STRUCTURE_V3_SWING_KIND_INVALID"):
+        assess_structure_regime_v3_research(malformed, [], observed_at=NOW)
+
+
+def test_unhashable_swing_label_fails_closed_with_stable_error():
+    import pytest
+    malformed = _contracting_swings()
+    malformed[-1] = (malformed[-1][0], ["HL"])
+    with pytest.raises(ValueError, match="STRUCTURE_V3_SWING_LABEL_INVALID"):
+        assess_structure_regime_v3_research(malformed, [], observed_at=NOW)
+
+
+def test_unhashable_event_name_fails_closed_with_stable_error():
+    import pytest
+    malformed = StructureEvent(["BOS"], "BEARISH", NOW, NOW - timedelta(minutes=45), Decimal("99"), "MALFORMED")
+    with pytest.raises(ValueError, match="STRUCTURE_V3_EVENT_KIND_DIRECTION_INVALID"):
+        assess_structure_regime_v3_research(_contracting_swings(), [malformed], observed_at=NOW)
+
+
+def test_unhashable_event_direction_fails_closed_with_stable_error():
+    import pytest
+    malformed = StructureEvent("BOS", ["BEARISH"], NOW, NOW - timedelta(minutes=45), Decimal("99"), "MALFORMED")
+    with pytest.raises(ValueError, match="STRUCTURE_V3_EVENT_KIND_DIRECTION_INVALID"):
+        assess_structure_regime_v3_research(_contracting_swings(), [malformed], observed_at=NOW)
+
+
+def test_unclassified_swing_is_explicitly_ignored_after_timestamp_validation():
+    baseline = assess_structure_regime_v3_research(_contracting_swings(), [], observed_at=NOW)
+    extra = _s("SWING_HIGH", "UNCLASSIFIED", 240)
+    actual = assess_structure_regime_v3_research([extra, *_contracting_swings()], [], observed_at=NOW)
+    assert actual == baseline
+
+
+def test_invalid_swing_collection_fails_closed():
+    import pytest
+    with pytest.raises(ValueError, match="STRUCTURE_V3_SWING_COLLECTION_INVALID"):
+        assess_structure_regime_v3_research(None, [], observed_at=NOW)
