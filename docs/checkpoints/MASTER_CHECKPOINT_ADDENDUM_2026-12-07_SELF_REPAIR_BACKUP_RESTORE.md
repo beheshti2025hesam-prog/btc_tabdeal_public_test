@@ -72,7 +72,7 @@ Latest local Restic full-recovery snapshot currently available:
 
 - Snapshot ID: `d8a650b7962d7f84aa6753c0935c068443f19f1b2395412c461aa4c36082290c`
 - Snapshot time: 2026-12-05 05:42:56 UTC.
-- Repository metadata and a sampled data-read check passed before this checkpoint.
+- A full `restic check --read-data` completed 2026-12-07 15:02:22 UTC: **18/18 snapshots and 309/309 data packs** read; no errors were found.
 
 A fresh isolated selected-root restore was completed to temporary storage and removed after verification. A separate mode-scoped marker was written at `/var/lib/hes-operational-health/restic-selected-root-restore-20261207.json`:
 
