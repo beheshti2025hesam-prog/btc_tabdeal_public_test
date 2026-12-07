@@ -85,3 +85,13 @@ def test_capsule_inventory_skips_dangling_historical_pointers_but_requires_curre
     assert "CAPSULE_REQUIRED_RELEASE_TARGET_MISSING" in s
     assert 'name != "dashboard-rollback"' in s
     assert 'for n in ("current","current-before-4329a3df")' not in s
+
+
+
+def test_capsule_builder_skips_dangling_history_and_uses_existing_dashboard_rollback():
+    s = (ROOT / "scripts/ops/hes_dropbox_recovery_capsule_v1.sh").read_text()
+    assert "CAPSULE_DANGLING_POINTER_SKIPPED" in s
+    assert 'root.glob("dashboard-rollback-before-*")' in s
+    assert "CAPSULE_DASHBOARD_ROLLBACK_UNVERIFIED" in s
+    assert 'if "current" not in pointers' in s
+    assert 'name != "dashboard-rollback"' in s
