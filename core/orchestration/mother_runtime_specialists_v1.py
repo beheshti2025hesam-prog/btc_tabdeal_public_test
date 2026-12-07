@@ -31,7 +31,9 @@ from forward.strategy_gate_pipeline_v1 import (
 from forward.strategy_policy_v2 import POLICY_VERSION, evaluate as evaluate_strategy
 from forward.strategy_policy_gate_v1 import GATE_VERSION, enforce_final_gates
 from forward.strategy_family_paper_lane_v1 import LANE_VERSION, evaluate_strategy_family_paper_lane
-from forward.range_research_observer_v1 import read_range_research_observation
+from forward.range_research_observer_v1 import (
+    build_range_input_window_provenance, read_range_research_observation,
+)
 from forward.trade_journal_view_v1 import JournalProjectionError, read_decision_journal
 from scripts.analyze_gateio_snapshot_v1 import snapshot
 
@@ -185,30 +187,32 @@ class LiveMarketContextV1:
         if self.range_research_observation is None:
             data = self.load()
             expected_close = int(data["timeframes"]["15m"][-1]["close_time"])
+            expected_provenance = build_range_input_window_provenance(data["timeframes"])
             self.range_research_observation = read_range_research_observation(
                 data_root=self.root,
                 now=self.observed_at,
                 expected_close_time=expected_close,
+                expected_input_window_provenance=expected_provenance,
             )
         return self.range_research_observation
 
     def ensure_family_paper_lane(self, news_context: Mapping[str, Any] | None = None) -> dict[str, Any]:
-        """Build one cached, fail-closed paper-only family lane for this snapshot."""
+        """Build one cached, fail-closed family lane from the shared market snapshot."""
         data = self.load()
         structure = self.ensure_structure()
         news = news_context if isinstance(news_context, Mapping) else {}
-        observation = self.ensure_range_research_observation()
+        # Range v2 is evaluated directly from this same candle snapshot. A
+        # persisted Observer report must not influence family generation or cache identity.
         cache_key = _canonical_hash({
             "news": news,
-            "range_observation_id": observation.get("observation_id"),
-            "range_observer_status": observation.get("observer_status"),
-            "range_observer_reasons": observation.get("reason_codes"),
+            "market_snapshot_sha256": self.snapshot_sha256,
+            "observed_at": self.observed_at.isoformat(),
         })
         if self.family_paper_lane is None or self.family_paper_lane_news_hash != cache_key:
             self.family_paper_lane = evaluate_strategy_family_paper_lane(
                 data=data, structure=structure, observed_at=self.observed_at,
                 precision_entry_1m=self.precision_1m, news_context=news,
-                range_research_observation=observation,
+                range_research_observation=None,
             )
             self.family_paper_lane_news_hash = cache_key
         return self.family_paper_lane
@@ -641,6 +645,7 @@ class DecisionSpecialistV1:
         lane_builder = getattr(self.market, "ensure_family_paper_lane", None)
         lane = lane_builder(context.get("news_context")) if callable(lane_builder) else {}
         decision["strategy_family_paper_lane"] = lane
+        decision["family_evaluation_matrix"] = lane.get("family_evaluation_matrix") if isinstance(lane, Mapping) else None
         refs = _unique((*self.market.batch_refs(),
                         "strategy_family_paper_lane_sha256:" + _canonical_hash(lane),
                         "final_gate_sha256:" + _canonical_hash(decision)))
@@ -710,12 +715,10 @@ class EvaluationSpecialistV1:
         range_observation_conflict_count = 0
         range_observation_blocked_event_count = 0
         latest_range_observation_id = None
+        latest_range_snapshot_sha256 = None
         for event in events:
             observation = event.get("range_research_observation")
             if not isinstance(observation, Mapping):
-                continue
-            if observation.get("observer_status") != "VERIFIED":
-                range_observation_blocked_event_count += 1
                 continue
             if any(observation.get(key) is not False for key in (
                 "candidate_generation_authorized", "confirmation_approved",
@@ -723,20 +726,45 @@ class EvaluationSpecialistV1:
             )):
                 range_observation_blocked_event_count += 1
                 continue
-            observation_id = observation.get("observation_id")
-            if not isinstance(observation_id, str) or not observation_id.startswith("hes-range-observation-"):
-                range_observation_blocked_event_count += 1
-                continue
+
+            if observation.get("observer_status") == "DIRECT_ENGINE":
+                snapshot_sha = observation.get("snapshot_sha256")
+                valid_direct = (
+                    observation.get("schema") == "hes_range_direct_engine_evaluation_v1"
+                    and observation.get("family_id") == "range_mean_reversion"
+                    and observation.get("family_version") == "hes-range-mean-reversion-v2.0.0-research"
+                    and observation.get("source") == SOURCE
+                    and observation.get("symbol") == SYMBOL
+                    and observation.get("timeframe") == "15m"
+                    and isinstance(snapshot_sha, str)
+                    and len(snapshot_sha) == 64
+                    and all(char in "0123456789abcdef" for char in snapshot_sha)
+                )
+                if not valid_direct:
+                    range_observation_blocked_event_count += 1
+                    continue
+                observation_key = "range-snapshot:" + snapshot_sha
+                latest_range_snapshot_sha256 = latest_range_snapshot_sha256 or snapshot_sha
+            else:
+                if observation.get("observer_status") != "VERIFIED":
+                    range_observation_blocked_event_count += 1
+                    continue
+                observation_id = observation.get("observation_id")
+                if not isinstance(observation_id, str) or not observation_id.startswith("hes-range-observation-"):
+                    range_observation_blocked_event_count += 1
+                    continue
+                observation_key = observation_id
+
             signature = _canonical_hash(observation)
-            if observation_id in range_observations_by_id:
-                if range_observations_by_id[observation_id] == signature:
+            if observation_key in range_observations_by_id:
+                if range_observations_by_id[observation_key] == signature:
                     range_duplicate_event_count += 1
                 else:
                     range_observation_conflict_count += 1
             else:
-                range_observations_by_id[observation_id] = signature
+                range_observations_by_id[observation_key] = signature
                 if latest_range_observation_id is None:
-                    latest_range_observation_id = observation_id
+                    latest_range_observation_id = observation_key
 
         projection_truncated = journal.get("truncated") is not False
         range_observation_audit = {
@@ -745,6 +773,7 @@ class EvaluationSpecialistV1:
             "conflict_count": range_observation_conflict_count,
             "blocked_event_count": range_observation_blocked_event_count,
             "latest_observation_id": latest_range_observation_id,
+            "latest_snapshot_sha256": latest_range_snapshot_sha256,
             "projection_truncated": projection_truncated,
         }
         range_observation_audit_sha = _canonical_hash(range_observation_audit)
@@ -766,6 +795,7 @@ class EvaluationSpecialistV1:
             "range_research_observation_conflict_count": range_observation_conflict_count,
             "range_research_observation_blocked_event_count": range_observation_blocked_event_count,
             "range_research_latest_observation_id": latest_range_observation_id,
+            "range_research_latest_snapshot_sha256": latest_range_snapshot_sha256,
             "range_research_observation_count_scope": "CURRENT_JOURNAL_PROJECTION",
             "range_research_observation_count_complete": not projection_truncated,
             "range_research_observation_audit_sha256": range_observation_audit_sha,

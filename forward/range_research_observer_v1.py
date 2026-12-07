@@ -69,6 +69,42 @@ def build_range_observation_id(
     return "hes-range-observation-" + sha256(raw).hexdigest()
 
 
+def build_range_input_window_provenance(
+    timeframes: Mapping[str, Any],
+    *,
+    limit: int = 240,
+) -> dict[str, Any]:
+    """Hash the exact last <=240 closed OHLCV rows used by the Range v2 runner."""
+    if not isinstance(timeframes, Mapping) or type(limit) is not int or limit != 240:
+        raise ValueError("RANGE_INPUT_WINDOW_ARGUMENT_INVALID")
+    hashes: dict[str, str] = {}
+    counts: dict[str, int] = {}
+    for timeframe in REQUIRED_INPUT_TIMEFRAMES:
+        rows = timeframes.get(timeframe)
+        if not isinstance(rows, (list, tuple)) or len(rows) < 220:
+            raise ValueError("RANGE_INPUT_WINDOW_INCOMPLETE:" + timeframe)
+        window = rows[-limit:]
+        payload = []
+        for row in window:
+            if not isinstance(row, Mapping) or row.get("closed") is not True:
+                raise ValueError("RANGE_INPUT_WINDOW_CLOSED_CANDLE_REQUIRED:" + timeframe)
+            try:
+                payload.append([
+                    int(row["open_time"]), float(row["open"]), float(row["high"]),
+                    float(row["low"]), float(row["close"]), float(row["volume"]),
+                    float(row["quote_volume"]), bool(row["closed"]),
+                ])
+            except (KeyError, TypeError, ValueError, OverflowError) as exc:
+                raise ValueError("RANGE_INPUT_WINDOW_CANDLE_INVALID:" + timeframe) from exc
+        raw = json.dumps(
+            payload, sort_keys=True, separators=(",", ":"),
+            ensure_ascii=True, allow_nan=False,
+        ).encode("utf-8")
+        hashes[timeframe] = sha256(raw).hexdigest()
+        counts[timeframe] = len(window)
+    return {"input_window_sha256": hashes, "input_window_candles": counts}
+
+
 def _blocked(reason: str) -> dict[str, Any]:
     return {
         "schema": OBSERVATION_SCHEMA,
@@ -87,6 +123,7 @@ def validate_range_shadow_report(
     *,
     expected_close_time: int,
     now: datetime,
+    expected_input_window_provenance: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Validate freshness, scope, causal window identity and all research-only flags."""
     if not isinstance(now, datetime) or now.tzinfo is None or now.utcoffset() is None:
@@ -160,6 +197,17 @@ def validate_range_shadow_report(
     )
     if observation.get("observation_id") != expected_id:
         return _blocked("RANGE_OBSERVATION_ID_MISMATCH")
+    if not isinstance(expected_input_window_provenance, Mapping):
+        return _blocked("RANGE_EXPECTED_INPUT_WINDOW_PROVENANCE_MISSING")
+    expected_hashes = expected_input_window_provenance.get("input_window_sha256")
+    expected_counts = expected_input_window_provenance.get("input_window_candles")
+    if (
+        not isinstance(expected_hashes, Mapping)
+        or not isinstance(expected_counts, Mapping)
+        or dict(hashes) != dict(expected_hashes)
+        or dict(counts) != dict(expected_counts)
+    ):
+        return _blocked("RANGE_OBSERVATION_INPUT_WINDOW_SNAPSHOT_MISMATCH")
 
     state = observation.get("state")
     direction = observation.get("direction")
@@ -241,6 +289,7 @@ def read_range_research_observation(
     data_root: str | Path,
     now: datetime,
     expected_close_time: int,
+    expected_input_window_provenance: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Read one bounded local report; missing/stale/corrupt reports fail closed."""
     path = Path(data_root).expanduser().resolve() / "data/forward" / REPORT_NAME
@@ -254,4 +303,5 @@ def read_range_research_observation(
         return _blocked("RANGE_SHADOW_REPORT_UNREADABLE")
     return validate_range_shadow_report(
         report, expected_close_time=expected_close_time, now=now,
+        expected_input_window_provenance=expected_input_window_provenance,
     )
