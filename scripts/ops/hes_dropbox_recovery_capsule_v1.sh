@@ -45,8 +45,22 @@ if (root/"dashboard-current").is_symlink():
   if candidate_path.parent!=(root/"releases").resolve(strict=True) or not candidate_path.is_dir():
    raise SystemExit("CAPSULE_UNSAFE_DASHBOARD_ROLLBACK_TARGET "+str(candidate_path))
   rollback=str(candidate_path); break
- if not rollback: raise SystemExit("CAPSULE_DASHBOARD_ROLLBACK_UNVERIFIED")
- add("dashboard-rollback",rollback,required=True)
+ if rollback:
+  add("dashboard-rollback",rollback,required=True)
+ else:
+  # Older healthy rollback symlinks are a valid fallback when a historical
+  # deployment manifest names a release tree that has since been retired.
+  for pointer in sorted(root.glob("dashboard-rollback-before-*"), reverse=True):
+   if not pointer.is_symlink(): continue
+   try: resolved=pointer.resolve(strict=True)
+   except FileNotFoundError:
+    skipped_dangling.append(pointer.name); print("CAPSULE_DANGLING_POINTER_SKIPPED "+pointer.name); continue
+   if resolved.parent!=(root/"releases").resolve(strict=True) or not resolved.is_dir():
+    raise SystemExit("CAPSULE_UNSAFE_DASHBOARD_ROLLBACK_POINTER "+pointer.name)
+   add(pointer.name,pointer,required=True)
+   targets[resolved].add("dashboard-rollback")
+   rollback=str(resolved); break
+  if not rollback: raise SystemExit("CAPSULE_DASHBOARD_ROLLBACK_UNVERIFIED")
 rows=[{"path":str(p),"archive_path":p.relative_to("/").as_posix(),"pointers":sorted(v)} for p,v in sorted(targets.items(),key=lambda x:str(x[0]))]
 if len(rows)<2: raise SystemExit("CAPSULE_RELEASE_COVERAGE_TOO_SMALL")
 out.write_text(json.dumps({"schema":"hes_recovery_capsule_inventory_v1","release_targets":rows,"skipped_dangling_pointers":sorted(skipped_dangling)},indent=2)+"\n")
