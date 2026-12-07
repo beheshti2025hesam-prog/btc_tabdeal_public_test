@@ -51,7 +51,8 @@ PY
 python3 - "$INV" > "$WORK/pointers.txt" <<'PY'
 import json,sys
 for target in json.load(open(sys.argv[1]))["release_targets"]:
- for name in target["pointers"]: print("opt/hes-trade-agent/"+name)
+ for name in target["pointers"]:
+  if name != "dashboard-rollback": print("opt/hes-trade-agent/"+name)
 PY
 : > "$LIST"
 while IFS= read -r p; do
@@ -104,7 +105,7 @@ inv=json.load(open(sys.argv[1])); root=Path(sys.argv[2])
 for item in inv["release_targets"]:
     p=root/item["archive_path"]
     if not p.is_dir(): raise SystemExit("CAPSULE_RESTORE_RELEASE_MISSING "+str(p))
-pointers={name for item in inv["release_targets"] for name in item["pointers"]}
+pointers={name for item in inv["release_targets"] for name in item["pointers"] if name != "dashboard-rollback"}
 if "current" not in pointers: raise SystemExit("CAPSULE_RESTORE_CURRENT_POINTER_NOT_IN_MANIFEST")
 for name in sorted(pointers):
     p=root/"opt/hes-trade-agent"/name
