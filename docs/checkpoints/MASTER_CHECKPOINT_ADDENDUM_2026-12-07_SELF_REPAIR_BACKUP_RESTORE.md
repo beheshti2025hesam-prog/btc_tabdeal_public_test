@@ -150,3 +150,17 @@ No VPS production files were changed, no restore helper was installed, no servic
 - PR #575 exact head: **33/33 workflows PASS**. Its HES full regression run reports **1,824 passed, 84 subtests passed**, with warnings treated as errors. The exact source candidate restore drill also passed on the VPS: 3,143 release files, 12 recovery-helper files, five mutable roots, 655 JSONL files / 216,413 rows, and six host-account files. The temporary restore tree was removed.
 - PR #597 exact head: **33/33 workflows PASS**. Focused Memory V2 workflow: **8/8 passed**; HES full regression: **1,779 passed, 84 subtests passed**. It remains Draft and read-only.
 - Backup capsule builder follow-up: the current live VPS has a stale dashboard-deploy manifest whose recorded rollback release directory no longer exists. The existing PR #556 builder was corrected to skip dangling historical pointers without mutating them and to fall back only to an existing dashboard-rollback-before-* symlink. A fresh capsule build/isolated restore is currently in progress; no Dropbox upload has yet been performed. The live current pointer remains required and must resolve.
+
+
+## 8. Dropbox capsule remote restore proof (2026-12-07 16:00 UTC)
+
+The existing dual-tier backup PR #556 was reused; no duplicate backup implementation was created.
+
+- A stale dashboard deployment manifest referenced retired release path `17c17c79c5de13a53fa75f4bd5363963e71dd451`. The candidate builder now records/skips that dangling historical target and falls back only to an existing dashboard rollback symlink. No production symlink or release was changed.
+- Fresh encrypted capsule build: **18,369,148 bytes**, SHA-256 `8cf69926ae8951e2bfedc4ea37d9008648f9701d4b1d118b21c171ec40ac2bf1`; six release trees; local isolated extraction PASS.
+- Immutable upload and remote read-back passed. Dropbox object: `HES Trade Agent Backups/recovery-capsules/hes-recovery-capsule-20261207T155315Z.tar.zst.gpg` plus SHA-256 and manifest sidecars.
+- Separate remote-download isolated restore: **PASS**; six release trees, **4,653 files / 445,855,072 bytes**, seven symlink pointers, six critical config roots. Temp restore removed. Marker: `/var/lib/hes-operational-health/dropbox-capsule-remote-restore-20261207.json` (mode 0600).
+- Dropbox after upload: 2 GiB total, **721,312,083 bytes used / 1,426,171,565 bytes free**; 128 MiB reserve still satisfied. No rotation, pruning, deletion or overwrite.
+- This is a compact bootstrap capsule, not the full Restic mirror. The full Restic mirror remains empty/incomplete and is too large for current free capacity.
+- The remote restore used the passphrase currently on the same VPS. **Independent key/passphrase escrow and replacement-host recovery remain NOT PROVEN.** Do not call this independent-host recovery.
+- Capsule timer/service, Restic timers and Google Drive timers remain disabled/not installed; this was a one-time candidate build/upload/restore only. PR #556 latest branch head after pointer-fallback/docs changes is `5df0703bd2256936f7b44826e93feb042d7ee9ac6`; prior 32/32 CI was on an older head. Exact-head CI/review remains open.
