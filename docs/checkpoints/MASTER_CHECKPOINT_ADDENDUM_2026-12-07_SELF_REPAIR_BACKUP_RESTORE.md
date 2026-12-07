@@ -37,7 +37,7 @@ This is strong evidence for the observed NO_TRADE path. It is not proof that all
 
 Existing diagnostic work is reused:
 
-- PR #577 adds per-variant, per-direction candidate-rejection reasons for Trend Confirmation, Momentum Breakout, and the legacy Range research variant. It is diagnostics-only and remains Draft.
+- PR #577 adds per-variant, per-direction candidate-rejection reasons for Trend Confirmation, Momentum Breakout, and the legacy Range research variant. It is diagnostics-only, remains Draft, and its exact head `5bdd198ed441109bbe2cc1c41b23fb55835770cd` passed 32/32 GitHub Actions workflows.
 - PR #580 adds overlapping multi-failure attribution for Range v2. Its 3,070-window replay had zero candidates and complete first-failure parity.
 - The newer PR #587 / #595 replay evaluates 6,074 valid snapshots from 9,600 gap-free 15m candles and again produced zero Range candidates. First-failure attribution: classifier not confirmed 2,812; boundary touches not persistent 2,496; trend strength too high 376; width out of bounds 322; no unambiguous sweep/reclaim 68. These are first-failure counts, not independent/overlapping gate counts.
 - Current live snapshot: Trend produced zero candidates with structure UNKNOWN; Range v2 was NO_CANDIDATE. This is a real gate outcome, not evidence that thresholds should be loosened.
@@ -55,7 +55,7 @@ A read-only Blackbox Experience Memory V1 preview on the current canonical VPS l
 - **0 training-eligible events**.
 - Family tournament status: `WAITING_FOR_VERIFIED_FAMILY_EVIDENCE`; neither Trend nor Range has gate-approved resolved outcomes or verified paired net-R evidence. The active V1 preview's 82 Trend / 54 Range raw counts are pre-attribution and must not be used as family-performance evidence. Existing PR #573 corrects the attribution defect in an unmerged candidate: invalid precision setup rows 8 → 0; 31 valid Trend candidates / 31 outcomes; 0 valid Range candidates / 0 outcomes; 24 Trend + 44 Range route-only candidate/outcome pairs remain preserved but excluded from family attribution. Of the 31 Trend outcomes, 19 were preapproval-paper outcomes (5 wins / 14 losses); **0 are performance-eligible**. This is a provenance correction, not proof of edge.
 
-PR #573 is the existing V1 family-attribution/provenance repair and must be reused rather than rebuilt; it remains unmerged and requires fresh exact-head CI/review. The full self-managing Memory V2 projection remains open: preserve V1 history, separate Mother-trace provenance from execution/outcome provenance, normalize family identity, and make source/hash lineage explicit. No training label, policy mutation, or production-memory append is authorized by this preview.
+PR #573 is the existing V1 family-attribution/provenance repair and must be reused rather than rebuilt; its current exact head `79537ee42f48cd58490e796897064eb2065f8c01` passed 32/32 GitHub Actions workflows. It remains unmerged and still requires independent review. The full self-managing Memory V2 projection remains open: preserve V1 history, separate Mother-trace provenance from execution/outcome provenance, normalize family identity, and make source/hash lineage explicit. No training label, policy mutation, or production-memory append is authorized by this preview.
 
 Storage facts:
 
