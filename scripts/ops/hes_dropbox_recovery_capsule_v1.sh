@@ -16,18 +16,20 @@ python3 - "$ROOT" "$STATE" "$INV" <<'PY'
 import json,sys
 from pathlib import Path
 root=Path(sys.argv[1]).resolve(strict=True); state=Path(sys.argv[2]).resolve(strict=True); out=Path(sys.argv[3])
-for n in ("current","current-before-4329a3df"):
- if not (root/n).is_symlink(): raise SystemExit("CAPSULE_REQUIRED_POINTER_MISSING "+n)
+if not (root/"current").is_symlink(): raise SystemExit("CAPSULE_REQUIRED_POINTER_MISSING current")
 pointers={root/"current"}; pointers.update(root.glob("*-current")); pointers.update(root.glob("current-before-*")); pointers.update(root.glob("current-rollback-*"))
-targets={}
-def add(label,value):
+targets={}; skipped_dangling=[]
+def add(label,value,required=False):
  p=Path(value)
  if not p.is_absolute(): p=root/p
- p=p.resolve(strict=True)
+ try: p=p.resolve(strict=True)
+ except FileNotFoundError:
+  if required: raise SystemExit("CAPSULE_REQUIRED_RELEASE_TARGET_MISSING "+str(value))
+  skipped_dangling.append(str(label)); print("CAPSULE_DANGLING_POINTER_SKIPPED "+str(label)); return
  if p.parent!=(root/"releases").resolve(strict=True) or not p.is_dir(): raise SystemExit("CAPSULE_UNSAFE_RELEASE_TARGET "+str(p))
  targets.setdefault(p,set()).add(label)
 for p in sorted(pointers):
- if p.is_symlink(): add(p.name,p)
+ if p.is_symlink(): add(p.name,p,required=(p.name=="current"))
 if (root/"dashboard-current").is_symlink():
  rollback=None
  for rp in reversed(sorted(state.glob("dashboard-deploy-*/postdeploy.json"))):
@@ -36,22 +38,31 @@ if (root/"dashboard-current").is_symlink():
   c=d.get("checks") or {}; rollback=c.get("rollback_target") or d.get("previous_release")
   if rollback: break
  if not rollback: raise SystemExit("CAPSULE_DASHBOARD_ROLLBACK_UNVERIFIED")
- add("dashboard-rollback",rollback)
+ add("dashboard-rollback",rollback,required=True)
 rows=[{"path":str(p),"archive_path":p.relative_to("/").as_posix(),"pointers":sorted(v)} for p,v in sorted(targets.items(),key=lambda x:str(x[0]))]
 if len(rows)<2: raise SystemExit("CAPSULE_RELEASE_COVERAGE_TOO_SMALL")
-out.write_text(json.dumps({"schema":"hes_recovery_capsule_inventory_v1","release_targets":rows},indent=2)+"\n")
+out.write_text(json.dumps({"schema":"hes_recovery_capsule_inventory_v1","release_targets":rows,"skipped_dangling_pointers":sorted(skipped_dangling)},indent=2)+"\n")
 print("CAPSULE_RELEASE_INVENTORY_OK count="+str(len(rows)))
 PY
 python3 - "$INV" > "$WORK/releases.txt" <<'PY'
 import json,sys
 for x in json.load(open(sys.argv[1]))["release_targets"]: print(x["archive_path"])
 PY
+python3 - "$INV" > "$WORK/pointers.txt" <<'PY'
+import json,sys
+for target in json.load(open(sys.argv[1]))["release_targets"]:
+ for name in target["pointers"]: print("opt/hes-trade-agent/"+name)
+PY
 : > "$LIST"
+while IFS= read -r p; do
+ [[ -L "/$p" ]] || { echo "CAPSULE_POINTER_MISSING $p"; exit 13; }
+ find "$p" -mindepth 0 -print0 >> "$LIST"
+done < "$WORK/pointers.txt"
 while IFS= read -r p; do
  [[ -d "/$p" ]] || { echo "CAPSULE_RELEASE_MISSING $p"; exit 13; }
  find "$p" -mindepth 0 \( -name .venv -o -name __pycache__ -o -name .pytest_cache -o -name .mypy_cache -o -name .ruff_cache \) -prune -o -print0 >> "$LIST"
 done < "$WORK/releases.txt"
-for p in opt/hes-trade-agent/current opt/hes-trade-agent/current-before-4329a3df opt/hes-trade-agent/dashboard-current opt/hes-trade-agent/precision-current opt/hes-trade-agent/current-rollback-20261119-09f660d6 etc/ssh etc/nftables.conf etc/systemd/system etc/ufw etc/netplan etc/apt etc/sentinelx etc/hes-trade-agent etc/sysctl.d etc/modules-load.d etc/fstab etc/hosts etc/hostname etc/sudoers etc/sudoers.d etc/cron.d etc/cron.daily etc/cron.hourly etc/cron.weekly etc/logrotate.d etc/security etc/environment var/lib/apt/extended_states var/lib/dpkg/status var/lib/hes-operational-health var/lib/systemd var/lib/sentinelx/hes-release-manifests var/lib/sentinelx/hes-runtime-snapshots root/.ssh root/.config/rclone usr/local/sbin/hes-operational-healthcheck usr/local/sbin/hes-restic-incremental-backup usr/local/sbin/hes-restic-production-dropbox-sync opt/hes-trade-agent/evidence opt/hes-trade-agent/reports opt/hes-trade-agent/docs; do
+for p in etc/ssh etc/nftables.conf etc/systemd/system etc/ufw etc/netplan etc/apt etc/sentinelx etc/hes-trade-agent etc/sysctl.d etc/modules-load.d etc/fstab etc/hosts etc/hostname etc/sudoers etc/sudoers.d etc/cron.d etc/cron.daily etc/cron.hourly etc/cron.weekly etc/logrotate.d etc/security etc/environment var/lib/apt/extended_states var/lib/dpkg/status var/lib/hes-operational-health var/lib/systemd var/lib/sentinelx/hes-release-manifests var/lib/sentinelx/hes-runtime-snapshots root/.ssh root/.config/rclone usr/local/sbin/hes-operational-healthcheck usr/local/sbin/hes-restic-incremental-backup usr/local/sbin/hes-restic-production-dropbox-sync opt/hes-trade-agent/evidence opt/hes-trade-agent/reports opt/hes-trade-agent/docs; do
  [[ ! -e "/$p" && ! -L "/$p" ]] || find "$p" -mindepth 0 -print0 >> "$LIST"
 done
 mkdir -p "$WORK/recovery-metadata"
@@ -93,8 +104,10 @@ inv=json.load(open(sys.argv[1])); root=Path(sys.argv[2])
 for item in inv["release_targets"]:
     p=root/item["archive_path"]
     if not p.is_dir(): raise SystemExit("CAPSULE_RESTORE_RELEASE_MISSING "+str(p))
-for pointer in ("opt/hes-trade-agent/current","opt/hes-trade-agent/current-before-4329a3df","opt/hes-trade-agent/dashboard-current","opt/hes-trade-agent/precision-current"):
-    p=root/pointer
+pointers={name for item in inv["release_targets"] for name in item["pointers"]}
+if "current" not in pointers: raise SystemExit("CAPSULE_RESTORE_CURRENT_POINTER_NOT_IN_MANIFEST")
+for name in sorted(pointers):
+    p=root/"opt/hes-trade-agent"/name
     if not p.is_symlink() or not p.is_dir(): raise SystemExit("CAPSULE_RESTORE_POINTER_FAIL "+str(p))
 for required in ("etc/systemd/system","etc/hes-trade-agent","var/lib/hes-operational-health","recovery-metadata"):
     if not (root/required).exists(): raise SystemExit("CAPSULE_RESTORE_REQUIRED_PATH_MISSING "+required)
