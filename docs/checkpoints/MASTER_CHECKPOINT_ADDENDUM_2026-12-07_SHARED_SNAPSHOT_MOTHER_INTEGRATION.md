@@ -27,10 +27,10 @@ No production strategy thresholds, Range v2 rules, routing authority, or executi
 
 The integrated code was exercised against the existing VPS Gate.io closed-candle ledgers; no production files were written.
 
-A witnessed Mother runtime evaluation at 2026-12-07T11:04:56Z produced:
+A witnessed Mother runtime evaluation at 2026-12-07T11:10:11Z produced:
 - Mother status BLOCKED_RISK_VETO; decision NO_TRADE.
-- Independent audit witness: verified.
-- News context: READY.
+- Independent audit witness: verified; News context: READY.
+- Stage trace: Data Quality PASS; Market Structure PASS; Signal PASS with no confirmed 20-bar breakout and price not aligned with EMA50/VWAP; Confirmation UNCONFIRMED; Risk REJECTED (CONFIRMATION_NOT_VALID); Decision NO_TRADE; Evaluation OBSERVED.
 - Trend candidate count: **0**.
 - Direct Range v2 evaluation: NO_CANDIDATE, first reason RANGE_CLASSIFIER_NOT_CONFIRMED.
 - Family matrix snapshot hash: f7d611f67bae94f0cb4a6d181d9f5fed31b96d3e7f2ac7f08c3a6b7f1ae9dc37.
@@ -80,8 +80,15 @@ These results are not merged into the Mother integration and do not justify rela
 
 ## Next acceptance gates
 
-1. Independent review of the integrated PR; keep Draft/HOLD until review findings are resolved.
-2. Run exact-head GitHub Actions on the consolidated branch.
+1. Independent review of consolidated PR #595; it remains OPEN/DRAFT with no independent review yet.
+2. Exact-head GitHub Actions passed 3/3 on commit 6c4ecf6533e7bd21eb35e7868ed8fb2484cf6f46: full repository regression 1,872 passed plus 84 subtests (14.54s), Native OHLCV Dashboard Single Path success, and Native OHLCV Browser Render Smoke success. Any later commit must be revalidated.
 3. Keep the current NO_TRADE behavior; develop a genuinely distinct Range hypothesis only with a new frozen preregistration and sufficient independent evidence.
 4. Keep the holdout collector unarmed until its independent protocol review and all frozen evidence gates pass.
 5. Do not merge to main, deploy, activate Paper/Live authority, or place orders during this phase.
+
+
+## Consolidated review artifact
+
+PR #595: https://github.com/beheshti2025hesam-prog/btc_tabdeal_public_test/pull/595
+Current branch: integration/range-mother-holdout-20261207
+Current state: OPEN / DRAFT / UNMERGED / NOT DEPLOYED. The PR is mergeable against the PR #585 integration base but remains on HOLD pending independent review.
