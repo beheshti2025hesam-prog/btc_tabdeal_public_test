@@ -279,18 +279,25 @@ def test_12_collector_write_path_cannot_target_production_data_or_journals(tmp_p
 
 
 def test_13_daily_archive_restore_verifies_manifest_size_and_sha(tmp_path):
-    daily = tmp_path / "daily" / "2027-02-01"
-    daily.mkdir(parents=True)
-    hashes = {}
-    for tf in ("15m", "1h", "4h"):
-        path = daily / f"{tf}.jsonl"
-        path.write_bytes((tf + "\n").encode())
-        hashes[tf] = {"path": path.name, "size_bytes": path.stat().st_size, "sha256": _hash(path)}
-    manifest = {"schema": "hes_range_structure_v3_holdout_daily_manifest_v1", "utc_date": "2027-02-01", "source_archives": hashes}
-    import hashlib
-    canonical = json.dumps(manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode()
-    manifest["manifest_sha256"] = hashlib.sha256(canonical).hexdigest()
-    (daily / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    from forward.range_structure_v3_holdout_collector_v1 import (
+        archive_source_streams, finalize_daily_archive,
+    )
+    evidence = tmp_path / "evidence"
+    raw = {tf: (tf + "-row-1\n").encode() for tf in ("15m", "1h", "4h")}
+    archive_source_streams(evidence, raw)
+    start = int(datetime(2027, 2, 1, tzinfo=UTC).timestamp())
+    manifest = finalize_daily_archive(
+        evidence_dir=evidence, utc_date="2027-02-01",
+        interval_start=start, interval_end=start + 86400,
+    )
+    daily = evidence / "daily" / "2027-02-01"
+    assert manifest["expected_capture_count"] == 96
+    assert set(manifest["source_archives"]) == {"15m", "1h", "4h"}
+    assert verify_daily_archive(daily)["status"] == "RESTORE_VERIFIED"
+    extended = {tf: raw[tf] + (tf + "-row-2\n").encode() for tf in raw}
+    archive_source_streams(evidence, extended)
+    for tf in raw:
+        assert (daily / f"{tf}.jsonl").read_bytes() == raw[tf]
     assert verify_daily_archive(daily)["status"] == "RESTORE_VERIFIED"
 
 
