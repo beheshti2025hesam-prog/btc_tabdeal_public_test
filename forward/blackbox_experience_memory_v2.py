@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import re
 from datetime import datetime
 from pathlib import Path
@@ -350,12 +351,19 @@ def build_memory_v2_projection(data_root: str | Path) -> dict[str, Any]:
 
 
 def write_projection(path: str | Path, projection: dict[str, Any]) -> dict[str, Any]:
-    """Atomically write an explicitly requested derived report, never a canonical ledger."""
+    """Atomically write a private derived JSON report, never a canonical ledger."""
     target = Path(path)
+    if target.suffix.lower() != ".json":
+        raise ValueError("DERIVED_PROJECTION_OUTPUT_MUST_BE_JSON")
+    if "data" in target.parts and "forward" in target.parts:
+        raise ValueError("DERIVED_PROJECTION_CANNOT_WRITE_CANONICAL_DATA_DIRECTORY")
+    if target.is_symlink():
+        raise ValueError("DERIVED_PROJECTION_OUTPUT_SYMLINK_FORBIDDEN")
     target.parent.mkdir(parents=True, exist_ok=True)
     payload = json.dumps(projection, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
     temporary = target.with_name(target.name + ".tmp")
     temporary.write_text(payload, encoding="utf-8")
+    os.chmod(temporary, 0o600)
     temporary.replace(target)
     return {
         "path": str(target),
