@@ -164,3 +164,26 @@ The existing dual-tier backup PR #556 was reused; no duplicate backup implementa
 - This is a compact bootstrap capsule, not the full Restic mirror. The full Restic mirror remains empty/incomplete and is too large for current free capacity.
 - The remote restore used the passphrase currently on the same VPS. **Independent key/passphrase escrow and replacement-host recovery remain NOT PROVEN.** Do not call this independent-host recovery.
 - Capsule timer/service, Restic timers and Google Drive timers remain disabled/not installed; this was a one-time candidate build/upload/restore only. PR #556 latest branch head after pointer-fallback/docs changes is `5df0703bd2256936f7b44826e93feb042d7ee9ac6`; prior 32/32 CI was on an older head. Exact-head CI/review remains open.
+
+
+## 9. Live candidate-quality root-cause refresh (2026-12-07 16:09 UTC)
+
+### Trend / Mother indicator families
+
+Reused existing PR #577 diagnostic code; no new diagnostic implementation was created.
+
+- Current Gate.io Spot BTC_USDT closed candles: 15m **3,496**, 1h **1,560**, 4h **765**; regimes **BULLISH / TRANSITION / TRANSITION**.
+- Evaluator: **0 candidates**. Trend Confirmation is blocked by HTF alignment; SHORT also fails 15m regime alignment. Momentum Breakout is blocked by HTF alignment and prior Donchian breakout; SHORT additionally lacks ROC and MACD histogram confirmation. Legacy Range Mean Reversion remains research-only and both directions fail multi-timeframe range confirmation.
+- Source logical hashes for 15m/1h/4h were rechecked after the diagnostic and matched. Candidate/decision/execution authority remained false. No threshold or regime change.
+
+### Dedicated Range v2
+
+Reused existing PR #580 multi-failure diagnostics and ran them in a temporary workspace; the production latest-report file was not modified.
+
+- **3,277/3,277** historical chronological windows feature-complete; **0** candidates; zero diagnostic integrity/parity errors.
+- First-failure counts: RANGE_CLASSIFIER_NOT_CONFIRMED **1,576**; BOUNDARY_TOUCHES_NOT_PERSISTENT **1,275**; TREND_STRENGTH_TOO_HIGH **201**; RANGE_WIDTH_OUT_OF_BOUNDS **200**; NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL **25**.
+- Overlapping independent failures (non-additive): NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL **3,242**; TREND_STRENGTH_TOO_HIGH **2,957**; RANGE_CLASSIFIER_NOT_CONFIRMED **2,897**; BOUNDARY_TOUCHES_NOT_PERSISTENT **1,343**; HTF_DIRECTIONAL_PRESSURE **916**; RANGE_WIDTH_OUT_OF_BOUNDS **200**.
+- Distribution context: median choppiness **49.21** (p75 55.32); median ADX **24.39 on 15m** / **39.07 on 4h**; median efficiency ratio **0.193**; median width **5.72 ATR**; median persistence **0.953**. Boundary-touch separation failures: **879 lower / 647 upper**.
+- Latest 16:00 UTC snapshot's canonical first reason was RANGE_CLASSIFIER_NOT_CONFIRMED (choppiness 44.76 below frozen floor 58); ADX15 32.79 and ADX4h 43.78 also exceed frozen trend caps. The multi-failure sidecar exposes these simultaneous blockers without changing the engine's first-failure decision.
+
+These results explain the current zero-candidate behavior. They do **not** justify relaxing thresholds, promoting a family, or selecting a strategy. IMR-01, IMR-02 and H3-FA remain negative/insufficient development results; no prospective holdout or 100-outcome evidence gate has been passed.
