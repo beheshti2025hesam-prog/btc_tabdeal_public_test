@@ -118,7 +118,7 @@ The mutable-state comparison defect has now been corrected in the existing Smart
 - Mutable runtime roots (Gate.io 1m integrity, Mother journal writer, News monitor, Pulse observation, and Tabdeal read-only state) are validated structurally. Every restored JSONL row is parsed; invalid JSONL fails closed.
 - Host account state files are checked for restored presence/nonempty content, not compared to current live account databases.
 - Four regression tests cover old valid append-only state, malformed JSONL, helper snapshot-local hashing, and separation of immutable code from mutable state.
-- Exact-head CI initially surfaced one ResourceWarning from an unclosed host-account file handle (1,823 tests passed, 84 subtests passed; full gate failed only on that warning). The handle was corrected with a context manager. Current PR #575 head is `b0c57141369fe4f16d757748e0ef46e291900775`; 27/33 workflows have completed successfully and 6 remain pending at this checkpoint. Do not claim final CI PASS until all 33 complete.
+- Exact-head CI initially surfaced one ResourceWarning from an unclosed host-account file handle (1,823 tests passed, 84 subtests passed; full gate failed only on that warning). The handle was corrected with a context manager. Current PR #575 head `b0c57141369fe4f16d757748e0ef46e291900775`: **33/33 GitHub Actions workflows PASS**; HES Full Regression Gate **1,824 passed + 84 subtests**, warnings treated as errors.
 
 The correction is a Draft candidate only. It has not been installed on the VPS and no production restore helper, service, timer, or release pointer was changed. The previous full-snapshot same-VPS restore PASS remains valid; a fresh source-candidate restore drill is still required after exact-head CI.
 
@@ -134,7 +134,7 @@ A separate Draft PR #597 was created because no existing PR owns the V2 provenan
 - V2 default operation is read-only summary output. No append, training, policy mutation, or execution path exists; derived report output is mode 0600 and barred from the canonical data/forward directory.
 - Isolated VPS tests: **8 passed**.
 - Live read-only projection: **28,086 references** across seven source ledgers; stable ledger fingerprints; **1,624** Mother-trace-provenance-complete references; **0** complete Strategy V2 paper-outcome provenance records; **0** verified-cost records; **0** event-level training-eligible records.
-- Exact-head GitHub Actions for PR #597 were triggered by the focused workflow; results are pending. PR remains Draft/unmerged/undeployed.
+- Exact-head PR #597 GitHub Actions: **33/33 workflows PASS**; focused V2 workflow **8/8 passed**; HES Full Regression Gate **1,779 passed + 84 subtests**. PR remains Draft/unmerged/undeployed.
 
 ### Offsite backup clarification
 
@@ -143,3 +143,10 @@ A read-only Dropbox listing confirms that compact HES recovery-core and release-
 ### Safety boundary
 
 No VPS production files were changed, no restore helper was installed, no service/timer was enabled, no cleanup or backup pruning was run, no V1 memory/history was rewritten, no live trading was activated, and no orders were placed.
+
+
+## 7. Exact-head validation refresh (2026-12-07 15:58 UTC)
+
+- PR #575 exact head: **33/33 workflows PASS**. Its HES full regression run reports **1,824 passed, 84 subtests passed**, with warnings treated as errors. The exact source candidate restore drill also passed on the VPS: 3,143 release files, 12 recovery-helper files, five mutable roots, 655 JSONL files / 216,413 rows, and six host-account files. The temporary restore tree was removed.
+- PR #597 exact head: **33/33 workflows PASS**. Focused Memory V2 workflow: **8/8 passed**; HES full regression: **1,779 passed, 84 subtests passed**. It remains Draft and read-only.
+- Backup capsule builder follow-up: the current live VPS has a stale dashboard-deploy manifest whose recorded rollback release directory no longer exists. The existing PR #556 builder was corrected to skip dangling historical pointers without mutating them and to fall back only to an existing dashboard-rollback-before-* symlink. A fresh capsule build/isolated restore is currently in progress; no Dropbox upload has yet been performed. The live current pointer remains required and must resolve.
