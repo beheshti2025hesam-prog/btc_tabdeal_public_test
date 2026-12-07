@@ -6,16 +6,34 @@ import json
 from forward.range_research_observer_v1 import (
     OBSERVATION_SCHEMA,
     REPORT_SCHEMA,
+    build_range_input_window_provenance,
     build_range_observation_id,
     read_range_research_observation,
     validate_range_shadow_report,
 )
 
 
+def _input_provenance(close_time=1_796_472_900):
+    timeframes = {}
+    for timeframe, seconds in (("15m", 900), ("1h", 3600), ("4h", 14400)):
+        timeframes[timeframe] = [{
+            "open_time": close_time - seconds * (240 - i),
+            "open": 100.0 + i / 100,
+            "high": 102.0 + i / 100,
+            "low": 98.0 + i / 100,
+            "close": 101.0 + i / 100,
+            "volume": 10.0,
+            "quote_volume": 1000.0,
+            "closed": True,
+        } for i in range(240)]
+    return build_range_input_window_provenance(timeframes)
+
+
 def _report(now=None, close_time=1_796_472_900):
     now = now or datetime(2026, 12, 5, 12, 0, tzinfo=timezone.utc)
     observed_at = datetime.fromtimestamp(close_time, timezone.utc).isoformat()
-    hashes = {"15m": "a" * 64, "1h": "b" * 64, "4h": "c" * 64}
+    provenance = _input_provenance(close_time)
+    hashes = provenance["input_window_sha256"]
     observation = {
         "schema": OBSERVATION_SCHEMA,
         "observation_id": build_range_observation_id(
@@ -34,7 +52,7 @@ def _report(now=None, close_time=1_796_472_900):
         "last_closed_15m_open_time": close_time - 900,
         "last_closed_15m_close_time": close_time,
         "input_window_sha256": hashes,
-        "input_window_candles": {"15m": 240, "1h": 240, "4h": 240},
+        "input_window_candles": provenance["input_window_candles"],
         "state": "NO_CANDIDATE",
         "direction": "NONE",
         "reason_codes": ["TREND_STRENGTH_TOO_HIGH"],
@@ -94,6 +112,7 @@ def test_valid_range_shadow_report_is_verified_and_keeps_every_authority_off():
     close_time = 1_796_472_900
     result = validate_range_shadow_report(
         _report(now, close_time), expected_close_time=close_time, now=now,
+        expected_input_window_provenance=_input_provenance(close_time),
     )
     assert result["observer_status"] == "VERIFIED"
     assert result["state"] == "NO_CANDIDATE"
@@ -111,6 +130,7 @@ def test_report_for_another_15m_window_is_rejected():
     now = datetime(2026, 12, 5, 12, 0, tzinfo=timezone.utc)
     result = validate_range_shadow_report(
         _report(now), expected_close_time=1_796_473_800, now=now,
+        expected_input_window_provenance=_input_provenance(1_796_473_800),
     )
     assert result["observer_status"] == "BLOCKED"
     assert result["reason_codes"] == ["RANGE_OBSERVATION_NOT_BOUND_TO_CURRENT_15M_CLOSE"]
@@ -121,6 +141,7 @@ def test_stale_report_is_rejected():
     report = _report(now - timedelta(seconds=1801))
     result = validate_range_shadow_report(
         report, expected_close_time=1_796_472_900, now=now,
+        expected_input_window_provenance=_input_provenance(1_796_472_900),
     )
     assert result["observer_status"] == "BLOCKED"
     assert result["reason_codes"] == ["RANGE_SHADOW_REPORT_STALE"]
@@ -132,6 +153,7 @@ def test_tampered_window_hash_or_observation_id_is_rejected():
     report["latest_observation"]["input_window_sha256"]["15m"] = "d" * 64
     result = validate_range_shadow_report(
         report, expected_close_time=1_796_472_900, now=now,
+        expected_input_window_provenance=_input_provenance(1_796_472_900),
     )
     assert result["observer_status"] == "BLOCKED"
     assert result["reason_codes"] == ["RANGE_OBSERVATION_ID_MISMATCH"]
@@ -143,6 +165,7 @@ def test_any_authority_flag_on_shadow_observation_is_rejected():
     report["latest_observation"]["candidate_generation_authorized"] = True
     result = validate_range_shadow_report(
         report, expected_close_time=1_796_472_900, now=now,
+        expected_input_window_provenance=_input_provenance(1_796_472_900),
     )
     assert result["observer_status"] == "BLOCKED"
     assert result["reason_codes"] == [
@@ -154,6 +177,7 @@ def test_report_reader_uses_existing_forward_data_directory_and_fails_closed(tmp
     now = datetime(2026, 12, 5, 12, 0, tzinfo=timezone.utc)
     missing = read_range_research_observation(
         data_root=tmp_path, now=now, expected_close_time=1_796_472_900,
+        expected_input_window_provenance=_input_provenance(1_796_472_900),
     )
     assert missing["observer_status"] == "BLOCKED"
     assert missing["reason_codes"] == ["RANGE_SHADOW_REPORT_MISSING_OR_SYMLINK"]
@@ -163,5 +187,28 @@ def test_report_reader_uses_existing_forward_data_directory_and_fails_closed(tmp
     target.write_text(json.dumps(_report(now)), encoding="utf-8")
     loaded = read_range_research_observation(
         data_root=tmp_path, now=now, expected_close_time=1_796_472_900,
+        expected_input_window_provenance=_input_provenance(1_796_472_900),
     )
     assert loaded["observer_status"] == "VERIFIED"
+
+
+def test_self_consistent_but_wrong_market_window_hashes_are_rejected():
+    now = datetime(2026, 12, 5, 12, 0, tzinfo=timezone.utc)
+    close_time = 1_796_472_900
+    report = _report(now, close_time)
+    observation = report["latest_observation"]
+    fake_hashes = {"15m": "f" * 64, "1h": "e" * 64, "4h": "d" * 64}
+    observation["input_window_sha256"] = fake_hashes
+    observation["observation_id"] = build_range_observation_id(
+        policy_version=observation["policy_version"],
+        observed_at=observation["observed_at"],
+        input_window_sha256=fake_hashes,
+    )
+    result = validate_range_shadow_report(
+        report,
+        expected_close_time=close_time,
+        now=now,
+        expected_input_window_provenance=_input_provenance(close_time),
+    )
+    assert result["observer_status"] == "BLOCKED"
+    assert result["reason_codes"] == ["RANGE_OBSERVATION_INPUT_WINDOW_SNAPSHOT_MISMATCH"]

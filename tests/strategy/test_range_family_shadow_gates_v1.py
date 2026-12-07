@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 
+import forward.range_family_shadow_gates_v1 as gates
 from forward.range_family_shadow_gates_v1 import evaluate_range_family_shadow_gates
 
 
@@ -56,9 +57,30 @@ def _observation(*, cost_verified=True, net_rr=4.0):
     }
 
 
+def _structure(regime="RANGE", *, observed_at=NOW):
+    labels = {
+        "RANGE": ["LH", "LL", "LH", "HL"],
+        "UPTREND": ["HL", "HH", "LH", "HH", "HL"],
+        "DOWNTREND": ["LH", "HL", "LH", "LL"],
+        "UNKNOWN": ["HH", "LL", "LH", "HH"],
+    }[regime]
+    assessment = gates.assess_structure_regime_v2(labels, [])
+    assert assessment["regime"] == regime
+    return {
+        "observed_at": observed_at.isoformat(),
+        "status": "OBSERVED",
+        "regime": regime,
+        "regime_policy_version": gates.STRUCTURE_POLICY_VERSION,
+        "labels": labels,
+        "events": [],
+        "regime_evidence": assessment,
+    }
+
+
 def _evaluate(observation, vetoes=()):
     return evaluate_range_family_shadow_gates(
         observation=observation,
+        structure=_structure(),
         observed_at=NOW,
         news_status="READY",
         news_veto_flags=list(vetoes),
@@ -70,8 +92,8 @@ def test_direct_range_candidate_passes_its_own_confirmation_and_central_risk():
 
     assert result["status"] == "RANGE_SHADOW_GATES_PASSED_RESEARCH_ONLY"
     assert result["confirmation"]["state"] == "CONFIRMED_LONG"
-    assert result["confirmation"]["passed_count"] == 5
-    assert result["confirmation"]["required_count"] == 5
+    assert result["confirmation"]["passed_count"] == 6
+    assert result["confirmation"]["required_count"] == 6
     assert result["risk"]["state"] == "RISK_APPROVED"
     assert result["risk"]["minimum_rr_policy"] == "CENTRAL_RISK_GATE_MINIMUM_3R"
     assert result["candidate_generation_authorized"] is False
@@ -138,3 +160,62 @@ def test_range_no_candidate_skips_confirmation_and_risk_deterministically():
     assert result["risk"]["state"] == "NOT_APPLICABLE"
     assert result["execution_enabled"] is False
     assert result["orders_placed"] is False
+
+
+def test_mother_structural_trend_blocks_range_confirmation():
+    result = evaluate_range_family_shadow_gates(
+        observation=_observation(), structure=_structure("UPTREND"),
+        observed_at=NOW, news_status="READY", news_veto_flags=[],
+    )
+    checks = {item["name"]: item["state"] for item in result["checks"]}
+    assert checks["mother_structure_regime_valid"] == "FAIL"
+    assert result["mother_structure_alignment"]["reason_codes"] == ["MOTHER_STRUCTURE_NOT_RANGE"]
+    assert result["confirmation"]["state"] == "UNCONFIRMED"
+    assert result["risk"]["state"] == "RISK_REJECTED"
+
+
+def test_unknown_mother_structure_is_not_treated_as_range():
+    result = evaluate_range_family_shadow_gates(
+        observation=_observation(), structure=_structure("UNKNOWN"),
+        observed_at=NOW, news_status="READY", news_veto_flags=[],
+    )
+    checks = {item["name"]: item["state"] for item in result["checks"]}
+    assert checks["mother_structure_regime_valid"] == "UNKNOWN"
+    assert result["confirmation"]["state"] == "UNCONFIRMED"
+
+
+def test_stale_mother_structure_fails_closed():
+    stale = _structure()
+    stale["observed_at"] = datetime(2026, 12, 5, 11, 45, tzinfo=timezone.utc).isoformat()
+    result = evaluate_range_family_shadow_gates(
+        observation=_observation(), structure=stale, observed_at=NOW,
+        news_status="READY", news_veto_flags=[],
+    )
+    assert result["mother_structure_alignment"]["state"] == "UNKNOWN"
+    assert result["mother_structure_alignment"]["reason_codes"] == [
+        "MOTHER_STRUCTURE_EVIDENCE_INVALID_OR_STALE"
+    ]
+
+
+def test_missing_mother_structure_never_confirms_range():
+    result = evaluate_range_family_shadow_gates(
+        observation=_observation(), structure=None, observed_at=NOW,
+        news_status="READY", news_veto_flags=[],
+    )
+    checks = {item["name"]: item["state"] for item in result["checks"]}
+    assert checks["mother_structure_regime_valid"] == "UNKNOWN"
+    assert result["confirmation"]["state"] == "UNCONFIRMED"
+
+
+def test_forged_mother_structure_regime_fails_policy_replay():
+    forged = _structure("UPTREND")
+    forged["regime"] = "RANGE"
+    forged["regime_evidence"]["regime"] = "RANGE"
+    result = evaluate_range_family_shadow_gates(
+        observation=_observation(), structure=forged, observed_at=NOW,
+        news_status="READY", news_veto_flags=[],
+    )
+    assert result["mother_structure_alignment"]["state"] == "UNKNOWN"
+    assert result["mother_structure_alignment"]["reason_codes"] == [
+        "MOTHER_STRUCTURE_EVIDENCE_POLICY_REPLAY_MISMATCH"
+    ]

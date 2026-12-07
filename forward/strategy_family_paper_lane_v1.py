@@ -223,6 +223,7 @@ def evaluate_strategy_family_paper_lane(
     # execution authority from this diagnostic evaluation.
     range_research["shadow_gates"] = evaluate_range_family_shadow_gates(
         observation=observation,
+        structure=structure,
         observed_at=observed_at,
         news_status=news_status,
         news_veto_flags=vetoes,

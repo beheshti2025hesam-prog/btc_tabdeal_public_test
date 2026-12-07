@@ -1,0 +1,82 @@
+{
+  "claim_boundary": {
+    "chronological_forward_validation": false,
+    "independent_historical_development_only": true,
+    "mother_authority_granted": false,
+    "orders_placed": false,
+    "paper_live_execution_enabled": false,
+    "policy_v3_accepted": false,
+    "profitability_tested": false,
+    "strategy_candidates_created": false,
+    "thresholds_tuned": false
+  },
+  "contracting_pair_diagnostics": {
+    "contracting_pair_total": 1003,
+    "v2_vetoed_by_directional_event": 1003,
+    "v3_range": 894,
+    "v3_unknown_active_event": 109
+  },
+  "created_at": "2026-12-06T09:08:32.722948+00:00",
+  "development_cutoff_exclusive_utc": "2026-11-01T00:00:00+00:00",
+  "eligibility": "15m index >=219 and >=220 closed 1h and 4h candles available; no candle with close_time at or after cutoff is used",
+  "evaluated_snapshot_count": 4752,
+  "exploratory_policy_v3": {
+    "regime_counts": {
+      "DOWNTREND": 1286,
+      "RANGE": 894,
+      "UNKNOWN": 1127,
+      "UPTREND": 1445
+    },
+    "version": "hes-market-structure-regime-policy-v3-research.0.1.0"
+  },
+  "interpretation": "Independent historical development replay only. The hypothesis was discovered on a later dataset, so this earlier archive is not chronological out-of-sample validation. Results describe structural coverage and causal event timing only; they do not establish strategy edge or profitability.",
+  "latest_directional_event_age_bins_on_contraction_snapshots": {
+    "1-4h": 569,
+    "16-24h": 4,
+    "4-8h": 322,
+    "8-16h": 108
+  },
+  "mother_policy_v2": {
+    "regime_counts": {
+      "DOWNTREND": 1286,
+      "UNKNOWN": 2021,
+      "UPTREND": 1445
+    },
+    "version": "hes-market-structure-regime-policy-v2.0.0"
+  },
+  "schema": "hes_range_mother_structure_v3_development_audit_v1",
+  "source": "gateio_public_spot",
+  "symbol": "BTC_USDT",
+  "timeframes": {
+    "15m": {
+      "archive_path": "/opt/hes-trade-agent/evidence/research/gateio_btcusdt_90d_20261104/hes-gateio-btcusdt-15m-90d-paginated-20261104T193800Z.jsonl",
+      "archive_sha256_raw": "b1b411118bdb103491a4c9a713a63367fbe1cb985e8d5bf26eb50168d7e5f1c1",
+      "first_open_utc": "2026-08-06T19:45:00+00:00",
+      "last_close_utc": "2026-10-31T23:45:00+00:00",
+      "used_closed_rows": 8272,
+      "used_rows_sha256": "ca0dc0cfde529f9f2ee7eae54eb7ae40dc449c45b9685da43483cc25e1d81402"
+    },
+    "1h": {
+      "archive_path": "/opt/hes-trade-agent/evidence/research/gateio_btcusdt_90d_20261104/hes-gateio-btcusdt-1h-90d-20261104T193847Z.jsonl",
+      "archive_sha256_raw": "60472af56d1408fe6caa6cb0caadeb48979a9608e34942900825a46a0656fb29",
+      "first_open_utc": "2026-08-06T20:00:00+00:00",
+      "last_close_utc": "2026-10-31T23:00:00+00:00",
+      "used_closed_rows": 2067,
+      "used_rows_sha256": "d2b6af4d66bc2b94fe94f9b12cdcc599002e50357f081267a276e4ff8215fa0a"
+    },
+    "4h": {
+      "archive_path": "/opt/hes-trade-agent/evidence/research/gateio_btcusdt_90d_20261104/hes-gateio-btcusdt-4h-90d-20261104T193851Z.jsonl",
+      "archive_sha256_raw": "83e76cd4f1aadbefe7779f4214563335a4b4c6028aa507226e9da94d225db0f9",
+      "first_open_utc": "2026-08-06T20:00:00+00:00",
+      "last_close_utc": "2026-10-31T20:00:00+00:00",
+      "used_closed_rows": 516,
+      "used_rows_sha256": "04657639e3226de1e37b02060b0574a8eb3ad01ef4ec41c4f237080dcd4682de"
+    }
+  },
+  "v2_to_v3_transition_counts": {
+    "DOWNTREND->DOWNTREND": 1286,
+    "UNKNOWN->RANGE": 894,
+    "UNKNOWN->UNKNOWN": 1127,
+    "UPTREND->UPTREND": 1445
+  }
+}

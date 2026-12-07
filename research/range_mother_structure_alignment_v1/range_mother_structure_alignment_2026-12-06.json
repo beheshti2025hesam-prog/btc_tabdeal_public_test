@@ -1,0 +1,146 @@
+{
+  "claim_boundary": {
+    "mother_authority_granted": false,
+    "orders_placed": false,
+    "paper_live_execution_enabled": false,
+    "policy_v3_accepted": false,
+    "post_hoc_exploratory": true,
+    "profitability_tested": false,
+    "strategy_candidates_created": false,
+    "thresholds_tuned": false,
+    "validation_passed": false
+  },
+  "contracting_pair_diagnostics": {
+    "contracting_pair_total": 700,
+    "other_structure": 2453,
+    "v2_vetoed_by_directional_event": 700,
+    "v3_range": 654,
+    "v3_unknown_active_event": 46
+  },
+  "created_at": "2026-12-06T09:02:49.346256+00:00",
+  "evaluated_snapshot_count": 3153,
+  "exploratory_policy_v3": {
+    "definition": "A directional BOS/CHOCH veto is active only if its reference swing is at or after the earlier timestamp of the latest LH high and HL low; older breaks belong to a prior structure episode.",
+    "regime_counts": {
+      "DOWNTREND": 1054,
+      "RANGE": 654,
+      "UNKNOWN": 628,
+      "UPTREND": 817
+    },
+    "version": "hes-market-structure-regime-policy-v3-research.0.1.0"
+  },
+  "interpretation": "This audit compares structural regime coverage only. It is not a strategy performance test. The timestamp-aware v3 variant is a post-hoc hypothesis and must be preregistered and evaluated on a separate chronological development dataset before any validation or Mother integration.",
+  "latest_directional_event_age_bins_on_contraction_snapshots": {
+    "1-4h": 394,
+    "4-8h": 237,
+    "8-16h": 69
+  },
+  "mother_policy_v2": {
+    "regime_counts": {
+      "DOWNTREND": 1054,
+      "UNKNOWN": 1282,
+      "UPTREND": 817
+    },
+    "version": "hes-market-structure-regime-policy-v2.0.0"
+  },
+  "range_engine_eligibility": "15m index >=219 and >=220 closed 1h and 4h candles available",
+  "schema": "hes_range_mother_structure_alignment_audit_v1",
+  "source": "gateio_public_spot",
+  "symbol": "BTC_USDT",
+  "timeframes": {
+    "15m": {
+      "closed_rows": 3372,
+      "first_open_utc": "2026-11-01T06:00:00+00:00",
+      "last_close_utc": "2026-12-06T09:00:00+00:00",
+      "path": "/opt/hes-trade-agent/data/forward/global_market_candles_v1.jsonl",
+      "sha256_raw": "76441a0710193fa40dbabe2b2ab4c228168c71a64771b2c3750a2bcb2d037b6b"
+    },
+    "1h": {
+      "closed_rows": 1529,
+      "first_open_utc": "2026-10-03T16:00:00+00:00",
+      "last_close_utc": "2026-12-06T09:00:00+00:00",
+      "path": "/opt/hes-trade-agent/data/forward/global_market_candles_1h_v1.jsonl",
+      "sha256_raw": "56c14f9925e1ccc35bd8304f8e85d57282480d75d9d61bef8d417139623c0ccf"
+    },
+    "4h": {
+      "closed_rows": 757,
+      "first_open_utc": "2026-08-02T04:00:00+00:00",
+      "last_close_utc": "2026-12-06T08:00:00+00:00",
+      "path": "/opt/hes-trade-agent/data/forward/global_market_candles_4h_v1.jsonl",
+      "sha256_raw": "85624b7f3c7e67e26a3d5fd1eb9d7113ff812c1aeadaf7e4d03fa1d0eaaec78a"
+    }
+  },
+  "v2_to_v3_transition_counts": {
+    "DOWNTREND->DOWNTREND": 1054,
+    "UNKNOWN->RANGE": 654,
+    "UNKNOWN->UNKNOWN": 628,
+    "UPTREND->UPTREND": 817
+  },
+  "weekly_regime_counts": {
+    "2026-44": {
+      "v2": {
+        "DOWNTREND": 164,
+        "UNKNOWN": 225,
+        "UPTREND": 135
+      },
+      "v3_research": {
+        "DOWNTREND": 164,
+        "RANGE": 118,
+        "UNKNOWN": 107,
+        "UPTREND": 135
+      }
+    },
+    "2026-45": {
+      "v2": {
+        "DOWNTREND": 248,
+        "UNKNOWN": 258,
+        "UPTREND": 166
+      },
+      "v3_research": {
+        "DOWNTREND": 248,
+        "RANGE": 145,
+        "UNKNOWN": 113,
+        "UPTREND": 166
+      }
+    },
+    "2026-46": {
+      "v2": {
+        "DOWNTREND": 227,
+        "UNKNOWN": 250,
+        "UPTREND": 195
+      },
+      "v3_research": {
+        "DOWNTREND": 227,
+        "RANGE": 132,
+        "UNKNOWN": 118,
+        "UPTREND": 195
+      }
+    },
+    "2026-47": {
+      "v2": {
+        "DOWNTREND": 175,
+        "UNKNOWN": 332,
+        "UPTREND": 165
+      },
+      "v3_research": {
+        "DOWNTREND": 175,
+        "RANGE": 159,
+        "UNKNOWN": 173,
+        "UPTREND": 165
+      }
+    },
+    "2026-48": {
+      "v2": {
+        "DOWNTREND": 240,
+        "UNKNOWN": 217,
+        "UPTREND": 156
+      },
+      "v3_research": {
+        "DOWNTREND": 240,
+        "RANGE": 100,
+        "UNKNOWN": 117,
+        "UPTREND": 156
+      }
+    }
+  }
+}
