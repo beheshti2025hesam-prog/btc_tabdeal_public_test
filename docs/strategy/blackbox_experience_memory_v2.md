@@ -8,7 +8,7 @@ V1 deliberately stores compact references to canonical ledgers, but its single p
 
 ## V2 projection contract
 
-For every V1 reference, V2 resolves (source_ref, source_event_id) back to exactly one canonical source row and verifies source_payload_sha256. Missing, ambiguous, or changed source rows fail closed.
+For every V1 reference, V2 resolves (source_ref, source_event_id) back to exactly one canonical source row and verifies source_payload_sha256. Missing, ambiguous, or changed source rows fail closed. V2 captures logical SHA-256 fingerprints for all seven canonical source ledgers before and after projection; any ledger movement during the build rejects the entire projection rather than mixing different points in time.
 
 The projection preserves:
 - source path, source event ID, canonical source-payload SHA-256, source hash map, and run-manifest SHA;
@@ -33,7 +33,7 @@ This is a necessary event-level label, not model-training authorization. The pro
 
 - Default CLI mode prints summary only and performs no writes.
 - --include-events prints the full reference-only projection to stdout.
-- --output PATH atomically writes a derived JSON report. It must not point at V1/V2 canonical JSONL ledgers.
+- --output PATH atomically writes a mode-0600 derived JSON report. The writer rejects non-JSON paths, symlinks, and any path under data/forward, so it cannot overwrite canonical ledgers.
 - There is no append flag, no automatic training, no strategy-policy mutation, and no service/timer activation.
 
 ## Validation
