@@ -7,6 +7,7 @@ import json
 import pytest
 
 from core.orchestration.mother_runtime_specialists_v1 import DecisionSpecialistV1
+from core.orchestration.witness_v1 import MotherAuditWitnessV1
 from core.orchestration.mother_v1 import (
     AgentResult, OrchestrationResult, MotherOrchestratorV1, precomputed_specialists_v1,
 )
@@ -169,6 +170,12 @@ def test_mother_audit_digest_binds_complete_authority_contract():
 
     first = run(reports)
     assert first.decision == "NO_TRADE"
+    envelope = first.as_dict()
+    witness = MotherAuditWitnessV1().verify(envelope)
+    assert witness.verified is True
+    tampered_envelope = deepcopy(envelope)
+    tampered_envelope["stages"][5]["mother_authority"]["proposal_direction"] = "LONG"
+    assert MotherAuditWitnessV1().verify(tampered_envelope).verified is False
     audit_rows = []
     for stage in first.stages:
         row = {
