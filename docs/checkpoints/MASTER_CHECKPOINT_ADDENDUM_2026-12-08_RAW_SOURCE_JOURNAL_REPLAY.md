@@ -11,7 +11,7 @@ Every task must directly reduce a delivery blocker for a usable application by 2
 | Window | Required result | Exit evidence |
 |---|---|---|
 | 8–11 Dec | Close PR #604 storage hardening; bind 15m/1h/4h + News to Journal/Replay; preserve segmented source packages | Exact-head CI, immutable artifact round-trip, manifest/segment digest validation, no hot-tail-only capture |
-| 12–16 Dec | Capture the complete additional inputs required by Mother, especially 1m precision-entry candles and the recovery evidence it consumes | Same-event source refs and hashes for every consumed input; fail-closed missing/tampered evidence |
+| 12–16 Dec | Close the 1m precision-entry input path and the complete dependency closure of the 1m recovery-evidence gate | Same-event source refs/hashes for 1m, recovery JSON, every referenced recovery artifact and pinned release inputs; fail-closed missing/tampered evidence |
 | 17–23 Dec | Re-run the existing Gate.io reader, indicator snapshots, proposal, structure, Confirmation, Risk and Range/Trend family evaluators from restored raw bytes | Exact input/output hashes and deterministic comparison against Journal evidence |
 | 24–30 Dec | Complete one no-mock full Mother → source artifacts → Journal → Replay vertical slice | Same-snapshot proof across all stages, deterministic replay, explicit NO_TRADE correctness |
 | 31 Dec–7 Jan | Close P0 usability blockers and run integrated regression | News freshness, real Confirmation/Risk evidence, Paper candidate path, dashboard/browser checks |
@@ -37,9 +37,9 @@ The schedule is a control plan, not a claim that the listed gates have passed. I
 
 **Branch:** `feat/mother-raw-source-journal-replay-v1-20261208`  
 **Parent:** PR #604 final hardening head above  
-**State:** segmented raw-source capture/reconstruction passed on exact head `71290b8d006b35e2b0e9667fa3d1e541e39a346d`; PR #605 remains Draft/HOLD.
+**State:** segmented raw-source capture/reconstruction and 1m precision-source binding passed on exact head `a9ef2e79129c8c28a70bdab30679febd4972d3ae`; PR #605 remains Draft/HOLD.
 
-Exact-head CI: **1,912 passed, 84 subtests passed**; dashboard-native path PASS; browser-render PASS; **3/3 checks successful**. The persisted no-mock Mother E2E exercises default raw capture. A further full segmented-source test creates real sealed Zstandard segments, captures manifest + every compressed segment + hot tail, reconstructs the logical stream, and verifies all three market timeframes through the source verifier. Tamper and corrupt-manifest tests fail closed.
+Exact-head CI: **1,912 passed, 84 subtests passed**; dashboard-native path PASS; browser-render PASS; **3/3 checks successful**. The persisted no-mock Mother E2E exercises default raw capture and verifies that the 1m precision-entry raw bytes match the existing 240-row batch hash. Recovery-gate status is now bound into Journal evidence, and when its JSON file exists the exact bytes are stored and its internal evidence hash/run ID are checked. The full segmented-source test creates real sealed Zstandard segments, captures manifest + every compressed segment + hot tail, reconstructs the logical stream, and verifies all three market timeframes through the source verifier. Tamper and corrupt-manifest tests fail closed.
 
 Implemented candidate path:
 1. Capture exact original Gate.io closed-candle JSONL bytes for 15m, 1h, and 4h.
