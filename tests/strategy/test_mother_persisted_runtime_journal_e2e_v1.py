@@ -180,6 +180,7 @@ def test_persisted_market_news_mother_journal_and_replay_complete_without_mocks(
     assert raw_sources["precision_source"]["status"] == "READY"
     assert raw_sources["precision_source"]["input_batch_sha256"] == evidence["precision_entry"]["input_batch_sha256"]
     assert raw_sources["recovery_evidence_context"]["status"] in {"BLOCKED", "VERIFIED"}
+    assert raw_sources["decision_journal_input"]["status"] == "MISSING"
     assert all(
         item["sequence_semantics"] == "opaque_uninterpreted"
         for item in raw_sources["market_sources"].values()
