@@ -184,3 +184,36 @@ Still required:
 **Validation state:** focused test added; exact-head CI has not yet been observed for this head. Do not treat this slice as accepted until exact-head regression, dashboard-native, and browser-render checks pass.
 
 **Next P0:** add a replay seam that restores the complete source/config/runtime inputs into one isolated root and calls the existing `read_mother_runtime_dashboard` pipeline (real `LiveMarketContextV1`, seven live specialists, shared snapshot, Mother orchestrator and witness), then compares the recomputed journal projection stage-by-stage. No `PrecomputedSpecialistV1`, stored-stage substitution, or new specialist implementation. Preserve the existing recovery validator and ensure it is not needlessly run twice in one replay.
+
+
+## Full Mother runtime replay — implementation and exact-head validation — 2026-12-08
+
+**Validated implementation head:** `9978119aa5a60745bb2883575a6d579dea68f1fc`  
+**PR #605:** OPEN / Draft / unmerged.
+
+### What is now implemented
+
+- BLOCKED 1m precision input is no longer represented only by a reason string. If its source file exists, exact bytes are stored as a typed 1m artifact with digest and byte length; if absent, MISSING is explicit. Replay verifies those bytes without treating malformed/stale content as valid candles.
+- Runtime identity now includes the source-capture/verifier module itself, immutable artifact store, sealed JSONL reconstruction, existing Journal implementation, Journal writer, and Mother replay module, in addition to the live specialists, dashboard, policies, and strategy evaluators.
+- `replay_mother_decision_event_v1` now passes the exact Journal event into source-aware replay. The verifier restores 15m/1h/4h market sources, the 1m precision source, exact News snapshot, prior Journal state, policy configs, and effective News interval into an isolated temporary root.
+- Segmented market files are restored in the exact layout consumed by the existing Gate.io reader: manifest, compressed segments, and hot tail. The logical stream is revalidated before the runtime reader consumes it.
+- Full replay calls the existing `read_mother_runtime_dashboard` entry point. That runs the actual `LiveMarketContextV1`, seven live specialists, same-snapshot Range/Trend family lane, `MotherOrchestratorV1`, consensus, and witness. No precomputed specialists or stored-stage substitutions are used.
+- Recovery dependency closure is restored into the same isolated root; the existing 24-hour recovery validator is run through the normal live runtime path, not reimplemented. The separate Evaluation-only replay and separate recovery replay are skipped on the full-event path, so Evaluation and recovery are not needlessly executed twice.
+- The existing Journal writer's stable projection is rebuilt from the recomputed runtime payload and compared against the immutable event: all seven stage projections, versions/states/reasons/evidence refs, consensus, Mother trace/audit/snapshot, proposal, market provenance/regime, precision and recovery summaries, family paper lane, and top-level Journal decision fields.
+- Any missing/unrestorable input, changed code/config, mismatched stage or Journal projection fails closed. Execution and orders remain disabled.
+
+### Exact-head evidence
+
+- Exact head: `9978119aa5a60745bb2883575a6d579dea68f1fc`.
+- Full repository regression: **1,919 passed, 84 subtests passed** (run `48116495708`).
+- Dashboard-native path: PASS (run `48116495682`).
+- Browser-render smoke: PASS (run `48116495723`).
+- Exact-head checks: **3/3 successful**.
+- The persisted no-mock E2E now asserts all seven real specialists were replayed, trace and audit hashes match, and a second replay produces the same stage list/trace/audit result.
+
+### Remaining acceptance work
+
+- Add explicit adversarial full-replay cases for changed runtime code/config, blocked 1m MISSING/PRESENT, tampered/missing 1m bytes, and recovery closure restore under the full pipeline.
+- Add a dedicated NO_TRADE end-to-end fixture and compare all replay outputs.
+- Exercise a positive VERIFIED 24-hour recovery bundle through the full runtime replay, not only the isolated recovery closure validator.
+- PR #605 and PR #604 remain Draft/unmerged. No VPS, production, scheduler, service, Paper/Live authority, or order changes.
