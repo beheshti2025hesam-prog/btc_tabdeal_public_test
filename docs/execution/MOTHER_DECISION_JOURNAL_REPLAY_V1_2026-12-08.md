@@ -15,7 +15,8 @@
 - Conflict classification and the mandatory `MOTHER_CANDIDATE_PROPOSAL_CONFLICT` reason are recomputed, not trusted from a summary flag.
 - Missing, altered, malformed, or unsupported evidence returns `UNVERIFIABLE`; it never guesses or repairs missing data.
 - A Candidate/Proposal directional conflict must reproduce `NO_TRADE / NONE`.
-- A directional final result is verifiable only when it matches the legacy Proposal, Mother consensus agrees, and every required stage is recorded as passed (`data_quality`, `market_structure`, `signal`, `confirmation`, `risk`, `decision`, `evaluation`). Candidate evidence can never promote or reverse the Proposal.
+- The Decision specialist's local direction is distinguished from the final Mother orchestrator decision. Mother may preserve a local LONG/SHORT in the Decision-stage evidence while a downstream Confirmation/Risk/consensus veto makes the journal's final decision `NO_TRADE`.
+- A directional final result is verifiable only when it matches both the Decision specialist's authority result and the legacy Proposal, Mother consensus agrees, and every required stage is recorded as passed (`data_quality`, `market_structure`, `signal`, `confirmation`, `risk`, `decision`, `evaluation`). Candidate evidence can never promote or reverse the Proposal.
 - In every case, execution and orders remain disabled.
 
 ## Scope limitation
