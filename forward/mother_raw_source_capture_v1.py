@@ -158,6 +158,7 @@ def _resolve_segment_package(
         or manifest.get("schema") != "hes_jsonl_segment_manifest_v1"
         or manifest.get("version") != 1
         or manifest.get("source_name") != package.get("source_name")
+        or package.get("source_name") != Path(_MARKET_FILES[timeframe]).name
         or not isinstance(manifest.get("segments"), list)
     ):
         raise RawSourceCaptureError("RAW_SOURCE_SEGMENT_MANIFEST_INVALID")
@@ -169,7 +170,16 @@ def _resolve_segment_package(
         if (
             not isinstance(item, dict) or not isinstance(saved, Mapping)
             or type(item.get("seq")) is not int or item["seq"] != index
-            or item.get("compression") != "zstd" or item.get("level") != 9
+            or item.get("compression") != "zstd" or type(item.get("level")) is not int or item.get("level") != 9
+            or not isinstance(item.get("file"), str) or Path(item["file"]).name != item["file"]
+            or not item["file"].endswith(".jsonl.zst")
+            or any(not isinstance(item.get(key), str) or len(item[key]) != 64
+                   or any(ch not in "0123456789abcdef" for ch in item[key])
+                   for key in ("source_sha256", "compressed_sha256"))
+            or any(type(item.get(key)) is not int or item[key] < 1
+                   for key in ("source_bytes", "compressed_bytes", "record_count"))
+            or any(type(item.get(key)) is not int or item[key] < 0
+                   for key in ("source_dev", "source_ino"))
             or item.get("seq") != saved.get("seq")
             or item.get("file") != saved.get("file")
             or item.get("source_sha256") != saved.get("source_sha256")
