@@ -840,6 +840,67 @@ def verify_mother_raw_sources_v1(
             or snapshot.get("brief_sha256") != news.get("brief_sha256")
         ):
             raise RawSourceCaptureError("RAW_SOURCE_REPLAY_NEWS_HASH_MISMATCH")
+        runtime_inputs = evidence.get("runtime_inputs")
+        runtime_inputs_status = "NOT_PRESENT_LEGACY_EVENT"
+        runtime_code_sha256 = None
+        if runtime_inputs is not None:
+            if (
+                not isinstance(runtime_inputs, Mapping)
+                or runtime_inputs.get("schema") != "hes_mother_runtime_inputs_v1"
+                or runtime_inputs.get("code_root_identity") != "repository_source_tree"
+                or not isinstance(runtime_inputs.get("code_files"), Mapping)
+                or set(runtime_inputs["code_files"]) != set(_MOTHER_RUNTIME_CODE_FILES)
+                or not isinstance(runtime_inputs.get("policy_config_files"), Mapping)
+                or set(runtime_inputs["policy_config_files"]) != set(_MOTHER_RUNTIME_CONFIG_FILES)
+            ):
+                raise RawSourceCaptureError("RAW_SOURCE_RUNTIME_INPUTS_SCHEMA_INVALID")
+            runtime_scope = {
+                "source": "hes_mother_runtime", "symbol": "BTC_USDT", "timeframe": None,
+            }
+            code_root = Path(__file__).resolve().parents[1]
+            code_digests: dict[str, str] = {}
+            for relative, item in runtime_inputs["code_files"].items():
+                if not isinstance(item, Mapping):
+                    raise RawSourceCaptureError("RAW_SOURCE_RUNTIME_CODE_ENTRY_INVALID")
+                stored_code = resolve_source_artifact(
+                    item.get("artifact_ref"), root=artifact_root,
+                    expected_kind="runtime_code", expected_scope=runtime_scope,
+                )
+                current_code = _recovery_read_confined(code_root, relative)
+                if (
+                    _sha(stored_code) != item.get("sha256")
+                    or len(stored_code) != item.get("byte_length")
+                    or current_code != stored_code
+                ):
+                    raise RawSourceCaptureError("RAW_SOURCE_RUNTIME_CODE_IDENTITY_MISMATCH:" + relative)
+                code_digests[relative] = item["sha256"]
+            for relative, item in runtime_inputs["policy_config_files"].items():
+                if not isinstance(item, Mapping) or item.get("status") not in {
+                    "PRESENT", "MISSING", "EMPTY", "UNSAFE_PATH",
+                }:
+                    raise RawSourceCaptureError("RAW_SOURCE_RUNTIME_CONFIG_ENTRY_INVALID")
+                status = item.get("status")
+                config_ref = item.get("artifact_ref")
+                if status == "PRESENT":
+                    config_raw = resolve_source_artifact(
+                        config_ref, root=artifact_root,
+                        expected_kind="runtime_config", expected_scope=runtime_scope,
+                    )
+                    if (
+                        _sha(config_raw) != item.get("sha256")
+                        or len(config_raw) != item.get("byte_length")
+                    ):
+                        raise RawSourceCaptureError("RAW_SOURCE_RUNTIME_CONFIG_DIGEST_MISMATCH")
+                elif config_ref is not None:
+                    raise RawSourceCaptureError("RAW_SOURCE_RUNTIME_CONFIG_UNEXPECTED_ARTIFACT")
+                if status == "UNSAFE_PATH":
+                    raise RawSourceCaptureError("RAW_SOURCE_RUNTIME_CONFIG_ORIGIN_UNSAFE")
+            interval = runtime_inputs.get("news_monitor_interval_seconds")
+            if not isinstance(interval, str) or not interval or interval.strip() != interval:
+                raise RawSourceCaptureError("RAW_SOURCE_RUNTIME_NEWS_INTERVAL_INVALID")
+            runtime_code_sha256 = _sha(code_digests)
+            runtime_inputs_status = "VERIFIED"
+
         return {
             "status": "VERIFIED",
             "market_artifact_sha256": verified,
@@ -853,6 +914,8 @@ def verify_mother_raw_sources_v1(
             "decision_journal_input_status": decision_journal_input.get("status"),
             "decision_journal_input_sha256": decision_journal_input.get("raw_file_sha256"),
             "evaluation_replay_status": evaluation_replay_status,
+            "runtime_inputs_status": runtime_inputs_status,
+            "runtime_code_sha256": runtime_code_sha256,
         }
     except (SourceArtifactError, RawSourceCaptureError, KeyError, TypeError, ValueError, OSError) as exc:
         return {
