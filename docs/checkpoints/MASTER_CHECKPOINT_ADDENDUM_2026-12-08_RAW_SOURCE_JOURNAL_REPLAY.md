@@ -37,7 +37,9 @@ The schedule is a control plan, not a claim that the listed gates have passed. I
 
 **Branch:** `feat/mother-raw-source-journal-replay-v1-20261208`  
 **Parent:** PR #604 final hardening head above  
-**State:** implementation candidate; exact-head CI pending
+**State:** implementation candidate; exact-head CI green on `cfd043db638d553f21e3277f0679ee51f11e9ec8`.
+
+Exact-head checks: **1,909 passed, 84 subtests passed**; dashboard-native path PASS; browser-render PASS; **3/3 checks successful**. The first run exposed two unit fixtures that lacked production-shaped raw market files; those isolated writer tests now explicitly disable source capture, while the persisted no-mock E2E test exercises the default capture path. A separate test confirms segmented sources fail closed.
 
 Implemented candidate path:
 1. Capture exact original Gate.io closed-candle JSONL bytes for 15m, 1h, and 4h.
