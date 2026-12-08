@@ -77,6 +77,7 @@ def _fixture(tmp_path: Path):
         "schema": "hes_gateio_1m_recovery_24h_evidence_v1",
         "candidate_head": HEAD,
         "candidate_market_data_root": candidate_root,
+        "release_manifest_sha256": hashlib.sha256(release_manifest).hexdigest(),
         "artifacts": artifacts,
     }
     return data_root, artifact_root, payload, candidate_1m, release_root
