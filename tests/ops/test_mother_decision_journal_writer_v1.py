@@ -118,8 +118,10 @@ def test_candidate_geometry_is_preserved_only_when_complete():
         "strategy_family_version": "1.0.0",
     }
     row = build_mother_journal_record(mother)
-    assert row["direction"] == "SHORT"
-    assert row["proposal_direction"] == "SHORT"
+    assert row["direction"] == "SHORT"  # legacy display field remains backward-compatible
+    assert row["candidate_direction"] == "SHORT"
+    assert row["proposal_direction"] == "NONE"
+    assert row["final_direction"] == "NONE"
     assert row["entry"] == 100.0
     assert row["stop_loss"] == 105.0
     assert row["take_profit"] == 90.0
