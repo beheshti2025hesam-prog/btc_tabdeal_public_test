@@ -109,12 +109,37 @@ def replay_mother_decision_event_v1(event: Mapping[str, Any]) -> dict[str, Any]:
         has_conflict_reason = "MOTHER_CANDIDATE_PROPOSAL_CONFLICT" in reasons
         if has_conflict_reason is not conflict:
             return _unverifiable("MOTHER_CONFLICT_REASON_MISMATCH")
-        if authority.get("final_decision") != "NO_TRADE":
+        final_decision = authority.get("final_decision")
+        if final_decision not in ("LONG", "SHORT", "NO_TRADE"):
             return _unverifiable("MOTHER_AUTHORITY_FINAL_DECISION_INVALID")
-        if decision_stage.get("decision") != "NO_TRADE":
+        if conflict and final_decision != "NO_TRADE":
+            return _unverifiable("MOTHER_CONFLICT_NOT_FAIL_CLOSED")
+        # A family Candidate can never promote or reverse the legacy Proposal.
+        # A directional result is replayable only when it is the Proposal's
+        # direction and every upstream Mother gate is recorded as passed.
+        if final_decision in ("LONG", "SHORT"):
+            if proposal_direction != final_decision:
+                return _unverifiable("MOTHER_FINAL_DECISION_NOT_PROPOSAL_AUTHORIZED")
+            stage_states = {
+                stage.get("agent"): stage.get("state")
+                for stage in stages if isinstance(stage, Mapping)
+            }
+            required_states = {
+                "data_quality": "PASS",
+                "market_structure": "PASS",
+                "signal": "PASS",
+                "confirmation": "CONFIRMED",
+                "risk": "APPROVED",
+                "decision": "DECIDED",
+                "evaluation": "OBSERVED",
+            }
+            if any(stage_states.get(name) != state for name, state in required_states.items()):
+                return _unverifiable("MOTHER_DIRECTIONAL_GATE_EVIDENCE_INCOMPLETE")
+        if decision_stage.get("decision") != final_decision:
             return _unverifiable("MOTHER_DECISION_STAGE_OUTPUT_MISMATCH")
-        if row.get("decision") != "NO_TRADE" or row.get("final_direction") != "NONE":
-            return _unverifiable("MOTHER_FINAL_DECISION_NOT_FAIL_CLOSED")
+        expected_final_direction = final_decision if final_decision in ("LONG", "SHORT") else "NONE"
+        if row.get("decision") != final_decision or row.get("final_direction") != expected_final_direction:
+            return _unverifiable("MOTHER_FINAL_DECISION_NOT_REPRODUCIBLE")
         journal_reasons = row.get("reason_codes")
         # Rebuild the writer's canonical, first-seen reason union from the
         # complete evidence envelope. Comparing only the conflict flag would
@@ -157,8 +182,8 @@ def replay_mother_decision_event_v1(event: Mapping[str, Any]) -> dict[str, Any]:
             "schema": "hes_mother_decision_replay_v1",
             "status": "VERIFIED",
             "event_id": row["event_id"],
-            "decision": "NO_TRADE",
-            "direction": "NONE",
+            "decision": final_decision,
+            "direction": expected_final_direction,
             "candidate_direction": candidate_direction,
             "proposal_direction": proposal_direction,
             "candidate_proposal_conflict": conflict,
