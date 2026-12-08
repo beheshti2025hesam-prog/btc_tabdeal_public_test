@@ -4,7 +4,7 @@
 **Parent:** PR #598, branch `feat/mother-authority-contract-v1-20261208`  
 **Isolated follow-on branch:** `feat/mother-runtime-journal-e2e-v1-20261208`  
 **Scope:** No-mock integration proof of the existing persisted-data runtime, Mother witness, append-only Journal writer, and deterministic Replay.  
-**Final validated head:** `c837b11dbfc0fde523e36d3bdbf5a2a7a20559f6`  
+**Final validated head:** `56d5f2474366da2a8bf7537dabd102d5a22ea042`  
 **State:** Draft/HOLD; no merge or deployment.
 
 ## Implemented on the isolated follow-on branch
@@ -29,26 +29,46 @@ The first strengthened CI run found one test-only assertion error (1 failed, 1,8
 
 ## Important scope qualification
 
-This is a no-mock end-to-end test over deterministic persisted fixtures in the canonical Gate.io data format. It is **not** a claim that the fixture candles are an exchange capture, nor does it close the remaining live-source-byte acceptance gate. The production VPS feed was inspected read-only to confirm that a fresh canonical source is available for a later isolated run.
+This is a no-mock end-to-end test over deterministic persisted fixtures in the canonical Gate.io data format. In addition, the same production pipeline was executed successfully against the exact VPS candle and News snapshot bytes in a temporary isolated checkout at the exact PR head. No production checkout or production Journal was touched. The two forms of evidence are distinguished below.
 
-## Read-only VPS source availability observation
+## Exact VPS-source end-to-end run (completed)
 
-Observed from `/opt/hes-trade-agent` on 2026-12-08 around 09:17 UTC; no files, services, timers, feeds, journals, or Git state were changed.
+**Time:** 2026-12-08 09:31:19 UTC  
+**Code:** exact PR branch commit `56d5f2474366da2a8bf7537dabd102d5a22ea042`  
+**Method:** Downloaded the exact commit archive into a temporary directory, copied the production source bytes into a separate temporary data root, copied the News Monitor snapshot into that same isolated root, and ran the real production `run_once` → append-only Journal → deterministic Replay path. Temporary workspace was automatically removed after completion.
 
-| Feed | Records | Bytes | Last-close age | SHA-256 |
-|---|---:|---:|---:|---|
-| Gate.io BTC_USDT 1m | 20,195 | 6,743,044 | 5s | `5901ca796665605f795ebb829e3b82fc900ed8434a2d14887ce4cba43116c45f` |
-| Gate.io BTC_USDT 15m | 3,565 | 1,200,328 | 125s | `4cea2759d837f7775c1f047d06825b1af6b4e336686ef99fa5672b724999d02c` |
-| Gate.io BTC_USDT 1h | 1,577 | 530,454 | 1,025s | `8cfae233ff32a9438b595590ed28957191d4a2884265549031ba57ab1c3e27cf` |
-| Gate.io BTC_USDT 4h | 769 | 259,648 | 4,625s | `777593d9658b1fccf93a159c70ddb32c996fab466594e609487e61ae7d62ce6c` |
+No mocks, no production Journal writes, and no edits to the dirty VPS checkout.
 
-All four tail records reported the expected `hes_global_candle_v1` schema, `gateio_public_spot` source, `BTC_USDT` symbol, and `closed=true`. The 1m feed is stored with sealed segments.
+| Exact source file | Records | Bytes | SHA-256 |
+|---|---:|---:|---|
+| Gate.io BTC_USDT 1m | 20,213 | 6,749,062 | `88f24acf03e794a3a9e416054ed56e96d19943289126868aa000f6f501806b68` |
+| Gate.io BTC_USDT 15m | 3,566 | 1,200,667 | `cd22b4d545579080ed737caf9364f66cf3a7905919f0bf50290f4e9b8c8a3e59` |
+| Gate.io BTC_USDT 1h | 1,577 | 530,454 | `8cfae233ff32a9438b595590ed28957191d4a2884265549031ba57ab1c3e27cf` |
+| Gate.io BTC_USDT 4h | 769 | 259,648 | `777593d9658b1fccf93a159c70ddb32c996fab466594e609487e61ae7d62ce6c` |
+| News Monitor snapshot | — | 164,617 | `edb6767991ab7f7886f8c41571efb1a11be4d4869407614d349777cd72c40c89` |
 
-The News Monitor snapshot was present and parsed with:
-- schema `hes.news_monitor_snapshot.v1`
-- monitor status `OK`
-- last poll `2026-12-08T09:16:11Z`
-- snapshot file SHA-256 `74e579b6ec4d4b4f205aa8c407507d623d9a297f75e4de952ee7ac7e167da45d`
+All market feeds were read as `gateio_public_spot`, `BTC_USDT`, and the final candle was closed. News snapshot validation returned `READY`.
+
+**Observed result:**
+- Runtime status: `PASS`
+- Exactly one event written to a temporary Journal.
+- Final Mother decision: `NO_TRADE`.
+- Replay: `VERIFIED`, decision exactly reconstructed as `NO_TRADE`.
+- Independently reloaded MarketData batch provenance exactly matched the Journal provenance.
+- Range result snapshot hash matched the shared family snapshot hash.
+- Trend candidate count on this actual market snapshot: `0`; therefore there was no live Trend Candidate whose source binding could be asserted in this run. The deterministic integration fixture separately produced one real Trend candidate and verified its shared snapshot binding.
+- Mother execution remained disabled; `orders_placed=false`.
+
+Stage results:
+- Data Quality: `PASS`
+- Market Structure: `UNKNOWN`
+- Signal: `PASS`
+- Confirmation: `UNCONFIRMED`
+- Risk: `REJECTED`
+- Decision: `DECIDED`
+- Evaluation: `BLOCKED`
+
+The `NO_TRADE` outcome is the correct fail-closed behavior for this observed evidence state; it is not counted as a failed test or a forced trade. This run proves the live source bytes can pass through the production Mother → Journal → Replay path, but it does not yet make Replay independently regenerate indicators and family outputs from raw bytes.
 
 ## Isolation and dirty-checkout boundary
 
@@ -61,11 +81,11 @@ The isolated GitHub branch is the only code-bearing change. Do not copy, reset, 
 
 ## Remaining acceptance gates
 
-- Run this same no-mock pipeline against the exact captured VPS Gate.io candle bytes and verified News snapshot bytes in an isolated environment, preserving source SHA-256 values.
-- Repeat the same-source-content proof with the exact captured VPS candle bytes. The deterministic integration test now independently recomputes the persisted-row MarketData batch hashes and Range input-window hashes, and checks the Trend Candidate and Range result share the family snapshot; this still does not bind the exact production VPS file bytes.
+- Extend the raw-source digest binding into the persisted Journal envelope so a later independent Replay can retrieve and revalidate the exact source bytes without relying on this run's external report.
+- On a live snapshot that actually emits a Trend candidate, assert its exact source-byte binding alongside Range. The current live snapshot emitted zero Trend candidates; the deterministic persisted fixture proves the candidate path separately.
 - Expand the replay boundary to recompute raw-candle/indicator/family results from independently addressable immutable market/news bytes; current replay validates the stored decision evidence envelope.
 - Independent human review of the exact combined head.
-- Exact-head full regression after the above changes.
+- Exact-head full regression after any further changes. Current exact head `56d5f247` has 1,890 passed, 84 subtests passed, Native Dashboard PASS, Browser Render PASS, and CI 3/3.
 
 ## Safety
 
