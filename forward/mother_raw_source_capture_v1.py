@@ -898,7 +898,7 @@ def verify_mother_raw_sources_v1(
             interval = runtime_inputs.get("news_monitor_interval_seconds")
             if not isinstance(interval, str) or not interval or interval.strip() != interval:
                 raise RawSourceCaptureError("RAW_SOURCE_RUNTIME_NEWS_INTERVAL_INVALID")
-            runtime_code_sha256 = _sha(code_digests)
+            runtime_code_sha256 = _sha(_canonical(code_digests))
             runtime_inputs_status = "VERIFIED"
 
         return {
