@@ -105,7 +105,7 @@ def _candidate_collector_manifest_error(
         or properties.get("SubState") != "running"
         or properties.get("User") != "sentinelx"
         or properties.get("Group") != "sentinelx"
-        or properties.get("WorkingDirectory") != str(release_dir)
+        or properties.get("WorkingDirectory") != str(expected_release_root)
         or properties.get("Restart") != "always"
         or "HES_GLOBAL_CANDLES_INTERVAL=1m" not in environment
         or f"HES_GLOBAL_CANDLES_OUTPUT={expected_output}" not in environment
