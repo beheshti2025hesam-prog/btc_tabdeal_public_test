@@ -63,7 +63,8 @@ def replay_mother_decision_event_v1(
                 return _unverifiable("MOTHER_RAW_SOURCE_ROOT_REQUIRED")
             from forward.mother_raw_source_capture_v1 import verify_mother_raw_sources_v1
             raw_source_result = verify_mother_raw_sources_v1(
-                raw_source_evidence, artifact_root=source_artifact_root
+                raw_source_evidence, artifact_root=source_artifact_root,
+                observed_at=row.get("observed_at"),
             )
             if raw_source_result.get("status") != "VERIFIED":
                 return _unverifiable(
