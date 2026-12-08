@@ -20,7 +20,11 @@ The test writes canonical Gate.io-format closed-candle JSONL files (1m, 15m, 1h,
 6. The deterministic replay verifier validates the persisted event.
 7. The test reloads the same persisted rows independently, recomputes canonical MarketData batch provenance and Range input-window hashes, and requires exact equality with the Journal and family matrix. It requires the Trend family to produce one real candidate on this deterministic fixture and verifies that Trend and Range remain attached to the same family snapshot. A tampered evidence envelope is rejected, and re-appending the exact same event is idempotent.
 
-The test uses no mocks for market readers, News validation, family evaluation, Confirmation, Risk, Mother, witness, journal writer, or replay. It only redirects the News snapshot path to the temporary fixture.
+The test uses no mocks for market readers, News validation, family evaluation, Confirmation, Risk, Mother, witness, journal writer, or replay. It only redirects the News snapshot path to the temporary fixture. The direct family lane's input-window hash uses its own normalized-dictionary canonicalization; the legacy Range Observer helper uses a different list-based canonicalization. The test now independently recomputes the direct-family contract rather than incorrectly comparing these two distinct hash formats.
+
+## CI finding and correction
+
+The first strengthened CI run found one test-only assertion error (1 failed, 1,889 passed, 84 subtests passed): the test compared the direct family lane's normalized-dictionary hash with the legacy Observer helper's list-based hash. These are distinct canonicalization contracts. The test was corrected to independently recompute the direct family lane's exact normalization and hash; no production code or policy was changed. A fresh exact-head CI run is required before accepting the corrected assertion.
 
 ## Important scope qualification
 
