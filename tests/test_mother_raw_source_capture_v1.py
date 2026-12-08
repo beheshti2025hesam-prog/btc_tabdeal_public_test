@@ -163,5 +163,5 @@ def test_full_segmented_market_sources_verify_through_capture_and_replay(tmp_pat
     )
     assert evidence["decision_journal_input"]["status"] == "PRESENT"
     replay = verify_mother_raw_sources_v1(evidence, artifact_root=artifact_root)
-    assert replay["status"] == "VERIFIED"
+    assert replay["status"] == "VERIFIED", replay, replay
     assert set(replay["market_artifact_sha256"]) == {"15m", "1h", "4h"}
