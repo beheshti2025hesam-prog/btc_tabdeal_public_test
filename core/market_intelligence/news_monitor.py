@@ -17,7 +17,9 @@ import time
 from threading import Event, Lock
 from typing import Callable
 
-from core.market_intelligence.news_brain import MarketContext, NewsIntelligenceBrain
+from core.market_intelligence.news_brain import (
+    MarketContext, NewsIntelligenceBrain, _classify_source_freshness,
+)
 
 
 SCHEMA_VERSION = "hes.news_monitor_snapshot.v1"
@@ -95,11 +97,7 @@ class NewsMonitorV1:
                             raise ValueError("timezone missing")
                         age_minutes = (started - published.astimezone(timezone.utc)).total_seconds() / 60
                         row["newest_age_minutes"] = round(age_minutes, 1)
-                        row["freshness_status"] = (
-                            "future" if age_minutes < -5 else
-                            "fresh" if age_minutes <= 24 * 60 else
-                            "aging" if age_minutes <= 72 * 60 else "stale"
-                        )
+                        row["freshness_status"] = _classify_source_freshness(age_minutes)
                     except (TypeError, ValueError, OverflowError):
                         row["freshness_status"] = "unknown"
                         row["newest_age_minutes"] = None
