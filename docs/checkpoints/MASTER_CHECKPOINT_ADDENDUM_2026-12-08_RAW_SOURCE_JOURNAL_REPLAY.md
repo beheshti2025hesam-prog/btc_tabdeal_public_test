@@ -217,3 +217,27 @@ Still required:
 - Add a dedicated NO_TRADE end-to-end fixture and compare all replay outputs.
 - Exercise a positive VERIFIED 24-hour recovery bundle through the full runtime replay, not only the isolated recovery closure validator.
 - PR #605 and PR #604 remain Draft/unmerged. No VPS, production, scheduler, service, Paper/Live authority, or order changes.
+
+
+## Adversarial replay coverage continuation — 2026-12-08
+
+**Validated code/test head:** `4bdeac46836323909b4eaf32339ffa22898513bc`  
+**PR #605:** OPEN / Draft / unmerged.
+
+Additional exact replay coverage:
+- A present-but-invalid 1m precision file is captured and restored through the full Mother runtime replay. The no-mock E2E confirms the original BLOCKED state and exact source digest survive reconstruction.
+- A segmented BLOCKED 1m source is captured as manifest + compressed segment + hot tail; the logical bytes are reconstructed and verified. Removing the compressed segment makes raw-source verification fail closed.
+- A dedicated news-veto scenario verifies Confirmation becomes UNCONFIRMED, Risk becomes REJECTED, Mother records NO_TRADE, and full replay reconstructs that same NO_TRADE result.
+- A captured policy config in PRESENT state is restored during replay; tampering with its immutable artifact makes replay UNVERIFIABLE.
+- A simulated change to a captured Mother runtime source file makes replay UNVERIFIABLE through the runtime-code identity check.
+- Deterministic double replay remains asserted for the standard no-mock event: same seven specialists, Trace ID, and Audit hash.
+
+**Exact-head CI for `4bdeac46836323909b4eaf32339ffa22898513bc`:**
+- Full repository regression: **1,920 passed, 84 subtests passed** (run `48118379957`).
+- Dashboard-native path: PASS (run `48118380003`).
+- Browser-render smoke: PASS (run `48118379949`).
+- Exact-head checks: **3/3 successful**.
+
+**Remaining P0 acceptance gap:** run a positive, genuinely VERIFIED 24-hour recovery-evidence bundle through the full Mother runtime replay, including restoration of the dependency closure and comparison of the recovery projection. Existing recovery closure round-trip and standalone 24-hour validator tests pass, but this combined positive path is not yet claimed as verified.
+
+No merge, deployment, VPS mutation, production journal write, scheduler/service change, Paper/Live authority change, or order execution was performed.
