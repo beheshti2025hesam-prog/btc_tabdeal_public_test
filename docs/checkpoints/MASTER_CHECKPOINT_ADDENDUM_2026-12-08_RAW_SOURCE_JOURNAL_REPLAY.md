@@ -37,9 +37,9 @@ The schedule is a control plan, not a claim that the listed gates have passed. I
 
 **Branch:** `feat/mother-raw-source-journal-replay-v1-20261208`  
 **Parent:** PR #604 final hardening head above  
-**State:** implementation candidate; exact-head CI green on `cfd043db638d553f21e3277f0679ee51f11e9ec8`.
+**State:** raw-source-to-Journal/Replay vertical slice passed on `e6452448316ae96e993ad52c73db5777ec72d05e`; segmented-source package extension is now in progress and exact-head CI is pending.
 
-Exact-head checks: **1,909 passed, 84 subtests passed**; dashboard-native path PASS; browser-render PASS; **3/3 checks successful**. The first run exposed two unit fixtures that lacked production-shaped raw market files; those isolated writer tests now explicitly disable source capture, while the persisted no-mock E2E test exercises the default capture path. A separate test confirms segmented sources fail closed.
+Previous exact-head checks: **1,909 passed, 84 subtests passed**; dashboard-native path PASS; browser-render PASS; **3/3 checks successful**. The first run exposed two unit fixtures that lacked production-shaped raw market files; those isolated writer tests now explicitly disable source capture, while the persisted no-mock E2E test exercises the default capture path. The current segment extension adds typed manifest/segment artifact kinds and independent package reconstruction; it must pass full exact-head CI before acceptance.
 
 Implemented candidate path:
 1. Capture exact original Gate.io closed-candle JSONL bytes for 15m, 1h, and 4h.
@@ -52,7 +52,7 @@ Implemented candidate path:
 
 ### Explicit limitation — do not hide
 
-The first PR #605 capture slice currently rejects non-empty sealed-segment manifests with `RAW_SOURCE_SEGMENTED_CAPTURE_NOT_YET_SUPPORTED`. It must not capture only the hot JSONL tail and claim completeness. The next P0 step is to preserve the manifest plus every referenced compressed segment and hot tail, then independently reconstruct the exact logical source stream. Until then, a segmented source is safely blocked.
+The initial PR #605 slice rejected non-empty sealed-segment manifests rather than capturing only the hot tail. The current candidate now preserves the exact manifest bytes, every referenced compressed segment, and the hot tail as separate typed immutable artifacts. Replay resolves and verifies each component, decompresses each segment, checks compressed/source hashes, byte lengths and record counts, reconstructs the exact logical JSONL stream, and verifies its SHA-256. Focused tests cover multi-component round-trip, hot-tail reconstruction, compressed-artifact tampering, and corrupt-manifest rejection. Exact-head full CI is pending; this capability is not accepted until that CI is green.
 
 This PR verifies exact source artifact retrieval and the existing bounded batch hashes; it does not yet rerun every indicator and strategy-family evaluator from raw bytes. That is the next replay acceptance gate, not a completed capability.
 
