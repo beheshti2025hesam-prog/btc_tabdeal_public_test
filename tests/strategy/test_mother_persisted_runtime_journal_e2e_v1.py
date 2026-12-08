@@ -616,3 +616,41 @@ def test_full_mother_replay_reconstructs_positive_verified_24h_recovery_bundle(t
         "data_quality", "market_structure", "signal", "confirmation",
         "risk", "decision", "evaluation",
     ]
+    assert replay["execution_enabled"] is False
+    assert replay["orders_placed"] is False
+
+    # A second positive replay must reconstruct the same complete recovery and
+    # Mother audit projections, not merely pass the source hash check again.
+    replay_again = replay_mother_decision_event_v1(
+        event, source_artifact_root=tmp_path / "data/forward/source_artifacts"
+    )
+    assert replay_again["status"] == "VERIFIED"
+    assert replay_again["recovery_evidence_status"] == "VERIFIED"
+    assert replay_again["recovery_dependency_closure_status"] == "VERIFIED"
+    assert replay_again["recomputed_trace_id"] == replay["recomputed_trace_id"]
+    assert replay_again["recomputed_audit_sha256"] == replay["recomputed_audit_sha256"]
+
+    # Tampering with or removing a recovery dependency must fail the full
+    # Mother replay closed. Restore the exact bytes before the next case.
+    closure = raw_sources["recovery_source"]["dependency_closure"]
+    sample_ref = closure["recovery_artifacts"]["sample_ledger"]["artifact_ref"]
+    sample_artifact = tmp_path / "data/forward/source_artifacts" / sample_ref["uri"]
+    original_sample_bytes = sample_artifact.read_bytes()
+    sample_artifact.write_bytes(b"tampered recovery sample ledger")
+    try:
+        assert replay_mother_decision_event_v1(
+            event, source_artifact_root=tmp_path / "data/forward/source_artifacts"
+        )["status"] == "UNVERIFIABLE"
+    finally:
+        sample_artifact.write_bytes(original_sample_bytes)
+
+    manifest_ref = closure["release_files"]["HES_RELEASE_MANIFEST_v1.json"]["artifact_ref"]
+    manifest_artifact = tmp_path / "data/forward/source_artifacts" / manifest_ref["uri"]
+    original_manifest_bytes = manifest_artifact.read_bytes()
+    manifest_artifact.unlink()
+    try:
+        assert replay_mother_decision_event_v1(
+            event, source_artifact_root=tmp_path / "data/forward/source_artifacts"
+        )["status"] == "UNVERIFIABLE"
+    finally:
+        manifest_artifact.write_bytes(original_manifest_bytes)
