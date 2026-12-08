@@ -3,7 +3,7 @@
 **Repository:** `beheshti2025hesam-prog/btc_tabdeal_public_test`  
 **Parent integration:** PR #595, branch `integration/range-mother-holdout-20261207`  
 **Isolated follow-on:** PR #598, branch `feat/mother-authority-contract-v1-20261208`  
-**Exact validated head:** `a60d22c678ec526dcddfb6cc62ba852d105a84d0`  
+**Exact validated head:** `5bd452961fd2a7e0a2235b460b6226999a2dee9b`  
 **State:** Draft/HOLD; no merge or deployment.
 
 ## Work completed on the isolated branch
@@ -17,29 +17,34 @@
 
 2. **Trace and journal preservation**
    - The orchestration trace now carries the versioned Mother authority evidence from the Decision stage.
+   - The complete authority object is included in the orchestration audit digest; the independent `MotherAuditWitnessV1` recomputes and verifies the same authority-bound digest. Altering the authority object without a matching digest is rejected.
    - Journal writer now records `candidate_direction`, `proposal_direction`, and `final_direction` separately. The legacy `direction` display field is retained for compatibility.
    - Journal events carry SHA-256 for the complete `gate_evidence` envelope and the complete event.
+   - The evidence envelope now retains top-level Mother reason codes so replay can reconstruct the exact canonical reason union, including `reason_codes`, `gate_reasons`, and the `no_trade_reason` projection.
 
 3. **Deterministic replay verifier**
-   - New `core/orchestration/mother_decision_replay_v1.py` validates event/evidence hashes, reconstructs Candidate and Proposal directions, recomputes conflict classification, checks the conflict reason, and verifies the fail-closed final decision.
+   - New `core/orchestration/mother_decision_replay_v1.py` validates event/evidence hashes, reconstructs Candidate and Proposal directions, recomputes conflict classification, and validates the exact canonical journal reason set.
+   - Replay distinguishes the Decision specialist's local result from the final Mother orchestrator result: a downstream Risk/Confirmation veto may turn a local direction into final `NO_TRADE`.
+   - A directional final result is accepted only when it matches the legacy Proposal and Decision authority, Mother consensus agrees, and all seven required stage states are passed. Candidate cannot promote or reverse the Proposal.
    - Tampered or missing evidence returns `UNVERIFIABLE`.
    - Scope is deliberately bounded: it replays the stored Mother authority decision and stored gate-evidence envelope. It does not regenerate raw candles or recalculate indicators from hashes alone.
 
 4. **Adversarial coverage**
-   - Candidate LONG / Proposal SHORT.
-   - Candidate SHORT / Proposal LONG.
-   - Candidate-only and Proposal-only cases.
-   - Aligned directions and neither directional.
-   - Journal replay, tamper rejection, and orchestration-trace preservation.
+   - Candidate LONG / Proposal SHORT and Candidate SHORT / Proposal LONG.
+   - Candidate-only promotion attempt and aligned directional Proposal.
+   - Downstream Mother Risk veto after a local directional Decision result.
+   - Persisted append-only Journal round-trip and deterministic replay.
+   - Injected/missing reason codes, malformed Candidate, altered/missing evidence, and authority-digest tampering.
 
 ## Exact-head validation
 
 GitHub Actions for final code head `a60d22c678ec526dcddfb6cc62ba852d105a84d0`:
 
-- Full repository pytest: **1,882 passed, 84 subtests passed**.
+- Full repository pytest: **1,888 passed, 84 subtests passed**.
 - Native dashboard path: **PASS**.
 - Browser render smoke: **PASS**.
 - Exact-head checks: **3/3 successful**.
+- The current exact head has no failing checks. Earlier intermediate commits exposed an audit/witness digest mismatch after the authority object was added; the witness was updated and the current full suite confirms the correction.
 
 These checks validate PR #598's final code head. They do not constitute an independent review of the integrated PR #595 stack or a live-VPS run of the new branch.
 
@@ -47,9 +52,9 @@ These checks validate PR #598's final code head. They do not constitute an indep
 
 - Real, no-mock end-to-end run on one canonical snapshot through actual News → Confirmation → Risk → Mother → append-only Journal → replay, including altered/missing evidence rejection.
 - Strong same-source-byte binding across Trend Candidate, Range result, family matrix, and canonical MarketData batch hashes.
-- Full replay of the complete recorded final decision and complete reason set against independently addressable immutable source evidence. Current replay is the narrower stored-authority-envelope verifier described above.
-- Independent review of the exact combined head.
-- Regression and exact-head CI after any changes needed for the remaining gates.
+- Full data-to-decision replay from independently addressable immutable raw market/news source bytes, including recomputation of indicators and family outputs. Current replay verifies the stored authority/evidence envelope and exact journal reason set; it does not regenerate raw candles or indicators from hashes alone.
+- Independent human review of the exact combined head. No independent review submission exists yet; automated CI and internal code inspection do not substitute for it.
+- Real no-mock end-to-end execution of the complete live-data path on a canonical persisted Gate.io snapshot, through actual News → Confirmation → Risk → Mother → append-only Journal → Replay. Existing real-family behavior tests and runtime specialist tests cover components, but this complete chain is not yet proven.
 
 ## Safety / no-regression boundary
 
