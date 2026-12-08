@@ -456,6 +456,7 @@ def test_mother_journal_event_replays_exact_authority_and_conflict_decision():
         "direction": "LONG", "event_id": "candidate-conflict-1",
         "entry": 100, "stop_loss": 98, "take_profit": 106,
     }
+    mother["stages"][5]["decision"] = "NO_TRADE"
     mother["stages"][5]["mother_authority"] = {
         "contract_version": "hes-mother-authority-contract-v1",
         "final_arbiter": "MOTHER",
