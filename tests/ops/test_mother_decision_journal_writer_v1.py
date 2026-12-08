@@ -575,7 +575,8 @@ def test_mother_journal_replay_rejects_malformed_selected_candidate():
 
 def _directional_mother_fixture(candidate_direction="LONG", proposal_direction="LONG"):
     mother = _mother()
-    mother["decision"] = proposal_direction
+    final_decision = proposal_direction if proposal_direction in ("LONG", "SHORT") else "NO_TRADE"
+    mother["decision"] = final_decision
     mother["reason_codes"] = []
     mother["strategy_proposal"] = {
         "decision": proposal_direction, "direction": proposal_direction,
@@ -593,7 +594,7 @@ def _directional_mother_fixture(candidate_direction="LONG", proposal_direction="
     mother["stages"][3]["reason_codes"] = []
     mother["stages"][4]["state"] = "APPROVED"
     mother["stages"][4]["reason_codes"] = []
-    mother["stages"][5]["decision"] = proposal_direction
+    mother["stages"][5]["decision"] = final_decision
     mother["stages"][5]["reason_codes"] = []
     mother["stages"][5]["mother_authority"] = {
         "contract_version": "hes-mother-authority-contract-v1",
@@ -605,7 +606,7 @@ def _directional_mother_fixture(candidate_direction="LONG", proposal_direction="
         "conflict_policy": "NO_TRADE_FAIL_CLOSED",
         "candidate_can_override_proposal": False,
         "candidate_can_bypass_confirmation_or_risk": False,
-        "final_decision": proposal_direction,
+        "final_decision": final_decision,
     }
     return mother
 
