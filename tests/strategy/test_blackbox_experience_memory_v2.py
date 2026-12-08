@@ -236,3 +236,32 @@ def test_v2_output_is_private_derived_json_and_refuses_canonical_ledger_paths(tm
         memory.write_projection(tmp_path / "data" / "forward" / "memory-v2.jsonl", projection)
     with pytest.raises(ValueError, match="CANONICAL_DATA_DIRECTORY"):
         memory.write_projection(tmp_path / "data" / "forward" / "memory-v2.json", projection)
+
+def test_v2_rejects_unknown_source_ledger_even_when_file_exists(tmp_path):
+    base = tmp_path / "data" / "forward"
+    _write(base / "untracked_extra.jsonl", [{"event_id": "untracked-001"}])
+    event = {
+        "source_ref": "data/forward/untracked_extra.jsonl",
+        "source_event_id": "untracked-001",
+        "source_sha256": "0" * 64,
+    }
+
+    with pytest.raises(ValueError, match="V2_SOURCE_LEDGER_NOT_ALLOWLISTED"):
+        memory._source_row_for_event(tmp_path, event, {})
+
+
+def test_v2_rejects_symlinked_canonical_source_file(tmp_path):
+    base = tmp_path / "data" / "forward"
+    base.mkdir(parents=True)
+    outside = tmp_path / "outside.jsonl"
+    _write(outside, [{"event_id": "outside-001"}])
+    linked = base / "trade_journal_v2.jsonl"
+    linked.symlink_to(outside)
+    event = {
+        "source_ref": "data/forward/trade_journal_v2.jsonl",
+        "source_event_id": "outside-001",
+        "source_sha256": "0" * 64,
+    }
+
+    with pytest.raises(ValueError, match="V2_SOURCE_FILE_SYMLINK_FORBIDDEN"):
+        memory._source_row_for_event(tmp_path, event, {})
