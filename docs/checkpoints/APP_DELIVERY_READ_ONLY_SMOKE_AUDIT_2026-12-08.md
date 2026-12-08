@@ -6,7 +6,7 @@ This is a read-only smoke audit of the existing single VPS. No service, route, r
 ## What was proven locally
 
 - `hes-readonly-dashboard.service` is enabled and active; main process is `/opt/hes-trade-agent/.venv/bin/python -m web.dashboard`, observed running since 2026-12-05 06:16 UTC.
-- Dashboard binds locally at **127.0.0.1:8765**. The first attempted port 9011 was not the dashboard; it answered with an SSH banner. Do not treat 9011 as the app.
+- Dashboard binds locally at **127.0.0.1:8765**. Port 9011 was not the dashboard; it answered with an SSH banner. Do not treat 9011 as the app.
 - `GET /` on 8765 returned HTTP 200, HTML title HES Trade Agent, viewport meta, multilingual UI choices (English/Persian/German/French), official emblem assets, Gate.io Public Spot labeling, chart library, and Command Center navigation.
 - Dashboard CSS, JS, documentation assets, chart library all returned HTTP 200.
 - Dashboard HTML sets restrictive CSP, X-Content-Type-Options nosniff, X-Frame-Options DENY, no-store, Referrer-Policy no-referrer, and restrictive Permissions-Policy.
@@ -19,23 +19,23 @@ This is a read-only smoke audit of the existing single VPS. No service, route, r
 
 ## Gaps / blockers
 
-- The current dashboard pointer resolves to `releases/dashboard-brand-polish-20261126-v1`, manifest commit `6f03a3fd42adfec6ab2e425f6709ef456ede8ea8`. This is the deployed dashboard build observed, not proof that the newest Mother code is deployed.
-- Dashboard service is active but no external/browser/mobile real-device acceptance was performed in this audit.
-- Command Center history returned HTTP 401 without a session. This is consistent with auth protection, but authenticated end-to-end user-to-Mother interaction remains unverified because no credential was used or exposed.
-- A public-facing test against localhost HTTPS returned Cloudflare 403; without the correct public hostname/origin this does not establish that the real public URL is broken or healthy. External reachability is not yet proven.
-- The News endpoint returned HTTP 200 once, but its first finding showed age about 4,095 minutes while freshness was labeled `recent`; this apparent freshness/age inconsistency requires investigation. Do not let stale/ambiguous News evidence influence directional decisions.
-- In a subsequent sequential smoke run, the candles endpoint remained 200 but the next endpoint returned HTTP 503; the run stopped at that point. Endpoint stability and exact failure payload need repeatable checks. No retries were made that could trigger side effects.
+- Dashboard pointer resolves to `releases/dashboard-brand-polish-20261126-v1`, manifest commit `6f03a3fd42adfec6ab2e425f6709ef456ede8ea8`. This is the deployed dashboard build observed, not proof newest Mother code is deployed.
+- No external/browser/mobile real-device acceptance was performed.
+- Command Center history returned HTTP 401 without a session. Authenticated end-to-end user-to-Mother interaction remains unverified; no credential was used or exposed.
+- A public-facing test against localhost HTTPS returned Cloudflare 403; without correct public hostname/origin this does not establish whether real public URL is healthy. External reachability is unproven.
+- News endpoint returned HTTP 200 once, but first finding showed age about 4,095 minutes while freshness was labeled `recent`; this apparent freshness/age inconsistency requires investigation. Do not let stale/ambiguous News evidence influence directional decisions.
+- In a sequential smoke run, candles endpoint remained 200 but the next endpoint returned HTTP 503; exact endpoint/error and stability require repeatable checks.
 - `/health`, `/api/health`, and `/api/status` are not registered routes (404); do not use them as health probes.
 
 ## Delivery-first next steps
 
-1. Inspect and validate the dashboard's actual registered API routes and freshness contracts; correct the transient 503 and News age/freshness mismatch in an isolated branch.
-2. Run authenticated Command Center → Mother request → response/history E2E with a secure test credential, no real orders.
-3. Validate external routing with the actual configured hostname, then browser/mobile rendering.
-4. Prove the deployed dashboard is wired to the intended persisted Mother runtime and current data; build a signed release manifest and rollback test.
+1. Inspect registered API routes and freshness contracts; correct transient 503 and News age/freshness mismatch in an isolated branch.
+2. Run authenticated Command Center → Mother request → response/history E2E with secure test auth, no real orders.
+3. Validate external routing with actual configured hostname, then browser/mobile rendering.
+4. Prove dashboard is wired to intended persisted Mother runtime and current data; build release manifest and rollback test.
 5. Run exact-head regression, security/access-control, live Gate.io freshness, and paper-only integration acceptance.
-6. Only after all gates pass, seek explicit deployment authorization.
+6. Seek explicit deployment authorization only after all gates pass.
 
-## Safety and date integrity
+## Safety and immutable date
 
-The last approved delivery date found in the accessible project history is 2026-11-26, which has elapsed by this audit date. No replacement date is invented. The application is not declared delivered. The user has stated the date must not change again; quality/security/real tests remain mandatory. No merge, deployment, live order, credential access, or production mutation was performed.
+Canonical approved delivery date: **1 Bahman 1405 / Thursday 21 January 2027**. The previously recorded dates 19 November 2026 and 26 November 2026 are obsolete and must not be used. The approved reverse plan is documented in `FIXED_DELIVERY_CRITICAL_PATH_2026-12-08.md`. The app is not declared delivered. No merge, deployment, live order, credential access, or production mutation was performed.
