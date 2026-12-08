@@ -21,6 +21,7 @@ _MARKET_FILES = {
     "4h": "data/forward/global_market_candles_4h_v1.jsonl",
 }
 _PRECISION_FILE = "data/forward/global_market_candles_1m_v1.jsonl"
+_SOURCE_FILES = {**_MARKET_FILES, "1m": _PRECISION_FILE}
 
 
 class RawSourceCaptureError(ValueError):
@@ -170,7 +171,7 @@ def _resolve_segment_package(
         or manifest.get("schema") != "hes_jsonl_segment_manifest_v1"
         or manifest.get("version") != 1
         or manifest.get("source_name") != package.get("source_name")
-        or package.get("source_name") != Path(_MARKET_FILES[timeframe]).name
+        or package.get("source_name") != Path(_SOURCE_FILES[timeframe]).name
         or not isinstance(manifest.get("segments"), list)
     ):
         raise RawSourceCaptureError("RAW_SOURCE_SEGMENT_MANIFEST_INVALID")
