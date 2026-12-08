@@ -14,6 +14,7 @@ from forward.source_artifact_store_v1 import (
 
 
 SCOPE = {"source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "15m"}
+NEWS_SCOPE = {**SCOPE, "timeframe": None}
 
 
 def test_store_and_resolve_exact_original_bytes(tmp_path):
@@ -31,10 +32,8 @@ def test_store_and_resolve_exact_original_bytes(tmp_path):
 def test_repeated_store_is_idempotent_and_does_not_duplicate(tmp_path):
     root = tmp_path / "artifacts"
     raw = b"immutable\n"
-    first = store_source_artifact(raw, root=root, kind="news_snapshot",
-                                  scope={**SCOPE, "timeframe": None})
-    second = store_source_artifact(raw, root=root, kind="news_snapshot",
-                                   scope={**SCOPE, "timeframe": None})
+    first = store_source_artifact(raw, root=root, kind="news_snapshot", scope=NEWS_SCOPE)
+    second = store_source_artifact(raw, root=root, kind="news_snapshot", scope=NEWS_SCOPE)
     assert first == second
     assert len(list(root.rglob(first["sha256"]))) == 1
 
@@ -46,13 +45,26 @@ def test_store_rejects_missing_or_empty_bytes(tmp_path, bad_raw):
                               kind="market_candles", scope=SCOPE)
 
 
-def test_store_rejects_unknown_kind_and_invalid_scope(tmp_path):
-    with pytest.raises(SourceArtifactError):
+@pytest.mark.parametrize("bad_kind", [None, [], {}, 1, "unknown"])
+def test_store_rejects_malformed_or_unknown_kind_as_domain_error(tmp_path, bad_kind):
+    with pytest.raises(SourceArtifactError, match="KIND_INVALID"):
         store_source_artifact(b"data", root=tmp_path / "a",
-                              kind="arbitrary", scope=SCOPE)
-    with pytest.raises(SourceArtifactError):
+                              kind=bad_kind, scope=SCOPE)
+
+
+def test_store_rejects_invalid_scope_and_missing_candle_timeframe(tmp_path):
+    with pytest.raises(SourceArtifactError, match="SCOPE_INVALID"):
         store_source_artifact(b"data", root=tmp_path / "b",
                               kind="market_candles", scope={"symbol": "BTC_USDT"})
+    with pytest.raises(SourceArtifactError, match="TIMEFRAME_REQUIRED"):
+        store_source_artifact(b"data", root=tmp_path / "c",
+                              kind="market_candles", scope=NEWS_SCOPE)
+
+
+def test_news_snapshot_explicitly_allows_no_timeframe(tmp_path):
+    ref = store_source_artifact(b"news", root=tmp_path / "news",
+                                kind="news_snapshot", scope=NEWS_SCOPE)
+    assert resolve_source_artifact(ref, root=tmp_path / "news") == b"news"
 
 
 def test_resolver_rejects_wrong_scope_or_kind(tmp_path):
@@ -87,13 +99,18 @@ def test_resolver_rejects_missing_artifact(tmp_path):
         resolve_source_artifact(ref, root=tmp_path / "artifacts")
 
 
-def test_store_rejects_symlinked_artifact_root(tmp_path):
+def test_store_rejects_symlinked_root_and_symlinked_ancestor(tmp_path):
     real = tmp_path / "real"
     real.mkdir()
     link = tmp_path / "link"
     link.symlink_to(real, target_is_directory=True)
-    with pytest.raises(SourceArtifactError, match="ROOT_SYMLINK"):
-        store_source_artifact(b"data", root=link,
+    with pytest.raises(SourceArtifactError, match="ROOT_UNSAFE"):
+        store_source_artifact(b"data", root=link / "artifacts",
+                              kind="market_candles", scope=SCOPE)
+    ancestor = tmp_path / "ancestor-link"
+    ancestor.symlink_to(tmp_path, target_is_directory=True)
+    with pytest.raises(SourceArtifactError, match="ROOT_UNSAFE"):
+        store_source_artifact(b"data", root=ancestor / "nested" / "artifacts",
                               kind="market_candles", scope=SCOPE)
 
 
@@ -107,5 +124,14 @@ def test_resolver_rejects_symlinked_artifact_path(tmp_path):
     outside = tmp_path / "outside"
     outside.write_bytes(data)
     path.symlink_to(outside)
-    with pytest.raises(SourceArtifactError, match="PATH_SYMLINK"):
+    with pytest.raises(SourceArtifactError, match="DIRECTORY_UNSAFE|TARGET_UNSAFE"):
         resolve_source_artifact(ref, root=root)
+
+
+def test_store_rejects_symlinked_digest_directory(tmp_path):
+    root = tmp_path / "artifacts"
+    root.mkdir()
+    (root / "sha256").symlink_to(tmp_path, target_is_directory=True)
+    with pytest.raises(SourceArtifactError, match="DIRECTORY_UNSAFE"):
+        store_source_artifact(b"source", root=root,
+                              kind="market_candles", scope=SCOPE)
