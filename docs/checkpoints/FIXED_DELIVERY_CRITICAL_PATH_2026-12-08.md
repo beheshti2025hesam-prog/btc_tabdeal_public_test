@@ -1,71 +1,97 @@
 # HES Trade Agent — Fixed Delivery Critical Path
-## 2026-12-08
+## Canonical plan revision — 2026-12-08
 
-## Immutable delivery constraint
+## Immutable delivery date — source of truth
 
-The user explicitly states that the application delivery date must not be changed again. Treat the agreed date as immutable; do not silently reset, extend, or replace it.
+**FINAL USER-APPROVED APPLICATION DELIVERY: 1 Bahman 1405 / Thursday 21 January 2027.**
 
-**Date integrity warning:** The latest retrievable approved delivery date is **2026-11-26** (accepted 2026-11-19). Current date is 2026-12-08, so that date has already elapsed. No later approved delivery date was found in the accessible project/personal context. Do not invent a replacement date or claim that 2026-11-26 is still achievable. The project is overdue against the last recorded date; this must be escalated transparently while execution continues at maximum safe priority.
+This date is immutable. It replaces obsolete dates including 19 November 2026, 26 November 2026 and any other conflicting old schedule. Never ask the user to repeat or reconfirm it. Every task, status, risk and priority must be measured against 2027-01-21. Do not silently extend, replace, or renegotiate it.
 
-## Accepted delivery scope (preserve)
+As of 2026-12-08, there are 44 calendar days remaining. The user explicitly states that no further date change is possible.
 
-Delivery is a usable application, not a demo:
-1. Tested dashboard/application.
-2. Verified connection to the HES agent brain.
-3. Validated charts and live market data.
-4. Security and access-control checks.
+## Approved reverse plan (45-day plan established 2026-12-07)
+
+| Dates | Milestone | Delivery gate |
+|---|---|---|
+| 7–10 Dec 2026 | Scope/status lock | Freeze delivery scope, verify actual product status, blockers and dependencies |
+| 11–15 Dec | Recovery and security | Backup/recovery evidence, access control, secrets, safe failure modes |
+| 16–22 Dec | Core and Mother integration | Real Mother runtime connection, strategy/risk/confirmation boundaries, Journal/Replay |
+| 23–29 Dec | Application and UI | Dashboard, Command Center, charts, Gate.io live data, mobile UX |
+| 30 Dec–5 Jan 2027 | Testing and training | Integration/regression, paper-only validation, training workflow |
+| 6–12 Jan | Intelligence validation | Regime/strategy/news/risk evidence and statistical validation |
+| 13–17 Jan | Release Candidate | Feature freeze, exact-head build, security and rollback checks |
+| 18–20 Jan | Final acceptance | End-to-end user acceptance, production readiness, documented go/no-go |
+| **21 Jan 2027** | **DELIVERY** | **Application handoff** |
+
+The initial 7–10 December scope/status-lock window is in progress/partially elapsed; close its remaining inventory and blocker work immediately, but do not move any later milestone or delivery date. Overlap independent safe work where needed; do not hide schedule risk.
+
+## Delivery scope (minimum acceptable usable product)
+
+1. Working dashboard/application, not a mock/demo.
+2. Verified connection from authenticated Command Center to the intended persisted Mother runtime.
+3. Live Gate.io market data flowing to chart/API/UI with freshness, gap, stale and error states.
+4. Security/access-control and secret-handling checks.
 5. Usable mobile experience.
+6. Paper-only trading decision path and auditable Journal; execution disabled by default.
+7. Reproducible release build, rollback evidence, and acceptance report.
 
-Quality, security, and real tests must not be sacrificed to create the appearance of meeting the date.
+Quality, security, and truthful test evidence are mandatory. Never manufacture a pass or relax a gate to meet the date.
 
-## Infrastructure constraints
+## Infrastructure invariants
 
 - Existing single VPS only; no second VPS.
-- 40 GB HDD is the intended disk capacity baseline. Latest measured host was 80 GiB, so do not claim a resize has occurred.
+- 40 GB HDD is the intended disk capacity baseline. Last measured host was 80 GiB; do not claim a resize has occurred.
 - Canonical HES project/runtime target <10 GB; retain at least 8 GB operational reserve under a 40 GB budget.
 - Gate.io public data remains the analysis source; exchange APIs remain execution-only.
 - No live orders, leverage changes, deployment, merge, disk resize/reinstall, deletion, or backup policy bypass without explicit authorization.
 
-## Delivery-first work ordering
+## Priority order against the fixed date
 
-### P0 — Make the existing product usable and verifiable
-1. Establish exact current app entrypoint, deployment/release pointer, frontend build status, and actual user-facing route on the existing VPS using read-only inspection.
-2. Prove the app connects to the persisted Mother runtime, not a mock/observer/report-only path.
-3. Prove live Gate.io market snapshot → chart/API/UI with freshness, gap/staleness and error states visible; do not derive analysis from execution venue candles.
-4. Validate authentication, access control, secrets handling, and safe default behavior. Dashboard must remain read-only unless explicitly authorized.
-5. Run mobile viewport/browser checks on the actual app.
-6. Build a single end-to-end release acceptance report with reproducible commands, commit IDs, screenshots/artifact references, and pass/fail results.
+### P0 — Release blockers (work first)
+1. Stabilize the deployed dashboard and actual registered APIs; investigate observed transient HTTP 503 and News age/freshness inconsistency.
+2. Prove authenticated Command Center → Mother request → response/history end-to-end using secure test auth, without exposing credentials or placing orders.
+3. Prove live Gate.io snapshot → chart/API/UI, including freshness, gap detection and fail-closed behavior.
+4. Validate actual public hostname/routing and browser/mobile rendering.
+5. Prove the deployed dashboard is wired to the intended persisted Mother runtime, not a mock, stale observer, or report-only path.
+6. Produce reproducible release acceptance evidence.
 
-### P1 — Close critical correctness gates needed for safe delivery
+### P1 — Critical correctness/security
 1. Isolate a clean source branch; do not edit the materially dirty VPS checkout.
-2. Complete PR #598/#599 authority and Mother runtime/Journaling/Replay validation; obtain independent review of exact code head.
-3. Implement immutable source-artifact capture and source-to-decision Replay from PR #600 contract only if it is on the critical path to trustworthy app behavior; reuse canonical readers and avoid parallel infrastructure.
-4. Fail closed on missing/stale market data, unverified replay evidence, unknown regime, unresolved confirmation, and Risk Gate veto.
+2. Complete PR #598/#599 authority, Mother runtime/Journaling/Replay validation and independent review of exact code head.
+3. Implement immutable source-artifact capture and source-to-decision Replay from PR #600 contract if needed for trustworthy app behavior; reuse canonical readers.
+4. Fail closed on missing/stale market data, unknown regime, unresolved confirmation, unverified replay evidence and Risk Gate veto.
 5. Validate Paper path only. No live order activation.
 
-### P2 — Necessary operational safeguards
+### P2 — Operational safety, parallel where independent
 1. Confirm backup timers and Dropbox recovery state without enabling/changing schedules without approval.
-2. Prove independent recovery on a separate environment before any destructive storage work.
-3. Complete byte-accurate scope-aware disk inventory and 40 GB budget simulation.
-4. Reduce footprint only through reviewed retention/cleanup of proven reproducible artifacts; never delete unknown data to improve a metric.
+2. Prove independent recovery before destructive storage work.
+3. Complete byte-accurate disk inventory and 40 GB budget simulation.
+4. Reduce footprint only through reviewed retention/cleanup of proven reproducible artifacts; never delete unknown data.
 
-### Defer until after usable app acceptance unless a blocker is demonstrated
+### Deferred until after release acceptance unless a blocker is demonstrated
 - New strategy families/features, additional indicators, broad market expansion, cosmetic redesign, new integrations/providers, and noncritical training experiments.
-- Do not chase >90% Paper win-rate or three-signal daily target by relaxing gates, cherry-picking samples, or altering statistics. These are evaluation goals, not a reason to block the core app shell or falsify delivery status.
+- Do not chase >90% Paper win-rate or three-signal daily target by relaxing gates, cherry-picking samples, or altering statistics. These are evaluation goals, not a reason to block the core usable application.
 
 ## Current known blockers / evidence gaps (2026-12-08)
 
-- Root VPS checkout is materially dirty; no tests or changes should be made there.
+- Root VPS checkout is materially dirty; do not run tests or make code changes there.
 - PR #598/#599/#600 remain Draft/HOLD and unmerged.
-- PR #599 code path has strong CI evidence, but no independent review; actual VPS snapshot emitted zero Trend candidates, so live Trend source binding is not proven.
+- PR #599 has strong CI evidence, but no independent review; actual VPS snapshot emitted zero Trend candidates, so live Trend source binding is not proven.
 - Immutable raw source artifact capture and full source-to-decision Replay remain unimplemented.
-- Dropbox independent replacement-host/key restore is not proven; backup timers were observed inactive/disabled.
+- Dropbox independent restore on a separate environment is not proven; backup timers were observed inactive/disabled.
 - HES raw directory was measured at approximately 11.5 GB, above the <10 GB target; some paths were inaccessible to the inspection identity.
-- User-facing app delivery acceptance has not been demonstrated by this audit; do not claim the app is delivered.
+- Dashboard service is active at 127.0.0.1:8765 and GET / plus assets returned 200 in read-only audit.
+- Command Center history returned 401 without a session; authenticated end-to-end interaction remains unverified.
+- Public routing has not been validated against the actual configured hostname.
+- News finding age was ~4,095 minutes but labeled recent; investigate before News can influence directional decisions.
+- A sequential smoke run observed one 503 response; reproduce and identify exact endpoint/error.
+- Mobile meta/UI exists, but real browser/device acceptance is outstanding.
+- App is not declared delivered until every release gate passes.
 
-## Execution policy
+## Execution and reporting policy
 
-- Prioritize P0 before P1/P2 when work is independent and safe.
-- Every change must have a narrow scope, isolated branch, tests, exact-head evidence, and rollback plan.
-- Keep production VPS state unchanged until the release candidate is proven and deployment is explicitly authorized.
-- Report blockers plainly; never hide overdue date status or manufacture a new deadline.
+- P0 delivery blockers before noncritical development; overlap only independent safe work.
+- Every change needs narrow scope, isolated branch, tests, exact-head evidence, and rollback plan.
+- Keep production VPS state unchanged until the release candidate is proven and deployment explicitly authorized.
+- Report schedule risk and blockers plainly. Never hide, invent, or move the 1 Bahman deadline.
+- At each work session, begin by calculating remaining calendar days to 2027-01-21 and selecting the highest-impact unblocked P0.
