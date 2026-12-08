@@ -65,6 +65,7 @@ def replay_mother_decision_event_v1(
             raw_source_result = verify_mother_raw_sources_v1(
                 raw_source_evidence, artifact_root=source_artifact_root,
                 observed_at=row.get("observed_at"),
+                evaluation_stages=evidence.get("stages"),
             )
             if raw_source_result.get("status") != "VERIFIED":
                 return _unverifiable(
