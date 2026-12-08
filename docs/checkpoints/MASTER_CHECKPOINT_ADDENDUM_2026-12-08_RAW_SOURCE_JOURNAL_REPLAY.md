@@ -169,3 +169,18 @@ Still required:
 
 - No merge, deployment, VPS mutation, production Journal write, service/timer/feed mutation, execution-authority change, or order activity.
 - PR #604 and PR #605 remain Draft/unmerged. The green checks are exact-head CI evidence for this isolated branch only, not production acceptance.
+
+
+## Precision-source and runtime-identity continuation — 2026-12-08
+
+**Implementation head:** `b20fe03e164b1e62fbbb37ea495bc798f72c5311` (PR #605, Draft/unmerged).
+
+- Added a focused no-mock regression for a BLOCKED 1m precision feed whose exact file is present but malformed for the canonical candle reader.
+- The capture path now stores those exact bytes as a typed 1m market-candle artifact without trying to reinterpret or normalize them. It binds the source file state, SHA-256, byte length, and artifact ref to the same Mother raw-source envelope.
+- Replay resolves and verifies the exact bytes for BLOCKED/PRESENT; it separately represents BLOCKED/MISSING. It does not falsely parse malformed bytes as valid candles.
+- Expanded runtime code identity capture to include the raw-source capture/verifier itself, artifact store, sealed JSONL reconstruction, existing Journal, Mother replay, and Journal writer modules. This closes important self-definition gaps in the captured runtime identity.
+- No production path, VPS, scheduler, journal, execution authority, or order behavior was changed.
+
+**Validation state:** focused test added; exact-head CI has not yet been observed for this head. Do not treat this slice as accepted until exact-head regression, dashboard-native, and browser-render checks pass.
+
+**Next P0:** add a replay seam that restores the complete source/config/runtime inputs into one isolated root and calls the existing `read_mother_runtime_dashboard` pipeline (real `LiveMarketContextV1`, seven live specialists, shared snapshot, Mother orchestrator and witness), then compares the recomputed journal projection stage-by-stage. No `PrecomputedSpecialistV1`, stored-stage substitution, or new specialist implementation. Preserve the existing recovery validator and ensure it is not needlessly run twice in one replay.
