@@ -67,6 +67,10 @@ class OrchestrationResult:
             }
             if stage.agent == "decision":
                 row["decision"] = _safe_decision(_decision_value(stage.payload))
+                if isinstance(stage.payload, Mapping):
+                    authority = stage.payload.get("mother_authority")
+                    if isinstance(authority, Mapping):
+                        row["mother_authority"] = deepcopy(dict(authority))
             rows.append(row)
         return {
             "schema_version": self.schema_version,
