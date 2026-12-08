@@ -351,7 +351,7 @@ def test_full_mother_replay_reproduces_news_veto_no_trade_without_mocks(tmp_path
     def changed_runtime_code(root, relative):
         raw = original_reader(root, relative)
         if relative == "core/orchestration/mother_v1.py":
-            return raw + b"\\n# simulated changed runtime source"
+            return raw + b"\n# simulated changed runtime source"
         return raw
 
     with monkeypatch.context() as patch:
@@ -377,10 +377,10 @@ def _write_verified_recovery_bundle(root: Path, observed_at: datetime) -> dict:
     (release / "scripts").mkdir(parents=True)
     (release / "forward").mkdir()
     release_files = {
-        "scripts/soak_gateio_feed_24h_v2.py": b"# fixture soak script\\n",
-        "forward/global_market_data_reader_v1.py": b"# fixture market reader\\n",
-        "scripts/run_global_market_data_gateio_service.py": b"# fixture collector entry\\n",
-        "forward/global_market_data_gateio_v1.py": b"# fixture collector module\\n",
+        "scripts/soak_gateio_feed_24h_v2.py": b"# fixture soak script\n",
+        "forward/global_market_data_reader_v1.py": b"# fixture market reader\n",
+        "scripts/run_global_market_data_gateio_service.py": b"# fixture collector entry\n",
+        "forward/global_market_data_gateio_v1.py": b"# fixture collector module\n",
     }
     for relative, raw in release_files.items():
         (release / relative).write_bytes(raw)
@@ -389,11 +389,11 @@ def _write_verified_recovery_bundle(root: Path, observed_at: datetime) -> dict:
         "file_count": len(release_files),
         "files": [{"path": name, "sha256": sha(raw)} for name, raw in release_files.items()],
     }
-    manifest_raw = (json.dumps(manifest, indent=2, sort_keys=True) + "\\n").encode()
+    manifest_raw = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()
     manifest_sha = sha(manifest_raw)
     (release / "HES_RELEASE_MANIFEST_v1.json").write_bytes(manifest_raw)
     (release / "HES_RELEASE_MANIFEST_v1.sha256").write_text(
-        f"{manifest_sha}  HES_RELEASE_MANIFEST_v1.json\\n", encoding="ascii"
+        f"{manifest_sha}  HES_RELEASE_MANIFEST_v1.json\n", encoding="ascii"
     )
 
     market_root = root / RECOVERY_MARKET_DATA_ROOT
@@ -412,11 +412,11 @@ def _write_verified_recovery_bundle(root: Path, observed_at: datetime) -> dict:
         })
     candidate_path = market_forward / "global_market_candles_1m_v1.jsonl"
     candidate_path.write_text(
-        "".join(json.dumps(row, sort_keys=True, separators=(",", ":")) + "\\n" for row in candidate_rows),
+        "".join(json.dumps(row, sort_keys=True, separators=(",", ":")) + "\n" for row in candidate_rows),
         encoding="utf-8",
     )
 
-    wrapper = "\\n".join([
+    wrapper = "\n".join([
         "import runpy",
         f"script = {str(release / 'scripts/soak_gateio_feed_24h_v2.py')!r}",
         'ns = runpy.run_path(script)',
@@ -514,7 +514,7 @@ def _write_verified_recovery_bundle(root: Path, observed_at: datetime) -> dict:
         })
     artifact_dir = root / "data/forward/gateio_1m_recovery_24h"
     artifact_dir.mkdir(parents=True)
-    candle_raw = "".join(json.dumps(row, sort_keys=True) + "\\n" for row in candle_rows).encode()
+    candle_raw = "".join(json.dumps(row, sort_keys=True) + "\n" for row in candle_rows).encode()
     (artifact_dir / "candles_1m.jsonl").write_bytes(candle_raw)
     summary = {
         "schema": "hes_gateio_soak_summary_v3",
@@ -527,12 +527,12 @@ def _write_verified_recovery_bundle(root: Path, observed_at: datetime) -> dict:
         "execution_enabled": False, "orders_placed": False,
     }
     sample_raw = (
-        "".join(json.dumps(row, sort_keys=True) + "\\n" for row in samples)
-        + json.dumps(summary, sort_keys=True) + "\\n"
+        "".join(json.dumps(row, sort_keys=True) + "\n" for row in samples)
+        + json.dumps(summary, sort_keys=True) + "\n"
     ).encode()
     (artifact_dir / "soak.jsonl").write_bytes(sample_raw)
     (artifact_dir / "collector_1m.log").write_text(
-        "HES_GLOBAL_MARKET_START\\nHES_GLOBAL_MARKET_WS_SUBSCRIBED\\n", encoding="utf-8"
+        "HES_GLOBAL_MARKET_START\nHES_GLOBAL_MARKET_WS_SUBSCRIBED\n", encoding="utf-8"
     )
     (artifact_dir / "soak_wrapper.py").write_text(wrapper, encoding="utf-8")
     (artifact_dir / "candidate_collector_manifest.json").write_bytes(collector_manifest_raw)
