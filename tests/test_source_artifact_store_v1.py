@@ -15,6 +15,7 @@ from forward.source_artifact_store_v1 import (
 
 SCOPE = {"source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "15m"}
 NEWS_SCOPE = {**SCOPE, "timeframe": None}
+RUNTIME_SCOPE = {"source": "hes_mother_runtime", "symbol": "BTC_USDT", "timeframe": None}
 
 
 def test_store_and_resolve_exact_original_bytes(tmp_path):
@@ -135,3 +136,18 @@ def test_store_rejects_symlinked_digest_directory(tmp_path):
     with pytest.raises(SourceArtifactError, match="DIRECTORY_UNSAFE"):
         store_source_artifact(b"source", root=root,
                               kind="market_candles", scope=SCOPE)
+
+
+
+@pytest.mark.parametrize("kind", ["runtime_config", "runtime_code"])
+def test_runtime_inputs_are_typed_immutable_artifacts_without_market_timeframe(tmp_path, kind):
+    raw = b"exact runtime input bytes\\n"
+    ref = store_source_artifact(
+        raw, root=tmp_path / "runtime-artifacts", kind=kind, scope=RUNTIME_SCOPE,
+    )
+    assert ref["kind"] == kind
+    assert ref["byte_length"] == len(raw)
+    assert resolve_source_artifact(
+        ref, root=tmp_path / "runtime-artifacts",
+        expected_kind=kind, expected_scope=RUNTIME_SCOPE,
+    ) == raw
