@@ -140,6 +140,9 @@ def test_full_segmented_market_sources_verify_through_capture_and_replay(tmp_pat
         encoding="utf-8",
     )
 
+    journal_input_path = root / "data/forward/trade_journal_v2.jsonl"
+    journal_input_path.write_bytes(b'{"event_id":"prior-mother-event"}\\n')
+
     evidence = capture_mother_raw_sources_v1(
         data_root=root,
         market_data_provenance={
@@ -158,6 +161,7 @@ def test_full_segmented_market_sources_verify_through_capture_and_replay(tmp_pat
         item["source_package"] is not None and item["artifact_ref"] is None
         for item in evidence["market_sources"].values()
     )
+    assert evidence["decision_journal_input"]["status"] == "PRESENT"
     replay = verify_mother_raw_sources_v1(evidence, artifact_root=artifact_root)
     assert replay["status"] == "VERIFIED"
     assert set(replay["market_artifact_sha256"]) == {"15m", "1h", "4h"}
