@@ -4,6 +4,7 @@
 **Parent:** PR #598, branch `feat/mother-authority-contract-v1-20261208`  
 **Isolated follow-on branch:** `feat/mother-runtime-journal-e2e-v1-20261208`  
 **Scope:** No-mock integration proof of the existing persisted-data runtime, Mother witness, append-only Journal writer, and deterministic Replay.  
+**Final validated head:** `c837b11dbfc0fde523e36d3bdbf5a2a7a20559f6`  
 **State:** Draft/HOLD; no merge or deployment.
 
 ## Implemented on the isolated follow-on branch
@@ -24,7 +25,7 @@ The test uses no mocks for market readers, News validation, family evaluation, C
 
 ## CI finding and correction
 
-The first strengthened CI run found one test-only assertion error (1 failed, 1,889 passed, 84 subtests passed): the test compared the direct family lane's normalized-dictionary hash with the legacy Observer helper's list-based hash. These are distinct canonicalization contracts. The test was corrected to independently recompute the direct family lane's exact normalization and hash; no production code or policy was changed. A fresh exact-head CI run is required before accepting the corrected assertion.
+The first strengthened CI run found one test-only assertion error (1 failed, 1,889 passed, 84 subtests passed): the test compared the direct family lane's normalized-dictionary hash with the legacy Observer helper's list-based hash. These are distinct canonicalization contracts. The test was corrected to independently recompute the direct family lane's exact normalization and hash; no production code or policy was changed. The corrected final exact-head run is green: **1,890 passed, 84 subtests passed**; Native Dashboard **PASS**; Browser Render **PASS**; exact-head CI **3/3 successful**.
 
 ## Important scope qualification
 
