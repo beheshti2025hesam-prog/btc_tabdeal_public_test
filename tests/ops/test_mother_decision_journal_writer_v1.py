@@ -571,3 +571,75 @@ def test_mother_journal_replay_rejects_malformed_selected_candidate():
     row.pop("event_sha256")
     row["event_sha256"] = _sha(row)
     assert replay_mother_decision_event_v1(row)["reason_codes"] == ["MOTHER_CANDIDATE_DIRECTION_INVALID"]
+
+
+def _directional_mother_fixture(candidate_direction="LONG", proposal_direction="LONG"):
+    mother = _mother()
+    mother["decision"] = proposal_direction
+    mother["reason_codes"] = []
+    mother["strategy_proposal"] = {
+        "decision": proposal_direction, "direction": proposal_direction,
+        "policy_version": "test-policy-v1", "reason_codes": [],
+    }
+    mother["strategy_family_paper_lane"]["selected_candidate"] = {
+        "direction": candidate_direction, "event_id": "candidate-directional-1",
+        "entry": 100, "stop_loss": 98, "take_profit": 106,
+    }
+    mother["consensus"] = {
+        "decision": proposal_direction, "direction": proposal_direction,
+        "conflict_class": "CONSENSUS", "reason_codes": [],
+    }
+    mother["stages"][3]["state"] = "CONFIRMED"
+    mother["stages"][3]["reason_codes"] = []
+    mother["stages"][4]["state"] = "APPROVED"
+    mother["stages"][4]["reason_codes"] = []
+    mother["stages"][5]["decision"] = proposal_direction
+    mother["stages"][5]["reason_codes"] = []
+    mother["stages"][5]["mother_authority"] = {
+        "contract_version": "hes-mother-authority-contract-v1",
+        "final_arbiter": "MOTHER",
+        "candidate_direction": candidate_direction,
+        "proposal_direction": proposal_direction,
+        "candidate_present": True,
+        "candidate_proposal_conflict": False,
+        "conflict_policy": "NO_TRADE_FAIL_CLOSED",
+        "candidate_can_override_proposal": False,
+        "candidate_can_bypass_confirmation_or_risk": False,
+        "final_decision": proposal_direction,
+    }
+    return mother
+
+
+def test_mother_journal_replay_verifies_direction_only_when_proposal_and_all_gates_agree():
+    mother = _directional_mother_fixture()
+    row = build_mother_journal_record(mother)
+    replay = replay_mother_decision_event_v1(row)
+
+    assert replay["status"] == "VERIFIED"
+    assert replay["decision"] == "LONG"
+    assert replay["direction"] == "LONG"
+    assert replay["candidate_direction"] == "LONG"
+    assert replay["proposal_direction"] == "LONG"
+    assert replay["execution_enabled"] is False
+    assert replay["orders_placed"] is False
+
+
+def test_mother_journal_replay_rejects_candidate_promotion_without_proposal():
+    from scripts.ops.mother_decision_journal_writer_v1 import _sha
+
+    mother = _directional_mother_fixture(candidate_direction="LONG", proposal_direction="NONE")
+    row = build_mother_journal_record(mother)
+    # Simulate a forged directional final decision while retaining a candidate
+    # and a non-directional legacy Proposal. Re-signing the event must not
+    # turn an unauthorized Candidate into a Mother-approved direction.
+    row["decision"] = "LONG"
+    row["direction"] = "LONG"
+    row["final_direction"] = "LONG"
+    row["gate_evidence"]["stages"][5]["decision"] = "LONG"
+    row["gate_evidence"]["stages"][5]["mother_authority"]["final_decision"] = "LONG"
+    row["gate_evidence_sha256"] = _sha(row["gate_evidence"])
+    row.pop("event_sha256")
+    row["event_sha256"] = _sha(row)
+    replay = replay_mother_decision_event_v1(row)
+    assert replay["status"] == "UNVERIFIABLE"
+    assert replay["reason_codes"] == ["MOTHER_FINAL_DECISION_NOT_PROPOSAL_AUTHORIZED"]
