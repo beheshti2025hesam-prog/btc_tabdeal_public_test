@@ -193,6 +193,7 @@ def test_persisted_market_news_mother_journal_and_replay_complete_without_mocks(
     assert replay["status"] == "VERIFIED"
     assert replay["raw_source_status"] == "VERIFIED"
     assert replay["raw_source_artifact_sha256"] == event["source_artifacts_sha256"]
+    assert replay["evaluation_replay_status"] == "VERIFIED"
     assert replay["event_id"] == event["event_id"]
     assert replay["decision"] == event["decision"]
     assert replay["execution_enabled"] is False
