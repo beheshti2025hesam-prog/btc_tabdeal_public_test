@@ -104,6 +104,8 @@ def _read_source_file(
                 ):
                     raise RawSourceCaptureError("RAW_SOURCE_COMPRESSED_SEGMENT_HASH_MISMATCH")
                 source_raw = b"".join(_iter_compressed_segment_raw(path, item))
+                if len(source_raw.splitlines()) != item["record_count"]:
+                    raise RawSourceCaptureError("RAW_SOURCE_SEGMENT_RECORD_COUNT_MISMATCH")
                 logical_parts.append(source_raw)
                 compressed_ref = store_source_artifact(
                     compressed_raw, root=artifact_root, kind="market_segment", scope=scope
@@ -175,6 +177,7 @@ def _resolve_segment_package(
     if not isinstance(package_segments, list) or len(package_segments) != len(manifest["segments"]):
         raise RawSourceCaptureError("RAW_SOURCE_SEGMENT_SET_MISMATCH")
     logical_parts: list[bytes] = []
+    seen_filenames: set[str] = set()
     for index, (item, saved) in enumerate(zip(manifest["segments"], package_segments), start=1):
         if (
             not isinstance(item, dict) or not isinstance(saved, Mapping)
@@ -182,6 +185,7 @@ def _resolve_segment_package(
             or item.get("compression") != "zstd" or type(item.get("level")) is not int or item.get("level") != 9
             or not isinstance(item.get("file"), str) or Path(item["file"]).name != item["file"]
             or not item["file"].endswith(".jsonl.zst")
+            or item["file"] in seen_filenames
             or any(not isinstance(item.get(key), str) or len(item[key]) != 64
                    or any(ch not in "0123456789abcdef" for ch in item[key])
                    for key in ("source_sha256", "compressed_sha256"))
@@ -196,6 +200,7 @@ def _resolve_segment_package(
             or item.get("record_count") != saved.get("record_count")
         ):
             raise RawSourceCaptureError("RAW_SOURCE_SEGMENT_MANIFEST_ENTRY_MISMATCH")
+        seen_filenames.add(item["file"])
         compressed = resolve_source_artifact(
             saved.get("compressed_ref"), root=artifact_root,
             expected_kind="market_segment", expected_scope=scope,
