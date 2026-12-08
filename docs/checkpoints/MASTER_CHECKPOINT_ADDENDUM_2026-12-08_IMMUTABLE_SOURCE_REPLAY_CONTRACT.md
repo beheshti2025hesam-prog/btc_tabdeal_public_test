@@ -3,7 +3,9 @@
 **Repository:** `beheshti2025hesam-prog/btc_tabdeal_public_test`  
 **Parent evidence:** PR #599, head `33dc3dd48207d3075f6a0172f7993c9eed92864d`  
 **Branch:** `feat/mother-immutable-source-replay-contract-v1-20261208`  
-**State:** Draft/HOLD; contract and acceptance criteria only; no runtime behavior changed.
+**PR:** [#600](https://github.com/beheshti2025hesam-prog/btc_tabdeal_public_test/pull/600), Draft/HOLD, unmerged  
+**Head:** `0b1cbadab4a06f866487e360f2acb4ca8ab3218a` (checkpoint documentation only)  
+**State:** Contract and acceptance criteria only; no runtime behavior changed.
 
 ## Why this checkpoint exists
 
