@@ -593,6 +593,29 @@ def capture_mother_raw_sources_v1(
     }
 
 
+
+def _recovery_replay_path_context_v1(restored_root: Path) -> dict[str, str]:
+    """Read the exact archived absolute paths needed to validate a relocated recovery bundle."""
+    manifest_path = (
+        restored_root / "data/forward/gateio_1m_recovery_24h"
+        / "candidate_collector_manifest.json"
+    )
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise RawSourceCaptureError("RECOVERY_REPLAY_COLLECTOR_MANIFEST_INVALID") from exc
+    properties = manifest.get("properties") if isinstance(manifest, Mapping) else None
+    if not isinstance(properties, Mapping):
+        raise RawSourceCaptureError("RECOVERY_REPLAY_COLLECTOR_PROPERTIES_MISSING")
+    market_root = manifest.get("candidate_root")
+    release_root = properties.get("WorkingDirectory")
+    if not isinstance(market_root, str) or not isinstance(release_root, str):
+        raise RawSourceCaptureError("RECOVERY_REPLAY_RECORDED_PATHS_MISSING")
+    return {
+        "recorded_market_data_root": market_root,
+        "recorded_release_dir": release_root,
+    }
+
 def verify_mother_raw_sources_v1(
     evidence: Mapping[str, Any],
     *,
@@ -777,12 +800,14 @@ def verify_mother_raw_sources_v1(
                     os.chmod(evidence_path, 0o444)
                     recovery_artifact_dir = restored_root / "data/forward/gateio_1m_recovery_24h"
                     release_dir = restored_root / "releases" / str(closure.get("candidate_head"))
+                    replay_path_context = _recovery_replay_path_context_v1(restored_root)
                     os.chmod(recovery_artifact_dir, 0o555)
                     os.chmod(release_dir, 0o555)
                     try:
                         from core.paper.strategy_v2_execution_gate import verify_gateio_1m_recovery_evidence
                         verified_recovery = verify_gateio_1m_recovery_evidence(
                             evidence_path, data_root=restored_root, now=replay_clock,
+                            replay_path_context=replay_path_context,
                         )
                     finally:
                         for directory in sorted(
