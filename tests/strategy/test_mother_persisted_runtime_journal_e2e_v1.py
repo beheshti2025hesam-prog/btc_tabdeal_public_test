@@ -8,13 +8,18 @@ writer, and replay verifier without replacing any evaluator.
 from __future__ import annotations
 
 from copy import deepcopy
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 from pathlib import Path
 import math
+import os
 
 from core.orchestration.mother_decision_replay_v1 import replay_mother_decision_event_v1
+from core.paper.strategy_v2_execution_gate import (
+    EXPECTED_RECOVERY_CANDIDATE_HEAD, RECOVERY_CANDIDATE_1M_SERVICE,
+    RECOVERY_MARKET_DATA_ROOT, RECOVERY_REQUIRED_SERVICES, RECOVERY_SCHEMA,
+)
 from forward.forward_journal_v1 import ForwardJournalV1
 from forward.global_market_data_reader_v1 import build_market_data_batch_provenance, load_market_input
 from forward.strategy_policy_v2 import POLICY_VERSION
@@ -356,3 +361,258 @@ def test_full_mother_replay_reproduces_news_veto_no_trade_without_mocks(tmp_path
         )
         assert changed_code_replay["status"] == "UNVERIFIABLE"
         assert "RUNTIME_CODE_IDENTITY_MISMATCH" in changed_code_replay["reason_codes"][0]
+
+
+def _write_verified_recovery_bundle(root: Path, observed_at: datetime) -> dict:
+    """Create a self-consistent 24h recovery bundle accepted by the real verifier."""
+    def sha(raw: bytes) -> str:
+        return hashlib.sha256(raw).hexdigest()
+
+    def canonical_hash(value) -> str:
+        raw = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode()
+        return sha(raw)
+
+    head = EXPECTED_RECOVERY_CANDIDATE_HEAD
+    release = root / "releases" / head
+    (release / "scripts").mkdir(parents=True)
+    (release / "forward").mkdir()
+    release_files = {
+        "scripts/soak_gateio_feed_24h_v2.py": b"# fixture soak script\\n",
+        "forward/global_market_data_reader_v1.py": b"# fixture market reader\\n",
+        "scripts/run_global_market_data_gateio_service.py": b"# fixture collector entry\\n",
+        "forward/global_market_data_gateio_v1.py": b"# fixture collector module\\n",
+    }
+    for relative, raw in release_files.items():
+        (release / relative).write_bytes(raw)
+    manifest = {
+        "commit_sha": head,
+        "file_count": len(release_files),
+        "files": [{"path": name, "sha256": sha(raw)} for name, raw in release_files.items()],
+    }
+    manifest_raw = (json.dumps(manifest, indent=2, sort_keys=True) + "\\n").encode()
+    manifest_sha = sha(manifest_raw)
+    (release / "HES_RELEASE_MANIFEST_v1.json").write_bytes(manifest_raw)
+    (release / "HES_RELEASE_MANIFEST_v1.sha256").write_text(
+        f"{manifest_sha}  HES_RELEASE_MANIFEST_v1.json\\n", encoding="ascii"
+    )
+
+    market_root = root / RECOVERY_MARKET_DATA_ROOT
+    market_forward = market_root / "data/forward"
+    market_forward.mkdir(parents=True)
+    candidate_rows = []
+    candidate_end = int((observed_at - timedelta(seconds=30)).timestamp()) // 60 * 60
+    for index in range(240):
+        open_time = candidate_end - (239 - index) * 60
+        candidate_rows.append({
+            "schema": "hes_global_candle_v1", "source": "gateio_public_spot",
+            "symbol": "BTC_USDT", "timeframe": "1m",
+            "open_time": open_time, "close_time": open_time + 60,
+            "open": "100", "high": "101", "low": "99", "close": "100.5",
+            "volume": "10", "quote_volume": "1000", "closed": True,
+        })
+    candidate_path = market_forward / "global_market_candles_1m_v1.jsonl"
+    candidate_path.write_text(
+        "".join(json.dumps(row, sort_keys=True, separators=(",", ":")) + "\\n" for row in candidate_rows),
+        encoding="utf-8",
+    )
+
+    wrapper = "\\n".join([
+        "import runpy",
+        f"script = {str(release / 'scripts/soak_gateio_feed_24h_v2.py')!r}",
+        'ns = runpy.run_path(script)',
+        'g = ns["main"].__globals__',
+        'g["SERVICES"] = (',
+        f"    {'hes-global-market-data-gateio.service'!r},",
+        f"    {'hes-global-market-data-gateio-1m.service'!r},",
+        f"    {'hes-global-market-data-gateio-1m-integrity.timer'!r},",
+        f"    {RECOVERY_CANDIDATE_1M_SERVICE!r},",
+        f"    {'hes-global-market-data-gateio-1h.service'!r},",
+        f"    {'hes-global-market-data-gateio-4h.service'!r},",
+        ")",
+        'raise SystemExit(ns["main"]())',
+        "",
+    ])
+    wrapper_path = market_root / "run_candidate_soak.py"
+    wrapper_path.write_text(wrapper, encoding="utf-8")
+    collector_script = release / "scripts/run_global_market_data_gateio_service.py"
+    collector_manifest = {
+        "schema": "hes.gateio_1m_candidate_collector_unit.v1",
+        "unit_name": RECOVERY_CANDIDATE_1M_SERVICE,
+        "captured_at_utc": observed_at.isoformat(),
+        "candidate_root": str(market_root),
+        "properties": {
+            "Id": RECOVERY_CANDIDATE_1M_SERVICE,
+            "ActiveState": "active",
+            "SubState": "running",
+            "User": "sentinelx",
+            "Group": "sentinelx",
+            "WorkingDirectory": str(release),
+            "ExecStart": (
+                "{ path=/opt/hes-trade-agent/.venv/bin/python ; argv[]="
+                f"/opt/hes-trade-agent/.venv/bin/python -u {collector_script} }}"
+            ),
+            "Environment": (
+                "PYTHONUNBUFFERED=1 HES_GLOBAL_CANDLES_INTERVAL=1m "
+                f"HES_GLOBAL_CANDLES_OUTPUT={candidate_path}"
+            ),
+            "ReadWritePaths": str(market_forward),
+            "Restart": "always",
+            "RestartUSec": "5s",
+        },
+    }
+    collector_manifest_raw = json.dumps(collector_manifest, sort_keys=True).encode()
+    (market_root / "candidate_collector_unit_manifest.json").write_bytes(collector_manifest_raw)
+
+    finished = observed_at - timedelta(seconds=30)
+    started = finished - timedelta(seconds=86400)
+    run_id = "fixture-full-mother-verified-24h"
+    services = sorted(RECOVERY_REQUIRED_SERVICES)
+    samples = []
+    max_age = 0.0
+    for index in range(1441):
+        sample_at = started + timedelta(seconds=index * 60)
+        stamp = sample_at.timestamp()
+        frames = {}
+        for timeframe, seconds, bars, close in (
+            ("1m", 60, 5000, 100.0), ("15m", 900, 1191, 101.0),
+            ("1h", 3600, 983, 102.0), ("4h", 14400, 620, 103.0),
+        ):
+            last_close = int(stamp // seconds) * seconds
+            age = stamp - last_close
+            frames[timeframe] = {
+                "bars": bars, "last_close_time": last_close,
+                "age_seconds": age, "close": close,
+            }
+            if timeframe == "1m":
+                max_age = max(max_age, age)
+        samples.append({
+            "schema": "hes_gateio_soak_sample_v3",
+            "run_id": run_id, "sample": index + 1,
+            "observed_at": sample_at.isoformat(),
+            "elapsed_seconds": index * 60,
+            "code_release_id": head,
+            "release_manifest_sha256": manifest_sha,
+            "soak_script_sha256": sha(release_files["scripts/soak_gateio_feed_24h_v2.py"]),
+            "execution_enabled": False, "orders_placed": False,
+            "source": "gateio_public_spot", "symbol": "BTC_USDT",
+            "timeframes": frames,
+            "services": {name: "active" for name in services},
+            "ok": True,
+        })
+
+    last_close = int(finished.timestamp() // 60) * 60
+    first_open = last_close - 240 * 60
+    candle_rows = []
+    for index in range(240):
+        open_time = first_open + index * 60
+        candle_rows.append({
+            "schema": "hes_global_candle_v1", "source": "gateio_public_spot",
+            "symbol": "BTC_USDT", "timeframe": "1m",
+            "open_time": open_time, "close_time": open_time + 60,
+            "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.5,
+            "volume": 10.0, "quote_volume": 1000.0, "closed": True,
+        })
+    artifact_dir = root / "data/forward/gateio_1m_recovery_24h"
+    artifact_dir.mkdir(parents=True)
+    candle_raw = "".join(json.dumps(row, sort_keys=True) + "\\n" for row in candle_rows).encode()
+    (artifact_dir / "candles_1m.jsonl").write_bytes(candle_raw)
+    summary = {
+        "schema": "hes_gateio_soak_summary_v3",
+        "run_id": run_id, "code_release_id": head,
+        "release_manifest_sha256": manifest_sha,
+        "soak_script_sha256": sha(release_files["scripts/soak_gateio_feed_24h_v2.py"]),
+        "finished_at": finished.isoformat(), "samples": len(samples),
+        "duration_seconds": 86400, "timeframes": ["1m", "15m", "1h", "4h"],
+        "services": services, "passed": True,
+        "execution_enabled": False, "orders_placed": False,
+    }
+    sample_raw = (
+        "".join(json.dumps(row, sort_keys=True) + "\\n" for row in samples)
+        + json.dumps(summary, sort_keys=True) + "\\n"
+    ).encode()
+    (artifact_dir / "soak.jsonl").write_bytes(sample_raw)
+    (artifact_dir / "collector_1m.log").write_text(
+        "HES_GLOBAL_MARKET_START\\nHES_GLOBAL_MARKET_WS_SUBSCRIBED\\n", encoding="utf-8"
+    )
+    (artifact_dir / "soak_wrapper.py").write_text(wrapper, encoding="utf-8")
+    (artifact_dir / "candidate_collector_manifest.json").write_bytes(collector_manifest_raw)
+
+    artifact_paths = {
+        "candle_ledger": "data/forward/gateio_1m_recovery_24h/candles_1m.jsonl",
+        "sample_ledger": "data/forward/gateio_1m_recovery_24h/soak.jsonl",
+        "collector_log": "data/forward/gateio_1m_recovery_24h/collector_1m.log",
+        "soak_wrapper": "data/forward/gateio_1m_recovery_24h/soak_wrapper.py",
+        "candidate_collector_manifest": "data/forward/gateio_1m_recovery_24h/candidate_collector_manifest.json",
+    }
+    artifacts = {
+        name: {"path": relative, "sha256": sha((root / relative).read_bytes())}
+        for name, relative in artifact_paths.items()
+    }
+    payload = {
+        "schema": RECOVERY_SCHEMA, "status": "PASS",
+        "candidate_head": head, "run_id": run_id,
+        "started_at": started.isoformat(), "finished_at": finished.isoformat(),
+        "duration_seconds": 86400, "samples": 1441, "new_closed_candles": 1440,
+        "max_observed_candle_age_seconds": max_age,
+        "release_manifest_sha256": manifest_sha,
+        "soak_script_sha256": sha(release_files["scripts/soak_gateio_feed_24h_v2.py"]),
+        "collector_script_sha256": sha(release_files["scripts/run_global_market_data_gateio_service.py"]),
+        "collector_module_sha256": sha(release_files["forward/global_market_data_gateio_v1.py"]),
+        "candidate_market_data_root": RECOVERY_MARKET_DATA_ROOT,
+        "candidate_collector_service": RECOVERY_CANDIDATE_1M_SERVICE,
+        "final_stats": {
+            "rows": len(candle_rows),
+            "last_open_time": candle_rows[-1]["open_time"],
+            "last_close_time": candle_rows[-1]["close_time"],
+            "age_seconds": finished.timestamp() - candle_rows[-1]["close_time"],
+            "gaps": 0, "duplicates": 0, "sha256": sha(candle_raw),
+        },
+        "artifacts": artifacts,
+    }
+    payload["evidence_sha256"] = canonical_hash(payload)
+    evidence_path = root / "data/forward/gateio_1m_recovery_24h_evidence.json"
+    evidence_path.write_text(json.dumps(payload, sort_keys=True), encoding="utf-8")
+    evidence_path.chmod(0o444)
+    for item in artifact_dir.iterdir():
+        item.chmod(0o444)
+    artifact_dir.chmod(0o555)
+    for item in release.rglob("*"):
+        if item.is_file():
+            item.chmod(0o444)
+    for item in sorted((item for item in release.rglob("*") if item.is_dir()), reverse=True):
+        item.chmod(0o555)
+    release.chmod(0o555)
+    return payload
+
+
+def test_full_mother_replay_reconstructs_positive_verified_24h_recovery_bundle(tmp_path, monkeypatch):
+    observed_at = datetime.now(timezone.utc)
+    _write_persisted_market(tmp_path, observed_at)
+    news_path = tmp_path / "news/news_brief_latest.json"
+    _write_ready_news_snapshot(news_path, observed_at)
+    _write_verified_recovery_bundle(tmp_path, observed_at)
+    monkeypatch.setenv("HES_NEWS_MONITOR_SNAPSHOT", str(news_path))
+
+    journal_path = tmp_path / "isolated-journal/mother-decisions.jsonl"
+    journal_path.parent.mkdir(parents=True, exist_ok=True)
+    result = run_once(data_root=tmp_path, journal_path=journal_path)
+    assert result["status"] == "RECORDED"
+    event = json.loads(journal_path.read_text(encoding="utf-8").splitlines()[0])
+    recovery = event["gate_evidence"]["recovery_evidence"]
+    assert recovery["status"] == "VERIFIED"
+    assert recovery["run_id"] == "fixture-full-mother-verified-24h"
+    raw_sources = event["gate_evidence"]["raw_source_artifacts"]
+    assert raw_sources["recovery_source"]["status"] == "VERIFIED"
+    assert raw_sources["recovery_source"]["dependency_closure"]["schema"] == "hes_mother_recovery_dependency_closure_v1"
+
+    replay = replay_mother_decision_event_v1(
+        event, source_artifact_root=tmp_path / "data/forward/source_artifacts"
+    )
+    assert replay["status"] == "VERIFIED", replay
+    assert replay["full_mother_replay_status"] == "VERIFIED"
+    assert replay["recovery_evidence_status"] == "VERIFIED"
+    assert replay["recovery_dependency_closure_status"] == "VERIFIED"
+    assert replay["recomputed_stage_agents"] == [
+        "data_quality", "market_structure", "signal", "confirmation",
+        "risk", "decision", "evaluation",
+    ]
