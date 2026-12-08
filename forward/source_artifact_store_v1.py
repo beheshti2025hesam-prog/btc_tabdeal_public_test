@@ -18,6 +18,7 @@ SCHEMA = "hes_source_artifact_ref_v1"
 _ALLOWED_KINDS = frozenset({
     "market_candles", "news_snapshot", "market_snapshot", "recovery_evidence",
     "market_segment", "market_segment_manifest", "decision_journal",
+    "runtime_config", "runtime_code",
 })
 _TIMEFRAME_REQUIRED_KINDS = frozenset({"market_candles", "market_snapshot"})
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
