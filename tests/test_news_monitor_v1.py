@@ -6,7 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from core.market_intelligence.news_brain import MarketContext
+from core.market_intelligence.news_brain import MarketContext, NewsIntelligenceBrain, NewsItem
 from core.market_intelligence.news_monitor import NewsMonitorV1, SCHEMA_VERSION
 
 
@@ -241,6 +241,38 @@ class NewsMonitorTests(unittest.TestCase):
         self.assertEqual(health["naive_timestamp"]["newest_age_minutes"], None)
         self.assertEqual(health["exactly_24h"]["freshness_status"], "fresh")
         self.assertEqual(health["exactly_72h"]["freshness_status"], "aging")
+
+
+    def test_real_brain_to_monitor_pipeline_keeps_future_news_out_of_fresh_state(self):
+        class RealBrainAdapter:
+            def run_from_registry(inner_self, registry_path, context, *, now):
+                published_at = (now + timedelta(minutes=1)).isoformat()
+                brief = NewsIntelligenceBrain().analyze(
+                    [NewsItem(
+                        "Unexpected Bitcoin exchange hack and withdrawals suspended",
+                        source="VerifiedWire",
+                        url="https://verified.example/future-event",
+                        published_at=published_at,
+                    )],
+                    context,
+                    now=now,
+                )
+                brief.provenance["source_health"] = [{
+                    "source_id": "verified_wire",
+                    "status": "ok",
+                    "newest_published_at": published_at,
+                }]
+                return brief
+
+        self.monitor.brain = RealBrainAdapter()
+        snapshot = self.monitor.poll_once()
+        finding = snapshot["brief"]["findings"][0]
+        source = snapshot["monitor"]["source_health"][0]
+        self.assertEqual(finding["freshness"], "future_timestamp")
+        self.assertIn("NEWS_TIMESTAMP_SUSPECT", snapshot["brief"]["veto_flags"])
+        self.assertNotIn("HIGH_IMPACT_NEWS_REQUIRES_CONFIRMATION", snapshot["brief"]["veto_flags"])
+        self.assertEqual(source["freshness_status"], "future")
+        self.assertLess(source["newest_age_minutes"], 0)
 
 if __name__ == "__main__":
     unittest.main()
