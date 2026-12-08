@@ -265,3 +265,30 @@ These close the direct imported-module dependencies of the live Mother runtime, 
 - Exact-head checks: **3/3 successful**.
 
 **Remaining P0 acceptance gap is unchanged:** execute a positive VERIFIED 24-hour recovery-evidence bundle through the full Mother replay, with the restored dependency closure and recovery projection compared to the stored event. No merge/deploy or production/VPS/execution changes.
+
+
+## Positive VERIFIED recovery bundle through full Mother replay — 2026-12-08
+
+**Exact validated code/test head:** `2403d8fe662320ba6325a003b2c6db1593c021c5`  
+**PR #605:** OPEN / Draft / unmerged.
+
+### Implemented and proven
+- Added a no-mock end-to-end positive recovery fixture that constructs a complete release-bound 24-hour evidence bundle accepted by the existing `verify_gateio_1m_recovery_evidence` validator: 1,441 monotonic samples across 24 hours, 1,440 new closed 1m candles, immutable release files/manifest, candidate collector manifest, soak wrapper, collector log, candle ledger, and sample ledger.
+- Captures the complete recovery dependency closure into immutable content-addressed artifacts and restores it into a fresh isolated runtime root.
+- Preserves the original absolute candidate-root and release working-directory identity from the archived collector manifest. During isolated replay, the existing verifier checks these recorded paths for internal scope consistency while still validating actual restored files, symlinks, hashes, byte lengths, evidence immutability, release immutability, and artifact-directory immutability. Production/default verification remains bound to the actual data root; no validation threshold or acceptance rule was relaxed.
+- Fixed the replay-only collector contract comparison so archived `WorkingDirectory` is compared against the recorded original release directory, not the temporary restored directory.
+- Full Mother replay now compares the complete recomputed recovery projection with the stored Journal recovery projection and requires matching VERIFIED status, evidence digest, and dependency-closure result.
+- Added granular Decision-stage evidence refs for the Paper execution gate and core final-gate projection, improving diagnosis of any future replay mismatch.
+- The positive E2E asserts recovery status VERIFIED, closure status VERIFIED, full Mother replay VERIFIED, and all seven real specialists reconstructed.
+
+### Exact-head CI
+- Full repository regression: **1,922 passed, 84 subtests passed** (run `48122616537`).
+- Dashboard-native path: PASS (run `48122616723`).
+- Browser-render smoke: PASS (run `48122616739`).
+- Exact-head checks: **3/3 successful**.
+
+### Important scope qualification
+The positive 24-hour bundle is a deterministic synthetic test fixture that passes the real production evidence validator. It proves that a valid accepted bundle can be captured, restored, independently revalidated, and replayed through Mother. It is **not** evidence that a new live 24-hour Gate.io soak was performed. A real operational soak remains a separate operational acceptance item.
+
+### Safety boundary
+PR #605 remains Draft and unmerged; PR #604 remains Draft and unmerged. No merge, deployment, VPS mutation, production Journal write, service/scheduler/feed change, Paper/Live authority increase, or order execution was performed.
