@@ -195,6 +195,20 @@ def test_persisted_market_news_mother_journal_and_replay_complete_without_mocks(
     assert replay["raw_source_status"] == "VERIFIED"
     assert replay["raw_source_artifact_sha256"] == event["source_artifacts_sha256"]
     assert replay["evaluation_replay_status"] == "VERIFIED"
+    assert replay["full_mother_replay_status"] == "VERIFIED"
+    assert replay["recomputed_stage_agents"] == [
+        "data_quality", "market_structure", "signal", "confirmation",
+        "risk", "decision", "evaluation",
+    ]
+    assert replay["recomputed_trace_id"] == event["gate_evidence"]["trace_id"]
+    assert replay["recomputed_audit_sha256"] == event["gate_evidence"]["audit_sha256"]
+    replay_again = replay_mother_decision_event_v1(
+        event, source_artifact_root=raw_artifact_root
+    )
+    assert replay_again["status"] == "VERIFIED"
+    assert replay_again["recomputed_stage_agents"] == replay["recomputed_stage_agents"]
+    assert replay_again["recomputed_trace_id"] == replay["recomputed_trace_id"]
+    assert replay_again["recomputed_audit_sha256"] == replay["recomputed_audit_sha256"]
     assert replay["event_id"] == event["event_id"]
     assert replay["decision"] == event["decision"]
     assert replay["execution_enabled"] is False

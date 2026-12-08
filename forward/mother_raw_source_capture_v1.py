@@ -6,7 +6,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Mapping
 
 from .global_market_data_reader_v1 import canonical_market_batch_sha256
