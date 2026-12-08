@@ -120,6 +120,14 @@ def replay_mother_decision_event_v1(event: Mapping[str, Any]) -> dict[str, Any]:
         if final_decision in ("LONG", "SHORT"):
             if proposal_direction != final_decision:
                 return _unverifiable("MOTHER_FINAL_DECISION_NOT_PROPOSAL_AUTHORIZED")
+            consensus = evidence.get("consensus")
+            if (
+                not isinstance(consensus, Mapping)
+                or consensus.get("decision") != final_decision
+                or consensus.get("direction") != final_decision
+                or consensus.get("conflict_class") == "DIRECTION_CONFLICT"
+            ):
+                return _unverifiable("MOTHER_DIRECTIONAL_CONSENSUS_NOT_VERIFIED")
             stage_states = {
                 stage.get("agent"): stage.get("state")
                 for stage in stages if isinstance(stage, Mapping)
