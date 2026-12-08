@@ -140,6 +140,15 @@ def _read_source_file(
         raise RawSourceCaptureError("RAW_SOURCE_SEGMENT_PACKAGE_INVALID:" + str(exc)[:120]) from exc
 
 
+
+def _read_plain_source_file(path: Path) -> bytes:
+    if path.is_symlink() or not path.is_file():
+        raise RawSourceCaptureError("RAW_SOURCE_FILE_MISSING_OR_UNSAFE:" + str(path.name))
+    try:
+        return path.read_bytes()
+    except OSError as exc:
+        raise RawSourceCaptureError("RAW_SOURCE_READ_FAILED:" + path.name) from exc
+
 def _resolve_segment_package(
     package: Mapping[str, Any], *, artifact_root: str | Path, timeframe: str
 ) -> bytes:
@@ -295,7 +304,7 @@ def capture_mother_raw_sources_v1(
         news_path = Path(configured) if configured else root / "news/news_brief_latest.json"
     else:
         news_path = Path(news_snapshot_path)
-    news_raw = _read_source_file(news_path)
+    news_raw = _read_plain_source_file(news_path)
     try:
         snapshot = json.loads(news_raw.decode("utf-8", errors="strict"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
