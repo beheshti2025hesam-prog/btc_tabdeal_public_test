@@ -242,6 +242,12 @@ def replay_mother_decision_event_v1(
             if raw_source_result else None,
             "recomputed_audit_sha256": raw_source_result.get("recomputed_audit_sha256")
             if raw_source_result else None,
+            "recovery_evidence_status": raw_source_result.get("recovery_evidence_status")
+            if raw_source_result else "NOT_PRESENT_LEGACY_EVENT",
+            "recovery_dependency_closure_status": raw_source_result.get("recovery_dependency_closure_status")
+            if raw_source_result else "NOT_PRESENT_LEGACY_EVENT",
+            "recovery_dependency_closure": raw_source_result.get("recovery_dependency_closure")
+            if raw_source_result else {"status": "NOT_PRESENT_LEGACY_EVENT"},
             "execution_enabled": False,
             "orders_placed": False,
         }
