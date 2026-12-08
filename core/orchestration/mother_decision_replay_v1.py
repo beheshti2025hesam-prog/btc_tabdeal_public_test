@@ -69,17 +69,25 @@ def replay_mother_decision_event_v1(event: Mapping[str, Any]) -> dict[str, Any]:
 
         lane = evidence.get("strategy_family_paper_lane")
         lane = lane if isinstance(lane, Mapping) else {}
-        candidate = lane.get("selected_candidate")
-        candidate = candidate if isinstance(candidate, Mapping) else {}
-        proposal = evidence.get("strategy_proposal")
-        proposal = proposal if isinstance(proposal, Mapping) else {}
+        candidate_raw = lane.get("selected_candidate")
+        if candidate_raw is not None and not isinstance(candidate_raw, Mapping):
+            return _unverifiable("MOTHER_CANDIDATE_MALFORMED")
+        candidate = candidate_raw if isinstance(candidate_raw, Mapping) else {}
+        proposal_raw = evidence.get("strategy_proposal")
+        if proposal_raw is not None and not isinstance(proposal_raw, Mapping):
+            return _unverifiable("MOTHER_PROPOSAL_MALFORMED")
+        proposal = proposal_raw if isinstance(proposal_raw, Mapping) else {}
         candidate_direction = candidate.get("direction")
         proposal_direction = proposal.get("direction")
+        if candidate_raw is not None and candidate_direction not in ("LONG", "SHORT"):
+            return _unverifiable("MOTHER_CANDIDATE_DIRECTION_INVALID")
+        if proposal_direction not in (None, "NONE", "LONG", "SHORT"):
+            return _unverifiable("MOTHER_PROPOSAL_DIRECTION_INVALID")
         candidate_direction = candidate_direction if candidate_direction in ("LONG", "SHORT") else "NONE"
         proposal_direction = proposal_direction if proposal_direction in ("LONG", "SHORT") else "NONE"
         conflict = candidate_direction in ("LONG", "SHORT") and proposal_direction in ("LONG", "SHORT") and candidate_direction != proposal_direction
 
-        if authority.get("candidate_present") is not bool(candidate):
+        if authority.get("candidate_present") is not (candidate_raw is not None):
             return _unverifiable("MOTHER_CANDIDATE_PRESENCE_MISMATCH")
         if authority.get("candidate_direction") != candidate_direction:
             return _unverifiable("MOTHER_CANDIDATE_DIRECTION_MISMATCH")
