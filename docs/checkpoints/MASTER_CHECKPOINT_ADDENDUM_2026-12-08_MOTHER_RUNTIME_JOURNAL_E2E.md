@@ -18,7 +18,7 @@ The test writes canonical Gate.io-format closed-candle JSONL files (1m, 15m, 1h,
 4. Mother consensus and `MotherAuditWitnessV1` execute.
 5. The existing `run_once` writer appends one event to a temporary append-only Journal.
 6. The deterministic replay verifier validates the persisted event.
-7. A tampered evidence envelope is rejected, and re-appending the exact same event is idempotent.
+7. The test reloads the same persisted rows independently, recomputes canonical MarketData batch provenance and Range input-window hashes, and requires exact equality with the Journal and family matrix. It requires the Trend family to produce one real candidate on this deterministic fixture and verifies that Trend and Range remain attached to the same family snapshot. A tampered evidence envelope is rejected, and re-appending the exact same event is idempotent.
 
 The test uses no mocks for market readers, News validation, family evaluation, Confirmation, Risk, Mother, witness, journal writer, or replay. It only redirects the News snapshot path to the temporary fixture.
 
@@ -57,7 +57,7 @@ The isolated GitHub branch is the only code-bearing change. Do not copy, reset, 
 ## Remaining acceptance gates
 
 - Run this same no-mock pipeline against the exact captured VPS Gate.io candle bytes and verified News snapshot bytes in an isolated environment, preserving source SHA-256 values.
-- Prove the same source-byte identity is carried into Trend Candidate, Range result, family matrix, and canonical MarketData batch provenance (not merely that the resulting hashes are well-formed).
+- Repeat the same-source-content proof with the exact captured VPS candle bytes. The deterministic integration test now independently recomputes the persisted-row MarketData batch hashes and Range input-window hashes, and checks the Trend Candidate and Range result share the family snapshot; this still does not bind the exact production VPS file bytes.
 - Expand the replay boundary to recompute raw-candle/indicator/family results from independently addressable immutable market/news bytes; current replay validates the stored decision evidence envelope.
 - Independent human review of the exact combined head.
 - Exact-head full regression after the above changes.
