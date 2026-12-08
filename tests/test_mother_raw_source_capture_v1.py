@@ -1,42 +1,77 @@
 from __future__ import annotations
 
-import json
+import hashlib
+import shutil
 
 import pytest
 
 from forward.mother_raw_source_capture_v1 import (
     RawSourceCaptureError,
-    capture_mother_raw_sources_v1,
+    _read_source_file,
+    _resolve_segment_package,
 )
+from forward.sealed_jsonl_segments_v1 import seal_hot_file
 
 
-def test_raw_source_capture_fails_closed_on_sealed_segments(tmp_path):
-    source = tmp_path / "data/forward/global_market_candles_v1.jsonl"
-    source.parent.mkdir(parents=True)
-    source.write_text('{"schema":"hes_global_candle_v1"}\n', encoding="utf-8")
+pytestmark = pytest.mark.skipif(shutil.which("zstd") is None, reason="zstd CLI required")
+
+
+def _line(event_id: str) -> bytes:
+    import json
+    return (json.dumps({"event_id": event_id}, sort_keys=True, separators=(",", ":")) + "\n").encode()
+
+
+def test_segmented_source_capture_preserves_manifest_segments_and_hot_tail(tmp_path):
+    source = tmp_path / "global_market_candles_v1.jsonl"
+    first = _line("sealed-1") + _line("sealed-2")
+    hot = _line("hot-3")
+    source.write_bytes(first)
+    sealed = seal_hot_file(source)
+    assert sealed and sealed["record_count"] == 2
+    with source.open("ab") as handle:
+        handle.write(hot)
+
+    artifact_root = tmp_path / "artifacts"
+    logical, package = _read_source_file(
+        source, artifact_root=artifact_root, timeframe="15m"
+    )
+    assert logical == first + hot
+    assert package is not None
+    assert package["schema"] == "hes_raw_jsonl_segment_package_v1"
+    assert len(package["segments"]) == 1
+    assert package["manifest_ref"]["kind"] == "market_segment_manifest"
+    assert package["segments"][0]["compressed_ref"]["kind"] == "market_segment"
+    assert package["hot_tail_ref"]["kind"] == "market_candles"
+    assert package["logical_sha256"] == hashlib.sha256(first + hot).hexdigest()
+    assert _resolve_segment_package(
+        package, artifact_root=artifact_root, timeframe="15m"
+    ) == first + hot
+
+
+def test_segmented_source_replay_fails_closed_after_compressed_artifact_tamper(tmp_path):
+    source = tmp_path / "global_market_candles_v1.jsonl"
+    source.write_bytes(_line("sealed-1"))
+    seal_hot_file(source)
+    artifact_root = tmp_path / "artifacts"
+    _logical, package = _read_source_file(
+        source, artifact_root=artifact_root, timeframe="15m"
+    )
+    assert package is not None
+    ref = package["segments"][0]["compressed_ref"]
+    (artifact_root / ref["uri"]).write_bytes(b"tampered compressed segment")
+    with pytest.raises(Exception):
+        _resolve_segment_package(
+            package, artifact_root=artifact_root, timeframe="15m"
+        )
+
+
+def test_segmented_source_capture_rejects_corrupt_manifest(tmp_path):
+    source = tmp_path / "global_market_candles_v1.jsonl"
+    source.write_bytes(_line("hot"))
     segment_dir = source.with_name(source.name + ".segments")
     segment_dir.mkdir()
-    (segment_dir / "manifest.json").write_text(
-        json.dumps({
-            "schema": "hes_jsonl_segment_manifest_v1",
-            "version": 1,
-            "source_name": source.name,
-            "segments": [{"seq": 1, "file": "segment-00000001.jsonl.zst"}],
-        }),
-        encoding="utf-8",
-    )
-    provenance = {
-        "source": "gateio_public_spot",
-        "symbol": "BTC_USDT",
-        "timeframes": {
-            "15m": {"input_batch_sha256": "a" * 64},
-            "1h": {"input_batch_sha256": "b" * 64},
-            "4h": {"input_batch_sha256": "c" * 64},
-        },
-    }
-    with pytest.raises(RawSourceCaptureError, match="SEGMENTED_CAPTURE_NOT_YET_SUPPORTED"):
-        capture_mother_raw_sources_v1(
-            data_root=tmp_path,
-            market_data_provenance=provenance,
-            news_context={"status": "READY", "snapshot_sha256": "d" * 64, "brief_sha256": "e" * 64},
+    (segment_dir / "manifest.json").write_text("{not-json", encoding="utf-8")
+    with pytest.raises(RawSourceCaptureError, match="RAW_SOURCE_SEGMENT_PACKAGE_INVALID"):
+        _read_source_file(
+            source, artifact_root=tmp_path / "artifacts", timeframe="15m"
         )
