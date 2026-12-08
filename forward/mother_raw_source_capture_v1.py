@@ -1011,6 +1011,15 @@ def verify_mother_raw_sources_v1(
                     "RAW_SOURCE_FULL_MOTHER_REPLAY_"
                     + str(full_runtime_replay.get("reason_code", "UNVERIFIABLE"))
                 )
+            if recovery.get("status") == "VERIFIED":
+                if (
+                    full_runtime_replay.get("recovery_status") != "VERIFIED"
+                    or full_runtime_replay.get("recovery_evidence_sha256") != recovery_source.get("evidence_sha256")
+                    or full_runtime_replay.get("recovery_dependency_closure_status") != "VERIFIED"
+                    or not isinstance(full_runtime_replay.get("recovery_dependency_closure"), Mapping)
+                ):
+                    raise RawSourceCaptureError("RAW_SOURCE_FULL_REPLAY_RECOVERY_PROJECTION_MISMATCH")
+                recovery_closure_result = dict(full_runtime_replay["recovery_dependency_closure"])
             evaluation_replay_status = "VERIFIED"
 
         return {
