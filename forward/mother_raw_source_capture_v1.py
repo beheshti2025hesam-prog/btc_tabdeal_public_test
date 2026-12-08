@@ -685,3 +685,192 @@ def verify_mother_raw_sources_v1(
             "status": "UNVERIFIABLE",
             "reason_code": str(exc)[:160] or "RAW_SOURCE_REPLAY_INVALID",
         }
+
+
+_RECOVERY_ARTIFACT_NAMES = (
+    "candle_ledger", "sample_ledger", "collector_log", "soak_wrapper",
+    "candidate_collector_manifest",
+)
+_RECOVERY_RELEASE_FILES = (
+    "HES_RELEASE_MANIFEST_v1.json",
+    "HES_RELEASE_MANIFEST_v1.sha256",
+    "scripts/soak_gateio_feed_24h_v2.py",
+    "forward/global_market_data_reader_v1.py",
+    "scripts/run_global_market_data_gateio_service.py",
+    "forward/global_market_data_gateio_v1.py",
+)
+
+
+def _recovery_relative_path(value: Any) -> str:
+    if not isinstance(value, str) or not value or "\\" in value:
+        raise RawSourceCaptureError("RECOVERY_CLOSURE_PATH_INVALID")
+    candidate = Path(value)
+    if candidate.is_absolute() or any(part in ("", ".", "..") for part in candidate.parts):
+        raise RawSourceCaptureError("RECOVERY_CLOSURE_PATH_INVALID")
+    return candidate.as_posix()
+
+
+def _recovery_read_confined(root: Path, relative: str) -> bytes:
+    relative = _recovery_relative_path(relative)
+    base = root.resolve()
+    current = base
+    for part in Path(relative).parts:
+        current = current / part
+        if current.is_symlink():
+            raise RawSourceCaptureError("RECOVERY_CLOSURE_SYMLINK_REJECTED")
+    try:
+        resolved = current.resolve(strict=True)
+        resolved.relative_to(base)
+    except (OSError, ValueError) as exc:
+        raise RawSourceCaptureError("RECOVERY_CLOSURE_PATH_OUTSIDE_ROOT") from exc
+    if not resolved.is_file():
+        raise RawSourceCaptureError("RECOVERY_CLOSURE_FILE_MISSING_OR_INVALID")
+    try:
+        return resolved.read_bytes()
+    except OSError as exc:
+        raise RawSourceCaptureError("RECOVERY_CLOSURE_READ_FAILED") from exc
+
+
+def _recovery_store_file(
+    data_root: Path, artifact_root: Path, relative: str, *, label: str
+) -> dict[str, Any]:
+    raw = _recovery_read_confined(data_root, relative)
+    reference = store_source_artifact(
+        raw, root=artifact_root, kind="recovery_evidence",
+        scope={"source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "1m"},
+    )
+    return {
+        "path": relative,
+        "artifact_ref": reference,
+        "sha256": _sha(raw),
+        "byte_length": len(raw),
+    }
+
+
+def capture_mother_recovery_dependency_closure_v1(
+    *, data_root: str | Path, recovery_payload: Mapping[str, Any],
+    artifact_root: str | Path,
+) -> dict[str, Any]:
+    """Bind all exact recovery, candidate-ledger, and release bytes to immutable refs."""
+    if not isinstance(recovery_payload, Mapping):
+        raise RawSourceCaptureError("RECOVERY_CLOSURE_PAYLOAD_INVALID")
+    candidate_head = recovery_payload.get("candidate_head")
+    if (
+        not isinstance(candidate_head, str) or len(candidate_head) != 40
+        or any(char not in "0123456789abcdef" for char in candidate_head)
+    ):
+        raise RawSourceCaptureError("RECOVERY_CLOSURE_CANDIDATE_HEAD_INVALID")
+    artifacts = recovery_payload.get("artifacts")
+    if not isinstance(artifacts, Mapping) or set(artifacts) != set(_RECOVERY_ARTIFACT_NAMES):
+        raise RawSourceCaptureError("RECOVERY_CLOSURE_ARTIFACT_SET_INVALID")
+    root = Path(data_root)
+    storage = Path(artifact_root)
+    recovery_refs: dict[str, Any] = {}
+    for name in _RECOVERY_ARTIFACT_NAMES:
+        item = artifacts.get(name)
+        if not isinstance(item, Mapping):
+            raise RawSourceCaptureError("RECOVERY_CLOSURE_ARTIFACT_ENTRY_INVALID:" + name)
+        relative = _recovery_relative_path(item.get("path"))
+        if not relative.startswith("data/forward/gateio_1m_recovery_24h/"):
+            raise RawSourceCaptureError("RECOVERY_CLOSURE_ARTIFACT_SCOPE_INVALID:" + name)
+        saved = _recovery_store_file(root, storage, relative, label=name)
+        if saved["sha256"] != item.get("sha256"):
+            raise RawSourceCaptureError("RECOVERY_CLOSURE_ARTIFACT_HASH_MISMATCH:" + name)
+        recovery_refs[name] = saved
+
+    candidate_root = _recovery_relative_path(recovery_payload.get("candidate_market_data_root"))
+    if not candidate_root.startswith("data/forward/"):
+        raise RawSourceCaptureError("RECOVERY_CLOSURE_CANDIDATE_ROOT_INVALID")
+    candidate_path = candidate_root + "/data/forward/global_market_candles_1m_v1.jsonl"
+    candidate_ref = _recovery_store_file(root, storage, candidate_path, label="candidate_1m")
+
+    release_root = "releases/" + candidate_head
+    release_refs: dict[str, Any] = {}
+    for relative in _RECOVERY_RELEASE_FILES:
+        saved = _recovery_store_file(
+            root, storage, release_root + "/" + relative, label=relative
+        )
+        release_refs[relative] = saved
+
+    release_manifest = _recovery_read_confined(
+        root, release_root + "/HES_RELEASE_MANIFEST_v1.json"
+    )
+    expected_manifest_sha = recovery_payload.get("release_manifest_sha256")
+    if _sha(release_manifest) != expected_manifest_sha:
+        raise RawSourceCaptureError("RECOVERY_CLOSURE_RELEASE_MANIFEST_HASH_MISMATCH")
+    return {
+        "schema": "hes_mother_recovery_dependency_closure_v1",
+        "candidate_head": candidate_head,
+        "candidate_market_data_root": candidate_root,
+        "recovery_artifacts": recovery_refs,
+        "candidate_1m": candidate_ref,
+        "release_files": release_refs,
+        "release_manifest_sha256": _sha(release_manifest),
+    }
+
+
+def restore_mother_recovery_dependency_closure_v1(
+    closure: Mapping[str, Any], *, artifact_root: str | Path,
+    destination_root: str | Path,
+) -> dict[str, Any]:
+    """Restore a verified closure into a fresh isolated root; never overwrite files."""
+    if (
+        not isinstance(closure, Mapping)
+        or closure.get("schema") != "hes_mother_recovery_dependency_closure_v1"
+        or not isinstance(closure.get("recovery_artifacts"), Mapping)
+        or set(closure["recovery_artifacts"]) != set(_RECOVERY_ARTIFACT_NAMES)
+        or not isinstance(closure.get("release_files"), Mapping)
+        or set(closure["release_files"]) != set(_RECOVERY_RELEASE_FILES)
+    ):
+        raise RawSourceCaptureError("RECOVERY_CLOSURE_SCHEMA_OR_SET_INVALID")
+    candidate_head = closure.get("candidate_head")
+    if (
+        not isinstance(candidate_head, str) or len(candidate_head) != 40
+        or any(char not in "0123456789abcdef" for char in candidate_head)
+    ):
+        raise RawSourceCaptureError("RECOVERY_CLOSURE_CANDIDATE_HEAD_INVALID")
+    destination = Path(destination_root)
+    if destination.exists() or destination.is_symlink():
+        raise RawSourceCaptureError("RECOVERY_CLOSURE_DESTINATION_NOT_FRESH")
+    destination.mkdir(parents=True, mode=0o700)
+    refs: list[tuple[str, Mapping[str, Any]]] = []
+    for name, item in closure["recovery_artifacts"].items():
+        if not isinstance(item, Mapping):
+            raise RawSourceCaptureError("RECOVERY_CLOSURE_REF_INVALID:" + str(name))
+        refs.append((item.get("path"), item))
+    candidate_item = closure.get("candidate_1m")
+    if not isinstance(candidate_item, Mapping):
+        raise RawSourceCaptureError("RECOVERY_CLOSURE_CANDIDATE_REF_INVALID")
+    refs.append((candidate_item.get("path"), candidate_item))
+    release_root = "releases/" + candidate_head
+    for relative, item in closure["release_files"].items():
+        if not isinstance(item, Mapping):
+            raise RawSourceCaptureError("RECOVERY_CLOSURE_RELEASE_REF_INVALID")
+        refs.append((release_root + "/" + relative, item))
+
+    written: list[str] = []
+    try:
+        for relative_value, item in refs:
+            relative = _recovery_relative_path(relative_value)
+            if item.get("path") != relative and not relative.startswith(release_root + "/"):
+                raise RawSourceCaptureError("RECOVERY_CLOSURE_PATH_BINDING_MISMATCH")
+            raw = resolve_source_artifact(
+                item.get("artifact_ref"), root=artifact_root,
+                expected_kind="recovery_evidence",
+                expected_scope={"source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "1m"},
+            )
+            if _sha(raw) != item.get("sha256") or len(raw) != item.get("byte_length"):
+                raise RawSourceCaptureError("RECOVERY_CLOSURE_ARTIFACT_DIGEST_MISMATCH")
+            target = destination / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if target.exists() or target.is_symlink():
+                raise RawSourceCaptureError("RECOVERY_CLOSURE_RESTORE_COLLISION")
+            target.write_bytes(raw)
+            os.chmod(target, 0o444)
+            written.append(relative)
+        manifest_item = closure["release_files"]["HES_RELEASE_MANIFEST_v1.json"]
+        if manifest_item.get("sha256") != closure.get("release_manifest_sha256"):
+            raise RawSourceCaptureError("RECOVERY_CLOSURE_RELEASE_MANIFEST_BINDING_MISMATCH")
+    except (OSError, SourceArtifactError) as exc:
+        raise RawSourceCaptureError("RECOVERY_CLOSURE_RESTORE_FAILED:" + str(exc)[:100]) from exc
+    return {"status": "RESTORED", "files": sorted(written), "file_count": len(written)}
