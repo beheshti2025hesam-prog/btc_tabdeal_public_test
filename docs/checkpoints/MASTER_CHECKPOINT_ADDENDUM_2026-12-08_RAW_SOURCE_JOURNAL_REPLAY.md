@@ -126,3 +126,46 @@ A deeper source inspection refined (and supersedes) the earlier shorthand that t
 - PR #605 branch received documentation-only commits; these do not inherit prior CI results.
 - Product code and tests have not yet been changed in this slice. No claim is made that the recovery closure or full decision replay is complete.
 - PR #605 remains Draft/unmerged; PR #604 remains Draft/unmerged. No deployment, VPS mutation, journal write, execution authorization, or order activity.
+
+
+## Recovery dependency closure — implementation slice verified (2026-12-08)
+
+**Exact implementation head:** `eaa2c4024f2fe26762857bfaaa9688097ecfdc3d`  
+**PR:** #605, OPEN / Draft / unmerged.
+
+### Implemented by extending the existing PR #605 raw-source module
+
+- Added `capture_mother_recovery_dependency_closure_v1` to capture exact immutable refs for all five artifacts already required by the existing recovery validator: candle ledger, sample ledger, collector log, soak wrapper, and candidate collector manifest.
+- Captures the candidate 1m ledger that the existing validator also reads from the candidate market-data root.
+- Captures the release manifest, SHA-256 sidecar, soak script, market-data reader, collector script, and collector module from the exact candidate release directory.
+- Every ref binds exact bytes, SHA-256, byte length, type and Gate.io/BTC_USDT/1m scope in the existing content-addressed artifact store. No new store or artifact kind was introduced.
+- Added `restore_mother_recovery_dependency_closure_v1` to restore only into a fresh isolated root, reject missing/mismatched refs and path traversal, and verify exact digest/length before writing.
+- When the recorded recovery status is VERIFIED, capture binds this dependency closure into the existing raw-source envelope. Replay restores it, writes the captured recovery evidence JSON into the expected location, and invokes the existing `verify_gateio_1m_recovery_evidence` at the original Mother event time. It compares run ID, candidate head, evidence digest, release manifest digest, and the five artifact hashes.
+- The existing recovery validator was reused; no second 24-hour validation implementation was introduced.
+
+### Focused test and exact-head CI evidence
+
+- Added `tests/strategy/test_mother_recovery_dependency_closure_v1.py` for exact-byte round-trip, missing-artifact fail-closed behavior, and path traversal rejection.
+- First exact-head CI attempt found one real path-binding defect: 1,915 passed + 84 subtests, 1 failed. Dashboard-native and browser-render passed. The defect was corrected in the release-file restore path binding; no test was weakened or removed.
+- Corrected exact head: `eaa2c4024f2fe26762857bfaaa9688097ecfdc3d`.
+- Exact-head full repository regression: **1,916 passed, 84 subtests passed**.
+- Dashboard-native path: PASS.
+- Browser-render smoke: PASS.
+- All **3/3 exact-head checks successful** (run IDs: `48111773737`, `48111773921`, `48111773787`).
+
+### Remaining P0 — full Mother decision recomputation
+
+Recovery dependency closure now has an isolated implementation and green exact-head CI. This does **not** close the full Mother replay gate.
+
+Still required:
+1. Restore the exact 15m/1h/4h and 1m candle bytes, News snapshot, prior Journal input, and runtime policy/config inputs into one isolated replay root.
+2. Rebuild the same original context (event clock, snapshot hash, evidence hash, request ID, News context) and call the existing `LiveMarketContextV1`, `live_specialists_v1`, and `MotherOrchestratorV1`—not PrecomputedSpecialistV1 and not stored stage reports.
+3. Recompute the seven real stages (Data Quality, Market Structure, Signal, Confirmation, Risk, Decision, Evaluation), consensus, Mother witness, and Range/Trend family outputs on the same memoized snapshot.
+4. Compare the recomputed stage projections, versions, states, reason codes, evidence refs, consensus, decision, trace/audit hashes, and key runtime summaries with the immutable Journal event.
+5. Capture/bind the runtime code and policy/config identities needed to reject replay under a different implementation or configuration. Do not silently use today's environment values as historical inputs.
+6. Add no-mock positive, NO_TRADE, tamper, missing-input, changed-code/config, and deterministic double-replay tests.
+
+### Safety boundary
+
+- No merge, deployment, VPS mutation, production Journal write, service/timer/feed mutation, execution-authority change, or order activity.
+- PR #604 and PR #605 remain Draft/unmerged. The green checks are exact-head CI evidence for this isolated branch only, not production acceptance.
