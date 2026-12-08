@@ -172,11 +172,9 @@ def build_mother_journal_record(mother: Mapping[str, Any]) -> dict[str, Any]:
         candidate_direction = None
     if proposal_direction not in ("LONG", "SHORT"):
         proposal_direction = None
-    direction = candidate_direction or proposal_direction
-    if decision in ("LONG", "SHORT"):
-        direction = decision
-    if direction not in ("LONG", "SHORT"):
-        direction = "NONE"
+    # Keep the legacy display direction for compatibility, but never alias it
+    # to proposal_direction: Candidate and Proposal are distinct evidence.
+    direction = decision if decision in ("LONG", "SHORT") else (candidate_direction or proposal_direction or "NONE")
 
     entry = _number(candidate.get("entry") or candidate.get("reference_price") or proposal.get("entry"))
     stop_loss = _number(candidate.get("stop_loss") or candidate.get("stop") or proposal.get("stop_loss"))
@@ -292,7 +290,9 @@ def build_mother_journal_record(mother: Mapping[str, Any]) -> dict[str, Any]:
         "decision": decision,
         "direction": direction,
         "proposal_decision": proposal.get("decision", "UNKNOWN"),
-        "proposal_direction": direction,
+        "candidate_direction": candidate_direction or "NONE",
+        "proposal_direction": proposal_direction or "NONE",
+        "final_direction": decision if decision in ("LONG", "SHORT") else "NONE",
         "proposal_entry": entry,
         "proposal_stop_loss": stop_loss,
         "proposal_take_profit": take_profit,
