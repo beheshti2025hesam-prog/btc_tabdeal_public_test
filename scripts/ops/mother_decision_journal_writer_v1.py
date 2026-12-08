@@ -321,6 +321,12 @@ def build_mother_journal_record(mother: Mapping[str, Any]) -> dict[str, Any]:
         "gate_evidence": {
             "mother_schema": mother.get("schema"),
             "mother_status": mother.get("status"),
+            # Preserve the top-level Mother reasons so replay can reconstruct
+            # the exact canonical journal reason set, not just the conflict bit.
+            "mother_reason_codes": [
+                value for value in (mother.get("reason_codes") or [])
+                if isinstance(value, str) and value
+            ] if isinstance(mother.get("reason_codes"), list) else [],
             "trace_id": trace_id,
             "audit_sha256": audit_sha,
             "snapshot_sha256": snapshot_sha,
