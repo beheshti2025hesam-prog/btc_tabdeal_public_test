@@ -1,9 +1,14 @@
 from types import SimpleNamespace
+from datetime import datetime, timezone
+from hashlib import sha256
+import json
 
 import pytest
 
 from core.orchestration.mother_runtime_specialists_v1 import DecisionSpecialistV1
-from core.orchestration.mother_v1 import AgentResult, OrchestrationResult
+from core.orchestration.mother_v1 import (
+    AgentResult, OrchestrationResult, MotherOrchestratorV1, precomputed_specialists_v1,
+)
 
 
 class _Market:
@@ -123,3 +128,76 @@ def test_orchestration_trace_preserves_versioned_mother_authority_evidence():
     row = result.as_dict()["stages"][0]
     assert row["mother_authority"] == authority
     assert row["decision"] == "NO_TRADE"
+
+
+def test_mother_audit_digest_binds_complete_authority_contract():
+    authority = {
+        "contract_version": "hes-mother-authority-contract-v1",
+        "final_arbiter": "MOTHER",
+        "candidate_direction": "LONG",
+        "proposal_direction": "SHORT",
+        "candidate_present": True,
+        "candidate_proposal_conflict": True,
+        "conflict_policy": "NO_TRADE_FAIL_CLOSED",
+        "candidate_can_override_proposal": False,
+        "candidate_can_bypass_confirmation_or_risk": False,
+        "final_decision": "NO_TRADE",
+    }
+    reports = {
+        "data_quality": {"state": "PASS", "reason_codes": [], "evidence_refs": ["fixture:data"], "payload": {}, "agent_version": "test-v1"},
+        "market_structure": {"state": "PASS", "reason_codes": [], "evidence_refs": ["fixture:structure"], "payload": {"regime": "UPTREND"}, "agent_version": "test-v1"},
+        "signal": {"state": "PASS", "reason_codes": [], "evidence_refs": ["fixture:signal"], "payload": {"decision": "LONG"}, "agent_version": "test-v1"},
+        "confirmation": {"state": "CONFIRMED", "reason_codes": [], "evidence_refs": ["fixture:confirmation"], "payload": {"upstream_state": "CONFIRMED_LONG"}, "agent_version": "test-v1"},
+        "risk": {"state": "APPROVED", "reason_codes": [], "evidence_refs": ["fixture:risk"], "payload": {"upstream_state": "RISK_APPROVED"}, "agent_version": "test-v1"},
+        "decision": {"state": "DECIDED", "reason_codes": ["MOTHER_CANDIDATE_PROPOSAL_CONFLICT"], "evidence_refs": ["fixture:decision"], "payload": {"decision": "NO_TRADE", "mother_authority": authority}, "agent_version": "test-v1"},
+        "evaluation": {"state": "OBSERVED", "reason_codes": [], "evidence_refs": ["fixture:evaluation"], "payload": {}, "agent_version": "test-v1"},
+    }
+    def run(current_reports):
+        evidence = sha256(json.dumps(
+            current_reports, sort_keys=True, separators=(",", ":"),
+            ensure_ascii=True, allow_nan=False,
+        ).encode()).hexdigest()
+        context = {
+            "scope": {"venue": "gateio", "product": "spot", "symbol": "BTC_USDT", "timeframe": "15m"},
+            "observed_at": datetime.now(timezone.utc).isoformat(),
+            "snapshot_sha256": "a" * 64,
+            "evidence_sha256": evidence,
+            "specialist_reports": current_reports,
+        }
+        return MotherOrchestratorV1(precomputed_specialists_v1()).run(context)
+
+    first = run(reports)
+    assert first.decision == "NO_TRADE"
+    audit_rows = []
+    for stage in first.stages:
+        row = {
+            "agent": stage.agent,
+            "agent_version": stage.agent_version,
+            "state": stage.state,
+            "reason_codes": list(stage.reason_codes),
+            "evidence_refs": list(stage.evidence_refs),
+            "decision": stage.payload.get("decision") if stage.agent == "decision" else None,
+        }
+        if stage.agent == "decision":
+            row["mother_authority"] = stage.payload["mother_authority"]
+        audit_rows.append(row)
+    expected_audit = {
+        "version": MotherOrchestratorV1.VERSION,
+        "trace_id": first.trace_id,
+        "status": first.status,
+        "decision": first.decision,
+        "reason_codes": list(first.reason_codes),
+        "stages": audit_rows,
+        "consensus": first.consensus,
+        "execution_authorized": False,
+    }
+    expected_sha = sha256(json.dumps(
+        expected_audit, sort_keys=True, separators=(",", ":"), ensure_ascii=True,
+    ).encode()).hexdigest()
+    assert first.audit_sha256 == expected_sha
+
+    changed_reports = deepcopy(reports)
+    changed_reports["decision"]["payload"]["mother_authority"]["proposal_direction"] = "LONG"
+    changed_reports["decision"]["payload"]["mother_authority"]["candidate_proposal_conflict"] = False
+    second = run(changed_reports)
+    assert second.audit_sha256 != first.audit_sha256
