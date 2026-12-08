@@ -8,11 +8,15 @@
 - The writer hashes the complete `gate_evidence` object as `gate_evidence_sha256`.
 - It then hashes the complete event (including the evidence hash) as `event_sha256`.
 - Replay recomputes both hashes before interpreting any decision fields.
-- Replay requires exactly one Decision stage with the versioned Mother authority contract.
+- Replay requires exactly one Decision stage with the versioned Mother authority contract and rejects malformed Candidate/Proposal evidence.
+- The journal writer preserves top-level Mother reason codes; replay reconstructs the exact first-seen canonical union across Mother, Consensus, Proposal, family lane, and all stages, then compares it with both `reason_codes` and `gate_reasons` plus the `no_trade_reason` projection.
+- The orchestration audit digest includes the full Mother authority object, not only its evidence reference.
 - Candidate and Proposal directions are independently reconstructed from the stored family lane and strategy proposal.
 - Conflict classification and the mandatory `MOTHER_CANDIDATE_PROPOSAL_CONFLICT` reason are recomputed, not trusted from a summary flag.
 - Missing, altered, malformed, or unsupported evidence returns `UNVERIFIABLE`; it never guesses or repairs missing data.
-- A verified v1 replay must reproduce `NO_TRADE / NONE`, with execution and orders disabled.
+- A Candidate/Proposal directional conflict must reproduce `NO_TRADE / NONE`.
+- A directional final result is verifiable only when it matches the legacy Proposal, Mother consensus agrees, and every required stage is recorded as passed (`data_quality`, `market_structure`, `signal`, `confirmation`, `risk`, `decision`, `evaluation`). Candidate evidence can never promote or reverse the Proposal.
+- In every case, execution and orders remain disabled.
 
 ## Scope limitation
 
