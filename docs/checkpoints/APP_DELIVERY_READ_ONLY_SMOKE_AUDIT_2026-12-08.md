@@ -23,8 +23,8 @@ This is a read-only smoke audit of the existing single VPS. No service, route, r
 - No external/browser/mobile real-device acceptance was performed.
 - Command Center history returned HTTP 401 without a session. Authenticated end-to-end user-to-Mother interaction remains unverified; no credential was used or exposed.
 - A public-facing test against localhost HTTPS returned Cloudflare 403; without correct public hostname/origin this does not establish whether real public URL is healthy. External reachability is unproven.
-- News endpoint returned HTTP 200 once, but first finding showed age about 4,095 minutes while freshness was labeled `recent`; this apparent freshness/age inconsistency requires investigation. Do not let stale/ambiguous News evidence influence directional decisions.
-- In a sequential smoke run, candles endpoint remained 200 but the next endpoint returned HTTP 503; exact endpoint/error and stability require repeatable checks.
+- News endpoint returned HTTP 200 in repeated checks; first finding age was ~4,100 minutes but its item-level freshness was labeled `recent`. Source-level freshness uses different thresholds: `news_monitor.py` classifies >72 hours as `stale`, while `news_brain.py` labels every age >180 minutes as `recent` with no upper bound. This is a confirmed semantic inconsistency between item and source freshness. Do not let stale/ambiguous News evidence influence directional decisions until the contract is unified and tested.
+- The earlier sequential HTTP 503 was not reproduced in two read-only sequential cycles (14 endpoint calls; all returned HTTP 200). This does not prove the transient is fixed; retain it as an intermittent stability risk and add repeatable regression/observability.
 - `/health`, `/api/health`, and `/api/status` are not registered routes (404); do not use them as health probes.
 
 ## Delivery-first next steps
