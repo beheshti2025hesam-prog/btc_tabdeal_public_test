@@ -17,6 +17,7 @@ import math
 from core.orchestration.mother_decision_replay_v1 import replay_mother_decision_event_v1
 from forward.forward_journal_v1 import ForwardJournalV1
 from forward.global_market_data_reader_v1 import build_market_data_batch_provenance, load_market_input
+from forward.strategy_policy_v2 import POLICY_VERSION
 from scripts.ops.mother_decision_journal_writer_v1 import run_once
 
 
@@ -220,3 +221,44 @@ def test_persisted_market_news_mother_journal_and_replay_complete_without_mocks(
     # Re-appending the exact same immutable event cannot duplicate the row.
     assert ForwardJournalV1(journal_path).append_event(event) is False
     assert len(journal_path.read_text(encoding="utf-8").splitlines()) == 1
+
+
+def test_mother_evaluation_replay_reconstructs_existing_journal_projection(tmp_path, monkeypatch):
+    observed_at = datetime.now(timezone.utc)
+    _write_persisted_market(tmp_path, observed_at)
+    news_path = tmp_path / "news/news_brief_latest.json"
+    _write_ready_news_snapshot(news_path, observed_at)
+    monkeypatch.setenv("HES_NEWS_MONITOR_SNAPSHOT", str(news_path))
+
+    prior_path = tmp_path / "data/forward/trade_journal_v2.jsonl"
+    prior_path.parent.mkdir(parents=True, exist_ok=True)
+    prior = {
+        "event_id": "hes-mother-prior-evaluation-fixture",
+        "decision": "NO_TRADE",
+        "source": "gateio_public_spot",
+        "symbol": "BTC_USDT",
+        "policy_version": POLICY_VERSION,
+        "execution_enabled": False,
+        "orders_placed": False,
+        "outcome": None,
+        "closed_at": None,
+        "observed_at": observed_at.isoformat(),
+        "evidence_source": "gateio_public_spot",
+        "reason_codes": ["PRIOR_EVENT_FIXTURE"],
+    }
+    prior_path.write_text(json.dumps(prior, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8")
+
+    journal_path = tmp_path / "isolated-journal/mother-decisions.jsonl"
+    journal_path.parent.mkdir(parents=True, exist_ok=True)
+    result = run_once(data_root=tmp_path, journal_path=journal_path)
+    assert result["status"] == "RECORDED"
+    event = json.loads(journal_path.read_text(encoding="utf-8").splitlines()[0])
+    evaluation = next(stage for stage in event["gate_evidence"]["stages"] if stage["agent"] == "evaluation")
+    assert evaluation["state"] == "OBSERVED"
+
+    replay = replay_mother_decision_event_v1(
+        event, source_artifact_root=tmp_path / "data/forward/source_artifacts"
+    )
+    assert replay["status"] == "VERIFIED"
+    assert replay["evaluation_replay_status"] == "VERIFIED"
+    assert event["gate_evidence"]["raw_source_artifacts"]["decision_journal_input"]["status"] == "PRESENT"
