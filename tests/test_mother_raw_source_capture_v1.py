@@ -209,6 +209,8 @@ def test_blocked_precision_capture_preserves_exact_present_source_bytes(tmp_path
     blocked_1m = b'{"not":"a canonical candle ledger"}\n'
     precision_path = data_dir / "global_market_candles_1m_v1.jsonl"
     precision_path.write_bytes(blocked_1m)
+    sealed_precision = seal_hot_file(precision_path)
+    assert sealed_precision and sealed_precision["record_count"] == 1
 
     brief = {"articles": [], "status": "READY"}
     brief_hash = _sha(_canonical(brief))
@@ -251,14 +253,21 @@ def test_blocked_precision_capture_preserves_exact_present_source_bytes(tmp_path
     assert precision["source_file_state"] == "PRESENT"
     assert precision["raw_source_sha256"] == _sha(blocked_1m)
     assert precision["byte_length"] == len(blocked_1m)
+    assert precision["source_package"] is not None
+    assert precision["artifact_ref"] is None
     restored = __import__(
         "forward.source_artifact_store_v1", fromlist=["resolve_source_artifact"]
     ).resolve_source_artifact(
-        precision["artifact_ref"], root=artifact_root,
-        expected_kind="market_candles",
+        precision["source_package"]["segments"][0]["compressed_ref"],
+        root=artifact_root,
+        expected_kind="market_segment",
         expected_scope={"source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "1m"},
     )
-    assert restored == blocked_1m
+    assert restored
+    from forward.mother_raw_source_capture_v1 import _resolve_segment_package
+    assert _resolve_segment_package(
+        precision["source_package"], artifact_root=artifact_root, timeframe="1m"
+    ) == blocked_1m
     replay = verify_mother_raw_sources_v1(evidence, artifact_root=artifact_root)
     assert replay["status"] == "VERIFIED", replay
     assert replay["precision_source_file_state"] == "PRESENT"

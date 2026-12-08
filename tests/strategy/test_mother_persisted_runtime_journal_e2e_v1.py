@@ -87,10 +87,12 @@ def _write_persisted_market(root: Path, observed_at: datetime) -> None:
         )
 
 
-def _write_ready_news_snapshot(path: Path, observed_at: datetime) -> None:
+def _write_ready_news_snapshot(
+    path: Path, observed_at: datetime, *, veto_flags: list[str] | None = None,
+) -> None:
     brief = {
         "schema_version": "hes.news_brief.v1",
-        "veto_flags": [],
+        "veto_flags": list(veto_flags or []),
         "findings": [],
         "provenance": {
             "event_cluster_assignments": [],
@@ -276,3 +278,37 @@ def test_mother_evaluation_replay_reconstructs_existing_journal_projection(tmp_p
     assert replay["status"] == "VERIFIED"
     assert replay["evaluation_replay_status"] == "VERIFIED"
     assert event["gate_evidence"]["raw_source_artifacts"]["decision_journal_input"]["status"] == "PRESENT"
+
+
+
+def test_full_mother_replay_reproduces_news_veto_no_trade_without_mocks(tmp_path, monkeypatch):
+    observed_at = datetime.now(timezone.utc)
+    _write_persisted_market(tmp_path, observed_at)
+    news_path = tmp_path / "news/news_brief_latest.json"
+    _write_ready_news_snapshot(
+        news_path, observed_at,
+        veto_flags=["HIGH_IMPACT_NEWS_REQUIRES_CONFIRMATION"],
+    )
+    monkeypatch.setenv("HES_NEWS_MONITOR_SNAPSHOT", str(news_path))
+
+    journal_path = tmp_path / "isolated-journal/mother-decisions.jsonl"
+    journal_path.parent.mkdir(parents=True, exist_ok=True)
+    result = run_once(data_root=tmp_path, journal_path=journal_path)
+    assert result["status"] == "RECORDED"
+    event = json.loads(journal_path.read_text(encoding="utf-8").splitlines()[0])
+    stages = {row["agent"]: row for row in event["gate_evidence"]["stages"]}
+    assert stages["confirmation"]["state"] == "UNCONFIRMED"
+    assert "HIGH_IMPACT_NEWS_REQUIRES_CONFIRMATION" in stages["confirmation"]["reason_codes"]
+    assert stages["risk"]["state"] == "REJECTED"
+    assert event["decision"] == "NO_TRADE"
+
+    replay = replay_mother_decision_event_v1(
+        event, source_artifact_root=tmp_path / "data/forward/source_artifacts"
+    )
+    assert replay["status"] == "VERIFIED", replay
+    assert replay["decision"] == "NO_TRADE"
+    assert replay["full_mother_replay_status"] == "VERIFIED"
+    assert replay["recomputed_stage_agents"] == [
+        "data_quality", "market_structure", "signal", "confirmation",
+        "risk", "decision", "evaluation",
+    ]

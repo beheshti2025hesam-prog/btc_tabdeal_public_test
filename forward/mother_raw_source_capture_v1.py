@@ -452,14 +452,20 @@ def capture_mother_raw_sources_v1(
             if precision_path.exists():
                 if not precision_path.is_file():
                     raise RawSourceCaptureError("PRECISION_1M_BLOCKED_SOURCE_NOT_REGULAR")
-                precision_raw = _recovery_read_confined(root, _PRECISION_FILE)
-                precision_ref = store_source_artifact(
-                    precision_raw, root=storage_root, kind="market_candles",
-                    scope={"source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "1m"},
+                precision_raw, precision_package = _read_source_file(
+                    precision_path, artifact_root=storage_root, timeframe="1m",
+                )
+                precision_ref = (
+                    store_source_artifact(
+                        precision_raw, root=storage_root, kind="market_candles",
+                        scope={"source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "1m"},
+                    )
+                    if precision_package is None else None
                 )
                 precision_source.update({
                     "source_file_state": "PRESENT",
                     "artifact_ref": precision_ref,
+                    "source_package": precision_package,
                     "raw_source_sha256": _sha(precision_raw),
                     "byte_length": len(precision_raw),
                 })
@@ -658,10 +664,16 @@ def verify_mother_raw_sources_v1(
         elif precision.get("status") == "BLOCKED":
             source_state = precision.get("source_file_state", "NOT_CAPTURED_LEGACY")
             if source_state == "PRESENT":
-                blocked_raw = resolve_source_artifact(
-                    precision.get("artifact_ref"), root=artifact_root,
-                    expected_kind="market_candles",
-                    expected_scope={"source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "1m"},
+                blocked_package = precision.get("source_package")
+                blocked_raw = (
+                    _resolve_segment_package(
+                        blocked_package, artifact_root=artifact_root, timeframe="1m",
+                    )
+                    if blocked_package is not None else resolve_source_artifact(
+                        precision.get("artifact_ref"), root=artifact_root,
+                        expected_kind="market_candles",
+                        expected_scope={"source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "1m"},
+                    )
                 )
                 if (
                     _sha(blocked_raw) != precision.get("raw_source_sha256")
@@ -1128,13 +1140,10 @@ def replay_mother_runtime_pipeline_v1(
                     destination_root=root, relative_path=_PRECISION_FILE,
                 )
             elif precision.get("source_file_state") == "PRESENT":
-                blocked_raw = resolve_source_artifact(
-                    precision.get("artifact_ref"), root=artifact_root,
-                    expected_kind="market_candles",
-                    expected_scope={"source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "1m"},
+                _restore_runtime_source_file_v1(
+                    precision, timeframe="1m", artifact_root=artifact_root,
+                    destination_root=root, relative_path=_PRECISION_FILE,
                 )
-                precision_path.parent.mkdir(parents=True, exist_ok=True)
-                precision_path.write_bytes(blocked_raw)
             elif precision.get("source_file_state") == "MISSING":
                 pass
             else:
