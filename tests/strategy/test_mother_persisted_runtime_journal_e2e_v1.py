@@ -285,6 +285,9 @@ def test_mother_evaluation_replay_reconstructs_existing_journal_projection(tmp_p
 def test_full_mother_replay_reproduces_news_veto_no_trade_without_mocks(tmp_path, monkeypatch):
     observed_at = datetime.now(timezone.utc)
     _write_persisted_market(tmp_path, observed_at)
+    # Preserve a present but malformed 1m file as the exact BLOCKED precision input.
+    precision_path = tmp_path / "data/forward/global_market_candles_1m_v1.jsonl"
+    precision_path.write_bytes(b'{"not":"a canonical candle ledger"}\\n')
     policy_config = tmp_path / "forward/strategy_policy_v2_activation.json"
     policy_config.parent.mkdir(parents=True, exist_ok=True)
     policy_config.write_bytes(b"{}")
@@ -317,6 +320,9 @@ def test_full_mother_replay_reproduces_news_veto_no_trade_without_mocks(tmp_path
         "risk", "decision", "evaluation",
     ]
     raw_sources = event["gate_evidence"]["raw_source_artifacts"]
+    assert raw_sources["precision_source"]["status"] == "BLOCKED"
+    assert raw_sources["precision_source"]["source_file_state"] == "PRESENT"
+    assert raw_sources["precision_source"]["raw_source_sha256"]
     config_entry = raw_sources["runtime_inputs"]["policy_config_files"][
         "forward/strategy_policy_v2_activation.json"
     ]
