@@ -3,7 +3,7 @@
 **Repository:** `beheshti2025hesam-prog/btc_tabdeal_public_test`  
 **Parent integration:** PR #595, branch `integration/range-mother-holdout-20261207`  
 **Isolated follow-on:** PR #598, branch `feat/mother-authority-contract-v1-20261208`  
-**Exact validated head:** `5bd452961fd2a7e0a2235b460b6226999a2dee9b`  
+**Exact validated head:** `c9565d53ec1fd27d8277855159c979a7d19ac67f`  
 **State:** Draft/HOLD; no merge or deployment.
 
 ## Work completed on the isolated branch
@@ -21,6 +21,7 @@
    - Journal writer now records `candidate_direction`, `proposal_direction`, and `final_direction` separately. The legacy `direction` display field is retained for compatibility.
    - Journal events carry SHA-256 for the complete `gate_evidence` envelope and the complete event.
    - The evidence envelope now retains top-level Mother reason codes so replay can reconstruct the exact canonical reason union, including `reason_codes`, `gate_reasons`, and the `no_trade_reason` projection.
+   - Top-level Mother reason codes are also included in the stable idempotency identity, so a reason-only change cannot be silently collapsed into an existing Journal event.
 
 3. **Deterministic replay verifier**
    - New `core/orchestration/mother_decision_replay_v1.py` validates event/evidence hashes, reconstructs Candidate and Proposal directions, recomputes conflict classification, and validates the exact canonical journal reason set.
@@ -40,7 +41,7 @@
 
 GitHub Actions for final code head `a60d22c678ec526dcddfb6cc62ba852d105a84d0`:
 
-- Full repository pytest: **1,888 passed, 84 subtests passed**.
+- Full repository pytest: **1,889 passed, 84 subtests passed**.
 - Native dashboard path: **PASS**.
 - Browser render smoke: **PASS**.
 - Exact-head checks: **3/3 successful**.
