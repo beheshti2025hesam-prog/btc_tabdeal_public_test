@@ -664,3 +664,14 @@ def test_mother_replay_preserves_downstream_orchestrator_risk_veto():
     assert replay["direction"] == "NONE"
     assert replay["execution_enabled"] is False
     assert replay["orders_placed"] is False
+
+
+def test_mother_root_reason_change_changes_journal_idempotency_identity():
+    first = build_mother_journal_record(_mother())
+    changed_mother = _mother()
+    changed_mother["reason_codes"].append("MOTHER_ROOT_REASON_CHANGED")
+    second = build_mother_journal_record(changed_mother)
+
+    assert first["event_id"] != second["event_id"]
+    assert first["gate_evidence_sha256"] != second["gate_evidence_sha256"]
+    assert first["event_sha256"] != second["event_sha256"]
