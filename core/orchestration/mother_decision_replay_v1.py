@@ -79,6 +79,8 @@ def replay_mother_decision_event_v1(event: Mapping[str, Any]) -> dict[str, Any]:
         proposal_direction = proposal_direction if proposal_direction in ("LONG", "SHORT") else "NONE"
         conflict = candidate_direction in ("LONG", "SHORT") and proposal_direction in ("LONG", "SHORT") and candidate_direction != proposal_direction
 
+        if authority.get("candidate_present") is not bool(candidate):
+            return _unverifiable("MOTHER_CANDIDATE_PRESENCE_MISMATCH")
         if authority.get("candidate_direction") != candidate_direction:
             return _unverifiable("MOTHER_CANDIDATE_DIRECTION_MISMATCH")
         if authority.get("proposal_direction") != proposal_direction:
@@ -101,8 +103,13 @@ def replay_mother_decision_event_v1(event: Mapping[str, Any]) -> dict[str, Any]:
             return _unverifiable("MOTHER_CONFLICT_REASON_MISMATCH")
         if authority.get("final_decision") != "NO_TRADE":
             return _unverifiable("MOTHER_AUTHORITY_FINAL_DECISION_INVALID")
+        if decision_stage.get("decision") != "NO_TRADE":
+            return _unverifiable("MOTHER_DECISION_STAGE_OUTPUT_MISMATCH")
         if row.get("decision") != "NO_TRADE" or row.get("final_direction") != "NONE":
             return _unverifiable("MOTHER_FINAL_DECISION_NOT_FAIL_CLOSED")
+        journal_reasons = row.get("reason_codes")
+        if not isinstance(journal_reasons, list) or has_conflict_reason != ("MOTHER_CANDIDATE_PROPOSAL_CONFLICT" in journal_reasons):
+            return _unverifiable("MOTHER_JOURNAL_REASON_SET_MISMATCH")
         if row.get("candidate_direction") != candidate_direction:
             return _unverifiable("JOURNAL_CANDIDATE_DIRECTION_MISMATCH")
         if row.get("proposal_direction") != proposal_direction:
