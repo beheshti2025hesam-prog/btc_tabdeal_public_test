@@ -199,14 +199,14 @@ def test_blocked_precision_capture_preserves_exact_present_source_bytes(tmp_path
                 "quote_volume": 1010.0,
             })
         (data_dir / filename).write_bytes(b"".join(
-            (json.dumps(row, sort_keys=True, separators=(",", ":")) + "\\n").encode()
+            (json.dumps(row, sort_keys=True, separators=(",", ":")) + "\n").encode()
             for row in rows
         ))
         provenance_timeframes[timeframe] = {
             "input_batch_sha256": canonical_market_batch_sha256(rows)
         }
 
-    blocked_1m = b'{"not":"a canonical candle ledger"}\\n'
+    blocked_1m = b'{"not":"a canonical candle ledger"}\n'
     precision_path = data_dir / "global_market_candles_1m_v1.jsonl"
     precision_path.write_bytes(blocked_1m)
 
