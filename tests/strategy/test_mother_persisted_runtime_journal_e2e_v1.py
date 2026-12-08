@@ -182,6 +182,7 @@ def test_persisted_market_news_mother_journal_and_replay_complete_without_mocks(
         for item in raw_sources["market_sources"].values()
     )
     assert event["source_artifacts_sha256"]
+    assert replay_mother_decision_event_v1(event)["status"] == "UNVERIFIABLE"
     replay = replay_mother_decision_event_v1(
         event, source_artifact_root=raw_artifact_root
     )
