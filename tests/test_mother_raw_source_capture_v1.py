@@ -1,12 +1,17 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import shutil
 
 import pytest
 
 from forward.mother_raw_source_capture_v1 import (
     RawSourceCaptureError,
+    _canonical,
+    _sha,
+    capture_mother_raw_sources_v1,
+    verify_mother_raw_sources_v1,
     _read_source_file,
     _resolve_segment_package,
 )
@@ -76,3 +81,83 @@ def test_segmented_source_capture_rejects_corrupt_manifest(tmp_path):
         _read_source_file(
             source, artifact_root=tmp_path / "artifacts", timeframe="15m"
         )
+
+
+def test_full_segmented_market_sources_verify_through_capture_and_replay(tmp_path):
+    root = tmp_path / "data"
+    artifact_root = root / "data/forward/source_artifacts"
+    specs = {
+        "15m": ("global_market_candles_v1.jsonl", 900),
+        "1h": ("global_market_candles_1h_v1.jsonl", 3600),
+        "4h": ("global_market_candles_4h_v1.jsonl", 14400),
+    }
+    provenance_timeframes = {}
+    for timeframe, (filename, seconds) in specs.items():
+        path = root / "data/forward" / filename
+        path.parent.mkdir(parents=True, exist_ok=True)
+        rows = []
+        for index in range(2):
+            rows.append({
+                "schema": "hes_global_candle_v1",
+                "source": "gateio_public_spot",
+                "symbol": "BTC_USDT",
+                "timeframe": timeframe,
+                "open_time": seconds * index,
+                "close_time": seconds * (index + 1),
+                "observed_at": f"2026-12-08T15:00:0{index}+00:00",
+                "closed": True,
+                "open": 100.0 + index,
+                "high": 102.0 + index,
+                "low": 99.0 + index,
+                "close": 101.0 + index,
+                "volume": 10.0,
+                "quote_volume": 1010.0,
+            })
+        first_line = (json.dumps(rows[0], sort_keys=True, separators=(",", ":")) + "\n").encode()
+        hot_line = (json.dumps(rows[1], sort_keys=True, separators=(",", ":")) + "\n").encode()
+        path.write_bytes(first_line)
+        seal_hot_file(path)
+        with path.open("ab") as handle:
+            handle.write(hot_line)
+        from forward.global_market_data_reader_v1 import canonical_market_batch_sha256
+        provenance_timeframes[timeframe] = {
+            "input_batch_sha256": canonical_market_batch_sha256(rows)
+        }
+
+    brief = {"articles": [], "status": "READY"}
+    brief_hash = _sha(_canonical(brief))
+    unsigned_snapshot = {
+        "brief": brief,
+        "brief_sha256": brief_hash,
+        "monitor": {"last_poll_at": "2026-12-08T15:00:00+00:00"},
+    }
+    snapshot_hash = _sha(_canonical(unsigned_snapshot))
+    snapshot = {**unsigned_snapshot, "snapshot_sha256": snapshot_hash}
+    news_dir = root / "news"
+    news_dir.mkdir(parents=True)
+    (news_dir / "news_brief_latest.json").write_text(
+        json.dumps(snapshot, sort_keys=True, separators=(",", ":")) + "\n",
+        encoding="utf-8",
+    )
+
+    evidence = capture_mother_raw_sources_v1(
+        data_root=root,
+        market_data_provenance={
+            "source": "gateio_public_spot",
+            "symbol": "BTC_USDT",
+            "timeframes": provenance_timeframes,
+        },
+        news_context={
+            "status": "READY",
+            "snapshot_sha256": snapshot_hash,
+            "brief_sha256": brief_hash,
+        },
+        artifact_root=artifact_root,
+    )
+    assert all(
+        item["source_package"] is not None and item["artifact_ref"] is None
+        for item in evidence["market_sources"].values()
+    )
+    replay = verify_mother_raw_sources_v1(evidence, artifact_root=artifact_root)
+    assert replay["status"] == "VERIFIED"
+    assert set(replay["market_artifact_sha256"]) == {"15m", "1h", "4h"}
