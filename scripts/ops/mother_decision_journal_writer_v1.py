@@ -263,6 +263,10 @@ def build_mother_journal_record(mother: Mapping[str, Any]) -> dict[str, Any]:
         "candidate": candidate,
         "decision": decision,
         "status": mother.get("status"),
+        "mother_reason_codes": [
+            value for value in (mother.get("reason_codes") or [])
+            if isinstance(value, str) and value
+        ] if isinstance(mother.get("reason_codes"), list) else [],
     }
     event_id = "hes-mother-" + _sha(stable_identity)
 
