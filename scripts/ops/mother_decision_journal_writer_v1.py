@@ -341,6 +341,8 @@ def build_mother_journal_record(mother: Mapping[str, Any]) -> dict[str, Any]:
             "strategy_family_paper_lane": mother.get("strategy_family_paper_lane"),
             "news_context": news,
             "market_data_provenance": provenance,
+            "precision_entry": mother.get("precision_entry"),
+            "recovery_evidence": mother.get("recovery_evidence"),
             "execution_enabled": False,
             "orders_placed": False,
         },
@@ -381,6 +383,8 @@ def run_once(
             data_root=data_root,
             market_data_provenance=record["gate_evidence"]["market_data_provenance"],
             news_context=record["gate_evidence"]["news_context"],
+            precision_entry_context=record["gate_evidence"].get("precision_entry"),
+            recovery_evidence_context=record["gate_evidence"].get("recovery_evidence"),
             artifact_root=Path(data_root) / "data/forward/source_artifacts",
         )
         record["gate_evidence"]["raw_source_artifacts"] = raw_sources
