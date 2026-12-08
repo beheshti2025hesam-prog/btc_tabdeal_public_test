@@ -3,7 +3,7 @@
 **Repository:** `beheshti2025hesam-prog/btc_tabdeal_public_test`  
 **Parent integration:** PR #595, branch `integration/range-mother-holdout-20261207`  
 **Isolated follow-on:** PR #598, branch `feat/mother-authority-contract-v1-20261208`  
-**Exact validated head:** `5377cfda33bcdc3a22e5315ef771881463079438`  
+**Exact validated head:** `a60d22c678ec526dcddfb6cc62ba852d105a84d0`  
 **State:** Draft/HOLD; no merge or deployment.
 
 ## Work completed on the isolated branch
@@ -34,14 +34,14 @@
 
 ## Exact-head validation
 
-GitHub Actions for `5377cfda33bcdc3a22e5315ef771881463079438`:
+GitHub Actions for final code head `a60d22c678ec526dcddfb6cc62ba852d105a84d0`:
 
 - Full repository pytest: **1,882 passed, 84 subtests passed**.
 - Native dashboard path: **PASS**.
 - Browser render smoke: **PASS**.
 - Exact-head checks: **3/3 successful**.
 
-These checks validate PR #598's exact head. They do not constitute an independent review of the integrated PR #595 stack or a live-VPS run of the new branch.
+These checks validate PR #598's final code head. They do not constitute an independent review of the integrated PR #595 stack or a live-VPS run of the new branch.
 
 ## Remaining acceptance gates — still open
 
