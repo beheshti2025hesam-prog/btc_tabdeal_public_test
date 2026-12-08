@@ -1311,6 +1311,16 @@ def replay_mother_runtime_pipeline_v1(
                                             field for field in set(actual_stage) | set(expected_stage)
                                             if actual_stage.get(field) != expected_stage.get(field)
                                         )
+                                        if "evidence_refs" in differing:
+                                            actual_refs = actual_stage.get("evidence_refs", [])
+                                            expected_refs = expected_stage.get("evidence_refs", [])
+                                            actual_set = set(actual_refs) if isinstance(actual_refs, list) else set()
+                                            expected_set = set(expected_refs) if isinstance(expected_refs, list) else set()
+                                            ref_delta = sorted(actual_set ^ expected_set)
+                                            raise RawSourceCaptureError(
+                                                "FULL_REPLAY_STAGE_EVIDENCE_REFS_MISMATCH:"
+                                                + agent + ":" + "|".join(ref_delta[:6])
+                                            )
                                         raise RawSourceCaptureError(
                                             "FULL_REPLAY_STAGE_PROJECTION_MISMATCH:"
                                             + agent + ":" + ",".join(differing)
