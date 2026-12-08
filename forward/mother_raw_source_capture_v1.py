@@ -1136,6 +1136,8 @@ def replay_mother_runtime_pipeline_v1(
             root = Path(temp_dir) / "runtime-root"
             recovery = evidence.get("recovery_source", {})
             recovery_raw = None
+            recovery_path_context = None
+            recovery_protected_dirs: list[Path] = []
             if isinstance(recovery, Mapping) and recovery.get("artifact_ref") is not None:
                 recovery_raw = resolve_source_artifact(
                     recovery.get("artifact_ref"), root=artifact_root,
@@ -1149,6 +1151,7 @@ def replay_mother_runtime_pipeline_v1(
                 restore_mother_recovery_dependency_closure_v1(
                     closure, artifact_root=artifact_root, destination_root=root,
                 )
+                recovery_path_context = _recovery_replay_path_context_v1(root)
             else:
                 root.mkdir(parents=True, exist_ok=False)
 
@@ -1184,6 +1187,7 @@ def replay_mother_runtime_pipeline_v1(
                 recovery_path = root / "data/forward/gateio_1m_recovery_24h_evidence.json"
                 recovery_path.parent.mkdir(parents=True, exist_ok=True)
                 recovery_path.write_bytes(recovery_raw)
+                os.chmod(recovery_path, 0o444)
 
             news = evidence.get("news_source")
             if not isinstance(news, Mapping):
@@ -1250,9 +1254,17 @@ def replay_mother_runtime_pipeline_v1(
                     runtime_inputs.get("news_monitor_interval_seconds")
                 )
                 os.environ["HES_TRADE_JOURNAL_PATH"] = str(journal_path)
+                if recovery_path_context is not None:
+                    recovery_protected_dirs = [
+                        root / "data/forward/gateio_1m_recovery_24h",
+                        root / "releases" / str(recovery.get("dependency_closure", {}).get("candidate_head")),
+                    ]
+                    for directory in recovery_protected_dirs:
+                        os.chmod(directory, 0o555)
                 from web.mother_runtime_dashboard_view import read_mother_runtime_dashboard
                 payload = read_mother_runtime_dashboard(
                     data_root=root, journal_path=journal_path, now=observed,
+                    recovery_replay_path_context=recovery_path_context,
                 )
             finally:
                 for key, value in previous_env.items():
@@ -1260,6 +1272,11 @@ def replay_mother_runtime_pipeline_v1(
                         os.environ.pop(key, None)
                     else:
                         os.environ[key] = value
+                for directory in recovery_protected_dirs:
+                    try:
+                        os.chmod(directory, 0o755)
+                    except OSError:
+                        pass
 
             from scripts.ops.mother_decision_journal_writer_v1 import build_mother_journal_record
             recomputed = build_mother_journal_record(payload)
@@ -1301,6 +1318,25 @@ def replay_mother_runtime_pipeline_v1(
                 "decision": payload.get("decision"),
                 "recovery_status": (payload.get("recovery_evidence") or {}).get("status")
                 if isinstance(payload.get("recovery_evidence"), Mapping) else None,
+                "recovery_evidence_sha256": (payload.get("recovery_evidence") or {}).get("evidence_sha256")
+                if isinstance(payload.get("recovery_evidence"), Mapping) else None,
+                "recovery_dependency_closure_status": (
+                    "VERIFIED"
+                    if recovery_path_context is not None
+                    and isinstance(payload.get("recovery_evidence"), Mapping)
+                    and payload["recovery_evidence"].get("status") == "VERIFIED"
+                    else "NOT_REQUIRED"
+                ),
+                "recovery_dependency_closure": {
+                    "status": "VERIFIED",
+                    "run_id": payload["recovery_evidence"].get("run_id"),
+                    "evidence_sha256": payload["recovery_evidence"].get("evidence_sha256"),
+                    "candidate_head": payload["recovery_evidence"].get("candidate_head"),
+                    "release_manifest_sha256": payload["recovery_evidence"].get("release_manifest_sha256"),
+                    "artifact_hashes": payload["recovery_evidence"].get("artifacts"),
+                } if recovery_path_context is not None
+                and isinstance(payload.get("recovery_evidence"), Mapping)
+                and payload["recovery_evidence"].get("status") == "VERIFIED" else {"status": "NOT_REQUIRED"},
             }
     except (SourceArtifactError, RawSourceCaptureError, KeyError, TypeError, ValueError, OSError) as exc:
         return {"status": "UNVERIFIABLE", "reason_code": str(exc)[:180] or "FULL_MOTHER_REPLAY_INVALID"}
