@@ -20,6 +20,7 @@ _MARKET_FILES = {
     "1h": "data/forward/global_market_candles_1h_v1.jsonl",
     "4h": "data/forward/global_market_candles_4h_v1.jsonl",
 }
+_PRECISION_FILE = "data/forward/global_market_candles_1m_v1.jsonl"
 
 
 class RawSourceCaptureError(ValueError):
@@ -242,6 +243,8 @@ def capture_mother_raw_sources_v1(
     data_root: str | Path,
     market_data_provenance: Mapping[str, Any],
     news_context: Mapping[str, Any],
+    precision_entry_context: Mapping[str, Any] | None = None,
+    recovery_evidence_context: Mapping[str, Any] | None = None,
     artifact_root: str | Path | None = None,
     news_snapshot_path: str | Path | None = None,
 ) -> dict[str, Any]:
@@ -304,6 +307,44 @@ def capture_mother_raw_sources_v1(
             "sequence_semantics": "opaque_uninterpreted",
         }
 
+    precision_source: dict[str, Any] = {"status": "NOT_PROVIDED"}
+    if isinstance(precision_entry_context, Mapping):
+        precision_status = precision_entry_context.get("status")
+        if precision_status == "READY":
+            expected_precision_hash = precision_entry_context.get("input_batch_sha256")
+            if not isinstance(expected_precision_hash, str) or len(expected_precision_hash) != 64:
+                raise RawSourceCaptureError("PRECISION_1M_PROVENANCE_HASH_MISSING")
+            precision_path = root / _PRECISION_FILE
+            precision_raw, precision_package = _read_source_file(
+                precision_path, artifact_root=storage_root, timeframe="1m"
+            )
+            precision_rows = _read_jsonl(precision_raw, "1m")
+            actual_precision_hash = canonical_market_batch_sha256(precision_rows)
+            if actual_precision_hash != expected_precision_hash:
+                raise RawSourceCaptureError("PRECISION_1M_RAW_BATCH_HASH_MISMATCH")
+            precision_ref = (
+                store_source_artifact(
+                    precision_raw, root=storage_root, kind="market_candles",
+                    scope={"source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "1m"},
+                )
+                if precision_package is None else None
+            )
+            precision_source = {
+                "status": "READY",
+                "artifact_ref": precision_ref,
+                "source_package": precision_package,
+                "logical_source_sha256": _sha(precision_raw),
+                "input_batch_sha256": actual_precision_hash,
+                "record_count": len(precision_rows),
+                "sequence_semantics": "opaque_uninterpreted",
+            }
+        else:
+            precision_source = {
+                "status": str(precision_status or "BLOCKED"),
+                "reason": str(precision_entry_context.get("reason") or "PRECISION_1M_NOT_READY")[:160],
+                "input_batch_sha256": precision_entry_context.get("input_batch_sha256"),
+            }
+
     if news_snapshot_path is None:
         configured = os.environ.get("HES_NEWS_MONITOR_SNAPSHOT")
         news_path = Path(configured) if configured else root / "news/news_brief_latest.json"
@@ -337,6 +378,9 @@ def capture_mother_raw_sources_v1(
     return {
         "schema": SCHEMA,
         "market_sources": market_sources,
+        "precision_source": precision_source,
+        "recovery_evidence_context": dict(recovery_evidence_context)
+        if isinstance(recovery_evidence_context, Mapping) else {"status": "NOT_PROVIDED"},
         "news_source": {
             "artifact_ref": news_reference,
             "snapshot_sha256": snapshot_hash,
@@ -385,6 +429,38 @@ def verify_mother_raw_sources_v1(
             if detail.get("sequence_semantics") != "opaque_uninterpreted":
                 raise RawSourceCaptureError("RAW_SOURCE_SEQUENCE_POLICY_INVALID")
             verified[timeframe] = source_digest
+        precision = evidence.get("precision_source", {"status": "NOT_PROVIDED"})
+        precision_digest = None
+        if not isinstance(precision, Mapping):
+            raise RawSourceCaptureError("RAW_SOURCE_PRECISION_CONTEXT_INVALID")
+        if precision.get("status") == "READY":
+            precision_ref = precision.get("artifact_ref")
+            precision_package = precision.get("source_package")
+            if precision_package is not None:
+                precision_raw = _resolve_segment_package(
+                    precision_package, artifact_root=artifact_root, timeframe="1m"
+                )
+            else:
+                precision_raw = resolve_source_artifact(
+                    precision_ref, root=artifact_root, expected_kind="market_candles",
+                    expected_scope={"source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "1m"},
+                )
+            precision_rows = _read_jsonl(precision_raw, "1m")
+            precision_digest = _sha(precision_raw)
+            if (
+                precision_digest != precision.get("logical_source_sha256")
+                or canonical_market_batch_sha256(precision_rows) != precision.get("input_batch_sha256")
+                or len(precision_rows) != precision.get("record_count")
+                or precision.get("sequence_semantics") != "opaque_uninterpreted"
+            ):
+                raise RawSourceCaptureError("RAW_SOURCE_PRECISION_1M_REPLAY_MISMATCH")
+        elif precision.get("status") not in {"BLOCKED", "NOT_PROVIDED"}:
+            raise RawSourceCaptureError("RAW_SOURCE_PRECISION_STATUS_INVALID")
+        recovery = evidence.get("recovery_evidence_context", {"status": "NOT_PROVIDED"})
+        if not isinstance(recovery, Mapping) or recovery.get("status") not in {
+            "VERIFIED", "BLOCKED", "NOT_PROVIDED"
+        }:
+            raise RawSourceCaptureError("RAW_SOURCE_RECOVERY_CONTEXT_INVALID")
         news = evidence.get("news_source")
         if not isinstance(news, Mapping):
             raise RawSourceCaptureError("RAW_SOURCE_NEWS_MISSING")
@@ -407,6 +483,9 @@ def verify_mother_raw_sources_v1(
             "status": "VERIFIED",
             "market_artifact_sha256": verified,
             "news_artifact_sha256": news_ref["sha256"],
+            "precision_source_status": precision.get("status"),
+            "precision_source_sha256": precision_digest,
+            "recovery_evidence_status": recovery.get("status"),
         }
     except (SourceArtifactError, RawSourceCaptureError, KeyError, TypeError, ValueError, OSError) as exc:
         return {
