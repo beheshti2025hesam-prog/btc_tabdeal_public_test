@@ -141,7 +141,7 @@ def test_full_segmented_market_sources_verify_through_capture_and_replay(tmp_pat
     )
 
     journal_input_path = root / "data/forward/trade_journal_v2.jsonl"
-    journal_input_path.write_bytes(b'{"event_id":"prior-mother-event"}\\n')
+    journal_input_path.write_bytes(b'{"event_id":"prior-mother-event"}\n')
 
     evidence = capture_mother_raw_sources_v1(
         data_root=root,
