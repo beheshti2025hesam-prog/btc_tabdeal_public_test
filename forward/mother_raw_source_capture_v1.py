@@ -434,6 +434,9 @@ def verify_mother_raw_sources_v1(
         precision_digest = None
         if not isinstance(precision, Mapping):
             raise RawSourceCaptureError("RAW_SOURCE_PRECISION_CONTEXT_INVALID")
+        precision_context = evidence.get("precision_entry")
+        if isinstance(precision_context, Mapping) and precision_context.get("status") != precision.get("status"):
+            raise RawSourceCaptureError("RAW_SOURCE_PRECISION_CONTEXT_STATUS_MISMATCH")
         if precision.get("status") == "READY":
             precision_ref = precision.get("artifact_ref")
             precision_package = precision.get("source_package")
@@ -453,14 +456,24 @@ def verify_mother_raw_sources_v1(
                 or canonical_market_batch_sha256(precision_rows) != precision.get("input_batch_sha256")
                 or len(precision_rows) != precision.get("record_count")
                 or precision.get("sequence_semantics") != "opaque_uninterpreted"
+                or (
+                    isinstance(precision_context, Mapping)
+                    and precision_context.get("input_batch_sha256") != precision.get("input_batch_sha256")
+                )
             ):
                 raise RawSourceCaptureError("RAW_SOURCE_PRECISION_1M_REPLAY_MISMATCH")
         elif precision.get("status") not in {"BLOCKED", "NOT_PROVIDED"}:
             raise RawSourceCaptureError("RAW_SOURCE_PRECISION_STATUS_INVALID")
         recovery = evidence.get("recovery_evidence_context", {"status": "NOT_PROVIDED"})
-        if not isinstance(recovery, Mapping) or recovery.get("status") not in {
-            "VERIFIED", "BLOCKED", "NOT_PROVIDED"
-        }:
+        recovery_context = evidence.get("recovery_evidence")
+        if (
+            not isinstance(recovery, Mapping)
+            or recovery.get("status") not in {"VERIFIED", "BLOCKED", "NOT_PROVIDED"}
+            or (
+                isinstance(recovery_context, Mapping)
+                and recovery_context.get("status") != recovery.get("status")
+            )
+        ):
             raise RawSourceCaptureError("RAW_SOURCE_RECOVERY_CONTEXT_INVALID")
         news = evidence.get("news_source")
         if not isinstance(news, Mapping):
