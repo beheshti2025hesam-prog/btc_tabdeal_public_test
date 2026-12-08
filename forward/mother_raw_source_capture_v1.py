@@ -62,25 +62,156 @@ def _read_jsonl(raw: bytes, timeframe: str) -> list[dict[str, Any]]:
     return rows
 
 
-def _read_source_file(path: Path) -> bytes:
+def _read_source_file(
+    path: Path, *, artifact_root: Path, timeframe: str
+) -> tuple[bytes, dict[str, Any] | None]:
+    """Read the exact logical JSONL stream and preserve every sealed package component."""
     if path.is_symlink() or not path.is_file():
         raise RawSourceCaptureError("RAW_SOURCE_FILE_MISSING_OR_UNSAFE:" + str(path.name))
-    # Segmented source feeds require preserving their manifest and every
-    # compressed segment as a single logical source package. Fail closed
-    # rather than silently capturing only the hot tail.
-    manifest = path.with_name(path.name + ".segments") / "manifest.json"
-    if manifest.exists():
+    segment_dir = path.with_name(path.name + ".segments")
+    if not segment_dir.exists():
         try:
-            value = json.loads(manifest.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise RawSourceCaptureError("RAW_SOURCE_SEGMENT_MANIFEST_INVALID") from exc
-        if not isinstance(value, dict) or value.get("segments"):
-            raise RawSourceCaptureError("RAW_SOURCE_SEGMENTED_CAPTURE_NOT_YET_SUPPORTED")
-    try:
-        return path.read_bytes()
-    except OSError as exc:
-        raise RawSourceCaptureError("RAW_SOURCE_READ_FAILED:" + path.name) from exc
+            return path.read_bytes(), None
+        except OSError as exc:
+            raise RawSourceCaptureError("RAW_SOURCE_READ_FAILED:" + path.name) from exc
 
+    from .sealed_jsonl_segments_v1 import (
+        JsonlSegmentError, _hot_prefix_to_skip, _iter_compressed_segment_raw,
+        _load_manifest_unlocked, _locked, _manifest_path, _segment_dir,
+    )
+
+    scope = {"source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": timeframe}
+    try:
+        with _locked(path, exclusive=False):
+            manifest = _load_manifest_unlocked(path)
+            entries = manifest["segments"]
+            if not entries:
+                return path.read_bytes(), None
+            manifest_raw = _manifest_path(path).read_bytes()
+            manifest_ref = store_source_artifact(
+                manifest_raw, root=artifact_root, kind="market_segment_manifest", scope=scope
+            )
+            logical_parts: list[bytes] = []
+            segment_refs: list[dict[str, Any]] = []
+            for item in entries:
+                compressed_path = _segment_dir(path) / item["file"]
+                if compressed_path.is_symlink() or not compressed_path.is_file():
+                    raise RawSourceCaptureError("RAW_SOURCE_SEGMENT_MISSING_OR_UNSAFE")
+                compressed_raw = compressed_path.read_bytes()
+                if (
+                    _sha(compressed_raw) != item["compressed_sha256"]
+                    or len(compressed_raw) != item["compressed_bytes"]
+                ):
+                    raise RawSourceCaptureError("RAW_SOURCE_COMPRESSED_SEGMENT_HASH_MISMATCH")
+                source_raw = b"".join(_iter_compressed_segment_raw(path, item))
+                logical_parts.append(source_raw)
+                compressed_ref = store_source_artifact(
+                    compressed_raw, root=artifact_root, kind="market_segment", scope=scope
+                )
+                segment_refs.append({
+                    "seq": item["seq"],
+                    "file": item["file"],
+                    "source_sha256": item["source_sha256"],
+                    "source_bytes": item["source_bytes"],
+                    "record_count": item["record_count"],
+                    "compressed_ref": compressed_ref,
+                })
+            skip = _hot_prefix_to_skip(path, entries)
+            hot_raw = path.read_bytes()[skip:] if path.exists() else b""
+            hot_ref = (
+                store_source_artifact(
+                    hot_raw, root=artifact_root, kind="market_candles", scope=scope
+                )
+                if hot_raw else None
+            )
+            logical_parts.append(hot_raw)
+            logical_raw = b"".join(logical_parts)
+            package = {
+                "schema": "hes_raw_jsonl_segment_package_v1",
+                "source_name": path.name,
+                "manifest_ref": manifest_ref,
+                "segments": segment_refs,
+                "hot_tail_ref": hot_ref,
+                "logical_sha256": _sha(logical_raw),
+                "logical_byte_length": len(logical_raw),
+            }
+            return logical_raw, package
+    except (OSError, JsonlSegmentError, SourceArtifactError) as exc:
+        raise RawSourceCaptureError("RAW_SOURCE_SEGMENT_PACKAGE_INVALID:" + str(exc)[:120]) from exc
+
+
+def _resolve_segment_package(
+    package: Mapping[str, Any], *, artifact_root: str | Path, timeframe: str
+) -> bytes:
+    import subprocess
+
+    if package.get("schema") != "hes_raw_jsonl_segment_package_v1":
+        raise RawSourceCaptureError("RAW_SOURCE_SEGMENT_PACKAGE_SCHEMA_INVALID")
+    scope = {"source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": timeframe}
+    manifest_raw = resolve_source_artifact(
+        package.get("manifest_ref"), root=artifact_root,
+        expected_kind="market_segment_manifest", expected_scope=scope,
+    )
+    manifest = json.loads(manifest_raw.decode("utf-8", errors="strict"))
+    if (
+        not isinstance(manifest, dict)
+        or manifest.get("schema") != "hes_jsonl_segment_manifest_v1"
+        or manifest.get("version") != 1
+        or manifest.get("source_name") != package.get("source_name")
+        or not isinstance(manifest.get("segments"), list)
+    ):
+        raise RawSourceCaptureError("RAW_SOURCE_SEGMENT_MANIFEST_INVALID")
+    package_segments = package.get("segments")
+    if not isinstance(package_segments, list) or len(package_segments) != len(manifest["segments"]):
+        raise RawSourceCaptureError("RAW_SOURCE_SEGMENT_SET_MISMATCH")
+    logical_parts: list[bytes] = []
+    for index, (item, saved) in enumerate(zip(manifest["segments"], package_segments), start=1):
+        if (
+            not isinstance(item, dict) or not isinstance(saved, Mapping)
+            or type(item.get("seq")) is not int or item["seq"] != index
+            or item.get("compression") != "zstd" or item.get("level") != 9
+            or item.get("seq") != saved.get("seq")
+            or item.get("file") != saved.get("file")
+            or item.get("source_sha256") != saved.get("source_sha256")
+            or item.get("source_bytes") != saved.get("source_bytes")
+            or item.get("record_count") != saved.get("record_count")
+        ):
+            raise RawSourceCaptureError("RAW_SOURCE_SEGMENT_MANIFEST_ENTRY_MISMATCH")
+        compressed = resolve_source_artifact(
+            saved.get("compressed_ref"), root=artifact_root,
+            expected_kind="market_segment", expected_scope=scope,
+        )
+        if (
+            _sha(compressed) != item.get("compressed_sha256")
+            or len(compressed) != item.get("compressed_bytes")
+        ):
+            raise RawSourceCaptureError("RAW_SOURCE_COMPRESSED_SEGMENT_HASH_MISMATCH")
+        decoded = subprocess.run(
+            ["zstd", "-q", "-d", "-c"], input=compressed,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False,
+        )
+        if decoded.returncode != 0:
+            raise RawSourceCaptureError("RAW_SOURCE_SEGMENT_DECOMPRESSION_FAILED")
+        source_raw = decoded.stdout
+        if (
+            _sha(source_raw) != item.get("source_sha256")
+            or len(source_raw) != item.get("source_bytes")
+            or len(source_raw.splitlines()) != item.get("record_count")
+        ):
+            raise RawSourceCaptureError("RAW_SOURCE_DECOMPRESSED_SEGMENT_MISMATCH")
+        logical_parts.append(source_raw)
+    hot_ref = package.get("hot_tail_ref")
+    if hot_ref is not None:
+        logical_parts.append(resolve_source_artifact(
+            hot_ref, root=artifact_root, expected_kind="market_candles", expected_scope=scope
+        ))
+    logical_raw = b"".join(logical_parts)
+    if (
+        _sha(logical_raw) != package.get("logical_sha256")
+        or len(logical_raw) != package.get("logical_byte_length")
+    ):
+        raise RawSourceCaptureError("RAW_SOURCE_LOGICAL_STREAM_HASH_MISMATCH")
+    return logical_raw
 
 def capture_mother_raw_sources_v1(
     *,
@@ -109,7 +240,9 @@ def capture_mother_raw_sources_v1(
     market_sources: dict[str, Any] = {}
     for timeframe, relative in _MARKET_FILES.items():
         path = root / relative
-        raw = _read_source_file(path)
+        raw, segment_package = _read_source_file(
+            path, artifact_root=storage_root, timeframe=timeframe
+        )
         rows = _read_jsonl(raw, timeframe)
         detail = timeframes.get(timeframe)
         if not isinstance(detail, Mapping):
@@ -118,15 +251,20 @@ def capture_mother_raw_sources_v1(
         actual_batch = canonical_market_batch_sha256(rows)
         if not isinstance(expected_batch, str) or actual_batch != expected_batch:
             raise RawSourceCaptureError("MARKET_RAW_BATCH_HASH_MISMATCH:" + timeframe)
-        reference = store_source_artifact(
-            raw,
-            root=storage_root,
-            kind="market_candles",
-            scope={"source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": timeframe},
+        reference = (
+            store_source_artifact(
+                raw,
+                root=storage_root,
+                kind="market_candles",
+                scope={"source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": timeframe},
+            )
+            if segment_package is None else None
         )
         receive_times = [row["observed_at"] for row in rows]
         market_sources[timeframe] = {
             "artifact_ref": reference,
+            "source_package": segment_package,
+            "logical_source_sha256": _sha(raw),
             "input_batch_sha256": actual_batch,
             "record_count": len(rows),
             "event_time_range": {
@@ -201,10 +339,20 @@ def verify_mother_raw_sources_v1(
             if not isinstance(detail, Mapping):
                 raise RawSourceCaptureError("RAW_SOURCE_MARKET_DETAIL_INVALID")
             reference = detail.get("artifact_ref")
-            raw = resolve_source_artifact(
-                reference, root=artifact_root, expected_kind="market_candles",
-                expected_scope={"source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": timeframe},
-            )
+            package = detail.get("source_package")
+            if package is not None:
+                raw = _resolve_segment_package(
+                    package, artifact_root=artifact_root, timeframe=timeframe
+                )
+                if _sha(raw) != detail.get("logical_source_sha256"):
+                    raise RawSourceCaptureError("RAW_SOURCE_LOGICAL_HASH_MISMATCH:" + timeframe)
+                source_digest = detail.get("logical_source_sha256")
+            else:
+                raw = resolve_source_artifact(
+                    reference, root=artifact_root, expected_kind="market_candles",
+                    expected_scope={"source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": timeframe},
+                )
+                source_digest = reference["sha256"]
             rows = _read_jsonl(raw, timeframe)
             if canonical_market_batch_sha256(rows) != detail.get("input_batch_sha256"):
                 raise RawSourceCaptureError("RAW_SOURCE_REPLAY_BATCH_HASH_MISMATCH:" + timeframe)
@@ -212,7 +360,7 @@ def verify_mother_raw_sources_v1(
                 raise RawSourceCaptureError("RAW_SOURCE_REPLAY_RECORD_COUNT_MISMATCH:" + timeframe)
             if detail.get("sequence_semantics") != "opaque_uninterpreted":
                 raise RawSourceCaptureError("RAW_SOURCE_SEQUENCE_POLICY_INVALID")
-            verified[timeframe] = reference["sha256"]
+            verified[timeframe] = source_digest
         news = evidence.get("news_source")
         if not isinstance(news, Mapping):
             raise RawSourceCaptureError("RAW_SOURCE_NEWS_MISSING")
