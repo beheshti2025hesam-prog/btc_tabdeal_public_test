@@ -934,7 +934,7 @@ def restore_mother_recovery_dependency_closure_v1(
         relative = _recovery_relative_path(relative_value)
         if not isinstance(item, Mapping):
             raise RawSourceCaptureError("RECOVERY_CLOSURE_RELEASE_REF_INVALID")
-        refs.append((release_root + "/" + relative, relative, item))
+        refs.append((release_root + "/" + relative, release_root + "/" + relative, item))
 
     written: list[str] = []
     try:
