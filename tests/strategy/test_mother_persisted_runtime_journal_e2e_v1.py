@@ -202,6 +202,41 @@ def test_persisted_market_news_mother_journal_and_replay_complete_without_mocks(
         "data_quality", "market_structure", "signal", "confirmation",
         "risk", "decision", "evaluation",
     ]
+
+    raw_sources = event["gate_evidence"]["raw_source_artifacts"]
+    config_entry = raw_sources["runtime_inputs"]["policy_config_files"][
+        "forward/strategy_policy_v2_activation.json"
+    ]
+    assert config_entry["status"] == "PRESENT"
+    config_ref = config_entry["artifact_ref"]
+    config_artifact = tmp_path / "data/forward/source_artifacts" / config_ref["uri"]
+    original_config_bytes = config_artifact.read_bytes()
+    config_artifact.write_bytes(original_config_bytes + b"tampered")
+    try:
+        config_replay = replay_mother_decision_event_v1(
+            event, source_artifact_root=tmp_path / "data/forward/source_artifacts"
+        )
+        assert config_replay["status"] == "UNVERIFIABLE"
+        assert "RUNTIME_CONFIG" in config_replay["reason_codes"][0]
+    finally:
+        config_artifact.write_bytes(original_config_bytes)
+
+    import forward.mother_raw_source_capture_v1 as raw_capture
+    original_reader = raw_capture._recovery_read_confined
+
+    def changed_runtime_code(root, relative):
+        raw = original_reader(root, relative)
+        if relative == "core/orchestration/mother_v1.py":
+            return raw + b"\\n# simulated changed runtime source"
+        return raw
+
+    with monkeypatch.context() as patch:
+        patch.setattr(raw_capture, "_recovery_read_confined", changed_runtime_code)
+        changed_code_replay = replay_mother_decision_event_v1(
+            event, source_artifact_root=tmp_path / "data/forward/source_artifacts"
+        )
+        assert changed_code_replay["status"] == "UNVERIFIABLE"
+        assert "RUNTIME_CODE_IDENTITY_MISMATCH" in changed_code_replay["reason_codes"][0]
     assert replay["recomputed_trace_id"] == event["gate_evidence"]["trace_id"]
     assert replay["recomputed_audit_sha256"] == event["gate_evidence"]["audit_sha256"]
     replay_again = replay_mother_decision_event_v1(
@@ -284,6 +319,9 @@ def test_mother_evaluation_replay_reconstructs_existing_journal_projection(tmp_p
 def test_full_mother_replay_reproduces_news_veto_no_trade_without_mocks(tmp_path, monkeypatch):
     observed_at = datetime.now(timezone.utc)
     _write_persisted_market(tmp_path, observed_at)
+    policy_config = tmp_path / "forward/strategy_policy_v2_activation.json"
+    policy_config.parent.mkdir(parents=True, exist_ok=True)
+    policy_config.write_bytes(b"{}")
     news_path = tmp_path / "news/news_brief_latest.json"
     _write_ready_news_snapshot(
         news_path, observed_at,

@@ -268,6 +268,17 @@ def test_blocked_precision_capture_preserves_exact_present_source_bytes(tmp_path
     assert _resolve_segment_package(
         precision["source_package"], artifact_root=artifact_root, timeframe="1m"
     ) == blocked_1m
+    compressed_ref = precision["source_package"]["segments"][0]["compressed_ref"]
+    compressed_path = artifact_root / compressed_ref["uri"]
+    compressed_bytes = compressed_path.read_bytes()
+    compressed_path.unlink()
+    try:
+        assert verify_mother_raw_sources_v1(
+            evidence, artifact_root=artifact_root
+        )["status"] == "UNVERIFIABLE"
+    finally:
+        compressed_path.parent.mkdir(parents=True, exist_ok=True)
+        compressed_path.write_bytes(compressed_bytes)
     replay = verify_mother_raw_sources_v1(evidence, artifact_root=artifact_root)
     assert replay["status"] == "VERIFIED", replay
     assert replay["precision_source_file_state"] == "PRESENT"
