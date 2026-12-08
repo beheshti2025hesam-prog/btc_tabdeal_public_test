@@ -10,10 +10,10 @@ Every task must directly reduce a delivery blocker for a usable application by 2
 
 | Window | Required result | Exit evidence |
 |---|---|---|
-| 8–11 Dec | Close PR #604 storage hardening and validate PR #605 raw-source binding | Exact-head CI, adversarial filesystem tests, raw artifact round-trip |
-| 12–16 Dec | Support raw-source capture when candle JSONL has sealed segments; preserve manifest and every compressed segment | Exact logical source reconstruction, manifest/segment digest validation, no hot-tail-only capture |
-| 17–23 Dec | Replay source bytes into the existing Gate.io reader and reproduce batch provenance; extend to indicator/family input hashes | Independent replay from artifact refs, tamper/missing-source rejection |
-| 24–30 Dec | Complete one no-mock Mother → source artifacts → Journal → Replay vertical slice, including News, Confirmation, Risk, Range and Trend | Same-snapshot proof, deterministic replay, explicit NO_TRADE correctness |
+| 8–11 Dec | Close PR #604 storage hardening; bind 15m/1h/4h + News to Journal/Replay; preserve segmented source packages | Exact-head CI, immutable artifact round-trip, manifest/segment digest validation, no hot-tail-only capture |
+| 12–16 Dec | Capture the complete additional inputs required by Mother, especially 1m precision-entry candles and the recovery evidence it consumes | Same-event source refs and hashes for every consumed input; fail-closed missing/tampered evidence |
+| 17–23 Dec | Re-run the existing Gate.io reader, indicator snapshots, proposal, structure, Confirmation, Risk and Range/Trend family evaluators from restored raw bytes | Exact input/output hashes and deterministic comparison against Journal evidence |
+| 24–30 Dec | Complete one no-mock full Mother → source artifacts → Journal → Replay vertical slice | Same-snapshot proof across all stages, deterministic replay, explicit NO_TRADE correctness |
 | 31 Dec–7 Jan | Close P0 usability blockers and run integrated regression | News freshness, real Confirmation/Risk evidence, Paper candidate path, dashboard/browser checks |
 | 8–14 Jan | Prepare isolated release candidate and recovery/install/rollback evidence | Reproducible install, backup restore test, VPS resource budget evidence |
 | 15–20 Jan | Release-candidate freeze, only P0/P1 fixes, final user acceptance | Full regression green, no known critical blocker, operational runbook |
@@ -37,9 +37,9 @@ The schedule is a control plan, not a claim that the listed gates have passed. I
 
 **Branch:** `feat/mother-raw-source-journal-replay-v1-20261208`  
 **Parent:** PR #604 final hardening head above  
-**State:** raw-source-to-Journal/Replay vertical slice passed on `e6452448316ae96e993ad52c73db5777ec72d05e`; segmented-source package extension is now in progress and exact-head CI is pending.
+**State:** segmented raw-source capture/reconstruction passed on exact head `71290b8d006b35e2b0e9667fa3d1e541e39a346d`; PR #605 remains Draft/HOLD.
 
-Previous exact-head checks: **1,909 passed, 84 subtests passed**; dashboard-native path PASS; browser-render PASS; **3/3 checks successful**. The first run exposed two unit fixtures that lacked production-shaped raw market files; those isolated writer tests now explicitly disable source capture, while the persisted no-mock E2E test exercises the default capture path. The current segment extension adds typed manifest/segment artifact kinds and independent package reconstruction; it must pass full exact-head CI before acceptance.
+Exact-head CI: **1,912 passed, 84 subtests passed**; dashboard-native path PASS; browser-render PASS; **3/3 checks successful**. The persisted no-mock Mother E2E exercises default raw capture. A further full segmented-source test creates real sealed Zstandard segments, captures manifest + every compressed segment + hot tail, reconstructs the logical stream, and verifies all three market timeframes through the source verifier. Tamper and corrupt-manifest tests fail closed.
 
 Implemented candidate path:
 1. Capture exact original Gate.io closed-candle JSONL bytes for 15m, 1h, and 4h.
@@ -52,7 +52,9 @@ Implemented candidate path:
 
 ### Explicit limitation — do not hide
 
-The initial PR #605 slice rejected non-empty sealed-segment manifests rather than capturing only the hot tail. The current candidate now preserves the exact manifest bytes, every referenced compressed segment, and the hot tail as separate typed immutable artifacts. Replay resolves and verifies each component, decompresses each segment, checks compressed/source hashes, byte lengths and record counts, reconstructs the exact logical JSONL stream, and verifies its SHA-256. Focused tests cover multi-component round-trip, hot-tail reconstruction, compressed-artifact tampering, and corrupt-manifest rejection. Exact-head full CI is pending; this capability is not accepted until that CI is green.
+The initial PR #605 slice rejected non-empty sealed-segment manifests rather than capturing only the hot tail. The accepted candidate path now preserves the exact manifest bytes, every referenced compressed segment, and the hot tail as separate typed immutable artifacts. Replay resolves and verifies each component, decompresses each segment, checks compressed/source hashes, byte lengths, record counts, manifest sequence and filename integrity, reconstructs the exact logical JSONL stream, and verifies its SHA-256. Tests cover multi-component round-trip, hot-tail reconstruction, compressed-artifact tampering, corrupt-manifest rejection, and the full 15m/1h/4h segmented capture-and-verification path.
+
+**Still open:** this verifies source integrity and existing bounded batch hashes; it does not yet rerun every indicator and strategy-family evaluator from raw bytes. The Journal currently records provenance for 15m/1h/4h; Mother also consumes a 1m precision-entry feed and a release-bound 1m recovery-evidence bundle. Those additional inputs must be captured before claiming full decision replay.
 
 This PR verifies exact source artifact retrieval and the existing bounded batch hashes; it does not yet rerun every indicator and strategy-family evaluator from raw bytes. That is the next replay acceptance gate, not a completed capability.
 
