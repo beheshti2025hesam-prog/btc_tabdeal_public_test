@@ -241,6 +241,93 @@ def _resolve_segment_package(
         raise RawSourceCaptureError("RAW_SOURCE_LOGICAL_STREAM_HASH_MISMATCH")
     return logical_raw
 
+_MOTHER_RUNTIME_CODE_FILES = (
+    "core/orchestration/mother_runtime_specialists_v1.py",
+    "core/orchestration/mother_v1.py",
+    "core/orchestration/mother_consensus_v1.py",
+    "core/orchestration/witness_v1.py",
+    "web/mother_runtime_dashboard_view.py",
+    "forward/global_market_data_reader_v1.py",
+    "forward/strategy_policy_v2.py",
+    "forward/strategy_gate_pipeline_v1.py",
+    "forward/strategy_policy_gate_v1.py",
+    "forward/strategy_family_paper_lane_v1.py",
+    "forward/strategy_family_router_v1.py",
+    "forward/range_strategy_engine_v2.py",
+    "forward/universal_indicator_engine_v1.py",
+    "forward/indicator_strategy_family_v1.py",
+    "forward/range_family_shadow_gates_v1.py",
+    "forward/market_structure_regime_policy_v2.py",
+    "forward/candle_normalizer_v1.py",
+    "forward/structure_policy_v1.py",
+    "forward/opportunity_policy_v1.py",
+    "forward/opportunity_detector_v1.py",
+    "forward/confirmation_engine_v1.py",
+    "forward/confirmation_policy_v1.py",
+    "forward/risk_gate_v1.py",
+    "forward/risk_policy_v1.py",
+    "forward/strategy_family_context_v1.py",
+    "forward/agent_disagreement_resolver_v1.py",
+    "forward/trade_journal_view_v1.py",
+    "scripts/analyze_gateio_snapshot_v1.py",
+    "core/market_intelligence/news_education_v1.py",
+    "core/paper/strategy_v2_execution_gate.py",
+    "core/risk/position_sizing.py",
+)
+_MOTHER_RUNTIME_CONFIG_FILES = (
+    "forward/strategy_policy_v2_activation.json",
+    "forward/strategy_policy_v2_ruleset.json",
+)
+
+
+def _capture_mother_runtime_inputs_v1(
+    *, data_root: Path, artifact_root: Path,
+) -> dict[str, Any]:
+    """Bind the exact evaluator code and effective runtime policy inputs."""
+    scope = {"source": "hes_mother_runtime", "symbol": "BTC_USDT", "timeframe": None}
+    code_root = Path(__file__).resolve().parents[1]
+    code_refs: dict[str, Any] = {}
+    for relative in _MOTHER_RUNTIME_CODE_FILES:
+        raw = _recovery_read_confined(code_root, relative)
+        ref = store_source_artifact(
+            raw, root=artifact_root, kind="runtime_code", scope=scope,
+        )
+        code_refs[relative] = {
+            "artifact_ref": ref, "sha256": _sha(raw), "byte_length": len(raw),
+        }
+
+    configs: dict[str, Any] = {}
+    for relative in _MOTHER_RUNTIME_CONFIG_FILES:
+        path = data_root / relative
+        if path.is_symlink() or any(parent.is_symlink() for parent in path.parents if parent != data_root.parent):
+            configs[relative] = {"status": "UNSAFE_PATH"}
+        elif not path.exists():
+            configs[relative] = {"status": "MISSING"}
+        elif not path.is_file():
+            configs[relative] = {"status": "UNSAFE_PATH"}
+        else:
+            raw = _recovery_read_confined(data_root, relative)
+            if not raw:
+                configs[relative] = {"status": "EMPTY", "byte_length": 0}
+            else:
+                ref = store_source_artifact(
+                    raw, root=artifact_root, kind="runtime_config", scope=scope,
+                )
+                configs[relative] = {
+                    "status": "PRESENT", "artifact_ref": ref,
+                    "sha256": _sha(raw), "byte_length": len(raw),
+                }
+    interval = os.environ.get("HES_NEWS_MONITOR_INTERVAL_SECONDS")
+    return {
+        "schema": "hes_mother_runtime_inputs_v1",
+        "code_root_identity": "repository_source_tree",
+        "code_files": code_refs,
+        "policy_config_files": configs,
+        "news_monitor_interval_seconds": interval if interval is not None else "300",
+        "news_monitor_interval_source": "ENVIRONMENT" if interval is not None else "DEFAULT",
+    }
+
+
 def capture_mother_raw_sources_v1(
     *,
     data_root: str | Path,
@@ -440,6 +527,9 @@ def capture_mother_raw_sources_v1(
         scope={"source": "hes_news_monitor", "symbol": "GLOBAL", "timeframe": None},
     )
     monitor = snapshot.get("monitor") if isinstance(snapshot.get("monitor"), dict) else {}
+    runtime_inputs = _capture_mother_runtime_inputs_v1(
+        data_root=root, artifact_root=storage_root,
+    )
     return {
         "schema": SCHEMA,
         "market_sources": market_sources,
@@ -450,6 +540,7 @@ def capture_mother_raw_sources_v1(
         if isinstance(recovery_evidence_context, Mapping) else {"status": "NOT_PROVIDED"},
         "recovery_source": recovery_source,
         "decision_journal_input": decision_journal_input,
+        "runtime_inputs": runtime_inputs,
         "news_source": {
             "artifact_ref": news_reference,
             "snapshot_sha256": snapshot_hash,
