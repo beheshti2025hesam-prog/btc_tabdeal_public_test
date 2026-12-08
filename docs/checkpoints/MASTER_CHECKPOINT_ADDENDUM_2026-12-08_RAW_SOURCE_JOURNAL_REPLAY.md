@@ -241,3 +241,27 @@ Additional exact replay coverage:
 **Remaining P0 acceptance gap:** run a positive, genuinely VERIFIED 24-hour recovery-evidence bundle through the full Mother runtime replay, including restoration of the dependency closure and comparison of the recovery projection. Existing recovery closure round-trip and standalone 24-hour validator tests pass, but this combined positive path is not yet claimed as verified.
 
 No merge, deployment, VPS mutation, production journal write, scheduler/service change, Paper/Live authority change, or order execution was performed.
+
+
+## Runtime import-closure identity guard — 2026-12-08
+
+**Validated code/test head:** `f86aaebaa8b57cb83662f61a67aa0327a6022051`  
+**PR #605:** OPEN / Draft / unmerged.
+
+A second pass over the actual imports of the live dashboard and seven-specialist runtime found additional code dependencies that were not yet in the runtime identity manifest. Added immutable identity capture for:
+- `forward/range_research_observer_v1.py`
+- `scripts/analyze_gateio_snapshot_v1.py`
+- `scripts/runtime_paths_v1.py`
+- `forward/activation_gate_v1.py`
+- `forward/integration_gate_v1.py`
+- `forward/decision_gate_firewall_v1.py`
+
+These close the direct imported-module dependencies of the live Mother runtime, snapshot analysis, range observer, and recovery/paper gate. Added a regression guard so these imported dependencies cannot silently disappear from the runtime identity manifest.
+
+**Exact-head evidence for `f86aaebaa8b57cb83662f61a67aa0327a6022051`:**
+- Full repository regression: **1,921 passed, 84 subtests passed** (run `48119351084`).
+- Dashboard-native path: PASS (run `48119351075`).
+- Browser-render smoke: PASS (run `48119351101`).
+- Exact-head checks: **3/3 successful**.
+
+**Remaining P0 acceptance gap is unchanged:** execute a positive VERIFIED 24-hour recovery-evidence bundle through the full Mother replay, with the restored dependency closure and recovery projection compared to the stored event. No merge/deploy or production/VPS/execution changes.
