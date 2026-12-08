@@ -1,0 +1,63 @@
+# Master Checkpoint Addendum — Raw Source → Journal → Replay — 2026-12-08
+
+**Delivery target:** 1 Bahman 1405 / 2027-01-21  
+**Current mode:** isolated GitHub branches only; production HOLD  
+**Repository:** `beheshti2025hesam-prog/btc_tabdeal_public_test`
+
+## Reverse-plan control
+
+Every task must directly reduce a delivery blocker for a usable application by 2027-01-21. Avoid parallel redesign, duplicate subsystems, strategy threshold changes, and non-delivery polish.
+
+| Window | Required result | Exit evidence |
+|---|---|---|
+| 8–11 Dec | Close PR #604 storage hardening and validate PR #605 raw-source binding | Exact-head CI, adversarial filesystem tests, raw artifact round-trip |
+| 12–16 Dec | Support raw-source capture when candle JSONL has sealed segments; preserve manifest and every compressed segment | Exact logical source reconstruction, manifest/segment digest validation, no hot-tail-only capture |
+| 17–23 Dec | Replay source bytes into the existing Gate.io reader and reproduce batch provenance; extend to indicator/family input hashes | Independent replay from artifact refs, tamper/missing-source rejection |
+| 24–30 Dec | Complete one no-mock Mother → source artifacts → Journal → Replay vertical slice, including News, Confirmation, Risk, Range and Trend | Same-snapshot proof, deterministic replay, explicit NO_TRADE correctness |
+| 31 Dec–7 Jan | Close P0 usability blockers and run integrated regression | News freshness, real Confirmation/Risk evidence, Paper candidate path, dashboard/browser checks |
+| 8–14 Jan | Prepare isolated release candidate and recovery/install/rollback evidence | Reproducible install, backup restore test, VPS resource budget evidence |
+| 15–20 Jan | Release-candidate freeze, only P0/P1 fixes, final user acceptance | Full regression green, no known critical blocker, operational runbook |
+| 21 Jan | Deliver usable application | Versioned release, verified recovery path, no unauthorized live trading |
+
+The schedule is a control plan, not a claim that the listed gates have passed. If a gate slips, cut non-delivery work; do not lower safety or evidence requirements.
+
+## PR #604 — immutable source artifact store
+
+- PR #604 remains Draft and unmerged, based on the validated PR #599 branch.
+- Final hardening head: `8bbf2ac52d7852dc008bf5d29409509c93cb2098`.
+- Replaced path-check-then-use filesystem access with descriptor-relative directory traversal, `O_NOFOLLOW`, `fstat`, and descriptor-relative link/unlink/read.
+- Rejects symlinks in every configured-root ancestor and artifact path component.
+- Fsyncs artifact file data and relevant directories after directory creation, publication, and temporary-name cleanup.
+- Validates `kind` as a string before membership checks; candle and market-snapshot artifacts require a timeframe, while News snapshots explicitly allow none.
+- Added malformed-kind, missing-timeframe, ancestor-symlink, digest-directory-symlink, tamper, missing-artifact, and exact-byte round-trip coverage.
+- Exact-head CI: **1,908 passed, 84 subtests passed**; dashboard-native path PASS; browser-render PASS; **3/3 checks successful**.
+- This is acceptance evidence for the isolated store code only. PR #604 remains Draft/HOLD pending independent review and the downstream source-to-Journal proof.
+
+## PR #605 — raw source binding to Journal and Replay
+
+**Branch:** `feat/mother-raw-source-journal-replay-v1-20261208`  
+**Parent:** PR #604 final hardening head above  
+**State:** implementation candidate; exact-head CI pending
+
+Implemented candidate path:
+1. Capture exact original Gate.io closed-candle JSONL bytes for 15m, 1h, and 4h.
+2. Verify each raw file's last-240-row canonical batch hash against the already-existing MarketData provenance before storing it.
+3. Store exact News Monitor snapshot bytes and independently verify snapshot and brief digests against the READY News context.
+4. Store content-addressed references in the immutable artifact store and bind the complete source-reference envelope into the Journal evidence hash, event hash, and event identity.
+5. Replay resolves and re-hashes all referenced source bytes, rechecks candle batch hashes and News digests, and fails closed on missing, altered, or mismatched artifacts.
+6. Source timestamps remain distinct: candle event-time range uses open/close times; receive/observation-time range retains the original `observed_at` values.
+7. Any sequence-like field remains raw opaque metadata. No generic uniqueness, ordering, contiguity, gap detection, replay ordering, or deduplication semantics are inferred.
+
+### Explicit limitation — do not hide
+
+The first PR #605 capture slice currently rejects non-empty sealed-segment manifests with `RAW_SOURCE_SEGMENTED_CAPTURE_NOT_YET_SUPPORTED`. It must not capture only the hot JSONL tail and claim completeness. The next P0 step is to preserve the manifest plus every referenced compressed segment and hot tail, then independently reconstruct the exact logical source stream. Until then, a segmented source is safely blocked.
+
+This PR verifies exact source artifact retrieval and the existing bounded batch hashes; it does not yet rerun every indicator and strategy-family evaluator from raw bytes. That is the next replay acceptance gate, not a completed capability.
+
+## No-regression / production boundary
+
+- No merge, deployment, release-pointer change, VPS checkout modification, service/timer/feed mutation, production Journal write, scheduler change, or backup deletion.
+- No Paper/Live authority increase, orders, leverage, or capital movement.
+- Gate.io public Spot remains the market-data source; execution venue is not an analysis source.
+- Do not interpret exchange `sequence` values generically. Preserve full raw payload bytes and separate venue/event timestamps from local receive timestamps.
+- Existing Journal writer, Mother replay, MarketData reader, and News validation are extended, not rebuilt.
