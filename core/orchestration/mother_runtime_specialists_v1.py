@@ -84,6 +84,7 @@ class LiveMarketContextV1:
         data_root: str | Path,
         observed_at: datetime | None = None,
         journal_path: str | Path | None = None,
+        recovery_replay_path_context: Mapping[str, Any] | None = None,
     ) -> None:
         self.root = Path(data_root).expanduser().resolve()
         self.observed_at = observed_at or datetime.now(timezone.utc)
@@ -92,6 +93,7 @@ class LiveMarketContextV1:
         self.observed_at = self.observed_at.astimezone(timezone.utc)
         self.now_s = int(self.observed_at.timestamp())
         self.journal_path = Path(journal_path) if journal_path else self.root / "data/forward/trade_journal_v2.jsonl"
+        self.recovery_replay_path_context = recovery_replay_path_context
         self._loaded = False
         self.error: str | None = None
         self.market_input: dict[str, Any] | None = None
@@ -148,6 +150,7 @@ class LiveMarketContextV1:
                 self.root / "data/forward/gateio_1m_recovery_24h_evidence.json",
                 data_root=self.root,
                 now=self.observed_at,
+                replay_path_context=self.recovery_replay_path_context,
             )
             self.snapshot_sha256 = _canonical_hash({
                 "market_data_provenance": provenance,
