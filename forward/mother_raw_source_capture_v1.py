@@ -243,6 +243,12 @@ def _resolve_segment_package(
 
 _MOTHER_RUNTIME_CODE_FILES = (
     "core/orchestration/mother_runtime_specialists_v1.py",
+    "core/orchestration/mother_decision_replay_v1.py",
+    "forward/mother_raw_source_capture_v1.py",
+    "forward/source_artifact_store_v1.py",
+    "forward/forward_journal_v1.py",
+    "forward/sealed_jsonl_segments_v1.py",
+    "scripts/ops/mother_decision_journal_writer_v1.py",
     "core/orchestration/mother_v1.py",
     "core/orchestration/mother_consensus_v1.py",
     "core/orchestration/witness_v1.py",
@@ -434,6 +440,31 @@ def capture_mother_raw_sources_v1(
                 "reason": str(precision_entry_context.get("reason") or "PRECISION_1M_NOT_READY")[:160],
                 "input_batch_sha256": precision_entry_context.get("input_batch_sha256"),
             }
+            # A blocked precision feed is still a decision input: preserve its
+            # exact bytes (even when stale, short, or malformed) so replay can
+            # reproduce why the production reader blocked it.
+            precision_path = root / _PRECISION_FILE
+            if (
+                precision_path.is_symlink()
+                or any(parent.is_symlink() for parent in precision_path.parents if parent != root.parent)
+            ):
+                raise RawSourceCaptureError("PRECISION_1M_BLOCKED_SOURCE_UNSAFE_PATH")
+            if precision_path.exists():
+                if not precision_path.is_file():
+                    raise RawSourceCaptureError("PRECISION_1M_BLOCKED_SOURCE_NOT_REGULAR")
+                precision_raw = _recovery_read_confined(root, _PRECISION_FILE)
+                precision_ref = store_source_artifact(
+                    precision_raw, root=storage_root, kind="market_candles",
+                    scope={"source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "1m"},
+                )
+                precision_source.update({
+                    "source_file_state": "PRESENT",
+                    "artifact_ref": precision_ref,
+                    "raw_source_sha256": _sha(precision_raw),
+                    "byte_length": len(precision_raw),
+                })
+            else:
+                precision_source["source_file_state"] = "MISSING"
 
     recovery_source: dict[str, Any] = {
         "status": str(recovery_evidence_context.get("status") or "NOT_PROVIDED")
@@ -623,7 +654,32 @@ def verify_mother_raw_sources_v1(
                 )
             ):
                 raise RawSourceCaptureError("RAW_SOURCE_PRECISION_1M_REPLAY_MISMATCH")
-        elif precision.get("status") not in {"BLOCKED", "NOT_PROVIDED"}:
+        elif precision.get("status") == "BLOCKED":
+            source_state = precision.get("source_file_state", "NOT_CAPTURED_LEGACY")
+            if source_state == "PRESENT":
+                blocked_raw = resolve_source_artifact(
+                    precision.get("artifact_ref"), root=artifact_root,
+                    expected_kind="market_candles",
+                    expected_scope={"source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "1m"},
+                )
+                if (
+                    _sha(blocked_raw) != precision.get("raw_source_sha256")
+                    or len(blocked_raw) != precision.get("byte_length")
+                ):
+                    raise RawSourceCaptureError("RAW_SOURCE_BLOCKED_PRECISION_BYTES_MISMATCH")
+                precision_digest = _sha(blocked_raw)
+            elif source_state == "MISSING":
+                if precision.get("artifact_ref") is not None:
+                    raise RawSourceCaptureError("RAW_SOURCE_BLOCKED_PRECISION_UNEXPECTED_ARTIFACT")
+            elif source_state == "NOT_CAPTURED_LEGACY":
+                if precision.get("artifact_ref") is not None:
+                    raise RawSourceCaptureError("RAW_SOURCE_BLOCKED_PRECISION_LEGACY_ARTIFACT_INVALID")
+            else:
+                raise RawSourceCaptureError("RAW_SOURCE_BLOCKED_PRECISION_FILE_STATE_INVALID")
+        elif precision.get("status") == "NOT_PROVIDED":
+            if precision.get("artifact_ref") is not None:
+                raise RawSourceCaptureError("RAW_SOURCE_PRECISION_UNEXPECTED_ARTIFACT")
+        else:
             raise RawSourceCaptureError("RAW_SOURCE_PRECISION_STATUS_INVALID")
         recovery_closure_result: dict[str, Any] = {"status": "NOT_REQUIRED"}
         recovery = evidence.get("recovery_evidence_context", {"status": "NOT_PROVIDED"})
@@ -906,6 +962,7 @@ def verify_mother_raw_sources_v1(
             "market_artifact_sha256": verified,
             "news_artifact_sha256": news_ref["sha256"],
             "precision_source_status": precision.get("status"),
+            "precision_source_file_state": precision.get("source_file_state", "NOT_CAPTURED_LEGACY"),
             "precision_source_sha256": precision_digest,
             "recovery_evidence_status": recovery.get("status"),
             "recovery_evidence_file_sha256": recovery_source.get("raw_file_sha256"),
