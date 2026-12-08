@@ -77,7 +77,7 @@ The VPS checkout remains untouched and dirty:
 - HEAD: `30794d906e2a8ec4ea401c967c32bee1b1c08164`
 - numerous pre-existing modified and untracked paths remain.
 
-The isolated GitHub branch is the only code-bearing change. Do not copy, reset, clean, switch, or test by mutating the dirty VPS checkout. Do not run this new branch on the VPS until a separate isolated execution method and its cleanup boundary are reviewed.
+The isolated GitHub branch is the only code-bearing change. The exact branch commit was executed on the VPS only through a temporary codeload archive under a disposable temporary directory, with copied data/news inputs and a temporary Journal; cleanup completed automatically. The dirty VPS checkout was never switched, copied over, reset, cleaned, or modified. Continue to treat that dirty checkout as off-limits.
 
 ## Remaining acceptance gates
 
