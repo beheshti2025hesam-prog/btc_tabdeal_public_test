@@ -108,8 +108,34 @@ def replay_mother_decision_event_v1(event: Mapping[str, Any]) -> dict[str, Any]:
         if row.get("decision") != "NO_TRADE" or row.get("final_direction") != "NONE":
             return _unverifiable("MOTHER_FINAL_DECISION_NOT_FAIL_CLOSED")
         journal_reasons = row.get("reason_codes")
-        if not isinstance(journal_reasons, list) or has_conflict_reason != ("MOTHER_CANDIDATE_PROPOSAL_CONFLICT" in journal_reasons):
+        # Rebuild the writer's canonical, first-seen reason union from the
+        # complete evidence envelope. Comparing only the conflict flag would
+        # allow missing or injected non-conflict reasons to pass replay.
+        expected_reasons: list[str] = []
+        reason_sources = (
+            evidence.get("mother_reason_codes"),
+            evidence.get("consensus", {}).get("reason_codes")
+            if isinstance(evidence.get("consensus"), Mapping) else [],
+            proposal.get("reason_codes"),
+            lane.get("reason_codes"),
+        )
+        for values in reason_sources:
+            if isinstance(values, list):
+                for value in values:
+                    if isinstance(value, str) and value and value not in expected_reasons:
+                        expected_reasons.append(value)
+        for stage in stages:
+            if isinstance(stage, Mapping) and isinstance(stage.get("reason_codes"), list):
+                for value in stage["reason_codes"]:
+                    if isinstance(value, str) and value and value not in expected_reasons:
+                        expected_reasons.append(value)
+        journal_reasons = row.get("reason_codes")
+        if not isinstance(journal_reasons, list) or journal_reasons != expected_reasons:
             return _unverifiable("MOTHER_JOURNAL_REASON_SET_MISMATCH")
+        if row.get("gate_reasons") != expected_reasons:
+            return _unverifiable("MOTHER_JOURNAL_GATE_REASONS_MISMATCH")
+        if row.get("no_trade_reason") != ("|".join(expected_reasons) if row.get("decision") == "NO_TRADE" else None):
+            return _unverifiable("MOTHER_JOURNAL_NO_TRADE_REASON_MISMATCH")
         if row.get("candidate_direction") != candidate_direction:
             return _unverifiable("JOURNAL_CANDIDATE_DIRECTION_MISMATCH")
         if row.get("proposal_direction") != proposal_direction:
