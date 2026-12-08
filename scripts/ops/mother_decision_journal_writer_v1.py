@@ -347,6 +347,10 @@ def build_mother_journal_record(mother: Mapping[str, Any]) -> dict[str, Any]:
         "outcome": None,
         "closed_at": None,
     }
+    # Bind the complete evidence envelope, not only the stable idempotency
+    # identity, so a replay verifier can detect altered stage/news/candidate data.
+    record["gate_evidence_sha256"] = _sha(record["gate_evidence"])
+    record["event_sha256"] = _sha(record)
     return record
 
 
