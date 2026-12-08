@@ -86,6 +86,7 @@ def _open_absolute_directory(path: str | Path, *, create: bool) -> int:
                     raise SourceArtifactError("SOURCE_ARTIFACT_ROOT_MISSING")
                 try:
                     os.mkdir(part, mode=0o700, dir_fd=fd)
+                    os.fsync(fd)
                 except FileExistsError:
                     pass
                 try:
@@ -112,6 +113,7 @@ def _open_child_directory(parent_fd: int, name: str, *, create: bool) -> int:
             raise SourceArtifactError("SOURCE_ARTIFACT_DIRECTORY_MISSING")
         try:
             os.mkdir(name, mode=0o700, dir_fd=parent_fd)
+            os.fsync(parent_fd)
         except FileExistsError:
             pass
         try:
@@ -185,15 +187,23 @@ def store_source_artifact(
             flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
             temp_fd = os.open(temporary, flags, 0o600, dir_fd=parent_fd)
             try:
-                view = memoryview(raw)
-                while view:
-                    written = os.write(temp_fd, view)
-                    if written <= 0:
-                        raise SourceArtifactError("SOURCE_ARTIFACT_WRITE_FAILED")
-                    view = view[written:]
-                os.fsync(temp_fd)
-            finally:
-                os.close(temp_fd)
+                try:
+                    view = memoryview(raw)
+                    while view:
+                        written = os.write(temp_fd, view)
+                        if written <= 0:
+                            raise SourceArtifactError("SOURCE_ARTIFACT_WRITE_FAILED")
+                        view = view[written:]
+                    os.fsync(temp_fd)
+                finally:
+                    os.close(temp_fd)
+            except Exception:
+                try:
+                    os.unlink(temporary, dir_fd=parent_fd)
+                    os.fsync(parent_fd)
+                except FileNotFoundError:
+                    pass
+                raise
             try:
                 try:
                     os.link(
