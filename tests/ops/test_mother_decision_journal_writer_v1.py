@@ -440,3 +440,69 @@ def test_family_matrix_and_both_snapshot_evaluations_survive_mother_journal_appe
     assert ForwardJournalV1(path).append_event(row) is True
     persisted = json.loads(path.read_text().splitlines()[0])
     assert persisted["gate_evidence"]["strategy_family_paper_lane"]["family_evaluation_matrix"] == expected
+
+from copy import deepcopy
+
+from core.orchestration.mother_decision_replay_v1 import replay_mother_decision_event_v1
+
+
+def test_mother_journal_event_replays_exact_authority_and_conflict_decision():
+    mother = _mother()
+    mother["strategy_proposal"] = {
+        "decision": "SHORT", "direction": "SHORT", "policy_version": "test-policy-v1",
+        "reason_codes": ["LEGACY_SHORT_PROPOSAL"],
+    }
+    mother["strategy_family_paper_lane"]["selected_candidate"] = {
+        "direction": "LONG", "event_id": "candidate-conflict-1",
+        "entry": 100, "stop_loss": 98, "take_profit": 106,
+    }
+    mother["stages"][5]["mother_authority"] = {
+        "contract_version": "hes-mother-authority-contract-v1",
+        "final_arbiter": "MOTHER",
+        "candidate_direction": "LONG",
+        "proposal_direction": "SHORT",
+        "candidate_present": True,
+        "candidate_proposal_conflict": True,
+        "conflict_policy": "NO_TRADE_FAIL_CLOSED",
+        "candidate_can_override_proposal": False,
+        "candidate_can_bypass_confirmation_or_risk": False,
+        "final_decision": "NO_TRADE",
+    }
+    mother["stages"][5]["reason_codes"] = ["MOTHER_CANDIDATE_PROPOSAL_CONFLICT"]
+    row = build_mother_journal_record(mother)
+    replay = replay_mother_decision_event_v1(row)
+
+    assert replay["status"] == "VERIFIED"
+    assert replay["decision"] == "NO_TRADE"
+    assert replay["candidate_direction"] == "LONG"
+    assert replay["proposal_direction"] == "SHORT"
+    assert replay["candidate_proposal_conflict"] is True
+    assert replay["reason_codes"] == ["MOTHER_CANDIDATE_PROPOSAL_CONFLICT"]
+
+
+def test_mother_journal_replay_rejects_tampered_or_missing_evidence():
+    mother = _mother()
+    mother["stages"][5]["mother_authority"] = {
+        "contract_version": "hes-mother-authority-contract-v1",
+        "final_arbiter": "MOTHER",
+        "candidate_direction": "NONE",
+        "proposal_direction": "NONE",
+        "candidate_present": False,
+        "candidate_proposal_conflict": False,
+        "conflict_policy": "NO_TRADE_FAIL_CLOSED",
+        "candidate_can_override_proposal": False,
+        "candidate_can_bypass_confirmation_or_risk": False,
+        "final_decision": "NO_TRADE",
+    }
+    row = build_mother_journal_record(mother)
+    tampered = deepcopy(row)
+    tampered["gate_evidence"]["news_context"]["status"] = "ALTERED"
+    assert replay_mother_decision_event_v1(tampered)["status"] == "UNVERIFIABLE"
+
+    missing = deepcopy(row)
+    del missing["gate_evidence"]["stages"][5]["mother_authority"]
+    from scripts.ops.mother_decision_journal_writer_v1 import _sha
+    missing["gate_evidence_sha256"] = _sha(missing["gate_evidence"])
+    missing.pop("event_sha256")
+    missing["event_sha256"] = _sha(missing)
+    assert replay_mother_decision_event_v1(missing)["status"] == "UNVERIFIABLE"
