@@ -1,3 +1,4 @@
+from copy import deepcopy
 from types import SimpleNamespace
 from datetime import datetime, timezone
 from hashlib import sha256
