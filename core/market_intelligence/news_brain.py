@@ -138,7 +138,6 @@ HIGH_IMPACT_CONFIRMATION_WINDOW_MINUTES = 180
 NEWS_ITEM_FRESH_MINUTES = 180
 NEWS_ITEM_RECENT_MINUTES = 24 * 60
 NEWS_ITEM_AGING_MINUTES = 72 * 60
-NEWS_FUTURE_TOLERANCE_MINUTES = 5
 
 
 def _classify_news_age(age_minutes: float | None, *, source_level: bool = False) -> str:
