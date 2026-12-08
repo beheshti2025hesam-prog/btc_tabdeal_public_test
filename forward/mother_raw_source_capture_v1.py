@@ -1293,7 +1293,17 @@ def replay_mother_runtime_pipeline_v1(
             stored_recovery_projection = stored_evidence.get("recovery_evidence")
             recomputed_recovery_projection = payload.get("recovery_evidence")
             if recomputed_recovery_projection != stored_recovery_projection:
-                raise RawSourceCaptureError("FULL_REPLAY_RECOVERY_EVIDENCE_PROJECTION_MISMATCH")
+                actual_recovery = recomputed_recovery_projection if isinstance(recomputed_recovery_projection, Mapping) else {}
+                expected_recovery = stored_recovery_projection if isinstance(stored_recovery_projection, Mapping) else {}
+                differing_recovery_fields = sorted(
+                    key for key in set(actual_recovery) | set(expected_recovery)
+                    if actual_recovery.get(key) != expected_recovery.get(key)
+                )
+                raise RawSourceCaptureError(
+                    "FULL_REPLAY_RECOVERY_PROJECTION_MISMATCH:"
+                    + str(actual_recovery.get("status")) + ":" + str(actual_recovery.get("reason"))
+                    + ":" + ",".join(differing_recovery_fields[:8])
+                )
             from scripts.ops.mother_decision_journal_writer_v1 import build_mother_journal_record
             recomputed = build_mother_journal_record(payload)
             stored_evidence = journal_event.get("gate_evidence")
