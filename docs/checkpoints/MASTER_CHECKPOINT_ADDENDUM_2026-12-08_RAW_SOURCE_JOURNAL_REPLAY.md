@@ -102,3 +102,27 @@ This section supersedes earlier status/limitation wording above wherever it conf
 - Gate.io public Spot remains the analysis-data source; execution venue is not an analysis source.
 - No secrets or credentials are recorded in this checkpoint.
 - Before any future edit, read this checkpoint and inspect current PR heads/status and exact-head checks. Continue from the remaining P0 gates above; do not redo completed artifact-store, segmented-source, 1m capture, or Evaluation replay work.
+
+
+## Correction and next-slice precision — 2026-12-08
+
+A deeper source inspection refined (and supersedes) the earlier shorthand that the Recovery Evidence verifier itself was incomplete:
+
+- `verify_gateio_1m_recovery_evidence` already revalidates the five recovery components: sample ledger, candidate 1m candle ledger, collector log, soak wrapper, and candidate collector manifest. It also checks the release manifest/sidecar, the release-bound soak script, market reader, collector script and collector module, and recomputes the sample/candle/duration/freshness consistency rules.
+- Therefore **do not rebuild or duplicate the 24-hour recovery validator**.
+- The actual remaining Recovery gap is that PR #605 captures the recovery JSON as one immutable artifact, while its component artifacts and release/code dependencies remain resolved from the original VPS recovery/release directory during verification. The next change must capture those exact bytes as separate content-addressed references, bind them to the same Mother event, restore them into an isolated temporary root, and invoke the existing validator there. This is portable dependency closure, not a second validator.
+- The actual remaining Mother gap is unchanged: `replay_mother_decision_event_v1` recomputes Mother authority and reruns Evaluation, but does not yet rerun Market Structure, Signal/Proposal, Confirmation, Risk, Decision, and Range/Trend family evaluators. Their stored outputs are evidence to compare against, not substitutes for execution.
+
+### Anti-rework implementation artifacts
+
+- Design: `docs/superpowers/specs/2026-12-08-mother-recovery-replay-closure-design.md`
+- Plan: `docs/superpowers/plans/2026-12-08-mother-recovery-replay-closure.md`
+- Both are committed on the existing PR #605 branch. No new PR or parallel subsystem was created.
+- Implementation must begin with a focused failing test for portable recovery closure, then minimally extend the existing capture/replay path. Next, inspect the existing runtime orchestration entry point and reuse the actual specialists and family evaluators.
+- If an exact code/policy dependency or evaluator entry point cannot be established from the repository, stop and report that blocker; do not guess paths or fabricate replay evidence.
+
+### Current activity / safety
+
+- PR #605 branch received documentation-only commits; these do not inherit prior CI results.
+- Product code and tests have not yet been changed in this slice. No claim is made that the recovery closure or full decision replay is complete.
+- PR #605 remains Draft/unmerged; PR #604 remains Draft/unmerged. No deployment, VPS mutation, journal write, execution authorization, or order activity.
