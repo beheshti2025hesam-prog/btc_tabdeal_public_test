@@ -3,6 +3,7 @@ from types import SimpleNamespace
 import pytest
 
 from core.orchestration.mother_runtime_specialists_v1 import DecisionSpecialistV1
+from core.orchestration.mother_v1 import AgentResult, OrchestrationResult
 
 
 class _Market:
@@ -92,3 +93,33 @@ def test_candidate_and_proposal_are_both_preserved_when_they_conflict():
     assert payload["strategy_family_paper_lane"]["selected_candidate"]["direction"] == "LONG"
     assert payload["mother_authority"]["proposal_direction"] == "SHORT"
     assert payload["decision"] == "NO_TRADE"
+
+
+def test_orchestration_trace_preserves_versioned_mother_authority_evidence():
+    authority = {
+        "contract_version": "hes-mother-authority-contract-v1",
+        "final_arbiter": "MOTHER",
+        "candidate_direction": "LONG",
+        "proposal_direction": "SHORT",
+        "candidate_present": True,
+        "candidate_proposal_conflict": True,
+        "conflict_policy": "NO_TRADE_FAIL_CLOSED",
+        "candidate_can_override_proposal": False,
+        "candidate_can_bypass_confirmation_or_risk": False,
+        "final_decision": "NO_TRADE",
+    }
+    result = OrchestrationResult(
+        status="BLOCKED",
+        decision="NO_TRADE",
+        stages=(AgentResult(
+            agent="decision", state="DECIDED",
+            reason_codes=("MOTHER_CANDIDATE_PROPOSAL_CONFLICT",),
+            evidence_refs=("mother_authority_sha256:" + "a" * 64,),
+            payload={"decision": "NO_TRADE", "mother_authority": authority},
+            agent_version="mother-authority-test-v1",
+        ),),
+        reason_codes=("MOTHER_CANDIDATE_PROPOSAL_CONFLICT",),
+    )
+    row = result.as_dict()["stages"][0]
+    assert row["mother_authority"] == authority
+    assert row["decision"] == "NO_TRADE"
