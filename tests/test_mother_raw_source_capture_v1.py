@@ -11,6 +11,7 @@ from forward.mother_raw_source_capture_v1 import (
     _resolve_segment_package,
 )
 from forward.sealed_jsonl_segments_v1 import seal_hot_file
+from forward.source_artifact_store_v1 import SourceArtifactError
 
 
 pytestmark = pytest.mark.skipif(shutil.which("zstd") is None, reason="zstd CLI required")
@@ -59,7 +60,7 @@ def test_segmented_source_replay_fails_closed_after_compressed_artifact_tamper(t
     assert package is not None
     ref = package["segments"][0]["compressed_ref"]
     (artifact_root / ref["uri"]).write_bytes(b"tampered compressed segment")
-    with pytest.raises(Exception):
+    with pytest.raises(SourceArtifactError):
         _resolve_segment_package(
             package, artifact_root=artifact_root, timeframe="15m"
         )
