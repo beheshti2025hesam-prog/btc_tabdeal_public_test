@@ -12,9 +12,11 @@ from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
+import math
 
 from core.orchestration.mother_decision_replay_v1 import replay_mother_decision_event_v1
-from scripts.ops.mother_decision_journal_writer_v1 import _sha, run_once
+from forward.forward_journal_v1 import ForwardJournalV1
+from scripts.ops.mother_decision_journal_writer_v1 import run_once
 
 
 def _canonical_news_bytes(value):
@@ -38,7 +40,7 @@ def _write_persisted_market(root: Path, observed_at: datetime) -> None:
         first_open = last_close - 240 * seconds
         rows = []
         for index in range(240):
-            close = 100.0 + 0.04 * index + 0.00008 * index * index + 4.0 * __import__("math").sin(index * 0.22)
+            close = 100.0 + 0.04 * index + 0.00008 * index * index + 4.0 * math.sin(index * 0.22)
             open_price = close - 0.04
             rows.append({
                 "schema": "hes_global_candle_v1",
@@ -154,8 +156,6 @@ def test_persisted_market_news_mother_journal_and_replay_complete_without_mocks(
     tampered["gate_evidence"]["news_context"]["status"] = "ALTERED"
     assert replay_mother_decision_event_v1(tampered)["status"] == "UNVERIFIABLE"
 
-    # Re-running the same persisted evidence is idempotent and cannot append
-    # a duplicate event even though the runtime observation timestamp advances.
-    second = run_once(data_root=tmp_path, journal_path=journal_path)
-    assert second["status"] in ("RECORDED", "ALREADY_RECORDED")
-    assert len(journal_path.read_text(encoding="utf-8").splitlines()) in (1, 2)
+    # Re-appending the exact same immutable event cannot duplicate the row.
+    assert ForwardJournalV1(journal_path).append_event(event) is False
+    assert len(journal_path.read_text(encoding="utf-8").splitlines()) == 1
