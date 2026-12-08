@@ -1287,6 +1287,13 @@ def replay_mother_runtime_pipeline_v1(
                     except OSError:
                         pass
 
+            stored_evidence = journal_event.get("gate_evidence")
+            if not isinstance(stored_evidence, Mapping):
+                raise RawSourceCaptureError("FULL_REPLAY_STORED_EVIDENCE_INVALID")
+            stored_recovery_projection = stored_evidence.get("recovery_evidence")
+            recomputed_recovery_projection = payload.get("recovery_evidence")
+            if recomputed_recovery_projection != stored_recovery_projection:
+                raise RawSourceCaptureError("FULL_REPLAY_RECOVERY_EVIDENCE_PROJECTION_MISMATCH")
             from scripts.ops.mother_decision_journal_writer_v1 import build_mother_journal_record
             recomputed = build_mother_journal_record(payload)
             stored_evidence = journal_event.get("gate_evidence")
