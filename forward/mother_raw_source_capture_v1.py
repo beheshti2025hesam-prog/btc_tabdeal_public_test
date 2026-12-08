@@ -377,6 +377,14 @@ def capture_mother_raw_sources_v1(
                 and recovery_payload.get("evidence_sha256") != recovery_evidence_context.get("evidence_sha256")
             ):
                 raise RawSourceCaptureError("RECOVERY_EVIDENCE_RAW_HASH_BINDING_MISMATCH")
+            if (
+                isinstance(recovery_evidence_context, Mapping)
+                and recovery_evidence_context.get("status") == "VERIFIED"
+            ):
+                recovery_source["dependency_closure"] = capture_mother_recovery_dependency_closure_v1(
+                    data_root=root, recovery_payload=recovery_payload,
+                    artifact_root=storage_root,
+                )
     elif recovery_source["status"] == "VERIFIED":
         raise RawSourceCaptureError("RECOVERY_EVIDENCE_FILE_MISSING")
 
@@ -526,6 +534,7 @@ def verify_mother_raw_sources_v1(
                 raise RawSourceCaptureError("RAW_SOURCE_PRECISION_1M_REPLAY_MISMATCH")
         elif precision.get("status") not in {"BLOCKED", "NOT_PROVIDED"}:
             raise RawSourceCaptureError("RAW_SOURCE_PRECISION_STATUS_INVALID")
+        recovery_closure_result: dict[str, Any] = {"status": "NOT_REQUIRED"}
         recovery = evidence.get("recovery_evidence_context", {"status": "NOT_PROVIDED"})
         recovery_context = evidence.get("recovery_evidence_context")
         if (
@@ -575,6 +584,78 @@ def verify_mother_raw_sources_v1(
                 and recovery_context.get("evidence_sha256") != recovery_source.get("evidence_sha256")
             ):
                 raise RawSourceCaptureError("RAW_SOURCE_RECOVERY_CONTEXT_HASH_MISMATCH")
+            if recovery_source.get("status") == "VERIFIED":
+                closure = recovery_source.get("dependency_closure")
+                if not isinstance(closure, Mapping):
+                    raise RawSourceCaptureError("RAW_SOURCE_RECOVERY_DEPENDENCY_CLOSURE_MISSING")
+                if observed_at is None:
+                    raise RawSourceCaptureError("RAW_SOURCE_RECOVERY_REPLAY_CLOCK_MISSING")
+                try:
+                    replay_clock = (
+                        observed_at if isinstance(observed_at, datetime)
+                        else datetime.fromisoformat(str(observed_at).replace("Z", "+00:00"))
+                    )
+                    if replay_clock.tzinfo is None or replay_clock.utcoffset() is None:
+                        raise ValueError("timezone required")
+                except (TypeError, ValueError) as exc:
+                    raise RawSourceCaptureError("RAW_SOURCE_RECOVERY_REPLAY_CLOCK_INVALID") from exc
+                with tempfile.TemporaryDirectory(prefix="hes-mother-recovery-replay-") as temp_dir:
+                    restored_root = Path(temp_dir) / "restored"
+                    restore_mother_recovery_dependency_closure_v1(
+                        closure, artifact_root=artifact_root,
+                        destination_root=restored_root,
+                    )
+                    evidence_path = restored_root / "data/forward/gateio_1m_recovery_24h_evidence.json"
+                    evidence_path.parent.mkdir(parents=True, exist_ok=True)
+                    evidence_path.write_bytes(recovery_raw)
+                    os.chmod(evidence_path, 0o444)
+                    recovery_artifact_dir = restored_root / "data/forward/gateio_1m_recovery_24h"
+                    release_dir = restored_root / "releases" / str(closure.get("candidate_head"))
+                    os.chmod(recovery_artifact_dir, 0o555)
+                    os.chmod(release_dir, 0o555)
+                    try:
+                        from core.paper.strategy_v2_execution_gate import verify_gateio_1m_recovery_evidence
+                        verified_recovery = verify_gateio_1m_recovery_evidence(
+                            evidence_path, data_root=restored_root, now=replay_clock,
+                        )
+                    finally:
+                        for directory in sorted(
+                            (item for item in restored_root.rglob("*") if item.is_dir()),
+                            key=lambda item: len(item.parts), reverse=True,
+                        ):
+                            try:
+                                os.chmod(directory, 0o755)
+                            except OSError:
+                                pass
+                        try:
+                            os.chmod(restored_root, 0o755)
+                        except OSError:
+                            pass
+                    expected_artifact_hashes = {
+                        name: item.get("sha256")
+                        for name, item in recovery_payload.get("artifacts", {}).items()
+                        if isinstance(item, Mapping)
+                    }
+                    if (
+                        verified_recovery.get("status") != "VERIFIED"
+                        or verified_recovery.get("evidence_sha256") != recovery_source.get("evidence_sha256")
+                        or verified_recovery.get("run_id") != recovery_source.get("run_id")
+                        or verified_recovery.get("candidate_head") != closure.get("candidate_head")
+                        or verified_recovery.get("release_manifest_sha256") != closure.get("release_manifest_sha256")
+                        or verified_recovery.get("artifacts") != expected_artifact_hashes
+                    ):
+                        raise RawSourceCaptureError(
+                            "RAW_SOURCE_RECOVERY_REPLAY_MISMATCH:"
+                            + str(verified_recovery.get("reason", verified_recovery.get("status", "UNKNOWN")))
+                        )
+                    recovery_closure_result = {
+                        "status": "VERIFIED",
+                        "run_id": verified_recovery.get("run_id"),
+                        "evidence_sha256": verified_recovery.get("evidence_sha256"),
+                        "candidate_head": verified_recovery.get("candidate_head"),
+                        "release_manifest_sha256": verified_recovery.get("release_manifest_sha256"),
+                        "artifact_hashes": verified_recovery.get("artifacts"),
+                    }
         elif recovery_source.get("status") == "VERIFIED":
             raise RawSourceCaptureError("RAW_SOURCE_RECOVERY_ARTIFACT_MISSING")
         decision_journal_input = evidence.get(
@@ -676,6 +757,8 @@ def verify_mother_raw_sources_v1(
             "precision_source_sha256": precision_digest,
             "recovery_evidence_status": recovery.get("status"),
             "recovery_evidence_file_sha256": recovery_source.get("raw_file_sha256"),
+            "recovery_dependency_closure_status": recovery_closure_result.get("status"),
+            "recovery_dependency_closure": recovery_closure_result,
             "decision_journal_input_status": decision_journal_input.get("status"),
             "decision_journal_input_sha256": decision_journal_input.get("raw_file_sha256"),
             "evaluation_replay_status": evaluation_replay_status,
