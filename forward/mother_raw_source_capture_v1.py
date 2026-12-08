@@ -587,8 +587,9 @@ def verify_mother_raw_sources_v1(
     artifact_root: str | Path,
     observed_at: str | datetime | None = None,
     evaluation_stages: list[Mapping[str, Any]] | None = None,
+    journal_event: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Resolve and revalidate every immutable raw source referenced by Journal evidence."""
+    """Resolve raw sources; with a Journal event, replay the complete live Mother pipeline."""
     if not isinstance(evidence, Mapping) or evidence.get("schema") != SCHEMA:
         return {"status": "UNVERIFIABLE", "reason_code": "RAW_SOURCE_EVIDENCE_SCHEMA_INVALID"}
     market = evidence.get("market_sources")
@@ -731,7 +732,7 @@ def verify_mother_raw_sources_v1(
                 and recovery_context.get("evidence_sha256") != recovery_source.get("evidence_sha256")
             ):
                 raise RawSourceCaptureError("RAW_SOURCE_RECOVERY_CONTEXT_HASH_MISMATCH")
-            if recovery_source.get("status") == "VERIFIED":
+            if recovery_source.get("status") == "VERIFIED" and journal_event is None:
                 closure = recovery_source.get("dependency_closure")
                 if not isinstance(closure, Mapping):
                     raise RawSourceCaptureError("RAW_SOURCE_RECOVERY_DEPENDENCY_CLOSURE_MISSING")
@@ -825,13 +826,13 @@ def verify_mother_raw_sources_v1(
                 raise RawSourceCaptureError("RAW_SOURCE_DECISION_JOURNAL_HASH_MISMATCH")
         elif journal_ref is not None:
             raise RawSourceCaptureError("RAW_SOURCE_DECISION_JOURNAL_UNEXPECTED_ARTIFACT")
-        evaluation_replay_status = "NOT_PRESENT"
+        evaluation_replay_status = "DEFERRED_TO_FULL_RUNTIME_REPLAY" if journal_event is not None else "NOT_PRESENT"
         stage_rows = evaluation_stages if isinstance(evaluation_stages, list) else []
         evaluation_stage_rows = [
             stage for stage in stage_rows
             if isinstance(stage, Mapping) and stage.get("agent") == "evaluation"
         ]
-        if decision_journal_input.get("status") != "NOT_PROVIDED" and evaluation_stage_rows:
+        if journal_event is None and decision_journal_input.get("status") != "NOT_PROVIDED" and evaluation_stage_rows:
             if len(evaluation_stage_rows) != 1 or observed_at is None:
                 raise RawSourceCaptureError("RAW_SOURCE_EVALUATION_REPLAY_CONTEXT_MISSING")
             try:
@@ -957,6 +958,18 @@ def verify_mother_raw_sources_v1(
             runtime_code_sha256 = _sha(_canonical(code_digests))
             runtime_inputs_status = "VERIFIED"
 
+        full_runtime_replay: dict[str, Any] | None = None
+        if journal_event is not None:
+            full_runtime_replay = replay_mother_runtime_pipeline_v1(
+                evidence, journal_event=journal_event, artifact_root=artifact_root,
+            )
+            if full_runtime_replay.get("status") != "VERIFIED":
+                raise RawSourceCaptureError(
+                    "RAW_SOURCE_FULL_MOTHER_REPLAY_"
+                    + str(full_runtime_replay.get("reason_code", "UNVERIFIABLE"))
+                )
+            evaluation_replay_status = "VERIFIED"
+
         return {
             "status": "VERIFIED",
             "market_artifact_sha256": verified,
@@ -973,12 +986,284 @@ def verify_mother_raw_sources_v1(
             "evaluation_replay_status": evaluation_replay_status,
             "runtime_inputs_status": runtime_inputs_status,
             "runtime_code_sha256": runtime_code_sha256,
+            "full_mother_replay_status": full_runtime_replay.get("status")
+            if full_runtime_replay else "NOT_REQUESTED",
+            "recomputed_stage_agents": full_runtime_replay.get("stage_agents")
+            if full_runtime_replay else [],
+            "recomputed_trace_id": full_runtime_replay.get("trace_id")
+            if full_runtime_replay else None,
+            "recomputed_audit_sha256": full_runtime_replay.get("audit_sha256")
+            if full_runtime_replay else None,
         }
     except (SourceArtifactError, RawSourceCaptureError, KeyError, TypeError, ValueError, OSError) as exc:
         return {
             "status": "UNVERIFIABLE",
             "reason_code": str(exc)[:160] or "RAW_SOURCE_REPLAY_INVALID",
         }
+
+
+
+def _restore_runtime_source_file_v1(
+    detail: Mapping[str, Any], *, timeframe: str, artifact_root: str | Path,
+    destination_root: Path, relative_path: str,
+) -> bytes:
+    """Restore one market source exactly as the production reader expects it."""
+    scope = {
+        "source": "gateio_public_spot", "symbol": "BTC_USDT",
+        "timeframe": timeframe,
+    }
+    package = detail.get("source_package")
+    target = destination_root / relative_path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if package is None:
+        raw = resolve_source_artifact(
+            detail.get("artifact_ref"), root=artifact_root,
+            expected_kind="market_candles", expected_scope=scope,
+        )
+        target.write_bytes(raw)
+        return raw
+
+    logical_raw = _resolve_segment_package(
+        package, artifact_root=artifact_root, timeframe=timeframe
+    )
+    if package.get("source_name") != target.name:
+        raise RawSourceCaptureError("FULL_REPLAY_SEGMENT_SOURCE_NAME_MISMATCH")
+    manifest_raw = resolve_source_artifact(
+        package.get("manifest_ref"), root=artifact_root,
+        expected_kind="market_segment_manifest", expected_scope=scope,
+    )
+    segment_dir = target.with_name(target.name + ".segments")
+    segment_dir.mkdir(parents=True, exist_ok=True)
+    (segment_dir / "manifest.json").write_bytes(manifest_raw)
+    for item in package.get("segments", []):
+        if not isinstance(item, Mapping):
+            raise RawSourceCaptureError("FULL_REPLAY_SEGMENT_ENTRY_INVALID")
+        filename = item.get("file")
+        if (
+            not isinstance(filename, str) or not filename
+            or Path(filename).name != filename or filename in {".", ".."}
+        ):
+            raise RawSourceCaptureError("FULL_REPLAY_SEGMENT_FILENAME_INVALID")
+        compressed = resolve_source_artifact(
+            item.get("compressed_ref"), root=artifact_root,
+            expected_kind="market_segment", expected_scope=scope,
+        )
+        (segment_dir / filename).write_bytes(compressed)
+    hot_ref = package.get("hot_tail_ref")
+    hot_raw = resolve_source_artifact(
+        hot_ref, root=artifact_root, expected_kind="market_candles",
+        expected_scope=scope,
+    ) if hot_ref is not None else b""
+    target.write_bytes(hot_raw)
+    if _resolve_segment_package(package, artifact_root=artifact_root, timeframe=timeframe) != logical_raw:
+        raise RawSourceCaptureError("FULL_REPLAY_SEGMENT_LOGICAL_STREAM_CHANGED")
+    return logical_raw
+
+
+def replay_mother_runtime_pipeline_v1(
+    evidence: Mapping[str, Any], *, journal_event: Mapping[str, Any],
+    artifact_root: str | Path,
+) -> dict[str, Any]:
+    """Rebuild the original persisted inputs and execute the real seven-agent Mother path."""
+    try:
+        if not isinstance(journal_event, Mapping):
+            raise RawSourceCaptureError("FULL_REPLAY_JOURNAL_EVENT_INVALID")
+        observed_value = journal_event.get("observed_at")
+        observed = (
+            observed_value if isinstance(observed_value, datetime)
+            else datetime.fromisoformat(str(observed_value).replace("Z", "+00:00"))
+        )
+        if observed.tzinfo is None or observed.utcoffset() is None:
+            raise RawSourceCaptureError("FULL_REPLAY_CLOCK_NOT_TIMEZONE_AWARE")
+        observed = observed.astimezone(timezone.utc)
+
+        runtime_inputs = evidence.get("runtime_inputs")
+        if not isinstance(runtime_inputs, Mapping):
+            raise RawSourceCaptureError("FULL_REPLAY_RUNTIME_INPUTS_MISSING")
+        precision = evidence.get("precision_source")
+        if not isinstance(precision, Mapping) or precision.get("status") not in {"READY", "BLOCKED"}:
+            raise RawSourceCaptureError("FULL_REPLAY_PRECISION_SOURCE_NOT_REPRODUCIBLE")
+        journal_input = evidence.get("decision_journal_input")
+        if not isinstance(journal_input, Mapping) or journal_input.get("status") not in {
+            "PRESENT", "MISSING", "EMPTY", "UNSAFE_PATH",
+        }:
+            raise RawSourceCaptureError("FULL_REPLAY_PRIOR_JOURNAL_STATE_NOT_REPRODUCIBLE")
+
+        with tempfile.TemporaryDirectory(prefix="hes-mother-full-replay-") as temp_dir:
+            root = Path(temp_dir) / "runtime-root"
+            recovery = evidence.get("recovery_source", {})
+            recovery_raw = None
+            if isinstance(recovery, Mapping) and recovery.get("artifact_ref") is not None:
+                recovery_raw = resolve_source_artifact(
+                    recovery.get("artifact_ref"), root=artifact_root,
+                    expected_kind="recovery_evidence",
+                    expected_scope={"source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "1m"},
+                )
+            if isinstance(recovery, Mapping) and recovery.get("status") == "VERIFIED":
+                closure = recovery.get("dependency_closure")
+                if not isinstance(closure, Mapping):
+                    raise RawSourceCaptureError("FULL_REPLAY_RECOVERY_CLOSURE_MISSING")
+                restore_mother_recovery_dependency_closure_v1(
+                    closure, artifact_root=artifact_root, destination_root=root,
+                )
+            else:
+                root.mkdir(parents=True, exist_ok=False)
+
+            market = evidence.get("market_sources")
+            if not isinstance(market, Mapping) or set(market) != set(_MARKET_FILES):
+                raise RawSourceCaptureError("FULL_REPLAY_MARKET_SOURCES_INVALID")
+            for timeframe, relative in _MARKET_FILES.items():
+                detail = market.get(timeframe)
+                if not isinstance(detail, Mapping):
+                    raise RawSourceCaptureError("FULL_REPLAY_MARKET_SOURCE_MISSING:" + timeframe)
+                _restore_runtime_source_file_v1(
+                    detail, timeframe=timeframe, artifact_root=artifact_root,
+                    destination_root=root, relative_path=relative,
+                )
+
+            precision_path = root / _PRECISION_FILE
+            if precision.get("status") == "READY":
+                _restore_runtime_source_file_v1(
+                    precision, timeframe="1m", artifact_root=artifact_root,
+                    destination_root=root, relative_path=_PRECISION_FILE,
+                )
+            elif precision.get("source_file_state") == "PRESENT":
+                blocked_raw = resolve_source_artifact(
+                    precision.get("artifact_ref"), root=artifact_root,
+                    expected_kind="market_candles",
+                    expected_scope={"source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "1m"},
+                )
+                precision_path.parent.mkdir(parents=True, exist_ok=True)
+                precision_path.write_bytes(blocked_raw)
+            elif precision.get("source_file_state") == "MISSING":
+                pass
+            else:
+                raise RawSourceCaptureError("FULL_REPLAY_BLOCKED_PRECISION_STATE_NOT_REPRODUCIBLE")
+
+            if recovery_raw is not None:
+                recovery_path = root / "data/forward/gateio_1m_recovery_24h_evidence.json"
+                recovery_path.parent.mkdir(parents=True, exist_ok=True)
+                recovery_path.write_bytes(recovery_raw)
+
+            news = evidence.get("news_source")
+            if not isinstance(news, Mapping):
+                raise RawSourceCaptureError("FULL_REPLAY_NEWS_SOURCE_MISSING")
+            news_raw = resolve_source_artifact(
+                news.get("artifact_ref"), root=artifact_root,
+                expected_kind="news_snapshot",
+                expected_scope={"source": "hes_news_monitor", "symbol": "GLOBAL", "timeframe": None},
+            )
+            news_path = root / "news/news_brief_latest.json"
+            news_path.parent.mkdir(parents=True, exist_ok=True)
+            news_path.write_bytes(news_raw)
+
+            journal_path = root / "data/forward/trade_journal_v2.jsonl"
+            journal_status = journal_input.get("status")
+            if journal_status in {"PRESENT", "EMPTY"}:
+                journal_path.parent.mkdir(parents=True, exist_ok=True)
+                if journal_status == "PRESENT":
+                    journal_raw = resolve_source_artifact(
+                        journal_input.get("artifact_ref"), root=artifact_root,
+                        expected_kind="decision_journal",
+                        expected_scope={"source": "hes_mother_runtime", "symbol": "BTC_USDT", "timeframe": None},
+                    )
+                    journal_path.write_bytes(journal_raw)
+                else:
+                    journal_path.write_bytes(b"")
+            elif journal_status == "UNSAFE_PATH":
+                journal_path.parent.mkdir(parents=True, exist_ok=True)
+                journal_path.mkdir()
+            # MISSING is represented by the absence of the exact journal path.
+
+            runtime_scope = {
+                "source": "hes_mother_runtime", "symbol": "BTC_USDT", "timeframe": None,
+            }
+            for relative, item in runtime_inputs.get("policy_config_files", {}).items():
+                if not isinstance(item, Mapping):
+                    raise RawSourceCaptureError("FULL_REPLAY_POLICY_CONFIG_ENTRY_INVALID")
+                status = item.get("status")
+                config_path = root / relative
+                if status == "PRESENT":
+                    config_raw = resolve_source_artifact(
+                        item.get("artifact_ref"), root=artifact_root,
+                        expected_kind="runtime_config", expected_scope=runtime_scope,
+                    )
+                    config_path.parent.mkdir(parents=True, exist_ok=True)
+                    config_path.write_bytes(config_raw)
+                elif status == "EMPTY":
+                    config_path.parent.mkdir(parents=True, exist_ok=True)
+                    config_path.write_bytes(b"")
+                elif status == "MISSING":
+                    pass
+                else:
+                    raise RawSourceCaptureError("FULL_REPLAY_POLICY_CONFIG_STATE_UNSAFE")
+
+            env_keys = (
+                "HES_NEWS_MONITOR_SNAPSHOT",
+                "HES_NEWS_MONITOR_INTERVAL_SECONDS",
+                "HES_TRADE_JOURNAL_PATH",
+            )
+            previous_env = {key: os.environ.get(key) for key in env_keys}
+            try:
+                os.environ["HES_NEWS_MONITOR_SNAPSHOT"] = str(news_path)
+                os.environ["HES_NEWS_MONITOR_INTERVAL_SECONDS"] = str(
+                    runtime_inputs.get("news_monitor_interval_seconds")
+                )
+                os.environ["HES_TRADE_JOURNAL_PATH"] = str(journal_path)
+                from web.mother_runtime_dashboard_view import read_mother_runtime_dashboard
+                payload = read_mother_runtime_dashboard(
+                    data_root=root, journal_path=journal_path, now=observed,
+                )
+            finally:
+                for key, value in previous_env.items():
+                    if value is None:
+                        os.environ.pop(key, None)
+                    else:
+                        os.environ[key] = value
+
+            from scripts.ops.mother_decision_journal_writer_v1 import build_mother_journal_record
+            recomputed = build_mother_journal_record(payload)
+            stored_evidence = journal_event.get("gate_evidence")
+            if not isinstance(stored_evidence, Mapping):
+                raise RawSourceCaptureError("FULL_REPLAY_STORED_EVIDENCE_INVALID")
+            expected_evidence = {
+                key: value for key, value in stored_evidence.items()
+                if key != "raw_source_artifacts"
+            }
+            if recomputed.get("gate_evidence") != expected_evidence:
+                for key, value in recomputed.get("gate_evidence", {}).items():
+                    if expected_evidence.get(key) != value:
+                        raise RawSourceCaptureError("FULL_REPLAY_EVIDENCE_PROJECTION_MISMATCH:" + str(key))
+                raise RawSourceCaptureError("FULL_REPLAY_EVIDENCE_PROJECTION_SET_MISMATCH")
+
+            excluded = {
+                "event_id", "gate_evidence", "gate_evidence_sha256",
+                "event_sha256", "source_hashes",
+            }
+            for key, value in recomputed.items():
+                if key in excluded:
+                    continue
+                if journal_event.get(key) != value:
+                    raise RawSourceCaptureError("FULL_REPLAY_JOURNAL_PROJECTION_MISMATCH:" + key)
+            stored_hashes = journal_event.get("source_hashes")
+            if not isinstance(stored_hashes, Mapping):
+                raise RawSourceCaptureError("FULL_REPLAY_SOURCE_HASHES_INVALID")
+            for key, value in recomputed.get("source_hashes", {}).items():
+                if stored_hashes.get(key) != value:
+                    raise RawSourceCaptureError("FULL_REPLAY_SOURCE_HASH_MISMATCH:" + key)
+
+            return {
+                "status": "VERIFIED",
+                "stage_agents": list(payload.get("executed_specialists", [])),
+                "trace_id": payload.get("trace_id"),
+                "audit_sha256": payload.get("audit_sha256"),
+                "snapshot_sha256": payload.get("snapshot_sha256"),
+                "decision": payload.get("decision"),
+                "recovery_status": (payload.get("recovery_evidence") or {}).get("status")
+                if isinstance(payload.get("recovery_evidence"), Mapping) else None,
+            }
+    except (SourceArtifactError, RawSourceCaptureError, KeyError, TypeError, ValueError, OSError) as exc:
+        return {"status": "UNVERIFIABLE", "reason_code": str(exc)[:180] or "FULL_MOTHER_REPLAY_INVALID"}
 
 
 _RECOVERY_ARTIFACT_NAMES = (
