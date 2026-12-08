@@ -1,0 +1,131 @@
+"""Deterministic, fail-closed replay of a witnessed Mother decision journal event."""
+from __future__ import annotations
+
+from copy import deepcopy
+import hashlib
+import json
+from typing import Any, Mapping
+
+
+SCHEMA = "hes_mother_decision_journal_event_v1"
+CONTRACT = "hes-mother-authority-contract-v1"
+
+
+def _canonical(value: Any) -> bytes:
+    return json.dumps(
+        value, sort_keys=True, separators=(",", ":"),
+        ensure_ascii=True, allow_nan=False,
+    ).encode("utf-8")
+
+
+def _sha(value: Any) -> str:
+    return hashlib.sha256(_canonical(value)).hexdigest()
+
+
+def _unverifiable(reason: str) -> dict[str, Any]:
+    return {
+        "schema": "hes_mother_decision_replay_v1",
+        "status": "UNVERIFIABLE",
+        "reason_codes": [reason],
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+
+
+def replay_mother_decision_event_v1(event: Mapping[str, Any]) -> dict[str, Any]:
+    """Recompute the v1 authority adjudication from one immutable journal event.
+
+    This verifies the complete stored evidence envelope and the Mother
+    Candidate/Proposal conflict rule. It deliberately does not infer candle
+    values or re-run market indicators from hashes alone.
+    """
+    if not isinstance(event, Mapping):
+        return _unverifiable("JOURNAL_EVENT_NOT_A_MAPPING")
+    try:
+        row = deepcopy(dict(event))
+        if row.get("schema") != SCHEMA:
+            return _unverifiable("JOURNAL_SCHEMA_UNSUPPORTED")
+        event_sha = row.pop("event_sha256", None)
+        if not isinstance(event_sha, str) or len(event_sha) != 64 or _sha(row) != event_sha:
+            return _unverifiable("JOURNAL_EVENT_HASH_MISMATCH")
+        evidence = row.get("gate_evidence")
+        if not isinstance(evidence, Mapping):
+            return _unverifiable("MOTHER_GATE_EVIDENCE_MISSING")
+        evidence_sha = row.get("gate_evidence_sha256")
+        if not isinstance(evidence_sha, str) or _sha(evidence) != evidence_sha:
+            return _unverifiable("MOTHER_GATE_EVIDENCE_HASH_MISMATCH")
+        stages = evidence.get("stages")
+        if not isinstance(stages, list):
+            return _unverifiable("MOTHER_STAGES_MISSING")
+        decisions = [stage for stage in stages if isinstance(stage, Mapping) and stage.get("agent") == "decision"]
+        if len(decisions) != 1:
+            return _unverifiable("MOTHER_DECISION_STAGE_INVALID")
+        decision_stage = decisions[0]
+        authority = decision_stage.get("mother_authority")
+        if not isinstance(authority, Mapping) or authority.get("contract_version") != CONTRACT:
+            return _unverifiable("MOTHER_AUTHORITY_CONTRACT_MISSING")
+        if authority.get("final_arbiter") != "MOTHER":
+            return _unverifiable("MOTHER_FINAL_ARBITER_INVALID")
+
+        lane = evidence.get("strategy_family_paper_lane")
+        lane = lane if isinstance(lane, Mapping) else {}
+        candidate = lane.get("selected_candidate")
+        candidate = candidate if isinstance(candidate, Mapping) else {}
+        proposal = evidence.get("strategy_proposal")
+        proposal = proposal if isinstance(proposal, Mapping) else {}
+        candidate_direction = candidate.get("direction")
+        proposal_direction = proposal.get("direction")
+        candidate_direction = candidate_direction if candidate_direction in ("LONG", "SHORT") else "NONE"
+        proposal_direction = proposal_direction if proposal_direction in ("LONG", "SHORT") else "NONE"
+        conflict = candidate_direction in ("LONG", "SHORT") and proposal_direction in ("LONG", "SHORT") and candidate_direction != proposal_direction
+
+        if authority.get("candidate_direction") != candidate_direction:
+            return _unverifiable("MOTHER_CANDIDATE_DIRECTION_MISMATCH")
+        if authority.get("proposal_direction") != proposal_direction:
+            return _unverifiable("MOTHER_PROPOSAL_DIRECTION_MISMATCH")
+        if authority.get("candidate_proposal_conflict") is not conflict:
+            return _unverifiable("MOTHER_CONFLICT_CLASSIFICATION_MISMATCH")
+        if authority.get("conflict_policy") != "NO_TRADE_FAIL_CLOSED":
+            return _unverifiable("MOTHER_CONFLICT_POLICY_UNSUPPORTED")
+        if authority.get("candidate_can_override_proposal") is not False:
+            return _unverifiable("MOTHER_CANDIDATE_OVERRIDE_FORBIDDEN")
+        if authority.get("candidate_can_bypass_confirmation_or_risk") is not False:
+            return _unverifiable("MOTHER_GATE_BYPASS_FORBIDDEN")
+
+        reasons = decision_stage.get("reason_codes")
+        reasons = reasons if isinstance(reasons, list) and all(isinstance(x, str) for x in reasons) else None
+        if reasons is None:
+            return _unverifiable("MOTHER_DECISION_REASONS_INVALID")
+        has_conflict_reason = "MOTHER_CANDIDATE_PROPOSAL_CONFLICT" in reasons
+        if has_conflict_reason is not conflict:
+            return _unverifiable("MOTHER_CONFLICT_REASON_MISMATCH")
+        if authority.get("final_decision") != "NO_TRADE":
+            return _unverifiable("MOTHER_AUTHORITY_FINAL_DECISION_INVALID")
+        if row.get("decision") != "NO_TRADE" or row.get("final_direction") != "NONE":
+            return _unverifiable("MOTHER_FINAL_DECISION_NOT_FAIL_CLOSED")
+        if row.get("candidate_direction") != candidate_direction:
+            return _unverifiable("JOURNAL_CANDIDATE_DIRECTION_MISMATCH")
+        if row.get("proposal_direction") != proposal_direction:
+            return _unverifiable("JOURNAL_PROPOSAL_DIRECTION_MISMATCH")
+        if row.get("execution_enabled") is not False or row.get("orders_placed") is not False:
+            return _unverifiable("MOTHER_EXECUTION_BOUNDARY_VIOLATION")
+        if not isinstance(row.get("event_id"), str) or not row["event_id"].startswith("hes-mother-"):
+            return _unverifiable("MOTHER_EVENT_ID_INVALID")
+
+        return {
+            "schema": "hes_mother_decision_replay_v1",
+            "status": "VERIFIED",
+            "event_id": row["event_id"],
+            "decision": "NO_TRADE",
+            "direction": "NONE",
+            "candidate_direction": candidate_direction,
+            "proposal_direction": proposal_direction,
+            "candidate_proposal_conflict": conflict,
+            "reason_codes": sorted(set(reasons)),
+            "gate_evidence_sha256": evidence_sha,
+            "event_sha256": event_sha,
+            "execution_enabled": False,
+            "orders_placed": False,
+        }
+    except (TypeError, ValueError, KeyError, OverflowError):
+        return _unverifiable("MOTHER_REPLAY_INPUT_INVALID")
