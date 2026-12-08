@@ -292,3 +292,23 @@ The positive 24-hour bundle is a deterministic synthetic test fixture that passe
 
 ### Safety boundary
 PR #605 remains Draft and unmerged; PR #604 remains Draft and unmerged. No merge, deployment, VPS mutation, production Journal write, service/scheduler/feed change, Paper/Live authority increase, or order execution was performed.
+
+
+## Positive recovery replay adversarial closure — 2026-12-08
+
+**Exact validated code/test head:** `15a36c2131e4bdce0f8073ffdb82c0b6690ab077`  
+**PR #605:** OPEN / Draft / unmerged.
+
+Extended the positive VERIFIED recovery replay E2E to prove:
+- A second complete Mother replay reconstructs the same seven-stage list, Trace ID, and Audit hash, while preserving VERIFIED recovery and dependency-closure status.
+- Tampering with the archived 24-hour sample ledger makes full Mother replay return UNVERIFIABLE.
+- Removing the archived release manifest makes full Mother replay return UNVERIFIABLE.
+- Exact original artifact bytes are restored in the test after each adversarial case; the fixture remains isolated and does not alter production data.
+
+**Exact-head CI for `15a36c2131e4bdce0f8073ffdb82c0b6690ab077`:**
+- Full repository regression: **1,922 passed, 84 subtests passed** (run `48123034855`).
+- Dashboard-native path: PASS (run `48123034766`).
+- Browser-render smoke: PASS (run `48123034763`).
+- Exact-head checks: **3/3 successful**.
+
+The positive 24-hour bundle remains a synthetic validator-accepted test fixture, not a new live 24-hour Gate.io soak. Operational soak evidence remains separate. PR #604 and PR #605 remain Draft/unmerged; no merge, deployment, VPS mutation, production Journal write, service/scheduler/feed change, execution-authority change, or order activity was performed.
