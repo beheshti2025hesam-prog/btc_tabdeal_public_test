@@ -370,30 +370,32 @@ def run_once(
     data_root: str | Path = ROOT,
     journal_path: str | Path | None = None,
     mother_payload: Mapping[str, Any] | None = None,
+    capture_raw_sources: bool = True,
 ) -> dict[str, Any]:
     if mother_payload is None:
         from web.mother_runtime_dashboard_view import read_mother_runtime_dashboard
         mother_payload = read_mother_runtime_dashboard(data_root=data_root)
     record = build_mother_journal_record(mother_payload)
-    raw_sources = capture_mother_raw_sources_v1(
-        data_root=data_root,
-        market_data_provenance=record["gate_evidence"]["market_data_provenance"],
-        news_context=record["gate_evidence"]["news_context"],
-        artifact_root=Path(data_root) / "data/forward/source_artifacts",
-    )
-    record["gate_evidence"]["raw_source_artifacts"] = raw_sources
-    raw_sources_sha256 = _sha(raw_sources)
-    record["source_artifacts_sha256"] = raw_sources_sha256
-    record["source_hashes"]["raw_source_artifacts_sha256"] = raw_sources_sha256
-    # Raw source bytes are part of event identity: a change outside the bounded
-    # indicator window must not be collapsed into an older Journal event.
-    record["event_id"] = "hes-mother-" + _sha({
-        "prior_event_id": record["event_id"],
-        "raw_source_artifacts_sha256": raw_sources_sha256,
-    })
-    record["gate_evidence_sha256"] = _sha(record["gate_evidence"])
-    record.pop("event_sha256", None)
-    record["event_sha256"] = _sha(record)
+    if capture_raw_sources:
+        raw_sources = capture_mother_raw_sources_v1(
+            data_root=data_root,
+            market_data_provenance=record["gate_evidence"]["market_data_provenance"],
+            news_context=record["gate_evidence"]["news_context"],
+            artifact_root=Path(data_root) / "data/forward/source_artifacts",
+        )
+        record["gate_evidence"]["raw_source_artifacts"] = raw_sources
+        raw_sources_sha256 = _sha(raw_sources)
+        record["source_artifacts_sha256"] = raw_sources_sha256
+        record["source_hashes"]["raw_source_artifacts_sha256"] = raw_sources_sha256
+        # Raw source bytes are part of event identity: a change outside the bounded
+        # indicator window must not be collapsed into an older Journal event.
+        record["event_id"] = "hes-mother-" + _sha({
+            "prior_event_id": record["event_id"],
+            "raw_source_artifacts_sha256": raw_sources_sha256,
+        })
+        record["gate_evidence_sha256"] = _sha(record["gate_evidence"])
+        record.pop("event_sha256", None)
+        record["event_sha256"] = _sha(record)
     target = Path(journal_path or os.environ.get(
         "HES_TRADE_JOURNAL_PATH",
         str(Path(data_root) / "data/forward/trade_journal_v2.jsonl"),
