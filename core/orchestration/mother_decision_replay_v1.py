@@ -230,6 +230,8 @@ def replay_mother_decision_event_v1(
             "event_sha256": event_sha,
             "raw_source_status": raw_source_result.get("status") if raw_source_result else "NOT_PRESENT_LEGACY_EVENT",
             "raw_source_artifact_sha256": row.get("source_artifacts_sha256"),
+            "evaluation_replay_status": raw_source_result.get("evaluation_replay_status")
+            if raw_source_result else "NOT_PRESENT_LEGACY_EVENT",
             "execution_enabled": False,
             "orders_placed": False,
         }
