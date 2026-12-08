@@ -644,3 +644,23 @@ def test_mother_journal_replay_rejects_candidate_promotion_without_proposal():
     replay = replay_mother_decision_event_v1(row)
     assert replay["status"] == "UNVERIFIABLE"
     assert replay["reason_codes"] == ["MOTHER_FINAL_DECISION_NOT_PROPOSAL_AUTHORIZED"]
+
+
+def test_mother_replay_preserves_downstream_orchestrator_risk_veto():
+    mother = _directional_mother_fixture()
+    mother["decision"] = "NO_TRADE"
+    mother["reason_codes"] = ["AGENT_GATE_NOT_PASSED:risk"]
+    mother["stages"][4]["state"] = "REJECTED"
+    mother["stages"][4]["reason_codes"] = ["RISK_GATE_NOT_APPROVED"]
+    # The Decision specialist still records its own LONG result, but the
+    # final Mother orchestrator vetoes it after evaluating the Risk stage.
+    row = build_mother_journal_record(mother)
+    replay = replay_mother_decision_event_v1(row)
+
+    assert row["gate_evidence"]["stages"][5]["decision"] == "LONG"
+    assert row["gate_evidence"]["stages"][5]["mother_authority"]["final_decision"] == "LONG"
+    assert replay["status"] == "VERIFIED"
+    assert replay["decision"] == "NO_TRADE"
+    assert replay["direction"] == "NONE"
+    assert replay["execution_enabled"] is False
+    assert replay["orders_placed"] is False
