@@ -54,7 +54,6 @@ These checks validate PR #598's final code head. They do not constitute an indep
 - Persist the exact raw market/news source-file digests inside the Journal evidence envelope and provide immutable, independently addressable source artifacts so Replay can retrieve and validate original bytes rather than relying on an external run report.
 - On a live snapshot that actually emits a Trend candidate, assert its exact source-byte binding alongside Range. The current live snapshot emitted zero Trend candidates; the deterministic persisted fixture proves the candidate path and shared-snapshot binding separately.
 - Full data-to-decision replay from independently addressable immutable raw market/news source bytes, including recomputation of indicators and family outputs. Current replay verifies the stored authority/evidence envelope and exact journal reason set; it does not regenerate raw candles or indicators from hashes alone.
-- Independent human review of the exact combined head. No independent review submission exists yet; automated CI and internal code inspection do not substitute for it.
 - Independent human review of the exact combined head remains required; CI and internal review are not a substitute.
 
 ## Follow-on integration proof — PR #599
