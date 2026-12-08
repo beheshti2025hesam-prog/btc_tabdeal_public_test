@@ -16,6 +16,8 @@ import math
 
 from core.orchestration.mother_decision_replay_v1 import replay_mother_decision_event_v1
 from forward.forward_journal_v1 import ForwardJournalV1
+from forward.global_market_data_reader_v1 import build_market_data_batch_provenance, load_market_input
+from forward.range_research_observer_v1 import build_range_input_window_provenance
 from scripts.ops.mother_decision_journal_writer_v1 import run_once
 
 
@@ -134,12 +136,19 @@ def test_persisted_market_news_mother_journal_and_replay_complete_without_mocks(
         len(item["input_batch_sha256"]) == 64
         for item in market_provenance["timeframes"].values()
     )
+    reloaded = load_market_input(root=tmp_path, now=int(datetime.now(timezone.utc).timestamp()))
+    assert market_provenance == build_market_data_batch_provenance(reloaded)
+    expected_range_inputs = build_range_input_window_provenance(reloaded["timeframes"])
     lane = evidence["strategy_family_paper_lane"]
     matrix = lane["family_evaluation_matrix"]
     shared_snapshot = matrix["shared_snapshot_sha256"]
     assert isinstance(shared_snapshot, str) and len(shared_snapshot) == 64
     assert matrix["families"]["range_mean_reversion"]["snapshot_sha256"] == shared_snapshot
-    for candidate in matrix["families"]["trend_breakout"]["candidates"]:
+    assert matrix["families"]["range_mean_reversion"]["input_window_sha256"] == expected_range_inputs["input_window_sha256"]
+    trend_family = matrix["families"]["trend_breakout"]
+    assert trend_family["candidate_count"] == 1
+    assert len(trend_family["candidates"]) == 1
+    for candidate in trend_family["candidates"]:
         assert candidate["shared_snapshot_sha256"] == shared_snapshot
 
     assert event["execution_enabled"] is False
