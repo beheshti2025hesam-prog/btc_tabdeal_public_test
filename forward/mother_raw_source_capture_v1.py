@@ -378,6 +378,28 @@ def capture_mother_raw_sources_v1(
     elif recovery_source["status"] == "VERIFIED":
         raise RawSourceCaptureError("RECOVERY_EVIDENCE_FILE_MISSING")
 
+    journal_input_path = root / "data/forward/trade_journal_v2.jsonl"
+    if journal_input_path.is_symlink():
+        decision_journal_input: dict[str, Any] = {"status": "UNSAFE_PATH"}
+    elif not journal_input_path.exists():
+        decision_journal_input = {"status": "MISSING"}
+    elif not journal_input_path.is_file():
+        decision_journal_input = {"status": "UNSAFE_PATH"}
+    elif journal_input_path.stat().st_size == 0:
+        decision_journal_input = {"status": "EMPTY", "byte_length": 0}
+    else:
+        journal_input_raw = _read_plain_source_file(journal_input_path)
+        journal_input_ref = store_source_artifact(
+            journal_input_raw, root=storage_root, kind="decision_journal",
+            scope={"source": "hes_mother_runtime", "symbol": "BTC_USDT", "timeframe": None},
+        )
+        decision_journal_input = {
+            "status": "PRESENT",
+            "artifact_ref": journal_input_ref,
+            "raw_file_sha256": _sha(journal_input_raw),
+            "byte_length": len(journal_input_raw),
+        }
+
     if news_snapshot_path is None:
         configured = os.environ.get("HES_NEWS_MONITOR_SNAPSHOT")
         news_path = Path(configured) if configured else root / "news/news_brief_latest.json"
@@ -415,6 +437,7 @@ def capture_mother_raw_sources_v1(
         "recovery_evidence_context": dict(recovery_evidence_context)
         if isinstance(recovery_evidence_context, Mapping) else {"status": "NOT_PROVIDED"},
         "recovery_source": recovery_source,
+        "decision_journal_input": decision_journal_input,
         "news_source": {
             "artifact_ref": news_reference,
             "snapshot_sha256": snapshot_hash,
@@ -548,6 +571,26 @@ def verify_mother_raw_sources_v1(
                 raise RawSourceCaptureError("RAW_SOURCE_RECOVERY_CONTEXT_HASH_MISMATCH")
         elif recovery_source.get("status") == "VERIFIED":
             raise RawSourceCaptureError("RAW_SOURCE_RECOVERY_ARTIFACT_MISSING")
+        decision_journal_input = evidence.get(
+            "decision_journal_input", {"status": "NOT_PROVIDED"}
+        )
+        if not isinstance(decision_journal_input, Mapping) or decision_journal_input.get("status") not in {
+            "PRESENT", "MISSING", "EMPTY", "UNSAFE_PATH", "NOT_PROVIDED"
+        }:
+            raise RawSourceCaptureError("RAW_SOURCE_DECISION_JOURNAL_INPUT_INVALID")
+        journal_ref = decision_journal_input.get("artifact_ref")
+        if decision_journal_input.get("status") == "PRESENT":
+            journal_raw = resolve_source_artifact(
+                journal_ref, root=artifact_root, expected_kind="decision_journal",
+                expected_scope={"source": "hes_mother_runtime", "symbol": "BTC_USDT", "timeframe": None},
+            )
+            if (
+                _sha(journal_raw) != decision_journal_input.get("raw_file_sha256")
+                or len(journal_raw) != decision_journal_input.get("byte_length")
+            ):
+                raise RawSourceCaptureError("RAW_SOURCE_DECISION_JOURNAL_HASH_MISMATCH")
+        elif journal_ref is not None:
+            raise RawSourceCaptureError("RAW_SOURCE_DECISION_JOURNAL_UNEXPECTED_ARTIFACT")
         news = evidence.get("news_source")
         if not isinstance(news, Mapping):
             raise RawSourceCaptureError("RAW_SOURCE_NEWS_MISSING")
@@ -574,6 +617,8 @@ def verify_mother_raw_sources_v1(
             "precision_source_sha256": precision_digest,
             "recovery_evidence_status": recovery.get("status"),
             "recovery_evidence_file_sha256": recovery_source.get("raw_file_sha256"),
+            "decision_journal_input_status": decision_journal_input.get("status"),
+            "decision_journal_input_sha256": decision_journal_input.get("raw_file_sha256"),
         }
     except (SourceArtifactError, RawSourceCaptureError, KeyError, TypeError, ValueError, OSError) as exc:
         return {
