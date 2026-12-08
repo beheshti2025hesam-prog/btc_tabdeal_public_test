@@ -1,8 +1,8 @@
 """Content-addressed immutable source artifacts for deterministic HES replay.
 
-This module stores original source bytes outside Git and returns a small typed
-reference suitable for a Journal evidence envelope. It deliberately does not
-write to the decision journal or grant trading authority.
+The store persists exact source bytes outside Git and returns a typed reference
+for a Journal evidence envelope. All filesystem traversal is descriptor-relative
+and rejects symlinks; this module never writes the decision Journal.
 """
 from __future__ import annotations
 
@@ -11,14 +11,18 @@ import os
 from pathlib import Path
 import re
 import secrets
+import stat
 from typing import Any, Mapping
 
 SCHEMA = "hes_source_artifact_ref_v1"
 _ALLOWED_KINDS = frozenset({
     "market_candles", "news_snapshot", "market_snapshot", "recovery_evidence",
 })
+_TIMEFRAME_REQUIRED_KINDS = frozenset({"market_candles", "market_snapshot"})
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _MAX_ARTIFACT_BYTES = 64 * 1024 * 1024
+_DIR_FLAGS = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
+_FILE_FLAGS = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
 
 
 class SourceArtifactError(ValueError):
@@ -29,7 +33,13 @@ def _digest(raw: bytes) -> str:
     return sha256(raw).hexdigest()
 
 
-def _validate_scope(scope: Any) -> dict[str, str | None]:
+def _validate_kind(kind: Any) -> str:
+    if not isinstance(kind, str) or kind not in _ALLOWED_KINDS:
+        raise SourceArtifactError("SOURCE_ARTIFACT_KIND_INVALID")
+    return kind
+
+
+def _validate_scope(scope: Any, *, kind: str) -> dict[str, str | None]:
     if not isinstance(scope, Mapping):
         raise SourceArtifactError("SOURCE_ARTIFACT_SCOPE_INVALID")
     if set(scope) != {"source", "symbol", "timeframe"}:
@@ -41,6 +51,9 @@ def _validate_scope(scope: Any) -> dict[str, str | None]:
             raise SourceArtifactError("SOURCE_ARTIFACT_SCOPE_INVALID")
         result[key] = value
     timeframe = scope.get("timeframe")
+    required = kind in _TIMEFRAME_REQUIRED_KINDS
+    if required and (not isinstance(timeframe, str) or not timeframe or timeframe != timeframe.strip()):
+        raise SourceArtifactError("SOURCE_ARTIFACT_TIMEFRAME_REQUIRED")
     if timeframe is not None and (
         not isinstance(timeframe, str) or not timeframe or timeframe != timeframe.strip()
         or len(timeframe) > 32
@@ -50,27 +63,97 @@ def _validate_scope(scope: Any) -> dict[str, str | None]:
     return result
 
 
-def _safe_root(root: str | Path, *, create: bool) -> Path:
-    raw_root = Path(root).expanduser()
-    if raw_root.exists() and raw_root.is_symlink():
-        raise SourceArtifactError("SOURCE_ARTIFACT_ROOT_SYMLINK")
-    if not raw_root.exists():
-        if not create:
-            raise SourceArtifactError("SOURCE_ARTIFACT_ROOT_MISSING")
-        raw_root.mkdir(parents=True, mode=0o700)
-    resolved = raw_root.resolve(strict=True)
-    if not resolved.is_dir() or resolved.is_symlink():
+def _require_dirfd_support() -> None:
+    if not hasattr(os, "O_NOFOLLOW") or os.open not in os.supports_dir_fd:
+        raise SourceArtifactError("SOURCE_ARTIFACT_SECURE_DIRFD_UNAVAILABLE")
+
+
+def _open_absolute_directory(path: str | Path, *, create: bool) -> int:
+    """Open every component without following symlinks, optionally creating it."""
+    _require_dirfd_support()
+    absolute = Path(os.path.abspath(os.path.expanduser(os.fspath(path))))
+    if not absolute.is_absolute():
         raise SourceArtifactError("SOURCE_ARTIFACT_ROOT_INVALID")
-    return resolved
-
-
-def _ensure_real_directory(path: Path) -> None:
+    fd = os.open("/", _DIR_FLAGS)
     try:
-        path.mkdir(mode=0o700)
-    except FileExistsError:
-        pass
-    if path.is_symlink() or not path.is_dir():
-        raise SourceArtifactError("SOURCE_ARTIFACT_DIRECTORY_UNSAFE")
+        for part in absolute.parts[1:]:
+            if part in ("", ".", ".."):
+                raise SourceArtifactError("SOURCE_ARTIFACT_ROOT_INVALID")
+            try:
+                child = os.open(part, _DIR_FLAGS, dir_fd=fd)
+            except FileNotFoundError:
+                if not create:
+                    raise SourceArtifactError("SOURCE_ARTIFACT_ROOT_MISSING")
+                try:
+                    os.mkdir(part, mode=0o700, dir_fd=fd)
+                except FileExistsError:
+                    pass
+                try:
+                    child = os.open(part, _DIR_FLAGS, dir_fd=fd)
+                except OSError as exc:
+                    raise SourceArtifactError("SOURCE_ARTIFACT_ROOT_UNSAFE") from exc
+            except OSError as exc:
+                raise SourceArtifactError("SOURCE_ARTIFACT_ROOT_UNSAFE") from exc
+            os.close(fd)
+            fd = child
+        if not stat.S_ISDIR(os.fstat(fd).st_mode):
+            raise SourceArtifactError("SOURCE_ARTIFACT_ROOT_INVALID")
+        return fd
+    except Exception:
+        os.close(fd)
+        raise
+
+
+def _open_child_directory(parent_fd: int, name: str, *, create: bool) -> int:
+    try:
+        return os.open(name, _DIR_FLAGS, dir_fd=parent_fd)
+    except FileNotFoundError:
+        if not create:
+            raise SourceArtifactError("SOURCE_ARTIFACT_DIRECTORY_MISSING")
+        try:
+            os.mkdir(name, mode=0o700, dir_fd=parent_fd)
+        except FileExistsError:
+            pass
+        try:
+            return os.open(name, _DIR_FLAGS, dir_fd=parent_fd)
+        except OSError as exc:
+            raise SourceArtifactError("SOURCE_ARTIFACT_DIRECTORY_UNSAFE") from exc
+    except OSError as exc:
+        raise SourceArtifactError("SOURCE_ARTIFACT_DIRECTORY_UNSAFE") from exc
+
+
+def _open_artifact_parent(root_fd: int, digest: str, *, create: bool) -> int:
+    current = os.dup(root_fd)
+    try:
+        for part in ("sha256", digest[:2], digest[2:4]):
+            child = _open_child_directory(current, part, create=create)
+            os.close(current)
+            current = child
+        return current
+    except Exception:
+        os.close(current)
+        raise
+
+
+def _read_regular_file(parent_fd: int, name: str) -> bytes:
+    try:
+        fd = os.open(name, _FILE_FLAGS, dir_fd=parent_fd)
+    except FileNotFoundError as exc:
+        raise SourceArtifactError("SOURCE_ARTIFACT_NOT_FOUND") from exc
+    except OSError as exc:
+        raise SourceArtifactError("SOURCE_ARTIFACT_TARGET_UNSAFE") from exc
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise SourceArtifactError("SOURCE_ARTIFACT_TARGET_UNSAFE")
+        chunks: list[bytes] = []
+        while True:
+            chunk = os.read(fd, 1024 * 1024)
+            if not chunk:
+                break
+            chunks.append(chunk)
+        return b"".join(chunks)
+    finally:
+        os.close(fd)
 
 
 def store_source_artifact(
@@ -85,51 +168,60 @@ def store_source_artifact(
         raise SourceArtifactError("SOURCE_ARTIFACT_BYTES_REQUIRED")
     if not raw or len(raw) > _MAX_ARTIFACT_BYTES:
         raise SourceArtifactError("SOURCE_ARTIFACT_SIZE_INVALID")
-    if kind not in _ALLOWED_KINDS:
-        raise SourceArtifactError("SOURCE_ARTIFACT_KIND_INVALID")
-    safe_scope = _validate_scope(scope)
-    base = _safe_root(root, create=True)
+    kind = _validate_kind(kind)
+    safe_scope = _validate_scope(scope, kind=kind)
+    root_fd = _open_absolute_directory(root, create=True)
     digest = _digest(raw)
-    relative = Path("sha256") / digest[:2] / digest[2:4] / digest
-    parent = base / relative.parent
-    current = base
-    for part in relative.parent.parts:
-        current = current / part
-        _ensure_real_directory(current)
-    target = base / relative
-
-    # A pre-existing digest path is accepted only if it is a regular file
-    # containing the exact bytes. Never replace or follow a symlink.
-    if target.exists() or target.is_symlink():
-        if target.is_symlink() or not target.is_file():
-            raise SourceArtifactError("SOURCE_ARTIFACT_TARGET_UNSAFE")
-        existing = target.read_bytes()
-        if _digest(existing) != digest or existing != raw:
-            raise SourceArtifactError("SOURCE_ARTIFACT_CONTENT_COLLISION")
-    else:
-        temporary = parent / (".tmp-" + secrets.token_hex(16))
-        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
-        if hasattr(os, "O_NOFOLLOW"):
-            flags |= os.O_NOFOLLOW
-        fd = os.open(temporary, flags, 0o600)
+    parent_fd = -1
+    try:
+        parent_fd = _open_artifact_parent(root_fd, digest, create=True)
+        target = digest
         try:
-            with os.fdopen(fd, "wb", closefd=True) as handle:
-                handle.write(raw)
-                handle.flush()
-                os.fsync(handle.fileno())
+            existing = _read_regular_file(parent_fd, target)
+        except SourceArtifactError as exc:
+            if str(exc) != "SOURCE_ARTIFACT_NOT_FOUND":
+                raise
+            temporary = ".tmp-" + secrets.token_hex(16)
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+            temp_fd = os.open(temporary, flags, 0o600, dir_fd=parent_fd)
             try:
-                # Hard-link is atomic and fails rather than overwriting a raced target.
-                os.link(temporary, target, follow_symlinks=False)
-            except FileExistsError:
-                if target.is_symlink() or not target.is_file() or target.read_bytes() != raw:
-                    raise SourceArtifactError("SOURCE_ARTIFACT_CONTENT_COLLISION")
+                view = memoryview(raw)
+                while view:
+                    written = os.write(temp_fd, view)
+                    if written <= 0:
+                        raise SourceArtifactError("SOURCE_ARTIFACT_WRITE_FAILED")
+                    view = view[written:]
+                os.fsync(temp_fd)
             finally:
-                temporary.unlink(missing_ok=True)
-        except Exception:
-            temporary.unlink(missing_ok=True)
-            raise
-        if target.is_symlink() or not target.is_file() or _digest(target.read_bytes()) != digest:
-            raise SourceArtifactError("SOURCE_ARTIFACT_POSTWRITE_DIGEST_MISMATCH")
+                os.close(temp_fd)
+            try:
+                try:
+                    os.link(
+                        temporary, target,
+                        src_dir_fd=parent_fd, dst_dir_fd=parent_fd,
+                        follow_symlinks=False,
+                    )
+                except FileExistsError:
+                    raced = _read_regular_file(parent_fd, target)
+                    if raced != raw:
+                        raise SourceArtifactError("SOURCE_ARTIFACT_CONTENT_COLLISION")
+                os.unlink(temporary, dir_fd=parent_fd)
+                # Persist both publication and temporary-name removal.
+                os.fsync(parent_fd)
+            except Exception:
+                try:
+                    os.unlink(temporary, dir_fd=parent_fd)
+                    os.fsync(parent_fd)
+                except FileNotFoundError:
+                    pass
+                raise
+            existing = _read_regular_file(parent_fd, target)
+        if len(existing) != len(raw) or _digest(existing) != digest or existing != raw:
+            raise SourceArtifactError("SOURCE_ARTIFACT_CONTENT_COLLISION")
+    finally:
+        if parent_fd >= 0:
+            os.close(parent_fd)
+        os.close(root_fd)
 
     return {
         "schema": SCHEMA,
@@ -148,15 +240,15 @@ def resolve_source_artifact(
     expected_kind: str | None = None,
     expected_scope: Mapping[str, Any] | None = None,
 ) -> bytes:
-    """Resolve and re-hash original bytes; any ambiguity or mismatch fails closed."""
+    """Resolve and re-hash original bytes; ambiguity or mismatch fails closed."""
     if not isinstance(reference, Mapping) or set(reference) != {
         "schema", "kind", "sha256", "byte_length", "uri", "scope",
     }:
         raise SourceArtifactError("SOURCE_ARTIFACT_REFERENCE_INVALID")
     if reference.get("schema") != SCHEMA:
         raise SourceArtifactError("SOURCE_ARTIFACT_SCHEMA_UNSUPPORTED")
-    kind = reference.get("kind")
-    if kind not in _ALLOWED_KINDS or (expected_kind is not None and kind != expected_kind):
+    kind = _validate_kind(reference.get("kind"))
+    if expected_kind is not None and _validate_kind(expected_kind) != kind:
         raise SourceArtifactError("SOURCE_ARTIFACT_KIND_MISMATCH")
     digest = reference.get("sha256")
     if not isinstance(digest, str) or not _SHA256.fullmatch(digest):
@@ -167,20 +259,19 @@ def resolve_source_artifact(
     expected_uri = "sha256/" + digest[:2] + "/" + digest[2:4] + "/" + digest
     if reference.get("uri") != expected_uri:
         raise SourceArtifactError("SOURCE_ARTIFACT_URI_MISMATCH")
-    scope = _validate_scope(reference.get("scope"))
-    if expected_scope is not None and scope != _validate_scope(expected_scope):
+    scope = _validate_scope(reference.get("scope"), kind=kind)
+    if expected_scope is not None and scope != _validate_scope(expected_scope, kind=kind):
         raise SourceArtifactError("SOURCE_ARTIFACT_SCOPE_MISMATCH")
 
-    base = _safe_root(root, create=False)
-    path = base / expected_uri
-    current = base
-    for part in Path(expected_uri).parts:
-        current = current / part
-        if current.is_symlink():
-            raise SourceArtifactError("SOURCE_ARTIFACT_PATH_SYMLINK")
-    if not path.is_file():
-        raise SourceArtifactError("SOURCE_ARTIFACT_NOT_FOUND")
-    raw = path.read_bytes()
+    root_fd = _open_absolute_directory(root, create=False)
+    parent_fd = -1
+    try:
+        parent_fd = _open_artifact_parent(root_fd, digest, create=False)
+        raw = _read_regular_file(parent_fd, digest)
+    finally:
+        if parent_fd >= 0:
+            os.close(parent_fd)
+        os.close(root_fd)
     if len(raw) != length:
         raise SourceArtifactError("SOURCE_ARTIFACT_LENGTH_MISMATCH")
     if _digest(raw) != digest:
