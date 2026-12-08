@@ -483,6 +483,7 @@ def test_mother_journal_event_replays_exact_authority_and_conflict_decision():
 
 def test_mother_journal_replay_rejects_tampered_or_missing_evidence():
     mother = _mother()
+    mother["stages"][5]["decision"] = "NO_TRADE"
     mother["stages"][5]["mother_authority"] = {
         "contract_version": "hes-mother-authority-contract-v1",
         "final_arbiter": "MOTHER",
