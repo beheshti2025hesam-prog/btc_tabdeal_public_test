@@ -5,6 +5,8 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import tempfile
+from datetime import datetime
 from typing import Any, Mapping
 
 from .global_market_data_reader_v1 import canonical_market_batch_sha256
@@ -451,6 +453,7 @@ def verify_mother_raw_sources_v1(
     evidence: Mapping[str, Any],
     *,
     artifact_root: str | Path,
+    observed_at: str | datetime | None = None,
 ) -> dict[str, Any]:
     """Resolve and revalidate every immutable raw source referenced by Journal evidence."""
     if not isinstance(evidence, Mapping) or evidence.get("schema") != SCHEMA:
@@ -591,6 +594,59 @@ def verify_mother_raw_sources_v1(
                 raise RawSourceCaptureError("RAW_SOURCE_DECISION_JOURNAL_HASH_MISMATCH")
         elif journal_ref is not None:
             raise RawSourceCaptureError("RAW_SOURCE_DECISION_JOURNAL_UNEXPECTED_ARTIFACT")
+        evaluation_replay_status = "NOT_PRESENT"
+        stages = evidence.get("stages")
+        evaluation_stages = [
+            stage for stage in stages
+            if isinstance(stage, Mapping) and stage.get("agent") == "evaluation"
+        ] if isinstance(stages, list) else []
+        if decision_journal_input.get("status") != "NOT_PROVIDED" and evaluation_stages:
+            if len(evaluation_stages) != 1 or observed_at is None:
+                raise RawSourceCaptureError("RAW_SOURCE_EVALUATION_REPLAY_CONTEXT_MISSING")
+            try:
+                replay_clock = (
+                    observed_at if isinstance(observed_at, datetime)
+                    else datetime.fromisoformat(str(observed_at).replace("Z", "+00:00"))
+                )
+                if replay_clock.tzinfo is None or replay_clock.utcoffset() is None:
+                    raise ValueError("timezone required")
+            except (TypeError, ValueError) as exc:
+                raise RawSourceCaptureError("RAW_SOURCE_EVALUATION_REPLAY_CLOCK_INVALID") from exc
+            with tempfile.TemporaryDirectory(prefix="hes-mother-journal-replay-") as temp_dir:
+                replay_journal_path = Path(temp_dir) / "data/forward/trade_journal_v2.jsonl"
+                status = decision_journal_input.get("status")
+                if status in {"PRESENT", "EMPTY"}:
+                    replay_journal_path.parent.mkdir(parents=True, exist_ok=True)
+                    if status == "PRESENT":
+                        replay_journal_path.write_bytes(journal_raw)
+                    else:
+                        replay_journal_path.write_bytes(b"")
+                elif status == "UNSAFE_PATH":
+                    replay_journal_path.parent.mkdir(parents=True, exist_ok=True)
+                    replay_journal_path.mkdir()
+                from core.orchestration.mother_runtime_specialists_v1 import (
+                    EvaluationSpecialistV1, LiveMarketContextV1,
+                )
+                replay_market = LiveMarketContextV1(
+                    data_root=temp_dir, observed_at=replay_clock,
+                    journal_path=replay_journal_path,
+                )
+                replay_result = EvaluationSpecialistV1(replay_market).evaluate({})
+                expected_stage = evaluation_stages[0]
+                actual_stage = {
+                    "agent": replay_result.agent,
+                    "agent_version": replay_result.agent_version,
+                    "state": replay_result.state,
+                    "reason_codes": list(replay_result.reason_codes),
+                    "evidence_refs": list(replay_result.evidence_refs),
+                }
+                expected_projection = {
+                    key: expected_stage.get(key)
+                    for key in ("agent", "agent_version", "state", "reason_codes", "evidence_refs")
+                }
+                if actual_stage != expected_projection:
+                    raise RawSourceCaptureError("RAW_SOURCE_EVALUATION_STAGE_REPLAY_MISMATCH")
+                evaluation_replay_status = "VERIFIED"
         news = evidence.get("news_source")
         if not isinstance(news, Mapping):
             raise RawSourceCaptureError("RAW_SOURCE_NEWS_MISSING")
@@ -619,6 +675,7 @@ def verify_mother_raw_sources_v1(
             "recovery_evidence_file_sha256": recovery_source.get("raw_file_sha256"),
             "decision_journal_input_status": decision_journal_input.get("status"),
             "decision_journal_input_sha256": decision_journal_input.get("raw_file_sha256"),
+            "evaluation_replay_status": evaluation_replay_status,
         }
     except (SourceArtifactError, RawSourceCaptureError, KeyError, TypeError, ValueError, OSError) as exc:
         return {
