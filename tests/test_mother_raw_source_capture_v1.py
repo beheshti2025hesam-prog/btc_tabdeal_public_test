@@ -283,3 +283,17 @@ def test_blocked_precision_capture_preserves_exact_present_source_bytes(tmp_path
     assert replay["status"] == "VERIFIED", replay
     assert replay["precision_source_file_state"] == "PRESENT"
     assert replay["precision_source_sha256"] == _sha(blocked_1m)
+
+
+def test_runtime_code_identity_manifest_covers_imported_mother_dependencies():
+    from forward.mother_raw_source_capture_v1 import _MOTHER_RUNTIME_CODE_FILES
+
+    required_dependencies = {
+        "forward/range_research_observer_v1.py",
+        "scripts/analyze_gateio_snapshot_v1.py",
+        "scripts/runtime_paths_v1.py",
+        "forward/activation_gate_v1.py",
+        "forward/integration_gate_v1.py",
+        "forward/decision_gate_firewall_v1.py",
+    }
+    assert required_dependencies <= set(_MOTHER_RUNTIME_CODE_FILES)
