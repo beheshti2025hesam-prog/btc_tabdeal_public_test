@@ -65,3 +65,40 @@ This PR verifies exact source artifact retrieval and the existing bounded batch 
 - Gate.io public Spot remains the market-data source; execution venue is not an analysis source.
 - Do not interpret exchange `sequence` values generically. Preserve full raw payload bytes and separate venue/event timestamps from local receive timestamps.
 - Existing Journal writer, Mother replay, MarketData reader, and News validation are extended, not rebuilt.
+
+## Session close — 2026-12-08 (authoritative latest state)
+
+This section supersedes earlier status/limitation wording above wherever it conflicts.
+
+### Delivery decision
+- Hard delivery date: **1 Bahman 1405 (21 January 2027)**. Work is reverse-planned from this date.
+- Governing filter: only work that demonstrably moves the usable application toward delivery is currently prioritized. No speculative expansion, parallel redesign, or duplicate implementation.
+- Anti-rework rule: inspect and reuse existing Mother, Journal writer, Replay, source reader, artifact store, and specialist implementations before changing code. Preserve evidence and exact tested commit identities; never infer that a later documentation-only commit has inherited an earlier CI result without checking exact-head CI.
+
+### Latest verified PR state
+- Repository: `beheshti2025hesam-prog/btc_tabdeal_public_test`
+- Working branch: `feat/mother-raw-source-journal-replay-v1-20261208`
+- PR #604: OPEN, Draft, unmerged; hardening head `8bbf2ac52d7852dc008bf5d29409509c93cb2098`; exact-head CI recorded as 1,908 passed + 84 subtests, dashboard-native PASS, browser-render PASS, 3/3 checks.
+- PR #605: OPEN, Draft, unmerged; current head `3bdc8a6c9b137eac46c5a710825616c97284cb33`; validated code head `b31836ce22b4f6ae903eb50e013489650135adb9`; exact-head result recorded for the candidate as 1,913 passed + 84 subtests, dashboard-native PASS, browser-render PASS, 3/3 checks.
+- PR #605 remains stacked on PR #604. Do not merge either PR, deploy, or modify VPS/production until the downstream acceptance gates are met and the integration is independently reviewed.
+
+### Work completed — do not repeat
+1. PR #604 immutable artifact store hardening: descriptor-relative filesystem access, symlink rejection, durability/fsync, typed artifact-scope validation, and regression coverage.
+2. PR #605 exact raw-source capture for Gate.io 15m/1h/4h candle inputs, READY News snapshot, and segmented JSONL source (manifest bytes, all compressed segments, hot tail); replay reconstructs and verifies the logical source stream.
+3. 1m precision-entry raw source is captured and checked against the existing 240-row batch hash.
+4. Recovery-gate context/status is bound into Journal evidence; when recovery JSON exists, its exact bytes and internal digest/run ID are checked.
+5. The pre-decision Mother evaluation Journal input is captured as immutable bytes, or explicitly marked MISSING/EMPTY/UNSAFE.
+6. Replay restores that prior Journal input in an isolated temporary directory and reruns the existing Evaluation specialist at the original observation time. It compares agent version, state, reason codes, and evidence refs. Positive prior-Journal and missing-Journal paths are tested.
+7. Sequence-like exchange fields remain opaque metadata; no generic sequence ordering, continuity, deduplication, or gap semantics are assumed.
+
+### Remaining P0 acceptance gates — next work, no duplicate foundations
+1. Capture and independently verify the full recovery-evidence dependency closure: candidate 1m ledger, sample ledger, collector log, soak wrapper, candidate collector manifest, and release-bound code/manifest inputs. Then prove 24-hour recovery-gate recomputation.
+2. Extend raw-byte replay from Evaluation to the existing Mother stages: Market Structure, Signal/Proposal, Confirmation, Risk, Decision, and Range/Trend family evaluators. Compare each stage's output and provenance with the Journal event.
+3. Run the integrated no-mock end-to-end regression, including NO-TRADE behavior, tamper/missing-input fail-closed cases, and deterministic replay.
+4. Only after these pass, assess the smallest safe isolated integration/release-candidate path. Production stays untouched until explicit acceptance.
+
+### Safety and no-regression boundary
+- No merge, deployment, release-pointer change, VPS checkout or service/timer/feed mutation, production Journal write, schedule/backup mutation, Paper/Live authority increase, orders, leverage, or capital movement was performed in this work session.
+- Gate.io public Spot remains the analysis-data source; execution venue is not an analysis source.
+- No secrets or credentials are recorded in this checkpoint.
+- Before any future edit, read this checkpoint and inspect current PR heads/status and exact-head checks. Continue from the remaining P0 gates above; do not redo completed artifact-store, segmented-source, 1m capture, or Evaluation replay work.
