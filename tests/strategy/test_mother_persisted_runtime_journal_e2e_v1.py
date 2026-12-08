@@ -173,8 +173,21 @@ def test_persisted_market_news_mother_journal_and_replay_complete_without_mocks(
     assert event["execution_enabled"] is False
     assert event["orders_placed"] is False
     assert event["outcome"] is None
-    replay = replay_mother_decision_event_v1(event)
+    raw_artifact_root = tmp_path / "data/forward/source_artifacts"
+    raw_sources = evidence["raw_source_artifacts"]
+    assert raw_sources["schema"] == "hes_mother_raw_source_capture_v1"
+    assert set(raw_sources["market_sources"]) == {"15m", "1h", "4h"}
+    assert all(
+        item["sequence_semantics"] == "opaque_uninterpreted"
+        for item in raw_sources["market_sources"].values()
+    )
+    assert event["source_artifacts_sha256"]
+    replay = replay_mother_decision_event_v1(
+        event, source_artifact_root=raw_artifact_root
+    )
     assert replay["status"] == "VERIFIED"
+    assert replay["raw_source_status"] == "VERIFIED"
+    assert replay["raw_source_artifact_sha256"] == event["source_artifacts_sha256"]
     assert replay["event_id"] == event["event_id"]
     assert replay["decision"] == event["decision"]
     assert replay["execution_enabled"] is False
@@ -182,7 +195,21 @@ def test_persisted_market_news_mother_journal_and_replay_complete_without_mocks(
 
     tampered = deepcopy(event)
     tampered["gate_evidence"]["news_context"]["status"] = "ALTERED"
-    assert replay_mother_decision_event_v1(tampered)["status"] == "UNVERIFIABLE"
+    assert replay_mother_decision_event_v1(
+        tampered, source_artifact_root=raw_artifact_root
+    )["status"] == "UNVERIFIABLE"
+
+    # A missing immutable raw artifact must make the source-aware replay fail closed.
+    market_ref = raw_sources["market_sources"]["15m"]["artifact_ref"]
+    market_artifact_path = raw_artifact_root / market_ref["uri"]
+    original_artifact_bytes = market_artifact_path.read_bytes()
+    market_artifact_path.write_bytes(b"tampered raw source")
+    try:
+        assert replay_mother_decision_event_v1(
+            event, source_artifact_root=raw_artifact_root
+        )["status"] == "UNVERIFIABLE"
+    finally:
+        market_artifact_path.write_bytes(original_artifact_bytes)
 
     # Re-appending the exact same immutable event cannot duplicate the row.
     assert ForwardJournalV1(journal_path).append_event(event) is False
