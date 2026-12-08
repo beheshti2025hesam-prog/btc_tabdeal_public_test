@@ -17,7 +17,6 @@ import math
 from core.orchestration.mother_decision_replay_v1 import replay_mother_decision_event_v1
 from forward.forward_journal_v1 import ForwardJournalV1
 from forward.global_market_data_reader_v1 import build_market_data_batch_provenance, load_market_input
-from forward.range_research_observer_v1 import build_range_input_window_provenance
 from scripts.ops.mother_decision_journal_writer_v1 import run_once
 
 
@@ -25,6 +24,26 @@ def _canonical_news_bytes(value):
     return json.dumps(
         value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
     ).encode("utf-8")
+
+
+def _expected_family_input_hash(rows):
+    normalized = []
+    for row in rows:
+        normalized.append({
+            "timestamp": int(row["open_time"]),
+            "open": float(row["open"]),
+            "high": float(row["high"]),
+            "low": float(row["low"]),
+            "close": float(row["close"]),
+            "volume": float(row["volume"]),
+            "quote_volume": float(row["quote_volume"]),
+            "closed": row["closed"] is True,
+        })
+    payload = json.dumps(
+        normalized, sort_keys=True, separators=(",", ":"),
+        ensure_ascii=True, allow_nan=False,
+    ).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
 
 
 def _write_persisted_market(root: Path, observed_at: datetime) -> None:
@@ -138,13 +157,13 @@ def test_persisted_market_news_mother_journal_and_replay_complete_without_mocks(
     )
     reloaded = load_market_input(root=tmp_path, now=int(datetime.now(timezone.utc).timestamp()))
     assert market_provenance == build_market_data_batch_provenance(reloaded)
-    expected_range_inputs = build_range_input_window_provenance(reloaded["timeframes"])
+    expected_range_inputs = {tf: _expected_family_input_hash(rows) for tf, rows in reloaded["timeframes"].items()}
     lane = evidence["strategy_family_paper_lane"]
     matrix = lane["family_evaluation_matrix"]
     shared_snapshot = matrix["shared_snapshot_sha256"]
     assert isinstance(shared_snapshot, str) and len(shared_snapshot) == 64
     assert matrix["families"]["range_mean_reversion"]["snapshot_sha256"] == shared_snapshot
-    assert matrix["families"]["range_mean_reversion"]["input_window_sha256"] == expected_range_inputs["input_window_sha256"]
+    assert matrix["families"]["range_mean_reversion"]["input_window_sha256"] == expected_range_inputs
     trend_family = matrix["families"]["trend_breakout"]
     assert trend_family["candidate_count"] == 1
     assert len(trend_family["candidates"]) == 1
