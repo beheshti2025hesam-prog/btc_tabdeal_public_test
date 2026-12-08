@@ -689,9 +689,19 @@ class DecisionSpecialistV1:
         }
         decision["strategy_family_paper_lane"] = lane
         decision["family_evaluation_matrix"] = lane.get("family_evaluation_matrix") if isinstance(lane, Mapping) else None
+        paper_gate_projection = decision.get("paper_execution_gate", {})
+        final_gate_core_projection = {
+            key: value for key, value in decision.items()
+            if key not in {
+                "paper_execution_gate", "strategy_family_paper_lane",
+                "family_evaluation_matrix", "mother_authority",
+            }
+        }
         refs = _unique((*self.market.batch_refs(),
                         "strategy_family_paper_lane_sha256:" + _canonical_hash(lane),
                         "mother_authority_sha256:" + _canonical_hash(decision["mother_authority"]),
+                        "paper_execution_gate_sha256:" + _canonical_hash(paper_gate_projection),
+                        "final_gate_core_sha256:" + _canonical_hash(final_gate_core_projection),
                         "final_gate_sha256:" + _canonical_hash(decision)))
         return AgentResult(
             self.name, "DECIDED", tuple(decision.get("reasons", [])), refs,
