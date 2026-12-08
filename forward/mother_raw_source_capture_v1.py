@@ -346,6 +346,38 @@ def capture_mother_raw_sources_v1(
                 "input_batch_sha256": precision_entry_context.get("input_batch_sha256"),
             }
 
+    recovery_source: dict[str, Any] = {
+        "status": str(recovery_evidence_context.get("status") or "NOT_PROVIDED")
+        if isinstance(recovery_evidence_context, Mapping) else "NOT_PROVIDED",
+        "artifact_ref": None,
+    }
+    recovery_path = root / "data/forward/gateio_1m_recovery_24h_evidence.json"
+    if recovery_path.exists():
+        recovery_raw = _read_plain_source_file(recovery_path)
+        recovery_ref = store_source_artifact(
+            recovery_raw, root=storage_root, kind="recovery_evidence",
+            scope={"source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "1m"},
+        )
+        recovery_source.update({
+            "artifact_ref": recovery_ref,
+            "raw_file_sha256": _sha(recovery_raw),
+        })
+        try:
+            recovery_payload = json.loads(recovery_raw.decode("utf-8", errors="strict"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            recovery_payload = None
+        if isinstance(recovery_payload, Mapping):
+            recovery_source["evidence_sha256"] = recovery_payload.get("evidence_sha256")
+            recovery_source["run_id"] = recovery_payload.get("run_id")
+            if (
+                isinstance(recovery_evidence_context, Mapping)
+                and recovery_evidence_context.get("status") == "VERIFIED"
+                and recovery_payload.get("evidence_sha256") != recovery_evidence_context.get("evidence_sha256")
+            ):
+                raise RawSourceCaptureError("RECOVERY_EVIDENCE_RAW_HASH_BINDING_MISMATCH")
+    elif recovery_source["status"] == "VERIFIED":
+        raise RawSourceCaptureError("RECOVERY_EVIDENCE_FILE_MISSING")
+
     if news_snapshot_path is None:
         configured = os.environ.get("HES_NEWS_MONITOR_SNAPSHOT")
         news_path = Path(configured) if configured else root / "news/news_brief_latest.json"
@@ -382,6 +414,7 @@ def capture_mother_raw_sources_v1(
         "precision_source": precision_source,
         "recovery_evidence_context": dict(recovery_evidence_context)
         if isinstance(recovery_evidence_context, Mapping) else {"status": "NOT_PROVIDED"},
+        "recovery_source": recovery_source,
         "news_source": {
             "artifact_ref": news_reference,
             "snapshot_sha256": snapshot_hash,
@@ -475,6 +508,35 @@ def verify_mother_raw_sources_v1(
             )
         ):
             raise RawSourceCaptureError("RAW_SOURCE_RECOVERY_CONTEXT_INVALID")
+        recovery_source = evidence.get("recovery_source", {"status": "NOT_PROVIDED", "artifact_ref": None})
+        if not isinstance(recovery_source, Mapping):
+            raise RawSourceCaptureError("RAW_SOURCE_RECOVERY_ARTIFACT_INVALID")
+        recovery_ref = recovery_source.get("artifact_ref")
+        if recovery_ref is not None:
+            recovery_raw = resolve_source_artifact(
+                recovery_ref, root=artifact_root, expected_kind="recovery_evidence",
+                expected_scope={"source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "1m"},
+            )
+            if _sha(recovery_raw) != recovery_source.get("raw_file_sha256"):
+                raise RawSourceCaptureError("RAW_SOURCE_RECOVERY_FILE_HASH_MISMATCH")
+            try:
+                recovery_payload = json.loads(recovery_raw.decode("utf-8", errors="strict"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise RawSourceCaptureError("RAW_SOURCE_RECOVERY_FILE_INVALID") from exc
+            if (
+                recovery_payload.get("evidence_sha256") != recovery_source.get("evidence_sha256")
+                or recovery_payload.get("run_id") != recovery_source.get("run_id")
+            ):
+                raise RawSourceCaptureError("RAW_SOURCE_RECOVERY_PAYLOAD_MISMATCH")
+            recovery_context = evidence.get("recovery_evidence_context")
+            if (
+                isinstance(recovery_context, Mapping)
+                and recovery_context.get("status") == "VERIFIED"
+                and recovery_context.get("evidence_sha256") != recovery_source.get("evidence_sha256")
+            ):
+                raise RawSourceCaptureError("RAW_SOURCE_RECOVERY_CONTEXT_HASH_MISMATCH")
+        elif recovery_source.get("status") == "VERIFIED":
+            raise RawSourceCaptureError("RAW_SOURCE_RECOVERY_ARTIFACT_MISSING")
         news = evidence.get("news_source")
         if not isinstance(news, Mapping):
             raise RawSourceCaptureError("RAW_SOURCE_NEWS_MISSING")
@@ -500,6 +562,7 @@ def verify_mother_raw_sources_v1(
             "precision_source_status": precision.get("status"),
             "precision_source_sha256": precision_digest,
             "recovery_evidence_status": recovery.get("status"),
+            "recovery_evidence_file_sha256": recovery_source.get("raw_file_sha256"),
         }
     except (SourceArtifactError, RawSourceCaptureError, KeyError, TypeError, ValueError, OSError) as exc:
         return {
