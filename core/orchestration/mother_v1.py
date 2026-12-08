@@ -67,6 +67,10 @@ class OrchestrationResult:
             }
             if stage.agent == "decision":
                 row["decision"] = _safe_decision(_decision_value(stage.payload))
+                if isinstance(stage.payload, Mapping):
+                    authority = stage.payload.get("mother_authority")
+                    if isinstance(authority, Mapping):
+                        row["mother_authority"] = deepcopy(dict(authority))
             rows.append(row)
         return {
             "schema_version": self.schema_version,
@@ -240,12 +244,21 @@ class MotherOrchestratorV1:
 
         def finish(status: str, decision: str, why: tuple[str, ...] | list[str]) -> OrchestrationResult:
             canonical_reasons = tuple(dict.fromkeys(str(x) for x in why if isinstance(x, str) and x))
-            audit_rows = [{
-                "agent": row.agent, "agent_version": row.agent_version, "state": row.state,
-                "reason_codes": list(row.reason_codes),
-                "evidence_refs": list(row.evidence_refs),
-                "decision": _safe_decision(_decision_value(row.payload)) if row.agent == "decision" else None,
-            } for row in stages]
+            audit_rows = []
+            for row in stages:
+                audit_row = {
+                    "agent": row.agent, "agent_version": row.agent_version, "state": row.state,
+                    "reason_codes": list(row.reason_codes),
+                    "evidence_refs": list(row.evidence_refs),
+                    "decision": _safe_decision(_decision_value(row.payload)) if row.agent == "decision" else None,
+                }
+                # The audit digest must bind the full versioned Mother
+                # authority contract, not merely its detached evidence ref.
+                if row.agent == "decision" and isinstance(row.payload, Mapping):
+                    authority = row.payload.get("mother_authority")
+                    if isinstance(authority, Mapping):
+                        audit_row["mother_authority"] = deepcopy(dict(authority))
+                audit_rows.append(audit_row)
             audit = {
                 "version": self.VERSION, "trace_id": trace_id, "status": status,
                 "decision": decision, "reason_codes": list(canonical_reasons),

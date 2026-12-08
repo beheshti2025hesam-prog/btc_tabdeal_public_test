@@ -640,14 +640,55 @@ class DecisionSpecialistV1:
         self.market = market
 
     def evaluate(self, context: Mapping[str, Any]) -> AgentResult:
+        # Mother is the sole final arbiter. A family Candidate is specialist
+        # evidence, never a command that can replace the legacy Proposal or
+        # bypass the final structure/confirmation/risk gate.
         decision = self.market.ensure_final_gate()
         decision["paper_execution_gate"] = self.market.paper_execution_gate()
         lane_builder = getattr(self.market, "ensure_family_paper_lane", None)
         lane = lane_builder(context.get("news_context")) if callable(lane_builder) else {}
+        proposal = self.market.ensure_proposal()
+        selected = lane.get("selected_candidate") if isinstance(lane, Mapping) else None
+        candidate_direction = (
+            selected.get("direction") if isinstance(selected, Mapping)
+            and selected.get("direction") in ("LONG", "SHORT") else None
+        )
+        proposal_direction = (
+            proposal.decision if getattr(proposal, "decision", None) in ("LONG", "SHORT") else None
+        )
+        conflict = bool(
+            candidate_direction and proposal_direction
+            and candidate_direction != proposal_direction
+        )
+        reasons = list(decision.get("reasons", []))
+        if conflict:
+            reasons.append("MOTHER_CANDIDATE_PROPOSAL_CONFLICT")
+            # Fail closed without modifying either upstream item or any
+            # strategy threshold. Keep both records for deterministic audit.
+            decision.update({
+                "decision": "NO_TRADE",
+                "direction": "NONE",
+                "execution_enabled": False,
+                "orders_placed": False,
+            })
+        decision["reasons"] = list(dict.fromkeys(reasons))
+        decision["mother_authority"] = {
+            "contract_version": "hes-mother-authority-contract-v1",
+            "final_arbiter": "MOTHER",
+            "candidate_direction": candidate_direction or "NONE",
+            "proposal_direction": proposal_direction or "NONE",
+            "candidate_present": isinstance(selected, Mapping),
+            "candidate_proposal_conflict": conflict,
+            "conflict_policy": "NO_TRADE_FAIL_CLOSED",
+            "candidate_can_override_proposal": False,
+            "candidate_can_bypass_confirmation_or_risk": False,
+            "final_decision": decision.get("decision", "NO_TRADE"),
+        }
         decision["strategy_family_paper_lane"] = lane
         decision["family_evaluation_matrix"] = lane.get("family_evaluation_matrix") if isinstance(lane, Mapping) else None
         refs = _unique((*self.market.batch_refs(),
                         "strategy_family_paper_lane_sha256:" + _canonical_hash(lane),
+                        "mother_authority_sha256:" + _canonical_hash(decision["mother_authority"]),
                         "final_gate_sha256:" + _canonical_hash(decision)))
         return AgentResult(
             self.name, "DECIDED", tuple(decision.get("reasons", [])), refs,

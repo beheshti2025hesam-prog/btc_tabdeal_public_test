@@ -133,14 +133,19 @@ class MotherAuditWitnessV1:
                     return self._fail("WITNESS_DECISION_STAGE_MISMATCH")
                 if not observation and row_decision not in (*_DECISIONS, "INVALID"):
                     return self._fail("WITNESS_BLOCKED_STAGE_DECISION_INVALID")
-            audit_rows.append({
+            audit_row = {
                 "agent": name,
                 "agent_version": version,
                 "state": state,
                 "reason_codes": stage_reasons,
                 "evidence_refs": refs,
                 "decision": row_decision,
-            })
+            }
+            # Match the orchestrator's authority-bound audit material. Older
+            # envelopes without this optional field retain their prior digest.
+            if name == "decision" and isinstance(stage.get("mother_authority"), Mapping):
+                audit_row["mother_authority"] = dict(stage["mother_authority"])
+            audit_rows.append(audit_row)
         if consensus is None:
             if len(names) == len(_REQUIRED_STAGES):
                 return self._fail("WITNESS_CONSENSUS_MISSING")

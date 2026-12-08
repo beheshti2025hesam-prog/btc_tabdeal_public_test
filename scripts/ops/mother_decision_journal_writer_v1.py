@@ -172,11 +172,9 @@ def build_mother_journal_record(mother: Mapping[str, Any]) -> dict[str, Any]:
         candidate_direction = None
     if proposal_direction not in ("LONG", "SHORT"):
         proposal_direction = None
-    direction = candidate_direction or proposal_direction
-    if decision in ("LONG", "SHORT"):
-        direction = decision
-    if direction not in ("LONG", "SHORT"):
-        direction = "NONE"
+    # Keep the legacy display direction for compatibility, but never alias it
+    # to proposal_direction: Candidate and Proposal are distinct evidence.
+    direction = decision if decision in ("LONG", "SHORT") else (candidate_direction or proposal_direction or "NONE")
 
     entry = _number(candidate.get("entry") or candidate.get("reference_price") or proposal.get("entry"))
     stop_loss = _number(candidate.get("stop_loss") or candidate.get("stop") or proposal.get("stop_loss"))
@@ -265,6 +263,10 @@ def build_mother_journal_record(mother: Mapping[str, Any]) -> dict[str, Any]:
         "candidate": candidate,
         "decision": decision,
         "status": mother.get("status"),
+        "mother_reason_codes": [
+            value for value in (mother.get("reason_codes") or [])
+            if isinstance(value, str) and value
+        ] if isinstance(mother.get("reason_codes"), list) else [],
     }
     event_id = "hes-mother-" + _sha(stable_identity)
 
@@ -292,7 +294,9 @@ def build_mother_journal_record(mother: Mapping[str, Any]) -> dict[str, Any]:
         "decision": decision,
         "direction": direction,
         "proposal_decision": proposal.get("decision", "UNKNOWN"),
-        "proposal_direction": direction,
+        "candidate_direction": candidate_direction or "NONE",
+        "proposal_direction": proposal_direction or "NONE",
+        "final_direction": decision if decision in ("LONG", "SHORT") else "NONE",
         "proposal_entry": entry,
         "proposal_stop_loss": stop_loss,
         "proposal_take_profit": take_profit,
@@ -321,6 +325,12 @@ def build_mother_journal_record(mother: Mapping[str, Any]) -> dict[str, Any]:
         "gate_evidence": {
             "mother_schema": mother.get("schema"),
             "mother_status": mother.get("status"),
+            # Preserve the top-level Mother reasons so replay can reconstruct
+            # the exact canonical journal reason set, not just the conflict bit.
+            "mother_reason_codes": [
+                value for value in (mother.get("reason_codes") or [])
+                if isinstance(value, str) and value
+            ] if isinstance(mother.get("reason_codes"), list) else [],
             "trace_id": trace_id,
             "audit_sha256": audit_sha,
             "snapshot_sha256": snapshot_sha,
@@ -347,6 +357,10 @@ def build_mother_journal_record(mother: Mapping[str, Any]) -> dict[str, Any]:
         "outcome": None,
         "closed_at": None,
     }
+    # Bind the complete evidence envelope, not only the stable idempotency
+    # identity, so a replay verifier can detect altered stage/news/candidate data.
+    record["gate_evidence_sha256"] = _sha(record["gate_evidence"])
+    record["event_sha256"] = _sha(record)
     return record
 
 
