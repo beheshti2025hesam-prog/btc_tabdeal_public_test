@@ -916,26 +916,31 @@ def restore_mother_recovery_dependency_closure_v1(
     if destination.exists() or destination.is_symlink():
         raise RawSourceCaptureError("RECOVERY_CLOSURE_DESTINATION_NOT_FRESH")
     destination.mkdir(parents=True, mode=0o700)
-    refs: list[tuple[str, Mapping[str, Any]]] = []
+    refs: list[tuple[str, str, Mapping[str, Any]]] = []
     for name, item in closure["recovery_artifacts"].items():
         if not isinstance(item, Mapping):
             raise RawSourceCaptureError("RECOVERY_CLOSURE_REF_INVALID:" + str(name))
-        refs.append((item.get("path"), item))
+        refs.append((item.get("path"), item.get("path"), item))
     candidate_item = closure.get("candidate_1m")
     if not isinstance(candidate_item, Mapping):
         raise RawSourceCaptureError("RECOVERY_CLOSURE_CANDIDATE_REF_INVALID")
-    refs.append((candidate_item.get("path"), candidate_item))
+    candidate_root = _recovery_relative_path(closure.get("candidate_market_data_root"))
+    expected_candidate_path = candidate_root + "/data/forward/global_market_candles_1m_v1.jsonl"
+    refs.append((expected_candidate_path, expected_candidate_path, candidate_item))
+    if candidate_item.get("path") != expected_candidate_path:
+        raise RawSourceCaptureError("RECOVERY_CLOSURE_CANDIDATE_PATH_BINDING_MISMATCH")
     release_root = "releases/" + candidate_head
-    for relative, item in closure["release_files"].items():
+    for relative_value, item in closure["release_files"].items():
+        relative = _recovery_relative_path(relative_value)
         if not isinstance(item, Mapping):
             raise RawSourceCaptureError("RECOVERY_CLOSURE_RELEASE_REF_INVALID")
-        refs.append((release_root + "/" + relative, item))
+        refs.append((release_root + "/" + relative, relative, item))
 
     written: list[str] = []
     try:
-        for relative_value, item in refs:
+        for relative_value, expected_item_path, item in refs:
             relative = _recovery_relative_path(relative_value)
-            if item.get("path") != relative and not relative.startswith(release_root + "/"):
+            if item.get("path") != expected_item_path:
                 raise RawSourceCaptureError("RECOVERY_CLOSURE_PATH_BINDING_MISMATCH")
             raw = resolve_source_artifact(
                 item.get("artifact_ref"), root=artifact_root,
