@@ -394,7 +394,7 @@ def verify_mother_raw_sources_v1(
             "market_artifact_sha256": verified,
             "news_artifact_sha256": news_ref["sha256"],
         }
-    except (SourceArtifactError, RawSourceCaptureError, KeyError, TypeError, ValueError) as exc:
+    except (SourceArtifactError, RawSourceCaptureError, KeyError, TypeError, ValueError, OSError) as exc:
         return {
             "status": "UNVERIFIABLE",
             "reason_code": str(exc)[:160] or "RAW_SOURCE_REPLAY_INVALID",
