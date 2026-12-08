@@ -436,6 +436,8 @@ def capture_mother_raw_sources_v1(
         "schema": SCHEMA,
         "market_sources": market_sources,
         "precision_source": precision_source,
+        "precision_entry_context": dict(precision_entry_context)
+        if isinstance(precision_entry_context, Mapping) else {"status": "NOT_PROVIDED"},
         "recovery_evidence_context": dict(recovery_evidence_context)
         if isinstance(recovery_evidence_context, Mapping) else {"status": "NOT_PROVIDED"},
         "recovery_source": recovery_source,
@@ -454,6 +456,7 @@ def verify_mother_raw_sources_v1(
     *,
     artifact_root: str | Path,
     observed_at: str | datetime | None = None,
+    evaluation_stages: list[Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Resolve and revalidate every immutable raw source referenced by Journal evidence."""
     if not isinstance(evidence, Mapping) or evidence.get("schema") != SCHEMA:
@@ -493,7 +496,7 @@ def verify_mother_raw_sources_v1(
         precision_digest = None
         if not isinstance(precision, Mapping):
             raise RawSourceCaptureError("RAW_SOURCE_PRECISION_CONTEXT_INVALID")
-        precision_context = evidence.get("precision_entry")
+        precision_context = evidence.get("precision_entry_context")
         if isinstance(precision_context, Mapping) and precision_context.get("status") != precision.get("status"):
             raise RawSourceCaptureError("RAW_SOURCE_PRECISION_CONTEXT_STATUS_MISMATCH")
         if precision.get("status") == "READY":
@@ -524,7 +527,7 @@ def verify_mother_raw_sources_v1(
         elif precision.get("status") not in {"BLOCKED", "NOT_PROVIDED"}:
             raise RawSourceCaptureError("RAW_SOURCE_PRECISION_STATUS_INVALID")
         recovery = evidence.get("recovery_evidence_context", {"status": "NOT_PROVIDED"})
-        recovery_context = evidence.get("recovery_evidence")
+        recovery_context = evidence.get("recovery_evidence_context")
         if (
             not isinstance(recovery, Mapping)
             or recovery.get("status") not in {"VERIFIED", "BLOCKED", "NOT_PROVIDED"}
@@ -595,13 +598,13 @@ def verify_mother_raw_sources_v1(
         elif journal_ref is not None:
             raise RawSourceCaptureError("RAW_SOURCE_DECISION_JOURNAL_UNEXPECTED_ARTIFACT")
         evaluation_replay_status = "NOT_PRESENT"
-        stages = evidence.get("stages")
-        evaluation_stages = [
-            stage for stage in stages
+        stage_rows = evaluation_stages if isinstance(evaluation_stages, list) else []
+        evaluation_stage_rows = [
+            stage for stage in stage_rows
             if isinstance(stage, Mapping) and stage.get("agent") == "evaluation"
-        ] if isinstance(stages, list) else []
-        if decision_journal_input.get("status") != "NOT_PROVIDED" and evaluation_stages:
-            if len(evaluation_stages) != 1 or observed_at is None:
+        ]
+        if decision_journal_input.get("status") != "NOT_PROVIDED" and evaluation_stage_rows:
+            if len(evaluation_stage_rows) != 1 or observed_at is None:
                 raise RawSourceCaptureError("RAW_SOURCE_EVALUATION_REPLAY_CONTEXT_MISSING")
             try:
                 replay_clock = (
@@ -632,7 +635,7 @@ def verify_mother_raw_sources_v1(
                     journal_path=replay_journal_path,
                 )
                 replay_result = EvaluationSpecialistV1(replay_market).evaluate({})
-                expected_stage = evaluation_stages[0]
+                expected_stage = evaluation_stage_rows[0]
                 actual_stage = {
                     "agent": replay_result.agent,
                     "agent_version": replay_result.agent_version,
