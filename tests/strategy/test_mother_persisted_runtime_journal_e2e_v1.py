@@ -217,7 +217,7 @@ def test_persisted_market_news_mother_journal_and_replay_complete_without_mocks(
             event, source_artifact_root=tmp_path / "data/forward/source_artifacts"
         )
         assert config_replay["status"] == "UNVERIFIABLE"
-        assert "RUNTIME_CONFIG" in config_replay["reason_codes"][0]
+        assert config_replay["reason_codes"][0].startswith("MOTHER_RAW_SOURCE_")
     finally:
         config_artifact.write_bytes(original_config_bytes)
 
