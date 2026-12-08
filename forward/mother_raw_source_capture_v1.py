@@ -1297,8 +1297,29 @@ def replay_mother_runtime_pipeline_v1(
                 if key != "raw_source_artifacts"
             }
             if recomputed.get("gate_evidence") != expected_evidence:
-                for key, value in recomputed.get("gate_evidence", {}).items():
+                actual_evidence = recomputed.get("gate_evidence", {})
+                for key, value in actual_evidence.items():
                     if expected_evidence.get(key) != value:
+                        if key == "audit_sha256":
+                            actual_stages = actual_evidence.get("stages", [])
+                            expected_stages = expected_evidence.get("stages", [])
+                            if isinstance(actual_stages, list) and isinstance(expected_stages, list):
+                                for actual_stage, expected_stage in zip(actual_stages, expected_stages):
+                                    if actual_stage != expected_stage:
+                                        agent = str(actual_stage.get("agent", "unknown"))
+                                        differing = sorted(
+                                            field for field in set(actual_stage) | set(expected_stage)
+                                            if actual_stage.get(field) != expected_stage.get(field)
+                                        )
+                                        raise RawSourceCaptureError(
+                                            "FULL_REPLAY_STAGE_PROJECTION_MISMATCH:"
+                                            + agent + ":" + ",".join(differing)
+                                        )
+                            raise RawSourceCaptureError(
+                                "FULL_REPLAY_AUDIT_HASH_MISMATCH:"
+                                + str(actual_evidence.get("trace_id")) + ":"
+                                + str(expected_evidence.get("trace_id"))
+                            )
                         raise RawSourceCaptureError("FULL_REPLAY_EVIDENCE_PROJECTION_MISMATCH:" + str(key))
                 raise RawSourceCaptureError("FULL_REPLAY_EVIDENCE_PROJECTION_SET_MISMATCH")
 
