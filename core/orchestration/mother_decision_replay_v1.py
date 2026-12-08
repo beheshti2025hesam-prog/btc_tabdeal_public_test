@@ -66,6 +66,7 @@ def replay_mother_decision_event_v1(
                 raw_source_evidence, artifact_root=source_artifact_root,
                 observed_at=row.get("observed_at"),
                 evaluation_stages=evidence.get("stages"),
+                journal_event=row,
             )
             if raw_source_result.get("status") != "VERIFIED":
                 return _unverifiable(
@@ -233,6 +234,14 @@ def replay_mother_decision_event_v1(
             "raw_source_artifact_sha256": row.get("source_artifacts_sha256"),
             "evaluation_replay_status": raw_source_result.get("evaluation_replay_status")
             if raw_source_result else "NOT_PRESENT_LEGACY_EVENT",
+            "full_mother_replay_status": raw_source_result.get("full_mother_replay_status")
+            if raw_source_result else "NOT_PRESENT_LEGACY_EVENT",
+            "recomputed_stage_agents": raw_source_result.get("recomputed_stage_agents", [])
+            if raw_source_result else [],
+            "recomputed_trace_id": raw_source_result.get("recomputed_trace_id")
+            if raw_source_result else None,
+            "recomputed_audit_sha256": raw_source_result.get("recomputed_audit_sha256")
+            if raw_source_result else None,
             "execution_enabled": False,
             "orders_placed": False,
         }
