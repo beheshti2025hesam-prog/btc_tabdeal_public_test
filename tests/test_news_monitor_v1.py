@@ -215,5 +215,32 @@ class NewsMonitorTests(unittest.TestCase):
             )
 
 
+
+    def test_future_publication_timestamps_never_count_as_fresh(self):
+        self.monitor.clock = lambda: NOW
+        brief = self._brief()
+        brief.provenance["source_health"] = [
+            {"source_id": "one_minute_future", "status": "ok",
+             "newest_published_at": (NOW + timedelta(minutes=1)).isoformat()},
+            {"source_id": "six_minutes_future", "status": "ok",
+             "newest_published_at": (NOW + timedelta(minutes=6)).isoformat()},
+            {"source_id": "naive_timestamp", "status": "ok",
+             "newest_published_at": "2026-10-31T11:00:00"},
+            {"source_id": "exactly_24h", "status": "ok",
+             "newest_published_at": (NOW - timedelta(hours=24)).isoformat()},
+            {"source_id": "exactly_72h", "status": "ok",
+             "newest_published_at": (NOW - timedelta(hours=72)).isoformat()},
+        ]
+        self.brain.run_from_registry.return_value = brief
+        snapshot = self.monitor.poll_once()
+        health = {x["source_id"]: x for x in snapshot["monitor"]["source_health"]}
+        self.assertEqual(health["one_minute_future"]["freshness_status"], "future")
+        self.assertEqual(health["six_minutes_future"]["freshness_status"], "future")
+        self.assertLess(health["one_minute_future"]["newest_age_minutes"], 0)
+        self.assertEqual(health["naive_timestamp"]["freshness_status"], "unknown")
+        self.assertEqual(health["naive_timestamp"]["newest_age_minutes"], None)
+        self.assertEqual(health["exactly_24h"]["freshness_status"], "fresh")
+        self.assertEqual(health["exactly_72h"]["freshness_status"], "aging")
+
 if __name__ == "__main__":
     unittest.main()
