@@ -511,6 +511,8 @@ def verify_mother_raw_sources_v1(
         recovery_source = evidence.get("recovery_source", {"status": "NOT_PROVIDED", "artifact_ref": None})
         if not isinstance(recovery_source, Mapping):
             raise RawSourceCaptureError("RAW_SOURCE_RECOVERY_ARTIFACT_INVALID")
+        if recovery_source.get("status") != recovery.get("status"):
+            raise RawSourceCaptureError("RAW_SOURCE_RECOVERY_STATUS_MISMATCH")
         recovery_ref = recovery_source.get("artifact_ref")
         if recovery_ref is not None:
             recovery_raw = resolve_source_artifact(
@@ -523,8 +525,17 @@ def verify_mother_raw_sources_v1(
                 recovery_payload = json.loads(recovery_raw.decode("utf-8", errors="strict"))
             except (UnicodeDecodeError, json.JSONDecodeError) as exc:
                 raise RawSourceCaptureError("RAW_SOURCE_RECOVERY_FILE_INVALID") from exc
+            if not isinstance(recovery_payload, Mapping):
+                raise RawSourceCaptureError("RAW_SOURCE_RECOVERY_PAYLOAD_INVALID")
+            unsigned_recovery = dict(recovery_payload)
+            recovery_digest = unsigned_recovery.pop("evidence_sha256", None)
+            computed_recovery_digest = hashlib.sha256(json.dumps(
+                unsigned_recovery, sort_keys=True, separators=(",", ":"),
+                ensure_ascii=True, allow_nan=False,
+            ).encode("utf-8")).hexdigest()
             if (
-                recovery_payload.get("evidence_sha256") != recovery_source.get("evidence_sha256")
+                recovery_digest != computed_recovery_digest
+                or recovery_payload.get("evidence_sha256") != recovery_source.get("evidence_sha256")
                 or recovery_payload.get("run_id") != recovery_source.get("run_id")
             ):
                 raise RawSourceCaptureError("RAW_SOURCE_RECOVERY_PAYLOAD_MISMATCH")
