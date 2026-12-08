@@ -287,7 +287,7 @@ def test_full_mother_replay_reproduces_news_veto_no_trade_without_mocks(tmp_path
     _write_persisted_market(tmp_path, observed_at)
     # Preserve a present but malformed 1m file as the exact BLOCKED precision input.
     precision_path = tmp_path / "data/forward/global_market_candles_1m_v1.jsonl"
-    precision_path.write_bytes(b'{"not":"a canonical candle ledger"}\\n')
+    precision_path.write_bytes(b'{"not":"a canonical candle ledger"}\n')
     policy_config = tmp_path / "forward/strategy_policy_v2_activation.json"
     policy_config.parent.mkdir(parents=True, exist_ok=True)
     policy_config.write_bytes(b"{}")
