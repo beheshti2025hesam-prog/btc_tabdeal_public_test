@@ -1001,14 +1001,22 @@ def main():
     host=os.environ.get("HES_DASHBOARD_HOST","127.0.0.1"); port=int(os.environ.get("HES_DASHBOARD_PORT","8765"))
     server=ThreadingHTTPServer((host,port),Handler)
     stop = Event()
-    monitor_thread = Thread(target=_NEWS_MONITOR.run_forever, args=(stop,), name="hes-news-monitor", daemon=True)
-    monitor_thread.start()
+    # The browser smoke provides a digest-verified persisted News snapshot.
+    # Do not let the background live poll overwrite that deterministic fixture
+    # during the test. This guard is active only in explicit GitHub Actions
+    # fixture mode; normal dashboard operation always starts the monitor.
+    fixture_mode = os.environ.get("CI") == "true" and os.environ.get("HES_DASHBOARD_SMOKE_FIXTURE") == "1"
+    monitor_thread = None
+    if not fixture_mode:
+        monitor_thread = Thread(target=_NEWS_MONITOR.run_forever, args=(stop,), name="hes-news-monitor", daemon=True)
+        monitor_thread.start()
     print(f"HES read-only dashboard listening on http://{host}:{port}",flush=True)
     try:
         server.serve_forever()
     finally:
         stop.set()
-        monitor_thread.join(timeout=5)
+        if monitor_thread is not None:
+            monitor_thread.join(timeout=5)
         server.server_close()
 
 if __name__=="__main__": main()
