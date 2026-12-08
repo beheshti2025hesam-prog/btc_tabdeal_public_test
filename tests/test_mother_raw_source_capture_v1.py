@@ -165,3 +165,101 @@ def test_full_segmented_market_sources_verify_through_capture_and_replay(tmp_pat
     replay = verify_mother_raw_sources_v1(evidence, artifact_root=artifact_root)
     assert replay["status"] == "VERIFIED", replay
     assert set(replay["market_artifact_sha256"]) == {"15m", "1h", "4h"}
+
+
+def test_blocked_precision_capture_preserves_exact_present_source_bytes(tmp_path):
+    root = tmp_path / "data"
+    data_dir = root / "data/forward"
+    data_dir.mkdir(parents=True)
+    from forward.global_market_data_reader_v1 import canonical_market_batch_sha256
+
+    provenance_timeframes = {}
+    specs = {
+        "15m": ("global_market_candles_v1.jsonl", 900),
+        "1h": ("global_market_candles_1h_v1.jsonl", 3600),
+        "4h": ("global_market_candles_4h_v1.jsonl", 14400),
+    }
+    for timeframe, (filename, seconds) in specs.items():
+        rows = []
+        for index in range(2):
+            rows.append({
+                "schema": "hes_global_candle_v1",
+                "source": "gateio_public_spot",
+                "symbol": "BTC_USDT",
+                "timeframe": timeframe,
+                "open_time": seconds * index,
+                "close_time": seconds * (index + 1),
+                "observed_at": f"2026-12-08T15:00:0{index}+00:00",
+                "closed": True,
+                "open": 100.0 + index,
+                "high": 102.0 + index,
+                "low": 99.0 + index,
+                "close": 101.0 + index,
+                "volume": 10.0,
+                "quote_volume": 1010.0,
+            })
+        (data_dir / filename).write_bytes(b"".join(
+            (json.dumps(row, sort_keys=True, separators=(",", ":")) + "\\n").encode()
+            for row in rows
+        ))
+        provenance_timeframes[timeframe] = {
+            "input_batch_sha256": canonical_market_batch_sha256(rows)
+        }
+
+    blocked_1m = b'{"not":"a canonical candle ledger"}\\n'
+    precision_path = data_dir / "global_market_candles_1m_v1.jsonl"
+    precision_path.write_bytes(blocked_1m)
+
+    brief = {"articles": [], "status": "READY"}
+    brief_hash = _sha(_canonical(brief))
+    unsigned_snapshot = {
+        "brief": brief,
+        "brief_sha256": brief_hash,
+        "monitor": {"last_poll_at": "2026-12-08T15:00:00+00:00"},
+    }
+    snapshot_hash = _sha(_canonical(unsigned_snapshot))
+    snapshot = {**unsigned_snapshot, "snapshot_sha256": snapshot_hash}
+    news_dir = root / "news"
+    news_dir.mkdir()
+    (news_dir / "news_brief_latest.json").write_text(
+        json.dumps(snapshot, sort_keys=True, separators=(",", ":")), encoding="utf-8"
+    )
+
+    artifact_root = root / "data/forward/source_artifacts"
+    evidence = capture_mother_raw_sources_v1(
+        data_root=root,
+        market_data_provenance={
+            "source": "gateio_public_spot",
+            "symbol": "BTC_USDT",
+            "timeframes": provenance_timeframes,
+        },
+        news_context={
+            "status": "READY",
+            "snapshot_sha256": snapshot_hash,
+            "brief_sha256": brief_hash,
+        },
+        precision_entry_context={
+            "status": "BLOCKED",
+            "reason": "PRECISION_1M_SCHEMA_INVALID",
+            "direction_authority": False,
+        },
+        artifact_root=artifact_root,
+    )
+
+    precision = evidence["precision_source"]
+    assert precision["status"] == "BLOCKED"
+    assert precision["source_file_state"] == "PRESENT"
+    assert precision["raw_source_sha256"] == _sha(blocked_1m)
+    assert precision["byte_length"] == len(blocked_1m)
+    restored = __import__(
+        "forward.source_artifact_store_v1", fromlist=["resolve_source_artifact"]
+    ).resolve_source_artifact(
+        precision["artifact_ref"], root=artifact_root,
+        expected_kind="market_candles",
+        expected_scope={"source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "1m"},
+    )
+    assert restored == blocked_1m
+    replay = verify_mother_raw_sources_v1(evidence, artifact_root=artifact_root)
+    assert replay["status"] == "VERIFIED", replay
+    assert replay["precision_source_file_state"] == "PRESENT"
+    assert replay["precision_source_sha256"] == _sha(blocked_1m)
