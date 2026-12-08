@@ -95,8 +95,24 @@ def normalize_family_identity(value: Any) -> str | None:
     return re.sub(r"[^a-z0-9]+", "_", value.strip().lower()).strip("_") or None
 
 
+def _canonical_source_path(root: Path, filename: str) -> Path:
+    """Resolve only allowlisted canonical ledgers; reject symlink path escapes."""
+    if filename not in SOURCE_LEDGER_NAMES:
+        raise ValueError(f"V2_SOURCE_LEDGER_NOT_ALLOWLISTED:{filename}")
+    data_dir = root / "data"
+    forward_dir = data_dir / "forward"
+    if data_dir.is_symlink() or forward_dir.is_symlink():
+        raise ValueError("V2_SOURCE_DIRECTORY_SYMLINK_FORBIDDEN")
+    path = forward_dir / filename
+    if path.is_symlink():
+        raise ValueError(f"V2_SOURCE_FILE_SYMLINK_FORBIDDEN:{filename}")
+    if path.resolve(strict=False).parent != forward_dir.resolve(strict=False):
+        raise ValueError(f"V2_SOURCE_PATH_ESCAPE:{filename}")
+    return path
+
+
 def _source_rows(root: Path, filename: str) -> list[dict[str, Any]]:
-    path = root / "data" / "forward" / filename
+    path = _canonical_source_path(root, filename)
     if not path.exists() and not has_sealed_segments(path):
         return []
     rows = read_jsonl_records(path)
@@ -133,6 +149,7 @@ def _source_row_for_event(
     ):
         raise ValueError("V2_SOURCE_REF_INVALID")
     filename = relative.name
+    _canonical_source_path(root, filename)
     if filename not in cache:
         index: dict[str, dict[str, Any]] = {}
         for row in _source_rows(root, filename):
