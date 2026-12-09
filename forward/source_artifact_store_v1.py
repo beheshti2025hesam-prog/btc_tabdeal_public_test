@@ -20,7 +20,7 @@ _ALLOWED_KINDS = frozenset({
 })
 _TIMEFRAME_REQUIRED_KINDS = frozenset({"market_candles", "market_snapshot"})
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
-_MAX_ARTIFACT_BYTES = 64 * 1024 * 1024
+_MAX_ARTIFACT_BYTES = 512 * 1024 * 1024
 _DIR_FLAGS = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
 _FILE_FLAGS = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
 
@@ -137,7 +137,8 @@ def _open_artifact_parent(root_fd: int, digest: str, *, create: bool) -> int:
         raise
 
 
-def _read_regular_file(parent_fd: int, name: str) -> bytes:
+def _read_regular_file(parent_fd: int, name: str, *, max_bytes: int = _MAX_ARTIFACT_BYTES) -> bytes:
+    """Read a regular file in bounded chunks; reject oversize and growth during read."""
     try:
         fd = os.open(name, _FILE_FLAGS, dir_fd=parent_fd)
     except FileNotFoundError as exc:
@@ -145,13 +146,20 @@ def _read_regular_file(parent_fd: int, name: str) -> bytes:
     except OSError as exc:
         raise SourceArtifactError("SOURCE_ARTIFACT_TARGET_UNSAFE") from exc
     try:
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
+        metadata = os.fstat(fd)
+        if not stat.S_ISREG(metadata.st_mode):
             raise SourceArtifactError("SOURCE_ARTIFACT_TARGET_UNSAFE")
+        if metadata.st_size < 0 or metadata.st_size > max_bytes:
+            raise SourceArtifactError("SOURCE_ARTIFACT_SIZE_INVALID")
         chunks: list[bytes] = []
+        total = 0
         while True:
-            chunk = os.read(fd, 1024 * 1024)
+            chunk = os.read(fd, min(1024 * 1024, max_bytes - total + 1))
             if not chunk:
                 break
+            total += len(chunk)
+            if total > max_bytes:
+                raise SourceArtifactError("SOURCE_ARTIFACT_SIZE_INVALID")
             chunks.append(chunk)
         return b"".join(chunks)
     finally:

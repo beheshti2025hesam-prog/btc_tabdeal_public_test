@@ -135,3 +135,24 @@ def test_store_rejects_symlinked_digest_directory(tmp_path):
     with pytest.raises(SourceArtifactError, match="DIRECTORY_UNSAFE"):
         store_source_artifact(b"source", root=root,
                               kind="market_candles", scope=SCOPE)
+
+
+
+def test_store_and_resolve_artifact_larger_than_legacy_64_mib_limit(tmp_path):
+    raw = b"x" * (64 * 1024 * 1024 + 1)
+    root = tmp_path / "large-artifacts"
+    ref = store_source_artifact(raw, root=root, kind="market_candles", scope=SCOPE)
+    assert ref["byte_length"] == len(raw)
+    assert resolve_source_artifact(ref, root=root) == raw
+
+
+def test_resolver_rejects_artifact_that_grows_beyond_configured_limit(tmp_path, monkeypatch):
+    import forward.source_artifact_store_v1 as store
+
+    root = tmp_path / "bounded-artifacts"
+    ref = store_source_artifact(b"small", root=root, kind="market_candles", scope=SCOPE)
+    path = root / ref["uri"]
+    path.write_bytes(b"x" * 129)
+    monkeypatch.setattr(store, "_MAX_ARTIFACT_BYTES", 128)
+    with pytest.raises(SourceArtifactError, match="SIZE_INVALID"):
+        resolve_source_artifact(ref, root=root)
