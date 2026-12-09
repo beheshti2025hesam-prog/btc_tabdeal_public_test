@@ -475,3 +475,42 @@ Exact-head CI on `245169b...` and synthetic merge candidate `cc3f7dd...`:
 This completes the current code-level acceptance checklist for immutable source provenance, recovery closure, seven-specialist replay, same-snapshot evidence, deterministic event identity, and replay read-only/idempotency behavior. PR #604 and PR #605 remain OPEN / Draft / unmerged. No production or deployment action was taken.
 
 The following checkpoint append is documentation-only; the tested code/test head and synthetic merge candidate are the SHAs above. The resulting documentation-only head and its regenerated merge candidate are not being represented as independently tested.
+
+
+## Consolidated anti-duplication / anti-regression audit — current PR heads — 2026-12-09
+
+### Reuse map — do not rebuild these layers
+
+- **PR #599** remains the persisted Mother runtime → seven specialists → Journal → Replay E2E baseline.
+- **PR #600** remains the documentation/specification contract for immutable source artifacts and full Mother replay; it is not a second implementation to recreate.
+- **PR #604** is the isolated immutable content-addressed source artifact store/resolver. Its diff from its declared base is limited to `forward/source_artifact_store_v1.py` and `tests/test_source_artifact_store_v1.py` (2 files).
+- **PR #605** is the follow-on binding/capture/recovery/replay integration. It is stacked directly on the exact PR #604 head and does not duplicate the artifact store. Its additional recovery path context exists to replay recorded absolute VPS paths inside an isolated temporary root; specialist evidence projections bind the relevant gate outputs.
+- **PR #601** remains the delivery-critical-path document; do not reopen scope or move the delivery date while these security/acceptance gates are being closed.
+
+### Latest security closure on PR #604
+
+The P2 oversized-artifact read finding is closed in the current PR #604 source head `cf246111a8114e9ad9cfb0ae6ed64464d08232a1`: `_read_regular_file` checks `fstat().st_size` against `_MAX_ARTIFACT_BYTES` before reading, uses bounded chunks with a one-byte overflow sentinel, and rejects growth beyond the cap during reading. The regression test replaces the digest target with a 129-byte on-disk file under a 128-byte cap and expects `SOURCE_ARTIFACT_SIZE_INVALID`.
+
+Exact PR #604 synthetic merge candidate `3b60eed411812fc77eca49fa3fdb1dd7c93fa8c1`:
+- Full repository regression: **1,910 passed + 84 subtests** (run `48208292422`).
+- Dashboard-native and browser-render: both successful (runs `48208292355`, `48208292273`).
+- The PR diff remains only the artifact store module and its tests; no runtime integration was pulled into this isolated layer.
+
+### Current PR #605 exact-head validation
+
+**Source/test head:** `3bb0eac6b23ec28d3ded1f65c8f81edea41322a0`  
+**Synthetic merge candidate:** `ac453a8b05a648b0d1ec3314ffbff345a870a4c5`, merging the exact #605 source head into #604 head `cf246111a8114e9ad9cfb0ae6ed64464d08232a1`.  
+**PR #605:** OPEN / Draft / unmerged; **PR #604:** OPEN / Draft / unmerged.
+
+The 10 commits after the earlier `684a885...` validation head include code/test changes for direct-source provenance metadata, deterministic event identity, same-snapshot and Journal immutability assertions; they are not treated as documentation-only. The current exact-head CI has rerun all three workflows successfully:
+- Full repository regression on actual synthetic merge ref: **1,930 passed + 84 subtests** (run `48244030429`; log checked out `ac453a8...`).
+- Dashboard-native on exact source head `3bb0eac...`: **135 passed + 19 subtests** (run `48244030588`).
+- Browser-render on exact source head: **PASS** (run `48244030359`).
+- Browser diagnostics: seven specialists registered/executed, witness verified, `BLOCKED_RISK_VETO`, `execution_enabled=false`, `orders_placed=false`; Strategy V2 remained `BLOCKED / NO_TRADE`. Gate.io chart/API batch parity, visible candles, 1m/15m responsive render, stale/gap fail-closed states, and multilingual Mother chat checks passed.
+- Both PR #605 inline security review threads remain resolved. PR #605 is 128 commits ahead of #604 and 0 behind; merge base is exactly #604 head.
+
+### Stop conditions / next safe action
+
+No duplicate artifact store, replay engine, or second integration PR should be created. Do not rebase/re-stack without a concrete ancestry defect. Do not mark the PRs ready, merge, deploy, write to production Journal, alter VPS/services/schedulers/feeds, enable Paper/Live execution, place orders, or move capital in this acceptance phase. The next action is an independent final review of the exact current PR heads and their synthetic merge candidate, then a separate explicit authorization decision. Any new code change invalidates the affected exact-head test claim and must rerun the same three acceptance workflows before reconsideration.
+
+This is a documentation-only checkpoint append. The tested source heads and synthetic merge candidate are the exact SHAs recorded above; this new documentation commit itself is not represented as having been separately tested.
