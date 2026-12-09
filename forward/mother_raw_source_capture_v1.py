@@ -774,23 +774,38 @@ def verify_mother_raw_sources_v1(
             reference = detail.get("artifact_ref")
             package = detail.get("source_package")
             if package is not None:
+                if reference is not None:
+                    raise RawSourceCaptureError("RAW_SOURCE_MARKET_REFERENCE_AMBIGUOUS:" + timeframe)
                 raw = _resolve_segment_package(
                     package, artifact_root=artifact_root, timeframe=timeframe
                 )
-                if _sha(raw) != detail.get("logical_source_sha256"):
-                    raise RawSourceCaptureError("RAW_SOURCE_LOGICAL_HASH_MISMATCH:" + timeframe)
-                source_digest = detail.get("logical_source_sha256")
             else:
+                if not isinstance(reference, Mapping):
+                    raise RawSourceCaptureError("RAW_SOURCE_MARKET_ARTIFACT_MISSING:" + timeframe)
                 raw = resolve_source_artifact(
                     reference, root=artifact_root, expected_kind="market_candles",
                     expected_scope={"source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": timeframe},
                 )
-                source_digest = reference["sha256"]
+            source_digest = _sha(raw)
+            if source_digest != detail.get("logical_source_sha256"):
+                raise RawSourceCaptureError("RAW_SOURCE_LOGICAL_HASH_MISMATCH:" + timeframe)
             rows = _read_jsonl(raw, timeframe)
             if canonical_market_batch_sha256(rows) != detail.get("input_batch_sha256"):
                 raise RawSourceCaptureError("RAW_SOURCE_REPLAY_BATCH_HASH_MISMATCH:" + timeframe)
             if len(rows) != detail.get("record_count"):
                 raise RawSourceCaptureError("RAW_SOURCE_REPLAY_RECORD_COUNT_MISMATCH:" + timeframe)
+            expected_event_range = {
+                "first_open_time": rows[0]["open_time"],
+                "last_close_time": rows[-1]["close_time"],
+            }
+            expected_receive_range = {
+                "first_observed_at": rows[0]["observed_at"],
+                "last_observed_at": rows[-1]["observed_at"],
+            }
+            if detail.get("event_time_range") != expected_event_range:
+                raise RawSourceCaptureError("RAW_SOURCE_EVENT_TIME_RANGE_MISMATCH:" + timeframe)
+            if detail.get("receive_time_range") != expected_receive_range:
+                raise RawSourceCaptureError("RAW_SOURCE_RECEIVE_TIME_RANGE_MISMATCH:" + timeframe)
             if detail.get("sequence_semantics") != "opaque_uninterpreted":
                 raise RawSourceCaptureError("RAW_SOURCE_SEQUENCE_POLICY_INVALID")
             verified[timeframe] = source_digest
