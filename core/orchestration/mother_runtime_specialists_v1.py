@@ -84,6 +84,7 @@ class LiveMarketContextV1:
         data_root: str | Path,
         observed_at: datetime | None = None,
         journal_path: str | Path | None = None,
+        recovery_replay_path_context: Mapping[str, Any] | None = None,
     ) -> None:
         self.root = Path(data_root).expanduser().resolve()
         self.observed_at = observed_at or datetime.now(timezone.utc)
@@ -92,6 +93,7 @@ class LiveMarketContextV1:
         self.observed_at = self.observed_at.astimezone(timezone.utc)
         self.now_s = int(self.observed_at.timestamp())
         self.journal_path = Path(journal_path) if journal_path else self.root / "data/forward/trade_journal_v2.jsonl"
+        self.recovery_replay_path_context = recovery_replay_path_context
         self._loaded = False
         self.error: str | None = None
         self.market_input: dict[str, Any] | None = None
@@ -148,6 +150,7 @@ class LiveMarketContextV1:
                 self.root / "data/forward/gateio_1m_recovery_24h_evidence.json",
                 data_root=self.root,
                 now=self.observed_at,
+                replay_path_context=self.recovery_replay_path_context,
             )
             self.snapshot_sha256 = _canonical_hash({
                 "market_data_provenance": provenance,
@@ -686,9 +689,19 @@ class DecisionSpecialistV1:
         }
         decision["strategy_family_paper_lane"] = lane
         decision["family_evaluation_matrix"] = lane.get("family_evaluation_matrix") if isinstance(lane, Mapping) else None
+        paper_gate_projection = decision.get("paper_execution_gate", {})
+        final_gate_core_projection = {
+            key: value for key, value in decision.items()
+            if key not in {
+                "paper_execution_gate", "strategy_family_paper_lane",
+                "family_evaluation_matrix", "mother_authority",
+            }
+        }
         refs = _unique((*self.market.batch_refs(),
                         "strategy_family_paper_lane_sha256:" + _canonical_hash(lane),
                         "mother_authority_sha256:" + _canonical_hash(decision["mother_authority"]),
+                        "paper_execution_gate_sha256:" + _canonical_hash(paper_gate_projection),
+                        "final_gate_core_sha256:" + _canonical_hash(final_gate_core_projection),
                         "final_gate_sha256:" + _canonical_hash(decision)))
         return AgentResult(
             self.name, "DECIDED", tuple(decision.get("reasons", [])), refs,
