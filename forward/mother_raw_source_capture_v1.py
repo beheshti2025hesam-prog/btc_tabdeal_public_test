@@ -197,6 +197,7 @@ def _read_source_file(
                 manifest_raw, root=artifact_root, kind="market_segment_manifest", scope=scope
             )
             logical_parts: list[bytes] = []
+            logical_size = 0
             segment_refs: list[dict[str, Any]] = []
             for item in entries:
                 compressed_path = _segment_dir(path) / item["file"]
@@ -215,6 +216,9 @@ def _read_source_file(
                     or len(source_raw.splitlines()) != item["record_count"]
                 ):
                     raise RawSourceCaptureError("RAW_SOURCE_SEGMENT_RECORD_COUNT_OR_HASH_MISMATCH")
+                logical_size += len(source_raw)
+                if logical_size > _MAX_LOGICAL_SOURCE_BYTES:
+                    raise RawSourceCaptureError("RAW_SOURCE_LOGICAL_STREAM_SIZE_LIMIT")
                 logical_parts.append(source_raw)
                 compressed_ref = store_source_artifact(
                     compressed_raw, root=artifact_root, kind="market_segment", scope=scope
@@ -250,6 +254,9 @@ def _read_source_file(
                 elif same_source_inode:
                     raise RawSourceCaptureError("RAW_SOURCE_HOT_PREFIX_MISMATCH")
             hot_raw = hot_all[skip:]
+            logical_size += len(hot_raw)
+            if logical_size > _MAX_LOGICAL_SOURCE_BYTES:
+                raise RawSourceCaptureError("RAW_SOURCE_LOGICAL_STREAM_SIZE_LIMIT")
             hot_ref = (
                 store_source_artifact(
                     hot_raw, root=artifact_root, kind="market_candles", scope=scope
@@ -305,7 +312,8 @@ def _resolve_segment_package(
     if not isinstance(package_segments, list) or len(package_segments) != len(manifest["segments"]):
         raise RawSourceCaptureError("RAW_SOURCE_SEGMENT_SET_MISMATCH")
     logical_parts: list[bytes] = []
-    seen_filenames: set[str] = set()
+    logical_size = 0
+    seen_filenames: set[str] = set(
     for index, (item, saved) in enumerate(zip(manifest["segments"], package_segments), start=1):
         if (
             not isinstance(item, dict) or not isinstance(saved, Mapping)
@@ -347,12 +355,19 @@ def _resolve_segment_package(
             or len(source_raw.splitlines()) != item.get("record_count")
         ):
             raise RawSourceCaptureError("RAW_SOURCE_DECOMPRESSED_SEGMENT_MISMATCH")
+        logical_size += len(source_raw)
+        if logical_size > _MAX_LOGICAL_SOURCE_BYTES:
+            raise RawSourceCaptureError("RAW_SOURCE_LOGICAL_STREAM_SIZE_LIMIT")
         logical_parts.append(source_raw)
     hot_ref = package.get("hot_tail_ref")
     if hot_ref is not None:
-        logical_parts.append(resolve_source_artifact(
+        hot_raw = resolve_source_artifact(
             hot_ref, root=artifact_root, expected_kind="market_candles", expected_scope=scope
-        ))
+        )
+        logical_size += len(hot_raw)
+        if logical_size > _MAX_LOGICAL_SOURCE_BYTES:
+            raise RawSourceCaptureError("RAW_SOURCE_LOGICAL_STREAM_SIZE_LIMIT")
+        logical_parts.append(hot_raw)
     logical_raw = b"".join(logical_parts)
     if (
         _sha(logical_raw) != package.get("logical_sha256")
