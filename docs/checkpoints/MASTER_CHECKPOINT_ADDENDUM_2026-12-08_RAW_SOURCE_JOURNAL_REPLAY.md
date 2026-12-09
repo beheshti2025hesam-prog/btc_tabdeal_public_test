@@ -457,3 +457,21 @@ During implementation, a first attempt to compare the base ID directly caused fo
 The source integrity, recovery dependency closure, seven-specialist full replay, direct-source provenance metadata, and deterministic event identity now have exact-head/synthetic-merge test evidence. This is not yet final product acceptance: PRs remain Draft/HOLD pending the remaining independent acceptance review and explicit authorization. No merge to main, VPS deployment/mutation, production Journal write, service/scheduler/feed change, Paper/Live authority increase, order execution, leverage, or capital movement occurred.
 
 This checkpoint append is documentation-only and follows the validated code/test head. Do not claim that the later documentation-only head or its newly generated synthetic merge candidate has been independently tested; the tested code head and synthetic merge candidate are the SHAs recorded above.
+
+
+## Final replay acceptance checks — shared snapshot and no Journal mutation — 2026-12-09
+
+**Exact test/source head:** `245169b56ca57a31b2c201096da10c6e19869f07`  
+**Synthetic PR #605 merge candidate:** `cc3f7ddce3ccc8a5fc641160734ca0202e7f6a41` (merged into PR #604 head `cf246111a8114e9ad9cfb0ae6ed64464d08232a1`).
+
+Added explicit end-to-end assertions that the six market-dependent Mother specialists (Data Quality, Market Structure, Signal, Confirmation, Risk, Decision) carry the same set of market-batch evidence refs, while Evaluation remains journal-projection-only by design. The positive replay test now also snapshots the Journal bytes before replay and asserts that two full replays leave the Journal byte-for-byte unchanged (no duplicate row and no mutation).
+
+Exact-head CI on `245169b...` and synthetic merge candidate `cc3f7dd...`:
+- Full repository regression: **1,930 passed + 84 subtests passed** (run `48243862523`).
+- Dashboard-native: **135 passed + 19 subtests passed** (run `48243862642`).
+- Browser-render: **PASS** (run `48243862651`).
+- Browser diagnostics again confirmed all seven specialists executed, witness verified, `BLOCKED_RISK_VETO`, `execution_enabled=false`, and `orders_placed=false`; chart/API parity, stale/gap fail-closed behavior, and multilingual chat checks passed.
+
+This completes the current code-level acceptance checklist for immutable source provenance, recovery closure, seven-specialist replay, same-snapshot evidence, deterministic event identity, and replay read-only/idempotency behavior. PR #604 and PR #605 remain OPEN / Draft / unmerged. No production or deployment action was taken.
+
+The following checkpoint append is documentation-only; the tested code/test head and synthetic merge candidate are the SHAs above. The resulting documentation-only head and its regenerated merge candidate are not being represented as independently tested.
