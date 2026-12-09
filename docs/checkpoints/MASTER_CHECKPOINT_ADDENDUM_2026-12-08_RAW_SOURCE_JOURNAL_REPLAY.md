@@ -637,3 +637,20 @@ All three workflows passed on this exact head:
 - Dashboard-native: **PASS** (run `48254973283`).
 - Browser-render: **PASS** (run `48254973305`), including 1m/15m Gate.io chart/API parity and multilingual Mother chat.
 PR #605 remains OPEN / Draft / unmerged, stacked on PR #604. These results do not authorize merge, deployment, live writes, or order activation.
+
+
+### Final Journal byte-stream safety gate — 2026-12-09
+A further security review retained path-level protections even when the validator receives the already-read byte payload:
+- `read_decision_journal(..., _raw_bytes=...)` still rejects a symlink or non-regular path.
+- It binds the supplied immutable bytes to the current file's stat size before parsing; the capture path additionally retains the pre/post device, inode, size, and mtime identity check.
+- Added a regression test proving a symlink cannot bypass the regular-file check through the byte-stream path.
+- The malformed trailing-newline fixture now preserves the original byte length so it isolates the newline validator rather than correctly failing earlier at the byte-length binding.
+
+Final source/test head: `6b53f1543f04c915e917a15fcf434e1cfcf49bbc`.
+All exact-head workflows passed:
+- Full repository regression: **1,930 passed + 84 subtests** (run `48255441680`).
+- Dashboard-native: **PASS** (run `48255441771`).
+- Browser-render: **PASS** (run `48255441676`), including Gate.io 1m/15m chart/API parity and multilingual Mother chat.
+The prior fixture-only test mismatch at head `507ea3ecf8e629fd9ba422afc08e0b7fb5ca41b0` was corrected; no production-code defect was indicated by that failure.
+
+PR #605 remains OPEN / Draft / unmerged, based on PR #604. Comparison against PR #604 head `cf246111a8114e9ad9cfb0ae6ed64464d08232a1` is **140 ahead / 0 behind**, with that exact commit as merge base. Both PRs remain held for final independent security/provenance review; no merge, deployment, live data write, or order activation is authorized.
