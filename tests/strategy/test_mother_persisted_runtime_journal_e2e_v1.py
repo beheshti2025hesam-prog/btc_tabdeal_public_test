@@ -654,3 +654,20 @@ def test_full_mother_replay_reconstructs_positive_verified_24h_recovery_bundle(t
         )["status"] == "UNVERIFIABLE"
     finally:
         manifest_artifact.write_bytes(original_manifest_bytes)
+
+    # A self-consistently rehashed but forged event ID must still fail: the
+    # replay must recompute the deterministic idempotency identity from the
+    # original inputs and seven specialist projections.
+    forged_event = deepcopy(event)
+    forged_event["event_id"] = event["event_id"] + "-forged"
+    unsigned_event = dict(forged_event)
+    unsigned_event.pop("event_sha256", None)
+    forged_event["event_sha256"] = hashlib.sha256(json.dumps(
+        unsigned_event, sort_keys=True, separators=(",", ":"),
+        ensure_ascii=True, allow_nan=False,
+    ).encode("utf-8")).hexdigest()
+    forged_replay = replay_mother_decision_event_v1(
+        forged_event, source_artifact_root=tmp_path / "data/forward/source_artifacts"
+    )
+    assert forged_replay["status"] == "UNVERIFIABLE"
+    assert "JOURNAL_PROJECTION_MISMATCH:event_id" in forged_replay["reason_codes"][0]
