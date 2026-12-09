@@ -1650,14 +1650,6 @@ def restore_mother_recovery_dependency_closure_v1(
         or any(char not in "0123456789abcdef" for char in candidate_head)
     ):
         raise RawSourceCaptureError("RECOVERY_CLOSURE_CANDIDATE_HEAD_INVALID")
-    destination = Path(os.path.abspath(os.path.expanduser(os.fspath(destination_root))))
-    try:
-        create_confined_directory(destination)
-    except SourceArtifactError as exc:
-        if str(exc) == "SOURCE_ARTIFACT_DIRECTORY_ALREADY_EXISTS":
-            raise RawSourceCaptureError("RECOVERY_CLOSURE_DESTINATION_NOT_FRESH") from exc
-        raise RawSourceCaptureError("RECOVERY_CLOSURE_DESTINATION_UNSAFE") from exc
-
     refs: list[tuple[str, str, Mapping[str, Any]]] = []
     for name, item in closure["recovery_artifacts"].items():
         if not isinstance(item, Mapping):
@@ -1678,6 +1670,17 @@ def restore_mother_recovery_dependency_closure_v1(
             raise RawSourceCaptureError("RECOVERY_CLOSURE_RELEASE_REF_INVALID")
         refs.append((release_root + "/" + relative, release_root + "/" + relative, item))
 
+    manifest_item = closure["release_files"]["HES_RELEASE_MANIFEST_v1.json"]
+    if manifest_item.get("sha256") != closure.get("release_manifest_sha256"):
+        raise RawSourceCaptureError("RECOVERY_CLOSURE_RELEASE_MANIFEST_BINDING_MISMATCH")
+    destination = Path(os.path.abspath(os.path.expanduser(os.fspath(destination_root))))
+    try:
+        create_confined_directory(destination)
+    except SourceArtifactError as exc:
+        if str(exc) == "SOURCE_ARTIFACT_DIRECTORY_ALREADY_EXISTS":
+            raise RawSourceCaptureError("RECOVERY_CLOSURE_DESTINATION_NOT_FRESH") from exc
+        raise RawSourceCaptureError("RECOVERY_CLOSURE_DESTINATION_UNSAFE") from exc
+
     written: list[str] = []
     try:
         for relative_value, expected_item_path, item in refs:
@@ -1693,9 +1696,6 @@ def restore_mother_recovery_dependency_closure_v1(
                 raise RawSourceCaptureError("RECOVERY_CLOSURE_ARTIFACT_DIGEST_MISMATCH")
             write_confined_file(destination, relative, raw, mode=0o444)
             written.append(relative)
-        manifest_item = closure["release_files"]["HES_RELEASE_MANIFEST_v1.json"]
-        if manifest_item.get("sha256") != closure.get("release_manifest_sha256"):
-            raise RawSourceCaptureError("RECOVERY_CLOSURE_RELEASE_MANIFEST_BINDING_MISMATCH")
     except Exception as exc:
         # The destination is created as a private 0700 directory below a
         # no-follow parent. Remove partial content on every failed restore.
