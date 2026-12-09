@@ -281,6 +281,7 @@ def read_mother_runtime_dashboard(
     journal_path: str | Path | None = None,
     now: datetime | None = None,
     recovery_replay_path_context: Mapping[str, Any] | None = None,
+    journal_projection_context: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     observed = now or datetime.now(timezone.utc)
     if observed.tzinfo is None or observed.utcoffset() is None:
@@ -289,6 +290,7 @@ def read_mother_runtime_dashboard(
     market = LiveMarketContextV1(
         data_root=data_root, observed_at=observed, journal_path=journal_path,
         recovery_replay_path_context=recovery_replay_path_context,
+        journal_projection_context=journal_projection_context,
     )
 
     # Load the canonical persisted market input once. Every specialist below

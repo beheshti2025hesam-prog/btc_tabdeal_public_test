@@ -47,6 +47,7 @@ def _sha(raw: bytes) -> str:
 
 _MAX_SEGMENT_SOURCE_BYTES = 512 * 1024 * 1024
 _MAX_LOGICAL_SOURCE_BYTES = 1024 * 1024 * 1024
+_MAX_JOURNAL_PROJECTION_BYTES = 2 * 1024 * 1024
 _ZSTD_DECOMPRESSION_TIMEOUT_SECONDS = 60
 
 
@@ -286,6 +287,204 @@ def _read_plain_source_file(path: Path, *, source_root: Path | None = None) -> b
         raise
 
 
+def _evaluation_journal_projection_sha256_v1(journal_view: Mapping[str, Any]) -> str:
+    events = journal_view.get("events")
+    if not isinstance(events, list):
+        events = []
+    payload = {
+        "record_count": journal_view.get("count", 0),
+        "decision_count": journal_view.get("decision_count", 0),
+        "event_hashes": [
+            event.get("event_sha256") for event in events if isinstance(event, Mapping)
+        ],
+    }
+    return hashlib.sha256(
+        json.dumps(
+            payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False
+        ).encode("utf-8")
+    ).hexdigest()
+
+
+def _capture_decision_journal_input_v1(
+    *,
+    journal_path: Path,
+    data_root: Path,
+    storage_root: Path,
+    evaluation_stages: list[Mapping[str, Any]] | None,
+    observed_at: str | datetime | None,
+) -> dict[str, Any]:
+    if journal_path.is_symlink():
+        return {"status": "UNSAFE_PATH"}
+    if not journal_path.exists():
+        return {"status": "MISSING"}
+    if not journal_path.is_file():
+        return {"status": "UNSAFE_PATH"}
+    before = journal_path.stat(follow_symlinks=False)
+    journal_raw = _read_plain_source_file(journal_path, source_root=data_root)
+    if len(journal_raw) != before.st_size:
+        raise RawSourceCaptureError("DECISION_JOURNAL_SOURCE_SIZE_CHANGED_DURING_CAPTURE")
+    try:
+        from forward.trade_journal_view_v1 import read_decision_journal
+        from forward.strategy_policy_v2 import POLICY_VERSION
+
+        replay_clock = (
+            observed_at if isinstance(observed_at, datetime)
+            else datetime.fromisoformat(str(observed_at).replace("Z", "+00:00"))
+            if observed_at is not None else datetime.now(timezone.utc)
+        )
+        if replay_clock.tzinfo is None or replay_clock.utcoffset() is None:
+            raise ValueError("timezone required")
+        replay_clock = replay_clock.astimezone(timezone.utc)
+        with tempfile.TemporaryDirectory(prefix="hes-mother-journal-projection-") as temp_dir:
+            projection_path = Path(temp_dir) / "trade_journal_v2.jsonl"
+            projection_path.write_bytes(journal_raw)
+            journal_view = read_decision_journal(
+                projection_path,
+                limit=100,
+                now=replay_clock,
+                expected_source="gateio_public_spot",
+                expected_symbol="BTC_USDT",
+                expected_policy_version=POLICY_VERSION,
+                require_execution_off=True,
+            )
+    except Exception as exc:
+        raise RawSourceCaptureError(
+            "DECISION_JOURNAL_INPUT_UNVERIFIABLE:" + str(exc)[:160]
+        ) from exc
+    after = journal_path.stat(follow_symlinks=False)
+    if (
+        before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns
+    ) != (
+        after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns
+    ):
+        raise RawSourceCaptureError("DECISION_JOURNAL_CHANGED_DURING_CAPTURE")
+    if not isinstance(journal_view, Mapping) or journal_view.get("status") not in {"VERIFIED", "EMPTY"}:
+        raise RawSourceCaptureError("DECISION_JOURNAL_PROJECTION_STATUS_INVALID")
+    events = journal_view.get("events")
+    if not isinstance(events, list):
+        raise RawSourceCaptureError("DECISION_JOURNAL_PROJECTION_EVENTS_INVALID")
+    projection_raw = _canonical(dict(journal_view))
+    if not projection_raw or len(projection_raw) > _MAX_JOURNAL_PROJECTION_BYTES:
+        raise RawSourceCaptureError("DECISION_JOURNAL_PROJECTION_SIZE_LIMIT")
+    evaluation_projection_sha256 = _evaluation_journal_projection_sha256_v1(journal_view)
+    if evaluation_stages is not None:
+        evaluation_rows = [
+            stage for stage in evaluation_stages
+            if isinstance(stage, Mapping) and stage.get("agent") == "evaluation"
+        ]
+        if len(evaluation_rows) != 1:
+            raise RawSourceCaptureError("DECISION_JOURNAL_EVALUATION_STAGE_MISSING")
+        refs = evaluation_rows[0].get("evidence_refs")
+        expected_refs = [
+            str(ref).split(":", 1)[1]
+            for ref in (refs if isinstance(refs, (list, tuple)) else [])
+            if str(ref).startswith("decision_journal_projection_sha256:")
+        ]
+        if len(expected_refs) != 1 or expected_refs[0] != evaluation_projection_sha256:
+            raise RawSourceCaptureError("DECISION_JOURNAL_PROJECTION_DOES_NOT_MATCH_MOTHER_EVALUATION")
+    compressed_result = subprocess.run(
+        ["zstd", "-q", "-9", "-T1", "-c"],
+        input=projection_raw,
+        capture_output=True,
+        timeout=30,
+        check=False,
+    )
+    if compressed_result.returncode != 0 or not compressed_result.stdout:
+        raise RawSourceCaptureError("DECISION_JOURNAL_PROJECTION_COMPRESSION_FAILED")
+    compressed = compressed_result.stdout
+    if len(compressed) > _MAX_JOURNAL_PROJECTION_BYTES:
+        raise RawSourceCaptureError("DECISION_JOURNAL_PROJECTION_COMPRESSED_SIZE_LIMIT")
+    projection_ref = store_source_artifact(
+        compressed,
+        root=storage_root,
+        kind="decision_journal_projection_zstd",
+        scope={"source": "hes_mother_runtime", "symbol": "BTC_USDT", "timeframe": None},
+    )
+    projection_status = str(journal_view.get("status"))
+    return {
+        "status": "EMPTY" if projection_status == "EMPTY" else "PRESENT",
+        "raw_file_sha256": _sha(journal_raw),
+        "byte_length": len(journal_raw),
+        "projection_schema": journal_view.get("schema"),
+        "projection_status": projection_status,
+        "projection_compression": "zstd",
+        "projection_artifact_ref": projection_ref,
+        "projection_sha256": _sha(projection_raw),
+        "projection_byte_length": len(projection_raw),
+        "projection_compressed_byte_length": len(compressed),
+        "evaluation_projection_sha256": evaluation_projection_sha256,
+        "record_count": journal_view.get("count", 0),
+        "decision_count": journal_view.get("decision_count", 0),
+        "event_count": len(events),
+        "truncated": journal_view.get("truncated") is True,
+    }
+
+
+def _resolve_decision_journal_projection_v1(
+    detail: Mapping[str, Any], *, artifact_root: str | Path
+) -> dict[str, Any] | None:
+    status = detail.get("status")
+    if status not in {"PRESENT", "EMPTY"}:
+        if detail.get("projection_artifact_ref") is not None:
+            raise RawSourceCaptureError("RAW_SOURCE_DECISION_JOURNAL_UNEXPECTED_PROJECTION")
+        return None
+    projection_length = detail.get("projection_byte_length")
+    raw_file_length = detail.get("byte_length")
+    raw_file_sha256 = detail.get("raw_file_sha256")
+    if (
+        detail.get("projection_compression") != "zstd"
+        or detail.get("projection_schema") != "hes.trade_journal_view.v1"
+        or type(projection_length) is not int
+        or not 0 < projection_length <= _MAX_JOURNAL_PROJECTION_BYTES
+        or type(raw_file_length) is not int
+        or raw_file_length < 0
+        or not isinstance(raw_file_sha256, str)
+        or len(raw_file_sha256) != 64
+        or any(ch not in "0123456789abcdef" for ch in raw_file_sha256)
+    ):
+        raise RawSourceCaptureError("RAW_SOURCE_DECISION_JOURNAL_PROJECTION_METADATA_INVALID")
+    if status == "PRESENT" and (raw_file_length <= 0 or detail.get("projection_status") != "VERIFIED"):
+        raise RawSourceCaptureError("RAW_SOURCE_DECISION_JOURNAL_PRESENT_STATE_INVALID")
+    if status == "EMPTY" and (
+        raw_file_length != 0 or raw_file_sha256 != _sha(b"")
+        or detail.get("projection_status") != "EMPTY"
+    ):
+        raise RawSourceCaptureError("RAW_SOURCE_DECISION_JOURNAL_EMPTY_STATE_INVALID")
+    compressed = resolve_source_artifact(
+        detail.get("projection_artifact_ref"),
+        root=artifact_root,
+        expected_kind="decision_journal_projection_zstd",
+        expected_scope={"source": "hes_mother_runtime", "symbol": "BTC_USDT", "timeframe": None},
+    )
+    if len(compressed) != detail.get("projection_compressed_byte_length"):
+        raise RawSourceCaptureError("RAW_SOURCE_DECISION_JOURNAL_COMPRESSED_SIZE_MISMATCH")
+    projection_raw = _decompress_zstd_bounded(compressed, projection_length)
+    if len(projection_raw) != projection_length or _sha(projection_raw) != detail.get("projection_sha256"):
+        raise RawSourceCaptureError("RAW_SOURCE_DECISION_JOURNAL_PROJECTION_HASH_MISMATCH")
+    try:
+        projection = json.loads(projection_raw.decode("utf-8", errors="strict"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise RawSourceCaptureError("RAW_SOURCE_DECISION_JOURNAL_PROJECTION_JSON_INVALID") from exc
+    if (
+        not isinstance(projection, dict)
+        or projection.get("schema") != "hes.trade_journal_view.v1"
+        or projection.get("status") != detail.get("projection_status")
+        or projection.get("status") not in {"VERIFIED", "EMPTY"}
+        or not isinstance(projection.get("events"), list)
+        or type(projection.get("count")) is not int
+        or type(projection.get("decision_count")) is not int
+        or projection.get("execution_enabled", False) is not False
+        or projection.get("outcomes_inferred", False) is not False
+        or projection.get("count") != detail.get("record_count")
+        or projection.get("decision_count") != detail.get("decision_count")
+        or len(projection.get("events", [])) != detail.get("event_count")
+        or (projection.get("truncated") is True) != detail.get("truncated")
+        or _evaluation_journal_projection_sha256_v1(projection) != detail.get("evaluation_projection_sha256")
+    ):
+        raise RawSourceCaptureError("RAW_SOURCE_DECISION_JOURNAL_PROJECTION_CONTENT_INVALID")
+    return projection
+
+
 def _resolve_segment_package(
     package: Mapping[str, Any], *, artifact_root: str | Path, timeframe: str
 ) -> bytes:
@@ -484,6 +683,8 @@ def capture_mother_raw_sources_v1(
     recovery_evidence_context: Mapping[str, Any] | None = None,
     artifact_root: str | Path | None = None,
     news_snapshot_path: str | Path | None = None,
+    evaluation_stages: list[Mapping[str, Any]] | None = None,
+    observed_at: str | datetime | None = None,
 ) -> dict[str, Any]:
     """Store exact source bytes and bind their refs to the existing Mother batch hashes."""
     if not isinstance(market_data_provenance, Mapping):
@@ -654,26 +855,13 @@ def capture_mother_raw_sources_v1(
         raise RawSourceCaptureError("RECOVERY_EVIDENCE_FILE_MISSING")
 
     journal_input_path = root / "data/forward/trade_journal_v2.jsonl"
-    if journal_input_path.is_symlink():
-        decision_journal_input: dict[str, Any] = {"status": "UNSAFE_PATH"}
-    elif not journal_input_path.exists():
-        decision_journal_input = {"status": "MISSING"}
-    elif not journal_input_path.is_file():
-        decision_journal_input = {"status": "UNSAFE_PATH"}
-    elif journal_input_path.stat().st_size == 0:
-        decision_journal_input = {"status": "EMPTY", "byte_length": 0}
-    else:
-        journal_input_raw = _read_plain_source_file(journal_input_path, source_root=root)
-        journal_input_ref = store_source_artifact(
-            journal_input_raw, root=storage_root, kind="decision_journal",
-            scope={"source": "hes_mother_runtime", "symbol": "BTC_USDT", "timeframe": None},
-        )
-        decision_journal_input = {
-            "status": "PRESENT",
-            "artifact_ref": journal_input_ref,
-            "raw_file_sha256": _sha(journal_input_raw),
-            "byte_length": len(journal_input_raw),
-        }
+    decision_journal_input = _capture_decision_journal_input_v1(
+        journal_path=journal_input_path,
+        data_root=root,
+        storage_root=storage_root,
+        evaluation_stages=evaluation_stages,
+        observed_at=observed_at,
+    )
 
     if news_snapshot_path is None:
         configured = os.environ.get("HES_NEWS_MONITOR_SNAPSHOT")
@@ -1007,19 +1195,9 @@ def verify_mother_raw_sources_v1(
             "PRESENT", "MISSING", "EMPTY", "UNSAFE_PATH", "NOT_PROVIDED"
         }:
             raise RawSourceCaptureError("RAW_SOURCE_DECISION_JOURNAL_INPUT_INVALID")
-        journal_ref = decision_journal_input.get("artifact_ref")
-        if decision_journal_input.get("status") == "PRESENT":
-            journal_raw = resolve_source_artifact(
-                journal_ref, root=artifact_root, expected_kind="decision_journal",
-                expected_scope={"source": "hes_mother_runtime", "symbol": "BTC_USDT", "timeframe": None},
-            )
-            if (
-                _sha(journal_raw) != decision_journal_input.get("raw_file_sha256")
-                or len(journal_raw) != decision_journal_input.get("byte_length")
-            ):
-                raise RawSourceCaptureError("RAW_SOURCE_DECISION_JOURNAL_HASH_MISMATCH")
-        elif journal_ref is not None:
-            raise RawSourceCaptureError("RAW_SOURCE_DECISION_JOURNAL_UNEXPECTED_ARTIFACT")
+        journal_projection_context = _resolve_decision_journal_projection_v1(
+            decision_journal_input, artifact_root=artifact_root
+        )
         evaluation_replay_status = "DEFERRED_TO_FULL_RUNTIME_REPLAY" if journal_event is not None else "NOT_PRESENT"
         stage_rows = evaluation_stages if isinstance(evaluation_stages, list) else []
         evaluation_stage_rows = [
@@ -1043,10 +1221,6 @@ def verify_mother_raw_sources_v1(
                 status = decision_journal_input.get("status")
                 if status in {"PRESENT", "EMPTY"}:
                     replay_journal_path.parent.mkdir(parents=True, exist_ok=True)
-                    if status == "PRESENT":
-                        replay_journal_path.write_bytes(journal_raw)
-                    else:
-                        replay_journal_path.write_bytes(b"")
                 elif status == "UNSAFE_PATH":
                     replay_journal_path.parent.mkdir(parents=True, exist_ok=True)
                     replay_journal_path.mkdir()
@@ -1056,6 +1230,7 @@ def verify_mother_raw_sources_v1(
                 replay_market = LiveMarketContextV1(
                     data_root=temp_dir, observed_at=replay_clock,
                     journal_path=replay_journal_path,
+                    journal_projection_context=journal_projection_context,
                 )
                 replay_result = EvaluationSpecialistV1(replay_market).evaluate({})
                 expected_stage = evaluation_stage_rows[0]
@@ -1291,6 +1466,9 @@ def replay_mother_runtime_pipeline_v1(
             "PRESENT", "MISSING", "EMPTY", "UNSAFE_PATH",
         }:
             raise RawSourceCaptureError("FULL_REPLAY_PRIOR_JOURNAL_STATE_NOT_REPRODUCIBLE")
+        journal_projection_context = _resolve_decision_journal_projection_v1(
+            journal_input, artifact_root=artifact_root
+        )
 
         with tempfile.TemporaryDirectory(prefix="hes-mother-full-replay-") as temp_dir:
             root = Path(temp_dir) / "runtime-root"
@@ -1364,16 +1542,8 @@ def replay_mother_runtime_pipeline_v1(
             journal_path = root / "data/forward/trade_journal_v2.jsonl"
             journal_status = journal_input.get("status")
             if journal_status in {"PRESENT", "EMPTY"}:
+                # The exact Evaluation input is restored from its compact immutable projection.
                 journal_path.parent.mkdir(parents=True, exist_ok=True)
-                if journal_status == "PRESENT":
-                    journal_raw = resolve_source_artifact(
-                        journal_input.get("artifact_ref"), root=artifact_root,
-                        expected_kind="decision_journal",
-                        expected_scope={"source": "hes_mother_runtime", "symbol": "BTC_USDT", "timeframe": None},
-                    )
-                    journal_path.write_bytes(journal_raw)
-                else:
-                    journal_path.write_bytes(b"")
             elif journal_status == "UNSAFE_PATH":
                 journal_path.parent.mkdir(parents=True, exist_ok=True)
                 journal_path.mkdir()
@@ -1425,6 +1595,7 @@ def replay_mother_runtime_pipeline_v1(
                 payload = read_mother_runtime_dashboard(
                     data_root=root, journal_path=journal_path, now=observed,
                     recovery_replay_path_context=recovery_path_context,
+                    journal_projection_context=journal_projection_context,
                 )
             finally:
                 for key, value in previous_env.items():

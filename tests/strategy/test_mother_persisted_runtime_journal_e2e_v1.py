@@ -268,7 +268,8 @@ def test_mother_evaluation_replay_reconstructs_existing_journal_projection(tmp_p
         "evidence_source": "gateio_public_spot",
         "reason_codes": ["PRIOR_EVENT_FIXTURE"],
     }
-    prior_path.write_text(json.dumps(prior, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8")
+    prior_raw = (json.dumps(prior, sort_keys=True, separators=(",", ":")) + "\n").encode()
+    prior_path.write_bytes(prior_raw)
 
     journal_path = tmp_path / "isolated-journal/mother-decisions.jsonl"
     journal_path.parent.mkdir(parents=True, exist_ok=True)
@@ -277,13 +278,30 @@ def test_mother_evaluation_replay_reconstructs_existing_journal_projection(tmp_p
     event = json.loads(journal_path.read_text(encoding="utf-8").splitlines()[0])
     evaluation = next(stage for stage in event["gate_evidence"]["stages"] if stage["agent"] == "evaluation")
     assert evaluation["state"] == "OBSERVED"
+    journal_input = event["gate_evidence"]["raw_source_artifacts"]["decision_journal_input"]
+    assert journal_input["status"] == "PRESENT"
+    assert "artifact_ref" not in journal_input
+    assert journal_input["projection_artifact_ref"]["kind"] == "decision_journal_projection_zstd"
+    assert journal_input["byte_length"] == len(prior_raw)
+    assert f"decision_journal_projection_sha256:{journal_input['evaluation_projection_sha256']}" in evaluation["evidence_refs"]
 
+    # Replay must use the immutable captured Evaluation projection, not the mutable source file.
+    prior_path.write_bytes(b"changed after Mother captured the projection\n")
     replay = replay_mother_decision_event_v1(
         event, source_artifact_root=tmp_path / "data/forward/source_artifacts"
     )
     assert replay["status"] == "VERIFIED"
     assert replay["evaluation_replay_status"] == "VERIFIED"
-    assert event["gate_evidence"]["raw_source_artifacts"]["decision_journal_input"]["status"] == "PRESENT"
+    projection_ref = journal_input["projection_artifact_ref"]
+    projection_path = tmp_path / "data/forward/source_artifacts" / projection_ref["uri"]
+    original_projection = projection_path.read_bytes()
+    projection_path.write_bytes(original_projection + b"tampered")
+    try:
+        assert replay_mother_decision_event_v1(
+            event, source_artifact_root=tmp_path / "data/forward/source_artifacts"
+        )["status"] == "UNVERIFIABLE"
+    finally:
+        projection_path.write_bytes(original_projection)
 
 
 

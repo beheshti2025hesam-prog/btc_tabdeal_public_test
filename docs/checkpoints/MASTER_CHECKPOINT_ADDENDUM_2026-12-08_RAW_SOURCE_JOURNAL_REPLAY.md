@@ -592,3 +592,26 @@ All three workflows completed successfully on the same source head:
 
 ### Current hold
 PR #604 remains OPEN / Draft / unmerged at `cf246111a8114e9ad9cfb0ae6ed64464d08232a1`. PR #605 remains OPEN / Draft / unmerged at `cdf049a8d7956ae33a67a7c0dfe21472f51522ee`, stacked directly on #604. The remaining gate is final independent review of the exact #604 → #605 merge candidate, including its security/provenance diff. No merge, deployment, production Journal write, service/scheduler/feed change, Paper/Live authority increase, order, leverage, or capital movement is authorized by these tests.
+
+
+## Journal artifact growth risk and compact Evaluation projection — 2026-12-09
+
+### Risk discovered before merge
+The current VPS Writer timer runs every 15 minutes (96 runs/day). The persisted Journal file was 53,791,011 bytes. The original PR #605 implementation stored the entire prior Journal as a new content-addressed artifact on every run. Since each append changes the file, this could add approximately 5,163,937,056 bytes (**4.81 GiB**) per day before accounting for file growth. This is a merge-blocking disk-footprint risk against the HES under-10-GB target.
+
+### Measured replacement
+The actual Evaluation specialist calls `read_decision_journal(limit=100)`; its consumed projection contains the latest 100 events, record/decision counts, truncation state, and event hashes. On the real VPS:
+- Full Journal source: **53,791,011 bytes**.
+- Exact Evaluation projection: **224,167 bytes**.
+- Zstandard level-9 projection artifact: **11,568 bytes**.
+- Estimated Journal projection storage at 96 runs/day: **1.06 MiB/day**, **31.77 MiB/month**, **0.377 GiB/year**. This excludes other market/news artifacts.
+
+### PR #605 correction
+- Store the exact Evaluation-consumed projection as a bounded, immutable `decision_journal_projection_zstd` artifact (2-MiB maximum).
+- Preserve the full source Journal SHA-256 and byte length as provenance metadata; do not duplicate the full 53-MB Journal into the artifact store every 15 minutes.
+- Re-read the Journal from a private temporary copy and compare the computed projection digest with the Evaluation specialist's own `decision_journal_projection_sha256` evidence ref. If the source changes between Mother evaluation and capture, fail closed.
+- Full replay resolves, decompresses, hashes, validates, and injects the captured projection into `LiveMarketContext`; it does not depend on the later mutable Journal file.
+- Tests now use a 200-row padded Journal to assert the 100-row projection and compression bound, mutate the source Journal after capture and still require full replay to verify, and tamper the compressed projection to require UNVERIFIABLE.
+- This is an exact replay of the input consumed by Evaluation, with a full-file hash/size commitment; it is deliberately not a second full copy of the append-only Journal.
+
+The change is on the existing PR #605 branch (no new PR). Exact-head Regression, Dashboard-native, and Browser-render CI must pass before the storage gate is considered closed. PR #604/#605 remain OPEN / Draft / unmerged; no deployment or production write is authorized.

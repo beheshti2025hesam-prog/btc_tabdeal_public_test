@@ -386,6 +386,8 @@ def run_once(
             precision_entry_context=record["gate_evidence"].get("precision_entry"),
             recovery_evidence_context=record["gate_evidence"].get("recovery_evidence"),
             artifact_root=Path(data_root) / "data/forward/source_artifacts",
+            evaluation_stages=record["gate_evidence"]["stages"],
+            observed_at=record["observed_at"],
         )
         record["gate_evidence"]["raw_source_artifacts"] = raw_sources
         raw_sources_sha256 = _sha(raw_sources)

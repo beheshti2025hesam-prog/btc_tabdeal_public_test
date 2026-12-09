@@ -144,7 +144,29 @@ def test_full_segmented_market_sources_verify_through_capture_and_replay(tmp_pat
     )
 
     journal_input_path = root / "data/forward/trade_journal_v2.jsonl"
-    journal_input_path.write_bytes(b'{"event_id":"prior-mother-event"}\n')
+    from forward.strategy_policy_v2 import POLICY_VERSION
+    prior_rows = []
+    for index in range(200):
+        prior_rows.append({
+            "event_id": f"prior-mother-event-{index:04d}",
+            "decision": "NO_TRADE",
+            "source": "gateio_public_spot",
+            "symbol": "BTC_USDT",
+            "policy_version": POLICY_VERSION,
+            "execution_enabled": False,
+            "orders_placed": False,
+            "outcome": None,
+            "closed_at": None,
+            "observed_at": "2026-12-08T15:00:00+00:00",
+            "evidence_source": "gateio_public_spot",
+            "reason_codes": ["PROJECTION_COMPRESSION_FIXTURE"],
+            "gate_evidence": {"padding": "x" * 4096},
+        })
+    journal_input_raw = b"".join(
+        (json.dumps(row, sort_keys=True, separators=(",", ":")) + "\n").encode()
+        for row in prior_rows
+    )
+    journal_input_path.write_bytes(journal_input_raw)
 
     evidence = capture_mother_raw_sources_v1(
         data_root=root,
@@ -164,7 +186,16 @@ def test_full_segmented_market_sources_verify_through_capture_and_replay(tmp_pat
         item["source_package"] is not None and item["artifact_ref"] is None
         for item in evidence["market_sources"].values()
     )
-    assert evidence["decision_journal_input"]["status"] == "PRESENT"
+    journal_input = evidence["decision_journal_input"]
+    assert journal_input["status"] == "PRESENT"
+    assert "artifact_ref" not in journal_input
+    assert journal_input["projection_artifact_ref"]["kind"] == "decision_journal_projection_zstd"
+    assert journal_input["byte_length"] == len(journal_input_raw)
+    assert journal_input["record_count"] == 200
+    assert journal_input["event_count"] == 100
+    assert journal_input["truncated"] is True
+    assert journal_input["projection_byte_length"] < journal_input["byte_length"]
+    assert journal_input["projection_compressed_byte_length"] < journal_input["byte_length"] // 2
     replay = verify_mother_raw_sources_v1(evidence, artifact_root=artifact_root)
     assert replay["status"] == "VERIFIED", replay
     assert set(replay["market_artifact_sha256"]) == {"15m", "1h", "4h"}
