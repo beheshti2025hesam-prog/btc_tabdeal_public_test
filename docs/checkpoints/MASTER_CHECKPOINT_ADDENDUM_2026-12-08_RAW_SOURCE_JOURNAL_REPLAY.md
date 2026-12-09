@@ -351,3 +351,32 @@ Both PRs remain OPEN / Draft / unmerged.
 The earlier review finding about symlinked parent directories and the inherited unbounded Artifact read is addressed in code and covered by the exact-head tests above. The 512 MiB bound is an upper bound per artifact, not a promise of unbounded or zero-memory streaming; the API still returns bytes to its caller.
 
 PR #604 and PR #605 remain Draft/HOLD and unmerged. No merge to main, deployment, VPS mutation, production Journal write, service/scheduler/feed change, Paper/Live authority increase, order execution, leverage, or capital movement was performed. The synthetic validator-accepted 24-hour recovery fixture remains distinct from a new live 24-hour Gate.io soak.
+
+
+## Integrated PR #604 + PR #605 merge-candidate verification — 2026-12-09
+
+**PR #604 head:** `cf246111a8114e9ad9cfb0ae6ed64464d08232a1`  
+**PR #605 head:** `371730b0328ee4d334bedf5dc283f3f32461157c`  
+**GitHub synthetic PR #605 merge candidate:** `e051f2ef2828b8492434f6445556b9c8025f8f40`  
+**PR state:** #604 OPEN / Draft / unmerged; #605 OPEN / Draft / unmerged.
+
+### Ancestry and integration finding
+- Direct Git compare of #604 head to #605 head reports `ahead_by=107`, `behind_by=0`, with merge base equal to the #604 head `cf246111...`.
+- Therefore #605 already contains the current #604 head in its ancestry. No rebase, force-push, branch rewrite, or base retarget was needed or performed.
+- GitHub's current synthetic merge candidate is commit `e051f2ef...`, with message identifying merge of #605 head into #604 head.
+- This corrects the earlier preliminary concern based on the stale recorded PR base SHA; the direct ancestry comparison is authoritative for the current refs.
+
+### Integrated validation evidence
+- Full repository pytest job checked out the actual synthetic merge ref `refs/remotes/pull/605/merge` at `e051f2ef...`, not merely the PR head.
+- Full repository regression: **1,927 passed, 84 subtests passed**.
+- Dashboard-native path workflow: PASS.
+- Browser-render smoke workflow: PASS.
+- All **3/3 PR workflows successful** (run IDs: `48209115196`, `48209115213`, `48209115352`).
+- The dashboard/browser workflows explicitly checked out and asserted the exact PR #605 source head `371730b...`; the full repository pytest job explicitly checked out the synthetic merge candidate `e051f2ef...`.
+- The dashboard smoke diagnostic reported `execution_enabled=false` and `orders_placed=false`.
+
+### Decision and safety
+- The two branches are integrated at the Git ancestry/merge-candidate level and the full repository suite passes on the synthetic merge candidate.
+- This is strong integration evidence, but not blanket production acceptance. The PRs remain Draft and unmerged pending independent code review and any remaining product acceptance criteria.
+- No main-branch merge, VPS deployment/mutation, production Journal write, service/scheduler/feed change, Paper/Live authority increase, order execution, leverage, or capital movement occurred.
+- The earlier statement that #605 was behind #604 is superseded by the verified direct ancestry comparison above.
