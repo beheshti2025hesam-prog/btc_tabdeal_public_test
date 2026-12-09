@@ -79,7 +79,7 @@ def _safe_source_bytes(path: Path, source_root: Path | None = None) -> bytes:
     try:
         return read_confined_file(root, relative)
     except SourceArtifactError as exc:
-        raise RawSourceCaptureError("RAW_SOURCE_FILE_MISSING_OR_UNSAFE:" + str(path.name)) from exc
+        raise RawSourceCaptureError("RAW_SOURCE_FILE_MISSING_OR_UNSAFE:" + str(path.name) + ":" + str(exc)) from exc
 
 
 def _read_source_file(
@@ -170,10 +170,7 @@ def _read_source_file(
             package = {
                 "schema": "hes_raw_jsonl_segment_package_v1",
                 "source_name": path.name,
-                "manifest_ref": store_source_artifact(
-                    manifest_raw, root=artifact_root,
-                    kind="market_segment_manifest", scope=scope
-                ),
+                "manifest_ref": manifest_ref,
                 "segments": segment_refs,
                 "hot_tail_ref": hot_ref,
                 "logical_sha256": _sha(logical_raw),
