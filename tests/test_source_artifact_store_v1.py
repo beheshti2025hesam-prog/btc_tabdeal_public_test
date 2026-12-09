@@ -156,3 +156,19 @@ def test_resolver_rejects_artifact_that_grows_beyond_configured_limit(tmp_path, 
     monkeypatch.setattr(store, "_MAX_ARTIFACT_BYTES", 128)
     with pytest.raises(SourceArtifactError, match="SIZE_INVALID"):
         resolve_source_artifact(ref, root=root)
+
+
+
+def test_store_and_resolver_reject_fifo_without_blocking(tmp_path):
+    root = tmp_path / "artifacts"
+    raw = b"fifo-is-not-a-regular-artifact"
+    ref = store_source_artifact(raw, root=root, kind="market_candles", scope=SCOPE)
+    path = root / ref["uri"]
+    path.unlink()
+    os.mkfifo(path)
+
+    # A FIFO at a digest path must be rejected promptly, not block the caller.
+    with pytest.raises(SourceArtifactError, match="TARGET_UNSAFE"):
+        resolve_source_artifact(ref, root=root)
+    with pytest.raises(SourceArtifactError, match="TARGET_UNSAFE"):
+        store_source_artifact(raw, root=root, kind="market_candles", scope=SCOPE)
