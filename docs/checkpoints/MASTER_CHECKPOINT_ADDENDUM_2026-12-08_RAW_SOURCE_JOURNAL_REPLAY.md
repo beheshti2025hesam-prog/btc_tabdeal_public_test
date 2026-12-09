@@ -380,3 +380,22 @@ PR #604 and PR #605 remain Draft/HOLD and unmerged. No merge to main, deployment
 - This is strong integration evidence, but not blanket production acceptance. The PRs remain Draft and unmerged pending independent code review and any remaining product acceptance criteria.
 - No main-branch merge, VPS deployment/mutation, production Journal write, service/scheduler/feed change, Paper/Live authority increase, order execution, leverage, or capital movement occurred.
 - The earlier statement that #605 was behind #604 is superseded by the verified direct ancestry comparison above.
+
+
+## Independent security/semantic review — 2026-12-09
+
+**Reviewed PR #605 code/test head:** `371730b0328ee4d334bedf5dc283f3f32461157c`  
+**PR #605 current head at review:** `8e4372c7906ee59b2454cb49185afb69df59dee7` (documentation-only checkpoint update after the reviewed code/test head).  
+**PR state:** OPEN / Draft / unmerged. No merge, deployment, VPS, production Journal, service, scheduler, execution-authority, or order action.
+
+### Findings — keep PR #605 in Draft/HOLD
+
+1. **Unbounded Zstandard decompression (blocking resource-safety gap).** Both capture and replay call `subprocess.run(..., stdout=PIPE)`; the declared `source_bytes` is checked only after the entire decompressed output has already been buffered. A compressed segment can therefore expand beyond its declared size and exhaust memory/time. Required closure: validate a hard per-segment declared-size cap before decompression, enforce an actual streaming output ceiling, apply a total reconstructed-stream budget, and add a high-expansion adversarial test. Relevant code locations in the reviewed code/test head: `forward/mother_raw_source_capture_v1.py` around lines 163 and 299.
+
+2. **Recovery-closure restore is not no-follow/atomic (defense-in-depth gap).** The helper checks destination freshness and then uses path-based `mkdir`, `write_bytes`, and `chmod`. Current full-replay callers use a private `TemporaryDirectory`, which narrows practical exposure, but the helper itself accepts arbitrary destination roots; a raced symlink can redirect writes, and mid-restore failure leaves a partial tree. Required closure: private staging, descriptor-relative no-follow creation, full ref/binding validation before publication, cleanup on every failure, and symlink/partial-failure tests. Relevant location: `forward/mother_raw_source_capture_v1.py` around lines 1615–1657.
+
+An inline GitHub review was recorded on PR #605 (review ID `6254841263`). GitHub does not permit a repository owner to submit REQUEST_CHANGES on their own PR, so the review was correctly recorded as COMMENT with two inline findings. This is not approval or merge authorization.
+
+### Validation qualification
+
+The prior integrated regression remains valid for the exact code/test head and synthetic merge candidate recorded above; it does not cover these newly identified adversarial cases. The current documentation-only head `8e4372c...` has no exact-head CI claim. Do not mark PR #605 accepted until both findings are closed and exact-head plus synthetic merge-candidate checks pass again.
