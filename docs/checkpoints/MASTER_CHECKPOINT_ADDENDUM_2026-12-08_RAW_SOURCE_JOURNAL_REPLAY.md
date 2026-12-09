@@ -609,7 +609,7 @@ The actual Evaluation specialist calls `read_decision_journal(limit=100)`; its c
 ### PR #605 correction
 - Store the exact Evaluation-consumed projection as a bounded, immutable `decision_journal_projection_zstd` artifact (2-MiB maximum).
 - Preserve the full source Journal SHA-256 and byte length as provenance metadata; do not duplicate the full 53-MB Journal into the artifact store every 15 minutes.
-- Re-read the Journal from a private temporary copy and compare the computed projection digest with the Evaluation specialist's own `decision_journal_projection_sha256` evidence ref. If the source changes between Mother evaluation and capture, fail closed.
+- Read the Journal source once through the bounded safe-source reader, validate every record from the captured in-memory bytes (no temporary 53-MB disk copy or second disk scan), and compare the computed projection digest with the Evaluation specialist's own `decision_journal_projection_sha256` evidence ref. Preserve before/after file identity, size, and mtime checks; if the source changes during capture, fail closed.
 - Full replay resolves, decompresses, hashes, validates, and injects the captured projection into `LiveMarketContext`; it does not depend on the later mutable Journal file.
 - Tests now use a 200-row padded Journal to assert the 100-row projection and compression bound, mutate the source Journal after capture and still require full replay to verify, and tamper the compressed projection to require UNVERIFIABLE.
 - This is an exact replay of the input consumed by Evaluation, with a full-file hash/size commitment; it is deliberately not a second full copy of the append-only Journal.
@@ -622,3 +622,18 @@ The correction is on the existing PR #605 branch (no new PR), code/test head **d
 - PR #604 current head **cf246111a8114e9ad9cfb0ae6ed64464d08232a1**; comparison confirms #605 descends from #604 (132 commits ahead, 0 behind; merge base cf246111). PR #604 has no unresolved review threads; the two #605 review threads are resolved/outdated.
 
 The compact Evaluation projection storage gate is now validated on the exact code/test head. PR #604/#605 remain OPEN / Draft / unmerged; independent final review is still required. No merge, deployment, production write, or order activation is authorized.
+
+
+### Journal I/O reduction and exact-head verification — 2026-12-09
+The full-file validation semantics are retained, but the redundant temporary-file round trip was removed:
+- `read_decision_journal` now accepts an internal immutable byte payload for the capture path and uses an in-memory stream; the normal path-based reader retains its symlink/regular-file checks and trailing-newline preflight.
+- Capture passes the already safely-read source bytes directly to the canonical validator. Every historical row is still parsed and validated (including row size, JSON/schema constraints, duplicate event IDs, provenance, execution-off, outcomes, and final newline); only the projection output is limited to the latest 100 events as before.
+- No temporary copy of the 53-MB Journal is written and no second full disk read is performed. Full source SHA-256/byte-length provenance and before/after file identity/size/mtime checks remain intact.
+- Added a regression assertion that byte-stream and path-based projections are exactly equal, and that a missing final newline is rejected.
+
+Exact PR #605 head: `0a0a3960d4b666ceb2b478c9f61294c432211c59`.
+All three workflows passed on this exact head:
+- Full repository regression: **1,930 passed + 84 subtests** (run `48254973316`).
+- Dashboard-native: **PASS** (run `48254973283`).
+- Browser-render: **PASS** (run `48254973305`), including 1m/15m Gate.io chart/API parity and multilingual Mother chat.
+PR #605 remains OPEN / Draft / unmerged, stacked on PR #604. These results do not authorize merge, deployment, live writes, or order activation.
