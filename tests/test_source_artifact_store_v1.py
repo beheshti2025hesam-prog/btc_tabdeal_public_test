@@ -172,3 +172,19 @@ def test_artifact_store_round_trips_payload_over_legacy_limit(tmp_path):
     root = tmp_path / "large"
     ref = store_source_artifact(raw, root=root, kind="market_candles", scope=SCOPE)
     assert resolve_source_artifact(ref, root=root) == raw
+
+
+
+def test_store_and_resolver_reject_fifo_without_blocking(tmp_path):
+    root = tmp_path / "artifacts"
+    raw = b"fifo-is-not-a-regular-artifact"
+    ref = store_source_artifact(raw, root=root, kind="market_candles", scope=SCOPE)
+    path = root / ref["uri"]
+    path.unlink()
+    os.mkfifo(path)
+
+    # A FIFO at a digest path must be rejected promptly, not block the caller.
+    with pytest.raises(SourceArtifactError, match="TARGET_UNSAFE"):
+        resolve_source_artifact(ref, root=root)
+    with pytest.raises(SourceArtifactError, match="TARGET_UNSAFE"):
+        store_source_artifact(raw, root=root, kind="market_candles", scope=SCOPE)
