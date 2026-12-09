@@ -1738,6 +1738,13 @@ _RECOVERY_ARTIFACT_NAMES = (
     "candle_ledger", "sample_ledger", "collector_log", "soak_wrapper",
     "candidate_collector_manifest",
 )
+_RECOVERY_ARTIFACT_PATHS = {
+    "sample_ledger": "data/forward/gateio_1m_recovery_24h/soak.jsonl",
+    "candle_ledger": "data/forward/gateio_1m_recovery_24h/candles_1m.jsonl",
+    "collector_log": "data/forward/gateio_1m_recovery_24h/collector_1m.log",
+    "soak_wrapper": "data/forward/gateio_1m_recovery_24h/soak_wrapper.py",
+    "candidate_collector_manifest": "data/forward/gateio_1m_recovery_24h/candidate_collector_manifest.json",
+}
 _RECOVERY_RELEASE_FILES = (
     "HES_RELEASE_MANIFEST_v1.json",
     "HES_RELEASE_MANIFEST_v1.sha256",
@@ -1806,8 +1813,8 @@ def capture_mother_recovery_dependency_closure_v1(
         if not isinstance(item, Mapping):
             raise RawSourceCaptureError("RECOVERY_CLOSURE_ARTIFACT_ENTRY_INVALID:" + name)
         relative = _recovery_relative_path(item.get("path"))
-        if not relative.startswith("data/forward/gateio_1m_recovery_24h/"):
-            raise RawSourceCaptureError("RECOVERY_CLOSURE_ARTIFACT_SCOPE_INVALID:" + name)
+        if relative != _RECOVERY_ARTIFACT_PATHS[name]:
+            raise RawSourceCaptureError("RECOVERY_CLOSURE_ARTIFACT_PATH_INVALID:" + name)
         saved = _recovery_store_file(root, storage, relative, label=name)
         if saved["sha256"] != item.get("sha256"):
             raise RawSourceCaptureError("RECOVERY_CLOSURE_ARTIFACT_HASH_MISMATCH:" + name)
@@ -1868,7 +1875,10 @@ def restore_mother_recovery_dependency_closure_v1(
     for name, item in closure["recovery_artifacts"].items():
         if not isinstance(item, Mapping):
             raise RawSourceCaptureError("RECOVERY_CLOSURE_REF_INVALID:" + str(name))
-        refs.append((item.get("path"), item.get("path"), item))
+        expected_path = _RECOVERY_ARTIFACT_PATHS[name]
+        if item.get("path") != expected_path:
+            raise RawSourceCaptureError("RECOVERY_CLOSURE_ARTIFACT_PATH_INVALID:" + name)
+        refs.append((expected_path, expected_path, item))
     candidate_item = closure.get("candidate_1m")
     if not isinstance(candidate_item, Mapping):
         raise RawSourceCaptureError("RECOVERY_CLOSURE_CANDIDATE_REF_INVALID")

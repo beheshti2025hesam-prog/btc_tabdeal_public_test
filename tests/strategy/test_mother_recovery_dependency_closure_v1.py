@@ -147,3 +147,45 @@ def test_recovery_dependency_restore_rejects_symlinked_destination_parent(tmp_pa
             destination_root=linked_parent / "restored",
         )
     assert not (outside / "restored").exists()
+
+
+def test_recovery_dependency_restore_cleans_partial_tree_after_mid_write_failure(tmp_path, monkeypatch):
+    import forward.mother_raw_source_capture_v1 as capture
+
+    data_root, artifact_root, payload, _, _ = _fixture(tmp_path)
+    closure = capture.capture_mother_recovery_dependency_closure_v1(
+        data_root=data_root, recovery_payload=payload, artifact_root=artifact_root,
+    )
+    destination = tmp_path / "restore-mid-failure"
+    original_write = capture.write_confined_file
+    writes = []
+
+    def fail_after_first_success(root, relative_path, raw, *, mode=0o444):
+        if len(writes) == 1:
+            raise OSError("injected mid-restore disk failure")
+        original_write(root, relative_path, raw, mode=mode)
+        writes.append(str(relative_path))
+
+    monkeypatch.setattr(capture, "write_confined_file", fail_after_first_success)
+    with pytest.raises(RawSourceCaptureError, match="RESTORE_FAILED:injected mid-restore disk failure"):
+        capture.restore_mother_recovery_dependency_closure_v1(
+            closure, artifact_root=artifact_root, destination_root=destination,
+        )
+
+    assert len(writes) == 1
+    assert not destination.exists()
+
+
+def test_recovery_dependency_restore_rejects_recovery_artifact_outside_canonical_root(tmp_path):
+    data_root, artifact_root, payload, _, _ = _fixture(tmp_path)
+    closure = capture_mother_recovery_dependency_closure_v1(
+        data_root=data_root, recovery_payload=payload, artifact_root=artifact_root,
+    )
+    closure["recovery_artifacts"]["sample_ledger"]["path"] = "data/forward/unrelated/soak.jsonl"
+    destination = tmp_path / "restore-invalid-scope"
+
+    with pytest.raises(RawSourceCaptureError, match="RECOVERY_CLOSURE_ARTIFACT_PATH_INVALID"):
+        restore_mother_recovery_dependency_closure_v1(
+            closure, artifact_root=artifact_root, destination_root=destination,
+        )
+    assert not destination.exists()
