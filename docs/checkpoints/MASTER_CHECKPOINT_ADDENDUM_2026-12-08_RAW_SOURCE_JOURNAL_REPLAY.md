@@ -1,0 +1,314 @@
+# Master Checkpoint Addendum — Raw Source → Journal → Replay — 2026-12-08
+
+**Delivery target:** 1 Bahman 1405 / 2027-01-21  
+**Current mode:** isolated GitHub branches only; production HOLD  
+**Repository:** `beheshti2025hesam-prog/btc_tabdeal_public_test`
+
+## Reverse-plan control
+
+Every task must directly reduce a delivery blocker for a usable application by 2027-01-21. Avoid parallel redesign, duplicate subsystems, strategy threshold changes, and non-delivery polish.
+
+| Window | Required result | Exit evidence |
+|---|---|---|
+| 8–11 Dec | Close PR #604 storage hardening; bind 15m/1h/4h + News to Journal/Replay; preserve segmented source packages | Exact-head CI, immutable artifact round-trip, manifest/segment digest validation, no hot-tail-only capture |
+| 12–16 Dec | Close the dependency closure of the 1m recovery-evidence gate; capture runtime policy/config inputs; extend deterministic replay beyond Evaluation | Same-event refs/hashes for all recovery artifacts, activation/ruleset inputs and exact stage outputs |
+| 17–23 Dec | Re-run the existing Gate.io reader, indicator snapshots, proposal, structure, Confirmation, Risk and Range/Trend family evaluators from restored raw bytes | Exact input/output hashes and deterministic comparison against Journal evidence |
+| 24–30 Dec | Complete one no-mock full Mother → source artifacts → Journal → Replay vertical slice | Same-snapshot proof across all stages, deterministic replay, explicit NO_TRADE correctness |
+| 31 Dec–7 Jan | Close P0 usability blockers and run integrated regression | News freshness, real Confirmation/Risk evidence, Paper candidate path, dashboard/browser checks |
+| 8–14 Jan | Prepare isolated release candidate and recovery/install/rollback evidence | Reproducible install, backup restore test, VPS resource budget evidence |
+| 15–20 Jan | Release-candidate freeze, only P0/P1 fixes, final user acceptance | Full regression green, no known critical blocker, operational runbook |
+| 21 Jan | Deliver usable application | Versioned release, verified recovery path, no unauthorized live trading |
+
+The schedule is a control plan, not a claim that the listed gates have passed. If a gate slips, cut non-delivery work; do not lower safety or evidence requirements.
+
+## PR #604 — immutable source artifact store
+
+- PR #604 remains Draft and unmerged, based on the validated PR #599 branch.
+- Final hardening head: `8bbf2ac52d7852dc008bf5d29409509c93cb2098`.
+- Replaced path-check-then-use filesystem access with descriptor-relative directory traversal, `O_NOFOLLOW`, `fstat`, and descriptor-relative link/unlink/read.
+- Rejects symlinks in every configured-root ancestor and artifact path component.
+- Fsyncs artifact file data and relevant directories after directory creation, publication, and temporary-name cleanup.
+- Validates `kind` as a string before membership checks; candle and market-snapshot artifacts require a timeframe, while News snapshots explicitly allow none.
+- Added malformed-kind, missing-timeframe, ancestor-symlink, digest-directory-symlink, tamper, missing-artifact, and exact-byte round-trip coverage.
+- Exact-head CI: **1,908 passed, 84 subtests passed**; dashboard-native path PASS; browser-render PASS; **3/3 checks successful**.
+- This is acceptance evidence for the isolated store code only. PR #604 remains Draft/HOLD pending independent review and the downstream source-to-Journal proof.
+
+## PR #605 — raw source binding to Journal and Replay
+
+**Branch:** `feat/mother-raw-source-journal-replay-v1-20261208`  
+**Parent:** PR #604 final hardening head above  
+**State:** segmented raw-source capture/reconstruction, 1m precision-source binding, pre-decision Journal input capture, and independent Evaluation-stage replay passed on exact head `b31836ce22b4f6ae903eb50e013489650135adb9`; PR #605 remains Draft/HOLD.
+
+Exact-head CI: **1,913 passed, 84 subtests passed**; dashboard-native path PASS; browser-render PASS; **3/3 checks successful**. The persisted no-mock Mother E2E verifies 1m precision raw bytes against the existing batch hash. The exact pre-decision Journal input is captured as immutable bytes (or its MISSING/EMPTY/UNSAFE state is explicit); Replay restores it in an isolated temporary directory and reruns the existing Evaluation specialist at the original event time, comparing its state, reason codes, version, and evidence refs. Positive (existing journal) and negative (missing journal) paths are covered. Recovery-gate status is bound into Journal evidence, and when its JSON file exists the exact bytes are stored and its internal evidence hash/run ID are checked. The segmented-source test creates real sealed Zstandard segments, captures manifest + every compressed segment + hot tail, reconstructs the logical stream, and verifies all three market timeframes. Tamper and corrupt-manifest tests fail closed.
+
+Implemented candidate path:
+1. Capture exact original Gate.io closed-candle JSONL bytes for 15m, 1h, and 4h.
+2. Verify each raw file's last-240-row canonical batch hash against the already-existing MarketData provenance before storing it.
+3. Store exact News Monitor snapshot bytes and independently verify snapshot and brief digests against the READY News context.
+4. Store content-addressed references in the immutable artifact store and bind the complete source-reference envelope into the Journal evidence hash, event hash, and event identity.
+5. Replay resolves and re-hashes all referenced source bytes, rechecks candle batch hashes and News digests, and fails closed on missing, altered, or mismatched artifacts.
+6. Source timestamps remain distinct: candle event-time range uses open/close times; receive/observation-time range retains the original `observed_at` values.
+7. Any sequence-like field remains raw opaque metadata. No generic uniqueness, ordering, contiguity, gap detection, replay ordering, or deduplication semantics are inferred.
+
+### Explicit limitation — do not hide
+
+The initial PR #605 slice rejected non-empty sealed-segment manifests rather than capturing only the hot tail. The accepted candidate path now preserves the exact manifest bytes, every referenced compressed segment, and the hot tail as separate typed immutable artifacts. Replay resolves and verifies each component, decompresses each segment, checks compressed/source hashes, byte lengths, record counts, manifest sequence and filename integrity, reconstructs the exact logical JSONL stream, and verifies its SHA-256. Tests cover multi-component round-trip, hot-tail reconstruction, compressed-artifact tampering, corrupt-manifest rejection, and the full 15m/1h/4h segmented capture-and-verification path.
+
+**Still open:** this verifies source integrity and existing bounded batch hashes; it does not yet rerun every indicator and strategy-family evaluator from raw bytes. The Journal currently records provenance for 15m/1h/4h; Mother also consumes a 1m precision-entry feed and a release-bound 1m recovery-evidence bundle. Those additional inputs must be captured before claiming full decision replay.
+
+This PR verifies exact source artifact retrieval and the existing bounded batch hashes; it does not yet rerun every indicator and strategy-family evaluator from raw bytes. That is the next replay acceptance gate, not a completed capability.
+
+## No-regression / production boundary
+
+- No merge, deployment, release-pointer change, VPS checkout modification, service/timer/feed mutation, production Journal write, scheduler change, or backup deletion.
+- No Paper/Live authority increase, orders, leverage, or capital movement.
+- Gate.io public Spot remains the market-data source; execution venue is not an analysis source.
+- Do not interpret exchange `sequence` values generically. Preserve full raw payload bytes and separate venue/event timestamps from local receive timestamps.
+- Existing Journal writer, Mother replay, MarketData reader, and News validation are extended, not rebuilt.
+
+## Session close — 2026-12-08 (authoritative latest state)
+
+This section supersedes earlier status/limitation wording above wherever it conflicts.
+
+### Delivery decision
+- Hard delivery date: **1 Bahman 1405 (21 January 2027)**. Work is reverse-planned from this date.
+- Governing filter: only work that demonstrably moves the usable application toward delivery is currently prioritized. No speculative expansion, parallel redesign, or duplicate implementation.
+- Anti-rework rule: inspect and reuse existing Mother, Journal writer, Replay, source reader, artifact store, and specialist implementations before changing code. Preserve evidence and exact tested commit identities; never infer that a later documentation-only commit has inherited an earlier CI result without checking exact-head CI.
+
+### Latest verified PR state
+- Repository: `beheshti2025hesam-prog/btc_tabdeal_public_test`
+- Working branch: `feat/mother-raw-source-journal-replay-v1-20261208`
+- PR #604: OPEN, Draft, unmerged; hardening head `8bbf2ac52d7852dc008bf5d29409509c93cb2098`; exact-head CI recorded as 1,908 passed + 84 subtests, dashboard-native PASS, browser-render PASS, 3/3 checks.
+- PR #605: OPEN, Draft, unmerged; current head `3bdc8a6c9b137eac46c5a710825616c97284cb33`; validated code head `b31836ce22b4f6ae903eb50e013489650135adb9`; exact-head result recorded for the candidate as 1,913 passed + 84 subtests, dashboard-native PASS, browser-render PASS, 3/3 checks.
+- PR #605 remains stacked on PR #604. Do not merge either PR, deploy, or modify VPS/production until the downstream acceptance gates are met and the integration is independently reviewed.
+
+### Work completed — do not repeat
+1. PR #604 immutable artifact store hardening: descriptor-relative filesystem access, symlink rejection, durability/fsync, typed artifact-scope validation, and regression coverage.
+2. PR #605 exact raw-source capture for Gate.io 15m/1h/4h candle inputs, READY News snapshot, and segmented JSONL source (manifest bytes, all compressed segments, hot tail); replay reconstructs and verifies the logical source stream.
+3. 1m precision-entry raw source is captured and checked against the existing 240-row batch hash.
+4. Recovery-gate context/status is bound into Journal evidence; when recovery JSON exists, its exact bytes and internal digest/run ID are checked.
+5. The pre-decision Mother evaluation Journal input is captured as immutable bytes, or explicitly marked MISSING/EMPTY/UNSAFE.
+6. Replay restores that prior Journal input in an isolated temporary directory and reruns the existing Evaluation specialist at the original observation time. It compares agent version, state, reason codes, and evidence refs. Positive prior-Journal and missing-Journal paths are tested.
+7. Sequence-like exchange fields remain opaque metadata; no generic sequence ordering, continuity, deduplication, or gap semantics are assumed.
+
+### Remaining P0 acceptance gates — next work, no duplicate foundations
+1. Capture and independently verify the full recovery-evidence dependency closure: candidate 1m ledger, sample ledger, collector log, soak wrapper, candidate collector manifest, and release-bound code/manifest inputs. Then prove 24-hour recovery-gate recomputation.
+2. Extend raw-byte replay from Evaluation to the existing Mother stages: Market Structure, Signal/Proposal, Confirmation, Risk, Decision, and Range/Trend family evaluators. Compare each stage's output and provenance with the Journal event.
+3. Run the integrated no-mock end-to-end regression, including NO-TRADE behavior, tamper/missing-input fail-closed cases, and deterministic replay.
+4. Only after these pass, assess the smallest safe isolated integration/release-candidate path. Production stays untouched until explicit acceptance.
+
+### Safety and no-regression boundary
+- No merge, deployment, release-pointer change, VPS checkout or service/timer/feed mutation, production Journal write, schedule/backup mutation, Paper/Live authority increase, orders, leverage, or capital movement was performed in this work session.
+- Gate.io public Spot remains the analysis-data source; execution venue is not an analysis source.
+- No secrets or credentials are recorded in this checkpoint.
+- Before any future edit, read this checkpoint and inspect current PR heads/status and exact-head checks. Continue from the remaining P0 gates above; do not redo completed artifact-store, segmented-source, 1m capture, or Evaluation replay work.
+
+
+## Correction and next-slice precision — 2026-12-08
+
+A deeper source inspection refined (and supersedes) the earlier shorthand that the Recovery Evidence verifier itself was incomplete:
+
+- `verify_gateio_1m_recovery_evidence` already revalidates the five recovery components: sample ledger, candidate 1m candle ledger, collector log, soak wrapper, and candidate collector manifest. It also checks the release manifest/sidecar, the release-bound soak script, market reader, collector script and collector module, and recomputes the sample/candle/duration/freshness consistency rules.
+- Therefore **do not rebuild or duplicate the 24-hour recovery validator**.
+- The actual remaining Recovery gap is that PR #605 captures the recovery JSON as one immutable artifact, while its component artifacts and release/code dependencies remain resolved from the original VPS recovery/release directory during verification. The next change must capture those exact bytes as separate content-addressed references, bind them to the same Mother event, restore them into an isolated temporary root, and invoke the existing validator there. This is portable dependency closure, not a second validator.
+- The actual remaining Mother gap is unchanged: `replay_mother_decision_event_v1` recomputes Mother authority and reruns Evaluation, but does not yet rerun Market Structure, Signal/Proposal, Confirmation, Risk, Decision, and Range/Trend family evaluators. Their stored outputs are evidence to compare against, not substitutes for execution.
+
+### Anti-rework implementation artifacts
+
+- Design: `docs/superpowers/specs/2026-12-08-mother-recovery-replay-closure-design.md`
+- Plan: `docs/superpowers/plans/2026-12-08-mother-recovery-replay-closure.md`
+- Both are committed on the existing PR #605 branch. No new PR or parallel subsystem was created.
+- Implementation must begin with a focused failing test for portable recovery closure, then minimally extend the existing capture/replay path. Next, inspect the existing runtime orchestration entry point and reuse the actual specialists and family evaluators.
+- If an exact code/policy dependency or evaluator entry point cannot be established from the repository, stop and report that blocker; do not guess paths or fabricate replay evidence.
+
+### Current activity / safety
+
+- PR #605 branch received documentation-only commits; these do not inherit prior CI results.
+- Product code and tests have not yet been changed in this slice. No claim is made that the recovery closure or full decision replay is complete.
+- PR #605 remains Draft/unmerged; PR #604 remains Draft/unmerged. No deployment, VPS mutation, journal write, execution authorization, or order activity.
+
+
+## Recovery dependency closure — implementation slice verified (2026-12-08)
+
+**Exact implementation head:** `eaa2c4024f2fe26762857bfaaa9688097ecfdc3d`  
+**PR:** #605, OPEN / Draft / unmerged.
+
+### Implemented by extending the existing PR #605 raw-source module
+
+- Added `capture_mother_recovery_dependency_closure_v1` to capture exact immutable refs for all five artifacts already required by the existing recovery validator: candle ledger, sample ledger, collector log, soak wrapper, and candidate collector manifest.
+- Captures the candidate 1m ledger that the existing validator also reads from the candidate market-data root.
+- Captures the release manifest, SHA-256 sidecar, soak script, market-data reader, collector script, and collector module from the exact candidate release directory.
+- Every ref binds exact bytes, SHA-256, byte length, type and Gate.io/BTC_USDT/1m scope in the existing content-addressed artifact store. No new store or artifact kind was introduced.
+- Added `restore_mother_recovery_dependency_closure_v1` to restore only into a fresh isolated root, reject missing/mismatched refs and path traversal, and verify exact digest/length before writing.
+- When the recorded recovery status is VERIFIED, capture binds this dependency closure into the existing raw-source envelope. Replay restores it, writes the captured recovery evidence JSON into the expected location, and invokes the existing `verify_gateio_1m_recovery_evidence` at the original Mother event time. It compares run ID, candidate head, evidence digest, release manifest digest, and the five artifact hashes.
+- The existing recovery validator was reused; no second 24-hour validation implementation was introduced.
+
+### Focused test and exact-head CI evidence
+
+- Added `tests/strategy/test_mother_recovery_dependency_closure_v1.py` for exact-byte round-trip, missing-artifact fail-closed behavior, and path traversal rejection.
+- First exact-head CI attempt found one real path-binding defect: 1,915 passed + 84 subtests, 1 failed. Dashboard-native and browser-render passed. The defect was corrected in the release-file restore path binding; no test was weakened or removed.
+- Corrected exact head: `eaa2c4024f2fe26762857bfaaa9688097ecfdc3d`.
+- Exact-head full repository regression: **1,916 passed, 84 subtests passed**.
+- Dashboard-native path: PASS.
+- Browser-render smoke: PASS.
+- All **3/3 exact-head checks successful** (run IDs: `48111773737`, `48111773921`, `48111773787`).
+
+### Remaining P0 — full Mother decision recomputation
+
+Recovery dependency closure now has an isolated implementation and green exact-head CI. This does **not** close the full Mother replay gate.
+
+Still required:
+1. Restore the exact 15m/1h/4h and 1m candle bytes, News snapshot, prior Journal input, and runtime policy/config inputs into one isolated replay root.
+2. Rebuild the same original context (event clock, snapshot hash, evidence hash, request ID, News context) and call the existing `LiveMarketContextV1`, `live_specialists_v1`, and `MotherOrchestratorV1`—not PrecomputedSpecialistV1 and not stored stage reports.
+3. Recompute the seven real stages (Data Quality, Market Structure, Signal, Confirmation, Risk, Decision, Evaluation), consensus, Mother witness, and Range/Trend family outputs on the same memoized snapshot.
+4. Compare the recomputed stage projections, versions, states, reason codes, evidence refs, consensus, decision, trace/audit hashes, and key runtime summaries with the immutable Journal event.
+5. Capture/bind the runtime code and policy/config identities needed to reject replay under a different implementation or configuration. Do not silently use today's environment values as historical inputs.
+6. Add no-mock positive, NO_TRADE, tamper, missing-input, changed-code/config, and deterministic double-replay tests.
+
+### Safety boundary
+
+- No merge, deployment, VPS mutation, production Journal write, service/timer/feed mutation, execution-authority change, or order activity.
+- PR #604 and PR #605 remain Draft/unmerged. The green checks are exact-head CI evidence for this isolated branch only, not production acceptance.
+
+
+## Precision-source and runtime-identity continuation — 2026-12-08
+
+**Implementation head:** `b20fe03e164b1e62fbbb37ea495bc798f72c5311` (PR #605, Draft/unmerged).
+
+- Added a focused no-mock regression for a BLOCKED 1m precision feed whose exact file is present but malformed for the canonical candle reader.
+- The capture path now stores those exact bytes as a typed 1m market-candle artifact without trying to reinterpret or normalize them. It binds the source file state, SHA-256, byte length, and artifact ref to the same Mother raw-source envelope.
+- Replay resolves and verifies the exact bytes for BLOCKED/PRESENT; it separately represents BLOCKED/MISSING. It does not falsely parse malformed bytes as valid candles.
+- Expanded runtime code identity capture to include the raw-source capture/verifier itself, artifact store, sealed JSONL reconstruction, existing Journal, Mother replay, and Journal writer modules. This closes important self-definition gaps in the captured runtime identity.
+- No production path, VPS, scheduler, journal, execution authority, or order behavior was changed.
+
+**Validation state:** focused test added; exact-head CI has not yet been observed for this head. Do not treat this slice as accepted until exact-head regression, dashboard-native, and browser-render checks pass.
+
+**Next P0:** add a replay seam that restores the complete source/config/runtime inputs into one isolated root and calls the existing `read_mother_runtime_dashboard` pipeline (real `LiveMarketContextV1`, seven live specialists, shared snapshot, Mother orchestrator and witness), then compares the recomputed journal projection stage-by-stage. No `PrecomputedSpecialistV1`, stored-stage substitution, or new specialist implementation. Preserve the existing recovery validator and ensure it is not needlessly run twice in one replay.
+
+
+## Full Mother runtime replay — implementation and exact-head validation — 2026-12-08
+
+**Validated implementation head:** `9978119aa5a60745bb2883575a6d579dea68f1fc`  
+**PR #605:** OPEN / Draft / unmerged.
+
+### What is now implemented
+
+- BLOCKED 1m precision input is no longer represented only by a reason string. If its source file exists, exact bytes are stored as a typed 1m artifact with digest and byte length; if absent, MISSING is explicit. Replay verifies those bytes without treating malformed/stale content as valid candles.
+- Runtime identity now includes the source-capture/verifier module itself, immutable artifact store, sealed JSONL reconstruction, existing Journal implementation, Journal writer, and Mother replay module, in addition to the live specialists, dashboard, policies, and strategy evaluators.
+- `replay_mother_decision_event_v1` now passes the exact Journal event into source-aware replay. The verifier restores 15m/1h/4h market sources, the 1m precision source, exact News snapshot, prior Journal state, policy configs, and effective News interval into an isolated temporary root.
+- Segmented market files are restored in the exact layout consumed by the existing Gate.io reader: manifest, compressed segments, and hot tail. The logical stream is revalidated before the runtime reader consumes it.
+- Full replay calls the existing `read_mother_runtime_dashboard` entry point. That runs the actual `LiveMarketContextV1`, seven live specialists, same-snapshot Range/Trend family lane, `MotherOrchestratorV1`, consensus, and witness. No precomputed specialists or stored-stage substitutions are used.
+- Recovery dependency closure is restored into the same isolated root; the existing 24-hour recovery validator is run through the normal live runtime path, not reimplemented. The separate Evaluation-only replay and separate recovery replay are skipped on the full-event path, so Evaluation and recovery are not needlessly executed twice.
+- The existing Journal writer's stable projection is rebuilt from the recomputed runtime payload and compared against the immutable event: all seven stage projections, versions/states/reasons/evidence refs, consensus, Mother trace/audit/snapshot, proposal, market provenance/regime, precision and recovery summaries, family paper lane, and top-level Journal decision fields.
+- Any missing/unrestorable input, changed code/config, mismatched stage or Journal projection fails closed. Execution and orders remain disabled.
+
+### Exact-head evidence
+
+- Exact head: `9978119aa5a60745bb2883575a6d579dea68f1fc`.
+- Full repository regression: **1,919 passed, 84 subtests passed** (run `48116495708`).
+- Dashboard-native path: PASS (run `48116495682`).
+- Browser-render smoke: PASS (run `48116495723`).
+- Exact-head checks: **3/3 successful**.
+- The persisted no-mock E2E now asserts all seven real specialists were replayed, trace and audit hashes match, and a second replay produces the same stage list/trace/audit result.
+
+### Remaining acceptance work
+
+- Add explicit adversarial full-replay cases for changed runtime code/config, blocked 1m MISSING/PRESENT, tampered/missing 1m bytes, and recovery closure restore under the full pipeline.
+- Add a dedicated NO_TRADE end-to-end fixture and compare all replay outputs.
+- Exercise a positive VERIFIED 24-hour recovery bundle through the full runtime replay, not only the isolated recovery closure validator.
+- PR #605 and PR #604 remain Draft/unmerged. No VPS, production, scheduler, service, Paper/Live authority, or order changes.
+
+
+## Adversarial replay coverage continuation — 2026-12-08
+
+**Validated code/test head:** `4bdeac46836323909b4eaf32339ffa22898513bc`  
+**PR #605:** OPEN / Draft / unmerged.
+
+Additional exact replay coverage:
+- A present-but-invalid 1m precision file is captured and restored through the full Mother runtime replay. The no-mock E2E confirms the original BLOCKED state and exact source digest survive reconstruction.
+- A segmented BLOCKED 1m source is captured as manifest + compressed segment + hot tail; the logical bytes are reconstructed and verified. Removing the compressed segment makes raw-source verification fail closed.
+- A dedicated news-veto scenario verifies Confirmation becomes UNCONFIRMED, Risk becomes REJECTED, Mother records NO_TRADE, and full replay reconstructs that same NO_TRADE result.
+- A captured policy config in PRESENT state is restored during replay; tampering with its immutable artifact makes replay UNVERIFIABLE.
+- A simulated change to a captured Mother runtime source file makes replay UNVERIFIABLE through the runtime-code identity check.
+- Deterministic double replay remains asserted for the standard no-mock event: same seven specialists, Trace ID, and Audit hash.
+
+**Exact-head CI for `4bdeac46836323909b4eaf32339ffa22898513bc`:**
+- Full repository regression: **1,920 passed, 84 subtests passed** (run `48118379957`).
+- Dashboard-native path: PASS (run `48118380003`).
+- Browser-render smoke: PASS (run `48118379949`).
+- Exact-head checks: **3/3 successful**.
+
+**Remaining P0 acceptance gap:** run a positive, genuinely VERIFIED 24-hour recovery-evidence bundle through the full Mother runtime replay, including restoration of the dependency closure and comparison of the recovery projection. Existing recovery closure round-trip and standalone 24-hour validator tests pass, but this combined positive path is not yet claimed as verified.
+
+No merge, deployment, VPS mutation, production journal write, scheduler/service change, Paper/Live authority change, or order execution was performed.
+
+
+## Runtime import-closure identity guard — 2026-12-08
+
+**Validated code/test head:** `f86aaebaa8b57cb83662f61a67aa0327a6022051`  
+**PR #605:** OPEN / Draft / unmerged.
+
+A second pass over the actual imports of the live dashboard and seven-specialist runtime found additional code dependencies that were not yet in the runtime identity manifest. Added immutable identity capture for:
+- `forward/range_research_observer_v1.py`
+- `scripts/analyze_gateio_snapshot_v1.py`
+- `scripts/runtime_paths_v1.py`
+- `forward/activation_gate_v1.py`
+- `forward/integration_gate_v1.py`
+- `forward/decision_gate_firewall_v1.py`
+
+These close the direct imported-module dependencies of the live Mother runtime, snapshot analysis, range observer, and recovery/paper gate. Added a regression guard so these imported dependencies cannot silently disappear from the runtime identity manifest.
+
+**Exact-head evidence for `f86aaebaa8b57cb83662f61a67aa0327a6022051`:**
+- Full repository regression: **1,921 passed, 84 subtests passed** (run `48119351084`).
+- Dashboard-native path: PASS (run `48119351075`).
+- Browser-render smoke: PASS (run `48119351101`).
+- Exact-head checks: **3/3 successful**.
+
+**Remaining P0 acceptance gap is unchanged:** execute a positive VERIFIED 24-hour recovery-evidence bundle through the full Mother replay, with the restored dependency closure and recovery projection compared to the stored event. No merge/deploy or production/VPS/execution changes.
+
+
+## Positive VERIFIED recovery bundle through full Mother replay — 2026-12-08
+
+**Exact validated code/test head:** `2403d8fe662320ba6325a003b2c6db1593c021c5`  
+**PR #605:** OPEN / Draft / unmerged.
+
+### Implemented and proven
+- Added a no-mock end-to-end positive recovery fixture that constructs a complete release-bound 24-hour evidence bundle accepted by the existing `verify_gateio_1m_recovery_evidence` validator: 1,441 monotonic samples across 24 hours, 1,440 new closed 1m candles, immutable release files/manifest, candidate collector manifest, soak wrapper, collector log, candle ledger, and sample ledger.
+- Captures the complete recovery dependency closure into immutable content-addressed artifacts and restores it into a fresh isolated runtime root.
+- Preserves the original absolute candidate-root and release working-directory identity from the archived collector manifest. During isolated replay, the existing verifier checks these recorded paths for internal scope consistency while still validating actual restored files, symlinks, hashes, byte lengths, evidence immutability, release immutability, and artifact-directory immutability. Production/default verification remains bound to the actual data root; no validation threshold or acceptance rule was relaxed.
+- Fixed the replay-only collector contract comparison so archived `WorkingDirectory` is compared against the recorded original release directory, not the temporary restored directory.
+- Full Mother replay now compares the complete recomputed recovery projection with the stored Journal recovery projection and requires matching VERIFIED status, evidence digest, and dependency-closure result.
+- Added granular Decision-stage evidence refs for the Paper execution gate and core final-gate projection, improving diagnosis of any future replay mismatch.
+- The positive E2E asserts recovery status VERIFIED, closure status VERIFIED, full Mother replay VERIFIED, and all seven real specialists reconstructed.
+
+### Exact-head CI
+- Full repository regression: **1,922 passed, 84 subtests passed** (run `48122616537`).
+- Dashboard-native path: PASS (run `48122616723`).
+- Browser-render smoke: PASS (run `48122616739`).
+- Exact-head checks: **3/3 successful**.
+
+### Important scope qualification
+The positive 24-hour bundle is a deterministic synthetic test fixture that passes the real production evidence validator. It proves that a valid accepted bundle can be captured, restored, independently revalidated, and replayed through Mother. It is **not** evidence that a new live 24-hour Gate.io soak was performed. A real operational soak remains a separate operational acceptance item.
+
+### Safety boundary
+PR #605 remains Draft and unmerged; PR #604 remains Draft and unmerged. No merge, deployment, VPS mutation, production Journal write, service/scheduler/feed change, Paper/Live authority increase, or order execution was performed.
+
+
+## Positive recovery replay adversarial closure — 2026-12-08
+
+**Exact validated code/test head:** `15a36c2131e4bdce0f8073ffdb82c0b6690ab077`  
+**PR #605:** OPEN / Draft / unmerged.
+
+Extended the positive VERIFIED recovery replay E2E to prove:
+- A second complete Mother replay reconstructs the same seven-stage list, Trace ID, and Audit hash, while preserving VERIFIED recovery and dependency-closure status.
+- Tampering with the archived 24-hour sample ledger makes full Mother replay return UNVERIFIABLE.
+- Removing the archived release manifest makes full Mother replay return UNVERIFIABLE.
+- Exact original artifact bytes are restored in the test after each adversarial case; the fixture remains isolated and does not alter production data.
+
+**Exact-head CI for `15a36c2131e4bdce0f8073ffdb82c0b6690ab077`:**
+- Full repository regression: **1,922 passed, 84 subtests passed** (run `48123034855`).
+- Dashboard-native path: PASS (run `48123034766`).
+- Browser-render smoke: PASS (run `48123034763`).
+- Exact-head checks: **3/3 successful**.
+
+The positive 24-hour bundle remains a synthetic validator-accepted test fixture, not a new live 24-hour Gate.io soak. Operational soak evidence remains separate. PR #604 and PR #605 remain Draft/unmerged; no merge, deployment, VPS mutation, production Journal write, service/scheduler/feed change, execution-authority change, or order activity was performed.
