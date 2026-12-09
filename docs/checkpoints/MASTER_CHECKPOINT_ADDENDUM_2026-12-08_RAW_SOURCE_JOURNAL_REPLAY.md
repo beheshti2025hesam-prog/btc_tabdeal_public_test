@@ -514,3 +514,39 @@ The 10 commits after the earlier `684a885...` validation head include code/test 
 No duplicate artifact store, replay engine, or second integration PR should be created. Do not rebase/re-stack without a concrete ancestry defect. Do not mark the PRs ready, merge, deploy, write to production Journal, alter VPS/services/schedulers/feeds, enable Paper/Live execution, place orders, or move capital in this acceptance phase. The next action is an independent final review of the exact current PR heads and their synthetic merge candidate, then a separate explicit authorization decision. Any new code change invalidates the affected exact-head test claim and must rerun the same three acceptance workflows before reconsideration.
 
 This is a documentation-only checkpoint append. The tested source heads and synthetic merge candidate are the exact SHAs recorded above; this new documentation commit itself is not represented as having been separately tested.
+
+
+## Real VPS read-only recovery-bundle audit and latest exact-head status — 2026-12-09
+
+### Exact VPS safety boundary
+A read-only SentinelX inspection found the single enrolled host `HES-Trade-Agent-VPS`. Its active checkout is on branch `feat/no-trade-counterfactual-maturity-v2`, HEAD `30794d906e2a8ec4ea401c967c32bee1b1c08164`, with **1,109 dirty/untracked/deleted working-tree entries**. This is not the PR #605 branch and is not a clean test checkout.
+
+**Hard stop:** do not checkout, reset, clean, stash, rebase, run project tests, or write PR files into this active VPS working tree. Do not change services, schedulers, feeds, Journal, or production data. The audit below was read-only.
+
+### What the real VPS evidence proves
+The existing recovery evidence JSON is present and self-digest-valid:
+- Recovery run ID: `a209ca2f861949f0b8936f7272892dbc`.
+- Recovery status: `PASS`.
+- Candidate code head: `7bc87617440cee0861cce608c297ef26613ce020`.
+- The declared evidence digest matches the recomputed digest.
+- All five declared recovery artifacts (sample ledger, 1m candle ledger, collector log, soak wrapper, candidate collector manifest) are regular non-symlink files and each actual SHA-256 matches its declared SHA-256.
+- The candidate 1m ledger exists as a regular file (1,499,751 bytes).
+- The six required release inputs are present as regular non-symlink files: release manifest, manifest checksum, soak script, market-data reader, collector entry point, and collector module. The release manifest identifies the same candidate head and contains 642 listed files.
+
+This proves integrity/presence of the **existing real VPS recovery bundle only**. It does **not** prove that PR #605's new capture/restore/replay code has yet been run against those real bytes.
+
+### Latest GitHub exact-head validation
+- PR #604 remains OPEN / Draft / unmerged at source head `cf246111a8114e9ad9cfb0ae6ed64464d08232a1`; its P2 bounded artifact-read finding is closed.
+- PR #605 remains OPEN / Draft / unmerged at current head `0c7a1ad1edac8649b7469da6cf16def4d5bf960a`, stacked directly on PR #604.
+- All three workflows are successful for the current PR #605 revision:
+  - Full repository: **1,930 passed + 84 subtests** (run `48244842297`).
+  - Dashboard-native: **135 passed + 19 subtests** (run `48244842220`).
+  - Browser-render: **PASS** (run `48244842294`); chart/API parity and 1m/15m rendering plus multilingual chat checks passed; `execution_enabled=false`, `orders_placed=false`.
+- PR #605 description was updated to remove stale/duplicated gates and distinguish implemented code-level replay from the remaining real-VPS and strategy-family acceptance work.
+
+### Remaining P0 gates — no duplicate implementation
+1. Validate the exact PR #605 implementation against a **read-only copy** of the real VPS recovery bundle in a separate isolated temporary environment. Never use or mutate the dirty active checkout; no production writes.
+2. Prove explicit Range and Trend family evaluator outputs and provenance are reproducible from the same restored snapshot. Seven Mother-stage replay is not, by itself, proof of every strategy-family evaluator.
+3. Complete the independent final review of the exact #604 → #605 stacked merge candidate.
+
+No merge, deployment, production write, Journal mutation, service/scheduler/feed change, Paper/Live authority increase, order, leverage, or capital movement has occurred. This checkpoint append is documentation-only; the new documentation commit must receive its own exact-head CI before its test status is called green.
