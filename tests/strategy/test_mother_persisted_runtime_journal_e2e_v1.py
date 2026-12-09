@@ -597,7 +597,8 @@ def test_full_mother_replay_reconstructs_positive_verified_24h_recovery_bundle(t
     journal_path.parent.mkdir(parents=True, exist_ok=True)
     result = run_once(data_root=tmp_path, journal_path=journal_path)
     assert result["status"] == "RECORDED"
-    event = json.loads(journal_path.read_text(encoding="utf-8").splitlines()[0])
+    journal_bytes_before_replay = journal_path.read_bytes()
+    event = json.loads(journal_bytes_before_replay.decode("utf-8").splitlines()[0])
     recovery = event["gate_evidence"]["recovery_evidence"]
     assert recovery["status"] == "VERIFIED"
     assert recovery["run_id"] == "fixture-full-mother-verified-24h"
@@ -629,6 +630,25 @@ def test_full_mother_replay_reconstructs_positive_verified_24h_recovery_bundle(t
     assert replay_again["recovery_dependency_closure_status"] == "VERIFIED"
     assert replay_again["recomputed_trace_id"] == replay["recomputed_trace_id"]
     assert replay_again["recomputed_audit_sha256"] == replay["recomputed_audit_sha256"]
+
+    # The six market-dependent specialists must bind the same restored candle
+    # batch identity; Evaluation is journal-projection-only by design.
+    stage_rows = {row["agent"]: row for row in event["gate_evidence"]["stages"]}
+    market_agents = (
+        "data_quality", "market_structure", "signal",
+        "confirmation", "risk", "decision",
+    )
+    market_batch_refs = {
+        agent: tuple(sorted(
+            ref for ref in stage_rows[agent]["evidence_refs"]
+            if isinstance(ref, str) and ref.startswith("market_batch:")
+        ))
+        for agent in market_agents
+    }
+    assert all(market_batch_refs.values())
+    assert len(set(market_batch_refs.values())) == 1
+    # Two replays are read-only: no extra Journal row and no byte mutation.
+    assert journal_path.read_bytes() == journal_bytes_before_replay
 
     # Tampering with or removing a recovery dependency must fail the full
     # Mother replay closed. Restore the exact bytes before the next case.
