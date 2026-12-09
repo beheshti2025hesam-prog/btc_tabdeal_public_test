@@ -313,7 +313,7 @@ def _resolve_segment_package(
         raise RawSourceCaptureError("RAW_SOURCE_SEGMENT_SET_MISMATCH")
     logical_parts: list[bytes] = []
     logical_size = 0
-    seen_filenames: set[str] = set(
+    seen_filenames: set[str] = set()
     for index, (item, saved) in enumerate(zip(manifest["segments"], package_segments), start=1):
         if (
             not isinstance(item, dict) or not isinstance(saved, Mapping)
