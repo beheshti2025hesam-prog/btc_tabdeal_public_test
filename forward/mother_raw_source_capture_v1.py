@@ -1501,8 +1501,11 @@ def replay_mother_runtime_pipeline_v1(
                         raise RawSourceCaptureError("FULL_REPLAY_EVIDENCE_PROJECTION_MISMATCH:" + str(key))
                 raise RawSourceCaptureError("FULL_REPLAY_EVIDENCE_PROJECTION_SET_MISMATCH")
 
+            # event_id is derived from the stable replay projection and must
+            # be recomputed too; accepting any prefixed ID would break the
+            # Journal's idempotency identity while leaving the payload verified.
             excluded = {
-                "event_id", "gate_evidence", "gate_evidence_sha256",
+                "gate_evidence", "gate_evidence_sha256",
                 "event_sha256", "source_hashes",
             }
             for key, value in recomputed.items():
