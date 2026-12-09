@@ -42,6 +42,49 @@ def _sha(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
+_MAX_SEGMENT_SOURCE_BYTES = 512 * 1024 * 1024
+_MAX_LOGICAL_SOURCE_BYTES = 1024 * 1024 * 1024
+_ZSTD_DECOMPRESSION_TIMEOUT_SECONDS = 60
+
+
+def _decompress_zstd_bounded(compressed: bytes, expected_bytes: Any) -> bytes:
+    """Decompress to a bounded temporary file, enforcing size and wall-clock limits."""
+    if (
+        not isinstance(compressed, bytes)
+        or type(expected_bytes) is not int
+        or not 0 < expected_bytes <= _MAX_SEGMENT_SOURCE_BYTES
+    ):
+        raise RawSourceCaptureError("RAW_SOURCE_SEGMENT_DECOMPRESSED_SIZE_LIMIT")
+
+    def _limit_child_output_file() -> None:
+        # The project runtime is Linux/POSIX (fcntl + dirfd are required elsewhere).
+        # RLIMIT_FSIZE prevents a hostile compressed stream from filling the disk.
+        import resource
+        resource.setrlimit(resource.RLIMIT_FSIZE, (expected_bytes, expected_bytes))
+
+    try:
+        with tempfile.TemporaryFile(mode="w+b") as output:
+            try:
+                result = subprocess.run(
+                    ["zstd", "-q", "-d", "-c"], input=compressed,
+                    stdout=output, stderr=subprocess.DEVNULL, check=False,
+                    timeout=_ZSTD_DECOMPRESSION_TIMEOUT_SECONDS,
+                    preexec_fn=_limit_child_output_file,
+                )
+            except subprocess.TimeoutExpired as exc:
+                raise RawSourceCaptureError("RAW_SOURCE_SEGMENT_DECOMPRESSION_TIMEOUT") from exc
+            actual_size = os.fstat(output.fileno()).st_size
+            if result.returncode != 0 or actual_size != expected_bytes:
+                raise RawSourceCaptureError("RAW_SOURCE_SEGMENT_DECOMPRESSION_SIZE_OR_FORMAT_INVALID")
+            output.seek(0)
+            raw = output.read(expected_bytes + 1)
+            if len(raw) != expected_bytes:
+                raise RawSourceCaptureError("RAW_SOURCE_SEGMENT_DECOMPRESSION_SIZE_MISMATCH")
+            return raw
+    except OSError as exc:
+        raise RawSourceCaptureError("RAW_SOURCE_SEGMENT_DECOMPRESSION_FAILED") from exc
+
+
 def _read_jsonl(raw: bytes, timeframe: str) -> list[dict[str, Any]]:
     try:
         lines = raw.splitlines()
@@ -160,13 +203,9 @@ def _read_source_file(
                     or len(compressed_raw) != item["compressed_bytes"]
                 ):
                     raise RawSourceCaptureError("RAW_SOURCE_COMPRESSED_SEGMENT_HASH_MISMATCH")
-                decoded = subprocess.run(
-                    ["zstd", "-q", "-d", "-c"], input=compressed_raw,
-                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False,
+                source_raw = _decompress_zstd_bounded(
+                    compressed_raw, item["source_bytes"]
                 )
-                if decoded.returncode != 0:
-                    raise RawSourceCaptureError("RAW_SOURCE_SEGMENT_DECOMPRESSION_FAILED")
-                source_raw = decoded.stdout
                 if (
                     _sha(source_raw) != item["source_sha256"]
                     or len(source_raw) != item["source_bytes"]
@@ -296,13 +335,9 @@ def _resolve_segment_package(
             or len(compressed) != item.get("compressed_bytes")
         ):
             raise RawSourceCaptureError("RAW_SOURCE_COMPRESSED_SEGMENT_HASH_MISMATCH")
-        decoded = subprocess.run(
-            ["zstd", "-q", "-d", "-c"], input=compressed,
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False,
+        source_raw = _decompress_zstd_bounded(
+            compressed, item["source_bytes"]
         )
-        if decoded.returncode != 0:
-            raise RawSourceCaptureError("RAW_SOURCE_SEGMENT_DECOMPRESSION_FAILED")
-        source_raw = decoded.stdout
         if (
             _sha(source_raw) != item.get("source_sha256")
             or len(source_raw) != item.get("source_bytes")
