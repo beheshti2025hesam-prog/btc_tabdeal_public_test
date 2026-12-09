@@ -335,18 +335,16 @@ def _capture_decision_journal_input_v1(
         if replay_clock.tzinfo is None or replay_clock.utcoffset() is None:
             raise ValueError("timezone required")
         replay_clock = replay_clock.astimezone(timezone.utc)
-        with tempfile.TemporaryDirectory(prefix="hes-mother-journal-projection-") as temp_dir:
-            projection_path = Path(temp_dir) / "trade_journal_v2.jsonl"
-            projection_path.write_bytes(journal_raw)
-            journal_view = read_decision_journal(
-                projection_path,
-                limit=100,
-                now=replay_clock,
-                expected_source="gateio_public_spot",
-                expected_symbol="BTC_USDT",
-                expected_policy_version=POLICY_VERSION,
-                require_execution_off=True,
-            )
+        journal_view = read_decision_journal(
+            journal_path,
+            limit=100,
+            now=replay_clock,
+            expected_source="gateio_public_spot",
+            expected_symbol="BTC_USDT",
+            expected_policy_version=POLICY_VERSION,
+            require_execution_off=True,
+            _raw_bytes=journal_raw,
+        )
     except Exception as exc:
         raise RawSourceCaptureError(
             "DECISION_JOURNAL_INPUT_UNVERIFIABLE:" + str(exc)[:160]
