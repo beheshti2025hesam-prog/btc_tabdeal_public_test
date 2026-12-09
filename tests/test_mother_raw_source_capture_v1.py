@@ -168,6 +168,23 @@ def test_full_segmented_market_sources_verify_through_capture_and_replay(tmp_pat
     )
     journal_input_path.write_bytes(journal_input_raw)
 
+    # The in-memory path must be byte-for-byte equivalent to the canonical
+    # file reader, while retaining full-file validation and trailing-line checks.
+    from forward.trade_journal_view_v1 import JournalProjectionError, read_decision_journal
+    disk_projection = read_decision_journal(
+        journal_input_path, limit=100, expected_source="gateio_public_spot",
+        expected_symbol="BTC_USDT", expected_policy_version=POLICY_VERSION,
+        require_execution_off=True,
+    )
+    memory_projection = read_decision_journal(
+        journal_input_path, limit=100, expected_source="gateio_public_spot",
+        expected_symbol="BTC_USDT", expected_policy_version=POLICY_VERSION,
+        require_execution_off=True, _raw_bytes=journal_input_raw,
+    )
+    assert memory_projection == disk_projection
+    with pytest.raises(JournalProjectionError, match="partial_trailing_record"):
+        read_decision_journal(journal_input_path, _raw_bytes=journal_input_raw[:-1])
+
     evidence = capture_mother_raw_sources_v1(
         data_root=root,
         market_data_provenance={
