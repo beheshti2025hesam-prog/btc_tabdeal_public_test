@@ -118,6 +118,7 @@ def test_recovery_dependency_closure_fails_closed_on_missing_artifact(tmp_path):
             closure, artifact_root=artifact_root,
             destination_root=tmp_path / "restored",
         )
+    assert not (tmp_path / "restored").exists()
 
 
 def test_recovery_dependency_closure_rejects_path_traversal(tmp_path):
@@ -127,3 +128,22 @@ def test_recovery_dependency_closure_rejects_path_traversal(tmp_path):
         capture_mother_recovery_dependency_closure_v1(
             data_root=data_root, recovery_payload=payload, artifact_root=artifact_root,
         )
+
+
+
+def test_recovery_dependency_restore_rejects_symlinked_destination_parent(tmp_path):
+    data_root, artifact_root, payload, _, _ = _fixture(tmp_path)
+    closure = capture_mother_recovery_dependency_closure_v1(
+        data_root=data_root, recovery_payload=payload, artifact_root=artifact_root,
+    )
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    linked_parent = tmp_path / "linked-parent"
+    linked_parent.symlink_to(outside, target_is_directory=True)
+
+    with pytest.raises(RawSourceCaptureError, match="DESTINATION_UNSAFE"):
+        restore_mother_recovery_dependency_closure_v1(
+            closure, artifact_root=artifact_root,
+            destination_root=linked_parent / "restored",
+        )
+    assert not (outside / "restored").exists()
