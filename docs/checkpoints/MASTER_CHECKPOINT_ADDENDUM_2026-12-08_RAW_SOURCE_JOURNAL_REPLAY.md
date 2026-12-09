@@ -614,4 +614,11 @@ The actual Evaluation specialist calls `read_decision_journal(limit=100)`; its c
 - Tests now use a 200-row padded Journal to assert the 100-row projection and compression bound, mutate the source Journal after capture and still require full replay to verify, and tamper the compressed projection to require UNVERIFIABLE.
 - This is an exact replay of the input consumed by Evaluation, with a full-file hash/size commitment; it is deliberately not a second full copy of the append-only Journal.
 
-The change is on the existing PR #605 branch (no new PR). Exact-head Regression, Dashboard-native, and Browser-render CI must pass before the storage gate is considered closed. PR #604/#605 remain OPEN / Draft / unmerged; no deployment or production write is authorized.
+The correction is on the existing PR #605 branch (no new PR), code/test head **d5e6ba3724c0370b7a279370cd2c9232d4c4ef2d**. Exact-head validation completed successfully:
+- Full repository regression on synthetic merge candidate **4bb2c840e53bc8a1afb23a1cbcf87bbac968f72e**: **1,930 passed + 84 subtests** (run 48250131435).
+- Dashboard-native: **135 passed + 19 subtests** (run 48250131411).
+- Browser-render: **PASS** (run 48250131431); seven specialists executed, witness verified, BLOCKED_RISK_VETO, execution_enabled=false, orders_placed=false; chart/API parity, responsive 1m/15m, stale/gap fail-closed, and multilingual chat passed.
+- Targeted local tests on an isolated temporary clone of the exact source head: **15 passed**.
+- PR #604 current head **cf246111a8114e9ad9cfb0ae6ed64464d08232a1**; comparison confirms #605 descends from #604 (132 commits ahead, 0 behind; merge base cf246111). PR #604 has no unresolved review threads; the two #605 review threads are resolved/outdated.
+
+The compact Evaluation projection storage gate is now validated on the exact code/test head. PR #604/#605 remain OPEN / Draft / unmerged; independent final review is still required. No merge, deployment, production write, or order activation is authorized.
