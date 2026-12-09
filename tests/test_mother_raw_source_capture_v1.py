@@ -15,6 +15,8 @@ from forward.mother_raw_source_capture_v1 import (
     _read_source_file,
     _read_plain_source_file,
     _resolve_segment_package,
+    _decompress_zstd_bounded,
+    _MAX_SEGMENT_SOURCE_BYTES,
 )
 from forward.sealed_jsonl_segments_v1 import seal_hot_file
 from forward.source_artifact_store_v1 import SourceArtifactError
@@ -340,3 +342,28 @@ def test_recovery_dependency_reader_rejects_symlinked_parent(tmp_path):
     (root / "data").symlink_to(outside, target_is_directory=True)
     with pytest.raises(RawSourceCaptureError, match="RECOVERY_CLOSURE_READ_REJECTED"):
         _recovery_read_confined(root, "data/secret.json")
+
+
+
+def test_zstd_decompression_enforces_declared_output_limit(tmp_path):
+    import subprocess
+
+    expanded = b"x" * (2 * 1024 * 1024)
+    encoded = subprocess.run(
+        ["zstd", "-q", "-c"], input=expanded,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True,
+    ).stdout
+    assert len(encoded) < 64 * 1024
+    with pytest.raises(RawSourceCaptureError, match="DECOMPRESSION_SIZE_OR_FORMAT_INVALID"):
+        _decompress_zstd_bounded(encoded, 1024)
+
+
+def test_zstd_decompression_rejects_untrusted_declared_size_before_execution(monkeypatch):
+    import forward.mother_raw_source_capture_v1 as capture
+
+    def forbidden_run(*args, **kwargs):
+        raise AssertionError("zstd must not start for an oversized declared output")
+
+    monkeypatch.setattr(capture.subprocess, "run", forbidden_run)
+    with pytest.raises(RawSourceCaptureError, match="DECOMPRESSED_SIZE_LIMIT"):
+        _decompress_zstd_bounded(b"small-compressed-input", _MAX_SEGMENT_SOURCE_BYTES + 1)
