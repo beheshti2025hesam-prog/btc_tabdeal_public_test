@@ -399,3 +399,32 @@ An inline GitHub review was recorded on PR #605 (review ID `6254841263`). GitHub
 ### Validation qualification
 
 The prior integrated regression remains valid for the exact code/test head and synthetic merge candidate recorded above; it does not cover these newly identified adversarial cases. The current documentation-only head `8e4372c...` has no exact-head CI claim. Do not mark PR #605 accepted until both findings are closed and exact-head plus synthetic merge-candidate checks pass again.
+
+
+## Security review findings closed — exact integration validation — 2026-12-09
+
+**PR #605 code/test head:** `684a885a31173e51114ce653919cc558e800d3b7`  
+**Synthetic PR #605 merge candidate tested:** `216cf70886e7560b8eb94249e3fc700f97e5645d` (merge of PR #605 source head into PR #604 head `cf246111a8114e9ad9cfb0ae6ed64464d08232a1`).  
+**PR #605:** OPEN / Draft / unmerged. **PR #604:** OPEN / Draft / unmerged.
+
+### Fixes made after independent review
+
+1. **Zstandard decompression resource bounds:** both capture and replay now use `_decompress_zstd_bounded`. The declared decompressed byte count is validated before starting zstd; each segment is capped at 512 MiB using child `RLIMIT_FSIZE`; output goes to a temporary file rather than `stdout=PIPE`; execution has a 60-second timeout; and the complete reconstructed logical stream is capped at 1 GiB. Added high-expansion and oversized-declaration adversarial tests.
+2. **Recovery restore path safety:** added fresh-directory creation beneath a no-follow parent and descriptor-relative no-follow file creation with `O_EXCL`, `fchmod`, and `fsync`. Failed restores remove partial trees. Added tests for a symlinked destination parent and cleanup after a mid-restore missing-artifact failure.
+
+Both inline review threads on PR #605 were updated with the fix and exact validation evidence, then resolved. A top-level PR comment records the findings, fixes, validation, and safety boundary.
+
+### Exact validation evidence
+
+- Full repository regression on GitHub's actual synthetic merge ref `refs/remotes/pull/605/merge`, resolved to `216cf70886e7560b8eb94249e3fc700f97e5645d`: **1,930 passed + 84 subtests passed** (run `48239812734`).
+- Dashboard-native workflow checked out and asserted exact PR source head `684a885a31173e51114ce653919cc558e800d3b7`: **135 passed + 19 subtests passed** (run `48239812737`).
+- Browser-render workflow checked out and asserted the same exact PR source head: **PASS** (run `48239812906`).
+- Browser diagnostics retained `execution_enabled=false` and `orders_placed=false`; the strategy-v2 fixture remained `BLOCKED / NO_TRADE`.
+- A local mechanism sanity check compressed 2 MiB to 83 bytes and confirmed the decompressor child was stopped at the declared 1 KiB output limit. This is supplementary only; the GitHub regression above is the authoritative project test result.
+- Direct Git compare from PR #604 head `cf246111...` to PR #605 code/test head reports `ahead_by=116`, `behind_by=0`; PR #605 contains the current PR #604 head in its ancestry.
+
+### Acceptance and safety boundary
+
+The two newly identified security/resource findings are closed in code and covered by the passing integration regression. The PRs remain Draft/HOLD pending final product acceptance; no merge to main, VPS deployment/mutation, production Journal write, service/scheduler/feed change, Paper/Live authority increase, order execution, leverage, or capital movement occurred.
+
+This checkpoint update is documentation-only and follows the validated code/test head. Do not claim that the later documentation-only head itself was tested; the exact tested source head and synthetic merge candidate are the SHAs recorded above. Do not merge or deploy without explicit authorization.
