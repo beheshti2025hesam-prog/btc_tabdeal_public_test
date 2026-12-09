@@ -400,14 +400,14 @@ def read_decision_journal(
         raise JournalProjectionError("invalid_limit")
     file_path = Path(path)
     try:
-        if _raw_bytes is None:
-            if file_path.is_symlink() or not file_path.is_file():
-                raise JournalProjectionError("journal_not_a_regular_file")
-            size = file_path.stat().st_size
-        else:
+        if file_path.is_symlink() or not file_path.is_file():
+            raise JournalProjectionError("journal_not_a_regular_file")
+        size = file_path.stat().st_size
+        if _raw_bytes is not None:
             if not isinstance(_raw_bytes, bytes):
                 raise JournalProjectionError("journal_bytes_invalid")
-            size = len(_raw_bytes)
+            if len(_raw_bytes) != size:
+                raise JournalProjectionError("journal_bytes_size_mismatch")
         if size == 0:
             return {"schema": "hes.trade_journal_view.v1", "status": "EMPTY", "count": 0, "decision_count": 0, "events": []}
         if _raw_bytes is None:
