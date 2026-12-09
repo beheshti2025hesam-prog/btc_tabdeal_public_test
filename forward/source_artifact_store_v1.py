@@ -17,6 +17,8 @@ from typing import Any, Mapping
 SCHEMA = "hes_source_artifact_ref_v1"
 _ALLOWED_KINDS = frozenset({
     "market_candles", "news_snapshot", "market_snapshot", "recovery_evidence",
+    "market_segment", "market_segment_manifest", "decision_journal",
+    "runtime_config", "runtime_code",
 })
 _TIMEFRAME_REQUIRED_KINDS = frozenset({"market_candles", "market_snapshot"})
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
@@ -250,6 +252,28 @@ def store_source_artifact(
         "uri": "sha256/" + digest[:2] + "/" + digest[2:4] + "/" + digest,
         "scope": safe_scope,
     }
+
+
+
+
+def read_confined_file(
+    root: str | Path, relative_path: str | Path, *, max_bytes: int = _MAX_ARTIFACT_BYTES,
+) -> bytes:
+    """Read one regular file beneath root without following any path component."""
+    relative = Path(relative_path)
+    if relative.is_absolute() or not relative.parts or any(part in ("", ".", "..") for part in relative.parts):
+        raise SourceArtifactError("SOURCE_ARTIFACT_RELATIVE_PATH_INVALID")
+    root_fd = _open_absolute_directory(root, create=False)
+    parent_fd = os.dup(root_fd)
+    try:
+        for part in relative.parts[:-1]:
+            child = _open_child_directory(parent_fd, part, create=False)
+            os.close(parent_fd)
+            parent_fd = child
+        return _read_regular_file(parent_fd, relative.parts[-1], max_bytes=max_bytes)
+    finally:
+        os.close(parent_fd)
+        os.close(root_fd)
 
 
 def resolve_source_artifact(
