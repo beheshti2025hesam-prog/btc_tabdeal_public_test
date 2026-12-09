@@ -303,7 +303,7 @@ def write_confined_file(
     relative = Path(relative_path)
     if (
         relative.is_absolute() or not relative.parts
-        or "\\\\" in os.fspath(relative_path)
+        or chr(92) in os.fspath(relative_path)
         or any(part in ("", ".", "..") for part in relative.parts)
     ):
         raise SourceArtifactError("SOURCE_ARTIFACT_RELATIVE_PATH_INVALID")
