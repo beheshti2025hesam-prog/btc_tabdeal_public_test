@@ -182,8 +182,9 @@ def test_full_segmented_market_sources_verify_through_capture_and_replay(tmp_pat
         require_execution_off=True, _raw_bytes=journal_input_raw,
     )
     assert memory_projection == disk_projection
+    malformed_tail = journal_input_raw[:-1] + b"x"
     with pytest.raises(JournalProjectionError, match="partial_trailing_record"):
-        read_decision_journal(journal_input_path, _raw_bytes=journal_input_raw[:-1])
+        read_decision_journal(journal_input_path, _raw_bytes=malformed_tail)
     journal_symlink = journal_input_path.with_name("journal-link.jsonl")
     journal_symlink.symlink_to(journal_input_path)
     with pytest.raises(JournalProjectionError, match="journal_not_a_regular_file"):
