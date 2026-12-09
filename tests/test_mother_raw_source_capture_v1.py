@@ -287,6 +287,32 @@ def test_blocked_precision_capture_preserves_exact_present_source_bytes(tmp_path
     assert replay["precision_source_file_state"] == "PRESENT"
     assert replay["precision_source_sha256"] == _sha(blocked_1m)
 
+    # Direct (non-segmented) market refs must bind the logical byte digest and
+    # the event/receive time ranges, not merely the canonical candle batch hash.
+    detail = evidence["market_sources"]["15m"]
+    original_logical_hash = detail["logical_source_sha256"]
+    detail["logical_source_sha256"] = "0" * 64
+    invalid = verify_mother_raw_sources_v1(evidence, artifact_root=artifact_root)
+    assert invalid["status"] == "UNVERIFIABLE"
+    assert "LOGICAL_HASH_MISMATCH" in invalid["reason_code"]
+    detail["logical_source_sha256"] = original_logical_hash
+
+    original_event_range = detail["event_time_range"]
+    detail["event_time_range"] = {"first_open_time": 1, "last_close_time": 2}
+    invalid = verify_mother_raw_sources_v1(evidence, artifact_root=artifact_root)
+    assert invalid["status"] == "UNVERIFIABLE"
+    assert "EVENT_TIME_RANGE_MISMATCH" in invalid["reason_code"]
+    detail["event_time_range"] = original_event_range
+
+    original_receive_range = detail["receive_time_range"]
+    detail["receive_time_range"] = {
+        "first_observed_at": "tampered", "last_observed_at": "tampered",
+    }
+    invalid = verify_mother_raw_sources_v1(evidence, artifact_root=artifact_root)
+    assert invalid["status"] == "UNVERIFIABLE"
+    assert "RECEIVE_TIME_RANGE_MISMATCH" in invalid["reason_code"]
+    detail["receive_time_range"] = original_receive_range
+
 
 def test_runtime_code_identity_manifest_covers_imported_mother_dependencies():
     from forward.mother_raw_source_capture_v1 import _MOTHER_RUNTIME_CODE_FILES
