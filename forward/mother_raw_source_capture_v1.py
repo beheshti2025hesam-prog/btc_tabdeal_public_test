@@ -1504,10 +1504,16 @@ def replay_mother_runtime_pipeline_v1(
             # The writer wraps the deterministic base ID with the complete
             # raw-source envelope hash after capture. Reconstruct that exact
             # second-stage identity here; comparing only the base ID is wrong.
-            expected_event_id = "hes-mother-" + _sha({
+            raw_source_digest = hashlib.sha256(json.dumps(
+                evidence, sort_keys=True, separators=(",", ":"),
+                ensure_ascii=True, allow_nan=False,
+            ).encode("utf-8")).hexdigest()
+            if journal_event.get("source_artifacts_sha256") != raw_source_digest:
+                raise RawSourceCaptureError("FULL_REPLAY_RAW_SOURCE_ENVELOPE_HASH_MISMATCH")
+            expected_event_id = "hes-mother-" + _sha(_canonical({
                 "prior_event_id": recomputed.get("event_id"),
-                "raw_source_artifacts_sha256": _sha(evidence),
-            })
+                "raw_source_artifacts_sha256": raw_source_digest,
+            }))
             if journal_event.get("event_id") != expected_event_id:
                 raise RawSourceCaptureError("FULL_REPLAY_JOURNAL_PROJECTION_MISMATCH:event_id")
             excluded = {
