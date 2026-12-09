@@ -428,3 +428,32 @@ Both inline review threads on PR #605 were updated with the fix and exact valida
 The two newly identified security/resource findings are closed in code and covered by the passing integration regression. The PRs remain Draft/HOLD pending final product acceptance; no merge to main, VPS deployment/mutation, production Journal write, service/scheduler/feed change, Paper/Live authority increase, order execution, leverage, or capital movement occurred.
 
 This checkpoint update is documentation-only and follows the validated code/test head. Do not claim that the later documentation-only head itself was tested; the exact tested source head and synthetic merge candidate are the SHAs recorded above. Do not merge or deploy without explicit authorization.
+
+
+## Final semantic replay review — provenance and deterministic event identity — 2026-12-09
+
+**PR #605 exact code/test head:** `aedf6deaea21e24e065899861fcb14052dddd88e`  
+**Synthetic PR #605 merge candidate tested:** `900c17a5cde7e91a8f4916e3cd3ee8f417cc4556` (PR #605 source merged into PR #604 head `cf246111a8114e9ad9cfb0ae6ed64464d08232a1`).  
+**PR #605:** OPEN / Draft / unmerged. **PR #604:** OPEN / Draft / unmerged.
+
+### Additional semantic findings closed
+
+1. **Direct market artifact metadata was under-validated.** For non-segmented market sources, the resolver verified the content-addressed ref and candle batch, but did not compare the descriptor's `logical_source_sha256` to the exact resolved bytes. The common verifier now checks the logical SHA for both direct and segmented sources, rejects ambiguous simultaneous artifact-ref/package declarations, and recomputes/compares exact event-time and receive-time range descriptors from the first and last source rows. Added tamper tests for all three metadata fields.
+2. **Journal event identity was not being recomputed during full replay.** The writer first builds a deterministic base event ID, then wraps it with the hash of the complete raw-source evidence envelope. Full replay previously excluded `event_id` from its projection comparison. Replay now reconstructs the exact two-stage ID using the writer's canonical JSON encoding and the captured raw-source envelope digest, checks the envelope digest binding, and rejects a self-consistently rehashed forged event ID. Added an end-to-end adversarial test.
+
+During implementation, a first attempt to compare the base ID directly caused four expected positive replay tests to fail; the workflow exposed the writer's second-stage raw-source binding. The implementation was corrected to reproduce the actual writer contract, and the final exact-head regression passed. This history is retained to avoid repeating the incorrect one-stage assumption.
+
+### Exact final validation evidence
+
+- Full repository regression on GitHub synthetic merge ref `refs/remotes/pull/605/merge`, resolved to `900c17a5cde7e91a8f4916e3cd3ee8f417cc4556`: **1,930 passed + 84 subtests passed** (run `48243486847`). Log confirms checkout merged exact source head `aedf6de...` into PR #604 head `cf246111...`.
+- Dashboard-native workflow on exact PR source head `aedf6de...`: **135 passed + 19 subtests passed** (run `48243486693`).
+- Browser-render workflow on exact PR source head `aedf6de...`: **PASS** (run `48243486640`).
+- Browser diagnostics: all seven Mother specialists registered and executed; witness verified; final state `BLOCKED_RISK_VETO`; `execution_enabled=false`, `orders_placed=false`. Strategy V2 remained `BLOCKED / NO_TRADE`. Chart/API batch parity, 15m and 1m responsive render, stale/gap fail-closed UI, and multilingual Mother chat checks passed.
+- Git compare from PR #604 head `cf246111...` to PR #605 source head `aedf6de...`: `ahead_by=125`, `behind_by=0`, merge base is PR #604 head.
+- Both existing inline security review threads remain resolved.
+
+### Remaining acceptance boundary
+
+The source integrity, recovery dependency closure, seven-specialist full replay, direct-source provenance metadata, and deterministic event identity now have exact-head/synthetic-merge test evidence. This is not yet final product acceptance: PRs remain Draft/HOLD pending the remaining independent acceptance review and explicit authorization. No merge to main, VPS deployment/mutation, production Journal write, service/scheduler/feed change, Paper/Live authority increase, order execution, leverage, or capital movement occurred.
+
+This checkpoint append is documentation-only and follows the validated code/test head. Do not claim that the later documentation-only head or its newly generated synthetic merge candidate has been independently tested; the tested code head and synthetic merge candidate are the SHAs recorded above.
