@@ -550,3 +550,45 @@ This proves integrity/presence of the **existing real VPS recovery bundle only**
 3. Complete the independent final review of the exact #604 → #605 stacked merge candidate.
 
 No merge, deployment, production write, Journal mutation, service/scheduler/feed change, Paper/Live authority increase, order, leverage, or capital movement has occurred. This checkpoint append is documentation-only; the new documentation commit must receive its own exact-head CI before its test status is called green.
+
+
+## Exact PR code replayed against the real VPS recovery bundle and live snapshot — 2026-12-09
+
+### Isolated execution method and VPS integrity
+The exact PR #605 head `cdf049a8d7956ae33a67a7c0dfe21472f51522ee` was shallow-cloned from GitHub into a temporary directory on the single VPS. A separate temporary runtime-data root was populated with read-only copies of the current persisted inputs, including the 15m/1h/4h/1m Gate.io candles, 1m sealed segment package, prior Journal, current News snapshot, recovery evidence and five recovery artifacts, candidate 1m ledger, and six required release inputs.
+
+- Copied 333 direct regular files (140,173,407 bytes). One unrelated 1m integrity diagnostic file was skipped because the SentinelX read-only process lacked permission to read it; it was not an input to this replay.
+- The exact cloned source HEAD was checked before execution and matched `cdf049a...`.
+- All generated artifacts and the isolated Journal were confined to the temporary directory; the temporary directory was removed after each run.
+- A post-run read-only check confirmed the active VPS checkout was unchanged: branch `feat/no-trade-counterfactual-maturity-v2`, HEAD `30794d906e2a8ec4ea401c967c32bee1b1c08164`, dirty-entry count still **1,109**, and zero leftover replay temp directories.
+- Do not checkout/reset/clean/stash/rebase the active VPS working tree. Its dirty state remains an explicit safety boundary.
+
+### Real recovery dependency closure
+Using the exact PR implementation against the copied real recovery bundle:
+- Captured the five declared recovery artifacts, candidate 1m ledger, and six release inputs into immutable refs.
+- Restored all **12** dependencies into a fresh isolated root.
+- Re-ran the official recovery verifier with recorded original path context.
+- Result: **VERIFIED**, run ID `a209ca2f861949f0b8936f7272892dbc`, candidate head `7bc87617440cee0861cce608c297ef26613ce020`, release manifest SHA-256 `d1b88f17fba33f78aa0b2952ac1838253f30865a51398e98092f9a8d7f377d76`.
+
+### Full Mother replay and Range/Trend family evidence
+The exact PR implementation then captured the copied real VPS market/news/recovery inputs, wrote one event only to an isolated temporary Journal, and replayed that event twice:
+- Full Mother replay: **VERIFIED**; all seven stages reconstructed: Data Quality, Market Structure, Signal, Confirmation, Risk, Decision, Evaluation.
+- Recovery dependency closure within the full replay: **VERIFIED**.
+- Second replay: **VERIFIED**; trace and audit identity stable.
+- Journal bytes before/after replay were identical. No duplicate row or mutation.
+- Range and Trend family evaluation matrix was included in the same Mother snapshot and compared by the full replay. Shared snapshot SHA-256: `bb05709bcc4e21add1052bec84202dbcb56593917d42b23f54d6c959be822cd8`.
+  - Range Mean Reversion: `NO_CANDIDATE`, reason `BOUNDARY_TOUCHES_NOT_PERSISTENT`.
+  - Trend Breakout: candidate count **0**.
+- Mother decision: `NO_TRADE`, primary reason `MOMENTUM_OR_FLOW_NOT_CONFIRMED`. This is the expected fail-closed result for the evidence available; no forced trade.
+- `execution_enabled=false`; `orders_placed=false`.
+
+This closes the real-bundle capture/restore/reverification and same-snapshot Range/Trend replay gates for this exact PR head. The live VPS was not modified; this was a copied-data isolated execution.
+
+### Exact-head CI on PR #605 head cdf049
+All three workflows completed successfully on the same source head:
+- Full repository regression: **1,930 passed + 84 subtests** (run `48245670609`).
+- Dashboard-native: **135 passed + 19 subtests** (run `48245670286`).
+- Browser-render: **PASS** (run `48245670481`). Browser diagnostics: seven specialists executed, `BLOCKED_RISK_VETO`, `execution_enabled=false`, `orders_placed=false`; Gate.io chart/API parity, 1m/15m responsive rendering, stale/gap fail-closed behavior, and multilingual chat checks passed.
+
+### Current hold
+PR #604 remains OPEN / Draft / unmerged at `cf246111a8114e9ad9cfb0ae6ed64464d08232a1`. PR #605 remains OPEN / Draft / unmerged at `cdf049a8d7956ae33a67a7c0dfe21472f51522ee`, stacked directly on #604. The remaining gate is final independent review of the exact #604 → #605 merge candidate, including its security/provenance diff. No merge, deployment, production Journal write, service/scheduler/feed change, Paper/Live authority increase, order, leverage, or capital movement is authorized by these tests.
