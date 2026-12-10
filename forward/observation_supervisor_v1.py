@@ -176,7 +176,7 @@ class ForwardObservationSupervisorV1:
         try:
             if self._root_fd is None:
                 self._root_fd = self._open_root_fd(create=True)
-            flags = os.O_CREAT | os.O_RDWR | _NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+            flags = os.O_CREAT | os.O_RDWR | _NOFOLLOW | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0)
             try:
                 fd = os.open("supervisor_writer.lock", flags, 0o600, dir_fd=self._root_fd)
                 self._require_regular_single_link(fd, "WRITER_LOCK_FILE_INVALID")
