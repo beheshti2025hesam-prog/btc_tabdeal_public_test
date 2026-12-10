@@ -114,8 +114,13 @@ class SequenceSemanticsGuardV1:
         if self._count >= self.max_records:
             return self._result("BLOCKED", "GUARD_STATE_BOUND_EXCEEDED", digest)
 
-        capabilities = self._record.get("capabilities", {})
-        exact_replay_only = capabilities.get("exact_payload_replay_only") is True
+        # A raw registry flag is not an authorization. The canonical resolver
+        # must have issued a fresh, evidence-backed capability object first.
+        exact_replay_only = bool(
+            self._capabilities is not None
+            and self._capabilities.verified
+            and self._capabilities.exact_payload_replay_only
+        )
         if exact_replay_only and digest in self._seen_payload_hashes:
             return self._result("EXACT_REPLAY", "EXACT_RAW_PAYLOAD_REPLAY", digest)
 
