@@ -143,11 +143,13 @@ class SequenceSemanticsGuardTests(unittest.TestCase):
         self.assertEqual(result.raw_payload_sha256, hashlib.sha256(payload).hexdigest())
 
     def test_real_tabdeal_registry_keeps_sequence_opaque(self):
-        try:
-            from forward.sequence_semantics_v1 import SequenceSemanticsRegistryV1
-        except ImportError:
-            self.skipTest("canonical registry module is supplied by the HES repository")
-        registry = SequenceSemanticsRegistryV1.load_default()
+        from pathlib import Path
+        from forward.sequence_semantics_v1 import SequenceSemanticsRegistryV1
+        registry_path = Path(__file__).resolve().parents[1] / "forward" / "sequence_semantics_registry_v1.json"
+        registry_bytes = registry_path.read_bytes()
+        registry = SequenceSemanticsRegistryV1.load(
+            registry_path, expected_sha256=hashlib.sha256(registry_bytes).hexdigest()
+        )
         record_id = "tabdeal_fapi_broadcast_trade_sequence_v1"
         record = registry.inspect(record_id)
         guard = SequenceSemanticsGuardV1(
