@@ -176,6 +176,27 @@ def test_recovery_dependency_restore_cleans_partial_tree_after_mid_write_failure
     assert not destination.exists()
 
 
+@pytest.mark.parametrize("candidate_root", ["outside/candidate", "data/forwardish/candidate"])
+def test_recovery_dependency_restore_rejects_candidate_root_outside_canonical_prefix(
+    tmp_path, candidate_root
+):
+    data_root, artifact_root, payload, _, _ = _fixture(tmp_path)
+    closure = capture_mother_recovery_dependency_closure_v1(
+        data_root=data_root, recovery_payload=payload, artifact_root=artifact_root,
+    )
+    closure["candidate_market_data_root"] = candidate_root
+    closure["candidate_1m"]["path"] = (
+        candidate_root + "/data/forward/global_market_candles_1m_v1.jsonl"
+    )
+    destination = tmp_path / "restore-invalid-candidate-root"
+
+    with pytest.raises(RawSourceCaptureError, match="RECOVERY_CLOSURE_CANDIDATE_ROOT_INVALID"):
+        restore_mother_recovery_dependency_closure_v1(
+            closure, artifact_root=artifact_root, destination_root=destination,
+        )
+    assert not destination.exists()
+
+
 def test_recovery_dependency_restore_rejects_recovery_artifact_outside_canonical_root(tmp_path):
     data_root, artifact_root, payload, _, _ = _fixture(tmp_path)
     closure = capture_mother_recovery_dependency_closure_v1(

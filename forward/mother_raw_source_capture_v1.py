@@ -1883,6 +1883,8 @@ def restore_mother_recovery_dependency_closure_v1(
     if not isinstance(candidate_item, Mapping):
         raise RawSourceCaptureError("RECOVERY_CLOSURE_CANDIDATE_REF_INVALID")
     candidate_root = _recovery_relative_path(closure.get("candidate_market_data_root"))
+    if not candidate_root.startswith("data/forward/"):
+        raise RawSourceCaptureError("RECOVERY_CLOSURE_CANDIDATE_ROOT_INVALID")
     expected_candidate_path = candidate_root + "/data/forward/global_market_candles_1m_v1.jsonl"
     refs.append((expected_candidate_path, expected_candidate_path, candidate_item))
     if candidate_item.get("path") != expected_candidate_path:
