@@ -108,6 +108,8 @@ class ForwardObservationSupervisorV1:
         # Path.is_symlink() on the leaf misses symlinked ancestors and races.
         absolute = os.path.abspath(os.fspath(self.root))
         components = [part for part in absolute.split(os.sep) if part]
+        if not components:
+            raise SupervisorError("STORAGE_ROOT_PATH_INVALID")
         try:
             current_fd = os.open(os.sep, _DIRECTORY_FLAGS)
             for component in components:
