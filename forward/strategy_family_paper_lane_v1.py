@@ -184,6 +184,11 @@ def evaluate_strategy_family_paper_lane(
     pullback_candidate_record = asdict(pullback_candidate) if pullback_candidate else None
     if pullback_candidate_record is not None:
         pullback_candidate_record["reason_codes"] = list(pullback_candidate.reason_codes)
+        pullback_candidate_record.update({
+            "research_only": True, "performance_eligible": False, "training_label_eligible": False,
+            "candidate_generation_authorized": False, "decision_authority": False,
+            "risk_gate_bypass": False, "execution_enabled": False, "orders_placed": False,
+        })
     pullback_research = {
         "status": "RESEARCH_ONLY_CANDIDATE_PRESENT" if pullback_candidate else "NO_RESEARCH_CANDIDATE",
         "family_id": "indicator_strategy",
@@ -196,6 +201,9 @@ def evaluate_strategy_family_paper_lane(
             ["PULLBACK_RESEARCH_ONLY_NOT_ROUTED_TO_MOTHER"]
             if pullback_candidate else pullback_reasons or ["NO_PULLBACK_CONTINUATION_CANDIDATE"]
         ),
+        "research_only": True,
+        "performance_eligible": False,
+        "training_label_eligible": False,
         "candidate_generation_authorized": False,
         "mother_selection_eligible": False,
         "decision_authority": False,
