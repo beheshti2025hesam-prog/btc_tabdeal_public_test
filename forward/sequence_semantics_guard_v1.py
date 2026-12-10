@@ -12,6 +12,7 @@ import json
 from typing import Mapping
 
 from .sequence_semantics_v1 import (
+    DEFAULT_REGISTRY_SHA256,
     SequenceCapabilitiesV1,
     SequenceIntegrityV2,
     SequenceSemanticsRegistryV1,
@@ -58,6 +59,8 @@ class SequenceSemanticsGuardV1:
             raise SequenceGuardError("GUARD_MAX_PAYLOAD_BYTES_INVALID")
         if type(registry) is not SequenceSemanticsRegistryV1:
             raise SequenceGuardError("GUARD_CANONICAL_REGISTRY_REQUIRED")
+        if registry.registry_sha256 != DEFAULT_REGISTRY_SHA256:
+            raise SequenceGuardError("GUARD_REGISTRY_HASH_NOT_PINNED")
         self.registry = registry
         self.record_id = record_id
         self.expected_key = dict(expected_key)
