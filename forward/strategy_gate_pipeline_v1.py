@@ -19,6 +19,7 @@ from .risk_gate_v1 import RiskCheck, RiskGateV1
 from .risk_policy_v1 import RiskPolicyV1
 from .strategy_family_router_v1 import route_strategy_family
 from .strategy_family_context_v1 import build_strategy_family_context, verify_strategy_family_context
+from .risk_reward_contract_v1 import risk_reward_meets_minimum
 
 PIPELINE_VERSION = "hes-strategy-gate-pipeline-v1.0.2"
 
@@ -139,7 +140,7 @@ def evaluate_risk_evidence(*, proposal, confirmation, observed_at):
                 geometry_ok = target_decimal < entry_decimal < stop_decimal
             if geometry_ok:
                 actual_rr = abs(target_decimal - entry_decimal) / abs(entry_decimal - stop_decimal)
-                rr_ok = actual_rr >= Decimal("3.0")
+                rr_ok = risk_reward_meets_minimum(actual_rr)
     except (ArithmeticError, TypeError, ValueError):
         geometry_ok = False
         rr_ok = False
