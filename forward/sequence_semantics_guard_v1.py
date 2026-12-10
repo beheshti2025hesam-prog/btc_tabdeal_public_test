@@ -44,13 +44,17 @@ class SequenceSemanticsGuardV1:
         expected_key: Mapping[str, str],
         scope_context: Mapping[str, str],
         max_records: int = 100_000,
+        max_payload_bytes: int = 1_048_576,
     ) -> None:
         if type(max_records) is not int or max_records <= 0:
             raise SequenceGuardError("GUARD_MAX_RECORDS_INVALID")
+        if type(max_payload_bytes) is not int or max_payload_bytes <= 0:
+            raise SequenceGuardError("GUARD_MAX_PAYLOAD_BYTES_INVALID")
         self.registry = registry
         self.record_id = record_id
         self.expected_key = dict(expected_key)
         self.max_records = max_records
+        self.max_payload_bytes = max_payload_bytes
         try:
             record = registry.inspect(record_id)
         except Exception as exc:
@@ -119,6 +123,8 @@ class SequenceSemanticsGuardV1:
     def observe(self, raw_payload: bytes) -> GuardResultV1:
         if not isinstance(raw_payload, bytes) or not raw_payload:
             return self._result("BLOCKED", "RAW_PAYLOAD_BYTES_REQUIRED", None)
+        if len(raw_payload) > self.max_payload_bytes:
+            return self._result("BLOCKED", "GUARD_PAYLOAD_SIZE_EXCEEDED", None)
         digest = hashlib.sha256(raw_payload).hexdigest()
         if self._count >= self.max_records:
             return self._result("BLOCKED", "GUARD_STATE_BOUND_EXCEEDED", digest, raw_payload=raw_payload)
