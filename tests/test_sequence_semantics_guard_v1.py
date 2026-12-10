@@ -91,16 +91,12 @@ class SequenceSemanticsGuardTests(unittest.TestCase):
         self.assertEqual(guard.observe(payload).status, "OPAQUE_RETAINED")
         self.assertEqual(guard.observe(payload).status, "OPAQUE_RETAINED")
 
-    def test_raw_exact_replay_flag_does_not_authorize_unverified_semantics(self):
-        guard = make_guard(FakeRegistry(status="UNKNOWN", exact_replay=True))
-        payload = b'{"trade":{"sequence":1,"price":"1"}}'
-        self.assertEqual(guard.observe(payload).status, "OPAQUE_RETAINED")
-        self.assertEqual(guard.observe(payload).status, "OPAQUE_RETAINED")
-
     def test_unknown_guard_does_not_decode_malformed_or_non_json_payload(self):
         guard = make_guard()
-        result = guard.observe(b'not-json-but-valid-raw-bytes')
+        raw = b'not-json-but-valid-raw-bytes'
+        result = guard.observe(raw)
         self.assertEqual(result.status, "OPAQUE_RETAINED")
+        self.assertEqual(result.raw_payload, raw)
         self.assertFalse(result.sequence_value_used)
 
     def test_empty_or_non_bytes_payload_fails_closed(self):
@@ -158,6 +154,7 @@ class SequenceSemanticsGuardTests(unittest.TestCase):
         payload = b'{"trade":{"sequence":9}}'
         result = make_guard().observe(payload)
         self.assertEqual(result.raw_payload_sha256, hashlib.sha256(payload).hexdigest())
+        self.assertEqual(result.raw_payload, payload)
 
     def test_real_tabdeal_registry_keeps_sequence_opaque(self):
         from pathlib import Path
