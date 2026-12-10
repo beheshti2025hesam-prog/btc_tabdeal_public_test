@@ -94,3 +94,46 @@ def test_range_mean_reversion_fails_closed_on_unknown_or_transition_higher_timef
     assert evaluate_indicator_family(
         snap("15m","RANGE",vals),snap("1h","RANGE",vals),snap("4h","TRANSITION",vals),close=100
     ) == []
+
+
+@pytest.mark.parametrize("field", [
+    "ema_20", "ema_50", "adx_14", "plus_di_14", "minus_di_14", "rsi_14", "macd_histogram",
+])
+@pytest.mark.parametrize("bad_value", [float("inf"), float("-inf"), float("nan")])
+def test_pullback_continuation_rejects_non_finite_required_inputs(field, bad_value):
+    vals = {
+        "atr_14": 10.0, "ema_20": 110.0, "ema_50": 100.0, "adx_14": 25.0,
+        "plus_di_14": 30.0, "minus_di_14": 10.0, "rsi_14": 52.0,
+        "macd_histogram": 1.0, "ema_200": 90.0, "supertrend_direction": 1.0,
+        "donchian_upper_prior": 120.0, "donchian_lower_prior": 80.0,
+        "roc_10_pct": 1.0, "bollinger_percent_b": 0.5,
+    }
+    vals[field] = bad_value
+    candidates = evaluate_indicator_family(
+        snap("15m", "TRANSITION", vals),
+        snap("1h", "BULLISH", vals),
+        snap("4h", "TRANSITION", vals),
+        close=105.0,
+    )
+    assert not any(candidate.variant_id == "pullback_continuation" for candidate in candidates)
+
+
+@pytest.mark.parametrize("bad_value", [float("inf"), float("-inf"), float("nan"), 0.0, -1.0])
+def test_family_fails_closed_on_invalid_atr_or_close(bad_value):
+    vals = {
+        "atr_14": 10.0, "ema_20": 110.0, "ema_50": 100.0, "adx_14": 25.0,
+        "plus_di_14": 30.0, "minus_di_14": 10.0, "rsi_14": 52.0,
+        "macd_histogram": 1.0, "ema_200": 90.0, "supertrend_direction": 1.0,
+        "donchian_upper_prior": 120.0, "donchian_lower_prior": 80.0,
+        "roc_10_pct": 1.0, "bollinger_percent_b": 0.5,
+    }
+    if bad_value <= 0 or not __import__("math").isfinite(bad_value):
+        assert evaluate_indicator_family(
+            snap("15m", "TRANSITION", vals), snap("1h", "BULLISH", vals),
+            snap("4h", "TRANSITION", vals), close=105.0,
+        ) == []
+    else:
+        assert evaluate_indicator_family(
+            snap("15m", "TRANSITION", {**vals, "atr_14": bad_value}),
+            snap("1h", "BULLISH", vals), snap("4h", "TRANSITION", vals), close=105.0,
+        ) == []
