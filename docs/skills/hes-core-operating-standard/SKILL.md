@@ -34,6 +34,7 @@ This skill is mandatory context for every HES task. The Mother Agent must load a
 - Prefer zero-cost and free-first adapters. Introduce paid services only when a measured requirement cannot reasonably be met otherwise and the user explicitly approves the cost.
 - Chat/Command Center remains free-only.
 - Keep resource use within the current single-VPS constraints; do not assume a second VPS or larger machine is available.
+- Hard resource targets for the application/runtime are **less than 10 GB disk** and **less than 5 GB RAM** on the single VPS. Measure the actual runtime footprint (including required dependencies, logs, caches, and recovery overhead) before and after changes; if a target is exceeded, report it and plan measured reduction without deleting unverified or essential data.
 
 ## 3. Safe self-improvement, self-repair, and memory lifecycle
 
@@ -68,6 +69,7 @@ Treat memory as a managed, recoverable information system—not an ever-growing 
 - Gate.io public market data is the current approved source for live market analysis. The selected exchange/broker is for execution only, unless a separately approved data-source change is recorded.
 - Maintain data-quality checks for gaps, stale data, closed-candle integrity, source provenance, timestamp consistency, and replayability.
 - News and external context must be relevance-filtered and evidence-bound; missing or stale context must not be silently treated as confirmation.
+- Provide a TradingView experience or a functionally equivalent charting interface as a required product capability. Reuse the canonical Gate.io analysis data path and existing chart components; do not introduce a second market-data source or duplicate chart/data pipeline.
 
 ## 5. Trading objective and statistical integrity
 
@@ -83,6 +85,9 @@ Required controls:
 - Treat a 90% win rate with weak expectancy, inadequate sample size, or excessive drawdown as a failure—not success.
 - Keep the daily signal cap as a quality constraint, never a quota. Do not exceed it to improve apparent performance.
 - Paper Trading is the default validation environment. No live order, leverage increase, capital movement, or execution-policy change without explicit user authorization.
+
+### Mandatory Model Training workflow
+Model Training is a required HES capability, not an optional future enhancement. Use versioned datasets, feature/schema provenance, chronological train/validation/test splits, leakage and look-ahead controls, reproducible training configuration and artifacts, calibrated evaluation, regime-specific reporting, and independent acceptance before a trained model can influence a decision. Historical/research labels must remain distinct from qualified forward-Paper outcomes. Training must not bypass Mother, Confirmation, Risk Gate, or human approval.
 
 ## 6. Data, execution, and infrastructure constraints
 
@@ -126,6 +131,9 @@ Minimum process:
 8. Do not claim verified, complete, safe, or operational unless evidence supports that exact claim.
 
 Mocks may be used for unit isolation but cannot replace required real-path integration or production-like evidence.
+
+### Post-NO-TRADE outcome journal
+Preserve a counterfactual outcome record for every eligible NO_TRADE decision using the original decision timestamp, immutable market-data/source references, frozen decision and policy versions, evaluation horizon, and verified cost assumptions. Measure correct abstentions and missed opportunities separately. Never rewrite the original decision after observing the outcome, and never count counterfactuals as qualified Paper trades or training labels unless the separate label-eligibility contract explicitly permits it.
 
 ## 10. Master Checkpoint and decision provenance
 
