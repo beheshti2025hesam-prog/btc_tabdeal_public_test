@@ -158,6 +158,6 @@ def candidate_record(candidate, *, event_id, symbol, timeframe, entry=None, sour
          "strategy_variant_id":candidate.variant_id,"market_regime":candidate.regime,
          "reason_codes":list(candidate.reason_codes),"feature_snapshot":candidate.feature_snapshot,
          "evidence_source":source,"research_only":True,"performance_eligible":False,
-         "outcome":None,"closed_at":None,"candidate_generation_authorized":False,
+         "training_label_eligible":False,"outcome":None,"closed_at":None,"candidate_generation_authorized":False,
          "decision_authority":False,"risk_gate_bypass":False,"execution_enabled":False,"orders_placed":False}
     return row
