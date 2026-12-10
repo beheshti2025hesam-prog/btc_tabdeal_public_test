@@ -654,3 +654,38 @@ All exact-head workflows passed:
 The prior fixture-only test mismatch at head `507ea3ecf8e629fd9ba422afc08e0b7fb5ca41b0` was corrected; no production-code defect was indicated by that failure.
 
 PR #605 remains OPEN / Draft / unmerged, based on PR #604. Comparison against PR #604 head `cf246111a8114e9ad9cfb0ae6ed64464d08232a1` is **140 ahead / 0 behind**, with that exact commit as merge base. Both PRs remain held for final independent security/provenance review; no merge, deployment, live data write, or order activation is authorized.
+
+
+
+## Cross-workstream Master Checkpoint — 2026-12-10
+
+### Recovery / immutable source chain
+- PR #604 current exact head: `8a3a7c83f7dba884a04f4434b04cd090ba094208`; exact-head CI 3/3 successful.
+- PR #605 current exact source/test head: `b4036df6150048eb4c931b03aab15510a65510a0`; exact-head full repository regression **1,937 passed + 84 subtests**, Dashboard-native PASS, Browser-render PASS (workflow runs 48508974084 / 48508974085 / 48508974105).
+- Current #605 head is **148 commits ahead / 0 behind** current #604 head, with #604 head as merge base. The stacked branch remains on #604; do not retarget to main.
+- Independent security audit found two additional path-confinement gaps and fixed them on the existing #605 branch: explicit `source_root` escape now fails closed; Full Replay market-source restoration now uses descriptor-relative `write_confined_file` rather than path-based mkdir/write. Added regressions for outside-root reads and symlinked destination parents.
+- Existing adversarial coverage remains: artifact-size/growth checks, no-follow symlink traversal, nonblocking FIFO handling, bounded zstd expansion, canonical recovery artifact/candidate path checks, and injected mid-write failure with partial-tree cleanup.
+- The latest real VPS copy-only restore acceptance (run `a209ca2f861949f0b8936f7272892dbc`, on the preceding tested code head `f9f52d3...`) restored all 12 dependencies, reproduced file hashes/bytes, and returned `VERIFIED`; the production Journal remained unchanged. This copy-only acceptance has **not yet been repeated on the newer exact head `b4036df...`**. The newer exact head has full green CI and the added path regressions.
+- PR #604/#605 remain OPEN / Draft / HOLD / unmerged. Review comments are owner-authored; an independent maintainer approval is still required. No merge, deployment, production write, Journal mutation, Paper/Live authority increase, or order activation.
+
+### Release/version truth
+- `current`, `precision-current`, Paper Evaluator, Learning Loop and Precision Journal resolve/run on immutable release `6f03a3fd42adfec6ab2e425f6709ef456ede8ea8`. The previous Evaluator skew to `4739e158...` is resolved.
+- Range V2 shadow is a distinct research runner pinned to `9888a349...`; keep it separate pending compatibility review rather than forcing a global release-pointer change.
+- Active checkout is heavily dirty and contains many preserved worktrees; do not reset, clean, garbage-collect, or use it as a test workspace.
+
+### Strategy coverage / issue #576
+- A read-only PR #577 diagnostic sidecar was executed against current immutable `6f03a3fd...` indicator logic and current closed Gate.io Spot BTC_USDT candles.
+- Last 24h sample: 96 closed 15m windows; 75 diagnosable and 21 blocked by 15m UNKNOWN/TRANSITION; zero candidates across all six current variant/direction combinations.
+- Existing indicator variants are `trend_confirmation`, `momentum_breakout`, and `range_mean_reversion`; there is no pullback-continuation variant. Range remains research-only and requires 15m/1h/4h RANGE.
+- At the latest 08:45 UTC close, 15m/1h were BEARISH and 4h TRANSITION; Momentum Breakout SHORT passed Donchian, ADX, ROC and MACD but failed the existing 1h+4h alignment rule. Do not weaken the gate to force a candidate.
+- Mother Paper-shadow permission is already true, but recent Mother events show `candidate_count=0` / `NO_TREND_FAMILY_CANDIDATE`. The live `CANDIDATE_LOCKED_NOT_ACTIVE` state belongs to the separate IDENTIFY route; it is not the reason the Mother Paper-shadow lane has zero candidates.
+- The root coverage gap is missing pullback-continuation coverage plus strict multi-timeframe regime fragmentation. Any pullback strategy is a new hypothesis: preregister and freeze its rules, evaluate on separate chronological/OOS evidence with costs, and keep it research-only until independently accepted. No thresholds or authority were changed.
+- Precision entry remains blocked by missing immutable 15m setup linkage; four existing records are not resolved closed trades and costs remain assumption-based. Range V2 has zero candidates in its current tested sample; do not relax filters based on yield alone.
+
+### Current closure conditions
+1. Repeat copy-only 12-dependency restore and full Mother replay using exact #605 head `b4036df...`, with no production writes.
+2. Obtain independent maintainer security/provenance review for #604/#605.
+3. Preregister a pullback-continuation research hypothesis before any new backtest; preserve existing trend, confirmation, risk, 3R, news, and Range acceptance gates.
+4. Resolve immutable 15m setup linkage and obtain verified cost/OOS evidence before any performance acceptance.
+
+This checkpoint is evidence-only. All live execution and order placement remain disabled.
