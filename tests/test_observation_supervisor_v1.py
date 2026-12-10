@@ -650,3 +650,14 @@ def test_closed_supervisor_cannot_append_after_releasing_writer_lock(tmp_path):
     second = supervisor(tmp_path, clock, run_id="run-b")
     second.start()
     second.stop()
+
+
+def test_lock_fifo_is_rejected_without_blocking(tmp_path):
+    import os
+    root = tmp_path / "ledger"
+    root.mkdir(mode=0o700)
+    os.mkfifo(root / "supervisor_writer.lock")
+    s = supervisor(root, FakeClock())
+    with pytest.raises(SupervisorError, match="WRITER_LOCK_FILE_INVALID"):
+        s.start()
+    s.close()
