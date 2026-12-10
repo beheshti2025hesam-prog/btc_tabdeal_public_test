@@ -194,7 +194,7 @@ def test_store_and_resolver_reject_fifo_without_blocking(tmp_path):
 def test_create_confined_directory_rejects_non_private_parent(tmp_path):
     parent = tmp_path / "shared-parent"
     parent.mkdir()
-    parent.chmod(0o777)
+    parent.chmod(0o755)
     destination = parent / "restore"
 
     with pytest.raises(SourceArtifactError, match="PARENT_NOT_PRIVATE"):
