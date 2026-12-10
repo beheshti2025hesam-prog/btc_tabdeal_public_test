@@ -284,6 +284,13 @@ def create_confined_directory(path: str | Path) -> None:
         raise SourceArtifactError("SOURCE_ARTIFACT_DIRECTORY_PATH_INVALID")
     parent_fd = _open_absolute_directory(absolute.parent, create=False)
     try:
+        parent_info = os.fstat(parent_fd)
+        if (
+            not stat.S_ISDIR(parent_info.st_mode)
+            or parent_info.st_uid != os.geteuid()
+            or parent_info.st_mode & 0o022
+        ):
+            raise SourceArtifactError("SOURCE_ARTIFACT_PARENT_NOT_PRIVATE")
         try:
             os.mkdir(absolute.name, mode=0o700, dir_fd=parent_fd)
         except FileExistsError as exc:
