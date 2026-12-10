@@ -739,3 +739,8 @@ Separate stacks:
 - #577 → #607 is the separate strategy-coverage research stack; #577 has 32/32 workflows green; #607 is Draft, full CI green (1,783 repository tests + 84 subtests, plus both native OHLCV workflows). It is not part of the Recovery merge chain.
 
 No PR was merged, no Release pointer changed, and no deployment/service restart was performed in this work.
+
+
+### Mid-restore failure-injection proof — 2026-12-10
+
+On current #605 branch head `b3966dba905e9eec7e653295e38ad078b39909e3`, the complete `tests/strategy/test_mother_recovery_dependency_closure_v1.py` file passed (**8 passed**). The explicit `test_recovery_dependency_restore_cleans_partial_tree_after_mid_write_failure` injects an `OSError` after the first successful dependency write, asserts fail-closed `RESTORE_FAILED`, and verifies that the partial destination tree is removed. It ran from an isolated temporary clone; no production files were written.
