@@ -166,7 +166,13 @@ def test_pullback_continuation_is_visible_but_never_selected_by_mother(monkeypat
     assert result["candidate_diagnostics"]["research_only_candidate_count"] == 1
     assert research["status"] == "RESEARCH_ONLY_CANDIDATE_PRESENT"
     assert research["candidate_count"] == 1
+    assert research["research_only"] is True
+    assert research["performance_eligible"] is False
+    assert research["training_label_eligible"] is False
     assert research["candidate"]["variant_id"] == "pullback_continuation"
+    assert research["candidate"]["research_only"] is True
+    assert research["candidate"]["performance_eligible"] is False
+    assert research["candidate"]["training_label_eligible"] is False
     assert research["candidate_generation_authorized"] is False
     assert research["mother_selection_eligible"] is False
     assert research["decision_authority"] is False
