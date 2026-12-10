@@ -714,9 +714,11 @@ Read-only verification on the single VPS confirmed:
 
 ### PR dependency graph — read-only verification 2026-12-10
 
-The Recovery/Journal stack is a coherent topological chain, not a conflicting Release-version fork:
+The Recovery/Journal work now has a clean shared trunk with two sibling stacks:
 
-`#585 (main)` → `#595` → `#598` → `#599` → `#600` → `#604` → `#605`.
+`#585 (main)` → `#595` → `#598`, then:
+- Mother runtime journal branch: `#599` → `#600` → `#601` (documentation/acceptance).
+- Immutable artifact/replay branch: `#604` → `#605`.
 
 Verified bases:
 - #585 → `main`
@@ -724,10 +726,12 @@ Verified bases:
 - #598 → #595 branch `integration/range-mother-holdout-20261207`
 - #599 → #598 branch `feat/mother-authority-contract-v1-20261208`
 - #600 → #599 branch `feat/mother-runtime-journal-e2e-v1-20261208`
-- #604 → #600 branch `feat/mother-immutable-source-replay-contract-v1-20261208`
+- #604 → #598 branch `feat/mother-authority-contract-v1-20261208` (**retargeted 2026-12-10**)
 - #605 → #604 branch `feat/immutable-source-artifact-store-v1-20261208`
 
-All seven PRs remain OPEN/DRAFT/unmerged. Their exact head workflows are green: #585's 32 workflows succeeded; #595, #598, #599, #600, #604 and #605 each passed the three exact-head regression/native-OHLCV workflows. Do not merge out of order; independent review and approval remain required at each dependency boundary.
+Why #604 was retargeted: #604 is a clean descendant of #598 (**18 ahead / 0 behind**, merge base exactly #598 head `12db587...`). Against the old #600 base it diverged 9/7 because #599/#600 had additional documentation commits not present in #604. The relevant E2E test file from #600 is already in #604 with the identical Git blob SHA. No code/test dependency was lost. #604 and #600 are now siblings under #598. #605 remains a clean child of #604 (**157 ahead / 0 behind**, merge base exactly #604 head `8a3a7c...`); its code/test head `b4036df...` is 148 ahead / 0 behind, with documentation-only commits above it.
+
+All seven PRs remain OPEN/DRAFT/unmerged. Exact-head workflows are green: #585's 32 workflows succeeded; #595, #598, #599, #600, #604 and #605 each passed the three exact-head regression/native-OHLCV workflows. Do not merge out of order; independent review and approval remain required at each dependency boundary.
 
 Separate stacks:
 - #601 is a documentation/acceptance branch based on #600.
