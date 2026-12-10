@@ -17,15 +17,16 @@
 - Positive scalar sequence handling requires exact issuer-backed `SequenceCapabilitiesV1` from canonical resolver, with freshness checks; reuses `SequenceIntegrityV2`.
 - Unknown/unverified semantics stay opaque; exact contract/scope checks, reconnect epoch reset, payload-byte limit and bounded state are enforced.
 - Every result remains `NO_TRADE_ONLY`; `execution_allowed=False`.
-- Exact-head HES Full Regression Gate: PASS on latest code head.
-- Exact-head Full Regression + Forward Integration verification are still running; at checkpoint time no failures are reported. Do not reuse earlier green results for the latest trust-boundary changes.
+- Latest code head HES Full Regression Gate: PASS.
+- Latest code head Forward Integration Verification v1: PASS.
+- Latest code head full repository pytest is still running; at checkpoint time the workflow set has 22/32 successful, 0 failed, 10 pending. Do not reuse earlier full-suite results for the latest trust-boundary changes.
 
 ### Combined Guard × Supervisor lab — PR #611
 - Status: OPEN / DRAFT / unmerged; test harness only.
 - Contains current Guard code from PR #609 plus exact Supervisor source from PR #247 head `455c4e417c93e53d0d31fdb421f9f401b696d424`.
 - It is a coexistence harness, NOT a production adapter bridge: tests manually represent Guard outcomes as Supervisor lifecycle health. It proves separation of concerns and journal non-leakage, not live automatic wiring.
 - Earlier combined head passed 3/3 workflows and full suite `1,789 passed + 84 subtests`. This was before the latest pinned-registry trust-boundary tightening.
-- Latest synchronized combined head: `e85f4a6dc57f4d683e500395bcb83d4de38447d7`; exact-head CI is running, no failures reported yet.
+- Latest synchronized combined head: `e85f4a6dc57f4d683e500395bcb83d4de38447d7`; HES Full Regression and full repository pytest are still running. Workflow set currently 14/31 successful, 0 failed, 17 pending.
 - PR #610 was a stale-base draft; it was closed unmerged and must not be revived.
 
 ### Independent security review — finding on PR #247
