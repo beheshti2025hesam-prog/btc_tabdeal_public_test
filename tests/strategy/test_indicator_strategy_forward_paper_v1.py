@@ -19,12 +19,29 @@ def test_decision_ids_are_unique_per_variant_even_without_signal():
         assert row["strategy_variant_id"]==variant
         assert row["strategy_family_version"]=="hes-indicator-strategy-family-v1.1.0"
         assert row["candidate_generation_authorized"] is False
+        assert row["mother_selection_eligible"] is False
         assert row["decision_authority"] is False
         assert row["execution_enabled"] is False and row["orders_placed"] is False
         assert row["market_regime"]=="RANGE"
         assert row["decision"]=="NO_TRADE"
         assert row["entry_timeframe"]=="1m"
     assert len(set(ids))==len(paper.VARIANTS)
+
+def test_forward_outcome_retains_all_research_only_authority_flags():
+    position={"direction":"SHORT","entry":100.0,"stop_loss":105.0,"take_profit":85.0,
+        "candidate_event_id":"candidate-1","strategy_family_version":"hes-indicator-strategy-family-v1.1.0",
+        "strategy_variant_id":"pullback_continuation","market_regime":"TRANSITION","hold_minutes":10}
+    outcome=paper._outcome(position,bar(60,60),105.0,"STOP_LOSS")
+    assert outcome["research_only"] is True
+    assert outcome["performance_eligible"] is False
+    assert outcome["training_label_eligible"] is False
+    assert outcome["candidate_generation_authorized"] is False
+    assert outcome["mother_selection_eligible"] is False
+    assert outcome["decision_authority"] is False
+    assert outcome["risk_gate_bypass"] is False
+    assert outcome["execution_enabled"] is False
+    assert outcome["orders_placed"] is False
+
 
 def test_long_and_short_same_candle_stop_target_are_stop_first():
     long={"direction":"LONG","entry":100,"stop_loss":95,"take_profit":115}
