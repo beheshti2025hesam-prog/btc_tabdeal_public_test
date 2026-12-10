@@ -28,6 +28,7 @@ class IndicatorCandidate:
     risk_gate_bypass: bool = False
     execution_enabled: bool = False
     orders_placed: bool = False
+    mother_selection_eligible: bool = False
 
 def _v(snapshot, key):
     item = snapshot.indicators.get(key)
@@ -170,5 +171,6 @@ def candidate_record(candidate, *, event_id, symbol, timeframe, entry=None, sour
          "reason_codes":list(candidate.reason_codes),"feature_snapshot":candidate.feature_snapshot,
          "evidence_source":source,"research_only":True,"performance_eligible":False,
          "training_label_eligible":False,"outcome":None,"closed_at":None,"candidate_generation_authorized":False,
+         "mother_selection_eligible":False,
          "decision_authority":False,"risk_gate_bypass":False,"execution_enabled":False,"orders_placed":False}
     return row
