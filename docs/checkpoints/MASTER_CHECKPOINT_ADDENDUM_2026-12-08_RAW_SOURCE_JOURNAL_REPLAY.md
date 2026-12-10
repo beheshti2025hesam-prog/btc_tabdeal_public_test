@@ -787,3 +787,31 @@ Review governance:
 - Critical scope drift must be reconciled before any sync is enabled: the deployed local backup script currently defines **61** root entries; the Dropbox sync validator accepts only **45** paths; the recovery README still describes a **43-root** snapshot. The sync script also has a 400 MB total-folder cap and a 128 MiB free-quota reserve, so the 5.16 GB local repository cannot be mirrored into the current Dropbox allowance.
 - App footprint measured at **11,883,872,256 bytes (~11.88 GB)**, about **1.88 GB above** the under-10-GB target. Largest top-level consumers: worktrees ~4.42 GB, candidates ~2.34 GB, releases ~1.84 GB, archive ~0.83 GB, staging ~0.57 GB. The root Git working tree contains numerous modified/untracked/deleted paths; no cleanup, pruning, or deletion was performed.
 - No VPS files, services, timers, backup repositories, release pointers, or trading execution settings were changed. No remote sync or retention operation was run. A second free storage destination with at least ~6 GB available, plus reconciliation of the 61/45/43-root scope contract, is required before full offsite recovery can be considered complete.
+
+
+## 2026-12-11 — authoritative backup architecture decision (user-confirmed)
+
+**Decision:** HES will use the two existing cloud destinations, Dropbox and MEGA. Do not introduce Google Drive or any other new storage provider/subscription for this recovery work. This supersedes the earlier suggestion to add Google Drive.
+
+### Operating contract
+- Keep one existing HES Backup Manager / backup workflow; reuse and repair existing rclone integrations and scripts rather than creating a parallel manager or duplicating backup logic.
+- Dropbox remains in the architecture with the already-established HES operational folder hard cap of **400,000,000 bytes**. The latest audit measured **364,211,075 bytes** in that folder, leaving approximately **35.8 MB** before the cap. Do not treat the Dropbox account's total quota as the HES folder cap.
+- MEGA is the second existing destination and is the intended destination to evaluate for the full encrypted Restic recovery repository, subject to verified available quota and a successful live connection/read/write/restore test. Do not assume its current quota or availability from historical notes.
+- Historical MEGA evidence (2026-11-27) records 21 files / approximately 329.82 MB transferred and SHA-256/content verification passed. This is historical evidence only, not proof that the current VPS connection works.
+- The 2026-12-11 VPS audit found an existing MEGA-related rclone configuration, but the installed rclone build (1.60.1-DEV) did not recognize the MEGA backend. Preserve existing credentials/configuration; diagnose compatibility in an isolated, reversible way before changing the production binary or config.
+- Reconcile the backup-scope contract before enabling any schedule: local backup script = **61** roots, Dropbox validator = **45** paths, recovery README = **43** roots. Do not silently omit roots or rewrite scope based only on counts; produce one explicit, reviewed manifest and make all producers/validators/docs agree.
+- Keep encryption, immutable/versioned recovery evidence, SHA-256 verification, quota checks, and independent restore validation. A successful upload or same-host restore is not a replacement-host recovery proof.
+- Do not enable backup/sync timers, prune/retention, delete old copies, or alter production backup data until the scope is reconciled, destination capacity is measured, and an independent restore drill passes.
+- Current recovery blockers remain: local Restic repository approximately **5.16 GB**; Dropbox HES folder cannot hold it under the 400 MB operational cap; replacement-host restore attestation is absent; Dropbox's remote Restic layout was incomplete in the last audit.
+- No new paid service, no Google Drive, no new parallel backup manager. Prefer zero-cost reuse of existing Dropbox + MEGA.
+
+### Required next sequence
+1. Inspect the existing MEGA configuration and historical integration artifacts without exposing credentials.
+2. Resolve rclone/MEGA compatibility reversibly (test a compatible isolated binary or supported existing client; do not replace production rclone blindly).
+3. Verify MEGA live identity, available quota, remote listing, and a harmless test-object upload/download/delete in a dedicated test folder only.
+4. Reconcile 61/45/43 backup roots into one reviewed manifest and update the backup, sync validator, and recovery documentation consistently.
+5. Determine a quota-safe split: Dropbox for selected critical/encrypted recovery artifacts within its 400 MB cap; MEGA for the full encrypted Restic repository if capacity and restore validation permit.
+6. Run SHA-256 comparison and an isolated replacement-host restore drill; create independently verifiable attestation.
+7. Only after all gates pass, propose enabling schedules and retention. Preserve every existing recovery copy until then.
+
+**Safety status:** This is an approved architecture decision, not an authorization to change cloud data, credentials, production binaries, timers, retention, or live deployment. Those remain gated by the sequence above.
