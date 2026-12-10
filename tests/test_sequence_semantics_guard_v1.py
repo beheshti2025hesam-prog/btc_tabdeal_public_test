@@ -1,5 +1,7 @@
 import hashlib
 import json
+from pathlib import Path
+import tempfile
 import unittest
 
 from forward.sequence_semantics_guard_v1 import SequenceGuardError, SequenceSemanticsGuardV1
@@ -86,6 +88,20 @@ class SequenceSemanticsGuardTests(unittest.TestCase):
         wrong_key = dict(registry.inspect(RECORD_ID)["key"], product="spot")
         with self.assertRaisesRegex(SequenceGuardError, "GUARD_REGISTRY_SCOPE_MISMATCH"):
             make_guard(registry, expected_key=wrong_key)
+
+    def test_self_hashed_but_unpinned_registry_cannot_grant_capabilities(self):
+        default_path = Path(__file__).resolve().parents[1] / "forward" / "sequence_semantics_registry_v1.json"
+        payload = json.loads(default_path.read_text(encoding="utf-8"))
+        payload["untrusted_test_marker"] = "modified"
+        altered = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "registry.json"
+            path.write_bytes(altered)
+            registry = SequenceSemanticsRegistryV1.load(
+                path, expected_sha256=hashlib.sha256(altered).hexdigest()
+            )
+            with self.assertRaisesRegex(SequenceGuardError, "GUARD_REGISTRY_HASH_NOT_PINNED"):
+                make_guard(registry)
 
     def test_noncanonical_registry_cannot_forge_capabilities(self):
         with self.assertRaisesRegex(SequenceGuardError, "GUARD_CANONICAL_REGISTRY_REQUIRED"):
