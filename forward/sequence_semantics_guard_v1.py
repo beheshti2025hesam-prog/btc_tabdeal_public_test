@@ -61,6 +61,12 @@ class SequenceSemanticsGuardV1:
             raise SequenceGuardError("GUARD_REGISTRY_SCOPE_INVALID")
         self._scope_fields = tuple(scope_fields)
         self._scope = self._validate_scope(scope_context)
+        # Bind every overlapping transport-scope field to the exact registry
+        # key. A caller cannot pair a Tabdeal contract with a different venue,
+        # product, endpoint, or channel context.
+        for field_name, expected_value in self.expected_key.items():
+            if field_name in dict(self._scope) and dict(self._scope)[field_name] != expected_value:
+                raise SequenceGuardError(f"GUARD_CONTRACT_SCOPE_CONTEXT_MISMATCH:{field_name}")
         self._record = record
         self._seen_payload_hashes: set[str] = set()
         self._count = 0
