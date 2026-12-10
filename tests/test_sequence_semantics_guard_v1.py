@@ -83,8 +83,10 @@ class SequenceSemanticsGuardTests(unittest.TestCase):
             self.assertEqual(result.status, "OPAQUE_RETAINED")
             self.assertFalse(result.sequence_value_used)
 
-    def test_exact_payload_is_not_deduplicated_without_explicit_permission(self):
-        guard = make_guard()
+    def test_unverified_registry_flag_cannot_enable_exact_payload_dedup(self):
+        # Even a malformed/unreviewed record that sets the flag cannot grant
+        # authority; the canonical resolver must issue a fresh capability.
+        guard = make_guard(FakeRegistry(status="UNKNOWN", exact_replay=True))
         payload = b'{"trade":{"sequence":1,"price":"1"}}'
         self.assertEqual(guard.observe(payload).status, "OPAQUE_RETAINED")
         self.assertEqual(guard.observe(payload).status, "OPAQUE_RETAINED")
