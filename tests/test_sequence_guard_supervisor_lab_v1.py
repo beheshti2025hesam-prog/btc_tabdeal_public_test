@@ -6,7 +6,9 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from forward.observation_supervisor_v1 import (\n    ForwardObservationSupervisorV1, SupervisorError, MAX_JOURNAL_BYTES,\n)
+from forward.observation_supervisor_v1 import (
+    ForwardObservationSupervisorV1, SupervisorError, MAX_JOURNAL_BYTES,
+)
 from forward.sequence_semantics_guard_v1 import SequenceSemanticsGuardV1
 from forward.sequence_semantics_v1 import SequenceSemanticsRegistryV1
 
