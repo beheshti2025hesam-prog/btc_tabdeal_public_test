@@ -173,5 +173,12 @@ class GuardSupervisorLabIntegrationTests(unittest.TestCase):
             supervisor.close()
 
 
+    def test_supervisor_rejects_filesystem_root_as_storage_target(self):
+        supervisor = self.make_supervisor(Path("/"))
+        with self.assertRaisesRegex(SupervisorError, "STORAGE_ROOT_PATH_INVALID"):
+            supervisor.start()
+        supervisor.close()
+
+
 if __name__ == "__main__":
     unittest.main()
