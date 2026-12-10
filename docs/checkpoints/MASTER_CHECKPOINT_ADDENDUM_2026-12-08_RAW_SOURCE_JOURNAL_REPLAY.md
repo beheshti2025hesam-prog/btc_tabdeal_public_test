@@ -690,3 +690,23 @@ PR #605 remains OPEN / Draft / unmerged, based on PR #604. Comparison against PR
 4. Resolve immutable 15m setup linkage and obtain verified cost/OOS evidence before any performance acceptance.
 
 This checkpoint is evidence-only. All live execution and order placement remain disabled.
+
+
+## Strategy-family coverage and release-chain verification — 2026-12-10
+
+### #576 root-cause and research follow-up
+
+- Root cause confirmed: the existing indicator family exposed Trend Confirmation, Momentum Breakout and Range Mean Reversion, but no pullback-continuation hypothesis. The previous evaluator/diagnostic path also returned early for 15m `TRANSITION`, preventing a dedicated pullback family from being evaluated there.
+- Draft PR #607 (`feat/pullback-continuation-research-v1-20261210`) is stacked on diagnostic PR #577. It adds `pullback_continuation` as a separate research-only variant, allows 15m `TRANSITION` only for this variant, and keeps existing Trend/Momentum/Range gates unchanged. It is not in the Mother candidate list and has no Confirmation/Risk Gate or execution authority.
+- Frozen rules and evaluation protocol: `docs/research/PULLBACK_CONTINUATION_RESEARCH_V1_PREREG_2026-12-10.md`. The prospective 30-day holdout has not started and requires separately approved deployment/activation.
+- Coverage-only check over the latest 96 closed 15m windows: 41 BULLISH, 21 TRANSITION, 32 BEARISH, 2 RANGE; zero pullback candidates and zero diagnostic/evaluator parity mismatches. Over 192 direction-window rows, overlapping blocked reasons included price outside EMA20–EMA50 zone 179, RSI outside frozen band 155, 1h direction not confirmed 125, DMI not aligned 96, EMA stack not aligned 96, MACD not aligned 96, 4h opposed/unknown 48 and 15m opposed/unknown 77. This is not a performance test. No thresholds were tuned after seeing the result.
+- Targeted tests on the new branch: 33 passed. PR #607 is Draft and awaiting its full CI and independent review. Issue #576 remains OPEN; zero candidate yield in this sample means strategy coverage is not yet demonstrated.
+
+### Release pointer and service-chain check
+
+Read-only verification on the single VPS confirmed:
+- `current` and `precision-current` both resolve to immutable release `6f03d8a...`.
+- `hes-strategy-paper-evaluator.service` and `hes-strategy-learning-loop.service` run from release `6f03d8a...`.
+- `hes-indicator-strategy-forward-paper.service` uses `/opt/hes-trade-agent/current`; `hes-precision-entry-journal.service` uses `/opt/hes-trade-agent/precision-current`.
+- `hes-range-strategy-v2-shadow.service` is intentionally pinned to separate research release `9888a349...`, with its own 15-minute timer. This is an isolated research runner, not a mismatch in the active Paper/Learning/Precision release. No release pointer was changed.
+- PR #604 and #605 remain unmerged. #605 code/test head `b4036df...` is aligned with #604 head `8a3a7c8...` (148 commits ahead, 0 behind); documentation-only checkpoint commits sit above the #605 code/test head. PR #607 is a separate Draft stack on #577 and does not change the active release chain.
