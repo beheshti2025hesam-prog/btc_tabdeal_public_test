@@ -238,5 +238,16 @@ class GuardSupervisorLabIntegrationTests(unittest.TestCase):
                 supervisor.heartbeat(healthy=True)
 
 
+    def test_supervisor_rejects_fifo_lock_without_blocking(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "ledger"
+            root.mkdir(mode=0o700)
+            os.mkfifo(root / "supervisor_writer.lock")
+            supervisor = self.make_supervisor(root)
+            with self.assertRaisesRegex(SupervisorError, "WRITER_LOCK_FILE_INVALID"):
+                supervisor.start()
+            supervisor.close()
+
+
 if __name__ == "__main__":
     unittest.main()
