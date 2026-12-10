@@ -31,3 +31,13 @@ Regression tests cover symlinked root ancestors, journal symlinks, hard-linked j
 - No GitHub review submissions or third-party security audit are recorded. Do not describe this as an external audit.
 - Both PRs remain OPEN / DRAFT / unmerged. No VPS changes, deployment, collector start, order submission, or live execution occurred.
 - Next acceptance gate: owner review of this evidence and explicit promotion decision. Any external security audit, if required, must be performed by an actual independent reviewer; it cannot be inferred from these internal checks or green CI.
+
+
+## Current branch-head refresh — 2026-12-10
+
+- The PR branch was rebased onto current `main` (`ff90f64d6f0b57c5c812bc30e6f5a7ec5ea18ed9`) so it no longer carries the stale base that caused unrelated full-repository CI failures.
+- Current exact PR #247 head: `44fbf78a77f4d465352fb566df05605910af38eb`.
+- Exact-head Actions status: **33/33 workflows successful**, including the dedicated Supervisor workflow.
+- Dedicated Supervisor workflow `48640504268`: **61 passed**; static boundary guardrails passed; `NETWORK_COLLECTION=OFF`; `EXECUTION=OFF`.
+- Exact-head full repository pytest: **1,939 passed + 84 subtests passed**. HES Full Regression Gate: **1,832 passed + 84 subtests passed**.
+- The branch remains OPEN / DRAFT / unmerged. GitHub review submissions remain absent; this is internal source review plus CI evidence, not an external security audit. No VPS changes, service activation, collection, order submission, or deployment occurred.
