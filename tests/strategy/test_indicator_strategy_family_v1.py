@@ -27,6 +27,45 @@ def test_range_mean_reversion_requires_range_and_extreme_confluence():
     c=evaluate_indicator_family(snap("15m","RANGE",vals),snap("1h","RANGE",vals),snap("4h","RANGE",vals),close=100)
     assert len(c)==1 and c[0].variant_id=="range_mean_reversion" and c[0].direction=="LONG"
 
+def test_pullback_continuation_is_research_only_and_can_use_transition_context():
+    vals={"atr_14":10,"ema_20":110,"ema_50":100,"ema_200":90,"adx_14":25,
+          "plus_di_14":30,"minus_di_14":10,"rsi_14":52,"macd_histogram":1,
+          "supertrend_direction":1,"donchian_upper_prior":120,"donchian_lower_prior":90,
+          "roc_10_pct":1,"bollinger_percent_b":.5}
+    candidates=evaluate_indicator_family(
+        snap("15m","TRANSITION",vals),snap("1h","BULLISH",vals),
+        snap("4h","TRANSITION",vals),close=105
+    )
+    assert [c.variant_id for c in candidates] == ["pullback_continuation"]
+    c=candidates[0]
+    assert c.direction=="LONG"
+    assert c.regime=="TRANSITION"
+    assert c.family_version=="hes-indicator-strategy-family-v1.1.0"
+    assert c.research_only is True
+    assert c.candidate_generation_authorized is False
+    assert c.decision_authority is False
+    assert c.risk_gate_bypass is False
+    assert c.execution_enabled is False
+    assert c.orders_placed is False
+    assert geometry(c,105)["rr"] == pytest.approx(3.0)
+
+
+def test_pullback_continuation_supports_short_and_rejects_opposing_context():
+    vals={"atr_14":10,"ema_20":100,"ema_50":110,"ema_200":120,"adx_14":25,
+          "plus_di_14":10,"minus_di_14":30,"rsi_14":47,"macd_histogram":-1,
+          "supertrend_direction":-1}
+    candidates=evaluate_indicator_family(
+        snap("15m","TRANSITION",vals),snap("1h","BEARISH",vals),
+        snap("4h","TRANSITION",vals),close=105
+    )
+    assert [c.variant_id for c in candidates] == ["pullback_continuation"]
+    assert candidates[0].direction=="SHORT"
+    assert evaluate_indicator_family(
+        snap("15m","TRANSITION",vals),snap("1h","BEARISH",vals),
+        snap("4h","BULLISH",vals),close=105
+    ) == []
+
+
 def test_geometry_enforces_direction_and_three_r():
     c=IndicatorCandidate("indicator_strategy","v1","x","LONG","BULLISH",1,15,45,(),{})
     g=geometry(c,100)
