@@ -141,6 +141,7 @@ class GuardSupervisorLabIntegrationTests(unittest.TestCase):
             journal = root / "supervisor_events.jsonl"
             payload = b"x" * (MAX_JOURNAL_BYTES + 1)
             journal.write_bytes(payload)
+            journal.chmod(0o600)
             supervisor = self.make_supervisor(root)
             supervisor._root_fd = supervisor._open_root_fd(create=False)
             with self.assertRaisesRegex(SupervisorError, "JOURNAL_SIZE_LIMIT_EXCEEDED"):
