@@ -186,6 +186,7 @@ def test_transition_pullback_is_research_only_and_matches_candidate_evaluator():
     assert result["candidate_count"] == 1
     assert diagnostics[("trend_confirmation", "LONG")]["eligible"] is False
     assert diagnostics[("momentum_breakout", "LONG")]["reason_codes"] == [
+        "HTF_ALIGNMENT_NOT_CONFIRMED",
         "15M_TRANSITION_BLOCKS_MOMENTUM_BREAKOUT",
         "PRIOR_DONCHIAN_BREAK_NOT_CONFIRMED",
     ]
