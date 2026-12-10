@@ -2,6 +2,7 @@
 from __future__ import annotations
 from dataclasses import dataclass, asdict
 from typing import Any
+from .risk_reward_contract_v1 import risk_reward_meets_minimum
 
 FAMILY_ID = "indicator_strategy"
 FAMILY_VERSION = "hes-indicator-strategy-family-v1.0.0"
@@ -105,7 +106,7 @@ def geometry(candidate: IndicatorCandidate, entry: float):
         valid=0<target<entry<stop
     else: raise ValueError("INVALID_DIRECTION")
     rr=abs(target-entry)/abs(entry-stop) if valid else None
-    if not valid or rr is None or rr+1e-12<RR_TARGET:
+    if not valid or rr is None or not risk_reward_meets_minimum(rr):
         return None
     return {"entry":float(entry),"stop_loss":float(stop),"take_profit":float(target),"rr":float(rr)}
 
