@@ -764,3 +764,13 @@ Review governance:
 - No independent maintainer approval has been received. No reviewer usernames were available from the current repository review metadata, so no arbitrary reviewer was assigned/requested. The explicit maintainer requests are posted in each PR conversation; awaiting a real maintainer response.
 - #576 remains OPEN; zero-candidate research is not accepted as strategy coverage.
 - No PR merge, Ready-for-review transition, production deployment, service restart, Release pointer change or order activation was performed.
+
+
+## 2026-12-10 follow-up — restore-parent and cleanup hardening
+
+- `create_confined_directory` now validates the already-opened destination parent descriptor: it must be a directory owned by the effective runtime user and must not be group/other writable. This closes the remaining replaceable-parent gap around the fresh restore destination.
+- Failed recovery restores now attempt explicit cleanup and return `RECOVERY_CLOSURE_CLEANUP_FAILED` if cleanup itself fails. Cleanup errors are no longer swallowed or represented as a clean rollback.
+- Added adversarial tests for a group/world-writable parent and for a partially written restore tree whose cleanup fails. The latter confirms the partial destination remains visible and the operation fails closed.
+- Exact PR #605 head: `e1595969c7104f0023292f14ccdbee2fe6cf8521`.
+- Exact-head full repository regression: **1,939 passed + 84 subtests passed**. Native dashboard single-path and browser-render checks also passed.
+- This remains an isolated PR test/recovery result. No production restore, merge, VPS mutation, service restart, or order activation was performed. Independent maintainer review remains outstanding.
