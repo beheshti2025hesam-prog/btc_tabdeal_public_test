@@ -186,7 +186,8 @@ def evaluate_strategy_family_paper_lane(
         pullback_candidate_record["reason_codes"] = list(pullback_candidate.reason_codes)
         pullback_candidate_record.update({
             "research_only": True, "performance_eligible": False, "training_label_eligible": False,
-            "candidate_generation_authorized": False, "decision_authority": False,
+            "candidate_generation_authorized": False, "mother_selection_eligible": False,
+            "decision_authority": False,
             "risk_gate_bypass": False, "execution_enabled": False, "orders_placed": False,
         })
     pullback_research = {
