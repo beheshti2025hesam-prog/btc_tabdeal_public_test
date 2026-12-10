@@ -729,7 +729,7 @@ Verified bases:
 - #604 → #598 branch `feat/mother-authority-contract-v1-20261208` (**retargeted 2026-12-10**)
 - #605 → #604 branch `feat/immutable-source-artifact-store-v1-20261208`
 
-Why #604 was retargeted: #604 is a clean descendant of #598 (**18 ahead / 0 behind**, merge base exactly #598 head `12db587...`). Against the old #600 base it diverged 9/7 because #599/#600 had additional documentation commits not present in #604. The relevant E2E test file from #600 is already in #604 with the identical Git blob SHA. No code/test dependency was lost. #604 and #600 are now siblings under #598. #605 remains a clean child of #604 (**159 ahead / 0 behind**, merge base exactly #604 head `8a3a7c...`); its code/test head `b4036df...` is 148 ahead / 0 behind, with 11 documentation-only commits above it.
+Why #604 was retargeted: #604 is a clean descendant of #598 (**18 ahead / 0 behind**, merge base exactly #598 head `12db587...`). Against the old #600 base it diverged 9/7 because #599/#600 had additional documentation commits not present in #604. The relevant E2E test file from #600 is already in #604 with the identical Git blob SHA. No code/test dependency was lost. #604 and #600 are now siblings under #598. #605 remains a clean child of #604 (**161 ahead / 0 behind**, merge base exactly #604 head `8a3a7c...`); its code/test head `b4036df...` is 148 ahead / 0 behind, with 13 documentation-only commits above it.
 
 All seven PRs remain OPEN/DRAFT/unmerged. Exact-head workflows are green: #585's 32 workflows succeeded; #595, #598, #599, #600, #604 and #605 each passed the three exact-head regression/native-OHLCV workflows. Do not merge out of order; independent review and approval remain required at each dependency boundary.
 
