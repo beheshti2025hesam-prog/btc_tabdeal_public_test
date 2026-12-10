@@ -9,7 +9,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 import hashlib
 import json
-from typing import Any, Mapping
+from typing import Mapping
+
+from .sequence_semantics_v1 import (
+    SequenceCapabilitiesV1,
+    SequenceIntegrityV2,
+    SequenceSemanticsRegistryV1,
+)
 
 
 @dataclass(frozen=True)
@@ -50,6 +56,8 @@ class SequenceSemanticsGuardV1:
             raise SequenceGuardError("GUARD_MAX_RECORDS_INVALID")
         if type(max_payload_bytes) is not int or max_payload_bytes <= 0:
             raise SequenceGuardError("GUARD_MAX_PAYLOAD_BYTES_INVALID")
+        if type(registry) is not SequenceSemanticsRegistryV1:
+            raise SequenceGuardError("GUARD_CANONICAL_REGISTRY_REQUIRED")
         self.registry = registry
         self.record_id = record_id
         self.expected_key = dict(expected_key)
@@ -89,11 +97,13 @@ class SequenceSemanticsGuardV1:
                 )
             except Exception:
                 self._capabilities = None
-            if self._capabilities is not None:
-                if (self._capabilities.semantic_class == "ORDERED_EVENT_SEQUENCE"
-                        and self._capabilities.supports_scalar_sequence_integrity):
-                    from .sequence_semantics_v1 import SequenceIntegrityV2
-                    self._engine = SequenceIntegrityV2(self._capabilities, max_records=max_records)
+            if (type(self._capabilities) is SequenceCapabilitiesV1
+                    and self._capabilities.verified
+                    and self._capabilities.semantic_class == "ORDERED_EVENT_SEQUENCE"
+                    and self._capabilities.supports_scalar_sequence_integrity):
+                self._engine = SequenceIntegrityV2(self._capabilities, max_records=max_records)
+            else:
+                self._capabilities = None
 
     def _validate_scope(self, values: Mapping[str, str]) -> tuple[tuple[str, str], ...]:
         if not isinstance(values, Mapping):
