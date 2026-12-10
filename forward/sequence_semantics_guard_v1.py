@@ -19,6 +19,7 @@ class GuardResultV1:
     reason: str
     record_id: str
     raw_payload_sha256: str | None
+    raw_payload: bytes | None = None
     sequence_value_used: bool = False
     execution_allowed: bool = False
 
@@ -102,13 +103,15 @@ class SequenceSemanticsGuardV1:
         return tuple(normalized)
 
     def _result(self, status: str, reason: str, digest: str | None,
-                *, sequence_value_used: bool = False) -> GuardResultV1:
+                *, sequence_value_used: bool = False,
+                raw_payload: bytes | None = None) -> GuardResultV1:
         return GuardResultV1(
             status=status,
             action="NO_TRADE_ONLY",
             reason=reason,
             record_id=self.record_id,
             raw_payload_sha256=digest,
+            raw_payload=raw_payload,
             sequence_value_used=sequence_value_used,
             execution_allowed=False,
         )
@@ -118,7 +121,7 @@ class SequenceSemanticsGuardV1:
             return self._result("BLOCKED", "RAW_PAYLOAD_BYTES_REQUIRED", None)
         digest = hashlib.sha256(raw_payload).hexdigest()
         if self._count >= self.max_records:
-            return self._result("BLOCKED", "GUARD_STATE_BOUND_EXCEEDED", digest)
+            return self._result("BLOCKED", "GUARD_STATE_BOUND_EXCEEDED", digest, raw_payload=raw_payload)
 
         # A raw registry flag is not an authorization. The canonical resolver
         # must have issued a fresh, evidence-backed capability object first.
@@ -128,7 +131,7 @@ class SequenceSemanticsGuardV1:
             and self._capabilities.exact_payload_replay_only
         )
         if exact_replay_only and digest in self._seen_payload_hashes:
-            return self._result("EXACT_REPLAY", "EXACT_RAW_PAYLOAD_REPLAY", digest)
+            return self._result("EXACT_REPLAY", "EXACT_RAW_PAYLOAD_REPLAY", digest, raw_payload=raw_payload)
 
         if self._engine is None:
             # Critical invariant: do not decode JSON or read the sequence field
@@ -136,19 +139,19 @@ class SequenceSemanticsGuardV1:
             self._count += 1
             if exact_replay_only:
                 self._seen_payload_hashes.add(digest)
-                return self._result("OPAQUE_RETAINED", "SEQUENCE_SEMANTICS_NOT_AUTHORIZED", digest)
-            return self._result("OPAQUE_RETAINED", "SEQUENCE_SEMANTICS_NOT_VERIFIED", digest)
+                return self._result("OPAQUE_RETAINED", "SEQUENCE_SEMANTICS_NOT_AUTHORIZED", digest, raw_payload=raw_payload)
+            return self._result("OPAQUE_RETAINED", "SEQUENCE_SEMANTICS_NOT_VERIFIED", digest, raw_payload=raw_payload)
 
         try:
             event = json.loads(raw_payload.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
-            return self._result("BLOCKED", "SEQUENCE_EVENT_JSON_INVALID", digest)
+            return self._result("BLOCKED", "SEQUENCE_EVENT_JSON_INVALID", digest, raw_payload=raw_payload)
         if not isinstance(event, dict):
-            return self._result("BLOCKED", "SEQUENCE_EVENT_ROOT_INVALID", digest)
+            return self._result("BLOCKED", "SEQUENCE_EVENT_ROOT_INVALID", digest, raw_payload=raw_payload)
         for field, value in self._scope:
             observed = event.get(field)
             if observed is not None and str(observed).strip() != value:
-                return self._result("BLOCKED", f"SEQUENCE_SCOPE_PAYLOAD_MISMATCH:{field}", digest)
+                return self._result("BLOCKED", f"SEQUENCE_SCOPE_PAYLOAD_MISMATCH:{field}", digest, raw_payload=raw_payload)
             event[field] = value
         event["sequence_contract_key"] = self.expected_key
         event["raw_payload_sha256"] = digest
@@ -156,7 +159,7 @@ class SequenceSemanticsGuardV1:
         self._count += 1
         if result.status == "ACCEPTED":
             return self._result("ACCEPTED", "VERIFIED_SCALAR_SEQUENCE", digest,
-                                sequence_value_used=True)
+                                sequence_value_used=True, raw_payload=raw_payload)
         return self._result(result.status, result.reason or "SEQUENCE_GUARD_BLOCKED", digest,
                             sequence_value_used=True)
 
