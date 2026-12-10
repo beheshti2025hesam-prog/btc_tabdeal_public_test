@@ -95,7 +95,7 @@ class GuardSupervisorLabIntegrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             base = Path(temp)
             root = base / "ledger"
-            root.mkdir()
+            root.mkdir(mode=0o700)
             target = base / "outside.jsonl"
             target.write_text("external-data\\n", encoding="utf-8")
             (root / "supervisor_events.jsonl").symlink_to(target)
@@ -111,7 +111,7 @@ class GuardSupervisorLabIntegrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             base = Path(temp)
             root = base / "ledger"
-            root.mkdir()
+            root.mkdir(mode=0o700)
             target = base / "outside.jsonl"
             target.write_text("external-data\\n", encoding="utf-8")
             (root / "supervisor_events.jsonl").hardlink_to(target)
@@ -126,7 +126,7 @@ class GuardSupervisorLabIntegrationTests(unittest.TestCase):
     def test_supervisor_rejects_fifo_journal_without_blocking(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp) / "ledger"
-            root.mkdir()
+            root.mkdir(mode=0o700)
             os.mkfifo(root / "supervisor_events.jsonl")
             supervisor = self.make_supervisor(root)
             supervisor._root_fd = supervisor._open_root_fd(create=False)
@@ -137,7 +137,7 @@ class GuardSupervisorLabIntegrationTests(unittest.TestCase):
     def test_supervisor_rejects_oversized_journal_without_modifying_it(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp) / "ledger"
-            root.mkdir()
+            root.mkdir(mode=0o700)
             journal = root / "supervisor_events.jsonl"
             payload = b"x" * (MAX_JOURNAL_BYTES + 1)
             journal.write_bytes(payload)
@@ -152,7 +152,7 @@ class GuardSupervisorLabIntegrationTests(unittest.TestCase):
     def test_supervisor_rejects_world_writable_storage_root(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp) / "ledger"
-            root.mkdir()
+            root.mkdir(mode=0o700)
             root.chmod(0o777)
             supervisor = self.make_supervisor(root)
             with self.assertRaisesRegex(SupervisorError, "STORAGE_ROOT_PERMISSIONS_INVALID"):
@@ -162,7 +162,7 @@ class GuardSupervisorLabIntegrationTests(unittest.TestCase):
     def test_supervisor_rejects_world_writable_journal(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp) / "ledger"
-            root.mkdir()
+            root.mkdir(mode=0o700)
             journal = root / "supervisor_events.jsonl"
             journal.write_text("", encoding="utf-8")
             journal.chmod(0o666)
@@ -183,7 +183,7 @@ class GuardSupervisorLabIntegrationTests(unittest.TestCase):
     def test_supervisor_rejects_group_readable_storage_root(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp) / "ledger"
-            root.mkdir()
+            root.mkdir(mode=0o700)
             root.chmod(0o755)
             supervisor = self.make_supervisor(root)
             with self.assertRaisesRegex(SupervisorError, "STORAGE_ROOT_PERMISSIONS_INVALID"):
@@ -193,7 +193,7 @@ class GuardSupervisorLabIntegrationTests(unittest.TestCase):
     def test_supervisor_rejects_group_readable_journal(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp) / "ledger"
-            root.mkdir()
+            root.mkdir(mode=0o700)
             journal = root / "supervisor_events.jsonl"
             journal.write_text("", encoding="utf-8")
             journal.chmod(0o644)
@@ -206,7 +206,7 @@ class GuardSupervisorLabIntegrationTests(unittest.TestCase):
     def test_supervisor_rejects_group_readable_lock(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp) / "ledger"
-            root.mkdir()
+            root.mkdir(mode=0o700)
             lock = root / "supervisor_writer.lock"
             lock.write_text("", encoding="utf-8")
             lock.chmod(0o644)
