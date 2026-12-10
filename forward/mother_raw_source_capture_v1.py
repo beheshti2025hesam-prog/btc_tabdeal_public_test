@@ -116,13 +116,16 @@ def _read_jsonl(raw: bytes, timeframe: str) -> list[dict[str, Any]]:
 
 
 def _safe_source_bytes(path: Path, source_root: Path | None = None) -> bytes:
-    """Use the shared descriptor-relative no-follow reader for every source file."""
-    root = Path(source_root) if source_root is not None else path.parent
-    try:
-        relative = path.relative_to(root)
-    except ValueError:
+    """Read a source beneath its declared root; never silently widen that root."""
+    if source_root is None:
         root = path.parent
         relative = Path(path.name)
+    else:
+        root = Path(source_root)
+        try:
+            relative = path.relative_to(root)
+        except ValueError as exc:
+            raise RawSourceCaptureError("RAW_SOURCE_PATH_OUTSIDE_DECLARED_ROOT") from exc
     try:
         return read_confined_file(root, relative)
     except SourceArtifactError as exc:
@@ -1383,34 +1386,45 @@ def _restore_runtime_source_file_v1(
     detail: Mapping[str, Any], *, timeframe: str, artifact_root: str | Path,
     destination_root: Path, relative_path: str,
 ) -> bytes:
-    """Restore one market source exactly as the production reader expects it."""
+    """Restore one market source with descriptor-relative, no-follow writes."""
+    relative = Path(relative_path)
+    if (
+        relative.is_absolute() or not relative.parts
+        or chr(92) in os.fspath(relative_path)
+        or any(part in ("", ".", "..") for part in relative.parts)
+    ):
+        raise RawSourceCaptureError("FULL_REPLAY_DESTINATION_PATH_INVALID")
     scope = {
         "source": "gateio_public_spot", "symbol": "BTC_USDT",
         "timeframe": timeframe,
     }
     package = detail.get("source_package")
-    target = destination_root / relative_path
-    target.parent.mkdir(parents=True, exist_ok=True)
+
+    def _write_confined(path: Path, raw: bytes) -> None:
+        try:
+            write_confined_file(destination_root, path, raw, mode=0o444)
+        except SourceArtifactError as exc:
+            raise RawSourceCaptureError("FULL_REPLAY_DESTINATION_UNSAFE:" + str(exc)) from exc
+
     if package is None:
         raw = resolve_source_artifact(
             detail.get("artifact_ref"), root=artifact_root,
             expected_kind="market_candles", expected_scope=scope,
         )
-        target.write_bytes(raw)
+        _write_confined(relative, raw)
         return raw
 
     logical_raw = _resolve_segment_package(
         package, artifact_root=artifact_root, timeframe=timeframe
     )
-    if package.get("source_name") != target.name:
+    if package.get("source_name") != relative.name:
         raise RawSourceCaptureError("FULL_REPLAY_SEGMENT_SOURCE_NAME_MISMATCH")
     manifest_raw = resolve_source_artifact(
         package.get("manifest_ref"), root=artifact_root,
         expected_kind="market_segment_manifest", expected_scope=scope,
     )
-    segment_dir = target.with_name(target.name + ".segments")
-    segment_dir.mkdir(parents=True, exist_ok=True)
-    (segment_dir / "manifest.json").write_bytes(manifest_raw)
+    segment_dir = relative.with_name(relative.name + ".segments")
+    _write_confined(segment_dir / "manifest.json", manifest_raw)
     for item in package.get("segments", []):
         if not isinstance(item, Mapping):
             raise RawSourceCaptureError("FULL_REPLAY_SEGMENT_ENTRY_INVALID")
@@ -1424,13 +1438,13 @@ def _restore_runtime_source_file_v1(
             item.get("compressed_ref"), root=artifact_root,
             expected_kind="market_segment", expected_scope=scope,
         )
-        (segment_dir / filename).write_bytes(compressed)
+        _write_confined(segment_dir / filename, compressed)
     hot_ref = package.get("hot_tail_ref")
     hot_raw = resolve_source_artifact(
         hot_ref, root=artifact_root, expected_kind="market_candles",
         expected_scope=scope,
     ) if hot_ref is not None else b""
-    target.write_bytes(hot_raw)
+    _write_confined(relative, hot_raw)
     if _resolve_segment_package(package, artifact_root=artifact_root, timeframe=timeframe) != logical_raw:
         raise RawSourceCaptureError("FULL_REPLAY_SEGMENT_LOGICAL_STREAM_CHANGED")
     return logical_raw
