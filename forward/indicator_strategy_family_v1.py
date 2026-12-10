@@ -1,6 +1,7 @@
 """Research-only indicator strategy family built on the validated universal indicator engine."""
 from __future__ import annotations
 from dataclasses import dataclass, asdict
+from math import isfinite
 from typing import Any
 
 FAMILY_ID = "indicator_strategy"
@@ -36,6 +37,15 @@ def _aligned(snapshot, direction):
     regime = getattr(snapshot.regime, "label", "UNKNOWN")
     return regime == ("BULLISH" if direction == "LONG" else "BEARISH")
 
+
+def _finite_number(value):
+    """Return a finite float or None; invalid numeric inputs must fail closed."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if isfinite(number) else None
+
 def evaluate_indicator_family(snapshot_15m, snapshot_1h, snapshot_4h, *, close: float):
     """Return at most one candidate per variant; never creates an order or overrides risk."""
     if snapshot_15m.timeframe != "15m" or snapshot_1h.timeframe != "1h" or snapshot_4h.timeframe != "4h":
@@ -45,8 +55,9 @@ def evaluate_indicator_family(snapshot_15m, snapshot_1h, snapshot_4h, *, close: 
     regime = snapshot_15m.regime.label
     if regime == "UNKNOWN":
         return []
-    atr = _v(snapshot_15m, "atr_14")
-    if atr is None or atr <= 0 or close <= 0:
+    atr = _finite_number(_v(snapshot_15m, "atr_14"))
+    close = _finite_number(close)
+    if atr is None or atr <= 0 or close is None or close <= 0:
         return []
     candidates = []
     # Variant 1: trend confirmation. HTF direction must agree; indicators are conjunctive
@@ -95,7 +106,7 @@ def evaluate_indicator_family(snapshot_15m, snapshot_1h, snapshot_4h, *, close: 
     # their original regime gates. This variant remains research-only by default.
     if regime in ("BULLISH", "BEARISH", "TRANSITION"):
         ema20, ema50, adx, pdi, mdi, rsi, macd = (
-            _v(snapshot_15m, key)
+            _finite_number(_v(snapshot_15m, key))
             for key in ("ema_20", "ema_50", "adx_14", "plus_di_14", "minus_di_14", "rsi_14", "macd_histogram")
         )
         regime_1h = getattr(snapshot_1h.regime, "label", "UNKNOWN")
