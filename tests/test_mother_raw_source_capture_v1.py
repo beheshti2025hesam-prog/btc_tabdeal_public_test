@@ -14,12 +14,13 @@ from forward.mother_raw_source_capture_v1 import (
     verify_mother_raw_sources_v1,
     _read_source_file,
     _read_plain_source_file,
+    _restore_runtime_source_file_v1,
     _resolve_segment_package,
     _decompress_zstd_bounded,
     _MAX_SEGMENT_SOURCE_BYTES,
 )
 from forward.sealed_jsonl_segments_v1 import seal_hot_file
-from forward.source_artifact_store_v1 import SourceArtifactError
+from forward.source_artifact_store_v1 import SourceArtifactError, store_source_artifact
 
 
 pytestmark = pytest.mark.skipif(shutil.which("zstd") is None, reason="zstd CLI required")
@@ -446,3 +447,51 @@ def test_zstd_decompression_rejects_untrusted_declared_size_before_execution(mon
     monkeypatch.setattr(capture.subprocess, "run", forbidden_run)
     with pytest.raises(RawSourceCaptureError, match="DECOMPRESSED_SIZE_LIMIT"):
         _decompress_zstd_bounded(b"small-compressed-input", _MAX_SEGMENT_SOURCE_BYTES + 1)
+
+
+
+def test_source_reader_rejects_path_outside_declared_root(tmp_path):
+    declared_root = tmp_path / "declared"
+    declared_root.mkdir()
+    outside_root = tmp_path / "outside"
+    outside_root.mkdir()
+    outside_file = outside_root / "private.json"
+    outside_file.write_bytes(b"must-not-be-read\\n")
+
+    with pytest.raises(
+        RawSourceCaptureError, match="RAW_SOURCE_PATH_OUTSIDE_DECLARED_ROOT"
+    ):
+        _read_plain_source_file(outside_file, source_root=declared_root)
+
+
+def test_runtime_replay_restore_rejects_symlinked_destination_parent(tmp_path):
+    artifact_root = tmp_path / "artifacts"
+    raw = _line("must-stay-confined")
+    reference = store_source_artifact(
+        raw,
+        root=artifact_root,
+        kind="market_candles",
+        scope={
+            "source": "gateio_public_spot",
+            "symbol": "BTC_USDT",
+            "timeframe": "15m",
+        },
+    )
+    destination = tmp_path / "destination"
+    destination.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (destination / "data").symlink_to(outside, target_is_directory=True)
+
+    with pytest.raises(
+        RawSourceCaptureError, match="FULL_REPLAY_DESTINATION_UNSAFE"
+    ):
+        _restore_runtime_source_file_v1(
+            {"artifact_ref": reference},
+            timeframe="15m",
+            artifact_root=artifact_root,
+            destination_root=destination,
+            relative_path="data/forward/global_market_candles_v1.jsonl",
+        )
+
+    assert not (outside / "forward" / "global_market_candles_v1.jsonl").exists()
