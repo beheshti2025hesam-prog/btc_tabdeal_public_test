@@ -1,44 +1,50 @@
 # HES Master Checkpoint — 2026-12-10
 ## Exchange Sequence Semantics Guard laboratory
 
-### Scope and source contract
-- The controlling research contract is `HES_Trade_Agent__Exchange_Sequence_Semantics_and_C.md` (research version 1.0-draft, retrieved 2026-10-10).
-- Sequence-like fields have no generic meaning. Authorization is exact to venue, product, endpoint, channel, message type, field path, protocol version, and declared scope.
-- Current Tabdeal FAPI `special_margin/broadcast` `trade.sequence` remains UNKNOWN/opaque. No monotonicity, uniqueness, contiguity, gap detection, identity conflict, or cross-reconnect comparison is permitted.
-- Raw payload evidence and receive/venue timestamps must be preserved by the upstream adapter/storage layer. Guard returns the exact raw bytes as passthrough plus SHA-256; Guard itself is not a durable archive and does not synthesize timestamps.
+### Controlling contract
+- Basis: `HES_Trade_Agent__Exchange_Sequence_Semantics_and_C.md`, research version 1.0-draft, retrieved 2026-10-10.
+- Sequence semantics are exact to venue, product, endpoint, channel, message type, field path, protocol version, and declared scope. Field names and numeric values carry no generic ordering guarantee.
+- Tabdeal FAPI `special_margin/broadcast` `trade.sequence` remains UNKNOWN/opaque. No monotonicity, uniqueness, contiguity, gap detection, identity-conflict, or cross-reconnect comparison is authorized.
+- Guard returns exact raw bytes as passthrough plus SHA-256 for accepted-size inputs (default 1 MiB maximum). It is not a durable archive and does not create receive/venue timestamps. The upstream adapter/storage layer must durably preserve raw payload and timestamps before downstream processing.
 
-### Current implementation
-- Guard candidate PR: #609 — OPEN / DRAFT / unmerged.
+### Guard candidate — PR #609
+- Status: OPEN / DRAFT / unmerged.
 - Branch: `feat/sequence-semantics-guard-lab-v1-20261210`.
-- Exact head: `048d693bec5f877746252ff56cea78b3d0bb9c41`.
+- Code head: `048d693bec5f877746252ff56cea78b3d0bb9c41`; documentation checkpoint commit: `c85ced8d53a26d708015d7a3aa9e2e01ca4b35b9`.
 - Files: `forward/sequence_semantics_guard_v1.py`, `tests/test_sequence_semantics_guard_v1.py`.
 - Reuses the canonical pinned `SequenceSemanticsRegistryV1.load_default()` and `SequenceIntegrityV2`; no parallel registry/engine.
-- Unknown/unverified semantics stay opaque; payload byte bound defaults to 1 MiB; in-memory record state is bounded; exact contract/scope checks and reconnect epoch reset are enforced.
+- Unknown/unverified semantics stay opaque; exact contract/scope checks, reconnect epoch reset, payload-byte limit and bounded state are enforced.
 - Every result remains `NO_TRADE_ONLY`; `execution_allowed=False`.
-- Oversized/malformed/invalid inputs fail closed. Raw bytes are passed through for accepted-size observations; digest is supplied. The caller must persist bytes/timestamps durably before any later processing.
+- Exact-head GitHub Actions: **32/32 PASS**. HES Full Regression Gate PASS; Forward Integration Verification v1 PASS; full repository suite **1,787 passed + 84 subtests**.
+- A previous failed run was a branch-composition mistake: a test in standalone #609 imported Supervisor source that exists only on unmerged #247. That test was removed from #609; no code weakness was concealed.
 
-### Supervisor integration
-- Existing Supervisor PR #247 remains OPEN / DRAFT / unmerged, exact source head `455c4e417c93e53d0d31fdb421f9f401b696d424`.
-- Standalone Guard PR #609 intentionally does not import unmerged #247, preventing a hidden dependency and keeping the Guard independently testable.
-- Combined integration harness PR #611 is OPEN / DRAFT / unmerged. It layers the exact #247 Supervisor source with current Guard code and tests lifecycle-only journaling, no raw-payload leakage into the lifecycle ledger, and interruption invalidating continuity.
-- Superseded stale integration PR #610 was closed unmerged; do not revive it.
+### Combined Guard × Supervisor lab — PR #611
+- Status: OPEN / DRAFT / unmerged; test harness only.
+- Contains current Guard candidate code plus the exact Supervisor source from PR #247 head `455c4e417c93e53d0d31fdb421f9f401b696d424`.
+- Tests confirm raw-byte passthrough, opaque Tabdeal sequence handling, lifecycle-only Supervisor journal (no raw payload/sequence leakage), and interruption invalidating continuity.
+- Exact-head GitHub Actions: **3/3 PASS** (dashboard single-path, browser render, full repository pytest).
+- Full repository suite: **1,789 passed + 84 subtests**.
+- PR #610 was a stale-base draft; it was closed unmerged and must not be revived.
 
-### Verification status at checkpoint
-- PR #609 exact-head HES Full Regression Gate: PASS.
-- PR #609 exact-head Forward Integration Verification v1: PASS.
-- PR #609 workflows: 31/32 completed successfully; 1 exact-head full-repository pytest run still in progress at checkpoint time; no failures reported in the 32-workflow set so far.
-- PR #611 exact-head combined integration: full-repository pytest and browser smoke workflows still in progress at checkpoint time; no failure reported yet.
-- Earlier failed full regression was traced to an invalid test dependency: the Supervisor source exists only on unmerged PR #247 and was absent from the standalone PR #609 branch. The integration test was removed from #609 and isolated in #611. This is a branch-composition issue, not a reason to copy or alter #247's implementation.
+### Independent security review — finding on PR #247
+PR #247 remains OPEN / DRAFT / unmerged and was not modified. Static review found issues that block acceptance of the combined integration:
+1. Storage-root check rejects a symlink at the final root component, but does not reject symlinked ancestor components. A configured root beneath a symlinked parent can be redirected.
+2. Journal read performs `is_symlink()`, then `exists()`, then `Path.open()` without `O_NOFOLLOW`; this leaves a check/use race if the journal path is swapped after the check.
+3. Journal loading has no explicit maximum byte size or event-count bound; `_read_verified` accumulates all parsed events in memory. A very large journal can cause excessive memory use.
+4. Append uses `O_NOFOLLOW` for the final component but does not verify the opened file is a regular, single-link file with `fstat`; hard-link and special-file cases need explicit rejection.
+5. The current #247 test file has no targeted symlink/hard-link or oversized-journal regression tests.
 
-### Hard safety decisions
+These are code-review findings, not claims of a successful exploit. #247 needs descriptor-relative no-follow path handling, regular-file/link-count checks, configurable journal byte/event limits, and hostile tests before the combined Guard+Supervisor candidate can be considered safe.
+
+### Safety state
 - No merge, deployment, Production wiring, VPS changes, sockets, live collectors, services, dashboard changes, orders, or capital changes.
 - No edits to PR #247 or the canonical registry.
-- Keep #609 and #611 Draft/HOLD until exact-head CI is complete and independent review closes remaining findings.
-- Do not claim Guard has durable payload retention; that responsibility remains with the upstream capture/archive layer.
+- #609 and #611 remain Draft/HOLD; #247 remains Draft/HOLD.
+- No durable raw-payload storage is claimed for Guard. The upstream capture/archive layer owns raw bytes and receive/venue timestamps.
 
-### Next actions — avoid repeating completed work
-1. Read exact-head final status for #609 and #611; inspect any failing job logs before changing code.
-2. Run focused hostile tests for payload byte limit, scope mismatch, reconnect epoch, malformed bytes, state bound, and journal separation.
-3. Independently review symlink/path safety of the #247 ledger and verify combined tests run against the exact PR #247 source commit.
-4. Update this checkpoint and PR descriptions with final evidence; only then decide whether a further isolated review PR is needed.
-5. Keep all PRs unmerged and Production untouched pending explicit acceptance.
+### Next actions — do not repeat completed work
+1. Harden PR #247 path handling using directory descriptors and no-follow opens; reject non-regular or multi-link journal/lock files.
+2. Add bounded journal byte/event limits and tests for parent/final symlinks, race-safe open behavior, hard links, special files, and oversized/corrupt journals.
+3. Rerun PR #247 full regression and then rebuild PR #611 against the new exact #247 head; rerun combined full-suite tests.
+4. Independently re-review Guard Registry trust, reconnect epochs, payload size, and raw passthrough after any changes.
+5. Keep all PRs unmerged and Production untouched until exact-head evidence and security review pass.
