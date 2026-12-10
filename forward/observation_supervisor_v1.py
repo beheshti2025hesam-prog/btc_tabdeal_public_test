@@ -14,6 +14,7 @@ import math
 import os
 import stat
 import time
+from threading import RLock
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
@@ -28,6 +29,14 @@ _NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 
 class SupervisorError(RuntimeError):
     """A fail-closed supervisor ledger error."""
+
+
+def _synchronized(method: Callable[..., Any]) -> Callable[..., Any]:
+    """Serialize each public ledger operation within its owning process."""
+    def wrapped(self: Any, *args: Any, **kwargs: Any) -> Any:
+        with self._operation_lock:
+            return method(self, *args, **kwargs)
+    return wrapped
 
 
 def _canonical(value: Any) -> bytes:
@@ -83,6 +92,7 @@ class ForwardObservationSupervisorV1:
             raise SupervisorError("RUN_ID_REQUIRED")
         if not isinstance(boot_id, str) or not boot_id.strip():
             raise SupervisorError("BOOT_ID_REQUIRED")
+        self._operation_lock = RLock()
         self.root = Path(root)
         self.run_id = run_id
         self.boot_id = boot_id
@@ -399,6 +409,7 @@ class ForwardObservationSupervisorV1:
                 active = None
         return active
 
+    @_synchronized
     def start(self) -> dict[str, Any]:
         if self._started:
             raise SupervisorError("SESSION_ALREADY_STARTED")
@@ -428,6 +439,7 @@ class ForwardObservationSupervisorV1:
             self.close()
             raise
 
+    @_synchronized
     def heartbeat(self, *, healthy: bool, reason_code: str = "HEALTHY") -> dict[str, Any]:
         if not self._started:
             raise SupervisorError("SESSION_NOT_STARTED")
@@ -447,6 +459,7 @@ class ForwardObservationSupervisorV1:
         return self._append(events, event_type="HEARTBEAT", run_id=self.run_id,
                             details={"source_health": "HEALTHY", "reason_code": reason_code})
 
+    @_synchronized
     def interrupt(self, reason_code: str) -> dict[str, Any]:
         if not self._started:
             raise SupervisorError("SESSION_NOT_STARTED")
@@ -461,6 +474,7 @@ class ForwardObservationSupervisorV1:
         return self._append(events, event_type="INTERRUPTION", run_id=self.run_id,
                             details={"reason_code": reason_code})
 
+    @_synchronized
     def stop(self, reason_code: str = "OPERATOR_STOP") -> dict[str, Any]:
         if not self._started:
             raise SupervisorError("SESSION_NOT_STARTED")
@@ -475,6 +489,7 @@ class ForwardObservationSupervisorV1:
         self.close()
         return event
 
+    @_synchronized
     def continuity_report(
         self, *, required_seconds: float = 48 * 60 * 60,
         max_heartbeat_gap_seconds: float = 90.0,
@@ -534,6 +549,7 @@ class ForwardObservationSupervisorV1:
             return {"run_id": self.run_id, "proven": False, "reason": "REQUIRED_DURATION_NOT_MET", "continuous_seconds": elapsed}
         return {"run_id": self.run_id, "proven": True, "reason": "CONTINUITY_PROVEN", "continuous_seconds": elapsed}
 
+    @_synchronized
     def close(self) -> None:
         # Closing releases the writer lease; the same object must never keep
         # appending after its advisory lock has been relinquished.
