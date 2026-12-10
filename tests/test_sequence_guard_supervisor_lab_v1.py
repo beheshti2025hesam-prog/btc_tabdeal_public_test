@@ -149,5 +149,29 @@ class GuardSupervisorLabIntegrationTests(unittest.TestCase):
             supervisor.close()
 
 
+    def test_supervisor_rejects_world_writable_storage_root(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "ledger"
+            root.mkdir()
+            root.chmod(0o777)
+            supervisor = self.make_supervisor(root)
+            with self.assertRaisesRegex(SupervisorError, "STORAGE_ROOT_PERMISSIONS_INVALID"):
+                supervisor.start()
+            supervisor.close()
+
+    def test_supervisor_rejects_world_writable_journal(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "ledger"
+            root.mkdir()
+            journal = root / "supervisor_events.jsonl"
+            journal.write_text("", encoding="utf-8")
+            journal.chmod(0o666)
+            supervisor = self.make_supervisor(root)
+            supervisor._root_fd = supervisor._open_root_fd(create=False)
+            with self.assertRaisesRegex(SupervisorError, "JOURNAL_FILE_INVALID"):
+                supervisor._read_verified()
+            supervisor.close()
+
+
 if __name__ == "__main__":
     unittest.main()
