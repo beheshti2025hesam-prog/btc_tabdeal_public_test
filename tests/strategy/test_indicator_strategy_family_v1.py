@@ -1,6 +1,6 @@
 from types import SimpleNamespace
 import pytest
-from forward.indicator_strategy_family_v1 import evaluate_indicator_family, geometry, IndicatorCandidate
+from forward.indicator_strategy_family_v1 import candidate_record, evaluate_indicator_family, geometry, IndicatorCandidate
 
 def snap(tf, regime, values):
     return SimpleNamespace(timeframe=tf, data_status="CLOSED_BARS_ONLY", candle_count=240,
@@ -41,12 +41,13 @@ def test_pullback_continuation_is_research_only_and_can_use_transition_context()
     assert c.direction=="LONG"
     assert c.regime=="TRANSITION"
     assert c.family_version=="hes-indicator-strategy-family-v1.1.0"
-    assert c.research_only is True
-    assert c.candidate_generation_authorized is False
-    assert c.decision_authority is False
-    assert c.risk_gate_bypass is False
-    assert c.execution_enabled is False
-    assert c.orders_placed is False
+    record=candidate_record(c,event_id="pullback-test",symbol="BTC_USDT",timeframe="15m",entry=105)
+    assert record["research_only"] is True
+    assert record["candidate_generation_authorized"] is False
+    assert record["decision_authority"] is False
+    assert record["risk_gate_bypass"] is False
+    assert record["execution_enabled"] is False
+    assert record["orders_placed"] is False
     assert geometry(c,105)["rr"] == pytest.approx(3.0)
 
 
