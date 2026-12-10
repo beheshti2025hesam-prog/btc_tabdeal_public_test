@@ -229,5 +229,14 @@ class GuardSupervisorLabIntegrationTests(unittest.TestCase):
             supervisor.stop("LAB_TEST_COMPLETE")
 
 
+    def test_closed_supervisor_cannot_write_after_releasing_writer_lease(self):
+        with tempfile.TemporaryDirectory() as temp:
+            supervisor = self.make_supervisor(Path(temp) / "ledger")
+            supervisor.start()
+            supervisor.close()
+            with self.assertRaisesRegex(SupervisorError, "SESSION_NOT_STARTED"):
+                supervisor.heartbeat(healthy=True)
+
+
 if __name__ == "__main__":
     unittest.main()
