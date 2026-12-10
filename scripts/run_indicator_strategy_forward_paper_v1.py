@@ -10,7 +10,7 @@ if str(CODE_ROOT) not in sys.path: sys.path.insert(0,str(CODE_ROOT))
 DATA_ROOT=Path(os.environ.get("HES_DATA_ROOT","/opt/hes-trade-agent")).expanduser().resolve()
 from forward.global_market_data_reader_v1 import load_market_input, read_closed_candles, SOURCE, SYMBOL
 from forward.universal_indicator_engine_v1 import OHLCVBar, build_snapshot
-from forward.indicator_strategy_family_v1 import evaluate_indicator_family, geometry, VARIANTS
+from forward.indicator_strategy_family_v1 import FAMILY_VERSION, evaluate_indicator_family, geometry, VARIANTS
 from forward.forward_journal_v1 import ForwardJournalV1
 
 BASE=DATA_ROOT/"data/forward"
@@ -78,7 +78,7 @@ def _decision_record(candidate, *, signal_bar, entry_bar, hashes, status, reason
         "evidence_source":SOURCE,"signal_candle_close_time":int(signal_bar["close_time"]),
         "entry_candle_open_time":int(entry_bar["open_time"]),"entry":float(entry_bar["open"]) if candidate else None,
         "entry_timeframe":"1m","entry_model":"FIRST_1M_OPEN_AFTER_15M_SIGNAL_CLOSE",
-        "strategy_family_id":"indicator_strategy","strategy_family_version":"hes-indicator-strategy-family-v1.0.0",
+        "strategy_family_id":"indicator_strategy","strategy_family_version":FAMILY_VERSION,
         "strategy_variant_id":variant_id,
         "direction":candidate.direction if candidate else None,
         "market_regime":candidate.regime if candidate else (regime or "UNKNOWN"),
