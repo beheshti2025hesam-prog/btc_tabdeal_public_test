@@ -17,6 +17,10 @@ def test_decision_ids_are_unique_per_variant_even_without_signal():
             reasons=["NO_QUALIFIED_SETUP"],variant_id=variant,regime="RANGE")
         ids.append(row["event_id"])
         assert row["strategy_variant_id"]==variant
+        assert row["strategy_family_version"]=="hes-indicator-strategy-family-v1.1.0"
+        assert row["candidate_generation_authorized"] is False
+        assert row["decision_authority"] is False
+        assert row["execution_enabled"] is False and row["orders_placed"] is False
         assert row["market_regime"]=="RANGE"
         assert row["decision"]=="NO_TRADE"
         assert row["entry_timeframe"]=="1m"
