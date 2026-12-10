@@ -2,6 +2,7 @@
 from datetime import datetime, timezone
 import json
 import os
+from itertools import count
 from pathlib import Path
 import tempfile
 import unittest
@@ -31,7 +32,7 @@ class GuardSupervisorLabIntegrationTests(unittest.TestCase):
         )
 
     def make_supervisor(self, root):
-        monotonic = iter((0, 1_000_000_000, 2_000_000_000))
+        monotonic = count(0, 1_000_000_000)
         fixed_utc = datetime(2026, 12, 10, tzinfo=timezone.utc)
         return ForwardObservationSupervisorV1(
             root, run_id="guard-lab-run-001", boot_id="guard-lab-boot-001",
