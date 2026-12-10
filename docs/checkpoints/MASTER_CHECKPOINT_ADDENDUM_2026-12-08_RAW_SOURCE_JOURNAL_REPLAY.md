@@ -710,3 +710,28 @@ Read-only verification on the single VPS confirmed:
 - `hes-indicator-strategy-forward-paper.service` uses `/opt/hes-trade-agent/current`; `hes-precision-entry-journal.service` uses `/opt/hes-trade-agent/precision-current`.
 - `hes-range-strategy-v2-shadow.service` is intentionally pinned to separate research release `9888a349...`, with its own 15-minute timer. This is an isolated research runner, not a mismatch in the active Paper/Learning/Precision release. No release pointer was changed.
 - PR #604 and #605 remain unmerged. #605 code/test head `b4036df...` is aligned with #604 head `8a3a7c8...` (148 commits ahead, 0 behind); documentation-only checkpoint commits sit above the #605 code/test head. PR #607 is a separate Draft stack on #577 and does not change the active release chain.
+
+
+### PR dependency graph — read-only verification 2026-12-10
+
+The Recovery/Journal stack is a coherent topological chain, not a conflicting Release-version fork:
+
+`#585 (main)` → `#595` → `#598` → `#599` → `#600` → `#604` → `#605`.
+
+Verified bases:
+- #585 → `main`
+- #595 → #585 branch `integration/range-mother-three-prs-20261205`
+- #598 → #595 branch `integration/range-mother-holdout-20261207`
+- #599 → #598 branch `feat/mother-authority-contract-v1-20261208`
+- #600 → #599 branch `feat/mother-runtime-journal-e2e-v1-20261208`
+- #604 → #600 branch `feat/mother-immutable-source-replay-contract-v1-20261208`
+- #605 → #604 branch `feat/immutable-source-artifact-store-v1-20261208`
+
+All seven PRs remain OPEN/DRAFT/unmerged. Their exact head workflows are green: #585's 31 workflows succeeded; #595, #598, #599, #600, #604 and #605 each passed the three exact-head regression/native-OHLCV workflows. Do not merge out of order; independent review and approval remain required at each dependency boundary.
+
+Separate stacks:
+- #601 is a documentation/acceptance branch based on #600.
+- #602 → #603 is a separate News freshness/browser-smoke stack.
+- #577 → #607 is the separate strategy-coverage research stack; #607 is Draft, full CI green (1,783 repository tests + 84 subtests, plus both native OHLCV workflows). It is not part of the Recovery merge chain.
+
+No PR was merged, no Release pointer changed, and no deployment/service restart was performed in this work.
