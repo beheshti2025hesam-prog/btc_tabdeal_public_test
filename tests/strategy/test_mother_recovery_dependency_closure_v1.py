@@ -222,13 +222,20 @@ def test_recovery_dependency_restore_reports_cleanup_failure(tmp_path, monkeypat
     )
     destination = tmp_path / "restore-cleanup-failure"
 
-    def fail_write(*_args, **_kwargs):
-        raise OSError("injected restore write failure")
+    original_write = capture.write_confined_file
+    write_calls = 0
+
+    def fail_after_one_write(*args, **kwargs):
+        nonlocal write_calls
+        write_calls += 1
+        if write_calls == 2:
+            raise OSError("injected restore write failure")
+        return original_write(*args, **kwargs)
 
     def fail_cleanup(*_args, **_kwargs):
         raise OSError("injected cleanup failure")
 
-    monkeypatch.setattr(capture, "write_confined_file", fail_write)
+    monkeypatch.setattr(capture, "write_confined_file", fail_after_one_write)
     monkeypatch.setattr(capture.shutil, "rmtree", fail_cleanup)
 
     with pytest.raises(RawSourceCaptureError, match="RECOVERY_CLOSURE_CLEANUP_FAILED"):
@@ -239,3 +246,4 @@ def test_recovery_dependency_restore_reports_cleanup_failure(tmp_path, monkeypat
     # The helper reports that cleanup could not be proven; it must not claim
     # a clean restore or silently swallow the remaining partial destination.
     assert destination.exists()
+    assert any(path.is_file() for path in destination.rglob("*"))
