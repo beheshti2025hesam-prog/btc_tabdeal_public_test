@@ -112,7 +112,7 @@ class ForwardObservationSupervisorV1:
             raise SupervisorError("STORAGE_ROOT_PATH_INVALID")
         try:
             current_fd = os.open(os.sep, _DIRECTORY_FLAGS)
-            for component in components:
+            for index, component in enumerate(components):
                 try:
                     next_fd = os.open(
                         component, _DIRECTORY_FLAGS | _NOFOLLOW,
@@ -133,7 +133,7 @@ class ForwardObservationSupervisorV1:
                 # The final storage directory must not be replaceable by an
                 # untrusted group/other user. Ancestors such as /tmp may be
                 # shared; the pinned leaf itself must be owned and private.
-                if component == components[-1] and (
+                if index == len(components) - 1 and (
                     info.st_uid != os.geteuid() or info.st_mode & 0o077
                 ):
                     os.close(next_fd)
