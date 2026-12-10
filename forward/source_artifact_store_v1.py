@@ -288,7 +288,7 @@ def create_confined_directory(path: str | Path) -> None:
         if (
             not stat.S_ISDIR(parent_info.st_mode)
             or parent_info.st_uid != os.geteuid()
-            or parent_info.st_mode & 0o022
+            or parent_info.st_mode & 0o077
         ):
             raise SourceArtifactError("SOURCE_ARTIFACT_PARENT_NOT_PRIVATE")
         try:
