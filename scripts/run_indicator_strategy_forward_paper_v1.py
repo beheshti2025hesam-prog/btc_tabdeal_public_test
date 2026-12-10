@@ -10,7 +10,7 @@ if str(CODE_ROOT) not in sys.path: sys.path.insert(0,str(CODE_ROOT))
 DATA_ROOT=Path(os.environ.get("HES_DATA_ROOT","/opt/hes-trade-agent")).expanduser().resolve()
 from forward.global_market_data_reader_v1 import load_market_input, read_closed_candles, SOURCE, SYMBOL
 from forward.universal_indicator_engine_v1 import OHLCVBar, build_snapshot
-from forward.indicator_strategy_family_v1 import evaluate_indicator_family, geometry, VARIANTS
+from forward.indicator_strategy_family_v1 import FAMILY_VERSION, evaluate_indicator_family, geometry, VARIANTS
 from forward.forward_journal_v1 import ForwardJournalV1
 
 BASE=DATA_ROOT/"data/forward"
@@ -78,7 +78,7 @@ def _decision_record(candidate, *, signal_bar, entry_bar, hashes, status, reason
         "evidence_source":SOURCE,"signal_candle_close_time":int(signal_bar["close_time"]),
         "entry_candle_open_time":int(entry_bar["open_time"]),"entry":float(entry_bar["open"]) if candidate else None,
         "entry_timeframe":"1m","entry_model":"FIRST_1M_OPEN_AFTER_15M_SIGNAL_CLOSE",
-        "strategy_family_id":"indicator_strategy","strategy_family_version":"hes-indicator-strategy-family-v1.0.0",
+        "strategy_family_id":"indicator_strategy","strategy_family_version":FAMILY_VERSION,
         "strategy_variant_id":variant_id,
         "direction":candidate.direction if candidate else None,
         "market_regime":candidate.regime if candidate else (regime or "UNKNOWN"),
@@ -88,7 +88,7 @@ def _decision_record(candidate, *, signal_bar, entry_bar, hashes, status, reason
         "status":status,"status_reasons":list(reasons),"input_sha256_by_timeframe":hashes,
         "cost_assumption_round_trip_bps":COST_BPS,
         "research_only":True,"performance_eligible":False,"training_label_eligible":False,
-        "decision_authority":False,"candidate_generation_authorized":False,
+        "decision_authority":False,"candidate_generation_authorized":False,"mother_selection_eligible":False,
         "risk_gate_bypass":False,"execution_enabled":False,"orders_placed":False,
         "outcome":None,"closed_at":None
     }
@@ -129,7 +129,9 @@ def _outcome(position, bar, exit_price, reason):
         "net_return_pct_assumption_20bps":round(net_pct,8),"cost_assumption_round_trip_bps":COST_BPS,
         "economics_status":"NOT_ECONOMICALLY_VALIDATED_FROM_SPOT" if short else "ASSUMPTION_BASED_SPOT_REFERENCE",
         "research_only":True,"performance_eligible":False,"research_label_eligible":True,
-        "training_label_eligible":False,"decision_authority":False,"execution_enabled":False,"orders_placed":False
+        "training_label_eligible":False,"candidate_generation_authorized":False,
+        "mother_selection_eligible":False,"decision_authority":False,"risk_gate_bypass":False,
+        "execution_enabled":False,"orders_placed":False
     }
 
 def process_new_closed_minutes(frames, state, decision_journal, outcome_journal, save_state=None):
@@ -258,7 +260,8 @@ def run_once(process_mode="ONE_SHOT"):
             "No model training, threshold tuning, strategy promotion or performance acceptance.",
             "Only data after the bootstrap cursor is included; no historical backfill."],
         "safety":{"research_only":True,"performance_eligible":False,"training_label_eligible":False,
-            "decision_authority":False,"candidate_generation_authorized":False,"risk_gate_bypass":False,
+            "candidate_generation_authorized":False,"mother_selection_eligible":False,
+            "decision_authority":False,"risk_gate_bypass":False,
             "execution_enabled":False,"orders_placed":False}}
     REPORT.write_text(json.dumps(report,indent=2,sort_keys=True)+"\n")
     return report

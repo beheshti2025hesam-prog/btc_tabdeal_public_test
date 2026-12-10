@@ -16,7 +16,7 @@ from .indicator_strategy_diagnostics_v1 import (
 from .strategy_gate_pipeline_v1 import evaluate_confirmation_evidence, evaluate_risk_evidence
 from .strategy_family_router_v1 import route_strategy_family
 
-LANE_VERSION = "hes-strategy-family-paper-lane-v1.0.0"
+LANE_VERSION = "hes-strategy-family-paper-lane-v1.1.0"
 SOURCE = "gateio_public_spot"
 SYMBOL = "BTC_USDT"
 TIMEFRAMES = ("15m", "1h", "4h")
@@ -171,6 +171,49 @@ def evaluate_strategy_family_paper_lane(
         "execution_enabled": False,
         "orders_placed": False,
     }
+    pullback_candidates = [c for c in indicator_candidates if c.variant_id == "pullback_continuation"]
+    pullback_candidate = pullback_candidates[0] if pullback_candidates else None
+    pullback_diagnostics = [
+        item for item in diagnostic_rows if item.get("variant_id") == "pullback_continuation"
+    ]
+    pullback_reasons = sorted({
+        reason for item in pullback_diagnostics
+        for reason in item.get("reason_codes", [])
+        if isinstance(reason, str)
+    })
+    pullback_candidate_record = asdict(pullback_candidate) if pullback_candidate else None
+    if pullback_candidate_record is not None:
+        pullback_candidate_record["reason_codes"] = list(pullback_candidate.reason_codes)
+        pullback_candidate_record.update({
+            "research_only": True, "performance_eligible": False, "training_label_eligible": False,
+            "candidate_generation_authorized": False, "mother_selection_eligible": False,
+            "decision_authority": False,
+            "risk_gate_bypass": False, "execution_enabled": False, "orders_placed": False,
+        })
+    pullback_research = {
+        "status": "RESEARCH_ONLY_CANDIDATE_PRESENT" if pullback_candidate else "NO_RESEARCH_CANDIDATE",
+        "family_id": "indicator_strategy",
+        "family_version": pullback_candidate.family_version if pullback_candidate else "hes-indicator-strategy-family-v1.1.0",
+        "variant_id": "pullback_continuation",
+        "candidate_count": len(pullback_candidates),
+        "candidate": pullback_candidate_record,
+        "variant_diagnostics": pullback_diagnostics,
+        "reason_codes": (
+            ["PULLBACK_RESEARCH_ONLY_NOT_ROUTED_TO_MOTHER"]
+            if pullback_candidate else pullback_reasons or ["NO_PULLBACK_CONTINUATION_CANDIDATE"]
+        ),
+        "research_only": True,
+        "performance_eligible": False,
+        "training_label_eligible": False,
+        "candidate_generation_authorized": False,
+        "mother_selection_eligible": False,
+        "decision_authority": False,
+        "risk_gate_bypass": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+        "capital_mutated": False,
+        "venue_adapter_called": False,
+    }
     news = news_context if isinstance(news_context, Mapping) else {}
     news_status = str(news.get("status") or "BLOCKED")
     supplied_vetoes = news.get("veto_flags", [])
@@ -321,7 +364,7 @@ def evaluate_strategy_family_paper_lane(
                                  "indicator_regimes": indicator_regimes,
                                  "structure_regime": structure.get("regime"),
                                  "reason_codes": blocked_reasons},
-            "research_families": {"range_mean_reversion": range_research},
+            "research_families": {"range_mean_reversion": range_research, "pullback_continuation": pullback_research},
             "paper_candidate_generation_authorized": True, "decision_authority": False,
             "execution_enabled": False, "orders_placed": False,
         }
@@ -335,7 +378,7 @@ def evaluate_strategy_family_paper_lane(
         "indicator_regimes": indicator_regimes,
         "candidate_diagnostics": candidate_diagnostics,
         "regime_consensus": rows[0]["regime_consensus"] if len(rows) == 1 else {"status": "ALIGNED"},
-        "research_families": {"range_mean_reversion": range_research},
+        "research_families": {"range_mean_reversion": range_research, "pullback_continuation": pullback_research},
         "paper_candidate_generation_authorized": True, "decision_authority": False,
         "execution_enabled": False, "orders_placed": False,
     }

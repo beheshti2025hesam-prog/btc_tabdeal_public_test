@@ -146,7 +146,7 @@ def test_unknown_regime_and_insufficient_data_fail_closed():
         close=100.0,
     )
     assert unknown["status"] == "BLOCKED"
-    assert unknown["reason_codes"] == ["15M_REGIME_UNKNOWN_OR_TRANSITION"]
+    assert unknown["reason_codes"] == ["15M_REGIME_UNKNOWN"]
     assert unknown["candidate_count"] == 0
 
     insufficient = diagnose_indicator_family(
@@ -157,6 +157,80 @@ def test_unknown_regime_and_insufficient_data_fail_closed():
     )
     assert insufficient["status"] == "BLOCKED"
     assert insufficient["reason_codes"] == ["INSUFFICIENT_CLOSED_CANDLES"]
+
+
+def test_transition_pullback_is_research_only_and_matches_candidate_evaluator():
+    values = {
+        "atr_14": 10.0, "ema_20": 110.0, "ema_50": 100.0, "ema_200": 90.0,
+        "adx_14": 25.0, "plus_di_14": 30.0, "minus_di_14": 10.0,
+        "rsi_14": 52.0, "macd_histogram": 1.0, "supertrend_direction": 1.0,
+        "donchian_upper_prior": 120.0, "donchian_lower_prior": 90.0,
+        "roc_10_pct": 1.0, "bollinger_percent_b": 0.5,
+    }
+    s15 = snap("15m", "TRANSITION", values)
+    s1h = snap("1h", "BULLISH", values)
+    s4h = snap("4h", "TRANSITION", values)
+
+    result = diagnose_indicator_family(s15, s1h, s4h, close=105.0)
+    diagnostics = by_key(result)
+    eligible = {
+        (item["variant_id"], item["direction"])
+        for item in result["variant_diagnostics"] if item["eligible"]
+    }
+    candidates = {
+        (item.variant_id, item.direction)
+        for item in evaluate_indicator_family(s15, s1h, s4h, close=105.0)
+    }
+    assert result["status"] == "READY"
+    assert eligible == candidates == {("pullback_continuation", "LONG")}
+    assert result["candidate_count"] == 1
+    assert diagnostics[("trend_confirmation", "LONG")]["eligible"] is False
+    assert diagnostics[("momentum_breakout", "LONG")]["reason_codes"] == [
+        "HTF_ALIGNMENT_NOT_CONFIRMED",
+        "15M_TRANSITION_BLOCKS_MOMENTUM_BREAKOUT",
+        "PRIOR_DONCHIAN_BREAK_NOT_CONFIRMED",
+    ]
+    assert result["candidate_generation_authorized"] is False
+    assert result["decision_authority"] is False
+    assert result["execution_enabled"] is False
+    assert result["orders_placed"] is False
+
+
+def test_short_pullback_diagnostic_matches_candidate_evaluator():
+    values = {
+        "atr_14": 10.0, "ema_20": 100.0, "ema_50": 110.0, "ema_200": 120.0,
+        "adx_14": 25.0, "plus_di_14": 10.0, "minus_di_14": 30.0,
+        "rsi_14": 47.0, "macd_histogram": -1.0, "supertrend_direction": -1.0,
+        "donchian_upper_prior": 120.0, "donchian_lower_prior": 90.0,
+        "roc_10_pct": -1.0, "bollinger_percent_b": 0.5,
+    }
+    s15 = snap("15m", "TRANSITION", values)
+    s1h = snap("1h", "BEARISH", values)
+    s4h = snap("4h", "TRANSITION", values)
+    result = diagnose_indicator_family(s15, s1h, s4h, close=105.0)
+    eligible = {
+        (item["variant_id"], item["direction"])
+        for item in result["variant_diagnostics"] if item["eligible"]
+    }
+    candidates = {
+        (item.variant_id, item.direction)
+        for item in evaluate_indicator_family(s15, s1h, s4h, close=105.0)
+    }
+    assert eligible == candidates == {("pullback_continuation", "SHORT")}
+    assert result["candidate_count"] == 1
+
+
+def test_pullback_rejects_opposing_or_unknown_higher_timeframe_context():
+    values = {
+        "atr_14": 10.0, "ema_20": 110.0, "ema_50": 100.0, "ema_200": 90.0,
+        "adx_14": 25.0, "plus_di_14": 30.0, "minus_di_14": 10.0,
+        "rsi_14": 52.0, "macd_histogram": 1.0, "supertrend_direction": 1.0,
+    }
+    s15 = snap("15m", "TRANSITION", values)
+    assert evaluate_indicator_family(s15, snap("1h", "BULLISH", values),
+                                     snap("4h", "BEARISH", values), close=105.0) == []
+    assert evaluate_indicator_family(s15, snap("1h", "TRANSITION", values),
+                                     snap("4h", "TRANSITION", values), close=105.0) == []
 
 
 def test_invalid_timeframe_roles_raise():
