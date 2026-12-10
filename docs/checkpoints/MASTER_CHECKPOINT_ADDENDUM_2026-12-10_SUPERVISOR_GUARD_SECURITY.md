@@ -39,5 +39,5 @@ Regression tests cover symlinked root ancestors, journal symlinks, hard-linked j
 - Current exact PR #247 head: `44fbf78a77f4d465352fb566df05605910af38eb`.
 - Exact-head Actions status: **33/33 workflows successful**, including the dedicated Supervisor workflow.
 - Dedicated Supervisor workflow `48640504268`: **61 passed**; static boundary guardrails passed; `NETWORK_COLLECTION=OFF`; `EXECUTION=OFF`.
-- Exact-head full repository pytest: **1,939 passed + 84 subtests passed**. HES Full Regression Gate: **1,832 passed + 84 subtests passed**.
+- Exact-head full repository pytest: **1,832 passed + 84 subtests passed**. HES Full Regression Gate: **1,832 passed + 84 subtests passed**.
 - The branch remains OPEN / DRAFT / unmerged. GitHub review submissions remain absent; this is internal source review plus CI evidence, not an external security audit. No VPS changes, service activation, collection, order submission, or deployment occurred.
