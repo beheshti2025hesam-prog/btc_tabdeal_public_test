@@ -535,6 +535,9 @@ class ForwardObservationSupervisorV1:
         return {"run_id": self.run_id, "proven": True, "reason": "CONTINUITY_PROVEN", "continuous_seconds": elapsed}
 
     def close(self) -> None:
+        # Closing releases the writer lease; the same object must never keep
+        # appending after its advisory lock has been relinquished.
+        self._started = False
         if self._lock_fd is not None:
             try:
                 fcntl.flock(self._lock_fd, fcntl.LOCK_UN)
