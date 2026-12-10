@@ -5,7 +5,6 @@ The supervisor records lifecycle health only; raw exchange payloads stay out of
 its lifecycle journal.
 """
 from datetime import datetime, timezone
-import hashlib
 import json
 from pathlib import Path
 import tempfile
