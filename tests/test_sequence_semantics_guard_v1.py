@@ -121,7 +121,7 @@ class SequenceSemanticsGuardTests(unittest.TestCase):
             make_guard(registry)
 
     def test_reconnect_starts_new_epoch_and_clears_exact_replay_cache(self):
-        guard = make_guard(FakeRegistry(exact_replay=True))
+        guard = make_guard(FakeRegistry(status="VERIFIED", exact_replay=True))
         payload = b'{"trade":{"sequence":4}}'
         self.assertEqual(guard.observe(payload).status, "OPAQUE_RETAINED")
         self.assertEqual(guard.observe(payload).status, "EXACT_REPLAY")
