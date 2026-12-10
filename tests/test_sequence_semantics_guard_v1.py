@@ -134,6 +134,12 @@ class SequenceSemanticsGuardTests(unittest.TestCase):
         with self.assertRaisesRegex(SequenceGuardError, "GUARD_RECONNECT_SCOPE_NOT_NEW_EPOCH"):
             guard.reset_for_reconnect(new_scope_context=dict(SCOPE, symbol="ETH_USDT", session_id="session-2"))
 
+    def test_payload_byte_bound_fails_closed(self):
+        guard = make_guard(max_payload_bytes=4)
+        result = guard.observe(b"12345")
+        self.assertEqual(result.status, "BLOCKED")
+        self.assertEqual(result.reason, "GUARD_PAYLOAD_SIZE_EXCEEDED")
+
     def test_state_bound_fails_closed(self):
         guard = make_guard(max_records=1)
         self.assertEqual(guard.observe(b"one").status, "OPAQUE_RETAINED")
