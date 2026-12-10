@@ -249,5 +249,22 @@ class GuardSupervisorLabIntegrationTests(unittest.TestCase):
             supervisor.close()
 
 
+    def test_supervisor_serializes_concurrent_heartbeats(self):
+        from concurrent.futures import ThreadPoolExecutor
+        with tempfile.TemporaryDirectory() as temp:
+            supervisor = self.make_supervisor(Path(temp) / "ledger")
+            supervisor.start()
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                results = list(pool.map(
+                    lambda index: supervisor.heartbeat(healthy=True, reason_code=f"THREAD_{index}"),
+                    range(12),
+                ))
+            supervisor.stop("LAB_TEST_COMPLETE")
+            self.assertEqual(len(results), 12)
+            events = [json.loads(line) for line in
+                      (Path(temp) / "ledger" / "supervisor_events.jsonl").read_text().splitlines()]
+            self.assertEqual([event["event_no"] for event in events], list(range(1, 15)))
+
+
 if __name__ == "__main__":
     unittest.main()
