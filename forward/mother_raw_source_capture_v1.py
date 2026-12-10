@@ -1937,9 +1937,18 @@ def restore_mother_recovery_dependency_closure_v1(
             write_confined_file(destination, relative, raw, mode=0o444)
             written.append(relative)
     except Exception as exc:
-        # The destination is created as a private 0700 directory below a
-        # no-follow parent. Remove partial content on every failed restore.
-        shutil.rmtree(destination, ignore_errors=True)
+        # The destination parent is owner-controlled and not group/other
+        # writable; cleanup therefore cannot be redirected by another user.
+        # Do not hide cleanup failures: a partial restore must never be reported
+        # as safely removed when that cannot be proven.
+        try:
+            shutil.rmtree(destination)
+        except FileNotFoundError:
+            pass
+        except OSError as cleanup_exc:
+            raise RawSourceCaptureError(
+                "RECOVERY_CLOSURE_CLEANUP_FAILED:" + str(cleanup_exc)[:100]
+            ) from cleanup_exc
         if isinstance(exc, RawSourceCaptureError):
             raise
         if isinstance(exc, (OSError, SourceArtifactError)):
