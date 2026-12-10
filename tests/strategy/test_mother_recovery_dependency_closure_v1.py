@@ -210,3 +210,32 @@ def test_recovery_dependency_restore_rejects_recovery_artifact_outside_canonical
             closure, artifact_root=artifact_root, destination_root=destination,
         )
     assert not destination.exists()
+
+
+
+def test_recovery_dependency_restore_reports_cleanup_failure(tmp_path, monkeypatch):
+    import forward.mother_raw_source_capture_v1 as capture
+
+    data_root, artifact_root, payload, _, _ = _fixture(tmp_path)
+    closure = capture.capture_mother_recovery_dependency_closure_v1(
+        data_root=data_root, recovery_payload=payload, artifact_root=artifact_root,
+    )
+    destination = tmp_path / "restore-cleanup-failure"
+
+    def fail_write(*_args, **_kwargs):
+        raise OSError("injected restore write failure")
+
+    def fail_cleanup(*_args, **_kwargs):
+        raise OSError("injected cleanup failure")
+
+    monkeypatch.setattr(capture, "write_confined_file", fail_write)
+    monkeypatch.setattr(capture.shutil, "rmtree", fail_cleanup)
+
+    with pytest.raises(RawSourceCaptureError, match="RECOVERY_CLOSURE_CLEANUP_FAILED"):
+        capture.restore_mother_recovery_dependency_closure_v1(
+            closure, artifact_root=artifact_root, destination_root=destination,
+        )
+
+    # The helper reports that cleanup could not be proven; it must not claim
+    # a clean restore or silently swallow the remaining partial destination.
+    assert destination.exists()
