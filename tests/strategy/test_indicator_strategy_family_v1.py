@@ -46,6 +46,7 @@ def test_pullback_continuation_is_research_only_and_can_use_transition_context()
     assert record["performance_eligible"] is False
     assert record["training_label_eligible"] is False
     assert record["candidate_generation_authorized"] is False
+    assert record["mother_selection_eligible"] is False
     assert record["decision_authority"] is False
     assert record["risk_gate_bypass"] is False
     assert record["execution_enabled"] is False
