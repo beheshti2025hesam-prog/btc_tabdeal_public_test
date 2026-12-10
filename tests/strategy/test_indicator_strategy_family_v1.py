@@ -65,6 +65,10 @@ def test_pullback_continuation_supports_short_and_rejects_opposing_context():
         snap("15m","TRANSITION",vals),snap("1h","BEARISH",vals),
         snap("4h","BULLISH",vals),close=105
     ) == []
+    assert evaluate_indicator_family(
+        snap("15m","BULLISH",vals),snap("1h","BEARISH",vals),
+        snap("4h","BEARISH",vals),close=105
+    ) == []
 
 
 def test_geometry_enforces_direction_and_three_r():
