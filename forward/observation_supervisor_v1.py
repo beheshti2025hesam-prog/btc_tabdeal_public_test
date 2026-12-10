@@ -128,6 +128,14 @@ class ForwardObservationSupervisorV1:
                 if not stat.S_ISDIR(info.st_mode):
                     os.close(next_fd)
                     raise SupervisorError("STORAGE_ROOT_COMPONENT_INVALID")
+                # The final storage directory must not be replaceable by an
+                # untrusted group/other user. Ancestors such as /tmp may be
+                # shared; the pinned leaf itself must be owned and private.
+                if component == components[-1] and (
+                    info.st_uid != os.geteuid() or info.st_mode & 0o022
+                ):
+                    os.close(next_fd)
+                    raise SupervisorError("STORAGE_ROOT_PERMISSIONS_INVALID")
                 os.close(current_fd)
                 current_fd = next_fd
             return current_fd
@@ -152,7 +160,12 @@ class ForwardObservationSupervisorV1:
     @staticmethod
     def _require_regular_single_link(fd: int, error_code: str) -> os.stat_result:
         info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_nlink != 1
+            or info.st_uid != os.geteuid()
+            or info.st_mode & 0o022
+        ):
             raise SupervisorError(error_code)
         return info
 
