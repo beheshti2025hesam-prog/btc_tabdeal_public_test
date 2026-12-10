@@ -10,6 +10,7 @@ from forward.source_artifact_store_v1 import (
     SourceArtifactError,
     resolve_source_artifact,
     store_source_artifact,
+    create_confined_directory,
 )
 
 
@@ -188,3 +189,15 @@ def test_store_and_resolver_reject_fifo_without_blocking(tmp_path):
         resolve_source_artifact(ref, root=root)
     with pytest.raises(SourceArtifactError, match="TARGET_UNSAFE"):
         store_source_artifact(raw, root=root, kind="market_candles", scope=SCOPE)
+
+
+def test_create_confined_directory_rejects_non_private_parent(tmp_path):
+    parent = tmp_path / "shared-parent"
+    parent.mkdir()
+    parent.chmod(0o777)
+    destination = parent / "restore"
+
+    with pytest.raises(SourceArtifactError, match="PARENT_NOT_PRIVATE"):
+        create_confined_directory(destination)
+
+    assert not destination.exists()
