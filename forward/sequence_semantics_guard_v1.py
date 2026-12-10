@@ -123,9 +123,9 @@ class SequenceSemanticsGuardV1:
     def observe(self, raw_payload: bytes) -> GuardResultV1:
         if not isinstance(raw_payload, bytes) or not raw_payload:
             return self._result("BLOCKED", "RAW_PAYLOAD_BYTES_REQUIRED", None)
-        if len(raw_payload) > self.max_payload_bytes:
-            return self._result("BLOCKED", "GUARD_PAYLOAD_SIZE_EXCEEDED", None)
         digest = hashlib.sha256(raw_payload).hexdigest()
+        if len(raw_payload) > self.max_payload_bytes:
+            return self._result("BLOCKED", "GUARD_PAYLOAD_SIZE_EXCEEDED", digest)
         if self._count >= self.max_records:
             return self._result("BLOCKED", "GUARD_STATE_BOUND_EXCEEDED", digest, raw_payload=raw_payload)
 
@@ -167,7 +167,7 @@ class SequenceSemanticsGuardV1:
             return self._result("ACCEPTED", "VERIFIED_SCALAR_SEQUENCE", digest,
                                 sequence_value_used=True, raw_payload=raw_payload)
         return self._result(result.status, result.reason or "SEQUENCE_GUARD_BLOCKED", digest,
-                            sequence_value_used=True)
+                            sequence_value_used=True, raw_payload=raw_payload)
 
     def reset_for_reconnect(self, *, new_scope_context: Mapping[str, str]) -> None:
         """Start a new session epoch; all prior IDs/hashes become incomparable."""
