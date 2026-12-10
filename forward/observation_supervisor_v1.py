@@ -134,7 +134,7 @@ class ForwardObservationSupervisorV1:
                 # untrusted group/other user. Ancestors such as /tmp may be
                 # shared; the pinned leaf itself must be owned and private.
                 if component == components[-1] and (
-                    info.st_uid != os.geteuid() or info.st_mode & 0o022
+                    info.st_uid != os.geteuid() or info.st_mode & 0o077
                 ):
                     os.close(next_fd)
                     raise SupervisorError("STORAGE_ROOT_PERMISSIONS_INVALID")
@@ -166,7 +166,7 @@ class ForwardObservationSupervisorV1:
             not stat.S_ISREG(info.st_mode)
             or info.st_nlink != 1
             or info.st_uid != os.geteuid()
-            or info.st_mode & 0o022
+            or info.st_mode & 0o077
         ):
             raise SupervisorError(error_code)
         return info
