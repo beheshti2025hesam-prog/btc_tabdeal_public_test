@@ -680,3 +680,13 @@ def test_concurrent_heartbeats_are_serialized_into_one_valid_event_chain(tmp_pat
     events = [json.loads(line) for line in lines]
     assert [event["event_no"] for event in events] == list(range(1, 27))
     assert sum(event["event_type"] == "HEARTBEAT" for event in events) == 24
+
+
+def test_secure_open_unsupported_fails_closed(tmp_path, monkeypatch):
+    import forward.observation_supervisor_v1 as supervisor_module
+    monkeypatch.setattr(supervisor_module, "_NOFOLLOW", 0)
+    s = supervisor(tmp_path / "ledger", FakeClock())
+    with pytest.raises(SupervisorError, match="SECURE_NOFOLLOW_OPEN_UNSUPPORTED"):
+        s.start()
+    assert not (tmp_path / "ledger").exists()
+    s.close()
