@@ -369,7 +369,7 @@ def evaluate_strategy_family_paper_lane(
         "indicator_regimes": indicator_regimes,
         "candidate_diagnostics": candidate_diagnostics,
         "regime_consensus": rows[0]["regime_consensus"] if len(rows) == 1 else {"status": "ALIGNED"},
-        "research_families": {"range_mean_reversion": range_research},
+        "research_families": {"range_mean_reversion": range_research, "pullback_continuation": pullback_research},
         "paper_candidate_generation_authorized": True, "decision_authority": False,
         "execution_enabled": False, "orders_placed": False,
     }
