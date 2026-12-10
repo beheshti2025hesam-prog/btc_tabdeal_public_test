@@ -43,6 +43,8 @@ def test_pullback_continuation_is_research_only_and_can_use_transition_context()
     assert c.family_version=="hes-indicator-strategy-family-v1.1.0"
     record=candidate_record(c,event_id="pullback-test",symbol="BTC_USDT",timeframe="15m",entry=105)
     assert record["research_only"] is True
+    assert record["performance_eligible"] is False
+    assert record["training_label_eligible"] is False
     assert record["candidate_generation_authorized"] is False
     assert record["decision_authority"] is False
     assert record["risk_gate_bypass"] is False
