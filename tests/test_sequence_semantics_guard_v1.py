@@ -91,13 +91,11 @@ class SequenceSemanticsGuardTests(unittest.TestCase):
         self.assertEqual(guard.observe(payload).status, "OPAQUE_RETAINED")
         self.assertEqual(guard.observe(payload).status, "OPAQUE_RETAINED")
 
-    def test_exact_payload_replay_is_idempotent_only_when_registry_allows_it(self):
-        guard = make_guard(FakeRegistry(status="VERIFIED", exact_replay=True))
+    def test_raw_exact_replay_flag_does_not_authorize_unverified_semantics(self):
+        guard = make_guard(FakeRegistry(status="UNKNOWN", exact_replay=True))
         payload = b'{"trade":{"sequence":1,"price":"1"}}'
         self.assertEqual(guard.observe(payload).status, "OPAQUE_RETAINED")
-        replay = guard.observe(payload)
-        self.assertEqual(replay.status, "EXACT_REPLAY")
-        self.assertEqual(replay.reason, "EXACT_RAW_PAYLOAD_REPLAY")
+        self.assertEqual(guard.observe(payload).status, "OPAQUE_RETAINED")
 
     def test_unknown_guard_does_not_decode_malformed_or_non_json_payload(self):
         guard = make_guard()
@@ -116,17 +114,21 @@ class SequenceSemanticsGuardTests(unittest.TestCase):
         with self.assertRaisesRegex(SequenceGuardError, "GUARD_SCOPE_FIELD_REQUIRED:session_id"):
             make_guard(scope_context=incomplete)
 
+    def test_contract_scope_context_must_match_registry_key(self):
+        wrong_scope = dict(SCOPE, venue="other")
+        with self.assertRaisesRegex(SequenceGuardError, "GUARD_CONTRACT_SCOPE_CONTEXT_MISMATCH:venue"):
+            make_guard(scope_context=wrong_scope)
+
     def test_wrong_contract_key_is_rejected_at_construction(self):
         registry = FakeRegistry()
         registry.record["key"]["product"] = "spot"
         with self.assertRaisesRegex(SequenceGuardError, "GUARD_REGISTRY_SCOPE_MISMATCH"):
             make_guard(registry)
 
-    def test_reconnect_starts_new_epoch_and_clears_exact_replay_cache(self):
-        guard = make_guard(FakeRegistry(status="VERIFIED", exact_replay=True))
+    def test_reconnect_starts_new_epoch_without_cross_session_comparison(self):
+        guard = make_guard()
         payload = b'{"trade":{"sequence":4}}'
         self.assertEqual(guard.observe(payload).status, "OPAQUE_RETAINED")
-        self.assertEqual(guard.observe(payload).status, "EXACT_REPLAY")
         new_scope = dict(SCOPE, connection_id="conn-2", session_id="session-2")
         guard.reset_for_reconnect(new_scope_context=new_scope)
         self.assertEqual(guard.observe(payload).status, "OPAQUE_RETAINED")
