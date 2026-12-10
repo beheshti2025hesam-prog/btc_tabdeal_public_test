@@ -135,6 +135,39 @@ def test_range_only_indicator_candidate_does_not_become_signal(monkeypatch):
     assert result["research_families"]["range_mean_reversion"]["status"] == "RESEARCH_ONLY_NOT_PROMOTED"
 
 
+def test_pullback_continuation_is_visible_but_never_selected_by_mother(monkeypatch):
+    _patch_engines(monkeypatch)
+    pullback = IndicatorCandidate(
+        "indicator_strategy", "hes-indicator-strategy-family-v1.1.0",
+        "pullback_continuation", "LONG", "TRANSITION", 1_700_000_000,
+        10.0, 30.0, ("HTF_1H_DIRECTION", "PULLBACK_ZONE"), {"adx_14": 25.0},
+    )
+    monkeypatch.setattr(lane, "evaluate_indicator_family", lambda *a, **k: [pullback])
+    result = lane.evaluate_strategy_family_paper_lane(
+        data=_inputs(), structure={"status": "OBSERVED", "regime": "DOWNTREND", "events": ["BOS_BEARISH"]},
+        observed_at=datetime.now(timezone.utc), precision_entry_1m={"status": "READY"},
+        news_context={"status": "READY", "veto_flags": []},
+    )
+    research = result["research_families"]["pullback_continuation"]
+    assert result["status"] == "NO_CANDIDATE"
+    assert result["candidate_count"] == 0
+    assert result["candidates"] == []
+    assert result["selected_candidate"] is None
+    assert result["candidate_diagnostics"]["mother_candidate_count"] == 0
+    assert result["candidate_diagnostics"]["research_only_candidate_count"] == 1
+    assert research["status"] == "RESEARCH_ONLY_CANDIDATE_PRESENT"
+    assert research["candidate_count"] == 1
+    assert research["candidate"]["variant_id"] == "pullback_continuation"
+    assert research["candidate_generation_authorized"] is False
+    assert research["mother_selection_eligible"] is False
+    assert research["decision_authority"] is False
+    assert research["risk_gate_bypass"] is False
+    assert research["execution_enabled"] is False
+    assert research["orders_placed"] is False
+    assert research["capital_mutated"] is False
+    assert research["venue_adapter_called"] is False
+
+
 def test_news_veto_overrides_confirmation_and_risk(monkeypatch):
     _patch_engines(monkeypatch)
     result = lane.evaluate_strategy_family_paper_lane(
