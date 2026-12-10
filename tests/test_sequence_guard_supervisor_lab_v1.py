@@ -1,11 +1,12 @@
 """Combined lab test against the exact unmerged PR #247 supervisor source."""
 from datetime import datetime, timezone
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
 
-from forward.observation_supervisor_v1 import ForwardObservationSupervisorV1
+from forward.observation_supervisor_v1 import (\n    ForwardObservationSupervisorV1, SupervisorError, MAX_JOURNAL_BYTES,\n)
 from forward.sequence_semantics_guard_v1 import SequenceSemanticsGuardV1
 from forward.sequence_semantics_v1 import SequenceSemanticsRegistryV1
 
@@ -73,6 +74,77 @@ class GuardSupervisorLabIntegrationTests(unittest.TestCase):
             report = supervisor.continuity_report(required_seconds=1, max_heartbeat_gap_seconds=2)
             self.assertFalse(report["proven"])
             self.assertEqual(report["reason"], "INTERRUPTION_RECORDED")
+
+
+    def test_supervisor_rejects_symlinked_ancestor_root(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            real = base / "real"
+            real.mkdir()
+            alias = base / "alias"
+            alias.symlink_to(real, target_is_directory=True)
+            supervisor = self.make_supervisor(alias / "nested")
+            with self.assertRaisesRegex(SupervisorError, "STORAGE_ROOT_COMPONENT_INVALID"):
+                supervisor.start()
+            self.assertFalse((real / "nested").exists())
+            supervisor.close()
+
+    def test_supervisor_rejects_journal_symlink(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            root = base / "ledger"
+            root.mkdir()
+            target = base / "outside.jsonl"
+            target.write_text("external-data\\n", encoding="utf-8")
+            (root / "supervisor_events.jsonl").symlink_to(target)
+            supervisor = self.make_supervisor(root)
+            supervisor._root_fd = supervisor._open_root_fd(create=False)
+            before = target.read_bytes()
+            with self.assertRaisesRegex(SupervisorError, "JOURNAL_OPEN_FAILED"):
+                supervisor._read_verified()
+            self.assertEqual(target.read_bytes(), before)
+            supervisor.close()
+
+    def test_supervisor_rejects_hard_link_journal(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            root = base / "ledger"
+            root.mkdir()
+            target = base / "outside.jsonl"
+            target.write_text("external-data\\n", encoding="utf-8")
+            (root / "supervisor_events.jsonl").hardlink_to(target)
+            supervisor = self.make_supervisor(root)
+            supervisor._root_fd = supervisor._open_root_fd(create=False)
+            before = target.read_bytes()
+            with self.assertRaisesRegex(SupervisorError, "JOURNAL_FILE_INVALID"):
+                supervisor._read_verified()
+            self.assertEqual(target.read_bytes(), before)
+            supervisor.close()
+
+    def test_supervisor_rejects_fifo_journal_without_blocking(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "ledger"
+            root.mkdir()
+            os.mkfifo(root / "supervisor_events.jsonl")
+            supervisor = self.make_supervisor(root)
+            supervisor._root_fd = supervisor._open_root_fd(create=False)
+            with self.assertRaisesRegex(SupervisorError, "JOURNAL_FILE_INVALID"):
+                supervisor._read_verified()
+            supervisor.close()
+
+    def test_supervisor_rejects_oversized_journal_without_modifying_it(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "ledger"
+            root.mkdir()
+            journal = root / "supervisor_events.jsonl"
+            payload = b"x" * (MAX_JOURNAL_BYTES + 1)
+            journal.write_bytes(payload)
+            supervisor = self.make_supervisor(root)
+            supervisor._root_fd = supervisor._open_root_fd(create=False)
+            with self.assertRaisesRegex(SupervisorError, "JOURNAL_SIZE_LIMIT_EXCEEDED"):
+                supervisor._read_verified()
+            self.assertEqual(journal.read_bytes(), payload)
+            supervisor.close()
 
 
 if __name__ == "__main__":
