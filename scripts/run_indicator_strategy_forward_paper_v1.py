@@ -88,7 +88,7 @@ def _decision_record(candidate, *, signal_bar, entry_bar, hashes, status, reason
         "status":status,"status_reasons":list(reasons),"input_sha256_by_timeframe":hashes,
         "cost_assumption_round_trip_bps":COST_BPS,
         "research_only":True,"performance_eligible":False,"training_label_eligible":False,
-        "decision_authority":False,"candidate_generation_authorized":False,
+        "decision_authority":False,"candidate_generation_authorized":False,"mother_selection_eligible":False,
         "risk_gate_bypass":False,"execution_enabled":False,"orders_placed":False,
         "outcome":None,"closed_at":None
     }
@@ -129,7 +129,9 @@ def _outcome(position, bar, exit_price, reason):
         "net_return_pct_assumption_20bps":round(net_pct,8),"cost_assumption_round_trip_bps":COST_BPS,
         "economics_status":"NOT_ECONOMICALLY_VALIDATED_FROM_SPOT" if short else "ASSUMPTION_BASED_SPOT_REFERENCE",
         "research_only":True,"performance_eligible":False,"research_label_eligible":True,
-        "training_label_eligible":False,"decision_authority":False,"execution_enabled":False,"orders_placed":False
+        "training_label_eligible":False,"candidate_generation_authorized":False,
+        "mother_selection_eligible":False,"decision_authority":False,"risk_gate_bypass":False,
+        "execution_enabled":False,"orders_placed":False
     }
 
 def process_new_closed_minutes(frames, state, decision_journal, outcome_journal, save_state=None):
@@ -258,7 +260,8 @@ def run_once(process_mode="ONE_SHOT"):
             "No model training, threshold tuning, strategy promotion or performance acceptance.",
             "Only data after the bootstrap cursor is included; no historical backfill."],
         "safety":{"research_only":True,"performance_eligible":False,"training_label_eligible":False,
-            "decision_authority":False,"candidate_generation_authorized":False,"risk_gate_bypass":False,
+            "candidate_generation_authorized":False,"mother_selection_eligible":False,
+            "decision_authority":False,"risk_gate_bypass":False,
             "execution_enabled":False,"orders_placed":False}}
     REPORT.write_text(json.dumps(report,indent=2,sort_keys=True)+"\n")
     return report
