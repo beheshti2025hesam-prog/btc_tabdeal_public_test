@@ -744,3 +744,23 @@ No PR was merged, no Release pointer changed, and no deployment/service restart 
 ### Mid-restore failure-injection proof — 2026-12-10
 
 At test time the #605 branch head was `b3966dba905e9eec7e653295e38ad078b39909e3` (same code/test content as `b4036df...`; later commits through `9d36a8...` were documentation-only). The complete `tests/strategy/test_mother_recovery_dependency_closure_v1.py` file passed (**8 passed**). The explicit `test_recovery_dependency_restore_cleans_partial_tree_after_mid_write_failure` injects an `OSError` after the first successful dependency write, asserts fail-closed `RESTORE_FAILED`, and verifies that the partial destination tree is removed. It ran from an isolated temporary clone; no production files were written.
+
+
+### Independent maintainer review handoff — 2026-12-10
+
+Posted explicit top-level maintainer review requests (review-only; no merge/deploy authorization) on:
+- #604 immutable source artifact store — comment `7582357946`; requests independent security review of descriptor-relative no-follow traversal, bounded/concurrent-growth reads, FIFO handling, atomic publication/fsync and malformed metadata contracts.
+- #605 Recovery/source→Journal→Replay — comment `7582358891`; requests independent review of source capture integrity, bounded zstd expansion/resource caps, atomic no-follow restore and mid-write cleanup, deterministic replay/tamper rejection and actual resource budget.
+- #607 pullback research — comment `7582359779`; requests independent strategy review of preregistration, TRANSITION isolation, parity/accounting, holdout protocol and costs/net expectancy/drawdown/missed-trade gates. Explicitly highlights zero candidates in the latest 96 windows.
+
+Exact current-head CI rechecked 2026-12-10:
+- #604 `8a3a7c83...`: 3/3 success (full repository regression, Native OHLCV Dashboard Single Path, Native OHLCV Browser Render Smoke).
+- #605 `7720fd73...`: 3/3 success (same three workflows).
+- #607 `b06a2e94...`: 3/3 success (same three workflows).
+
+Review governance:
+- All three PRs remain OPEN/DRAFT.
+- #604 has author-authored COMMENTED reviews only; #605 has author-authored COMMENTED reviews only and its two inline threads are resolved by the author. #607 has no reviews.
+- No independent maintainer approval has been received. No reviewer usernames were available from the current repository review metadata, so no arbitrary reviewer was assigned/requested. The explicit maintainer requests are posted in each PR conversation; awaiting a real maintainer response.
+- #576 remains OPEN; zero-candidate research is not accepted as strategy coverage.
+- No PR merge, Ready-for-review transition, production deployment, service restart, Release pointer change or order activation was performed.
