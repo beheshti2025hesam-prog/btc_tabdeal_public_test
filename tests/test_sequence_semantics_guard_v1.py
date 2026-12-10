@@ -22,6 +22,14 @@ SCOPE = {
 }
 
 
+class FakeCapabilities:
+    def __init__(self, *, exact_replay=False, semantic_class="OPAQUE_METADATA"):
+        self.verified = True
+        self.exact_payload_replay_only = exact_replay
+        self.semantic_class = semantic_class
+        self.supports_scalar_sequence_integrity = False
+
+
 class FakeRegistry:
     def __init__(self, *, status="UNKNOWN", exact_replay=False, semantic_class="OPAQUE_METADATA"):
         self.record = {
@@ -39,7 +47,12 @@ class FakeRegistry:
         return self.record
 
     def resolve(self, record_id, *, expected_key):
-        raise ValueError("test fixture has no verified capability")
+        if self.record["status"] != "VERIFIED" or self.record["key"] != expected_key:
+            raise ValueError("test fixture has no verified capability")
+        return FakeCapabilities(
+            exact_replay=self.record["capabilities"]["exact_payload_replay_only"],
+            semantic_class=self.record["semantic_class"],
+        )
 
 
 def make_guard(registry=None, **kwargs):
@@ -77,7 +90,7 @@ class SequenceSemanticsGuardTests(unittest.TestCase):
         self.assertEqual(guard.observe(payload).status, "OPAQUE_RETAINED")
 
     def test_exact_payload_replay_is_idempotent_only_when_registry_allows_it(self):
-        guard = make_guard(FakeRegistry(exact_replay=True))
+        guard = make_guard(FakeRegistry(status="VERIFIED", exact_replay=True))
         payload = b'{"trade":{"sequence":1,"price":"1"}}'
         self.assertEqual(guard.observe(payload).status, "OPAQUE_RETAINED")
         replay = guard.observe(payload)
