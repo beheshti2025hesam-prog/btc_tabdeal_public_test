@@ -774,3 +774,16 @@ Review governance:
 - Exact PR #605 head: `e1595969c7104f0023292f14ccdbee2fe6cf8521`.
 - Exact-head full repository regression: **1,939 passed + 84 subtests passed**. Native dashboard single-path and browser-render checks also passed.
 - This remains an isolated PR test/recovery result. No production restore, merge, VPS mutation, service restart, or order activation was performed. Independent maintainer review remains outstanding.
+
+
+## 2026-12-10 VPS / offsite recovery audit — read-only findings
+
+- Local Restic repository: **5,158,798,702 bytes** (about 5.16 GB), 358 files observed; latest snapshot metadata file timestamp observed at **2026-12-10 06:39 UTC**. The repository is on the same VPS, so it is not an independent offsite copy.
+- Same-host restore marker exists with `status=PASS`, snapshot ID `ec1e3f3d1a842e48cc1c559702cf55b49d71b583402027e838f71a9ff0908391`, created `2026-12-10T06:39:43Z`. This is a same-host `/var/tmp` restore drill, not a replacement-host restore.
+- Replacement-host restore attestation JSON, signature, and expected public key are absent. Retention pruning must remain blocked.
+- The 2026-12-07 encrypted recovery capsule is **18,369,148 bytes**. Its actual SHA-256 was recomputed from the local encrypted file and matched both the sidecar and manifest exactly. This capsule is an application/operational recovery tier, not a full VPS/Restic image.
+- Dropbox `HES Trade Agent Backups` currently contains **364,211,075 bytes**, below the 400,000,000-byte hard cap but with only about 35.8 MB remaining. Its `restic-production-v1` remote folder exposes data-shard directories, while `keys`, `snapshots`, `index`, and `locks` are empty and no root config file is visible; it is not a usable full Restic repository.
+- Both `hes-encrypted-local-backup.timer` and `hes-restic-production-dropbox-sync.timer` are currently **disabled**. They were not enabled during this audit.
+- Critical scope drift must be reconciled before any sync is enabled: the deployed local backup script currently defines **61** root entries; the Dropbox sync validator accepts only **45** paths; the recovery README still describes a **43-root** snapshot. The sync script also has a 400 MB total-folder cap and a 128 MiB free-quota reserve, so the 5.16 GB local repository cannot be mirrored into the current Dropbox allowance.
+- App footprint measured at **11,883,872,256 bytes (~11.88 GB)**, about **1.88 GB above** the under-10-GB target. Largest top-level consumers: worktrees ~4.42 GB, candidates ~2.34 GB, releases ~1.84 GB, archive ~0.83 GB, staging ~0.57 GB. The root Git working tree contains numerous modified/untracked/deleted paths; no cleanup, pruning, or deletion was performed.
+- No VPS files, services, timers, backup repositories, release pointers, or trading execution settings were changed. No remote sync or retention operation was run. A second free storage destination with at least ~6 GB available, plus reconciliation of the 61/45/43-root scope contract, is required before full offsite recovery can be considered complete.
