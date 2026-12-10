@@ -102,6 +102,8 @@ class ForwardObservationSupervisorV1:
         return value.astimezone(timezone.utc).isoformat()
 
     def _open_root_fd(self, *, create: bool) -> int:
+        if not _NOFOLLOW or not hasattr(os, "supports_dir_fd") or os.open not in os.supports_dir_fd:
+            raise SupervisorError("SECURE_NOFOLLOW_OPEN_UNSUPPORTED")
         # Walk every component from "/" with openat + O_NOFOLLOW. Checking only
         # Path.is_symlink() on the leaf misses symlinked ancestors and races.
         absolute = os.path.abspath(os.fspath(self.root))
@@ -155,28 +157,34 @@ class ForwardObservationSupervisorV1:
         return info
 
     def _acquire(self) -> None:
-        if self._root_fd is None:
-            self._root_fd = self._open_root_fd(create=True)
-        flags = os.O_CREAT | os.O_RDWR | _NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
         fd = None
         try:
-            fd = os.open("supervisor_writer.lock", flags, 0o600, dir_fd=self._root_fd)
-            self._require_regular_single_link(fd, "WRITER_LOCK_FILE_INVALID")
-        except (OSError, SupervisorError) as exc:
+            if self._root_fd is None:
+                self._root_fd = self._open_root_fd(create=True)
+            flags = os.O_CREAT | os.O_RDWR | _NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+            try:
+                fd = os.open("supervisor_writer.lock", flags, 0o600, dir_fd=self._root_fd)
+                self._require_regular_single_link(fd, "WRITER_LOCK_FILE_INVALID")
+            except (OSError, SupervisorError) as exc:
+                if fd is not None:
+                    os.close(fd)
+                    fd = None
+                if isinstance(exc, SupervisorError):
+                    raise
+                raise SupervisorError("WRITER_LOCK_OPEN_FAILED") from exc
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as exc:
+                raise SupervisorError("WRITER_ALREADY_HELD") from exc
+            self._lock_fd = fd
+            fd = None
+        except Exception:
             if fd is not None:
                 os.close(fd)
-            if isinstance(exc, SupervisorError):
-                raise
-            raise SupervisorError("WRITER_LOCK_OPEN_FAILED") from exc
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as exc:
-            os.close(fd)
-            raise SupervisorError("WRITER_ALREADY_HELD") from exc
-        except Exception:
-            os.close(fd)
+            if self._lock_fd is None and self._root_fd is not None:
+                os.close(self._root_fd)
+                self._root_fd = None
             raise
-        self._lock_fd = fd
 
     def _read_verified(self) -> list[dict[str, Any]]:
         root_fd = self._ensure_root_fd()
