@@ -143,6 +143,15 @@ def test_pullback_continuation_is_visible_but_never_selected_by_mother(monkeypat
         10.0, 30.0, ("HTF_1H_DIRECTION", "PULLBACK_ZONE"), {"adx_14": 25.0},
     )
     monkeypatch.setattr(lane, "evaluate_indicator_family", lambda *a, **k: [pullback])
+    monkeypatch.setattr(lane, "diagnose_indicator_family", lambda *a, **k: {
+        "status": "READY", "candidate_count": 1,
+        "variant_diagnostics": [{
+            "variant_id": "pullback_continuation", "direction": "LONG",
+            "eligible": True, "reason_codes": [], "checks": {},
+        }],
+        "candidate_generation_authorized": False, "decision_authority": False,
+        "execution_enabled": False, "orders_placed": False,
+    })
     result = lane.evaluate_strategy_family_paper_lane(
         data=_inputs(), structure={"status": "OBSERVED", "regime": "DOWNTREND", "events": ["BOS_BEARISH"]},
         observed_at=datetime.now(timezone.utc), precision_entry_1m={"status": "READY"},
