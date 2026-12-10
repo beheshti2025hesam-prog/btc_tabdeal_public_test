@@ -216,5 +216,17 @@ class GuardSupervisorLabIntegrationTests(unittest.TestCase):
             supervisor.close()
 
 
+    def test_supervisor_repeated_directory_name_checks_only_leaf_permissions(self):
+        with tempfile.TemporaryDirectory() as temp:
+            parent = Path(temp) / "ledger"
+            parent.mkdir(mode=0o755)
+            parent.chmod(0o755)
+            root = parent / "ledger"
+            root.mkdir(mode=0o700)
+            supervisor = self.make_supervisor(root)
+            supervisor.start()
+            supervisor.stop("LAB_TEST_COMPLETE")
+
+
 if __name__ == "__main__":
     unittest.main()
