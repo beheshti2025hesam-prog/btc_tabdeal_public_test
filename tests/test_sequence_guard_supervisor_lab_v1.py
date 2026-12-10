@@ -266,5 +266,21 @@ class GuardSupervisorLabIntegrationTests(unittest.TestCase):
             self.assertEqual([event["event_no"] for event in events], list(range(1, 15)))
 
 
+    def test_supervisor_fails_closed_when_secure_open_is_unsupported(self):
+        import forward.observation_supervisor_v1 as supervisor_module
+        original = supervisor_module._NOFOLLOW
+        try:
+            supervisor_module._NOFOLLOW = 0
+            with tempfile.TemporaryDirectory() as temp:
+                root = Path(temp) / "ledger"
+                supervisor = self.make_supervisor(root)
+                with self.assertRaisesRegex(SupervisorError, "SECURE_NOFOLLOW_OPEN_UNSUPPORTED"):
+                    supervisor.start()
+                self.assertFalse(root.exists())
+                supervisor.close()
+        finally:
+            supervisor_module._NOFOLLOW = original
+
+
 if __name__ == "__main__":
     unittest.main()
