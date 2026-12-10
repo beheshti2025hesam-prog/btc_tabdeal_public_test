@@ -661,3 +661,22 @@ def test_lock_fifo_is_rejected_without_blocking(tmp_path):
     with pytest.raises(SupervisorError, match="WRITER_LOCK_FILE_INVALID"):
         s.start()
     s.close()
+
+
+def test_concurrent_heartbeats_are_serialized_into_one_valid_event_chain(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    clock = FakeClock()
+    s = supervisor(tmp_path, clock)
+    s.start()
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(
+            lambda index: s.heartbeat(healthy=True, reason_code=f"THREAD_{index}"),
+            range(24),
+        ))
+    s.stop()
+    assert len(results) == 24
+    lines = (tmp_path / "supervisor_events.jsonl").read_text().splitlines()
+    events = [json.loads(line) for line in lines]
+    assert [event["event_no"] for event in events] == list(range(1, 27))
+    assert sum(event["event_type"] == "HEARTBEAT" for event in events) == 24
