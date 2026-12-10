@@ -727,11 +727,11 @@ Verified bases:
 - #604 → #600 branch `feat/mother-immutable-source-replay-contract-v1-20261208`
 - #605 → #604 branch `feat/immutable-source-artifact-store-v1-20261208`
 
-All seven PRs remain OPEN/DRAFT/unmerged. Their exact head workflows are green: #585's 31 workflows succeeded; #595, #598, #599, #600, #604 and #605 each passed the three exact-head regression/native-OHLCV workflows. Do not merge out of order; independent review and approval remain required at each dependency boundary.
+All seven PRs remain OPEN/DRAFT/unmerged. Their exact head workflows are green: #585's 32 workflows succeeded; #595, #598, #599, #600, #604 and #605 each passed the three exact-head regression/native-OHLCV workflows. Do not merge out of order; independent review and approval remain required at each dependency boundary.
 
 Separate stacks:
 - #601 is a documentation/acceptance branch based on #600.
 - #602 → #603 is a separate News freshness/browser-smoke stack.
-- #577 → #607 is the separate strategy-coverage research stack; #607 is Draft, full CI green (1,783 repository tests + 84 subtests, plus both native OHLCV workflows). It is not part of the Recovery merge chain.
+- #577 → #607 is the separate strategy-coverage research stack; #577 has 32/32 workflows green; #607 is Draft, full CI green (1,783 repository tests + 84 subtests, plus both native OHLCV workflows). It is not part of the Recovery merge chain.
 
 No PR was merged, no Release pointer changed, and no deployment/service restart was performed in this work.
