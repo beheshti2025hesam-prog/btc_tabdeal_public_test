@@ -170,7 +170,7 @@ def test_open_position_is_resumed_after_restart_and_closed_once(tmp_path):
     )
     assert first.status == "TRACKING"
 
-    second_bar = bar(1700000900, high="106", low="101", close="105")
+    second_bar = bar(1700000900, high="106", low="99.5", close="105")
     resumed = run_paper_lifecycle_runtime(
         candidates_path=candidate_path,
         ledger_path=ledger_path,
