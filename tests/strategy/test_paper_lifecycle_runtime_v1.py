@@ -202,6 +202,19 @@ def test_open_position_is_resumed_after_restart_and_closed_once(tmp_path):
     assert resumed.snapshot.open_positions == ()
     assert resumed.snapshot.event_count == 2
 
+    # A second evaluator tick for the same candle must not enter candidate-2
+    # after candidate-1's position has closed later within that candle.
+    repeated = run_paper_lifecycle_runtime(
+        candidates_path=candidate_path,
+        ledger_path=ledger_path,
+        config_path=config_path,
+        bars=[first_bar, second_bar],
+        observed_at=observed(1700001800),
+    )
+    assert repeated.processed_candidate_ids == ()
+    assert repeated.snapshot.open_positions == ()
+    assert repeated.snapshot.event_count == 2
+
 
 def test_only_one_new_candidate_is_processed_per_closed_candle(tmp_path):
     config_path, candidate_path, ledger_path = setup(tmp_path)
