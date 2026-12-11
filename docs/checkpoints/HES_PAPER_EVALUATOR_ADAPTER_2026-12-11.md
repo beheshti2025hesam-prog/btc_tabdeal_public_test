@@ -19,7 +19,8 @@ Provide a controlled, one-shot bridge from the existing Strategy V2 candidate jo
 ## Risk handling
 - Before a new Paper fill, the adapter reconstructs the seven non-portfolio RiskChecks from the candidate's existing gate evidence and replaces the proxy `portfolio_exposure` check with a fresh replay-verified Paper ledger snapshot.
 - The exact existing RiskPolicyV1 contract must return `RISK_APPROVED`; missing, malformed, UNKNOWN, stale, future, or failed evidence blocks the candidate.
-- Existing open positions are advanced before new candidates, so stop/target handling is not held up by new-entry checks.
+- Existing open positions are advanced before new candidates, so stop/target handling is not held up by new-entry checks. Their management is not blocked if a later invocation uses a newer watermark; the watermark gates new fills only.
+- Candidate risk evidence itself must be timezone-aware and no older than 900 seconds; stale/future evidence is blocked before a new fill.
 - The fill engine independently enforces the one-open-position cap and post-fill geometry, net RR, sizing, costs, and adverse slippage.
 - The append-only Paper position ledger is the only durable lifecycle state. No second candidate cursor or outcome journal is introduced.
 
@@ -39,3 +40,12 @@ This is a one-shot command. No automated timer is created or modified. Until the
 ## Validation
 - New tests cover activation-watermark matching, post-watermark eligibility, pending next-bar behavior, actual portfolio RiskGate rejection on UNKNOWN evidence, and advancement/closure of an existing Paper position.
 - Exact-head full regression and workflow results are recorded in the PR after CI completes.
+
+## Current implementation snapshot
+- PR #618: https://github.com/beheshti2025hesam-prog/btc_tabdeal_public_test/pull/618
+- Branch: `feat/hes-paper-evaluator-adapter-v1-20261211`
+- Current head: `3d53c532368fee9283cf59ac82a6ab560dd0e907`
+- New files: `forward/paper_evaluator_adapter_v1.py`, `scripts/run_paper_evaluator_adapter_v1.py`, and `tests/strategy/test_paper_evaluator_adapter_v1.py`.
+- Updated bridge guard: activation watermark blocks new pre-activation fills, but does not prevent management/replay of an already-open Paper position.
+- Added regression cases for changed watermark while a position is open, stale risk evidence, UNKNOWN RiskGate evidence, next-bar wait, and stop closure.
+- PR remains OPEN/DRAFT/HOLD and unmerged. At this checkpoint no workflow run or combined status has yet been reported for the current head; do not call the adapter validated until exact-head CI passes.
