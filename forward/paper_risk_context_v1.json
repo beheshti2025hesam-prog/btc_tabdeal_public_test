@@ -54,10 +54,11 @@
     "single_writer": "BRIDGE_CALLS_SERIALIZED_BY_SIDECAR_LOCK; DIRECT_LEDGER_WRITES_MUST_NOT_RACE",
     "outcomes": "LEDGER_DERIVED_ACTUAL_PAPER_FILL_AND_EXIT_PRICES_FEES_AND_SLIPPAGE",
     "fail_closed": "MISSING_CORRUPT_STALE_FUTURE_OR_GAPPED_EVIDENCE_IS_UNKNOWN_OR_BLOCKED",
-    "note": "Runtime adapter is implemented but remains disabled. Activation requires an explicit operator-supplied positive epoch watermark and a pre-initialized regular non-symlink Paper ledger. No historical candidate backfill. When enabled, the active evaluator supplies only immediate next-bar candidates and the verified ledger-derived portfolio_exposure RiskCheck; missing/corrupt/stale/future/gapped evidence is UNKNOWN. Legacy theoretical cohorts remain unchanged. Candidate journal reads are bounded to the newest 2,048 records; if an open candidate identity falls outside this window, runtime blocks UNKNOWN rather than reconstructing an incomplete lifecycle.",
+    "note": "Runtime adapter is implemented but remains disabled. Activation requires an explicit operator-supplied positive epoch watermark and a pre-initialized regular non-symlink Paper ledger. No historical candidate backfill. When enabled, the active evaluator supplies only immediate next-bar candidates and the verified ledger-derived portfolio_exposure RiskCheck; missing/corrupt/stale/future/gapped evidence is UNKNOWN. Legacy theoretical cohorts remain unchanged. Candidate journal reads are bounded to the newest 2,048 records; if an open candidate identity falls outside this window, runtime blocks UNKNOWN rather than reconstructing an incomplete lifecycle. The runtime also enforces a maximum of three actual Paper entries per UTC day using OPENED events in this same ledger; the daily cap is not a signal quota and never forces an entry.",
     "enabled": false,
     "activation_watermark_epoch": null,
     "max_hold_seconds": 86400,
-    "candidate_journal_read_limit": 2048
+    "candidate_journal_read_limit": 2048,
+    "max_entries_per_utc_day": 3
   }
 }
