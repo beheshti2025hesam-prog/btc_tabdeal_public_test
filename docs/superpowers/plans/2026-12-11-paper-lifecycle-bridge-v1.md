@@ -37,9 +37,9 @@
 
 **Interfaces:**
 - Consumes existing `PaperPositionLedgerV1`, `PaperNextBarFillEngineV1`, `RiskCheck`, and `RiskGateV1`.
-- Produces the expected API for Task 2: `PaperLifecycleBridgeV1(ledger, engine, *, initial_equity, activation_watermark, max_hold_seconds=86400)`; `process_candidate(candidate, bars)`; `build_portfolio_exposure_check(snapshot, *, observed_at, lifecycle_status="VERIFIED", max_total_risk_fraction="0.005", max_gross_exposure_fraction="1")`.
+- Produces the expected API for Task 2: `PaperLifecycleBridgeV1(ledger, engine, *, initial_equity, activation_watermark, max_hold_seconds=86400)`; `process_candidate(candidate, bars)`; `build_portfolio_exposure_check(snapshot, *, observed_at, market_data_observed_at=None, lifecycle_status="VERIFIED", max_age_seconds=900, max_total_risk_fraction="0.005", max_gross_exposure_fraction="1")`.
 
-- [ ] Write tests for new-candidate next-bar fill, immediate same-bar stop/target evaluation, multi-bar close, deterministic replay after restart, duplicate suppression, pre-activation rejection, symbol/timeframe and candle-gap rejection, and fail-closed RiskGate adapter.
+- [ ] Write tests for new-candidate next-bar fill, immediate same-bar stop/target evaluation, multi-bar close, deterministic replay after restart, duplicate suppression, pre-activation rejection, symbol/timeframe candle-gap rejection, closed-candidate replay without bars, candidate-ID collision, symlinked lifecycle lock, and fail-closed/freshness-aware RiskGate adapter.
 - [ ] Run the focused tests and verify they fail because the bridge API does not exist.
 
 ### Task 2: Implement the Paper lifecycle bridge
@@ -52,7 +52,7 @@
 - `PaperLifecycleResult`: immutable result with `status`, `reason_codes`, `candidate_event_id`, `position_id`, `fill_price`, `exit_price`, `processed_bars`, and optional verified `snapshot`.
 - `PaperLifecycleBridgeV1.process_candidate(candidate: Mapping[str, Any], bars: Sequence[Mapping[str, Any]]) -> PaperLifecycleResult`.
 - Bridge uses the append-only ledger as sole lifecycle state; existing open/closed events keyed by `source_event_id` make replay idempotent.
-- Bridge validates activation watermark, symbol, 15m timeframe, candle closure/OHLC, chronology and 900-second bar spacing before any new fill. A post-entry data gap returns BLOCKED and cannot emit a passing portfolio check.
+- Bridge validates activation watermark, symbol, 15m timeframe, candle closure/OHLC, chronology and 900-second bar spacing before any new fill. A dedicated sidecar lock serializes bridge read/validate/append operations across processes; direct ledger writes must not race the bridge. A post-entry data gap returns BLOCKED and cannot emit a passing portfolio check.
 - A new fill is followed immediately by `close_on_bar` on that same entry candle, then each subsequent contiguous closed candle until close or last available bar.
 - An already-open position is resumed from its ledger event; an already-closed candidate returns ALREADY_RESOLVED without writing.
 - No separate cursor/state journal; the caller supplies the complete contiguous bar suffix from the candidate's next bar so restart replay remains deterministic.
@@ -69,7 +69,7 @@
 **Interfaces:**
 - `build_portfolio_exposure_check` returns the repository's existing `RiskCheck(name="portfolio_exposure", ...)`.
 - PASS only for VERIFIED snapshots with positive equity, current lifecycle status, and open stop-risk/gross exposure within configured fractions.
-- UNKNOWN for missing/corrupt/stale/gapped/invalid snapshots; FAIL for verified snapshots exceeding a policy cap.
+- UNKNOWN for missing/corrupt/stale/future/gapped/invalid snapshots; FAIL for verified snapshots exceeding a policy cap. A market-data timestamp is required and must be no older than 900 seconds by default.
 - Evidence reference contains only non-secret ledger status/event-count and validation reason codes.
 
 - [ ] Test the adapter with all other seven required RiskChecks and the existing `RiskGateV1(RiskPolicyV1())`: verified ledger allows risk evidence to pass; corrupt/missing/stale ledger forces RISK_REJECTED.
