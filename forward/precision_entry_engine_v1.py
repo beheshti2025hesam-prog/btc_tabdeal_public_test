@@ -12,7 +12,7 @@ from typing import Any, Mapping
 import math
 import re
 
-from core.risk.decimal_math import decimal_ratio
+from core.risk.decimal_math import decimal_ratio, ratio_meets_minimum
 
 
 CONTEXT_SCHEMA = "hes_strategy_entry_context_v1"
@@ -135,8 +135,10 @@ def _valid_context(
                 worst_entry = low
                 risk, reward = stop - worst_entry, worst_entry - target
 
-            rr_decimal = decimal_ratio(reward, risk) if risk > 0 else Decimal("0")
-            if rr_decimal < Decimal(str(min_rr)):
+            if risk <= 0 or not ratio_meets_minimum(reward, risk, min_rr):
+                return None, "RISK_REWARD_BELOW_MINIMUM"
+            rr_decimal = decimal_ratio(reward, risk)
+            if not rr_decimal.is_finite():
                 return None, "RISK_REWARD_BELOW_MINIMUM"
 
             # The geometry and threshold decision above are Decimal-only. Convert
