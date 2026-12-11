@@ -305,6 +305,7 @@ def _read_paper_lifecycle_runtime_summary(
         runtime = report.get("paper_lifecycle_runtime")
         if not isinstance(runtime, dict):
             raise ValueError("PAPER_RUNTIME_EVIDENCE_MISSING")
+        result_status = str(runtime.get("status") or "UNKNOWN")
         if runtime.get("execution_enabled") is not False or runtime.get("orders_placed") is not False:
             raise ValueError("PAPER_RUNTIME_SAFETY_FLAGS_INVALID")
         snapshot = runtime.get("snapshot")
@@ -334,7 +335,6 @@ def _read_paper_lifecycle_runtime_summary(
             raise ValueError("PAPER_RUNTIME_OPEN_POSITION_COUNT_MISMATCH")
         if isinstance(snapshot, dict) and snapshot.get("status") != "VERIFIED":
             snapshot = None
-        result_status = str(runtime.get("status") or "UNKNOWN")
         freshness = "STALE" if age > 900 else "FRESH"
         status = result_status if freshness == "FRESH" else "STALE"
         if result_status == "VERIFIED" and (check is None or check.get("state") != "PASS"):
