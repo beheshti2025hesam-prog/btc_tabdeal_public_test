@@ -229,3 +229,21 @@ def test_mark_at_or_through_stop_blocks_portfolio_snapshot(tmp_path):
     snap = ledger.replay(initial_equity="10000", mark_prices={"BTC_USDT": "98"})
     assert snap.status == "BLOCKED"
     assert snap.reason_codes == ("OPEN_POSITION_STOP_BREACHED",)
+
+
+def test_replay_recovers_sealed_prefix_and_hot_tail(tmp_path):
+    import shutil
+    if shutil.which("zstd") is None:
+        pytest.skip("zstd CLI unavailable")
+    ledger = PaperPositionLedgerV1(tmp_path / "paper_positions.jsonl")
+    _open(ledger)
+    sealed = ledger.writer.seal()
+    assert sealed is not None
+    assert ledger.record_close(
+        event_id="e-close", position_id="p1", closed_at=T1,
+        exit_price="105", exit_fee="0.1", reason="PAPER_TAKE_PROFIT",
+    )
+    snap = ledger.replay(initial_equity="10000", mark_prices={})
+    assert snap.status == "VERIFIED"
+    assert snap.event_count == 2
+    assert snap.realized_pnl == Decimal("9.8")
