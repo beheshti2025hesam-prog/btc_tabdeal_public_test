@@ -288,6 +288,33 @@ def test_missing_candidate_identity_for_open_ledger_position_blocks_risk(tmp_pat
     assert resumed.portfolio_check.state == "UNKNOWN"
 
 
+def test_open_candidate_outside_bounded_journal_window_blocks_fail_closed(tmp_path):
+    config_path, candidate_path, ledger_path = setup(tmp_path)
+    config = json.loads(config_path.read_text())
+    config["paper_lifecycle_bridge"]["candidate_journal_read_limit"] = 1
+    config_path.write_text(json.dumps(config))
+    first_candidate = candidate()
+    write_candidates(candidate_path, [first_candidate])
+    first = run_paper_lifecycle_runtime(
+        candidates_path=candidate_path, ledger_path=ledger_path,
+        config_path=config_path, bars=[bar()],
+        observed_at=observed(1700000900),
+    )
+    assert first.status == "TRACKING"
+
+    write_candidates(candidate_path, [
+        first_candidate,
+        candidate("candidate-2", candidate_time=1700000900),
+    ])
+    resumed = run_paper_lifecycle_runtime(
+        candidates_path=candidate_path, ledger_path=ledger_path,
+        config_path=config_path, bars=[bar(), bar(1700000900)],
+        observed_at=observed(1700001800),
+    )
+    assert resumed.status == "BLOCKED"
+    assert resumed.portfolio_check.state == "UNKNOWN"
+
+
 def test_stale_or_future_market_data_never_passes_portfolio_check(tmp_path):
     for observed_time in (1700003000, 1700000000):
         config_path, candidate_path, ledger_path = setup(tmp_path)
