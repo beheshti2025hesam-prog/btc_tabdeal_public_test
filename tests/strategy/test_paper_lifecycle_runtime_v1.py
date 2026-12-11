@@ -295,7 +295,9 @@ def test_missing_candidate_identity_for_open_ledger_position_blocks_risk(tmp_pat
 
 def test_candidate_authority_or_riskgate_bypass_flags_are_rejected(tmp_path):
     for field in ("decision_authority", "risk_gate_bypass"):
-        config_path, candidate_path, ledger_path = setup(tmp_path / field)
+        case_dir = tmp_path / field
+        case_dir.mkdir()
+        config_path, candidate_path, ledger_path = setup(case_dir)
         row = candidate()
         row[field] = True
         write_candidates(candidate_path, [row])
