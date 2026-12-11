@@ -12,6 +12,9 @@ class RiskPolicyV1:
         "entry_stop_target_geometry_valid",
         "risk_reward_gate_passed",
         "execution_disabled",
+        "portfolio_exposure",
+        "account_equity_and_sizing",
+        "execution_cost_model",
     )
     VALID_STATES = ("PASS", "FAIL", "UNKNOWN")
 
