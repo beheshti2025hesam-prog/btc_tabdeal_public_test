@@ -1,0 +1,32 @@
+import math
+import pytest
+
+from core.risk.decimal_math import as_finite_decimal, decimal_ratio, ratio_meets_minimum
+
+
+@pytest.mark.parametrize("numerator,denominator", [
+    ("0.03", "0.01"),
+    (0.03, 0.01),
+    (3, 1),
+])
+def test_exact_three_to_one_is_accepted(numerator, denominator):
+    assert ratio_meets_minimum(numerator, denominator, "3.0")
+
+
+def test_ratio_just_below_three_is_rejected():
+    assert not ratio_meets_minimum("0.02999999", "0.01", "3.0")
+
+
+def test_ratio_just_above_three_is_accepted():
+    assert ratio_meets_minimum("0.03000001", "0.01", "3.0")
+
+
+@pytest.mark.parametrize("value", [True, False, math.nan, math.inf, -math.inf, "NaN", ""])
+def test_invalid_values_are_rejected(value):
+    with pytest.raises(ValueError):
+        as_finite_decimal(value, allow_string=True)
+
+
+def test_ratio_rejects_non_positive_denominator():
+    with pytest.raises(ValueError):
+        decimal_ratio("1", "0")
