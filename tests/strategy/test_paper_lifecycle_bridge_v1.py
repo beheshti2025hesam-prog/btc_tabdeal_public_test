@@ -344,14 +344,16 @@ def test_closed_candidate_id_collision_is_rejected_without_relabeling_outcome(tm
 
 
 def test_candidate_must_match_configured_source_symbol_and_timeframe_scope(tmp_path):
-    ledger, bridge = _bridge(tmp_path / "paper.jsonl")
-    mismatches = (
-        {**_candidate(), "symbol": "ETH_USDT"},
-        {**_candidate(), "source": "untrusted_source"},
-        {**_candidate(), "timeframe": "1h"},
+    cases = (
+        ({**_candidate(), "symbol": "ETH_USDT"}, _bar(symbol="ETH_USDT"), None),
+        ({**_candidate(), "source": "untrusted_source"}, _bar(), None),
+        (_candidate(), _bar(), {"source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "1h"}),
     )
-    for candidate in mismatches:
-        result = bridge.process_candidate(candidate, [_bar()])
+    for index, (candidate, bar, scope) in enumerate(cases):
+        ledger, bridge = _bridge(tmp_path / f"paper-{index}.jsonl")
+        if scope is not None:
+            bridge.engine.config["scope"] = scope
+        result = bridge.process_candidate(candidate, [bar])
         assert result.status == "BLOCKED"
         assert result.reason_codes == ("PAPER_CANDIDATE_SCOPE_MISMATCH",)
-    assert ledger.replay(initial_equity="10000", mark_prices={}).event_count == 0
+        assert ledger.replay(initial_equity="10000", mark_prices={}).event_count == 0
