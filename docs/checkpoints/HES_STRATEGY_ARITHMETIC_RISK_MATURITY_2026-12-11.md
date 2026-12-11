@@ -2,16 +2,17 @@
 
 ## Scope and safety boundary
 
-This is an isolated candidate based on release commit `6f03a3fd42adfec6ab2e425f6709ef456ede8ea8` on branch `fix/hes-strategy-decimal-risk-maturity-v1-20261211`. The production checkout (`30794d906e2a8ec4ea401c967c32bee1b1c08164`) and active release pointer (`/opt/hes-trade-agent/current -> releases/6f03a3fd...`) were not modified. No service, timer, config, production artifact, release pointer, trade, or order was changed. No merge or deployment is authorized.
+This is an isolated candidate based on release commit `6f03a3fd42adfec6ab2e425f6709ef456ede8ea8` on branch `fix/hes-strategy-decimal-risk-maturity-v1-20261211`, tracked in Draft PR #613. The production checkout (`30794d906e2a8ec4ea401c967c32bee1b1c08164`) and active release pointer (`/opt/hes-trade-agent/current -> releases/6f03a3fd...`) were not modified. No service, timer, production artifact, release pointer, trade, or order was changed. No merge or deployment is authorized.
 
 ## Implemented P0 corrections
 
-1. Added `core/risk/decimal_math.py` as a small shared finite-Decimal parsing and high-precision ratio contract. It rejects booleans, unsupported types, NaN, infinities, and non-positive denominators.
+1. Added `core/risk/decimal_math.py` as a small shared finite-Decimal parsing and high-precision ratio contract. It rejects booleans, unsupported types, NaN, infinities, and non-positive denominators. Policy-floor comparison uses exact Decimal cross-multiplication rather than rounded division, preventing a tiny below-floor value from rounding up to equality.
 2. Fixed Precision Entry's exact-3R binary-float boundary defect. Geometry and the 3R comparison now use Decimal; the policy floor remains exactly 3.0. The output schema remains float-compatible after validation.
-3. Applied the shared Decimal ratio contract to the provenance-bound strategy entry-context builder and verifier, including LONG/SHORT entry-zone geometry.
+3. Applied the shared Decimal contract to the provenance-bound strategy entry-context builder and verifier, including LONG/SHORT entry-zone geometry.
 4. Applied the same contract to the forward Trend risk-evidence gate and Signal Agent geometry check.
 5. Converted Range's final entry/stop/target construction and gross/net cost-adjusted ratio gate to Decimal arithmetic. The research-only net floor remains `MIN_NET_RR_RESEARCH` (1.20); it was not promoted or changed.
-6. Hardened the legacy `RiskPolicy`: only typed LONG/SHORT enum decisions can pass; NO_TRADE, unknown decisions, non-RiskInput values, booleans, non-numeric values and non-finite numbers veto. Existing risk thresholds are unchanged.
+6. Hardened the legacy `core/risk/boundary.py::RiskPolicy`: only typed LONG/SHORT enum decisions can pass; NO_TRADE, unknown decisions, non-RiskInput values, booleans, non-numeric values and non-finite numbers veto.
+7. Hardened the active `forward/RiskGateV1` / `RiskPolicyV1` evidence boundary: malformed/non-iterable checks, non-RiskCheck values, invalid states, empty evidence references, naive/future timestamps, duplicate check names, UNKNOWN or FAIL checks all fail closed. Even a custom policy cannot return approval with a malformed or non-PASS check.
 
 ## Position sizing and capital-risk status
 
@@ -23,15 +24,16 @@ Venue tick-size, quantity-step, minimum quantity/notional and contract-multiplie
 
 ## Validation evidence
 
-- Focused risk + strategy regression: **331 passed, 71 subtests passed**.
-- Full repository regression: **1,800 passed, 106 subtests; one unrelated failure** in `tests/test_mother_chat_v1.py::test_http_chat_routes_require_auth_and_preserve_read_only_boundary` (`MARKET_REVIEW` returned instead of `EXPLAIN_DECISION`). The exact same test fails on the untouched baseline worktree at `6f03a3fd...` with the same assertion, so it is pre-existing and unrelated to this candidate.
+- Focused risk + strategy + forward RiskPolicy/RiskGate/Signal integration regression: **382 passed, 71 subtests passed**.
+- Full repository regression: **1,811 passed, 106 subtests passed** with no failures on the latest full run. An earlier run intermittently failed one Mother-chat intent test; the same assertion was reproduced on the untouched baseline once, and the latest complete run passed it.
+- Paper-only position sizing, execution gate, strategy-family lane, Indicator forward-Paper, Mother family projection and Paper Evaluator/Journal linkage tests: **44 passed, 42 subtests passed**.
 - Deterministic exact-boundary stress: **100,000/100,000** constructed exact-3R LONG/SHORT contexts accepted by `_valid_context`; zero rejected. These are synthetic boundary vectors, not market observations or live rejection rates.
 - `git diff --check`: passed.
 
 ## Remaining maturity gates
 
 1. Independent review of the exact candidate commit and changed-file contract.
-2. Re-run focused/full regression on the final reviewed head; retain the known baseline Mother-chat failure as separately tracked.
+2. Re-run exact-head GitHub CI on the final code/documentation head.
 3. Paper-only end-to-end candidate → confirmation → Risk Gate → sizing → Journal replay across the authorized strategy lanes; prove identical source snapshots, stable decisions and deterministic replay.
 4. Verify the family-wide shared capital/risk/sizing contract before any family activation. Preserve Risk Gate veto and NO TRADE.
 5. Add tick/lot/min-notional/contract constraints only from authoritative execution-instrument metadata, then adversarially test quantity rounding and worst-case risk after rounding.
