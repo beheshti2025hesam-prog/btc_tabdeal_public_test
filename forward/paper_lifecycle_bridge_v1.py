@@ -511,5 +511,10 @@ def build_portfolio_exposure_check(
     except (PaperLedgerError, TypeError, ValueError, ArithmeticError):
         detail = "PAPER_PORTFOLIO_EVIDENCE_INVALID"
     event_count = snapshot.event_count if isinstance(snapshot, PaperPortfolioSnapshot) else 0
-    evidence_ref = f"paper-ledger:v1;state={state};events={event_count};detail={detail}"
+    daily_entry_count = str(entries_today) if entries_today is not None else "NA"
+    daily_entry_cap = str(max_entries_per_utc_day) if max_entries_per_utc_day is not None else "NA"
+    evidence_ref = (
+        f"paper-ledger:v1;state={state};events={event_count};"
+        f"daily_entries_utc={daily_entry_count};daily_cap_utc={daily_entry_cap};detail={detail}"
+    )
     return RiskCheck("portfolio_exposure", state, evidence_ref, observed_at)
