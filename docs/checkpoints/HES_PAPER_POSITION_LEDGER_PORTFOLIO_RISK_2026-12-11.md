@@ -11,11 +11,11 @@ Isolated implementation candidate; not connected to the active decision/Risk Gat
 
 ## New isolated contract
 - Explicit event types: `PAPER_POSITION_OPENED` and `PAPER_POSITION_CLOSED`.
-- Open event records position ID, source candidate ID, symbol/timeframe, side, quantity, entry/stop/target, entry fee, estimated exit fee, and timezone-aware open time.
+- Open event records position ID, source candidate ID, symbol/timeframe, side, quantity, entry/stop/target, entry fee, estimated exit cost, and timezone-aware open time.
 - Close event records position ID, exit price, actual exit fee, reason, and timezone-aware close time.
 - Replaying events reconstructs open positions, realized PnL, unrealized PnL, equity, gross exposure, and aggregate stop risk. LONG and SHORT use directional PnL and geometry.
 - Market marks are supplied by symbol. Missing mark, corrupt schema/history, duplicate IDs/position IDs, invalid geometry, invalid time, or invalid numeric input blocks the snapshot.
-- Capacity aggregator checks maximum concurrent positions, aggregate risk-to-stop (including entry fee and estimated exit fee) as a fraction of equity, and gross exposure as a fraction of equity. Defaults preserve one open Paper position, 0.5% aggregate stop-risk budget, and 100% gross exposure.
+- Capacity aggregator checks maximum concurrent positions, aggregate risk-to-stop (including entry fee and estimated exit cost) as a fraction of equity, and gross exposure as a fraction of equity. Defaults preserve one open Paper position, 0.5% aggregate stop-risk budget, and 100% gross exposure.
 - A mark at or through the active stop blocks the portfolio snapshot; the ledger does not silently assume a stop fill.
 - Event values are Decimal strings; this is a Paper accounting model, not venue tick/lot quantization or a verified exchange fill ledger.
 
