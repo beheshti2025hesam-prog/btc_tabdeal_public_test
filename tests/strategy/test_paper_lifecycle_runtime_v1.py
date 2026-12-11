@@ -157,9 +157,27 @@ def test_delayed_candidate_is_not_backfilled(tmp_path):
     assert result.portfolio_check.state == "PASS"
 
 
+def test_pre_activation_candidate_is_never_processed(tmp_path):
+    config_path, candidate_path, ledger_path = setup(tmp_path, watermark=1700000900)
+    write_candidates(candidate_path, [candidate(candidate_time=1700000000)])
+
+    result = run_paper_lifecycle_runtime(
+        candidates_path=candidate_path, ledger_path=ledger_path,
+        config_path=config_path, bars=[bar()],
+        observed_at=observed(1700000900),
+    )
+
+    assert result.processed_candidate_ids == ()
+    assert result.snapshot.event_count == 0
+    assert result.portfolio_check.state == "PASS"
+
+
 def test_open_position_is_resumed_after_restart_and_closed_once(tmp_path):
     config_path, candidate_path, ledger_path = setup(tmp_path)
-    write_candidates(candidate_path, [candidate()])
+    write_candidates(candidate_path, [
+        candidate(),
+        candidate("candidate-2", candidate_time=1700000900),
+    ])
     first_bar = bar()
     first = run_paper_lifecycle_runtime(
         candidates_path=candidate_path,
