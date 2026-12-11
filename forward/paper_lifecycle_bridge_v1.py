@@ -205,8 +205,6 @@ class PaperLifecycleBridgeV1:
                     or (expected_timeframe is not None and candidate.get("timeframe", "15m") != expected_timeframe)
                 ):
                     raise PaperLedgerError("PAPER_CANDIDATE_SCOPE_MISMATCH")
-            if candidate_time < self.activation_watermark:
-                raise PaperLedgerError("PRE_ACTIVATION_CANDIDATE_REJECTED")
             rows = [row for row, _raw in read_jsonl_entries(self.ledger.path)]
             opened_events = [
                 row for row in rows
@@ -214,6 +212,10 @@ class PaperLifecycleBridgeV1:
                 and row.get("event_type") == OPENED
                 and row.get("source_event_id") == candidate_id
             ]
+            # The activation watermark gates new fills, never the management of
+            # a position already opened under an earlier valid watermark.
+            if not opened_events and candidate_time < self.activation_watermark:
+                raise PaperLedgerError("PRE_ACTIVATION_CANDIDATE_REJECTED")
             if len(opened_events) > 1:
                 raise PaperLedgerError("DUPLICATE_CANDIDATE_OPEN_EVENTS")
             if opened_events:
