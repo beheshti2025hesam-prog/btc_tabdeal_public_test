@@ -208,6 +208,7 @@ def test_next_bar_fill_requires_matching_confirmation_and_risk_gate(tmp_path):
         candidate={
             **_candidate(),
             "gate_evidence": {
+                "structure": {"status": "OBSERVED", "regime": "UPTREND"},
                 "risk": {"state": "RISK_APPROVED"},
                 "confirmation": {"state": "CONFIRMED_SHORT"},
             },
