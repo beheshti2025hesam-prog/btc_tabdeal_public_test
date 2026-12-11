@@ -6,6 +6,7 @@ drawdown, RR, or portfolio threshold is hidden in this reference layer.
 
 from __future__ import annotations
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Literal, Sequence
 
 RiskCheckState = Literal["PASS","FAIL","UNKNOWN"]
@@ -26,6 +27,36 @@ class RiskGateResult:
     state: RiskState
     reason_codes: tuple[str, ...]
 
+
+
+def validate_risk_checks(checks, observed_at):
+    """Shared fail-closed integrity contract for every supplied RiskCheck."""
+    try:
+        checks = tuple(checks)
+    except TypeError:
+        return (), "RISK_CHECKS_INVALID"
+    if not isinstance(observed_at, datetime) or observed_at.tzinfo is None:
+        return checks, "RISK_OBSERVATION_TIMESTAMP_INVALID"
+    names = []
+    for check in checks:
+        if not isinstance(check, RiskCheck):
+            return checks, "RISK_CHECK_INVALID"
+        if (
+            not isinstance(check.name, str) or not check.name.strip()
+            or check.state not in ("PASS", "FAIL", "UNKNOWN")
+            or not isinstance(check.evidence_ref, str) or not check.evidence_ref.strip()
+            or not isinstance(check.observed_at, datetime)
+            or check.observed_at.tzinfo is None
+        ):
+            return checks, "RISK_CHECK_INVALID"
+        if check.observed_at > observed_at:
+            return checks, "FUTURE_RISK_EVIDENCE_REJECTED"
+        names.append(check.name)
+    if len(names) != len(set(names)):
+        return checks, "DUPLICATE_RISK_CHECK_NAME"
+    return checks, None
+
+
 class RiskGateV1:
     """Fail-closed boundary; a versioned policy must make risk decisions."""
 
@@ -33,7 +64,15 @@ class RiskGateV1:
         self.policy = policy
 
     def evaluate(self, *, observed_at, confirmation, checks: Sequence[RiskCheck] = ()) -> RiskGateResult:
-        checks = tuple(checks)
+        checks, input_error = validate_risk_checks(checks, observed_at)
+        if input_error:
+            return RiskGateResult(
+                observed_at=observed_at,
+                confirmation_state=getattr(confirmation, "state", "UNKNOWN"),
+                checks=checks,
+                state="RISK_REJECTED",
+                reason_codes=(input_error,),
+            )
         if self.policy is None:
             return RiskGateResult(
                 observed_at=observed_at,
@@ -48,7 +87,36 @@ class RiskGateV1:
             checks=checks,
         )
         if not isinstance(result, RiskGateResult):
-            raise TypeError("Risk policy must return RiskGateResult")
-        if any(c.state == "UNKNOWN" for c in result.checks) and result.state == "RISK_APPROVED":
-            raise ValueError("UNKNOWN risk check cannot produce approval")
+            return RiskGateResult(
+                observed_at=observed_at,
+                confirmation_state=getattr(confirmation, "state", "UNKNOWN"),
+                checks=checks,
+                state="RISK_REJECTED",
+                reason_codes=("RISK_POLICY_RESULT_INVALID",),
+            )
+        if result.state not in ("RISK_APPROVED", "RISK_REJECTED"):
+            return RiskGateResult(
+                observed_at=observed_at,
+                confirmation_state=result.confirmation_state,
+                checks=checks,
+                state="RISK_REJECTED",
+                reason_codes=("RISK_POLICY_STATE_INVALID",),
+            )
+        result_checks, result_error = validate_risk_checks(result.checks, observed_at)
+        if result.state == "RISK_APPROVED" and result_error:
+            return RiskGateResult(
+                observed_at=observed_at,
+                confirmation_state=result.confirmation_state,
+                checks=result_checks,
+                state="RISK_REJECTED",
+                reason_codes=(result_error,),
+            )
+        if result.state == "RISK_APPROVED" and any(check.state != "PASS" for check in result_checks):
+            return RiskGateResult(
+                observed_at=observed_at,
+                confirmation_state=result.confirmation_state,
+                checks=result_checks,
+                state="RISK_REJECTED",
+                reason_codes=("NON_PASS_RISK_CHECK_CANNOT_APPROVE",),
+            )
         return result
