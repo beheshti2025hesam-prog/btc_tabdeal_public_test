@@ -30,7 +30,7 @@ BASE_CONFIG = {
     },
     "paper_lifecycle_bridge": {
         "enabled": True,
-        "activation_watermark_epoch": 1700000000,
+        "activation_watermark_epoch": 1699999999,
         "market_data_max_age_seconds": 900,
     },
 }
@@ -79,7 +79,7 @@ def bar(open_time=1700000000, *, high="103", low="99.5", close="102"):
     }
 
 
-def setup(tmp_path, *, enabled=True, watermark=1700000000):
+def setup(tmp_path, *, enabled=True, watermark=1699999999):
     config = dict(BASE_CONFIG)
     config["paper_lifecycle_bridge"] = {
         **BASE_CONFIG["paper_lifecycle_bridge"],
@@ -141,7 +141,7 @@ def test_enabled_runtime_fills_only_at_the_immediate_next_closed_bar(tmp_path):
 
 
 def test_delayed_candidate_is_not_backfilled(tmp_path):
-    config_path, candidate_path, ledger_path = setup(tmp_path, watermark=1699999100)
+    config_path, candidate_path, ledger_path = setup(tmp_path, watermark=1699999099)
     write_candidates(candidate_path, [candidate(candidate_time=1699999100)])
 
     result = run_paper_lifecycle_runtime(
@@ -159,7 +159,7 @@ def test_delayed_candidate_is_not_backfilled(tmp_path):
 
 
 def test_pre_activation_candidate_is_never_processed(tmp_path):
-    config_path, candidate_path, ledger_path = setup(tmp_path, watermark=1700000900)
+    config_path, candidate_path, ledger_path = setup(tmp_path, watermark=1700000000)
     write_candidates(candidate_path, [candidate(candidate_time=1700000000)])
 
     result = run_paper_lifecycle_runtime(
