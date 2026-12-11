@@ -216,7 +216,7 @@ def test_open_position_is_resumed_after_restart_and_closed_once(tmp_path):
     assert repeated.snapshot.event_count == 2
 
 
-def test_only_one_new_candidate_is_processed_per_closed_candle(tmp_path):
+def test_multiple_eligible_candidates_for_one_bar_block_without_arbitrary_selection(tmp_path):
     config_path, candidate_path, ledger_path = setup(tmp_path)
     write_candidates(candidate_path, [candidate("candidate-a"), candidate("candidate-b")])
 
@@ -228,8 +228,11 @@ def test_only_one_new_candidate_is_processed_per_closed_candle(tmp_path):
         observed_at=observed(1700000900),
     )
 
-    assert len(result.processed_candidate_ids) == 1
-    assert result.snapshot.event_count == 1
+    assert result.status == "BLOCKED"
+    assert result.reason_codes == ("PAPER_RUNTIME_MULTIPLE_CANDIDATES_FOR_BAR",)
+    assert result.processed_candidate_ids == ()
+    assert result.snapshot.event_count == 0
+    assert result.portfolio_check.state == "UNKNOWN"
 
 
 def test_missing_or_corrupt_ledger_forces_unknown_portfolio_check(tmp_path):
