@@ -286,6 +286,8 @@ def _read_paper_lifecycle_runtime_summary(
                 raise ValueError("PAPER_RUNTIME_REPORT_PATH_UNSAFE")
         if not report_path.exists() or not report_path.is_file():
             raise ValueError("PAPER_RUNTIME_REPORT_UNAVAILABLE")
+        if report_path.stat().st_size > 2_000_000:
+            raise ValueError("PAPER_RUNTIME_REPORT_TOO_LARGE")
         raw = report_path.read_bytes()
         if len(raw) > 2_000_000:
             raise ValueError("PAPER_RUNTIME_REPORT_TOO_LARGE")
