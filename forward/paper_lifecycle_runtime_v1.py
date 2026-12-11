@@ -34,6 +34,8 @@ class PaperLifecycleRuntimeResult:
     lifecycle_results: tuple[PaperLifecycleResult, ...]
     snapshot: PaperPortfolioSnapshot | None
     portfolio_check: RiskCheck | None
+    entries_today: int | None = None
+    max_entries_per_utc_day: int | None = None
 
     def as_dict(self) -> dict[str, Any]:
         check = self.portfolio_check
@@ -42,6 +44,8 @@ class PaperLifecycleRuntimeResult:
             "status": self.status,
             "reason_codes": list(self.reason_codes),
             "processed_candidate_ids": list(self.processed_candidate_ids),
+            "entries_today": self.entries_today,
+            "max_entries_per_utc_day": self.max_entries_per_utc_day,
             "lifecycle_results": [
                 {
                     "status": item.status,
@@ -67,9 +71,25 @@ class PaperLifecycleRuntimeResult:
                 {
                     "status": snapshot.status,
                     "equity": str(snapshot.equity),
+                    "realized_pnl": str(snapshot.realized_pnl),
+                    "unrealized_pnl": str(snapshot.unrealized_pnl),
                     "gross_exposure": str(snapshot.gross_exposure),
                     "open_risk_to_stop": str(snapshot.open_risk_to_stop),
                     "open_position_count": len(snapshot.open_positions),
+                    "open_positions": [{
+                        "position_id": position.position_id,
+                        "symbol": position.symbol,
+                        "timeframe": position.timeframe,
+                        "side": position.side,
+                        "quantity": str(position.quantity),
+                        "entry_price": str(position.entry_price),
+                        "stop_price": str(position.stop_price),
+                        "take_profit": str(position.take_profit),
+                        "opened_at": position.opened_at,
+                        "entry_fee": str(position.entry_fee),
+                        "estimated_exit_cost": str(position.estimated_exit_cost),
+                        "source_event_id": position.source_event_id,
+                    } for position in snapshot.open_positions],
                     "event_count": snapshot.event_count,
                     "reason_codes": list(snapshot.reason_codes),
                 }
@@ -130,9 +150,12 @@ def _result(
     lifecycle: tuple[PaperLifecycleResult, ...] = (),
     snapshot: PaperPortfolioSnapshot | None = None,
     check: RiskCheck | None = None,
+    entries_today: int | None = None,
+    max_entries_per_utc_day: int | None = None,
 ) -> PaperLifecycleRuntimeResult:
     return PaperLifecycleRuntimeResult(
-        status, reason_codes, processed, lifecycle, snapshot, check
+        status, reason_codes, processed, lifecycle, snapshot, check,
+        entries_today, max_entries_per_utc_day,
     )
 
 
@@ -470,6 +493,7 @@ def run_paper_lifecycle_runtime(
             status, observed, tuple(dict.fromkeys(reasons)),
             processed=tuple(processed_ids), lifecycle=tuple(lifecycle_results),
             snapshot=snapshot, check=check,
+            entries_today=entries_today, max_entries_per_utc_day=max_daily_entries,
         )
     except (OSError, ValueError, TypeError, KeyError, ArithmeticError, OverflowError) as exc:
         reason = str(exc) if isinstance(exc, ValueError) else "PAPER_RUNTIME_INPUT_INVALID"
