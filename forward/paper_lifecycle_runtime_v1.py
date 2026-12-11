@@ -338,18 +338,21 @@ def run_paper_lifecycle_runtime(
             and row.get("candidate_time") == latest_close - 900
             and (row.get("candidate_event_id") or row.get("event_id")) not in open_ids
         ]
-        fresh_candidates.sort(
-            key=lambda row: (
-                row.get("candidate_time", 0),
-                str(row.get("candidate_event_id") or row.get("event_id") or ""),
-            )
-        )
         # If a position was open at the start of this candle, do not open a
         # second candidate at the same candle's open even if the old position
-        # exits later within that candle.
-        candidates_to_process = open_candidates + (
-            fresh_candidates[:1]
-            if not open_candidates and not position_occupied_bar_open else []
+        # exits later within that candle. If multiple fresh candidates compete
+        # for one bar, do not choose arbitrarily; block and require upstream
+        # consensus/routing to produce a single eligible candidate.
+        if not open_candidates and not position_occupied_bar_open and len(fresh_candidates) > 1:
+            return _result(
+                "BLOCKED", observed, ("PAPER_RUNTIME_MULTIPLE_CANDIDATES_FOR_BAR",),
+                snapshot=snapshot,
+                check=_unknown_check(observed, "MULTIPLE_CANDIDATES_FOR_BAR"),
+            )
+        candidates_to_process = (
+            open_candidates
+            if open_candidates else
+            fresh_candidates[:1] if not position_occupied_bar_open else []
         )
         processed_ids: list[str] = []
         lifecycle_results: list[PaperLifecycleResult] = []
