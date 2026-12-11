@@ -325,6 +325,8 @@ def run_paper_lifecycle_runtime(
                 and row.get("preapproval_paper_eligible") is True
                 and row.get("execution_enabled") is False
                 and row.get("orders_placed") is False
+                and row.get("decision_authority", False) is False
+                and row.get("risk_gate_bypass", False) is False
                 and row.get("source") == source
                 and row.get("symbol") == symbol
                 and row.get("timeframe", "15m") == timeframe
