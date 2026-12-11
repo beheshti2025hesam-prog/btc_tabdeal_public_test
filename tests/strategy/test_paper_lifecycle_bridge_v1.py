@@ -357,3 +357,16 @@ def test_candidate_must_match_configured_source_symbol_and_timeframe_scope(tmp_p
         assert result.status == "BLOCKED"
         assert result.reason_codes == ("PAPER_CANDIDATE_SCOPE_MISMATCH",)
         assert ledger.replay(initial_equity="10000", mark_prices={}).event_count == 0
+
+
+def test_activation_watermark_is_exclusive_at_equal_timestamp(tmp_path):
+    ledger, bridge = _bridge(
+        tmp_path / "paper.jsonl", activation_watermark=1700000000
+    )
+    result = bridge.process_candidate(_candidate(), [_bar()])
+    snapshot = ledger.replay(
+        initial_equity="10000", mark_prices={}, require_marks=False
+    )
+    assert result.status == "BLOCKED"
+    assert result.reason_codes == ("PRE_ACTIVATION_CANDIDATE_REJECTED",)
+    assert snapshot.event_count == 0
