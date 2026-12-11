@@ -6,9 +6,9 @@
 - [x] Add bounded, symlink-safe, scope-checked, freshness-checked report reader.
 - [x] Add read-only Mother dashboard panel for Paper portfolio and RiskGate state.
 - [x] Add runtime serialization, stale/unsafe report, and UI wiring tests.
-- [ ] Run exact-head full repository regression.
-- [ ] Run Dashboard Single Path and Browser Render Smoke.
-- [ ] Independent review; leave Draft/HOLD until accepted.
+- [x] Run exact-head full repository regression: 1,902 passed + 106 subtests.
+- [x] Dashboard Single Path: 135 passed + 19 subtests; Browser Render Smoke: success, no console/browser errors.
+- [x] Independent review: no ledger read/write, no execution path, and stale/unsafe reports fail closed; leave Draft/HOLD.
 
 ## Acceptance
 - No second ledger/journal or market-data fetch.
