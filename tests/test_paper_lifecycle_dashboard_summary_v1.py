@@ -131,7 +131,8 @@ def test_blocked_snapshot_is_not_exposed_as_verified_positions(tmp_path):
     payload["paper_lifecycle_runtime"]["snapshot"]["reason_codes"] = ["LEDGER_REPLAY_BLOCKED"]
     _write_report(tmp_path, payload)
     result = _read_paper_lifecycle_runtime_summary(data_root=tmp_path, observed_at=NOW)
-    assert result["status"] == "TRACKING"
+    assert result["status"] == "UNKNOWN"
+    assert result["reason_codes"] == ["PAPER_RUNTIME_STATUS_SNAPSHOT_INCONSISTENT"]
     assert result["snapshot"] is None
 
 
