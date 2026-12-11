@@ -182,3 +182,67 @@ def test_family_paper_lane_router_grants_only_paper_shadow_authority(monkeypatch
     assert route["candidate_generation_authorized"] is False
     assert route["execution_enabled"] is False and route["orders_placed"] is False
     assert result["regime_consensus"]["status"] == "ALIGNED"
+
+
+
+def _multi_candidate_lane(monkeypatch, *, rr_values):
+    _patch_engines(monkeypatch)
+    trend = _candidate()
+    momentum = replace(trend, variant_id="momentum_breakout")
+    monkeypatch.setattr(lane, "evaluate_indicator_family", lambda *a, **k: [trend, momentum])
+    def fake_geometry(candidate, _close):
+        rr = rr_values[candidate.variant_id]
+        return {
+            "entry": 100.0, "stop_loss": 110.0, "take_profit": 70.0,
+            "rr": rr,
+        }
+    monkeypatch.setattr(lane, "geometry", fake_geometry)
+    def fake_risk(**kwargs):
+        approved = kwargs["proposal"].rr >= 3.0
+        state = "RISK_APPROVED" if approved else "RISK_REJECTED"
+        reasons = ("ALL_RISK_GATES_PASSED",) if approved else ("RISK_REWARD_BELOW_MINIMUM",)
+        check = SimpleNamespace(
+            name="risk_reward_gate_passed",
+            state="PASS" if approved else "FAIL",
+            evidence_ref="risk:rr",
+        )
+        sizing = SimpleNamespace(approved=approved, quantity=1.0, notional=100.0, risk_budget=0.5)
+        return {
+            "risk": SimpleNamespace(state=state, reason_codes=reasons, checks=(check,)),
+            "sizing": sizing, "risk_context_ok": True, "geometry_ok": True,
+            "rr_ok": approved, "config": {},
+        }
+    monkeypatch.setattr(lane, "evaluate_risk_evidence", fake_risk)
+    return lane.evaluate_strategy_family_paper_lane(
+        data=_inputs(),
+        structure={"status": "OBSERVED", "regime": "DOWNTREND", "events": ["BOS_BEARISH"]},
+        observed_at=datetime.now(timezone.utc),
+        precision_entry_1m={"status": "READY"},
+        news_context={"status": "READY", "veto_flags": []},
+    )
+
+
+def test_mother_selects_unique_fully_gated_candidate_without_variant_priority(monkeypatch):
+    result = _multi_candidate_lane(
+        monkeypatch,
+        rr_values={"trend_confirmation": 3.5, "momentum_breakout": 2.0},
+    )
+    assert result["candidate_count"] == 2
+    assert result["eligible_candidate_count"] == 1
+    assert result["selected_candidate"]["variant_id"] == "trend_confirmation"
+    assert result["selection_policy"] == "UNIQUE_FULLY_GATED_CANDIDATE"
+    assert result["selection_reason_codes"] == ["ONLY_ONE_CANDIDATE_PASSED_ALL_GATES"]
+
+
+def test_mother_blocks_when_multiple_candidates_pass_every_gate(monkeypatch):
+    result = _multi_candidate_lane(
+        monkeypatch,
+        rr_values={"trend_confirmation": 3.5, "momentum_breakout": 3.25},
+    )
+    assert result["candidate_count"] == 2
+    assert result["eligible_candidate_count"] == 2
+    assert result["selected_candidate"] is None
+    assert result["selected_candidate_id"] is None
+    assert result["selection_policy"] == "AMBIGUOUS_MULTIPLE_FULLY_GATED_CANDIDATES"
+    assert result["status"] == "MULTIPLE_ELIGIBLE_CANDIDATES_REVIEW_REQUIRED"
+    assert result["reason_codes"] == ["MULTIPLE_ELIGIBLE_CANDIDATES_REVIEW_REQUIRED"]
