@@ -275,6 +275,7 @@ def test_symlinked_ledger_is_rejected_without_touching_target(tmp_path):
 
 def test_symlinked_candidate_journal_is_rejected(tmp_path):
     config_path, candidate_path, ledger_path = setup(tmp_path)
+    candidate_path.write_text("")
     candidate_path.unlink()
     target = tmp_path / "outside-candidates.jsonl"
     write_candidates(target, [candidate()])
