@@ -296,7 +296,8 @@ def evaluate_strategy_family_paper_lane(
         blocked_reasons = sorted(set(consensus_blocks))
         router_reasons = sorted(set(router_blocks))
         diagnostic_reasons = _no_candidate_diagnostics(indicator_regimes) if not candidates else []
-        all_reasons = sorted(set((*blocked_reasons, *router_reasons, *diagnostic_reasons)))
+        regime_reasons = sorted(set((*blocked_reasons, *diagnostic_reasons)))
+        all_reasons = sorted(set((*regime_reasons, *router_reasons)))
         regime_blocked = bool(
             blocked_reasons
             or "15M_REGIME_NOT_DIRECTIONAL" in diagnostic_reasons
@@ -317,7 +318,7 @@ def evaluate_strategy_family_paper_lane(
                 ) else "NOT_EVALUATED",
                 "indicator_regimes": indicator_regimes,
                 "structure_regime": structure.get("regime"),
-                "reason_codes": reasons,
+                "reason_codes": regime_reasons,
             },
             "research_families": {"range_mean_reversion": range_research},
             "paper_candidate_generation_authorized": True, "decision_authority": False,
