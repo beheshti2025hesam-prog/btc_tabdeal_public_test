@@ -339,7 +339,7 @@ def run_paper_lifecycle_runtime(
             candidate_time = row.get("candidate_time")
             return (
                 type(candidate_time) is int
-                and candidate_time >= watermark
+                and candidate_time > watermark
                 and row.get("preapproval_paper_eligible") is True
                 and row.get("execution_enabled") is False
                 and row.get("orders_placed") is False
