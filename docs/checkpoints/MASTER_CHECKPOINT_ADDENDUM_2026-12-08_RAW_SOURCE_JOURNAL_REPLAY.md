@@ -815,3 +815,51 @@ Review governance:
 7. Only after all gates pass, propose enabling schedules and retention. Preserve every existing recovery copy until then.
 
 **Safety status:** This is an approved architecture decision, not an authorization to change cloud data, credentials, production binaries, timers, retention, or live deployment. Those remain gated by the sequence above.
+
+
+## 2026-12-11 — safe execution audit and delivery-critical corrections
+
+### PR #604 → #605 exact-chain revalidation
+
+- PR #604 remains OPEN / Draft / unmerged at head `8a3a7c83f7dba884a04f4434b04cd090ba094208`; its three exact-head workflows (full repository regression, dashboard-native, browser-render) completed successfully.
+- PR #605 remains OPEN / Draft / unmerged at head `261a487fd6c9da0a1c65d12be7e099830a943ba7`. The latest commit is documentation-only; the latest code/test head remains `b4036df6150048eb4c931b03aab15510a65510a0`. The three workflows on the current PR head completed successfully.
+- Current ancestry is synchronized: #605 is **174 commits ahead / 0 behind** #604, and the merge base is exactly #604 head. No commit transfer, rebase, retarget, or duplicate artifact store is needed.
+- Revalidated implementation boundaries: #604 uses descriptor-relative no-follow traversal, regular-file checks, nonblocking opens, bounded reads and digest/length verification. #605 uses the shared confined reader, canonical recovery-path bindings, per-segment decompression cap 512 MiB, total logical-stream cap 1 GiB, 60-second timeout and bounded temporary output; restore writes use descriptor-relative no-follow/exclusive creation.
+- Restore destination creation enforces an owner-controlled parent with no group/other write permission. Cleanup errors are surfaced rather than silently treated as success. **Residual review item:** failure cleanup still calls path-based `shutil.rmtree(destination)`; the current recovery test file covers injected cleanup failure but does not demonstrate an adversarial same-UID ancestor replacement during cleanup. Keep the stack HOLD until cleanup is anchored to the validated parent descriptor, or the private-parent threat model is explicitly accepted and the missing race case is tested.
+- Existing review submissions are owner-authored technical comments, not a separate human approval. The project remains a two-person owner/technical-agent workflow: the owner retains final acceptance authority. No merge, deployment, release-pointer change, service restart, or execution-authority increase is implied by green CI.
+
+### Single-VPS and production state — read-only
+
+- Active production Git HEAD remains `30794d906e2a8ec4ea401c967c32bee1b1c08164`, branch `feat/no-trade-counterfactual-maturity-v2`; active `current` resolves to release `6f03a3fd42adfec6ab2e425f6709ef456ede8ea8`.
+- The production checkout remains dirty with pre-existing modified/untracked/deleted paths. Do not reset, clean, prune, or use it as a test workspace.
+- Disk audit: 70% used, approximately 23 GB free. No production files, services, timers, Journal, backup objects, release pointers, or trading settings were changed during this audit.
+
+### Restic scope — exact producer/snapshot comparison
+
+- The installed Restic producer declares **61 logical ROOTS entries**, which resolve to **60 unique paths**.
+- Latest full snapshot `ec1e3f3d1a842e48cc1c559702cf55b49d71b583402027e838f71a9ff0908391` (2026-12-10 06:38:58 UTC) contains **60 paths**; its path set exactly matches the 60 unique producer paths (zero missing, zero unexpected).
+- The current retention planner requires **44 paths**; all 44 are present in that snapshot. It is a subset check, not a complete producer/manifest equality check.
+- The Dropbox sync validator still requires `len(snapshot.paths) == 45` (and checks three release targets). The actual verified snapshot has 60 paths, so this stale count gate rejects the current full snapshot even though the producer and snapshot agree exactly. Its error label also says `NO_VALID_44_ROOT_FULL_SNAPSHOT`, which does not match the literal 45-path condition.
+- Do not change the count to 60 by guesswork. First create one canonical path manifest from the actual producer, bind it to the snapshot and test the producer, retention planner, sync validator and recovery documentation against that same manifest. No sync or retention action is authorized before this reconciliation.
+
+### Dropbox / MEGA capacity and compatibility — read-only
+
+- Dropbox active remotes in the protected rclone config are `hesdropbox` and `hesbox`; no `hesmega` remote is configured there. Credentials were not read or displayed.
+- Installed rclone is `v1.60.1-DEV` with no build tags; `rclone help backend mega` returns “didn't find backend called mega”. The current production binary therefore cannot use MEGA. Do not replace the production binary or alter credentials/configuration during this audit.
+- Dropbox `HES Trade Agent Backups`: **24 files / 364,211,075 bytes**, within its 400,000,000-byte root cap; the read-only retention plan found zero prune candidates and 17 unknown objects (49,858,969 bytes) that must remain preserved.
+- Dropbox `HES Trade Agent Backup Staging`: **7 files / 357,101,008 bytes**, including the older 343,053,692-byte recovery core and candidate sidecar.
+- The global HES Dropbox audit sums both roots to **721,312,083 bytes** and reports 321,312,083 bytes above its 400,000,000-byte cap. However, the production sync script's cap guard counts only `HES Trade Agent Backups`, while the global audit's `GLOBAL_HES_ROOTS` includes both Backups and Backup Staging. This is a policy-scope mismatch, not permission to delete staging data. Preserve all files until the owner-approved cap scope and object classifications are reconciled.
+- Account quota reported 2 GiB total, 721,312,083 bytes used and 1,426,171,565 bytes free. Account free space does not override the stricter HES folder-cap policy.
+- The remote `RESTIC-RECOVERY-README.md` is dated 2026-11-24 and is stale relative to the 2026-12-10 snapshot. It describes the Dropbox core as an application/rebuild tier, not a complete OS image. Its historical statements must not be used as current full-system restore proof.
+- No upload, download-to-restore, delete, remote rename, sync, pruning, timer enablement, or MEGA write test was performed.
+
+### Next safe priority order
+
+1. Resolve the #605 cleanup threat-model/test gap without changing production; rerun exact-head security, regression and browser/dashboard workflows.
+2. Build and review one canonical Restic path manifest; align the producer (60 unique paths), retention gate (44-path subset), Dropbox sync gate (stale 45-path count), and recovery documentation.
+3. Diagnose MEGA compatibility using an isolated compatible client/binary; preserve production rclone and credentials until a separately approved test plan.
+4. Reconcile Dropbox Backups versus Backup Staging cap scope and classify every existing object; preserve unknown objects and all recovery copies.
+5. Only after scope, quota and MEGA compatibility are proven, request authorization for a harmless dedicated-folder upload/download/delete test and independent-host restore attestation.
+6. Keep PRs Draft/HOLD, production untouched, live orders disabled, and all Paper/Live authority unchanged.
+
+**Session result:** read-only evidence gathering and this checkpoint addendum only. No scheduled monitor was invoked; no production, backup, timer, cloud-object, release, or trading mutation was performed.
