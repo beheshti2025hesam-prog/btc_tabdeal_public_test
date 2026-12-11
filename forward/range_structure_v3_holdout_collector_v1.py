@@ -784,6 +784,8 @@ def archive_source_streams(
     for timeframe in TIMEFRAMES:
         path = archive_root / f"{timeframe}.jsonl"
         logical = raw_by_tf[timeframe]
+        if path.is_symlink():
+            raise IntegrityConflict("SOURCE_ARCHIVE_FILE_SYMLINK:" + timeframe)
         if not logical.endswith(b"\n"):
             raise IntegrityConflict("SOURCE_LOGICAL_STREAM_PARTIAL_LINE")
         with _exclusive_lock(path.with_name(path.name + ".lock")):
@@ -871,8 +873,12 @@ def finalize_daily_archive(
         raise IntegrityConflict("DAILY_DIRECTORY_SYMLINK")
     daily_dir.mkdir(parents=True, exist_ok=True)
     source_archives: dict[str, Any] = {}
+    raw_source_root = Path(evidence_dir) / "raw_sources"
+    _reject_symlink_components(
+        Path(evidence_dir), raw_source_root, "DAILY_SOURCE_DIRECTORY_SYMLINK"
+    )
     for timeframe in TIMEFRAMES:
-        source = Path(evidence_dir) / "raw_sources" / f"{timeframe}.jsonl"
+        source = raw_source_root / f"{timeframe}.jsonl"
         destination = daily_dir / f"{timeframe}.jsonl"
         if source.is_symlink() or destination.is_symlink():
             raise IntegrityConflict("DAILY_ARCHIVE_SYMLINK:" + timeframe)
@@ -957,7 +963,16 @@ def verify_daily_archive(daily_dir: Path) -> dict[str, Any]:
     if manifest.get("observed_capture_count", 0) and set(source_archives) != set(TIMEFRAMES):
         raise IntegrityConflict("DAILY_CAPTURE_ARCHIVE_INCOMPLETE")
     for timeframe, item in source_archives.items():
-        source = daily_dir / item["path"]
+        if (
+            not isinstance(item, Mapping)
+            or item.get("path") != f"{timeframe}.jsonl"
+            or type(item.get("size_bytes")) is not int
+            or item.get("size_bytes") < 0
+            or not isinstance(item.get("sha256"), str)
+            or not re.fullmatch(r"[0-9a-f]{64}", item["sha256"])
+        ):
+            raise IntegrityConflict("DAILY_ARCHIVE_PATH_OR_METADATA_INVALID:" + timeframe)
+        source = daily_dir / f"{timeframe}.jsonl"
         if source.is_symlink() or not source.is_file() or source.stat().st_size != item["size_bytes"]:
             raise IntegrityConflict("DAILY_ARCHIVE_SIZE_MISMATCH:" + timeframe)
         if _sha256_file(source) != item["sha256"]:
