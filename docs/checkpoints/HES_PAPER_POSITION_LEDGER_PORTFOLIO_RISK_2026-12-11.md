@@ -19,6 +19,13 @@ Isolated implementation candidate; not connected to the active decision/Risk Gat
 - A mark at or through the active stop blocks the portfolio snapshot; the ledger does not silently assume a stop fill.
 - Event values are Decimal strings; this is a Paper accounting model, not venue tick/lot quantization or a verified exchange fill ledger.
 
+## Next-bar Paper fill simulation candidate
+- Added `PaperNextBarFillEngineV1` as a separate, isolated simulation component. It requires a preapproval-Paper-eligible candidate with `RISK_APPROVED`, and a contiguous next 15m candle whose open time matches the candidate candle close (allowing one-second timestamp convention difference).
+- Simulated entry is the next candle open with adverse entry slippage; no fill is inferred from the candidate's reference price.
+- It revalidates post-fill LONG/SHORT geometry and net RR after fees and exit slippage, then recalculates quantity using the existing shared `size_position` function and checks the verified portfolio capacity before appending a Paper open event.
+- Exit simulation uses closed OHLC candles, adverse exit slippage, actual modeled exit fee, conservative stop-first handling when stop and target both touch in one candle, and a 24-hour timeout.
+- This engine remains isolated and is not yet wired into the long-running evaluator; config marks it `ISOLATED_CANDIDATE_NOT_CONNECTED_TO_ACTIVE_EVALUATOR`.
+
 ## Safety boundary
 - The module only records explicit Paper lifecycle events. It never promotes a strategy candidate into a fill, never submits an order, and never changes capital.
 - Config declares `ISOLATED_NOT_CONNECTED_TO_ACTIVE_DECISION_PATH`. Do not claim active Risk Gate portfolio protection until a deterministic Paper execution/fill source writes open/close events and the Risk Gate consumes a verified snapshot.
@@ -35,7 +42,6 @@ Isolated implementation candidate; not connected to the active decision/Risk Gat
 7. Keep max open positions = 1 until multi-position Paper evidence and independent approval.
 
 ## Known limitations / not yet proven
-- The current `run_strategy_policy_v2_forward_eval.py` adds candidate proposals directly to an `active` list and resolves them from later OHLC stop/target touches; its candidate entry is a 15m reference, explicitly not an execution fill. It does not model a next-bar fill or emit canonical position-open/close events.
-- Therefore the current evaluator cannot truthfully be wired to this ledger as if candidates were filled. A separately tested next-bar Paper fill model (with fee/slippage and post-fill geometry/sizing revalidation) is required before lifecycle integration.
+- The current `run_strategy_policy_v2_forward_eval.py` still adds candidate proposals directly to an `active` list and resolves them from later OHLC stop/target touches; its candidate entry is a 15m reference, not a fill. The new next-bar fill engine is separate and must be independently reviewed before it replaces this shortcut in the evaluator.
 - The Risk Gate still uses the explicit single-position proxy config until integration is completed.
 - CI and test counts are pending for this branch.
