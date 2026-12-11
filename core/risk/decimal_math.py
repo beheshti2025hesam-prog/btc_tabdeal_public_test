@@ -45,6 +45,15 @@ def decimal_ratio(numerator: Any, denominator: Any) -> Decimal:
 
 
 def ratio_meets_minimum(numerator: Any, denominator: Any, minimum: Any) -> bool:
-    """Compare a ratio with its unchanged policy floor using Decimal arithmetic."""
+    """Compare a ratio with its policy floor without division-rounding at the boundary."""
+    n = as_finite_decimal(numerator, allow_string=True)
+    d = as_finite_decimal(denominator, allow_string=True)
     floor = as_finite_decimal(minimum, allow_string=True)
-    return decimal_ratio(numerator, denominator) >= floor
+    if d <= 0:
+        raise ValueError("NON_POSITIVE_DENOMINATOR")
+    # Multiplication is exact when the context can hold the full coefficient
+    # product. This avoids a repeating/rounded quotient turning a just-below
+    # threshold value into an apparent equality.
+    with localcontext() as ctx:
+        ctx.prec = max(80, len(d.as_tuple().digits) + len(floor.as_tuple().digits) + 2)
+        return n >= d * floor
