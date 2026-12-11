@@ -16,7 +16,7 @@
 - Evaluate the entry candle immediately after fill; if stop and target both touch, use the existing conservative stop-first rule.
 - Single-writer only; maximum one open Paper position; no concurrency or multi-position enablement.
 - No retroactive activation: candidates older than the explicit activation watermark are rejected.
-- Require chronological, contiguous, closed 15m bars with matching symbol; data gaps or corrupt ledgers fail closed.
+- Require candidates to match the configured source, symbol, and timeframe scope; require chronological, contiguous, closed 15m bars with matching symbol; data gaps or corrupt ledgers fail closed.
 - Reuse existing fill engine, ledger, sizing, Decimal, and RiskGate contracts; do not create a second journal or duplicate policy.
 - Keep legacy theoretical candidate/outcome cohorts untouched and separate from actual-fill lifecycle outcomes.
 - Keep all PRs Draft/HOLD and unmerged.
