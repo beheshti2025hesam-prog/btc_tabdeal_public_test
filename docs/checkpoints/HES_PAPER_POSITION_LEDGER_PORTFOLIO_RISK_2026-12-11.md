@@ -35,7 +35,7 @@ Isolated implementation candidate; not connected to the active decision/Risk Gat
 7. Keep max open positions = 1 until multi-position Paper evidence and independent approval.
 
 ## Known limitations / not yet proven
-- This candidate does not create simulated fills from candidate events.
-- No current active Paper fill lifecycle was proven to emit canonical open/close events.
+- The current `run_strategy_policy_v2_forward_eval.py` adds candidate proposals directly to an `active` list and resolves them from later OHLC stop/target touches; its candidate entry is a 15m reference, explicitly not an execution fill. It does not model a next-bar fill or emit canonical position-open/close events.
+- Therefore the current evaluator cannot truthfully be wired to this ledger as if candidates were filled. A separately tested next-bar Paper fill model (with fee/slippage and post-fill geometry/sizing revalidation) is required before lifecycle integration.
 - The Risk Gate still uses the explicit single-position proxy config until integration is completed.
 - CI and test counts are pending for this branch.
