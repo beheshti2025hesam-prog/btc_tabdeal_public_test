@@ -173,7 +173,16 @@ class PaperNextBarFillEngineV1:
             ))
             if not sized.approved:
                 raise PaperLedgerError("POSITION_SIZING_REJECTED:" + sized.reason)
-            quantity = _d(str(sized.quantity), "SIZED_QUANTITY")
+            sized_quantity = _d(str(sized.quantity), "SIZED_QUANTITY")
+            risk_budget = self.equity * self.risk_fraction
+            risk_per_unit = abs(fill - stop) + fill * self.fee + stop * (self.fee + self.slippage)
+            if risk_per_unit <= 0:
+                raise PaperLedgerError("POST_FILL_RISK_PER_UNIT_INVALID")
+            with localcontext() as ctx:
+                ctx.prec = 80
+                quantity = min(sized_quantity, risk_budget / risk_per_unit)
+            if quantity <= 0:
+                raise PaperLedgerError("POST_FILL_QUANTITY_INVALID")
             entry_fee = quantity * fill * self.fee
             exit_cost = quantity * stop * (self.fee + self.slippage)
             symbol = candidate.get("symbol")
@@ -202,8 +211,8 @@ class PaperNextBarFillEngineV1:
                 raise PaperLedgerError("PAPER_OPEN_EVENT_ALREADY_EXISTS")
             return PaperFillResult(
                 "PAPER_POSITION_OPENED", (), candidate_id, position_id, opened_at,
-                side, fill, quantity, net_reward / net_risk, _d(str(sized.risk_budget), "RISK_BUDGET"),
-                _d(str(sized.notional), "NOTIONAL"), entry_fee, exit_cost,
+                side, fill, quantity, net_reward / net_risk, risk_budget,
+                quantity * fill, entry_fee, exit_cost,
             )
         except (PaperLedgerError, ValueError, TypeError, ArithmeticError, OverflowError) as exc:
             reason = str(exc) if isinstance(exc, PaperLedgerError) else "PAPER_FILL_INPUT_INVALID"
