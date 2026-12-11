@@ -145,16 +145,17 @@ class PaperEvaluatorAdapterV1:
         ordered_bars = tuple(sorted(bars, key=lambda row: int(row["open_time"])))
         results: list[PaperAdapterResult] = []
         snapshot = self.ledger.replay(
-            initial_equity=self.initial_equity,
-            mark_prices={ordered_bars[-1]["symbol"]: ordered_bars[-1]["close"]},
-            require_marks=True,
+            initial_equity=self.initial_equity, mark_prices={}, require_marks=False,
         )
         if snapshot.status != "VERIFIED":
             return (PaperAdapterResult("*", "BLOCKED", ("PAPER_LEDGER_REPLAY_BLOCKED",)),)
         open_candidate_ids = {position.source_event_id for position in snapshot.open_positions}
         rows = sorted(
             (row for row in candidates if isinstance(row, Mapping)),
-            key=lambda row: int(row.get("candidate_time", 0)),
+            key=lambda row: (
+                0 if self._candidate_id(row) in open_candidate_ids else 1,
+                int(row.get("candidate_time", 0)),
+            ),
         )
         for candidate in rows:
             try:
