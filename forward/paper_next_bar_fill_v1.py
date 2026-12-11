@@ -130,6 +130,9 @@ class PaperNextBarFillEngineV1:
             evidence = candidate.get("gate_evidence")
             if not isinstance(evidence, Mapping):
                 raise PaperLedgerError("GATE_EVIDENCE_MISSING")
+            structure = evidence.get("structure")
+            if not isinstance(structure, Mapping) or structure.get("status") != "OBSERVED" or structure.get("regime") == "UNKNOWN":
+                raise PaperLedgerError("STRUCTURE_EVIDENCE_NOT_VALID")
             risk = evidence.get("risk")
             if not isinstance(risk, Mapping) or risk.get("state") != "RISK_APPROVED":
                 raise PaperLedgerError("RISK_GATE_NOT_APPROVED")
