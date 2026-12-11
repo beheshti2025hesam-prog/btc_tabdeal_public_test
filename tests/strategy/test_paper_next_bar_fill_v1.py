@@ -13,6 +13,7 @@ CONFIG = {
     "slippage_fraction_per_side": 0.0005,
     "rr_minimum": 3.0,
     "safety": {"live_execution_enabled": False, "orders_placed": False},
+    "paper_fill_model": {"status": "ISOLATED_CANDIDATE_NOT_CONNECTED_TO_ACTIVE_EVALUATOR"},
     "portfolio_ledger": {
         "status": "ISOLATED_NOT_CONNECTED_TO_ACTIVE_DECISION_PATH",
         "max_open_positions": 1,
@@ -35,7 +36,10 @@ def _candidate(*, candidate_id="candidate-1", side="LONG", target="105", stop="9
         "preapproval_paper_eligible": True,
         "execution_enabled": False,
         "orders_placed": False,
-        "gate_evidence": {"risk": {"state": "RISK_APPROVED"}},
+        "gate_evidence": {
+            "risk": {"state": "RISK_APPROVED"},
+            "confirmation": {"state": "CONFIRMED_" + side},
+        },
     }
 
 
