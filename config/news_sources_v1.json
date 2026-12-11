@@ -241,6 +241,7 @@
       "name": "Bank of Canada — News RSS",
       "url": "https://www.bankofcanada.ca/utility/news/feed/",
       "host": "www.bankofcanada.ca",
+      "timeout_seconds": 10.0,
       "tier": "official_primary",
       "markets": [
         "crypto",
