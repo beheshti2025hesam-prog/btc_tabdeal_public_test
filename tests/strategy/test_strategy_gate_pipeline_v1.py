@@ -209,3 +209,40 @@ def test_structural_event_presence_uses_independent_candidate_direction_when_pro
     assert result["final_decision"] == "NO_TRADE"
     assert result["execution_enabled"] is False
     assert result["orders_placed"] is False
+
+
+def test_risk_gate_accepts_exact_3r_float_representation_noise_but_rejects_real_shortfall():
+    from types import SimpleNamespace
+    from forward.strategy_gate_pipeline_v1 import evaluate_risk_evidence
+
+    observed = datetime(2026, 12, 10, 17, 58, 53, tzinfo=timezone.utc)
+    confirmation = SimpleNamespace(state="CONFIRMED_SHORT")
+
+    # This is the exact live Paper shadow geometry that the family builder
+    # accepted as 3R, but the strict Decimal comparison rejected after the
+    # prices had already crossed a float boundary.
+    exact_boundary = SimpleNamespace(
+        direction="SHORT",
+        entry=47636.1,
+        stop_loss=48110.234052802734,
+        take_profit=46213.6978415918,
+    )
+    accepted = evaluate_risk_evidence(
+        proposal=exact_boundary, confirmation=confirmation, observed_at=observed,
+    )
+    assert accepted["geometry_ok"] is True
+    assert accepted["rr_ok"] is True
+
+    # A meaningful shortfall (about 2e-9 R) must remain rejected; this is not
+    # permission to lower the minimum 3R policy.
+    below_boundary = SimpleNamespace(
+        direction="SHORT",
+        entry=47636.1,
+        stop_loss=48110.234052802734,
+        take_profit=46213.6978425918,
+    )
+    rejected = evaluate_risk_evidence(
+        proposal=below_boundary, confirmation=confirmation, observed_at=observed,
+    )
+    assert rejected["geometry_ok"] is True
+    assert rejected["rr_ok"] is False
