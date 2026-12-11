@@ -424,6 +424,8 @@ def build_portfolio_exposure_check(
     max_total_risk_fraction: Any = "0.005",
     max_gross_exposure_fraction: Any = "1",
     max_open_positions: int = 1,
+    entries_today: int | None = None,
+    max_entries_per_utc_day: int | None = None,
 ) -> RiskCheck:
     """Adapt a current verified ledger snapshot to RiskPolicyV1's required check.
 
@@ -437,6 +439,16 @@ def build_portfolio_exposure_check(
         raise ValueError("PAPER_RISK_MAX_AGE_INVALID")
     if type(max_open_positions) is not int or max_open_positions < 1:
         raise ValueError("PAPER_RISK_MAX_OPEN_POSITIONS_INVALID")
+    if max_entries_per_utc_day is not None and (
+        type(max_entries_per_utc_day) is not int or max_entries_per_utc_day < 1
+    ):
+        raise ValueError("PAPER_RISK_MAX_DAILY_ENTRIES_INVALID")
+    if entries_today is not None and (
+        type(entries_today) is not int or entries_today < 0
+    ):
+        raise ValueError("PAPER_RISK_ENTRIES_TODAY_INVALID")
+    if (max_entries_per_utc_day is None) != (entries_today is None):
+        raise ValueError("PAPER_RISK_DAILY_ENTRY_EVIDENCE_INCOMPLETE")
     freshness_reference = freshness_reference_at or observed_at
     if (
         not isinstance(freshness_reference, datetime)
@@ -472,6 +484,13 @@ def build_portfolio_exposure_check(
             detail = "PAPER_LEDGER_NOT_VERIFIED"
         elif snapshot.equity <= 0:
             detail = "PAPER_EQUITY_INVALID"
+        elif (
+            max_entries_per_utc_day is not None
+            and entries_today is not None
+            and entries_today >= max_entries_per_utc_day
+        ):
+            state = "FAIL"
+            detail = "MAX_DAILY_PAPER_ENTRIES_REACHED"
         elif len(snapshot.open_positions) >= max_open_positions:
             state = "FAIL"
             detail = "MAX_OPEN_POSITIONS_REACHED"
