@@ -93,9 +93,13 @@ class PaperEvaluatorAdapterV1:
             if not isinstance(row, Mapping):
                 return None, (), "EXISTING_RISK_CHECK_INVALID"
             try:
+                check_time = _aware_datetime(row["observed_at"])
+                age = (observed_at - check_time).total_seconds()
+                if age < 0 or age > 900:
+                    return None, (), "EXISTING_RISK_EVIDENCE_STALE_OR_FUTURE"
                 checks.append(RiskCheck(
                     str(row["name"]), str(row["state"]), str(row["evidence_ref"]),
-                    _aware_datetime(row["observed_at"]),
+                    check_time,
                 ))
             except (KeyError, TypeError, ValueError):
                 return None, (), "EXISTING_RISK_CHECK_INVALID"
