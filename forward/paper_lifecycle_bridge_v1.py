@@ -418,6 +418,7 @@ def build_portfolio_exposure_check(
     *,
     observed_at: datetime,
     market_data_observed_at: datetime | None = None,
+    freshness_reference_at: datetime | None = None,
     lifecycle_status: str = "VERIFIED",
     max_age_seconds: int = 900,
     max_total_risk_fraction: Any = "0.005",
@@ -436,6 +437,13 @@ def build_portfolio_exposure_check(
         raise ValueError("PAPER_RISK_MAX_AGE_INVALID")
     if type(max_open_positions) is not int or max_open_positions < 1:
         raise ValueError("PAPER_RISK_MAX_OPEN_POSITIONS_INVALID")
+    freshness_reference = freshness_reference_at or observed_at
+    if (
+        not isinstance(freshness_reference, datetime)
+        or freshness_reference.tzinfo is None
+        or freshness_reference.utcoffset() is None
+    ):
+        raise ValueError("PAPER_RISK_FRESHNESS_REFERENCE_INVALID")
     state = "UNKNOWN"
     detail = "SNAPSHOT_UNAVAILABLE"
     try:
@@ -452,8 +460,12 @@ def build_portfolio_exposure_check(
         ):
             detail = "MARKET_DATA_TIMESTAMP_MISSING_OR_INVALID"
         elif (
-            (observed_at.astimezone(timezone.utc) - market_data_observed_at.astimezone(timezone.utc)).total_seconds() < 0
-            or (observed_at.astimezone(timezone.utc) - market_data_observed_at.astimezone(timezone.utc)).total_seconds() > max_age_seconds
+            market_data_observed_at.astimezone(timezone.utc) > observed_at.astimezone(timezone.utc)
+            or market_data_observed_at.astimezone(timezone.utc) > freshness_reference.astimezone(timezone.utc)
+            or (
+                freshness_reference.astimezone(timezone.utc)
+                - market_data_observed_at.astimezone(timezone.utc)
+            ).total_seconds() > max_age_seconds
         ):
             detail = "MARKET_DATA_STALE_OR_FUTURE"
         elif not isinstance(snapshot, PaperPortfolioSnapshot) or snapshot.status != "VERIFIED":
