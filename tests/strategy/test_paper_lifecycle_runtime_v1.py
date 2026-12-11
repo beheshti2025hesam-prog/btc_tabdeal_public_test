@@ -299,6 +299,24 @@ def test_stale_or_future_market_data_never_passes_portfolio_check(tmp_path):
         assert result.portfolio_check.state == "UNKNOWN"
 
 
+def test_wall_clock_freshness_is_checked_independently_of_candle_observed_at(tmp_path):
+    config_path, candidate_path, ledger_path = setup(tmp_path)
+    stale = run_paper_lifecycle_runtime(
+        candidates_path=candidate_path, ledger_path=ledger_path,
+        config_path=config_path, bars=[bar()],
+        observed_at=observed(1700000900),
+        freshness_reference_at=observed(1700001801),
+    )
+    future = run_paper_lifecycle_runtime(
+        candidates_path=candidate_path, ledger_path=ledger_path,
+        config_path=config_path, bars=[bar()],
+        observed_at=observed(1700000900),
+        freshness_reference_at=observed(1700000899),
+    )
+    assert stale.portfolio_check.state == "UNKNOWN"
+    assert future.portfolio_check.state == "UNKNOWN"
+
+
 def test_missing_activation_watermark_is_fail_closed(tmp_path):
     config_path, candidate_path, ledger_path = setup(tmp_path, watermark=None)
     result = run_paper_lifecycle_runtime(
