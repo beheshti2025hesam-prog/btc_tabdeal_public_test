@@ -149,3 +149,30 @@ def test_open_position_is_advanced_before_new_risk_checks_and_closes_on_stop(tmp
     assert snapshot.status == "VERIFIED"
     assert snapshot.open_positions == ()
     assert snapshot.event_count == 2
+
+
+
+def test_existing_open_position_is_advanced_even_if_new_activation_watermark_moves_forward(tmp_path):
+    path = tmp_path / "paper.jsonl"
+    ledger1, adapter1 = _adapter(path, watermark=T0)
+    first = adapter1.process([_candidate()], [_bar()], observed_at=OBS)
+    assert first[0].status == "TRACKING"
+
+    ledger2 = PaperPositionLedgerV1(path)
+    engine2 = PaperNextBarFillEngineV1(ledger2, CONFIG)
+    bridge2 = PaperLifecycleBridgeV1(
+        ledger2, engine2, initial_equity="10000", activation_watermark=T0 + 900,
+    )
+    adapter2 = PaperEvaluatorAdapterV1(
+        ledger2, bridge2, initial_equity="10000", activation_watermark=T0 + 900,
+    )
+    stop_bar = _bar(
+        open_time=T0 + 900, open_price="98.5", high="100",
+        low="98", close="98.7",
+    )
+    results = adapter2.process(
+        [_candidate()], [_bar(), stop_bar],
+        observed_at=datetime.fromtimestamp(T0 + 1800, timezone.utc),
+    )
+    assert results[0].status == "PAPER_POSITION_CLOSED"
+    assert ledger2.replay(initial_equity="10000", mark_prices={}).event_count == 2
