@@ -309,7 +309,10 @@ def _read_paper_lifecycle_runtime_summary(
             raise ValueError("PAPER_RUNTIME_SAFETY_FLAGS_INVALID")
         snapshot = runtime.get("snapshot")
         check = runtime.get("portfolio_check")
-        if snapshot is not None and not isinstance(snapshot, dict):
+        if snapshot is not None and (
+            not isinstance(snapshot, dict)
+            or snapshot.get("status") not in ("VERIFIED", "BLOCKED")
+        ):
             raise ValueError("PAPER_RUNTIME_SNAPSHOT_INVALID")
         if check is not None and (
             not isinstance(check, dict)
@@ -317,11 +320,15 @@ def _read_paper_lifecycle_runtime_summary(
             or check.get("state") not in ("PASS", "FAIL", "UNKNOWN")
         ):
             raise ValueError("PAPER_RUNTIME_RISK_CHECK_INVALID")
-        positions = snapshot.get("open_positions", []) if isinstance(snapshot, dict) else []
+        if result_status == "DISABLED" and (snapshot is not None or check is not None):
+            raise ValueError("PAPER_RUNTIME_DISABLED_STATE_INCONSISTENT")
+        positions = snapshot.get("open_positions", []) if isinstance(snapshot, dict) and snapshot.get("status") == "VERIFIED" else []
         if not isinstance(positions, list) or any(not isinstance(row, dict) for row in positions):
             raise ValueError("PAPER_RUNTIME_OPEN_POSITIONS_INVALID")
-        if isinstance(snapshot, dict) and snapshot.get("open_position_count") != len(positions):
+        if isinstance(snapshot, dict) and snapshot.get("status") == "VERIFIED" and snapshot.get("open_position_count") != len(positions):
             raise ValueError("PAPER_RUNTIME_OPEN_POSITION_COUNT_MISMATCH")
+        if isinstance(snapshot, dict) and snapshot.get("status") != "VERIFIED":
+            snapshot = None
         result_status = str(runtime.get("status") or "UNKNOWN")
         freshness = "STALE" if age > 900 else "FRESH"
         status = result_status if freshness == "FRESH" else "STALE"
