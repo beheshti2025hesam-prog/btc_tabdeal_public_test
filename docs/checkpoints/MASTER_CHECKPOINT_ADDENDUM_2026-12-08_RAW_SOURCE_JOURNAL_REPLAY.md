@@ -863,3 +863,15 @@ Review governance:
 6. Keep PRs Draft/HOLD, production untouched, live orders disabled, and all Paper/Live authority unchanged.
 
 **Session result:** read-only evidence gathering and this checkpoint addendum only. No scheduled monitor was invoked; no production, backup, timer, cloud-object, release, or trading mutation was performed.
+
+
+## 2026-12-11 — cleanup threat-model clarification
+
+The recovery restore cleanup review note above is narrowed by a fresh exact-source/test inspection:
+
+- `create_confined_directory` opens the destination parent without following symlinks and enforces that it is a directory owned by the effective runtime user with no group/other write bits.
+- `tests/test_source_artifact_store_v1.py` includes a regression that rejects a group/world-writable parent with `PARENT_NOT_PRIVATE`.
+- `tests/strategy/test_mother_recovery_dependency_closure_v1.py` includes a failure-injection test proving cleanup failure is surfaced as `RECOVERY_CLOSURE_CLEANUP_FAILED`, rather than silently reported as success.
+- Therefore the previously noted different-principal ancestor replacement scenario is addressed by the private-parent precondition and its test. Path-based `shutil.rmtree` remains a same-effective-UID concurrency consideration; same-UID processes are not treated as separate principals in the current threat model. If that threat model changes, descriptor-anchored cleanup is the next hardening step.
+
+**Ruling:** accept the enforced private-parent boundary for the current deployment threat model; do not hold the whole #604→#605 chain solely for a hostile same-UID race. Keep the PRs Draft/HOLD for integrated acceptance and owner decision; no merge or deployment is authorized by this ruling.
