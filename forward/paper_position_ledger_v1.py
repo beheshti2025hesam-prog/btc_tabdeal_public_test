@@ -69,7 +69,7 @@ class PaperPosition:
     take_profit: Decimal
     opened_at: str
     entry_fee: Decimal
-    estimated_exit_fee: Decimal
+    estimated_exit_cost: Decimal
     source_event_id: str
 
 
@@ -107,7 +107,7 @@ class PaperPositionLedgerV1:
         self, *, event_id: str, position_id: str, opened_at: str, symbol: str,
         timeframe: str, side: str, quantity: Any, entry_price: Any,
         stop_price: Any, take_profit: Any, entry_fee: Any = "0",
-        estimated_exit_fee: Any = "0", source_event_id: str,
+        estimated_exit_cost: Any = "0", source_event_id: str,
     ) -> bool:
         event_id = _text(event_id, "event_id")
         position_id = _text(position_id, "position_id")
@@ -119,7 +119,7 @@ class PaperPositionLedgerV1:
         stop = _decimal(stop_price, "stop_price")
         target = _decimal(take_profit, "take_profit")
         fee = _decimal(entry_fee, "entry_fee", allow_zero=True)
-        exit_fee_estimate = _decimal(estimated_exit_fee, "estimated_exit_fee", allow_zero=True)
+        exit_fee_estimate = _decimal(estimated_exit_cost, "estimated_exit_cost", allow_zero=True)
         self._validate_geometry(side, entry, stop, target)
         return self.writer.append_event({
             "schema": SCHEMA, "event_type": OPENED, "event_id": event_id,
@@ -127,7 +127,7 @@ class PaperPositionLedgerV1:
             "symbol": _text(symbol, "symbol"), "timeframe": _text(timeframe, "timeframe"),
             "side": side, "quantity": _money(qty), "entry_price": _money(entry),
             "stop_price": _money(stop), "take_profit": _money(target),
-            "entry_fee": _money(fee), "estimated_exit_fee": _money(exit_fee_estimate),
+            "entry_fee": _money(fee), "estimated_exit_cost": _money(exit_fee_estimate),
             "source_event_id": source_event_id,
         })
 
@@ -189,7 +189,7 @@ class PaperPositionLedgerV1:
                     stop = _decimal(row.get("stop_price"), "stop_price")
                     target = _decimal(row.get("take_profit"), "take_profit")
                     fee = _decimal(row.get("entry_fee"), "entry_fee", allow_zero=True)
-                    exit_fee_estimate = _decimal(row.get("estimated_exit_fee", "0"), "estimated_exit_fee", allow_zero=True)
+                    exit_fee_estimate = _decimal(row.get("estimated_exit_cost", "0"), "estimated_exit_cost", allow_zero=True)
                     self._validate_geometry(side, entry, stop, target)
                     positions[position_id] = PaperPosition(
                         position_id, _text(row.get("symbol"), "symbol"),
@@ -238,7 +238,7 @@ class PaperPositionLedgerV1:
                 )
                 unrealized += pnl - position.entry_fee
                 gross_exposure += position.quantity * mark
-                stop_risk += position.quantity * abs(position.entry_price - position.stop_price) + position.entry_fee + position.estimated_exit_fee
+                stop_risk += position.quantity * abs(position.entry_price - position.stop_price) + position.entry_fee + position.estimated_exit_cost
             equity = equity0 + realized + unrealized
             if require_marks and equity <= 0:
                 raise PaperLedgerError("NON_POSITIVE_PORTFOLIO_EQUITY")
@@ -285,7 +285,7 @@ class PortfolioRiskAggregatorV1:
     def assess_new_position(
         self, *, initial_equity: Any, mark_prices: Mapping[str, Any],
         side: str, quantity: Any, entry_price: Any, stop_price: Any,
-        entry_fee: Any = "0", estimated_exit_fee: Any = "0",
+        entry_fee: Any = "0", estimated_exit_cost: Any = "0",
         proposed_mark_price: Any | None = None,
     ) -> PortfolioCapacityResult:
         snapshot = self.ledger.replay(initial_equity=initial_equity, mark_prices=mark_prices)
@@ -300,7 +300,7 @@ class PortfolioRiskAggregatorV1:
             entry = _decimal(entry_price, "entry_price")
             stop = _decimal(stop_price, "stop_price")
             fee = _decimal(entry_fee, "entry_fee", allow_zero=True)
-            exit_fee_estimate = _decimal(estimated_exit_fee, "estimated_exit_fee", allow_zero=True)
+            exit_fee_estimate = _decimal(estimated_exit_cost, "estimated_exit_cost", allow_zero=True)
             if side == "LONG" and stop >= entry:
                 raise PaperLedgerError("LONG_STOP_INVALID")
             if side == "SHORT" and stop <= entry:
