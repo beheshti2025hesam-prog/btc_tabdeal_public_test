@@ -181,3 +181,43 @@ def test_portfolio_limit_fractions_above_one_are_rejected(tmp_path):
     ledger = PaperPositionLedgerV1(tmp_path / "paper_positions.jsonl")
     with pytest.raises(ValueError, match="PORTFOLIO_LIMIT_FRACTION_OUT_OF_RANGE"):
         PortfolioRiskAggregatorV1(ledger, max_gross_exposure_fraction="1.01")
+
+
+def test_ledger_refuses_symlink_path(tmp_path):
+    real = tmp_path / "real.jsonl"
+    link = tmp_path / "paper_positions.jsonl"
+    link.symlink_to(real)
+    ledger = PaperPositionLedgerV1(link)
+    with pytest.raises(ValueError, match="SOURCE_PATH_SYMLINK"):
+        _open(ledger)
+
+
+def test_ledger_enforces_existing_jsonl_record_size_limit(tmp_path):
+    ledger = PaperPositionLedgerV1(tmp_path / "paper_positions.jsonl")
+    with pytest.raises(ValueError, match="journal record size limit exceeded"):
+        ledger.record_open(
+            event_id="oversize", position_id="oversize", opened_at=T0,
+            symbol="X" * (1024 * 1024), timeframe="15m", side="LONG",
+            quantity="1", entry_price="100", stop_price="99", take_profit="103",
+            source_event_id="candidate",
+        )
+
+
+def test_aggregate_risk_limit_exact_boundary_and_just_over_boundary(tmp_path):
+    ledger = PaperPositionLedgerV1(tmp_path / "paper_positions.jsonl")
+    agg = PortfolioRiskAggregatorV1(
+        ledger, max_total_risk_fraction="0.005",
+        max_gross_exposure_fraction="1.0",
+    )
+    at_floor = agg.assess_new_position(
+        initial_equity="10000", mark_prices={}, side="LONG",
+        quantity="25", entry_price="100", stop_price="98",
+    )
+    above = agg.assess_new_position(
+        initial_equity="10000", mark_prices={}, side="LONG",
+        quantity="25.0001", entry_price="100", stop_price="98",
+    )
+    assert at_floor.approved is True
+    assert at_floor.projected_open_risk == Decimal("50")
+    assert above.approved is False
+    assert "PORTFOLIO_RISK_LIMIT_EXCEEDED" in above.reason_codes
