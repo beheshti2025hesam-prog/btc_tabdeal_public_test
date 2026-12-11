@@ -378,7 +378,6 @@ def main():
     source=src['source'],symbol=src['symbol'],observed_at=now,
     paper_portfolio_check=paper_runtime.portfolio_check,
    )
-   gate_evidence['paper_lifecycle_runtime']=paper_runtime.as_dict()
    market_data_provenance=build_market_data_batch_provenance(src)
    gate_evidence['market_data_provenance']=market_data_provenance
    gate_evidence['strategy_run_provenance']=provenance_fields()
