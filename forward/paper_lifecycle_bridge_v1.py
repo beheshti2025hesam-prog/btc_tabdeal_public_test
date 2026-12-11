@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any
 
@@ -64,6 +64,7 @@ class PaperLifecycleResult:
     exit_price: Decimal | None
     processed_bars: int
     snapshot: PaperPortfolioSnapshot | None
+    market_data_observed_at: datetime | None = None
 
 
 class PaperLifecycleBridgeV1:
@@ -154,10 +155,11 @@ class PaperLifecycleBridgeV1:
         *, position_id: str | None = None, fill_price: Decimal | None = None,
         exit_price: Decimal | None = None, processed: int = 0,
         snapshot: PaperPortfolioSnapshot | None = None,
+        market_data_observed_at: datetime | None = None,
     ) -> PaperLifecycleResult:
         return PaperLifecycleResult(
             status, reasons, candidate_id, position_id, fill_price,
-            exit_price, processed, snapshot,
+            exit_price, processed, snapshot, market_data_observed_at,
         )
 
     def process_candidate(
@@ -180,6 +182,34 @@ class PaperLifecycleBridgeV1:
             ]
             if len(opened_events) > 1:
                 raise PaperLedgerError("DUPLICATE_CANDIDATE_OPEN_EVENTS")
+            closed_positions = {
+                row.get("position_id") for row in rows
+                if row.get("schema") == "hes_paper_position_event_v1"
+                and row.get("event_type") == CLOSED
+            }
+            if opened_events and opened_events[0].get("position_id") in closed_positions:
+                replay = self.ledger.replay(
+                    initial_equity=self.initial_equity,
+                    mark_prices={},
+                    require_marks=False,
+                )
+                if replay.status != "VERIFIED":
+                    raise PaperLedgerError("PAPER_LEDGER_REPLAY_BLOCKED")
+                if not replay.open_positions and not bars:
+                    snapshot = self.ledger.replay(
+                        initial_equity=self.initial_equity, mark_prices={}, require_marks=True
+                    )
+                    close_event = next(
+                        row for row in reversed(rows)
+                        if row.get("event_type") == CLOSED
+                        and row.get("position_id") == opened_events[0].get("position_id")
+                    )
+                    return self._result(
+                        "ALREADY_RESOLVED", (), candidate_id,
+                        position_id=opened_events[0].get("position_id"),
+                        exit_price=_decimal(close_event.get("exit_price"), "LEDGER_EXIT_PRICE"),
+                        snapshot=snapshot,
+                    )
             if not bars:
                 if opened_events:
                     raise PaperLedgerError("OPEN_POSITION_REQUIRES_CURRENT_MARK")
@@ -195,11 +225,6 @@ class PaperLifecycleBridgeV1:
             if not opened_events and not (candidate_time <= first_open <= candidate_time + 1):
                 raise PaperLedgerError("NEXT_BAR_CONTIGUITY_INVALID")
 
-            closed_positions = {
-                row.get("position_id") for row in rows
-                if row.get("schema") == "hes_paper_position_event_v1"
-                and row.get("event_type") == CLOSED
-            }
             fill_price: Decimal | None = None
             position: PaperPosition | None = None
             position_id: str | None = None
@@ -301,24 +326,31 @@ class PaperLifecycleBridgeV1:
                     close_price = close_result.exit_price
                     break
 
-            snapshot = self._snapshot(validated_bars[:processed] or validated_bars[:1])
+            processed_bars = validated_bars[:processed] or validated_bars[:1]
+            snapshot = self._snapshot(processed_bars)
             if snapshot.status != "VERIFIED":
                 raise PaperLedgerError("PAPER_LEDGER_SNAPSHOT_BLOCKED")
+            market_data_time = datetime.fromtimestamp(
+                int(processed_bars[-1]["close_time"]), timezone.utc
+            )
             if gap_detected:
                 return self._result(
                     "BLOCKED", ("PAPER_BAR_SEQUENCE_GAP",), candidate_id,
                     position_id=position_id, fill_price=fill_price,
                     processed=processed, snapshot=snapshot,
+                    market_data_observed_at=market_data_time,
                 )
             if closed:
                 return self._result(
                     "PAPER_POSITION_CLOSED", (), candidate_id,
                     position_id=position_id, fill_price=fill_price,
                     exit_price=close_price, processed=processed, snapshot=snapshot,
+                    market_data_observed_at=market_data_time,
                 )
             return self._result(
                 "TRACKING", (), candidate_id, position_id=position_id,
                 fill_price=fill_price, processed=processed, snapshot=snapshot,
+                market_data_observed_at=market_data_time,
             )
         except (PaperLedgerError, ValueError, TypeError, ArithmeticError, OSError, KeyError, StopIteration) as exc:
             reason = str(exc) if isinstance(exc, PaperLedgerError) else "PAPER_LIFECYCLE_INPUT_INVALID"
@@ -329,7 +361,9 @@ def build_portfolio_exposure_check(
     snapshot: PaperPortfolioSnapshot | None,
     *,
     observed_at: datetime,
+    market_data_observed_at: datetime | None = None,
     lifecycle_status: str = "VERIFIED",
+    max_age_seconds: int = 900,
     max_total_risk_fraction: Any = "0.005",
     max_gross_exposure_fraction: Any = "1",
 ) -> RiskCheck:
@@ -341,6 +375,8 @@ def build_portfolio_exposure_check(
     """
     if not isinstance(observed_at, datetime) or observed_at.tzinfo is None or observed_at.utcoffset() is None:
         raise ValueError("PAPER_RISK_OBSERVED_AT_INVALID")
+    if type(max_age_seconds) is not int or max_age_seconds < 1:
+        raise ValueError("PAPER_RISK_MAX_AGE_INVALID")
     state = "UNKNOWN"
     detail = "SNAPSHOT_UNAVAILABLE"
     try:
@@ -350,6 +386,17 @@ def build_portfolio_exposure_check(
             raise PaperLedgerError("PORTFOLIO_LIMIT_FRACTION_OUT_OF_RANGE")
         if lifecycle_status not in _HEALTHY_LIFECYCLE_STATES:
             detail = "LIFECYCLE_NOT_CURRENT:" + str(lifecycle_status)
+        elif (
+            not isinstance(market_data_observed_at, datetime)
+            or market_data_observed_at.tzinfo is None
+            or market_data_observed_at.utcoffset() is None
+        ):
+            detail = "MARKET_DATA_TIMESTAMP_MISSING_OR_INVALID"
+        elif (
+            (observed_at.astimezone(timezone.utc) - market_data_observed_at.astimezone(timezone.utc)).total_seconds() < 0
+            or (observed_at.astimezone(timezone.utc) - market_data_observed_at.astimezone(timezone.utc)).total_seconds() > max_age_seconds
+        ):
+            detail = "MARKET_DATA_STALE_OR_FUTURE"
         elif not isinstance(snapshot, PaperPortfolioSnapshot) or snapshot.status != "VERIFIED":
             detail = "PAPER_LEDGER_NOT_VERIFIED"
         elif snapshot.equity <= 0:
