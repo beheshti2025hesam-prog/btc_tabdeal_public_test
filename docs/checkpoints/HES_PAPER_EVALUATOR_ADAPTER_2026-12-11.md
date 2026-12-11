@@ -20,7 +20,7 @@ Provide a controlled, one-shot bridge from the existing Strategy V2 candidate jo
 - Before a new Paper fill, the adapter reconstructs the seven non-portfolio RiskChecks from the candidate's existing gate evidence and replaces the proxy `portfolio_exposure` check with a fresh replay-verified Paper ledger snapshot.
 - The exact existing RiskPolicyV1 contract must return `RISK_APPROVED`; missing, malformed, UNKNOWN, stale, future, or failed evidence blocks the candidate.
 - Existing open positions are advanced before new candidates, so stop/target handling is not held up by new-entry checks. Their management is not blocked if a later invocation uses a newer watermark; the watermark gates new fills only.
-- Candidate risk evidence itself must be timezone-aware and no older than 900 seconds; stale/future evidence is blocked before a new fill.
+- Candidate risk evidence must be timezone-aware, not future-dated, and aligned to its own decision candle time within 60 seconds; misaligned/future evidence is blocked. The portfolio snapshot is separately checked against current market-data freshness.
 - The fill engine independently enforces the one-open-position cap and post-fill geometry, net RR, sizing, costs, and adverse slippage.
 - The append-only Paper position ledger is the only durable lifecycle state. No second candidate cursor or outcome journal is introduced.
 
