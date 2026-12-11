@@ -38,3 +38,10 @@ The resulting check is consumed by the existing RiskGate/RiskPolicy contract. Th
 - TDD: the bridge API was first exercised by a failing exact-head full-repository run because the module did not exist. Additional failing tests exposed missing market-data freshness enforcement, closed-candidate replay behavior, and closed candidate-ID collision handling; each was corrected with targeted regression coverage.
 - Exact-head full-suite and Dashboard/Browser workflow results are recorded in PR #616 after the final candidate head completes.
 - Remaining release gate: independent review and controlled integration into the active evaluator/RiskGate, with a non-retroactive activation watermark and actual-fill-only performance metrics.
+
+## Final exact-head validation
+- Branch head: `e177f1ab9af70da32c9dc901c726d797edee37a5`.
+- Full repository regression: **1,868 passed, 106 subtests passed**.
+- Dashboard Single Path: success.
+- Browser Render Smoke: success.
+- Pull request: #616, OPEN/DRAFT/HOLD, unmerged. Dependency chain remains #613 → #614 → #615 → #616.
