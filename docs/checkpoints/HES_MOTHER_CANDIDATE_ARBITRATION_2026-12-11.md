@@ -31,3 +31,11 @@ No ordering by variant name, input/list order, arbitrary tie-break, or uncalibra
 ## Validation
 - Added tests for a two-candidate case with exactly one fully gated candidate (unique selection) and a two-candidate case where both pass (fail-closed ambiguity).
 - Exact-head full regression and dashboard/browser workflows are required before considering this PR complete.
+
+## Exact-head validation and live read-only observation
+- Validated implementation head: `96ace22cbc631484a3644a4e1d9d7035dde38419`.
+- Full repository regression: **1,892 passed; 106 subtests passed**.
+- Dashboard Single Path: success.
+- Browser Render Smoke: success.
+- Read-only VPS sample (last 300 raw rows of `data/forward/trade_journal_v2.jsonl`): 135 Mother decision events; one two-candidate lane event. Both candidates were blocked by `NEWS_SOURCE_COVERAGE_INCOMPLETE`, so neither was eligible. This confirms that ambiguity must not be resolved by arbitrary ranking and that the news-coverage veto remains a separate blocker.
+- PR #619 remains OPEN/DRAFT/HOLD, unmerged and undeployed; PR #617 runtime remains disabled.
