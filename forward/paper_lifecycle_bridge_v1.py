@@ -205,7 +205,7 @@ class PaperLifecycleBridgeV1:
                     or (expected_timeframe is not None and candidate.get("timeframe", "15m") != expected_timeframe)
                 ):
                     raise PaperLedgerError("PAPER_CANDIDATE_SCOPE_MISMATCH")
-            if candidate_time < self.activation_watermark:
+            if candidate_time <= self.activation_watermark:
                 raise PaperLedgerError("PRE_ACTIVATION_CANDIDATE_REJECTED")
             rows = [row for row, _raw in read_jsonl_entries(self.ledger.path)]
             opened_events = [
