@@ -309,6 +309,15 @@ def run_paper_lifecycle_runtime(
             and (position_id not in closed_epochs or closed_epochs[position_id] > latest_open)
             for position_id, opened_at in opened_epochs.items()
         )
+        max_daily_entries = bridge_config.get("max_entries_per_utc_day", 3)
+        if type(max_daily_entries) is not int or max_daily_entries < 1:
+            raise ValueError("PAPER_RUNTIME_DAILY_ENTRY_CAP_INVALID")
+        current_utc_day = datetime.fromtimestamp(latest_open, timezone.utc).date()
+        entries_today = sum(
+            1 for opened_at in opened_epochs.values()
+            if datetime.fromtimestamp(opened_at, timezone.utc).date() == current_utc_day
+        )
+        daily_cap_reached = entries_today >= max_daily_entries
         missing_open_ids = open_ids.difference(by_id)
         if missing_open_ids:
             return _result(
@@ -345,7 +354,10 @@ def run_paper_lifecycle_runtime(
         # exits later within that candle. If multiple fresh candidates compete
         # for one bar, do not choose arbitrarily; block and require upstream
         # consensus/routing to produce a single eligible candidate.
-        if not open_candidates and not position_occupied_bar_open and len(fresh_candidates) > 1:
+        if (
+            not open_candidates and not position_occupied_bar_open
+            and not daily_cap_reached and len(fresh_candidates) > 1
+        ):
             return _result(
                 "BLOCKED", observed, ("PAPER_RUNTIME_MULTIPLE_CANDIDATES_FOR_BAR",),
                 snapshot=snapshot,
@@ -354,7 +366,8 @@ def run_paper_lifecycle_runtime(
         candidates_to_process = (
             open_candidates
             if open_candidates else
-            fresh_candidates[:1] if not position_occupied_bar_open else []
+            fresh_candidates[:1]
+            if not position_occupied_bar_open and not daily_cap_reached else []
         )
         processed_ids: list[str] = []
         lifecycle_results: list[PaperLifecycleResult] = []
@@ -406,6 +419,17 @@ def run_paper_lifecycle_runtime(
             status = lifecycle_results[-1].status
         else:
             status = "VERIFIED"
+        # Recount after bridge processing so an entry opened and closed on
+        # this same candle still consumes one of the UTC-day Paper entries.
+        final_ledger_rows = [row for row, _raw in read_jsonl_entries(ledger_file)]
+        final_opened_epochs = {
+            row.get("position_id"): _event_epoch(row.get("opened_at"))
+            for row in final_ledger_rows if row.get("event_type") == OPENED
+        }
+        entries_today = sum(
+            1 for opened_at in final_opened_epochs.values()
+            if datetime.fromtimestamp(opened_at, timezone.utc).date() == current_utc_day
+        )
         check = build_portfolio_exposure_check(
             snapshot,
             observed_at=observed,
@@ -416,6 +440,8 @@ def run_paper_lifecycle_runtime(
             max_total_risk_fraction=portfolio.get("max_total_risk_fraction", "0.005"),
             max_gross_exposure_fraction=portfolio.get("max_gross_exposure_fraction", "1"),
             max_open_positions=max_positions,
+            entries_today=entries_today,
+            max_entries_per_utc_day=max_daily_entries,
         )
         return _result(
             status, observed, tuple(dict.fromkeys(reasons)),
