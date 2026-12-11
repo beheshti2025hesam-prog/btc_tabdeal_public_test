@@ -15,6 +15,7 @@ from typing import Any
 
 from .paper_lifecycle_bridge_v1 import (
     MAX_PAPER_ENTRIES_PER_UTC_DAY,
+    MAX_PAPER_MARKET_DATA_AGE_SECONDS,
     PaperLifecycleBridgeV1,
     PaperLifecycleResult,
     build_portfolio_exposure_check,
@@ -217,7 +218,11 @@ def run_paper_lifecycle_runtime(
             raise ValueError("PAPER_RUNTIME_LATEST_BAR_IDENTITY_INVALID")
         market_observed = datetime.fromtimestamp(latest_close, timezone.utc)
         max_age = bridge_config.get("market_data_max_age_seconds", 900)
-        if type(max_age) is not int or max_age < 1:
+        if (
+            type(max_age) is not int
+            or max_age < 1
+            or max_age > MAX_PAPER_MARKET_DATA_AGE_SECONDS
+        ):
             raise ValueError("PAPER_RUNTIME_MAX_AGE_INVALID")
         age = (freshness_reference - market_observed).total_seconds()
         if market_observed > observed or age < 0 or age > max_age:
