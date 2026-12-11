@@ -179,7 +179,11 @@ def evaluate_risk_evidence(*, proposal, confirmation, observed_at, paper_portfol
             obs,
         )
         portfolio_context_available = portfolio_assumption_ok
-    elif isinstance(paper_portfolio_check, RiskCheck) and paper_portfolio_check.name == "portfolio_exposure":
+    elif (
+        isinstance(paper_portfolio_check, RiskCheck)
+        and paper_portfolio_check.name == "portfolio_exposure"
+        and paper_portfolio_check.state in ("PASS", "FAIL", "UNKNOWN")
+    ):
         portfolio_check = paper_portfolio_check
         portfolio_context_available = paper_portfolio_check.state in ("PASS", "FAIL")
     else:
