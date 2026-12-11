@@ -167,7 +167,9 @@ class PaperEvaluatorAdapterV1:
             try:
                 candidate_id = self._candidate_id(candidate)
                 candidate_time = candidate.get("candidate_time")
-                if type(candidate_time) is not int or candidate_time < self.activation_watermark:
+                if type(candidate_time) is not int:
+                    continue
+                if candidate_time < self.activation_watermark and candidate_id not in open_candidate_ids:
                     continue
                 if candidate.get("source") != self.bridge.engine.config.get("scope", {}).get("source"):
                     results.append(PaperAdapterResult(candidate_id, "BLOCKED", ("PAPER_CANDIDATE_SCOPE_MISMATCH",)))
