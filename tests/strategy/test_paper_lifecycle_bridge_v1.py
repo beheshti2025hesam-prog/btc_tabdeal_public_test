@@ -306,3 +306,19 @@ def test_freshness_boundary_of_nine_hundred_seconds_is_accepted(tmp_path):
         market_data_observed_at=observed - timedelta(seconds=900),
     )
     assert check.state == "PASS"
+
+
+def test_lifecycle_lock_symlink_fails_closed(tmp_path):
+    path = tmp_path / "paper.jsonl"
+    lock = tmp_path / "paper.jsonl.lifecycle.lock"
+    target = tmp_path / "outside"
+    target.write_text("do not touch")
+    lock.symlink_to(target)
+    ledger, bridge = _bridge(path)
+
+    result = bridge.process_candidate(_candidate(), [_bar()])
+
+    assert result.status == "BLOCKED"
+    assert result.reason_codes == ("PAPER_LIFECYCLE_LOCK_FAILED",)
+    assert target.read_text() == "do not touch"
+    assert ledger.replay(initial_equity="10000", mark_prices={}).event_count == 0
