@@ -148,3 +148,22 @@ def test_disabled_runtime_with_snapshot_is_inconsistent_and_unknown(tmp_path):
     result = _read_paper_lifecycle_runtime_summary(data_root=tmp_path, observed_at=NOW)
     assert result["status"] == "UNKNOWN"
     assert result["reason_codes"] == ["PAPER_RUNTIME_DISABLED_STATE_INCONSISTENT"]
+
+
+
+def test_invalid_report_schema_and_stale_portfolio_check_fail_closed(tmp_path):
+    payload = _report()
+    payload["schema"] = "unknown_schema"
+    _write_report(tmp_path, payload)
+    result = _read_paper_lifecycle_runtime_summary(data_root=tmp_path, observed_at=NOW)
+    assert result["status"] == "UNKNOWN"
+    assert result["reason_codes"] == ["PAPER_RUNTIME_REPORT_SCHEMA_INVALID"]
+
+    payload = _report()
+    payload["paper_lifecycle_runtime"]["portfolio_check"]["observed_at"] = (
+        NOW - timedelta(seconds=901)
+    ).isoformat()
+    _write_report(tmp_path, payload)
+    result = _read_paper_lifecycle_runtime_summary(data_root=tmp_path, observed_at=NOW)
+    assert result["status"] == "UNKNOWN"
+    assert result["reason_codes"] == ["PAPER_RUNTIME_RISK_CHECK_STALE_OR_FUTURE"]
