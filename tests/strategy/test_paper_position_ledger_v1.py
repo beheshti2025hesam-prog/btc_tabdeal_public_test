@@ -221,3 +221,11 @@ def test_aggregate_risk_limit_exact_boundary_and_just_over_boundary(tmp_path):
     assert at_floor.projected_open_risk == Decimal("50")
     assert above.approved is False
     assert "PORTFOLIO_RISK_LIMIT_EXCEEDED" in above.reason_codes
+
+
+def test_mark_at_or_through_stop_blocks_portfolio_snapshot(tmp_path):
+    ledger = PaperPositionLedgerV1(tmp_path / "paper_positions.jsonl")
+    _open(ledger)
+    snap = ledger.replay(initial_equity="10000", mark_prices={"BTC_USDT": "98"})
+    assert snap.status == "BLOCKED"
+    assert snap.reason_codes == ("OPEN_POSITION_STOP_BREACHED",)
