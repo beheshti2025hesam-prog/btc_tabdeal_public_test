@@ -25,7 +25,7 @@ def _open(ledger, *, position_id="p1", event_id="e-open", side="LONG",
 
 def test_open_replay_mark_to_market_and_risk_are_deterministic(tmp_path):
     ledger = PaperPositionLedgerV1(tmp_path / "paper_positions.jsonl")
-    assert _open(ledger) is True
+    assert _open(ledger, estimated_exit_fee="0.2") is True
     snap = ledger.replay(initial_equity="10000", mark_prices={"BTC_USDT": "103"})
     assert snap.status == "VERIFIED"
     assert snap.realized_pnl == Decimal("0")
