@@ -1,0 +1,370 @@
+"""Restart-safe, single-writer Paper lifecycle coordination.
+
+This bridge deliberately remains outside the active evaluator. It composes the
+existing next-bar fill engine and append-only position ledger; it does not
+create a second journal, infer fills from candidates, or authorize execution.
+"""
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from decimal import Decimal
+from typing import Any
+
+from core.risk.decimal_math import as_finite_decimal
+from .paper_next_bar_fill_v1 import PaperNextBarFillEngineV1
+from .paper_position_ledger_v1 import (
+    CLOSED, OPENED, PaperLedgerError, PaperPortfolioSnapshot,
+    PaperPosition, PaperPositionLedgerV1,
+)
+from .risk_gate_v1 import RiskCheck
+from .sealed_jsonl_segments_v1 import read_jsonl_entries
+
+
+_HEALTHY_LIFECYCLE_STATES = frozenset({
+    "VERIFIED", "PAPER_POSITION_OPENED", "PAPER_POSITION_CLOSED",
+    "TRACKING", "ALREADY_RESOLVED",
+})
+
+
+def _positive_int(value: Any, field: str) -> int:
+    if type(value) is not int or value <= 0:
+        raise PaperLedgerError(field + "_INVALID")
+    return value
+
+
+def _decimal(value: Any, field: str) -> Decimal:
+    try:
+        result = as_finite_decimal(value, allow_string=True)
+    except (TypeError, ValueError, ArithmeticError) as exc:
+        raise PaperLedgerError(field + "_INVALID") from exc
+    if result <= 0:
+        raise PaperLedgerError(field + "_OUT_OF_RANGE")
+    return result
+
+
+def _epoch_from_iso(value: str) -> int:
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except (AttributeError, TypeError, ValueError) as exc:
+        raise PaperLedgerError("LEDGER_OPEN_TIME_INVALID") from exc
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise PaperLedgerError("LEDGER_OPEN_TIME_INVALID")
+    return int(parsed.timestamp())
+
+
+@dataclass(frozen=True)
+class PaperLifecycleResult:
+    status: str
+    reason_codes: tuple[str, ...]
+    candidate_event_id: str | None
+    position_id: str | None
+    fill_price: Decimal | None
+    exit_price: Decimal | None
+    processed_bars: int
+    snapshot: PaperPortfolioSnapshot | None
+
+
+class PaperLifecycleBridgeV1:
+    """Coordinate one candidate at a time; callers must guarantee one writer.
+
+    Replay is deterministic because the ledger is the only durable lifecycle
+    state. On restart, callers provide the complete contiguous closed-bar
+    suffix beginning at the candidate's next bar. No second cursor journal is
+    created, and already-open/closed candidates are never filled twice.
+    """
+
+    def __init__(
+        self,
+        ledger: PaperPositionLedgerV1,
+        engine: PaperNextBarFillEngineV1,
+        *,
+        initial_equity: Any,
+        activation_watermark: int,
+        max_hold_seconds: int = 86400,
+    ):
+        if not isinstance(ledger, PaperPositionLedgerV1) or not isinstance(engine, PaperNextBarFillEngineV1):
+            raise ValueError("PAPER_LIFECYCLE_DEPENDENCY_INVALID")
+        if engine.ledger is not ledger:
+            raise ValueError("PAPER_LIFECYCLE_LEDGER_ENGINE_MISMATCH")
+        self.ledger = ledger
+        self.engine = engine
+        self.initial_equity = _decimal(initial_equity, "INITIAL_EQUITY")
+        self.activation_watermark = _positive_int(activation_watermark, "ACTIVATION_WATERMARK")
+        self.max_hold_seconds = _positive_int(max_hold_seconds, "MAX_HOLD_SECONDS")
+
+    @staticmethod
+    def _validate_candidate(candidate: Any) -> tuple[str, int, str]:
+        if not isinstance(candidate, Mapping):
+            raise PaperLedgerError("PAPER_CANDIDATE_INVALID")
+        candidate_id = candidate.get("candidate_event_id") or candidate.get("event_id")
+        if not isinstance(candidate_id, str) or not candidate_id.strip():
+            raise PaperLedgerError("CANDIDATE_EVENT_ID_INVALID")
+        candidate_time = _positive_int(candidate.get("candidate_time"), "CANDIDATE_TIME")
+        symbol = candidate.get("symbol")
+        if not isinstance(symbol, str) or not symbol.strip():
+            raise PaperLedgerError("SYMBOL_INVALID")
+        if candidate.get("timeframe", "15m") != "15m":
+            raise PaperLedgerError("PAPER_FILL_TIMEFRAME_UNSUPPORTED")
+        return candidate_id.strip(), candidate_time, symbol.strip()
+
+    @staticmethod
+    def _validate_bars(bars: Any, *, symbol: str) -> list[Mapping[str, Any]]:
+        if not isinstance(bars, Sequence) or isinstance(bars, (str, bytes)):
+            raise PaperLedgerError("PAPER_BARS_INVALID")
+        normalized: list[Mapping[str, Any]] = []
+        previous_open: int | None = None
+        for bar in bars:
+            if not isinstance(bar, Mapping):
+                raise PaperLedgerError("PAPER_BAR_INVALID")
+            if bar.get("symbol", symbol) != symbol or bar.get("timeframe", "15m") != "15m":
+                raise PaperLedgerError("PAPER_BAR_IDENTITY_MISMATCH")
+            if bar.get("closed") is not True:
+                raise PaperLedgerError("PAPER_BAR_NOT_CLOSED")
+            open_time = _positive_int(bar.get("open_time"), "PAPER_BAR_OPEN_TIME")
+            close_time = _positive_int(bar.get("close_time"), "PAPER_BAR_CLOSE_TIME")
+            if close_time - open_time not in (899, 900):
+                raise PaperLedgerError("PAPER_BAR_DURATION_INVALID")
+            if previous_open is not None and open_time <= previous_open:
+                raise PaperLedgerError("PAPER_BAR_ORDER_INVALID")
+            bar_open = _decimal(bar.get("open"), "PAPER_BAR_OPEN")
+            high = _decimal(bar.get("high"), "PAPER_BAR_HIGH")
+            low = _decimal(bar.get("low"), "PAPER_BAR_LOW")
+            close = _decimal(bar.get("close"), "PAPER_BAR_CLOSE")
+            if not (low <= bar_open <= high and low <= close <= high):
+                raise PaperLedgerError("PAPER_BAR_OHLC_INVALID")
+            normalized.append(bar)
+            previous_open = open_time
+        return normalized
+
+    def _snapshot(self, bars: Sequence[Mapping[str, Any]]) -> PaperPortfolioSnapshot:
+        marks: dict[str, Any] = {}
+        if bars:
+            latest = bars[-1]
+            marks[str(latest.get("symbol", ""))] = latest["close"]
+        return self.ledger.replay(
+            initial_equity=self.initial_equity,
+            mark_prices=marks,
+            require_marks=True,
+        )
+
+    def _result(
+        self, status: str, reasons: tuple[str, ...], candidate_id: str | None,
+        *, position_id: str | None = None, fill_price: Decimal | None = None,
+        exit_price: Decimal | None = None, processed: int = 0,
+        snapshot: PaperPortfolioSnapshot | None = None,
+    ) -> PaperLifecycleResult:
+        return PaperLifecycleResult(
+            status, reasons, candidate_id, position_id, fill_price,
+            exit_price, processed, snapshot,
+        )
+
+    def process_candidate(
+        self,
+        candidate: Mapping[str, Any],
+        bars: Sequence[Mapping[str, Any]],
+    ) -> PaperLifecycleResult:
+        """Fill and advance one eligible candidate against a closed 15m bar suffix."""
+        candidate_id: str | None = None
+        try:
+            candidate_id, candidate_time, symbol = self._validate_candidate(candidate)
+            if candidate_time < self.activation_watermark:
+                raise PaperLedgerError("PRE_ACTIVATION_CANDIDATE_REJECTED")
+            rows = [row for row, _raw in read_jsonl_entries(self.ledger.path)]
+            opened_events = [
+                row for row in rows
+                if row.get("schema") == "hes_paper_position_event_v1"
+                and row.get("event_type") == OPENED
+                and row.get("source_event_id") == candidate_id
+            ]
+            if len(opened_events) > 1:
+                raise PaperLedgerError("DUPLICATE_CANDIDATE_OPEN_EVENTS")
+            if not bars:
+                if opened_events:
+                    raise PaperLedgerError("OPEN_POSITION_REQUIRES_CURRENT_MARK")
+                return self._result("PENDING_NEXT_BAR", (), candidate_id)
+
+            validated_bars = self._validate_bars(bars, symbol=symbol)
+            if not validated_bars:
+                if opened_events:
+                    raise PaperLedgerError("OPEN_POSITION_REQUIRES_CURRENT_MARK")
+                return self._result("PENDING_NEXT_BAR", (), candidate_id)
+
+            first_open = _positive_int(validated_bars[0].get("open_time"), "PAPER_BAR_OPEN_TIME")
+            if not opened_events and not (candidate_time <= first_open <= candidate_time + 1):
+                raise PaperLedgerError("NEXT_BAR_CONTIGUITY_INVALID")
+
+            closed_positions = {
+                row.get("position_id") for row in rows
+                if row.get("schema") == "hes_paper_position_event_v1"
+                and row.get("event_type") == CLOSED
+            }
+            fill_price: Decimal | None = None
+            position: PaperPosition | None = None
+            position_id: str | None = None
+
+            if opened_events:
+                open_event = opened_events[0]
+                position_id = open_event.get("position_id")
+                if not isinstance(position_id, str) or not position_id:
+                    raise PaperLedgerError("LEDGER_POSITION_ID_INVALID")
+                replay = self.ledger.replay(
+                    initial_equity=self.initial_equity,
+                    mark_prices={},
+                    require_marks=False,
+                )
+                if replay.status != "VERIFIED":
+                    raise PaperLedgerError("PAPER_LEDGER_REPLAY_BLOCKED")
+                if position_id in closed_positions:
+                    snapshot = self._snapshot(validated_bars)
+                    if snapshot.status != "VERIFIED":
+                        raise PaperLedgerError("PAPER_LEDGER_SNAPSHOT_BLOCKED")
+                    close_event = next(
+                        row for row in reversed(rows)
+                        if row.get("event_type") == CLOSED and row.get("position_id") == position_id
+                    )
+                    return self._result(
+                        "ALREADY_RESOLVED", (), candidate_id,
+                        position_id=position_id,
+                        exit_price=_decimal(close_event.get("exit_price"), "LEDGER_EXIT_PRICE"),
+                        snapshot=snapshot,
+                    )
+                position = next(
+                    (item for item in replay.open_positions if item.position_id == position_id),
+                    None,
+                )
+                if position is None:
+                    raise PaperLedgerError("OPEN_POSITION_NOT_IN_REPLAY")
+                if (
+                    position.symbol != symbol
+                    or position.timeframe != "15m"
+                    or position.side != candidate.get("direction")
+                    or position.stop_price != _decimal(candidate.get("stop_loss"), "STOP_PRICE")
+                    or position.take_profit != _decimal(candidate.get("take_profit"), "TAKE_PROFIT")
+                ):
+                    raise PaperLedgerError("CANDIDATE_ID_COLLISION")
+                opened_epoch = _epoch_from_iso(position.opened_at)
+                if first_open != opened_epoch:
+                    raise PaperLedgerError("PAPER_LIFECYCLE_REPLAY_PREFIX_MISSING")
+                fill_price = position.entry_price
+            else:
+                fill = self.engine.open_from_candidate(
+                    candidate=candidate,
+                    next_bar=validated_bars[0],
+                    mark_prices={},
+                )
+                if fill.status != "PAPER_POSITION_OPENED":
+                    return self._result(
+                        "BLOCKED", fill.reason_codes, candidate_id,
+                    )
+                position_id = fill.position_id
+                fill_price = fill.fill_price
+                replay = self.ledger.replay(
+                    initial_equity=self.initial_equity,
+                    mark_prices={},
+                    require_marks=False,
+                )
+                if replay.status != "VERIFIED":
+                    raise PaperLedgerError("PAPER_LEDGER_REPLAY_BLOCKED")
+                position = next(
+                    (item for item in replay.open_positions if item.position_id == position_id),
+                    None,
+                )
+                if position is None:
+                    raise PaperLedgerError("NEW_POSITION_NOT_IN_REPLAY")
+
+            assert position is not None
+            processed = 0
+            previous_open: int | None = None
+            close_price: Decimal | None = None
+            closed = False
+            gap_detected = False
+            for bar in validated_bars:
+                bar_open = _positive_int(bar.get("open_time"), "PAPER_BAR_OPEN_TIME")
+                if bar_open < _epoch_from_iso(position.opened_at):
+                    continue
+                if previous_open is not None and bar_open != previous_open + 900:
+                    gap_detected = True
+                    break
+                close_result = self.engine.close_on_bar(
+                    position=position,
+                    bar=bar,
+                    max_hold_seconds=self.max_hold_seconds,
+                )
+                processed += 1
+                previous_open = bar_open
+                if close_result.status == "BLOCKED":
+                    raise PaperLedgerError(close_result.reason_codes[0] if close_result.reason_codes else "PAPER_CLOSE_BLOCKED")
+                if close_result.status == "PAPER_POSITION_CLOSED":
+                    closed = True
+                    close_price = close_result.exit_price
+                    break
+
+            snapshot = self._snapshot(validated_bars[:processed] or validated_bars[:1])
+            if snapshot.status != "VERIFIED":
+                raise PaperLedgerError("PAPER_LEDGER_SNAPSHOT_BLOCKED")
+            if gap_detected:
+                return self._result(
+                    "BLOCKED", ("PAPER_BAR_SEQUENCE_GAP",), candidate_id,
+                    position_id=position_id, fill_price=fill_price,
+                    processed=processed, snapshot=snapshot,
+                )
+            if closed:
+                return self._result(
+                    "PAPER_POSITION_CLOSED", (), candidate_id,
+                    position_id=position_id, fill_price=fill_price,
+                    exit_price=close_price, processed=processed, snapshot=snapshot,
+                )
+            return self._result(
+                "TRACKING", (), candidate_id, position_id=position_id,
+                fill_price=fill_price, processed=processed, snapshot=snapshot,
+            )
+        except (PaperLedgerError, ValueError, TypeError, ArithmeticError, OSError, KeyError, StopIteration) as exc:
+            reason = str(exc) if isinstance(exc, PaperLedgerError) else "PAPER_LIFECYCLE_INPUT_INVALID"
+            return self._result("BLOCKED", (reason,), candidate_id)
+
+
+def build_portfolio_exposure_check(
+    snapshot: PaperPortfolioSnapshot | None,
+    *,
+    observed_at: datetime,
+    lifecycle_status: str = "VERIFIED",
+    max_total_risk_fraction: Any = "0.005",
+    max_gross_exposure_fraction: Any = "1",
+) -> RiskCheck:
+    """Adapt a current verified ledger snapshot to RiskPolicyV1's required check.
+
+    Invalid, stale, missing, or gapped lifecycle evidence is UNKNOWN. A verified
+    snapshot that exceeds a configured risk/exposure cap is FAIL. Only a fresh,
+    verified, within-limit snapshot can be PASS.
+    """
+    if not isinstance(observed_at, datetime) or observed_at.tzinfo is None or observed_at.utcoffset() is None:
+        raise ValueError("PAPER_RISK_OBSERVED_AT_INVALID")
+    state = "UNKNOWN"
+    detail = "SNAPSHOT_UNAVAILABLE"
+    try:
+        risk_cap = _decimal(max_total_risk_fraction, "MAX_TOTAL_RISK_FRACTION")
+        gross_cap = _decimal(max_gross_exposure_fraction, "MAX_GROSS_EXPOSURE_FRACTION")
+        if risk_cap > 1 or gross_cap > 1:
+            raise PaperLedgerError("PORTFOLIO_LIMIT_FRACTION_OUT_OF_RANGE")
+        if lifecycle_status not in _HEALTHY_LIFECYCLE_STATES:
+            detail = "LIFECYCLE_NOT_CURRENT:" + str(lifecycle_status)
+        elif not isinstance(snapshot, PaperPortfolioSnapshot) or snapshot.status != "VERIFIED":
+            detail = "PAPER_LEDGER_NOT_VERIFIED"
+        elif snapshot.equity <= 0:
+            detail = "PAPER_EQUITY_INVALID"
+        elif (
+            snapshot.open_risk_to_stop > snapshot.equity * risk_cap
+            or snapshot.gross_exposure > snapshot.equity * gross_cap
+        ):
+            state = "FAIL"
+            detail = "PORTFOLIO_LIMIT_EXCEEDED"
+        else:
+            state = "PASS"
+            detail = "PAPER_LEDGER_VERIFIED_WITHIN_LIMITS"
+    except (PaperLedgerError, TypeError, ValueError, ArithmeticError):
+        detail = "PAPER_PORTFOLIO_EVIDENCE_INVALID"
+    event_count = snapshot.event_count if isinstance(snapshot, PaperPortfolioSnapshot) else 0
+    evidence_ref = f"paper-ledger:v1;state={state};events={event_count};detail={detail}"
+    return RiskCheck("portfolio_exposure", state, evidence_ref, observed_at)
