@@ -193,7 +193,7 @@ class PaperPositionLedgerV1:
                     positions[position_id] = PaperPosition(
                         position_id, _text(row.get("symbol"), "symbol"),
                         _text(row.get("timeframe"), "timeframe"), side, qty, entry,
-                        stop, target, opened_at, fee,
+                        stop, target, opened_at, fee, exit_fee_estimate,
                         _text(row.get("source_event_id"), "source_event_id"),
                     )
                 elif kind == CLOSED:
