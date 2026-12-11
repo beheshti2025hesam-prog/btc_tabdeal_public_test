@@ -422,6 +422,7 @@ def build_portfolio_exposure_check(
     max_age_seconds: int = 900,
     max_total_risk_fraction: Any = "0.005",
     max_gross_exposure_fraction: Any = "1",
+    max_open_positions: int = 1,
 ) -> RiskCheck:
     """Adapt a current verified ledger snapshot to RiskPolicyV1's required check.
 
@@ -433,6 +434,8 @@ def build_portfolio_exposure_check(
         raise ValueError("PAPER_RISK_OBSERVED_AT_INVALID")
     if type(max_age_seconds) is not int or max_age_seconds < 1:
         raise ValueError("PAPER_RISK_MAX_AGE_INVALID")
+    if type(max_open_positions) is not int or max_open_positions < 1:
+        raise ValueError("PAPER_RISK_MAX_OPEN_POSITIONS_INVALID")
     state = "UNKNOWN"
     detail = "SNAPSHOT_UNAVAILABLE"
     try:
@@ -457,6 +460,9 @@ def build_portfolio_exposure_check(
             detail = "PAPER_LEDGER_NOT_VERIFIED"
         elif snapshot.equity <= 0:
             detail = "PAPER_EQUITY_INVALID"
+        elif len(snapshot.open_positions) >= max_open_positions:
+            state = "FAIL"
+            detail = "MAX_OPEN_POSITIONS_REACHED"
         elif (
             snapshot.open_risk_to_stop > snapshot.equity * risk_cap
             or snapshot.gross_exposure > snapshot.equity * gross_cap
