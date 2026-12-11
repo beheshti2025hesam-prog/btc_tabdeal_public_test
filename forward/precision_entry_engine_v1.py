@@ -7,9 +7,12 @@ Risk Gate. It never changes direction, bypasses risk, or executes orders.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from decimal import Decimal, InvalidOperation, localcontext
 from typing import Any, Mapping
 import math
 import re
+
+from core.risk.decimal_math import decimal_ratio
 
 
 CONTEXT_SCHEMA = "hes_strategy_entry_context_v1"
@@ -66,61 +69,86 @@ def _valid_context(
     valid_until = context.get("valid_until")
     if type(valid_until) is not int or valid_until < now_s:
         return None, "ENTRY_CONTEXT_EXPIRED"
-    values: dict[str, float] = {}
-    for key in ("entry_zone_low", "entry_zone_high", "stop_price", "target_price"):
-        raw = context.get(key)
-        if isinstance(raw, bool) or not isinstance(raw, (int, float)):
-            return None, "ENTRY_CONTEXT_INVALID"
-        value = float(raw)
-        if not math.isfinite(value) or value <= 0:
-            return None, "ENTRY_CONTEXT_INVALID"
-        values[key] = value
-    low, high = values["entry_zone_low"], values["entry_zone_high"]
-    stop, target = values["stop_price"], values["target_price"]
-    planned_entry = context.get("planned_entry_price")
-    fraction = context.get("entry_zone_fraction_of_risk")
-    if (
-        isinstance(planned_entry, bool) or not isinstance(planned_entry, (int, float))
-        or not math.isfinite(float(planned_entry)) or float(planned_entry) <= 0
-        or context.get("entry_zone_policy") != "FAVORABLE_SIDE_RISK_FRACTION_V1"
-        or isinstance(fraction, bool) or not isinstance(fraction, (int, float))
-        or not math.isclose(float(fraction), 0.25, rel_tol=0, abs_tol=1e-12)
+    raw_numeric = {
+        key: context.get(key)
+        for key in (
+            "entry_zone_low", "entry_zone_high", "stop_price", "target_price",
+            "planned_entry_price", "entry_zone_fraction_of_risk",
+        )
+    }
+    if any(
+        isinstance(raw, bool) or not isinstance(raw, (int, float))
+        for raw in raw_numeric.values()
     ):
+        return None, "ENTRY_CONTEXT_INVALID"
+    if context.get("entry_zone_policy") != "FAVORABLE_SIDE_RISK_FRACTION_V1":
         return None, "ENTRY_CONTEXT_ZONE_POLICY_INVALID"
-    planned_entry = float(planned_entry)
-    if direction == "LONG" and not stop < planned_entry < target:
-        return None, "STOP_TARGET_DIRECTION_INVALID"
-    if direction == "SHORT" and not target < planned_entry < stop:
-        return None, "STOP_TARGET_DIRECTION_INVALID"
-    risk_distance = abs(planned_entry - stop)
-    width = risk_distance * 0.25
-    expected_low, expected_high = (
-        (planned_entry - width, planned_entry) if direction == "LONG"
-        else (planned_entry, planned_entry + width)
-    )
-    if (
-        low > high
-        or not math.isclose(low, expected_low, rel_tol=1e-10, abs_tol=1e-9)
-        or not math.isclose(high, expected_high, rel_tol=1e-10, abs_tol=1e-9)
-    ):
-        return None, "ENTRY_CONTEXT_ZONE_POLICY_INVALID"
-    if direction == "LONG":
-        if not stop < low <= planned_entry == high < target:
-            return None, "STOP_TARGET_DIRECTION_INVALID"
-        worst_entry = high
-        risk, reward = worst_entry - stop, target - worst_entry
-    else:
-        if not target < low == planned_entry <= high < stop:
-            return None, "STOP_TARGET_DIRECTION_INVALID"
-        worst_entry = low
-        risk, reward = stop - worst_entry, worst_entry - target
-    values["planned_entry_price"] = planned_entry
-    values["entry_zone_fraction_of_risk"] = float(fraction)
-    rr = reward / risk if risk > 0 else 0.0
-    values["worst_case_rr"] = rr
-    if not math.isfinite(rr) or rr < min_rr:
-        return None, "RISK_REWARD_BELOW_MINIMUM"
-    return values, None
+    try:
+        with localcontext() as decimal_context:
+            decimal_context.prec = 80
+            numeric = {key: Decimal(str(raw)) for key, raw in raw_numeric.items()}
+            if any(not value.is_finite() for value in numeric.values()):
+                return None, "ENTRY_CONTEXT_INVALID"
+            if any(
+                numeric[key] <= 0
+                for key in (
+                    "entry_zone_low", "entry_zone_high", "stop_price",
+                    "target_price", "planned_entry_price",
+                )
+            ):
+                return None, "ENTRY_CONTEXT_INVALID"
+
+            low, high = numeric["entry_zone_low"], numeric["entry_zone_high"]
+            stop, target = numeric["stop_price"], numeric["target_price"]
+            planned_entry = numeric["planned_entry_price"]
+            fraction = numeric["entry_zone_fraction_of_risk"]
+            if abs(fraction - Decimal("0.25")) > Decimal("1e-12"):
+                return None, "ENTRY_CONTEXT_ZONE_POLICY_INVALID"
+            if direction == "LONG" and not stop < planned_entry < target:
+                return None, "STOP_TARGET_DIRECTION_INVALID"
+            if direction == "SHORT" and not target < planned_entry < stop:
+                return None, "STOP_TARGET_DIRECTION_INVALID"
+
+            risk_distance = abs(planned_entry - stop)
+            width = risk_distance * Decimal("0.25")
+            expected_low, expected_high = (
+                (planned_entry - width, planned_entry) if direction == "LONG"
+                else (planned_entry, planned_entry + width)
+            )
+            low_tolerance = max(abs(expected_low) * Decimal("1e-10"), Decimal("1e-9"))
+            high_tolerance = max(abs(expected_high) * Decimal("1e-10"), Decimal("1e-9"))
+            if (
+                low > high
+                or abs(low - expected_low) > low_tolerance
+                or abs(high - expected_high) > high_tolerance
+            ):
+                return None, "ENTRY_CONTEXT_ZONE_POLICY_INVALID"
+
+            if direction == "LONG":
+                if not stop < low <= planned_entry == high < target:
+                    return None, "STOP_TARGET_DIRECTION_INVALID"
+                worst_entry = high
+                risk, reward = worst_entry - stop, target - worst_entry
+            else:
+                if not target < low == planned_entry <= high < stop:
+                    return None, "STOP_TARGET_DIRECTION_INVALID"
+                worst_entry = low
+                risk, reward = stop - worst_entry, worst_entry - target
+
+            rr_decimal = decimal_ratio(reward, risk) if risk > 0 else Decimal("0")
+            if rr_decimal < Decimal(str(min_rr)):
+                return None, "RISK_REWARD_BELOW_MINIMUM"
+
+            # The geometry and threshold decision above are Decimal-only. Convert
+            # only the validated evidence fields back to floats for the existing
+            # advisory output contract; never use those floats for the RR gate.
+            values = {key: float(value) for key, value in numeric.items()}
+            values["worst_case_rr"] = float(rr_decimal)
+            if any(not math.isfinite(value) for value in values.values()):
+                return None, "ENTRY_CONTEXT_INVALID"
+            return values, None
+    except (InvalidOperation, ValueError, OverflowError):
+        return None, "ENTRY_CONTEXT_INVALID"
 
 
 def evaluate_precision_entry(
