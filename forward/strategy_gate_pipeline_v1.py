@@ -166,8 +166,14 @@ def evaluate_risk_evidence(*, proposal, confirmation, observed_at):
             slippage_fraction_per_side=float(cfg["slippage_fraction_per_side"]),
             max_notional_fraction=float(cfg["max_notional_fraction"]),
         ))
+    portfolio_model = cfg.get("portfolio_exposure_model")
+    portfolio_assumption_ok = (
+        portfolio_model == "SINGLE_POSITION_PAPER_PROXY_NO_OPEN_POSITIONS_ASSUMED"
+        and cfg.get("max_concurrent_paper_positions") == 1
+    )
     risk_context_ok = bool(
-        sizing and sizing.approved and cfg.get("leverage") == 1 and cfg.get("funding_cost_model")
+        sizing and sizing.approved and cfg.get("leverage") == 1
+        and cfg.get("funding_cost_model") and portfolio_assumption_ok
     )
     risk_checks = (
         RiskCheck(
@@ -191,7 +197,7 @@ def evaluate_risk_evidence(*, proposal, confirmation, observed_at):
         RiskCheck(
             "portfolio_exposure",
             "PASS" if risk_context_ok else "UNKNOWN",
-            "simulation_only:no_open_live_positions",
+            "simulation_assumption:" + str(portfolio_model),
             obs,
         ),
         RiskCheck(
