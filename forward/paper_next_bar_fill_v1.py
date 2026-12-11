@@ -96,6 +96,10 @@ class PaperNextBarFillEngineV1:
         self.slippage = _d(self.config.get("slippage_fraction_per_side"), "SLIPPAGE_FRACTION", zero=True)
         self.rr_minimum = _d(self.config.get("rr_minimum"), "RR_MINIMUM")
         self.max_notional = _d(self.config.get("max_notional_fraction"), "MAX_NOTIONAL_FRACTION")
+        if self.fee > Decimal("0.02") or self.slippage > Decimal("0.02"):
+            raise PaperLedgerError("PAPER_COST_FRACTION_OUT_OF_RANGE")
+        if self.risk_fraction > Decimal("0.01") or self.max_notional > Decimal("1"):
+            raise PaperLedgerError("PAPER_SIZING_POLICY_OUT_OF_RANGE")
         self.aggregator = PortfolioRiskAggregatorV1(
             ledger,
             max_open_positions=portfolio.get("max_open_positions", 1),
@@ -219,7 +223,10 @@ class PaperNextBarFillEngineV1:
                 raise PaperLedgerError("MAX_HOLD_SECONDS_INVALID")
             open_time = _epoch(bar.get("open_time"), "BAR_OPEN_TIME")
             close_time = _epoch(bar.get("close_time"), "BAR_CLOSE_TIME")
-            if close_time <= open_time or close_time <= int(datetime.fromisoformat(position.opened_at.replace("Z", "+00:00")).timestamp()):
+            opened_epoch = int(datetime.fromisoformat(position.opened_at.replace("Z", "+00:00")).timestamp())
+            if bar.get("closed") is not True:
+                raise PaperLedgerError("EXIT_BAR_NOT_CLOSED")
+            if close_time <= open_time or open_time < opened_epoch or close_time <= opened_epoch:
                 raise PaperLedgerError("BAR_NOT_AFTER_POSITION_OPEN")
             bar_open = _d(bar.get("open"), "BAR_OPEN")
             high = _d(bar.get("high"), "BAR_HIGH")
