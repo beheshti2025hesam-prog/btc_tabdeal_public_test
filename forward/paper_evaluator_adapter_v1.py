@@ -185,11 +185,13 @@ class PaperEvaluatorAdapterV1:
                 if candidate.get("symbol") != self.bridge.engine.config.get("scope", {}).get("symbol"):
                     results.append(PaperAdapterResult(candidate_id, "BLOCKED", ("PAPER_CANDIDATE_SCOPE_MISMATCH",)))
                     continue
-                if candidate.get("preapproval_paper_eligible") is not True:
-                    continue
-                if candidate.get("execution_enabled") is not False or candidate.get("orders_placed") is not False:
-                    results.append(PaperAdapterResult(candidate_id, "BLOCKED", ("PAPER_SAFETY_INVARIANT_NOT_CONFIRMED",)))
-                    continue
+                is_open_position = candidate_id in open_candidate_ids
+                if not is_open_position:
+                    if candidate.get("preapproval_paper_eligible") is not True:
+                        continue
+                    if candidate.get("execution_enabled") is not False or candidate.get("orders_placed") is not False:
+                        results.append(PaperAdapterResult(candidate_id, "BLOCKED", ("PAPER_SAFETY_INVARIANT_NOT_CONFIRMED",)))
+                        continue
                 suffix = tuple(row for row in ordered_bars if int(row["open_time"]) >= candidate_time)
                 if not suffix or int(suffix[0]["open_time"]) not in (candidate_time, candidate_time + 1):
                     results.append(PaperAdapterResult(candidate_id, "PENDING_NEXT_CLOSED_BAR", ("NEXT_BAR_NOT_YET_AVAILABLE",)))
@@ -197,7 +199,7 @@ class PaperEvaluatorAdapterV1:
 
                 paper_candidate = dict(candidate)
                 paper_candidate.setdefault("timeframe", "15m")
-                if candidate_id not in open_candidate_ids:
+                if not is_open_position:
                     portfolio_check, checks, error = self._actual_portfolio_check(
                         candidate, ordered_bars, observed,
                     )
