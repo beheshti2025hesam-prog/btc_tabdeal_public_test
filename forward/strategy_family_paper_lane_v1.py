@@ -94,6 +94,29 @@ def _regime_consensus(indicator_regimes: Mapping[str, str], structure: Mapping[s
             "structure_regime": structure.get("regime"), "reason_codes": []}
 
 
+def _no_candidate_diagnostics(indicator_regimes: Mapping[str, str]) -> list[str]:
+    """Explain why no trend-family row was produced without inventing a direction."""
+    regime_15m = indicator_regimes.get("15m", "UNKNOWN")
+    regime_1h = indicator_regimes.get("1h", "UNKNOWN")
+    regime_4h = indicator_regimes.get("4h", "UNKNOWN")
+    directional = {"BULLISH", "BEARISH"}
+    reasons: list[str] = []
+
+    if regime_15m == "RANGE":
+        reasons.append("RANGE_FAMILY_RESEARCH_ONLY_NOT_PROMOTED")
+        if regime_1h != "RANGE" or regime_4h != "RANGE":
+            reasons.append("MULTI_TIMEFRAME_REGIME_DISAGREEMENT")
+    elif regime_15m not in directional:
+        reasons.append("15M_REGIME_NOT_DIRECTIONAL")
+        if regime_1h != regime_4h or regime_1h != regime_15m:
+            reasons.append("MULTI_TIMEFRAME_REGIME_DISAGREEMENT")
+    elif regime_1h != regime_15m or regime_4h != regime_15m:
+        reasons.append("MULTI_TIMEFRAME_REGIME_DISAGREEMENT")
+    else:
+        reasons.append("NO_TREND_FAMILY_SETUP")
+    return list(dict.fromkeys(reasons))
+
+
 def evaluate_strategy_family_paper_lane(
     *, data: Mapping[str, Any], structure: Mapping[str, Any], observed_at: datetime,
     precision_entry_1m: Mapping[str, Any], news_context: Mapping[str, Any] | None = None,
@@ -272,19 +295,31 @@ def evaluate_strategy_family_paper_lane(
     if not rows:
         blocked_reasons = sorted(set(consensus_blocks))
         router_reasons = sorted(set(router_blocks))
-        blocked = bool(blocked_reasons or router_reasons)
+        diagnostic_reasons = _no_candidate_diagnostics(indicator_regimes) if not candidates else []
+        regime_reasons = sorted(set((*blocked_reasons, *diagnostic_reasons)))
+        all_reasons = sorted(set((*regime_reasons, *router_reasons)))
+        regime_blocked = bool(
+            blocked_reasons
+            or "15M_REGIME_NOT_DIRECTIONAL" in diagnostic_reasons
+            or "MULTI_TIMEFRAME_REGIME_DISAGREEMENT" in diagnostic_reasons
+        )
+        reasons = all_reasons
         return {
             "schema": "hes_strategy_family_paper_lane_v1", "lane_version": LANE_VERSION,
-            "status": ("BLOCKED_REGIME_CONSENSUS" if blocked_reasons else
+            "status": ("BLOCKED_REGIME_CONSENSUS" if blocked_reasons or regime_blocked else
                        "BLOCKED_ROUTER_AUTHORITY" if router_reasons else "NO_CANDIDATE"),
             "paper_lane_activation_state": "PAPER_SHADOW_ACTIVE",
-            "reason_codes": blocked_reasons or router_reasons or ["NO_TREND_FAMILY_CANDIDATE"],
+            "reason_codes": list(dict.fromkeys((*reasons, "NO_TREND_FAMILY_CANDIDATE"))),
             "candidate_count": 0, "candidates": [], "selected_candidate": None,
             "indicator_regimes": indicator_regimes,
-            "regime_consensus": {"status": "CONFLICT" if blocked_reasons else "NOT_EVALUATED",
-                                 "indicator_regimes": indicator_regimes,
-                                 "structure_regime": structure.get("regime"),
-                                 "reason_codes": blocked_reasons},
+            "regime_consensus": {
+                "status": "CONFLICT" if (
+                    blocked_reasons or "MULTI_TIMEFRAME_REGIME_DISAGREEMENT" in diagnostic_reasons
+                ) else "NOT_EVALUATED",
+                "indicator_regimes": indicator_regimes,
+                "structure_regime": structure.get("regime"),
+                "reason_codes": regime_reasons,
+            },
             "research_families": {"range_mean_reversion": range_research},
             "paper_candidate_generation_authorized": True, "decision_authority": False,
             "execution_enabled": False, "orders_placed": False,

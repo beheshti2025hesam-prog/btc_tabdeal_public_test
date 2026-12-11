@@ -182,3 +182,44 @@ def test_family_paper_lane_router_grants_only_paper_shadow_authority(monkeypatch
     assert route["candidate_generation_authorized"] is False
     assert route["execution_enabled"] is False and route["orders_placed"] is False
     assert result["regime_consensus"]["status"] == "ALIGNED"
+
+
+def test_no_candidate_reports_transition_and_multi_timeframe_disagreement(monkeypatch):
+    regimes = {"15m": "TRANSITION", "1h": "BEARISH", "4h": "BEARISH"}
+    monkeypatch.setattr(
+        lane, "build_snapshot",
+        lambda *a, **k: SimpleNamespace(regime=SimpleNamespace(label=regimes[k["timeframe"]])),
+    )
+    monkeypatch.setattr(lane, "evaluate_indicator_family", lambda *a, **k: [])
+
+    result = lane.evaluate_strategy_family_paper_lane(
+        data=_inputs(), structure={"status": "OBSERVED", "regime": "UPTREND", "events": []},
+        observed_at=datetime.now(timezone.utc), precision_entry_1m={"status": "READY"},
+        news_context={"status": "READY", "veto_flags": []},
+    )
+
+    assert result["status"] == "BLOCKED_REGIME_CONSENSUS"
+    assert result["candidate_count"] == 0
+    assert result["selected_candidate"] is None
+    assert "15M_REGIME_NOT_DIRECTIONAL" in result["reason_codes"]
+    assert "MULTI_TIMEFRAME_REGIME_DISAGREEMENT" in result["reason_codes"]
+    assert result["regime_consensus"]["status"] == "CONFLICT"
+
+
+def test_aligned_directional_regime_without_setup_has_specific_diagnostic(monkeypatch):
+    monkeypatch.setattr(
+        lane, "build_snapshot",
+        lambda *a, **k: SimpleNamespace(regime=SimpleNamespace(label="BEARISH")),
+    )
+    monkeypatch.setattr(lane, "evaluate_indicator_family", lambda *a, **k: [])
+
+    result = lane.evaluate_strategy_family_paper_lane(
+        data=_inputs(), structure={"status": "OBSERVED", "regime": "DOWNTREND", "events": []},
+        observed_at=datetime.now(timezone.utc), precision_entry_1m={"status": "READY"},
+        news_context={"status": "READY", "veto_flags": []},
+    )
+
+    assert result["status"] == "NO_CANDIDATE"
+    assert "NO_TREND_FAMILY_SETUP" in result["reason_codes"]
+    assert "NO_TREND_FAMILY_CANDIDATE" in result["reason_codes"]
+    assert result["selected_candidate"] is None
