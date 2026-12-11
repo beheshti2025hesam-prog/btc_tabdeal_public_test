@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 import math
 from typing import Mapping, Sequence
 from decimal import Decimal, localcontext
-from core.risk.decimal_math import decimal_ratio, as_finite_decimal
+from core.risk.decimal_math import decimal_ratio, as_finite_decimal, ratio_meets_minimum
 from .universal_indicator_engine_v1 import OHLCVBar, calculate_indicators, normalize_bars
 
 FAMILY_ID = "range_mean_reversion"
@@ -251,7 +251,9 @@ def evaluate_range_strategy(*, source: str, symbol: str, timeframe: str,
     features.update({"signal_open": current.open, "signal_high": current.high, "signal_low": current.low,
         "signal_close": current.close, "cost_fraction": cost_fraction,
         "estimated_round_trip_cost_price": cost, "gross_rr": gross_rr, "net_rr_estimate": net_rr})
-    if net_reward_d <= 0 or net_rr_d < Decimal(str(MIN_NET_RR_RESEARCH)):
+    if net_reward_d <= 0 or not ratio_meets_minimum(
+        net_reward_d, risk_d + cost_d, Decimal(str(MIN_NET_RR_RESEARCH))
+    ):
         return _no("COST_ADJUSTED_NET_RR_BELOW_RESEARCH_FLOOR", observed_at, cost_model.model_id, features)
     return RangeCandidate(FAMILY_ID, FAMILY_VERSION, POLICY_ID, POLICY_VERSION, "RESEARCH_CANDIDATE",
         direction, observed_at.isoformat(), entry, stop, target, round(gross_rr, 6), round(net_rr, 6),
