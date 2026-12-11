@@ -293,6 +293,24 @@ def test_missing_candidate_identity_for_open_ledger_position_blocks_risk(tmp_pat
     assert resumed.portfolio_check.state == "UNKNOWN"
 
 
+def test_candidate_authority_or_riskgate_bypass_flags_are_rejected(tmp_path):
+    for field in ("decision_authority", "risk_gate_bypass"):
+        config_path, candidate_path, ledger_path = setup(tmp_path / field)
+        row = candidate()
+        row[field] = True
+        write_candidates(candidate_path, [row])
+
+        result = run_paper_lifecycle_runtime(
+            candidates_path=candidate_path, ledger_path=ledger_path,
+            config_path=config_path, bars=[bar()],
+            observed_at=observed(1700000900),
+        )
+
+        assert result.processed_candidate_ids == ()
+        assert result.snapshot.event_count == 0
+        assert result.portfolio_check.state == "PASS"
+
+
 def test_three_paper_entries_per_utc_day_blocks_a_fourth_candidate(tmp_path):
     config_path, candidate_path, ledger_path = setup(tmp_path)
     ledger = PaperPositionLedgerV1(ledger_path)
