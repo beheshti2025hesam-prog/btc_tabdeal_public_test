@@ -170,8 +170,11 @@ def test_existing_open_position_is_advanced_even_if_new_activation_watermark_mov
         open_time=T0 + 900, open_price="98.5", high="100",
         low="98", close="98.7",
     )
+    changed_candidate = _candidate()
+    changed_candidate["preapproval_paper_eligible"] = False
+    changed_candidate["execution_enabled"] = True
     results = adapter2.process(
-        [_candidate()], [_bar(), stop_bar],
+        [changed_candidate], [_bar(), stop_bar],
         observed_at=datetime.fromtimestamp(T0 + 1800, timezone.utc),
     )
     assert results[0].status == "PAPER_POSITION_CLOSED"
