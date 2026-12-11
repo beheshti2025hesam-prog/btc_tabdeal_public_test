@@ -517,3 +517,62 @@ def test_21_capture_and_skip_cannot_claim_the_same_scheduled_close(tmp_path):
     append_idempotent(evidence / "skips.jsonl", skip)
     with pytest.raises(IntegrityConflict, match="SCHEDULED_CLOSE_CROSS_LOG_CONFLICT"):
         ensure_schedule_close_unclaimed(evidence, int(OBS.timestamp()), target_log="captures.jsonl")
+
+
+def test_source_failure_accounts_for_every_overdue_close_without_backfill(tmp_path, monkeypatch):
+    import forward.range_structure_v3_holdout_collector_v1 as collector
+
+    start = int(datetime(2027, 2, 1, tzinfo=UTC).timestamp())
+    closes = [start, start + 900, start + 1800]
+    registration = {
+        "test_id": "TEST-MISSED-SOURCE",
+        "start_utc": "2027-02-01T00:00:00Z",
+        "end_utc": "2027-03-03T00:00:00Z",
+    }
+    evidence = tmp_path / "evidence" / (
+        "range_structure_v3_forward_holdout_" + registration["test_id"]
+    )
+    records = []
+
+    monkeypatch.setattr(collector, "ensure_safe_evidence_path", lambda root, path: Path(path))
+    monkeypatch.setattr(collector, "_read_registration", lambda path: registration)
+    monkeypatch.setattr(collector, "validate_arm_bundle", lambda *args, **kwargs: None)
+    monkeypatch.setattr(collector, "last_processed_close", lambda path: None)
+    monkeypatch.setattr(collector, "due_closes", lambda **kwargs: closes)
+
+    def unavailable(_root):
+        raise collector.CollectorError("SOURCE_FILE_MISSING", "1h")
+
+    monkeypatch.setattr(collector, "load_source_bundle", unavailable)
+    monkeypatch.setattr(collector, "ensure_schedule_close_unclaimed", lambda *args, **kwargs: None)
+
+    def record_skip(path, record):
+        records.append(dict(record))
+        return "APPENDED"
+
+    monkeypatch.setattr(collector, "append_idempotent", record_skip)
+    monkeypatch.setattr(collector, "build_skip_record", lambda **kwargs: {
+        "scheduled_close": kwargs["scheduled_close"],
+        "reason_codes": kwargs["reason_codes"],
+        "affected_timeframes": kwargs["affected_timeframes"],
+    })
+    monkeypatch.setattr(collector, "finalize_elapsed_days", lambda **kwargs: None)
+
+    result = collector.capture_once(
+        root=tmp_path,
+        registration_path=tmp_path / "registration.json",
+        armed_manifest_path=tmp_path / "armed.json",
+        evidence_dir=evidence,
+        now=datetime(2027, 2, 1, 0, 31, tzinfo=UTC),
+    )
+
+    assert result["status"] == "SKIPPED"
+    assert [row["scheduled_close"] for row in records] == closes
+    assert records[0]["reason_codes"] == (
+        "MISSED_SCHEDULE_NO_BACKFILL", "SOURCE_FILE_MISSING"
+    )
+    assert records[1]["reason_codes"] == (
+        "MISSED_SCHEDULE_NO_BACKFILL", "SOURCE_FILE_MISSING"
+    )
+    assert records[2]["reason_codes"] == ("SOURCE_FILE_MISSING",)
+    assert all(row["affected_timeframes"] == ("1h",) for row in records)
