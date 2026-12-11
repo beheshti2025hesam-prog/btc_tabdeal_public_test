@@ -227,6 +227,10 @@ class PaperPositionLedgerV1:
                     mark = position.entry_price
                 else:
                     mark = _decimal(mark_prices[position.symbol], "mark_price")
+                if position.side == "LONG" and mark <= position.stop_price:
+                    raise PaperLedgerError("OPEN_POSITION_STOP_BREACHED")
+                if position.side == "SHORT" and mark >= position.stop_price:
+                    raise PaperLedgerError("OPEN_POSITION_STOP_BREACHED")
                 pnl = position.quantity * (
                     mark - position.entry_price
                     if position.side == "LONG"
