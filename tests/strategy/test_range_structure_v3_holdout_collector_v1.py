@@ -602,3 +602,57 @@ def test_daily_archive_rejects_symlinked_parent_without_writing_outside(tmp_path
         )
 
     assert not (outside / "2027-02-01").exists()
+
+
+def test_source_archive_rejects_symlinked_stream_file(tmp_path):
+    from forward.range_structure_v3_holdout_collector_v1 import archive_source_streams
+
+    evidence = tmp_path / "evidence"
+    archive = evidence / "raw_sources"
+    archive.mkdir(parents=True)
+    outside = tmp_path / "outside.jsonl"
+    outside.write_bytes(b"15m-row\\n")
+    (archive / "15m.jsonl").symlink_to(outside)
+    raw = {
+        "15m": b"15m-row\\n",
+        "1h": b"1h-row\\n",
+        "4h": b"4h-row\\n",
+    }
+
+    with pytest.raises(IntegrityConflict, match="SOURCE_ARCHIVE_FILE_SYMLINK:15m"):
+        archive_source_streams(evidence, raw)
+
+
+def test_daily_archive_manifest_rejects_path_traversal(tmp_path):
+    from forward.range_structure_v3_holdout_collector_v1 import (
+        _canonical, _sha256, verify_daily_archive,
+    )
+
+    evidence = tmp_path / "evidence"
+    daily = evidence / "daily" / "2027-02-01"
+    daily.mkdir(parents=True)
+    outside = tmp_path / "outside.jsonl"
+    outside.write_bytes(b"external-data\\n")
+    manifest = {
+        "schema": "hes_range_structure_v3_holdout_daily_manifest_v1",
+        "utc_date": "2027-02-01",
+        "expected_capture_count": 96,
+        "observed_capture_count": 0,
+        "skip_count": 0,
+        "unaccounted_count": 96,
+        "capture_event_ids": [],
+        "skip_event_ids": [],
+        "skip_reason_counts": {},
+        "source_archives": {
+            "15m": {
+                "path": "../../outside.jsonl",
+                "size_bytes": outside.stat().st_size,
+                "sha256": _sha256(outside.read_bytes()),
+            },
+        },
+    }
+    manifest["manifest_sha256"] = _sha256(_canonical(manifest))
+    (daily / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    with pytest.raises(IntegrityConflict, match="DAILY_ARCHIVE_PATH_OR_METADATA_INVALID:15m"):
+        verify_daily_archive(daily)
