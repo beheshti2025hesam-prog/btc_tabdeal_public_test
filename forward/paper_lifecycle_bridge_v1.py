@@ -19,7 +19,7 @@ from .paper_position_ledger_v1 import (
     PaperPosition, PaperPositionLedgerV1,
 )
 from .risk_gate_v1 import RiskCheck
-from .sealed_jsonl_segments_v1 import read_jsonl_entries
+from .sealed_jsonl_segments_v1 import _locked, read_jsonl_entries
 
 
 _HEALTHY_LIFECYCLE_STATES = frozenset({
@@ -167,6 +167,26 @@ class PaperLifecycleBridgeV1:
         candidate: Mapping[str, Any],
         bars: Sequence[Mapping[str, Any]],
     ) -> PaperLifecycleResult:
+        """Serialize the entire read/validate/append lifecycle across processes."""
+        lifecycle_lock = self.ledger.path.with_name(self.ledger.path.name + ".lifecycle")
+        try:
+            with _locked(lifecycle_lock, exclusive=True):
+                return self._process_candidate_locked(candidate, bars)
+        except (OSError, ValueError, TypeError):
+            candidate_id = (
+                candidate.get("candidate_event_id") or candidate.get("event_id")
+                if isinstance(candidate, Mapping) else None
+            )
+            return self._result(
+                "BLOCKED", ("PAPER_LIFECYCLE_LOCK_FAILED",),
+                candidate_id if isinstance(candidate_id, str) else None,
+            )
+
+    def _process_candidate_locked(
+        self,
+        candidate: Mapping[str, Any],
+        bars: Sequence[Mapping[str, Any]],
+    ) -> PaperLifecycleResult:
         """Fill and advance one eligible candidate against a closed 15m bar suffix."""
         candidate_id: str | None = None
         try:
@@ -249,11 +269,15 @@ class PaperLifecycleBridgeV1:
                         row for row in reversed(rows)
                         if row.get("event_type") == CLOSED and row.get("position_id") == position_id
                     )
+                    market_data_time = datetime.fromtimestamp(
+                        int(validated_bars[-1]["close_time"]), timezone.utc
+                    )
                     return self._result(
                         "ALREADY_RESOLVED", (), candidate_id,
                         position_id=position_id,
                         exit_price=_decimal(close_event.get("exit_price"), "LEDGER_EXIT_PRICE"),
                         snapshot=snapshot,
+                        market_data_observed_at=market_data_time,
                     )
                 position = next(
                     (item for item in replay.open_positions if item.position_id == position_id),
