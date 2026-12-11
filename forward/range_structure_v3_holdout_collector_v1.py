@@ -754,11 +754,29 @@ def ensure_safe_evidence_path(root: Path, evidence_dir: Path) -> Path:
     return resolved_path
 
 
+def _reject_symlink_components(base: Path, target: Path, reason_code: str) -> None:
+    base = Path(base).absolute()
+    target = Path(target).absolute()
+    try:
+        relative = target.relative_to(base)
+    except ValueError as exc:
+        raise IntegrityConflict(reason_code) from exc
+    current = base
+    if current.is_symlink():
+        raise IntegrityConflict(reason_code)
+    for part in relative.parts:
+        current = current / part
+        if current.is_symlink():
+            raise IntegrityConflict(reason_code)
+
+
 def archive_source_streams(
     evidence_dir: Path,
     raw_by_tf: Mapping[str, bytes],
 ) -> dict[str, Any]:
-    archive_root = Path(evidence_dir) / "raw_sources"
+    evidence_dir = Path(evidence_dir).absolute()
+    archive_root = evidence_dir / "raw_sources"
+    _reject_symlink_components(evidence_dir, archive_root, "SOURCE_ARCHIVE_DIRECTORY_SYMLINK")
     if archive_root.is_symlink():
         raise IntegrityConflict("SOURCE_ARCHIVE_DIRECTORY_SYMLINK")
     archive_root.mkdir(parents=True, exist_ok=True)
@@ -846,7 +864,9 @@ def finalize_daily_archive(
     interval_start: int,
     interval_end: int,
 ) -> dict[str, Any]:
-    daily_dir = Path(evidence_dir) / "daily" / utc_date
+    evidence_dir = Path(evidence_dir).absolute()
+    daily_dir = evidence_dir / "daily" / utc_date
+    _reject_symlink_components(evidence_dir, daily_dir, "DAILY_DIRECTORY_SYMLINK")
     if daily_dir.is_symlink():
         raise IntegrityConflict("DAILY_DIRECTORY_SYMLINK")
     daily_dir.mkdir(parents=True, exist_ok=True)
@@ -915,7 +935,11 @@ def finalize_daily_archive(
 
 
 def verify_daily_archive(daily_dir: Path) -> dict[str, Any]:
-    daily_dir = Path(daily_dir)
+    daily_dir = Path(daily_dir).absolute()
+    if daily_dir.parent.name != "daily":
+        raise IntegrityConflict("DAILY_DIRECTORY_PATH_INVALID")
+    evidence_dir = daily_dir.parent.parent
+    _reject_symlink_components(evidence_dir, daily_dir, "DAILY_DIRECTORY_SYMLINK")
     if daily_dir.is_symlink():
         raise IntegrityConflict("DAILY_DIRECTORY_SYMLINK")
     manifest_path = daily_dir / "manifest.json"
