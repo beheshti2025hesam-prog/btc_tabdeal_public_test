@@ -138,7 +138,7 @@ class PaperPositionLedgerV1:
         close_time = _timestamp(closed_at, "closed_at")
         exit_value = _decimal(exit_price, "exit_price")
         fee = _decimal(exit_fee, "exit_fee", allow_zero=True)
-        snapshot = self.replay(initial_equity="1", mark_prices={})
+        snapshot = self.replay(initial_equity="1", mark_prices={}, require_marks=False)
         opened = {p.position_id: p for p in snapshot.open_positions}
         position = opened.get(position_id)
         if position is None:
@@ -156,6 +156,7 @@ class PaperPositionLedgerV1:
 
     def replay(
         self, *, initial_equity: Any, mark_prices: Mapping[str, Any],
+        require_marks: bool = True,
     ) -> PaperPortfolioSnapshot:
         equity0 = _decimal(initial_equity, "initial_equity")
         try:
@@ -215,8 +216,11 @@ class PaperPositionLedgerV1:
             stop_risk = Decimal("0")
             for position in positions.values():
                 if position.position_id not in mark_prices:
-                    raise PaperLedgerError("MARK_PRICE_MISSING")
-                mark = _decimal(mark_prices[position.position_id], "mark_price")
+                    if require_marks:
+                        raise PaperLedgerError("MARK_PRICE_MISSING")
+                    mark = position.entry_price
+                else:
+                    mark = _decimal(mark_prices[position.position_id], "mark_price")
                 pnl = position.quantity * (
                     mark - position.entry_price
                     if position.side == "LONG"
