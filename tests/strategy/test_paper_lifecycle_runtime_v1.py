@@ -403,3 +403,29 @@ def test_missing_activation_watermark_is_fail_closed(tmp_path):
     )
     assert result.status == "BLOCKED"
     assert result.portfolio_check.state == "UNKNOWN"
+
+
+def test_active_evaluator_uses_existing_paths_and_wall_clock_freshness(monkeypatch):
+    import scripts.run_strategy_policy_v2_forward_eval as evaluator
+
+    captured = {}
+    sentinel = object()
+
+    def fake_runtime(**kwargs):
+        captured.update(kwargs)
+        return sentinel
+
+    monkeypatch.setattr(evaluator, "run_paper_lifecycle_runtime", fake_runtime)
+    bars = [bar()]
+    result = evaluator.run_active_paper_lifecycle_runtime(
+        bars=bars, observed_at=1700000900
+    )
+
+    assert result is sentinel
+    assert captured["candidates_path"] == evaluator.CAND
+    assert captured["ledger_path"] == evaluator.BASE / "paper_positions.jsonl"
+    assert captured["config_path"] == evaluator.CODE_ROOT / "forward/paper_risk_context_v1.json"
+    assert captured["bars"] is bars
+    assert captured["observed_at"] == 1700000900
+    assert captured["freshness_reference_at"].tzinfo is not None
+    assert captured["freshness_reference_at"].utcoffset().total_seconds() == 0
