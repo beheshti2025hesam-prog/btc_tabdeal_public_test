@@ -1,8 +1,9 @@
 """Restart-safe, single-writer Paper lifecycle coordination.
 
-This bridge deliberately remains outside the active evaluator. It composes the
-existing next-bar fill engine and append-only position ledger; it does not
-create a second journal, infer fills from candidates, or authorize execution.
+The active evaluator may reach this bridge only through the opt-in runtime
+adapter; the default configuration remains disabled. It composes the existing
+next-bar fill engine and append-only position ledger; it does not create a
+second journal, infer fills from theoretical outcomes, or authorize execution.
 """
 from __future__ import annotations
 
