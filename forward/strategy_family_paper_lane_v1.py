@@ -317,10 +317,12 @@ def evaluate_strategy_family_paper_lane(
         selection_reasons = ["MULTIPLE_ELIGIBLE_CANDIDATES_REVIEW_REQUIRED"]
         lane_status = "MULTIPLE_ELIGIBLE_CANDIDATES_REVIEW_REQUIRED"
     elif len(rows) == 1:
-        selected = rows[0]
+        # Keep the row for diagnostics, but never expose it as a selected
+        # Mother candidate unless every existing lane gate passed.
+        selected = None
         selection_policy = "SINGLE_CANDIDATE_DIAGNOSTIC_ONLY"
         selection_reasons = ["SINGLE_CANDIDATE_NOT_FULLY_APPROVED"]
-        lane_status = selected["status"]
+        lane_status = rows[0]["status"]
     else:
         selected = None
         selection_policy = "NO_UNIQUE_FULLY_GATED_CANDIDATE"
@@ -329,7 +331,11 @@ def evaluate_strategy_family_paper_lane(
     return {
         "schema": "hes_strategy_family_paper_lane_v1", "lane_version": LANE_VERSION,
         "status": lane_status, "paper_lane_activation_state": "PAPER_SHADOW_ACTIVE",
-        "reason_codes": list(selected["reason_codes"]) if selected else selection_reasons,
+        "reason_codes": (
+            list(selected["reason_codes"]) if selected
+            else list(rows[0]["reason_codes"]) if len(rows) == 1
+            else selection_reasons
+        ),
         "candidate_count": len(rows), "eligible_candidate_count": len(eligible_rows),
         "candidates": rows, "selected_candidate": selected,
         "selected_candidate_id": selected["event_id"] if selected else None,
