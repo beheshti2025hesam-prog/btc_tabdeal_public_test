@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: ["main"]
   push:
-    branches: ["main", "feat/hes-full-regression-gate-v1-20261103"]
+    branches: ["main", "feat/hes-full-regression-gate-v1-20261103", "feat/hes-paper-lifecycle-runtime-v1-20261211"]
   workflow_dispatch:
 
 permissions:
