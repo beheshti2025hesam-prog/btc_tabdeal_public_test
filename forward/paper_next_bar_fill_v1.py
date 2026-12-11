@@ -130,7 +130,7 @@ class PaperNextBarFillEngineV1:
             candidate_time = _epoch(candidate.get("candidate_time"), "CANDIDATE_TIME")
             open_time = _epoch(next_bar.get("open_time"), "NEXT_BAR_OPEN_TIME")
             close_time = _epoch(next_bar.get("close_time"), "NEXT_BAR_CLOSE_TIME")
-            if open_time != candidate_time or close_time <= open_time:
+            if open_time < candidate_time or open_time - candidate_time > 1 or close_time <= open_time:
                 raise PaperLedgerError("NEXT_BAR_CONTIGUITY_INVALID")
             if next_bar.get("closed") is not True:
                 raise PaperLedgerError("NEXT_BAR_NOT_CLOSED")
@@ -164,7 +164,7 @@ class PaperNextBarFillEngineV1:
                 equity=float(self.equity), entry_price=float(fill), stop_price=float(stop),
                 side=side, risk_fraction=float(self.risk_fraction),
                 fee_fraction_per_side=float(self.fee),
-                slippage_fraction_per_side=float(self.slippage),
+                slippage_fraction_per_side=float(self.slippage / Decimal("2")),
                 max_notional_fraction=float(self.max_notional),
             ))
             if not sized.approved:
@@ -221,10 +221,11 @@ class PaperNextBarFillEngineV1:
             close_time = _epoch(bar.get("close_time"), "BAR_CLOSE_TIME")
             if close_time <= open_time or close_time <= int(datetime.fromisoformat(position.opened_at.replace("Z", "+00:00")).timestamp()):
                 raise PaperLedgerError("BAR_NOT_AFTER_POSITION_OPEN")
+            bar_open = _d(bar.get("open"), "BAR_OPEN")
             high = _d(bar.get("high"), "BAR_HIGH")
             low = _d(bar.get("low"), "BAR_LOW")
             close = _d(bar.get("close"), "BAR_CLOSE")
-            if not low <= close <= high:
+            if not (low <= bar_open <= high and low <= close <= high):
                 raise PaperLedgerError("BAR_OHLC_INVALID")
             is_long = position.side == "LONG"
             stop_hit = low <= position.stop_price if is_long else high >= position.stop_price
