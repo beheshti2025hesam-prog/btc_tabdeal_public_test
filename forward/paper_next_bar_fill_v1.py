@@ -182,7 +182,8 @@ class PaperNextBarFillEngineV1:
                 raise PaperLedgerError("POST_FILL_RISK_PER_UNIT_INVALID")
             with localcontext() as ctx:
                 ctx.prec = 80
-                risk_quantity_cap = risk_budget / risk_per_unit
+                # Tiny safety margin absorbs Decimal context rounding at the separate ledger check.
+                risk_quantity_cap = (risk_budget / risk_per_unit) * Decimal("0.999999999999")
                 notional_quantity_cap = self.equity * self.max_notional / fill
                 quantity = min(sized_quantity, risk_quantity_cap, notional_quantity_cap)
             if quantity <= 0:
