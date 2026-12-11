@@ -9,7 +9,7 @@ Deliver an isolated, restart-safe Paper lifecycle vertical slice over the existi
 - `RiskCheck`, `RiskGateV1`, and `RiskPolicyV1`: existing eight-check contract; the bridge supplies only the `portfolio_exposure` check.
 
 ## Lifecycle contract
-1. Candidate time must be at/after an explicit activation watermark; older candidates are rejected and never backfilled.
+1. Candidate source, symbol, and timeframe must exactly match the configured Paper risk scope. Candidate time must be at/after an explicit activation watermark; older candidates are rejected and never backfilled.
 2. Only closed, identity-matching 15m bars are accepted. The first bar must open at candidate close time (0–1 second convention); subsequent bars must be in chronological order with 900-second open-time spacing and 899/900-second inclusive/exclusive duration.
 3. The fill engine creates a position only at the next bar open with adverse entry slippage. The same entry candle is immediately evaluated for stop/target/timeout; same-candle stop+target uses conservative stop-first handling.
 4. Later contiguous closed candles are evaluated until a deterministic close event or the latest available candle.
