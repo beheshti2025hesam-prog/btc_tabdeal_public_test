@@ -322,3 +322,20 @@ def test_lifecycle_lock_symlink_fails_closed(tmp_path):
     assert result.reason_codes == ("PAPER_LIFECYCLE_LOCK_FAILED",)
     assert target.read_text() == "do not touch"
     assert ledger.replay(initial_equity="10000", mark_prices={}).event_count == 0
+
+
+def test_closed_candidate_id_collision_is_rejected_without_relabeling_outcome(tmp_path):
+    path = tmp_path / "paper.jsonl"
+    ledger, bridge = _bridge(path)
+    original = bridge.process_candidate(
+        _candidate(), [_bar(high="104", low="98.5", close="100.5")]
+    )
+    assert original.status == "PAPER_POSITION_CLOSED"
+
+    replay = bridge.process_candidate(
+        {**_candidate(), "stop_loss": "98"}, []
+    )
+
+    assert replay.status == "BLOCKED"
+    assert replay.reason_codes == ("CANDIDATE_ID_COLLISION",)
+    assert ledger.replay(initial_equity="10000", mark_prices={}).event_count == 2
