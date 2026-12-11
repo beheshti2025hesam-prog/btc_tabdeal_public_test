@@ -68,12 +68,13 @@ class PaperLifecycleResult:
 
 
 class PaperLifecycleBridgeV1:
-    """Coordinate one candidate at a time; callers must guarantee one writer.
+    """Coordinate one candidate at a time with cross-process serialization.
 
-    Replay is deterministic because the ledger is the only durable lifecycle
-    state. On restart, callers provide the complete contiguous closed-bar
-    suffix beginning at the candidate's next bar. No second cursor journal is
-    created, and already-open/closed candidates are never filled twice.
+    The bridge's dedicated sidecar lock serializes its complete read/validate/
+    append lifecycle. Direct ledger writers must not race bridge calls. Replay
+    is deterministic because the ledger is the only durable lifecycle state.
+    On restart, callers provide the complete contiguous closed-bar suffix
+    beginning at the candidate's next bar; no second cursor journal is created.
     """
 
     def __init__(
