@@ -19,29 +19,29 @@ def matured(**overrides):
     return row
 
 def test_missing_maturity_is_pending_before_24h():
-    result = _decision_verification("e1", NOW - timedelta(hours=2), {}, NOW)
+    result = _decision_verification("e1", NOW - timedelta(hours=2), {}, {}, NOW)
     assert result["state"] == "PENDING"
 
 def test_incomplete_horizon_is_pending():
     row = matured(validation_status="INCOMPLETE_FORWARD_COVERAGE")
-    assert _decision_verification("e1", NOW-timedelta(days=2), {"e1": row}, NOW)["state"] == "PENDING"
+    assert _decision_verification("e1", NOW-timedelta(days=2), {"e1": row}, {}, NOW)["state"] == "PENDING"
 
 def test_unqualified_rejected_setup_is_not_classified_as_missed_profit():
     row = matured()
     row["gate_qualification"]["status"] = "REJECTED"
     row["structure_only_shadow"]["horizons"]["24h"]["outcome_class"] = "SHADOW_TARGET_HIT"
-    result = _decision_verification("e1", NOW-timedelta(days=2), {"e1": row}, NOW)
+    result = _decision_verification("e1", NOW-timedelta(days=2), {"e1": row}, {}, NOW)
     assert result["state"] == "POTENTIAL_ONLY"
     assert result["missed_profit"] == "POTENTIAL_NOT_COUNTED"
 
 def test_only_fully_qualified_stop_path_gets_green_check():
-    result = _decision_verification("e1", NOW-timedelta(days=2), {"e1": matured()}, NOW)
+    result = _decision_verification("e1", NOW-timedelta(days=2), {"e1": matured()}, {}, NOW)
     assert result["state"] == "CORRECT" and result["missed_profit"] == "NO"
 
 def test_only_fully_qualified_target_path_gets_red_cross():
     row = matured()
     row["structure_only_shadow"]["horizons"]["24h"]["outcome_class"] = "SHADOW_TARGET_HIT"
-    result = _decision_verification("e1", NOW-timedelta(days=2), {"e1": row}, NOW)
+    result = _decision_verification("e1", NOW-timedelta(days=2), {"e1": row}, {}, NOW)
     assert result["state"] == "INCORRECT"
     assert result["missed_profit"] == "YES_HYPOTHETICAL"
 
@@ -49,6 +49,6 @@ def test_missing_instrument_proof_blocks_green_or_red():
     row = matured()
     row["structure_only_shadow"]["economic_status"] = "NOT_EXECUTION_EVIDENCE"
     row["structure_only_shadow"]["horizons"]["24h"]["outcome_class"] = "SHADOW_TARGET_HIT"
-    result = _decision_verification("e1", NOW-timedelta(days=2), {"e1": row}, NOW)
+    result = _decision_verification("e1", NOW-timedelta(days=2), {"e1": row}, {}, NOW)
     assert result["state"] == "POTENTIAL_ONLY"
     assert result["missed_profit"] != "YES_HYPOTHETICAL"
