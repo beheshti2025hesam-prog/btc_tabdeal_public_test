@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -171,7 +171,8 @@ def test_gap_after_entry_leaves_position_open_and_risk_check_unknown(tmp_path):
     assert result.reason_codes == ("PAPER_BAR_SEQUENCE_GAP",)
     assert len(result.snapshot.open_positions) == 1
     check = build_portfolio_exposure_check(
-        result.snapshot, observed_at=datetime.now(timezone.utc),
+        result.snapshot, observed_at=datetime.fromtimestamp(1700000900, timezone.utc),
+        market_data_observed_at=datetime.fromtimestamp(1700000900, timezone.utc),
         lifecycle_status=result.status,
     )
     assert check.state == "UNKNOWN"
@@ -201,7 +202,9 @@ def test_verified_portfolio_check_can_be_consumed_by_existing_risk_gate(tmp_path
     ledger = PaperPositionLedgerV1(tmp_path / "paper.jsonl")
     snapshot = ledger.replay(initial_equity="10000", mark_prices={})
     observed = datetime.now(timezone.utc)
-    portfolio = build_portfolio_exposure_check(snapshot, observed_at=observed)
+    portfolio = build_portfolio_exposure_check(
+        snapshot, observed_at=observed, market_data_observed_at=observed
+    )
     assert portfolio.name == "portfolio_exposure"
     assert portfolio.state == "PASS"
 
@@ -243,6 +246,37 @@ def test_portfolio_risk_above_cap_is_fail_not_pass(tmp_path):
     )
     snapshot = ledger.replay(initial_equity="10000", mark_prices={"BTC_USDT": "100"})
     observed = datetime.now(timezone.utc)
-    check = build_portfolio_exposure_check(snapshot, observed_at=observed)
+    check = build_portfolio_exposure_check(
+        snapshot, observed_at=observed, market_data_observed_at=observed
+    )
     assert snapshot.status == "VERIFIED"
     assert check.state == "FAIL"
+
+    
+def test_closed_candidate_replay_without_bars_is_idempotent(tmp_path):
+    path = tmp_path / "paper.jsonl"
+    ledger1, bridge1 = _bridge(path)
+    first = bridge1.process_candidate(
+        _candidate(), [_bar(high="104", low="98.5", close="100.5")]
+    )
+    assert first.status == "PAPER_POSITION_CLOSED"
+
+    ledger2, bridge2 = _bridge(path)
+    replayed = bridge2.process_candidate(_candidate(), [])
+    assert replayed.status == "ALREADY_RESOLVED"
+    assert replayed.position_id == first.position_id
+    assert ledger2.replay(initial_equity="10000", mark_prices={}).event_count == 2
+
+
+def test_missing_or_stale_market_data_timestamp_never_passes_portfolio_check(tmp_path):
+    ledger = PaperPositionLedgerV1(tmp_path / "paper.jsonl")
+    snapshot = ledger.replay(initial_equity="10000", mark_prices={})
+    observed = datetime.now(timezone.utc)
+
+    missing = build_portfolio_exposure_check(snapshot, observed_at=observed)
+    stale = build_portfolio_exposure_check(
+        snapshot, observed_at=observed,
+        market_data_observed_at=observed - timedelta(seconds=901),
+    )
+    assert missing.state == "UNKNOWN"
+    assert stale.state == "UNKNOWN"
