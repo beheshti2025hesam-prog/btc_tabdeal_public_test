@@ -122,6 +122,8 @@ class PaperNextBarFillEngineV1:
                 raise PaperLedgerError("CANDIDATE_NOT_PAPER_ELIGIBLE")
             if candidate.get("execution_enabled") is not False or candidate.get("orders_placed") is not False:
                 raise PaperLedgerError("PAPER_SAFETY_INVARIANT_NOT_CONFIRMED")
+            if candidate.get("timeframe", "15m") != "15m":
+                raise PaperLedgerError("PAPER_FILL_TIMEFRAME_UNSUPPORTED")
             evidence = candidate.get("gate_evidence")
             if not isinstance(evidence, Mapping):
                 raise PaperLedgerError("GATE_EVIDENCE_MISSING")
