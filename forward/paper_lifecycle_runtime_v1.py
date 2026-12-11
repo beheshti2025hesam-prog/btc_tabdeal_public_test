@@ -141,6 +141,7 @@ def run_paper_lifecycle_runtime(
     config_path: str | Path,
     bars: Sequence[Mapping[str, Any]],
     observed_at: datetime | int,
+    freshness_reference_at: datetime | int | None = None,
 ) -> PaperLifecycleRuntimeResult:
     """Process only immediate next-bar candidates and return current RiskGate evidence.
 
@@ -150,6 +151,10 @@ def run_paper_lifecycle_runtime(
     """
     try:
         observed = _as_datetime(observed_at)
+        freshness_reference = (
+            _as_datetime(freshness_reference_at)
+            if freshness_reference_at is not None else observed
+        )
     except (TypeError, ValueError, OverflowError):
         fallback = datetime.now(timezone.utc)
         return _result(
@@ -213,8 +218,8 @@ def run_paper_lifecycle_runtime(
         max_age = bridge_config.get("market_data_max_age_seconds", 900)
         if type(max_age) is not int or max_age < 1:
             raise ValueError("PAPER_RUNTIME_MAX_AGE_INVALID")
-        age = (observed - market_observed).total_seconds()
-        if age < 0 or age > max_age:
+        age = (freshness_reference - market_observed).total_seconds()
+        if market_observed > observed or age < 0 or age > max_age:
             return _result(
                 "BLOCKED", observed, ("PAPER_RUNTIME_MARKET_DATA_STALE_OR_FUTURE",),
                 check=_unknown_check(observed, "MARKET_DATA_STALE_OR_FUTURE"),
@@ -393,6 +398,7 @@ def run_paper_lifecycle_runtime(
             snapshot,
             observed_at=observed,
             market_data_observed_at=market_observed,
+            freshness_reference_at=freshness_reference,
             lifecycle_status=lifecycle_status,
             max_age_seconds=max_age,
             max_total_risk_fraction=portfolio.get("max_total_risk_fraction", "0.005"),
