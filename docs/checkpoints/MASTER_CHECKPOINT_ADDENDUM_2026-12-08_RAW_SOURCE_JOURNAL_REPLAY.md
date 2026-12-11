@@ -875,3 +875,13 @@ The recovery restore cleanup review note above is narrowed by a fresh exact-sour
 - Therefore the previously noted different-principal ancestor replacement scenario is addressed by the private-parent precondition and its test. Path-based `shutil.rmtree` remains a same-effective-UID concurrency consideration; same-UID processes are not treated as separate principals in the current threat model. If that threat model changes, descriptor-anchored cleanup is the next hardening step.
 
 **Ruling:** accept the enforced private-parent boundary for the current deployment threat model; do not hold the whole #604→#605 chain solely for a hostile same-UID race. Keep the PRs Draft/HOLD for integrated acceptance and owner decision; no merge or deployment is authorized by this ruling.
+
+
+## 2026-12-11 — fresh VPS footprint inventory (read-only)
+
+- Re-measured `/opt/hes-trade-agent` with a privileged read-only `du -x -d 1 --bytes`: **11,717,562,186 bytes** (11.72 GB decimal / about 10.91 GiB). The under-10-GB target remains unmet; this is approximately 1.72 GB above a 10-GB decimal target.
+- Largest top-level consumers: `.worktrees` **4,301,567,368 bytes**; `candidates` **2,294,457,787 bytes**; `releases` **1,865,168,152 bytes**; `archive` **823,338,468 bytes**; `forward` **658,355,147 bytes**; `staging` **563,885,848 bytes**.
+- Largest individual worktrees observed: `hes-pulse-v1-20261119` ~794 MB and `real-family-behavioral-integration-v1-20261205` ~261 MB. Largest candidate trees include `rc-universal-indicator-engine-v1-20261117` ~463 MB, `universal-indicator-mainline-20261117` ~290 MB and `quarantine` ~273 MB.
+- These names/ages do not establish that the worktrees or candidates are obsolete. No deletion, compression, cache purge, Git GC, worktree pruning, release cleanup, or archive removal was performed. Their branch ownership, dirty state, unique evidence and recovery dependencies must be checked before any cleanup.
+- Filesystem: **55,592,271,872 bytes used / 84,423,864,320 total (70%)**, **24,520,126,464 bytes available**. Disk capacity is not the same as the HES application-footprint target.
+- Next safe optimization: inventory each large worktree/candidate by branch/ref, dirty/untracked state, unique non-Git bytes, and whether its evidence is already captured in the approved backup manifest. Only then produce a reversible, owner-reviewed consolidation/pruning plan. Preserve the one-VPS constraint and never use the dirty production checkout as a cleanup workspace.
