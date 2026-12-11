@@ -47,7 +47,7 @@ def _candidate(candidate_time=T0):
     )
     checks = [{
         "name": name, "state": "PASS", "evidence_ref": "fixture:" + name,
-        "observed_at": OBS.isoformat(),
+        "observed_at": datetime.fromtimestamp(candidate_time, timezone.utc).isoformat(),
     } for name in names]
     return {
         "schema": "hes_strategy_policy_v2_paper_candidate",
@@ -182,7 +182,7 @@ def test_existing_open_position_is_advanced_even_if_new_activation_watermark_mov
 def test_stale_candidate_risk_evidence_is_rejected_before_fill(tmp_path):
     ledger, adapter = _adapter(tmp_path / "paper.jsonl")
     candidate = _candidate()
-    stale = datetime.fromtimestamp(T0, timezone.utc).isoformat()
+    stale = datetime.fromtimestamp(T0 - 901, timezone.utc).isoformat()
     for check in candidate["gate_evidence"]["risk"]["checks"]:
         check["observed_at"] = stale
     results = adapter.process(
@@ -190,5 +190,5 @@ def test_stale_candidate_risk_evidence_is_rejected_before_fill(tmp_path):
         observed_at=datetime.fromtimestamp(T0 + 1800, timezone.utc),
     )
     assert results[0].status == "BLOCKED"
-    assert results[0].reason_codes == ("EXISTING_RISK_EVIDENCE_STALE_OR_FUTURE",)
+    assert results[0].reason_codes == ("CANDIDATE_RISK_EVIDENCE_TIME_MISMATCH_OR_FUTURE",)
     assert ledger.replay(initial_equity="10000", mark_prices={}).event_count == 0
