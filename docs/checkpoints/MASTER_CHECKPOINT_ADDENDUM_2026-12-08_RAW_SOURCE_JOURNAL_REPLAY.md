@@ -885,3 +885,51 @@ The recovery restore cleanup review note above is narrowed by a fresh exact-sour
 - These names/ages do not establish that the worktrees or candidates are obsolete. No deletion, compression, cache purge, Git GC, worktree pruning, release cleanup, or archive removal was performed. Their branch ownership, dirty state, unique evidence and recovery dependencies must be checked before any cleanup.
 - Filesystem: **55,592,271,872 bytes used / 84,423,864,320 total (70%)**, **24,520,126,464 bytes available**. Disk capacity is not the same as the HES application-footprint target.
 - Next safe optimization: inventory each large worktree/candidate by branch/ref, dirty/untracked state, unique non-Git bytes, and whether its evidence is already captured in the approved backup manifest. Only then produce a reversible, owner-reviewed consolidation/pruning plan. Preserve the one-VPS constraint and never use the dirty production checkout as a cleanup workspace.
+
+
+## 2026-12-11 — strategy arithmetic and risk precision audit (isolated; no production mutation)
+
+### Scope and environment
+
+- Audited immutable active release `6f03a3fd42adfec6ab2e425f6709ef456ede8ea8` on the single VPS; production checkout HEAD remains `30794d906e2a8ec4ea401c967c32bee1b1c08164`, and its pre-existing dirty tree was preserved.
+- Reviewed the active strategy-family router, Trend/Range/Indicator family engines, precision-entry engine, strategy gate pipeline, Risk Gate/policy, shared position sizing, risk assumptions, family result journals and 24h NO_TRADE/matured validation evidence.
+- Ran the active release's complete `tests/risk` and `tests/strategy` suites with bytecode and pytest cache disabled and temporary pytest output under `/tmp`: **301 passed, 49 subtests passed**.
+- No code/config/strategy threshold/production artifact/service/timer/market-data journal/backup/release pointer was changed; no order was sent.
+
+### Confirmed numerical defect — exact 3R rejected by binary float
+
+- `forward/precision_entry_engine_v1.py::_valid_context` converts entry/stop/target to binary float and computes `reward / risk`; strict `rr < min_rr` rejects values infinitesimally below 3 caused only by representation.
+- Deterministic LONG and SHORT reproduction at BTC-scale price grid: entry 50,000.00, stop distance 0.01, target distance 0.03. Exact decimal ratio is 3; float calculation is `2.9999999992724042`; validator returns `RISK_REWARD_BELOW_MINIMUM` for both directions.
+- A synthetic deterministic exact-3R grid stress test (100,000 combinations per grid, prices and stop/target distances constructed on 0.1 and 0.01 increments) produced float ratios below 3 in 36,000/100,000 (36.00%) and 37,440/100,000 (37.44%), respectively. These are constructed threshold vectors, **not observed-market rejection rates**.
+- The defect is real in the precision-entry validator. It is not yet linked to any specific production NO_TRADE event. Corrective design: use one shared decimal-safe price/ratio primitive (parse raw decimal representations before arithmetic, reject bool/nonfinite, explicit precision/context, no epsilon that silently relaxes policy); keep the 3R floor unchanged. Add LONG/SHORT exact-boundary, just-below, just-above, very-small-price and large-price regression/property tests.
+
+### Shared sizing and risk findings
+
+- `core/risk/position_sizing.py` uses floats for stop fraction, fee/slippage, budget, notional and quantity. Decimal-reference comparisons across BTC-scale, small-price and large-price LONG/SHORT cases showed quantity relative error approximately (10^{-14})–(3	imes10^{-13})% in tested vectors; no evidence this ordinary sizing error explains the current NO_TRADE cohort.
+- Sizing correctly includes configured round-trip fee and slippage in its risk-budget denominator and rejects malformed/nonfinite/boolean inputs. Current simulation assumptions are: equity 10,000 USDT, 0.5% risk/trade (50 USDT), fee 0.1% per side, slippage 0.05% per side, max notional 100% equity, leverage 1. These are explicit assumptions, not verified exchange fees, user equity or futures parameters.
+- The sizing API has no venue tick-size, quantity-step, minimum-quantity, minimum-notional or precision metadata and does not quantize quantity down. This is acceptable only as a paper sizing proposal; it is not execution-ready.
+- Search found only one production call site for `size_position`: `forward/strategy_gate_pipeline_v1.py`. Range and Indicator family engines do not consume the same shared position-sizing result; their cost/geometry checks are family-local. Shared capital/risk integration across all families is therefore incomplete.
+- Legacy `core/risk/boundary.py::RiskPolicy` accepts booleans for numeric RiskInput fields because bool is an int subclass and only `math.isfinite`/range checks are used. Isolated probes showed `equity=True`, `leverage=True` and `current_drawdown_fraction=False` can still return ALLOW_SIGNAL. Its current call sites are backtest/reconciliation/test paths, not the main forward risk-sizing call; nevertheless, harden type validation before reusing it as a trusted risk boundary.
+- Risk defaults are not fully unified: legacy RiskInput default risk fraction is 1%, while the active paper risk context and sizing configuration use 0.5%. The forward path passes 0.5% explicitly; preserve that and consolidate configuration ownership rather than silently changing either threshold.
+- The spot-proxy model explicitly does not model futures funding, leverage or verified execution costs.
+
+### What actually explains the latest NO_TRADE cohort
+
+- Latest 24h audit (generated 2026-12-11 07:36 UTC): **191 unique NO_TRADE decisions**; 190 decisions have complete gap-free 24h forward coverage. The feed freshness at audit time was FRESH; invalid candle records excluded = 0 and invalid timestamps excluded = 0.
+- Matured attribution for those 191 decisions: **106 CONFIRMATION_REJECT**, **73 CANDIDATE_GENERATION_LOCKED**, **10 REGIME_UNCERTAINTY**, **2 INVALID_PROPOSAL_GEOMETRY**.
+- The two “invalid geometry” records actually have valid proposal geometry and recorded RR=3.0; both are SHORT proposals conflicting with independent LONG structure candidates and both have UNCONFIRMED confirmation. They are direction/confirmation rejections, not decimal-RR failures.
+- The dominant gate reasons include `NO_CONFIRMED_20_BAR_BREAKOUT` (179 occurrences), `CONFIRMATION_NOT_VALID` (91), `AGENT_GATE_NOT_PASSED:risk` (93), `AGENT_GATE_NOT_PASSED:confirmation` (89), and `NO_TREND_FAMILY_CANDIDATE` (64). Counts are reason occurrences, not unique-event counts.
+- Latest Range V2 forward-shadow report: 3,627 evaluated windows, **0 candidate setups**. Rejections: `RANGE_CLASSIFIER_NOT_CONFIRMED` 1,688; `BOUNDARY_TOUCHES_NOT_PERSISTENT` 1,493; `TREND_STRENGTH_TOO_HIGH` 213; `RANGE_WIDTH_OUT_OF_BOUNDS` 200; `NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL` 33. This points to strict setup qualification, not price precision.
+- Router currently recognizes Trend Breakout (candidate-locked, not active) and Range Mean Reversion (research-only, not active). Indicator family has three research variants (trend confirmation, momentum breakout, range mean reversion) but is not a live-authorized router profile.
+- Family result projection: Trend has 95 candidates/90 raw outcomes (31 wins, 52 losses, 7 timeouts); Range has 62 candidates/62 raw outcomes (17 wins, 45 losses). **Both families have zero performance-eligible resolved outcomes and null eligible win rate.** These raw counts must not be presented as validated win rates.
+
+### Priority corrective plan (no threshold relaxation)
+
+1. P0: fix precision-entry exact-boundary arithmetic using shared Decimal-safe helper; add symmetric LONG/SHORT exact-3R tests. Keep minimum 3R unchanged.
+2. P0: unify all family geometry, net-cost RR and sizing through one versioned numeric/risk contract; do not authorize Range/Indicator until they consume the same Risk Gate and sizing contract.
+3. P0: harden legacy RiskPolicy boolean/type validation and align the risk-fraction source of truth (retain active paper 0.5% setting).
+4. P1: add exchange/instrument filter adapter (tick, lot/step, min quantity/notional, fee tier, contract multiplier, funding where applicable); paper proposals must show pre/post quantization risk and reject if rounding breaks stop geometry or 3R.
+5. P1: separately investigate strict Trend breakout/confirmation and Range classifier rejection rates from frozen evidence; do not weaken gates just to increase trade count.
+6. Rerun isolated numerical property tests, full strategy/risk regression, and counterfactual validation after any proposed code change. No production deployment, Paper authority change or live trading without separate approval.
+
+**Session ruling:** the float-based exact-3R rejection is confirmed; the latest NO_TRADE cohort is primarily caused by confirmation and candidate-authorization gates, not demonstrated decimal arithmetic failures. The precision defect is a valid P0 correction, but no fix has yet been applied.
