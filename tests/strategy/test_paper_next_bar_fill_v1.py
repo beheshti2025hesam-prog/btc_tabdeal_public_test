@@ -171,3 +171,12 @@ def test_next_bar_fill_rejects_unverified_timeframe(tmp_path):
     )
     assert result.status == "BLOCKED"
     assert result.reason_codes == ("PAPER_FILL_TIMEFRAME_UNSUPPORTED",)
+
+
+def test_exact_decimal_notional_cap_is_respected(tmp_path):
+    ledger = PaperPositionLedgerV1(tmp_path / "paper_positions.jsonl")
+    config = {**CONFIG, "max_notional_fraction": 0.2}
+    engine = PaperNextBarFillEngineV1(ledger, config)
+    result = engine.open_from_candidate(candidate=_candidate(), next_bar=_bar())
+    assert result.status == "PAPER_POSITION_OPENED"
+    assert result.notional <= Decimal("2000")
