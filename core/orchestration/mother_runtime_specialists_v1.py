@@ -31,6 +31,7 @@ from forward.strategy_gate_pipeline_v1 import (
 from forward.strategy_policy_v2 import POLICY_VERSION, evaluate as evaluate_strategy
 from forward.strategy_policy_gate_v1 import GATE_VERSION, enforce_final_gates
 from forward.strategy_family_paper_lane_v1 import LANE_VERSION, evaluate_strategy_family_paper_lane
+from forward.range_research_observer_v1 import read_range_research_observation
 from forward.trade_journal_view_v1 import JournalProjectionError, read_decision_journal
 from scripts.analyze_gateio_snapshot_v1 import snapshot
 
@@ -38,7 +39,7 @@ SOURCE = "gateio_public_spot"
 SYMBOL = "BTC_USDT"
 TIMEFRAME = "15m"
 DATA_QUALITY_VERSION = "hes-global-market-data-reader-runtime-v1"
-EVALUATION_VERSION = "hes-forward-journal-observation-v1"
+EVALUATION_VERSION = "hes-forward-journal-observation-v1.1.0"
 _REQUIRED = (
     "data_quality",
     "market_structure",
@@ -106,6 +107,7 @@ class LiveMarketContextV1:
         self.snapshot_sha256 = ""
         self.family_paper_lane: dict[str, Any] | None = None
         self.family_paper_lane_news_hash: str | None = None
+        self.range_research_observation: dict[str, Any] | None = None
 
     def load(self) -> dict[str, Any]:
         if self._loaded:
@@ -178,18 +180,37 @@ class LiveMarketContextV1:
             self.structure = inspect_structure(data["timeframes"]["15m"], self.observed_at)
         return self.structure
 
+    def ensure_range_research_observation(self) -> dict[str, Any]:
+        """Read a validated, same-window Range observer result without granting authority."""
+        if self.range_research_observation is None:
+            data = self.load()
+            expected_close = int(data["timeframes"]["15m"][-1]["close_time"])
+            self.range_research_observation = read_range_research_observation(
+                data_root=self.root,
+                now=self.observed_at,
+                expected_close_time=expected_close,
+            )
+        return self.range_research_observation
+
     def ensure_family_paper_lane(self, news_context: Mapping[str, Any] | None = None) -> dict[str, Any]:
         """Build one cached, fail-closed paper-only family lane for this snapshot."""
         data = self.load()
         structure = self.ensure_structure()
         news = news_context if isinstance(news_context, Mapping) else {}
-        news_hash = _canonical_hash(news)
-        if self.family_paper_lane is None or self.family_paper_lane_news_hash != news_hash:
+        observation = self.ensure_range_research_observation()
+        cache_key = _canonical_hash({
+            "news": news,
+            "range_observation_id": observation.get("observation_id"),
+            "range_observer_status": observation.get("observer_status"),
+            "range_observer_reasons": observation.get("reason_codes"),
+        })
+        if self.family_paper_lane is None or self.family_paper_lane_news_hash != cache_key:
             self.family_paper_lane = evaluate_strategy_family_paper_lane(
                 data=data, structure=structure, observed_at=self.observed_at,
                 precision_entry_1m=self.precision_1m, news_context=news,
+                range_research_observation=observation,
             )
-            self.family_paper_lane_news_hash = news_hash
+            self.family_paper_lane_news_hash = cache_key
         return self.family_paper_lane
 
     def ensure_proposal(self):
@@ -448,7 +469,7 @@ class SignalSpecialistV1:
             direction = selected.get("direction") if selected.get("direction") in ("LONG", "SHORT") else "NONE"
             payload = {
                 "decision": direction if direction in ("LONG", "SHORT") else "NO_TRADE",
-                "direction": direction, "quality_score": 100,
+                "direction": direction, "quality_score": None,
                 "entry": selected.get("reference_price"), "stop_loss": selected.get("stop_loss"),
                 "take_profit": selected.get("take_profit"), "rr": selected.get("rr"),
                 "checks": {"indicator_family": "PASS", "family_candidate": "PASS"},
@@ -684,6 +705,49 @@ class EvaluationSpecialistV1:
                 self.name, "BLOCKED", ("DECISION_JOURNAL_EVENTS_INVALID",),
                 (f"decision_journal_status_sha256:{digest}",), payload, self.VERSION,
             )
+        range_observations_by_id: dict[str, str] = {}
+        range_duplicate_event_count = 0
+        range_observation_conflict_count = 0
+        range_observation_blocked_event_count = 0
+        latest_range_observation_id = None
+        for event in events:
+            observation = event.get("range_research_observation")
+            if not isinstance(observation, Mapping):
+                continue
+            if observation.get("observer_status") != "VERIFIED":
+                range_observation_blocked_event_count += 1
+                continue
+            if any(observation.get(key) is not False for key in (
+                "candidate_generation_authorized", "confirmation_approved",
+                "risk_approved", "execution_enabled", "orders_placed",
+            )):
+                range_observation_blocked_event_count += 1
+                continue
+            observation_id = observation.get("observation_id")
+            if not isinstance(observation_id, str) or not observation_id.startswith("hes-range-observation-"):
+                range_observation_blocked_event_count += 1
+                continue
+            signature = _canonical_hash(observation)
+            if observation_id in range_observations_by_id:
+                if range_observations_by_id[observation_id] == signature:
+                    range_duplicate_event_count += 1
+                else:
+                    range_observation_conflict_count += 1
+            else:
+                range_observations_by_id[observation_id] = signature
+                if latest_range_observation_id is None:
+                    latest_range_observation_id = observation_id
+
+        projection_truncated = journal.get("truncated") is not False
+        range_observation_audit = {
+            "unique_observation_count": len(range_observations_by_id),
+            "duplicate_event_count": range_duplicate_event_count,
+            "conflict_count": range_observation_conflict_count,
+            "blocked_event_count": range_observation_blocked_event_count,
+            "latest_observation_id": latest_range_observation_id,
+            "projection_truncated": projection_truncated,
+        }
+        range_observation_audit_sha = _canonical_hash(range_observation_audit)
         digest = _canonical_hash({
             "record_count": journal.get("count", 0),
             "decision_count": journal.get("decision_count", 0),
@@ -697,12 +761,27 @@ class EvaluationSpecialistV1:
             "latest_event_id": latest.get("event_id") if isinstance(latest, Mapping) else None,
             "latest_decision": latest.get("decision") if isinstance(latest, Mapping) else None,
             "journal_projection_sha256": digest,
+            "range_research_observation_count": range_observation_audit["unique_observation_count"],
+            "range_research_observation_duplicate_event_count": range_duplicate_event_count,
+            "range_research_observation_conflict_count": range_observation_conflict_count,
+            "range_research_observation_blocked_event_count": range_observation_blocked_event_count,
+            "range_research_latest_observation_id": latest_range_observation_id,
+            "range_research_observation_count_scope": "CURRENT_JOURNAL_PROJECTION",
+            "range_research_observation_count_complete": not projection_truncated,
+            "range_research_observation_audit_sha256": range_observation_audit_sha,
             "outcomes_inferred": False,
-            "evaluation_scope": "DECISION_OBSERVATION_ONLY",
+            "evaluation_scope": "DECISION_AND_RANGE_RESEARCH_OBSERVATION_ONLY",
         }
-        refs = (f"decision_journal_projection_sha256:{digest}",)
-        reasons = ("NO_DECISION_EVENTS_RECORDED",) if not events else ()
-        return AgentResult(self.name, "OBSERVED", reasons, refs, payload, self.VERSION)
+        refs = (
+            f"decision_journal_projection_sha256:{digest}",
+            f"range_research_observation_audit_sha256:{range_observation_audit_sha}",
+        )
+        reasons = []
+        if not events:
+            reasons.append("NO_DECISION_EVENTS_RECORDED")
+        if range_observation_conflict_count:
+            reasons.append("RANGE_RESEARCH_OBSERVATION_ID_CONFLICT")
+        return AgentResult(self.name, "OBSERVED", tuple(reasons), refs, payload, self.VERSION)
 
 
 def live_specialists_v1(market: LiveMarketContextV1) -> dict[str, Any]:

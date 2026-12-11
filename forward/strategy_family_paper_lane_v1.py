@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from hashlib import sha256
 import json
+import math
 from datetime import datetime, timezone
 from typing import Any, Mapping
 
@@ -12,8 +13,10 @@ from .universal_indicator_engine_v1 import build_snapshot
 from .indicator_strategy_family_v1 import evaluate_indicator_family, geometry
 from .strategy_gate_pipeline_v1 import evaluate_confirmation_evidence, evaluate_risk_evidence
 from .strategy_family_router_v1 import route_strategy_family
+from .range_research_observer_v1 import build_range_observation_id
+from .range_family_shadow_gates_v1 import evaluate_range_family_shadow_gates
 
-LANE_VERSION = "hes-strategy-family-paper-lane-v1.0.0"
+LANE_VERSION = "hes-strategy-family-paper-lane-v1.1.0"
 SOURCE = "gateio_public_spot"
 SYMBOL = "BTC_USDT"
 TIMEFRAMES = ("15m", "1h", "4h")
@@ -97,6 +100,7 @@ def _regime_consensus(indicator_regimes: Mapping[str, str], structure: Mapping[s
 def evaluate_strategy_family_paper_lane(
     *, data: Mapping[str, Any], structure: Mapping[str, Any], observed_at: datetime,
     precision_entry_1m: Mapping[str, Any], news_context: Mapping[str, Any] | None = None,
+    range_research_observation: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Generate and independently gate shadow candidates from the canonical market snapshot."""
     if not isinstance(observed_at, datetime) or observed_at.tzinfo is None or observed_at.utcoffset() is None:
@@ -127,12 +131,108 @@ def evaluate_strategy_family_paper_lane(
     # The legacy indicator-family range variant is not the accepted Range v2
     # contract. Never promote it into the Mother candidate path.
     candidates = [c for c in indicator_candidates if c.variant_id in ("trend_confirmation", "momentum_breakout")]
+    observation = (
+        dict(range_research_observation)
+        if isinstance(range_research_observation, Mapping) else {}
+    )
+    observation_verified = False
+    try:
+        observation_time = datetime.fromisoformat(
+            str(observation.get("observed_at", "")).replace("Z", "+00:00")
+        )
+        expected_close = int(rows_by_tf["15m"][-1]["close_time"])
+        input_hashes = observation.get("input_window_sha256")
+        input_counts = observation.get("input_window_candles")
+        expected_observation_id = build_range_observation_id(
+            policy_version=str(observation.get("policy_version", "")),
+            observed_at=observation_time.astimezone(timezone.utc).isoformat(),
+            input_window_sha256=input_hashes,
+        ) if isinstance(input_hashes, Mapping) else None
+        observation_verified = (
+            observation.get("schema") == "hes_range_research_observation_v1"
+            and observation.get("observer_status") == "VERIFIED"
+            and observation.get("observation_id") == expected_observation_id
+            and observation.get("family_id") == "range_mean_reversion"
+            and observation.get("family_version") == "hes-range-mean-reversion-v2.0.0-research"
+            and observation.get("policy_id") == "HES_RANGE_BOUNDARY_SWEEP_RECLAIM_V2"
+            and observation.get("policy_version") == "2.0.0-research"
+            and observation.get("source") == SOURCE
+            and observation.get("symbol") == SYMBOL
+            and observation.get("timeframe") == "15m"
+            and observation_time.tzinfo is not None
+            and observation_time.utcoffset() is not None
+            and int(observation_time.timestamp()) == expected_close
+            and isinstance(input_hashes, Mapping)
+            and set(input_hashes) == {"15m", "1h", "4h"}
+            and all(
+                isinstance(input_hashes.get(tf), str)
+                and len(input_hashes[tf]) == 64
+                and all(char in "0123456789abcdef" for char in input_hashes[tf])
+                for tf in ("15m", "1h", "4h")
+            )
+            and observation.get("state") in ("NO_CANDIDATE", "RESEARCH_CANDIDATE")
+            and (
+                (observation.get("state") == "NO_CANDIDATE" and observation.get("direction") == "NONE")
+                or (observation.get("state") == "RESEARCH_CANDIDATE" and observation.get("direction") in ("LONG", "SHORT"))
+            )
+            and isinstance(observation.get("reason_codes"), list)
+            and bool(observation.get("reason_codes"))
+            and all(isinstance(code, str) and code for code in observation.get("reason_codes", []))
+            and isinstance(observation.get("feature_snapshot"), Mapping)
+            and all(
+                not isinstance(value, bool)
+                and isinstance(value, (str, int, float))
+                and (not isinstance(value, float) or math.isfinite(value))
+                for value in observation.get("feature_snapshot", {}).values()
+            )
+            and isinstance(input_counts, Mapping)
+            and all(
+                isinstance(input_counts.get(tf), int)
+                and not isinstance(input_counts.get(tf), bool)
+                and input_counts.get(tf) >= 220
+                for tf in ("15m", "1h", "4h")
+            )
+            and observation.get("research_only") is True
+            and observation.get("cost_model_verified") is False
+            and all(observation.get(key) is False for key in (
+                "candidate_generation_authorized", "confirmation_approved",
+                "risk_approved", "execution_enabled", "orders_placed",
+            ))
+        )
+    except (KeyError, TypeError, ValueError, OverflowError):
+        observation_verified = False
+    if observation_verified:
+        observation_state = observation.get("state")
+        range_status = (
+            "RESEARCH_CANDIDATE_OBSERVED"
+            if observation_state == "RESEARCH_CANDIDATE"
+            else "NO_SETUP_ON_LATEST_WINDOW"
+        )
+        range_reasons = list(observation.get("reason_codes", []))
+    else:
+        range_status = "OBSERVER_UNAVAILABLE"
+        range_reasons = list(observation.get("reason_codes", []))
+        if not range_reasons:
+            range_reasons = ["RANGE_RESEARCH_OBSERVER_UNAVAILABLE"]
     range_research = {
-        "status": "RESEARCH_ONLY_NOT_PROMOTED",
-        "reason_codes": ["DEDICATED_RANGE_ENGINE_V2_REQUIRED", "NO_MOTHER_CANDIDATE_AUTHORITY"],
+        "status": range_status,
+        "reason_codes": range_reasons,
         "legacy_indicator_variant_observed": any(c.variant_id == "range_mean_reversion" for c in indicator_candidates),
+        "observation": observation if observation_verified else {
+            "schema": "hes_range_research_observation_v1",
+            "observer_status": "BLOCKED",
+            "reason_codes": range_reasons,
+            "candidate_generation_authorized": False,
+            "confirmation_approved": False,
+            "risk_approved": False,
+            "execution_enabled": False,
+            "orders_placed": False,
+        },
         "candidate_generation_authorized": False,
+        "paper_candidate_generation_authorized": False,
         "decision_authority": False,
+        "confirmation_approved": False,
+        "risk_approved": False,
         "execution_enabled": False,
         "orders_placed": False,
     }
@@ -142,6 +242,16 @@ def evaluate_strategy_family_paper_lane(
     vetoes = sorted(set(x for x in supplied_vetoes if isinstance(x, str) and x in _NEWS_VETOES)) if isinstance(supplied_vetoes, (list, tuple)) else []
     if news_status != "READY":
         vetoes = sorted(set((*vetoes, "NEWS_CONTEXT_NOT_READY")))
+
+    # Range gets its own non-authorizing Confirmation/Risk evidence path.
+    # It remains outside the Trend candidate list and cannot acquire paper or
+    # execution authority from this diagnostic evaluation.
+    range_research["shadow_gates"] = evaluate_range_family_shadow_gates(
+        observation=observation if observation_verified else None,
+        observed_at=observed_at,
+        news_status=news_status,
+        news_veto_flags=vetoes,
+    )
 
     rows = []
     consensus_blocks: list[str] = []
