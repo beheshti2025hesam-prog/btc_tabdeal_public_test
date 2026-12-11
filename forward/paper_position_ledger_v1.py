@@ -161,8 +161,9 @@ class PaperPositionLedgerV1:
         self, *, initial_equity: Any, mark_prices: Mapping[str, Any],
         require_marks: bool = True,
     ) -> PaperPortfolioSnapshot:
-        equity0 = _decimal(initial_equity, "initial_equity")
+        equity0 = Decimal("0")
         try:
+            equity0 = _decimal(initial_equity, "initial_equity")
             rows = [row for row, _raw in read_jsonl_entries(self.path)]
             positions: dict[str, PaperPosition] = {}
             closed: set[str] = set()
