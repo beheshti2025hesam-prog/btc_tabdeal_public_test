@@ -12,12 +12,14 @@ T1 = "2026-12-11T11:00:00+00:00"
 
 
 def _open(ledger, *, position_id="p1", event_id="e-open", side="LONG",
-          quantity="2", entry="100", stop="98", target="106", fee="0.1"):
+          quantity="2", entry="100", stop="98", target="106", fee="0.1",
+          estimated_exit_fee="0"):
     return ledger.record_open(
         event_id=event_id, position_id=position_id, opened_at=T0,
         symbol="BTC_USDT", timeframe="15m", side=side, quantity=quantity,
         entry_price=entry, stop_price=stop, take_profit=target,
-        entry_fee=fee, source_event_id="candidate-1",
+        entry_fee=fee, estimated_exit_fee=estimated_exit_fee,
+        source_event_id="candidate-1",
     )
 
 
