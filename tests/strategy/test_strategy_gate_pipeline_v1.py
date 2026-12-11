@@ -307,3 +307,16 @@ def test_runtime_portfolio_check_is_the_single_existing_riskgate_source(monkeypa
     assert rejected_checks[0]["state"] == "UNKNOWN"
     assert len(names) == len(set(names))
     assert set(RiskPolicyV1.REQUIRED) == set(names)
+
+    failed = RiskCheck("portfolio_exposure", "FAIL", "paper-ledger:max-position-cap", observed)
+    capacity_rejected = pipeline.evaluate_gate_evidence(
+        proposal=proposal, rows_15m=rows, frames=frames,
+        source="gateio_public_spot", symbol="BTC_USDT", observed_at=now,
+        paper_portfolio_check=failed,
+    )
+    capacity_checks = {item["name"]: item["state"] for item in capacity_rejected["risk"]["checks"]}
+    assert capacity_rejected["risk"]["state"] == "RISK_REJECTED"
+    assert capacity_checks["portfolio_exposure"] == "FAIL"
+    assert capacity_checks["risk_context_available"] == "PASS"
+    assert capacity_checks["account_equity_and_sizing"] == "PASS"
+
