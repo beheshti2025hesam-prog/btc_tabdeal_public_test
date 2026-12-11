@@ -86,13 +86,22 @@ class RiskGateV1:
             confirmation=confirmation,
             checks=checks,
         )
+        expected_confirmation_state = getattr(confirmation, "state", "UNKNOWN")
         if not isinstance(result, RiskGateResult):
             return RiskGateResult(
                 observed_at=observed_at,
-                confirmation_state=getattr(confirmation, "state", "UNKNOWN"),
+                confirmation_state=expected_confirmation_state,
                 checks=checks,
                 state="RISK_REJECTED",
                 reason_codes=("RISK_POLICY_RESULT_INVALID",),
+            )
+        if result.observed_at != observed_at or result.confirmation_state != expected_confirmation_state:
+            return RiskGateResult(
+                observed_at=observed_at,
+                confirmation_state=expected_confirmation_state,
+                checks=checks,
+                state="RISK_REJECTED",
+                reason_codes=("RISK_POLICY_CONTEXT_MISMATCH",),
             )
         if result.state not in ("RISK_APPROVED", "RISK_REJECTED"):
             return RiskGateResult(
@@ -111,7 +120,15 @@ class RiskGateV1:
                 state="RISK_REJECTED",
                 reason_codes=(result_error,),
             )
-        if result.state == "RISK_APPROVED" and any(check.state != "PASS" for check in result_checks):
+        if result.state == "RISK_APPROVED" and result_checks != checks:
+            return RiskGateResult(
+                observed_at=observed_at,
+                confirmation_state=result.confirmation_state,
+                checks=result_checks,
+                state="RISK_REJECTED",
+                reason_codes=("RISK_POLICY_CHECK_SET_MISMATCH",),
+            )
+        if result.state == "RISK_APPROVED" and any(check.state != "PASS" for check in checks):
             return RiskGateResult(
                 observed_at=observed_at,
                 confirmation_state=result.confirmation_state,
