@@ -212,6 +212,7 @@ def test_open_position_is_resumed_after_restart_and_closed_once(tmp_path):
         bars=[first_bar, second_bar],
         observed_at=observed(1700001800),
     )
+    assert repeated.status == "BAR_CAPACITY_CONSUMED"
     assert repeated.processed_candidate_ids == ()
     assert repeated.snapshot.open_positions == ()
     assert repeated.snapshot.event_count == 2
@@ -316,6 +317,7 @@ def test_three_paper_entries_per_utc_day_blocks_a_fourth_candidate(tmp_path):
         observed_at=observed(1700000900),
     )
 
+    assert result.status == "DAILY_CAP_REACHED"
     assert result.processed_candidate_ids == ()
     assert result.snapshot.status == "VERIFIED"
     assert result.snapshot.event_count == 6
