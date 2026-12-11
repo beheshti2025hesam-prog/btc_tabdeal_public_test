@@ -130,7 +130,7 @@ def test_short_next_bar_fill_and_conservative_same_candle_close(tmp_path):
         candidate=candidate,
         next_bar=_bar(open_price="100", high="100.5", low="99.5", close="100"),
     )
-    assert result.status == "PAPER_POSITION_OPENED"
+    assert result.status == "PAPER_POSITION_OPENED", result.reason_codes
     snap = ledger.replay(initial_equity="10000", mark_prices={"BTC_USDT": "100"})
     position = snap.open_positions[0]
     closed = engine.close_on_bar(
