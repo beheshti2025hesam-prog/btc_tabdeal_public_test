@@ -14,6 +14,7 @@ import stat
 from typing import Any
 
 from .paper_lifecycle_bridge_v1 import (
+    MAX_PAPER_ENTRIES_PER_UTC_DAY,
     PaperLifecycleBridgeV1,
     PaperLifecycleResult,
     build_portfolio_exposure_check,
@@ -22,9 +23,6 @@ from .paper_next_bar_fill_v1 import PaperNextBarFillEngineV1
 from .paper_position_ledger_v1 import CLOSED, OPENED, PaperPortfolioSnapshot, PaperPositionLedgerV1
 from .risk_gate_v1 import RiskCheck
 from .sealed_jsonl_segments_v1 import has_sealed_segments, read_jsonl_entries, read_jsonl_records
-
-
-MAX_PAPER_ENTRIES_PER_UTC_DAY = 3
 
 
 @dataclass(frozen=True)
