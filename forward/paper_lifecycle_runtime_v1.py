@@ -424,6 +424,10 @@ def run_paper_lifecycle_runtime(
 
         if lifecycle_results:
             status = lifecycle_results[-1].status
+        elif daily_cap_reached:
+            status = "DAILY_CAP_REACHED"
+        elif position_occupied_bar_open:
+            status = "BAR_CAPACITY_CONSUMED"
         else:
             status = "VERIFIED"
         # Recount after bridge processing so an entry opened and closed on
