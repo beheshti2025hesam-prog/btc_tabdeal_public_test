@@ -333,6 +333,7 @@ def main():
     config_path=CODE_ROOT/'forward/paper_risk_context_v1.json',
     bars=bars,
     observed_at=now,
+    freshness_reference_at=datetime.now(timezone.utc),
    )
    pending=[]
    for t in st['active']:
