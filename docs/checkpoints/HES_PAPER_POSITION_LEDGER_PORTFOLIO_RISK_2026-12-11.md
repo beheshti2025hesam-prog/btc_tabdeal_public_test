@@ -23,7 +23,7 @@ Isolated implementation candidate; not connected to the active decision/Risk Gat
 - Added `PaperNextBarFillEngineV1` as a separate, isolated simulation component. It requires a preapproval-Paper-eligible candidate with `RISK_APPROVED`, and a contiguous next 15m candle whose open time matches the candidate candle close (allowing one-second timestamp convention difference).
 - Simulated entry is the next candle open with adverse entry slippage; no fill is inferred from the candidate's reference price.
 - It revalidates post-fill LONG/SHORT geometry and net RR after fees and exit slippage, then recalculates quantity using the existing shared `size_position` function and checks the verified portfolio capacity before appending a Paper open event.
-- Exit simulation uses closed OHLC candles, adverse exit slippage, actual modeled exit fee, conservative stop-first handling when stop and target both touch in one candle, and a 24-hour timeout.
+- Exit simulation uses closed OHLC candles, adverse exit slippage, actual modeled exit fee, conservative stop-first handling when stop and target both touch in one candle (including the entry candle, which must be passed to the close evaluator immediately after the open event), and a 24-hour timeout.
 - This engine remains isolated and is not yet wired into the long-running evaluator; config marks it `ISOLATED_CANDIDATE_NOT_CONNECTED_TO_ACTIVE_EVALUATOR`.
 
 ## Safety boundary
