@@ -238,8 +238,15 @@ def run_paper_lifecycle_runtime(
                 check=_unknown_check(observed, "CANDIDATE_JOURNAL_UNSAFE"),
             )
 
+        candidate_read_limit = bridge_config.get("candidate_journal_read_limit", 2048)
+        if type(candidate_read_limit) is not int or not 1 <= candidate_read_limit <= 10000:
+            raise ValueError("PAPER_RUNTIME_CANDIDATE_READ_LIMIT_INVALID")
         if candidate_file.exists() or has_sealed_segments(candidate_file):
-            candidate_rows = read_jsonl_records(candidate_file)
+            # Bounded hot-path read: an open position older than this window
+            # cannot be reconstructed safely and therefore blocks fail-closed.
+            candidate_rows = read_jsonl_records(
+                candidate_file, limit=candidate_read_limit
+            )
         else:
             candidate_rows = []
         if not isinstance(candidate_rows, list) or any(not isinstance(row, Mapping) for row in candidate_rows):
