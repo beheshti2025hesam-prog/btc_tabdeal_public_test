@@ -14,6 +14,7 @@ from forward.risk_policy_v1 import RiskPolicyV1
 
 CONFIG = {
     "status": "SIMULATION_ONLY_NOT_LIVE_APPROVAL",
+    "scope": {"source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "15m"},
     "initial_simulated_equity_usdt": 10000,
     "risk_fraction_per_trade": 0.005,
     "max_notional_fraction": 1.0,
@@ -37,6 +38,7 @@ def _candidate(*, candidate_id="candidate-1", side="LONG", candidate_time=170000
         "candidate_time": candidate_time,
         "symbol": "BTC_USDT",
         "timeframe": "15m",
+        "source": "gateio_public_spot",
         "direction": side,
         "entry": "100",
         "stop_loss": "99" if side == "LONG" else "101",
@@ -339,3 +341,17 @@ def test_closed_candidate_id_collision_is_rejected_without_relabeling_outcome(tm
     assert replay.status == "BLOCKED"
     assert replay.reason_codes == ("CANDIDATE_ID_COLLISION",)
     assert ledger.replay(initial_equity="10000", mark_prices={}).event_count == 2
+
+
+def test_candidate_must_match_configured_source_symbol_and_timeframe_scope(tmp_path):
+    ledger, bridge = _bridge(tmp_path / "paper.jsonl")
+    mismatches = (
+        {**_candidate(), "symbol": "ETH_USDT"},
+        {**_candidate(), "source": "untrusted_source"},
+        {**_candidate(), "timeframe": "1h"},
+    )
+    for candidate in mismatches:
+        result = bridge.process_candidate(candidate, [_bar()])
+        assert result.status == "BLOCKED"
+        assert result.reason_codes == ("PAPER_CANDIDATE_SCOPE_MISMATCH",)
+    assert ledger.replay(initial_equity="10000", mark_prices={}).event_count == 0
