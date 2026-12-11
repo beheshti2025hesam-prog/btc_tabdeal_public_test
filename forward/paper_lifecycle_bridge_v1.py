@@ -191,6 +191,19 @@ class PaperLifecycleBridgeV1:
         candidate_id: str | None = None
         try:
             candidate_id, candidate_time, symbol = self._validate_candidate(candidate)
+            scope = self.engine.config.get("scope")
+            if scope is not None:
+                if not isinstance(scope, Mapping):
+                    raise PaperLedgerError("PAPER_CONFIG_SCOPE_INVALID")
+                expected_source = scope.get("source")
+                expected_symbol = scope.get("symbol")
+                expected_timeframe = scope.get("timeframe")
+                if (
+                    (expected_source is not None and candidate.get("source") != expected_source)
+                    or (expected_symbol is not None and symbol != expected_symbol)
+                    or (expected_timeframe is not None and candidate.get("timeframe", "15m") != expected_timeframe)
+                ):
+                    raise PaperLedgerError("PAPER_CANDIDATE_SCOPE_MISMATCH")
             if candidate_time < self.activation_watermark:
                 raise PaperLedgerError("PRE_ACTIVATION_CANDIDATE_REJECTED")
             rows = [row for row, _raw in read_jsonl_entries(self.ledger.path)]
