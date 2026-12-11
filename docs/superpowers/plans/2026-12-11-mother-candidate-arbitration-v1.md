@@ -11,8 +11,8 @@ Allow the existing Mother Strategy Family Paper Lane to emit one selected candid
 - [x] Preserve one-candidate diagnostic behavior without treating blocked evidence as approval.
 - [x] Keep blocked/empty lane result schema consistent.
 - [x] Add deterministic tests for unique selection and multi-eligible ambiguity.
-- [ ] Run exact-head full repository regression and dashboard/browser smoke.
-- [ ] Independent review against PR #617 runtime fail-closed conditions.
+- [x] Run exact-head full repository regression: 1,892 passed + 106 subtests; Dashboard Single Path and Browser Render Smoke passed.
+- [x] Independent review against PR #617 runtime fail-closed conditions; ambiguity still produces no candidate and no runtime fill.
 
 ## Acceptance
 - Exactly one fully eligible candidate → Mother receives that candidate.
