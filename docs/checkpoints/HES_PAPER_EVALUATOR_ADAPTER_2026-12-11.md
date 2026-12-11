@@ -48,4 +48,8 @@ This is a one-shot command. No automated timer is created or modified. Until the
 - New files: `forward/paper_evaluator_adapter_v1.py`, `scripts/run_paper_evaluator_adapter_v1.py`, and `tests/strategy/test_paper_evaluator_adapter_v1.py`.
 - Updated bridge guard: activation watermark blocks new pre-activation fills, but does not prevent management/replay of an already-open Paper position.
 - Added regression cases for changed watermark while a position is open, stale risk evidence, UNKNOWN RiskGate evidence, next-bar wait, and stop closure.
-- PR remains OPEN/DRAFT/HOLD and unmerged. At this checkpoint no workflow run or combined status has yet been reported for the current head; do not call the adapter validated until exact-head CI passes.
+- Exact validated implementation-head regression: **1,876 passed, 106 subtests passed**.
+- Dashboard Single Path: success.
+- Browser Render Smoke: success.
+- All three workflows completed successfully on the validated implementation head. A documentation-only checkpoint update follows; final PR head will receive a fresh CI run.
+- PR remains OPEN/DRAFT/HOLD and unmerged. No merge/deployment or live execution.
