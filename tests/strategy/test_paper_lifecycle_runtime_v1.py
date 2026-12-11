@@ -379,6 +379,22 @@ def test_wall_clock_freshness_is_checked_independently_of_candle_observed_at(tmp
     assert future.portfolio_check.state == "UNKNOWN"
 
 
+def test_daily_entry_cap_cannot_be_configured_above_three(tmp_path):
+    config_path, candidate_path, ledger_path = setup(tmp_path)
+    config = json.loads(config_path.read_text())
+    config["paper_lifecycle_bridge"]["max_entries_per_utc_day"] = 4
+    config_path.write_text(json.dumps(config))
+
+    result = run_paper_lifecycle_runtime(
+        candidates_path=candidate_path, ledger_path=ledger_path,
+        config_path=config_path, bars=[bar()],
+        observed_at=observed(1700000900),
+    )
+
+    assert result.status == "BLOCKED"
+    assert result.portfolio_check.state == "UNKNOWN"
+
+
 def test_missing_activation_watermark_is_fail_closed(tmp_path):
     config_path, candidate_path, ledger_path = setup(tmp_path, watermark=None)
     result = run_paper_lifecycle_runtime(
