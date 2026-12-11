@@ -22,6 +22,8 @@ from .risk_gate_v1 import RiskCheck
 from .sealed_jsonl_segments_v1 import _locked, read_jsonl_entries
 
 
+MAX_PAPER_ENTRIES_PER_UTC_DAY = 3
+
 _HEALTHY_LIFECYCLE_STATES = frozenset({
     "VERIFIED", "PAPER_POSITION_OPENED", "PAPER_POSITION_CLOSED",
     "TRACKING", "ALREADY_RESOLVED",
@@ -440,7 +442,9 @@ def build_portfolio_exposure_check(
     if type(max_open_positions) is not int or max_open_positions < 1:
         raise ValueError("PAPER_RISK_MAX_OPEN_POSITIONS_INVALID")
     if max_entries_per_utc_day is not None and (
-        type(max_entries_per_utc_day) is not int or max_entries_per_utc_day < 1
+        type(max_entries_per_utc_day) is not int
+        or max_entries_per_utc_day < 1
+        or max_entries_per_utc_day > MAX_PAPER_ENTRIES_PER_UTC_DAY
     ):
         raise ValueError("PAPER_RISK_MAX_DAILY_ENTRIES_INVALID")
     if entries_today is not None and (
