@@ -145,7 +145,10 @@ class PaperNextBarFillEngineV1:
             candidate_time = _epoch(candidate.get("candidate_time"), "CANDIDATE_TIME")
             open_time = _epoch(next_bar.get("open_time"), "NEXT_BAR_OPEN_TIME")
             close_time = _epoch(next_bar.get("close_time"), "NEXT_BAR_CLOSE_TIME")
-            if open_time < candidate_time or open_time - candidate_time > 1 or close_time <= open_time:
+            if (
+                open_time < candidate_time or open_time - candidate_time > 1
+                or close_time - open_time not in (899, 900)
+            ):
                 raise PaperLedgerError("NEXT_BAR_CONTIGUITY_INVALID")
             if next_bar.get("closed") is not True:
                 raise PaperLedgerError("NEXT_BAR_NOT_CLOSED")
@@ -249,7 +252,10 @@ class PaperNextBarFillEngineV1:
             opened_epoch = int(datetime.fromisoformat(position.opened_at.replace("Z", "+00:00")).timestamp())
             if bar.get("closed") is not True:
                 raise PaperLedgerError("EXIT_BAR_NOT_CLOSED")
-            if close_time <= open_time or open_time < opened_epoch or close_time <= opened_epoch:
+            if (
+                close_time - open_time not in (899, 900)
+                or open_time < opened_epoch or close_time <= opened_epoch
+            ):
                 raise PaperLedgerError("BAR_NOT_AFTER_POSITION_OPEN")
             bar_open = _d(bar.get("open"), "BAR_OPEN")
             high = _d(bar.get("high"), "BAR_HIGH")
