@@ -85,6 +85,9 @@ class PaperNextBarFillEngineV1:
             or safety.get("orders_placed") is not False
         ):
             raise PaperLedgerError("PAPER_EXECUTION_SAFETY_CONFIG_INVALID")
+        fill_model = self.config.get("paper_fill_model", {})
+        if not isinstance(fill_model, Mapping) or fill_model.get("status") != "ISOLATED_CANDIDATE_NOT_CONNECTED_TO_ACTIVE_EVALUATOR":
+            raise PaperLedgerError("PAPER_FILL_MODEL_NOT_ISOLATED")
         portfolio = self.config.get("portfolio_ledger", {})
         if not isinstance(portfolio, Mapping):
             raise PaperLedgerError("PORTFOLIO_CONFIG_INVALID")
@@ -133,6 +136,9 @@ class PaperNextBarFillEngineV1:
             side = candidate.get("direction")
             if side not in ("LONG", "SHORT"):
                 raise PaperLedgerError("SIDE_INVALID")
+            confirmation = evidence.get("confirmation")
+            if not isinstance(confirmation, Mapping) or confirmation.get("state") != "CONFIRMED_" + side:
+                raise PaperLedgerError("CONFIRMATION_NOT_VALID")
             candidate_time = _epoch(candidate.get("candidate_time"), "CANDIDATE_TIME")
             open_time = _epoch(next_bar.get("open_time"), "NEXT_BAR_OPEN_TIME")
             close_time = _epoch(next_bar.get("close_time"), "NEXT_BAR_CLOSE_TIME")
