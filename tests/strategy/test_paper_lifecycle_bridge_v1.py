@@ -46,6 +46,8 @@ def _candidate(*, candidate_id="candidate-1", side="LONG", candidate_time=170000
         "preapproval_paper_eligible": True,
         "execution_enabled": False,
         "orders_placed": False,
+        "decision_authority": False,
+        "risk_gate_bypass": False,
         "gate_evidence": {
             "structure": {"status": "OBSERVED", "regime": "UPTREND" if side == "LONG" else "DOWNTREND"},
             "risk": {"state": "RISK_APPROVED"},
@@ -370,3 +372,21 @@ def test_activation_watermark_is_exclusive_at_equal_timestamp(tmp_path):
     assert result.status == "BLOCKED"
     assert result.reason_codes == ("PRE_ACTIVATION_CANDIDATE_REJECTED",)
     assert snapshot.event_count == 0
+
+
+def test_bridge_rejects_authority_and_riskgate_bypass_flags(tmp_path):
+    for field in ("decision_authority", "risk_gate_bypass"):
+        case_dir = tmp_path / field
+        case_dir.mkdir()
+        ledger, bridge = _bridge(case_dir / "paper.jsonl")
+        candidate = _candidate()
+        candidate[field] = True
+
+        result = bridge.process_candidate(candidate, [_bar()])
+        snapshot = ledger.replay(
+            initial_equity="10000", mark_prices={}, require_marks=False
+        )
+
+        assert result.status == "BLOCKED"
+        assert result.reason_codes == ("PAPER_AUTHORITY_FLAGS_INVALID",)
+        assert snapshot.event_count == 0
