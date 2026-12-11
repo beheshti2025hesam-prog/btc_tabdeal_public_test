@@ -1,6 +1,6 @@
 # Paper Lifecycle Bridge V1 Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Add a restart-safe, single-writer Paper lifecycle bridge that turns only post-activation, risk-approved candidates into next-bar fills, evaluates the entry candle immediately, closes positions from contiguous closed candles, and emits fail-closed portfolio evidence usable by RiskGate.
 
@@ -39,8 +39,8 @@
 - Consumes existing `PaperPositionLedgerV1`, `PaperNextBarFillEngineV1`, `RiskCheck`, and `RiskGateV1`.
 - Produces the expected API for Task 2: `PaperLifecycleBridgeV1(ledger, engine, *, initial_equity, activation_watermark, max_hold_seconds=86400)`; `process_candidate(candidate, bars)`; `build_portfolio_exposure_check(snapshot, *, observed_at, market_data_observed_at=None, lifecycle_status="VERIFIED", max_age_seconds=900, max_total_risk_fraction="0.005", max_gross_exposure_fraction="1")`.
 
-- [ ] Write tests for new-candidate next-bar fill, immediate same-bar stop/target evaluation, multi-bar close, deterministic replay after restart, duplicate suppression, pre-activation rejection, symbol/timeframe candle-gap rejection, closed-candidate replay without bars, candidate-ID collision, symlinked lifecycle lock, and fail-closed/freshness-aware RiskGate adapter.
-- [ ] Run the focused tests and verify they fail because the bridge API does not exist.
+- [x] Write tests for new-candidate next-bar fill, immediate same-bar stop/target evaluation, multi-bar close, deterministic replay after restart, duplicate suppression, pre-activation rejection, symbol/timeframe candle-gap rejection, closed-candidate replay without bars, candidate-ID collision, symlinked lifecycle lock, and fail-closed/freshness-aware RiskGate adapter.
+- [x] Run the focused tests and verify they fail because the bridge API does not exist.
 
 ### Task 2: Implement the Paper lifecycle bridge
 
@@ -57,8 +57,8 @@
 - An already-open position is resumed from its ledger event; an already-closed candidate returns ALREADY_RESOLVED without writing.
 - No separate cursor/state journal; the caller supplies the complete contiguous bar suffix from the candidate's next bar so restart replay remains deterministic.
 
-- [ ] Implement only the behavior required by Task 1 tests.
-- [ ] Run focused tests and verify green.
+- [x] Implement only the behavior required by Task 1 tests.
+- [x] Run focused tests and verify green.
 
 ### Task 3: Add fail-closed portfolio RiskCheck adapter
 
@@ -72,8 +72,8 @@
 - UNKNOWN for missing/corrupt/stale/future/gapped/invalid snapshots; FAIL for verified snapshots exceeding a policy cap. A market-data timestamp is required and must be no older than 900 seconds by default.
 - Evidence reference contains only non-secret ledger status/event-count and validation reason codes.
 
-- [ ] Test the adapter with all other seven required RiskChecks and the existing `RiskGateV1(RiskPolicyV1())`: verified ledger allows risk evidence to pass; corrupt/missing/stale ledger forces RISK_REJECTED.
-- [ ] Run focused tests and verify green.
+- [x] Test the adapter with all other seven required RiskChecks and the existing `RiskGateV1(RiskPolicyV1())`: verified ledger allows risk evidence to pass; corrupt/missing/stale ledger forces RISK_REJECTED.
+- [x] Run focused tests and verify green.
 
 ### Task 4: Document boundary, run full regression, and checkpoint
 
@@ -82,6 +82,12 @@
 - Modify: `forward/paper_risk_context_v1.json` only to describe the bridge as an isolated candidate; do not mark it active or wired.
 - Test: complete repository CI.
 
-- [ ] Record exact interfaces, replay/idempotency contract, activation watermark, single-writer boundary, risk evidence mapping, and remaining evaluator integration gate.
-- [ ] Run the full repository regression and all existing dashboard/browser workflows on the exact final head.
-- [ ] Perform a separate whole-branch self-review; keep Draft/HOLD and unmerged.
+- [x] Record exact interfaces, replay/idempotency contract, activation watermark, single-writer boundary, risk evidence mapping, and remaining evaluator integration gate.
+- [x] Run the full repository regression and all existing dashboard/browser workflows on the exact final head.
+- [x] Perform a separate whole-branch self-review; keep Draft/HOLD and unmerged.
+
+## Completion evidence
+- Final exact branch head: `e177f1ab9af70da32c9dc901c726d797edee37a5`.
+- Exact-head full repository regression: **1,868 passed, 106 subtests passed**.
+- Exact-head Dashboard Single Path and Browser Render Smoke: success.
+- Final state remains isolated and Draft/HOLD; no active evaluator wiring, merge, or deployment.
