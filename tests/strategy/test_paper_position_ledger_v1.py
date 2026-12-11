@@ -13,19 +13,19 @@ T1 = "2026-12-11T11:00:00+00:00"
 
 def _open(ledger, *, position_id="p1", event_id="e-open", side="LONG",
           quantity="2", entry="100", stop="98", target="106", fee="0.1",
-          estimated_exit_fee="0"):
+          estimated_exit_cost="0"):
     return ledger.record_open(
         event_id=event_id, position_id=position_id, opened_at=T0,
         symbol="BTC_USDT", timeframe="15m", side=side, quantity=quantity,
         entry_price=entry, stop_price=stop, take_profit=target,
-        entry_fee=fee, estimated_exit_fee=estimated_exit_fee,
+        entry_fee=fee, estimated_exit_cost=estimated_exit_cost,
         source_event_id="candidate-1",
     )
 
 
 def test_open_replay_mark_to_market_and_risk_are_deterministic(tmp_path):
     ledger = PaperPositionLedgerV1(tmp_path / "paper_positions.jsonl")
-    assert _open(ledger, estimated_exit_fee="0.2") is True
+    assert _open(ledger, estimated_exit_cost="0.2") is True
     snap = ledger.replay(initial_equity="10000", mark_prices={"BTC_USDT": "103"})
     assert snap.status == "VERIFIED"
     assert snap.realized_pnl == Decimal("0")
@@ -163,7 +163,7 @@ def test_unsupported_event_and_corrupt_schema_fail_closed(tmp_path):
     assert snap.reason_codes == ("LEDGER_SCHEMA_MISMATCH",)
 
 
-def test_aggregator_counts_estimated_exit_fee_in_portfolio_risk(tmp_path):
+def test_aggregator_counts_estimated_exit_cost_in_portfolio_risk(tmp_path):
     ledger = PaperPositionLedgerV1(tmp_path / "paper_positions.jsonl")
     agg = PortfolioRiskAggregatorV1(
         ledger, max_open_positions=1, max_total_risk_fraction="0.005",
@@ -171,7 +171,7 @@ def test_aggregator_counts_estimated_exit_fee_in_portfolio_risk(tmp_path):
     result = agg.assess_new_position(
         initial_equity="10000", mark_prices={}, side="LONG",
         quantity="2", entry_price="100", stop_price="98",
-        entry_fee="0.1", estimated_exit_fee="0.2",
+        entry_fee="0.1", estimated_exit_cost="0.2",
     )
     assert result.approved is True
     assert result.proposed_risk == Decimal("4.3")
