@@ -94,9 +94,13 @@ class PaperEvaluatorAdapterV1:
                 return None, (), "EXISTING_RISK_CHECK_INVALID"
             try:
                 check_time = _aware_datetime(row["observed_at"])
-                age = (observed_at - check_time).total_seconds()
-                if age < 0 or age > 900:
-                    return None, (), "EXISTING_RISK_EVIDENCE_STALE_OR_FUTURE"
+                candidate_time = candidate.get("candidate_time")
+                if (
+                    type(candidate_time) is not int
+                    or check_time > observed_at
+                    or abs(check_time.timestamp() - candidate_time) > 60
+                ):
+                    return None, (), "CANDIDATE_RISK_EVIDENCE_TIME_MISMATCH_OR_FUTURE"
                 checks.append(RiskCheck(
                     str(row["name"]), str(row["state"]), str(row["evidence_ref"]),
                     check_time,
