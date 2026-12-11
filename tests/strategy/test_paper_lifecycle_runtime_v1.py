@@ -321,6 +321,8 @@ def test_three_paper_entries_per_utc_day_blocks_a_fourth_candidate(tmp_path):
     assert result.snapshot.event_count == 6
     assert result.portfolio_check.state == "FAIL"
     assert "MAX_DAILY_PAPER_ENTRIES_REACHED" in result.portfolio_check.evidence_ref
+    assert "daily_entries_utc=3" in result.portfolio_check.evidence_ref
+    assert "daily_cap_utc=3" in result.portfolio_check.evidence_ref
 
 
 def test_open_candidate_outside_bounded_journal_window_blocks_fail_closed(tmp_path):
