@@ -294,6 +294,8 @@ def _read_paper_lifecycle_runtime_summary(
         report = json.loads(raw.decode("utf-8"))
         if not isinstance(report, dict):
             raise ValueError("PAPER_RUNTIME_REPORT_INVALID")
+        if report.get("schema") != "hes_strategy_policy_v2_forward_evaluation":
+            raise ValueError("PAPER_RUNTIME_REPORT_SCHEMA_INVALID")
         if report.get("source") != SOURCE or report.get("symbol") != SYMBOL:
             raise ValueError("PAPER_RUNTIME_REPORT_SCOPE_MISMATCH")
         updated = datetime.fromisoformat(str(report.get("updated_at", "")).replace("Z", "+00:00"))
@@ -321,6 +323,13 @@ def _read_paper_lifecycle_runtime_summary(
             or check.get("state") not in ("PASS", "FAIL", "UNKNOWN")
         ):
             raise ValueError("PAPER_RUNTIME_RISK_CHECK_INVALID")
+        if check is not None:
+            check_time = datetime.fromisoformat(str(check.get("observed_at", "")).replace("Z", "+00:00"))
+            if check_time.tzinfo is None or check_time.utcoffset() is None:
+                raise ValueError("PAPER_RUNTIME_RISK_CHECK_TIMESTAMP_INVALID")
+            check_age = (observed_at - check_time.astimezone(timezone.utc)).total_seconds()
+            if check_age < -30 or check_age > 900:
+                raise ValueError("PAPER_RUNTIME_RISK_CHECK_STALE_OR_FUTURE")
         if result_status == "DISABLED" and (snapshot is not None or check is not None):
             raise ValueError("PAPER_RUNTIME_DISABLED_STATE_INCONSISTENT")
         if result_status in (
