@@ -117,3 +117,20 @@ def test_risk_gate_rejects_non_iterable_checks_without_exception():
     )
     assert result.state == "RISK_REJECTED"
     assert result.reason_codes == ("RISK_CHECKS_INVALID",)
+
+
+def test_each_required_risk_evidence_gate_is_mandatory():
+    complete = checks()
+    for required in RiskPolicyV1.REQUIRED:
+        partial = tuple(check for check in complete if check.name != required)
+        result = RiskPolicyV1().evaluate(
+            observed_at=B, confirmation=type("C", (), {"state": "CONFIRMED_LONG"})(), checks=partial
+        )
+        assert result.state == "RISK_REJECTED"
+        assert "MISSING_RISK_EVIDENCE" in result.reason_codes
+
+
+def test_extra_portfolio_cost_and_sizing_gates_are_required_for_approval():
+    assert {"portfolio_exposure", "account_equity_and_sizing", "execution_cost_model"}.issubset(
+        set(RiskPolicyV1.REQUIRED)
+    )
