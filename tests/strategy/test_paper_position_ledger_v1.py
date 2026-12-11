@@ -24,15 +24,15 @@ def _open(ledger, *, position_id="p1", event_id="e-open", side="LONG",
 def test_open_replay_mark_to_market_and_risk_are_deterministic(tmp_path):
     ledger = PaperPositionLedgerV1(tmp_path / "paper_positions.jsonl")
     assert _open(ledger) is True
-    snap = ledger.replay(initial_equity="10000", mark_prices={"p1": "103"})
+    snap = ledger.replay(initial_equity="10000", mark_prices={"BTC_USDT": "103"})
     assert snap.status == "VERIFIED"
     assert snap.realized_pnl == Decimal("0")
     assert snap.unrealized_pnl == Decimal("5.9")
     assert snap.equity == Decimal("10005.9")
     assert snap.gross_exposure == Decimal("206")
-    assert snap.open_risk_to_stop == Decimal("4.1")
+    assert snap.open_risk_to_stop == Decimal("4.3")
     assert len(snap.open_positions) == 1
-    assert ledger.replay(initial_equity="10000", mark_prices={"p1": "103"}) == snap
+    assert ledger.replay(initial_equity="10000", mark_prices={"BTC_USDT": "103"}) == snap
 
 
 def test_close_event_is_append_only_and_realizes_net_pnl(tmp_path):
@@ -54,7 +54,7 @@ def test_duplicate_event_id_is_idempotent(tmp_path):
     ledger = PaperPositionLedgerV1(tmp_path / "paper_positions.jsonl")
     assert _open(ledger) is True
     assert _open(ledger) is False
-    snap = ledger.replay(initial_equity="10000", mark_prices={"p1": "100"})
+    snap = ledger.replay(initial_equity="10000", mark_prices={"BTC_USDT": "100"})
     assert snap.status == "VERIFIED"
     assert snap.event_count == 1
 
@@ -77,7 +77,7 @@ def test_invalid_geometry_and_non_finite_values_rejected(tmp_path):
 def test_short_pnl_and_stop_risk_use_correct_direction(tmp_path):
     ledger = PaperPositionLedgerV1(tmp_path / "paper_positions.jsonl")
     _open(ledger, side="SHORT", stop="102", target="94", fee="0")
-    snap = ledger.replay(initial_equity="10000", mark_prices={"p1": "97"})
+    snap = ledger.replay(initial_equity="10000", mark_prices={"BTC_USDT": "97"})
     assert snap.status == "VERIFIED"
     assert snap.unrealized_pnl == Decimal("6")
     assert snap.open_risk_to_stop == Decimal("4")
@@ -121,7 +121,7 @@ def test_portfolio_aggregator_enforces_position_count_and_total_risk(tmp_path):
         max_gross_exposure_fraction="1.0",
     )
     result = agg.assess_new_position(
-        initial_equity="10000", mark_prices={"p1": "100"},
+        initial_equity="10000", mark_prices={"BTC_USDT": "100"},
         side="LONG", quantity="1", entry_price="100", stop_price="98",
     )
     assert result.approved is False
@@ -148,7 +148,7 @@ def test_duplicate_position_id_corrupts_replay_and_blocks_portfolio(tmp_path):
     ledger = PaperPositionLedgerV1(tmp_path / "paper_positions.jsonl")
     _open(ledger, event_id="e1")
     _open(ledger, event_id="e2")
-    snap = ledger.replay(initial_equity="10000", mark_prices={"p1": "100"})
+    snap = ledger.replay(initial_equity="10000", mark_prices={"BTC_USDT": "100"})
     assert snap.status == "BLOCKED"
     assert snap.reason_codes == ("DUPLICATE_POSITION_ID",)
 
@@ -159,3 +159,23 @@ def test_unsupported_event_and_corrupt_schema_fail_closed(tmp_path):
     snap = PaperPositionLedgerV1(path).replay(initial_equity="10000", mark_prices={})
     assert snap.status == "BLOCKED"
     assert snap.reason_codes == ("LEDGER_SCHEMA_MISMATCH",)
+
+
+def test_aggregator_counts_estimated_exit_fee_in_portfolio_risk(tmp_path):
+    ledger = PaperPositionLedgerV1(tmp_path / "paper_positions.jsonl")
+    agg = PortfolioRiskAggregatorV1(
+        ledger, max_open_positions=1, max_total_risk_fraction="0.005",
+    )
+    result = agg.assess_new_position(
+        initial_equity="10000", mark_prices={}, side="LONG",
+        quantity="2", entry_price="100", stop_price="98",
+        entry_fee="0.1", estimated_exit_fee="0.2",
+    )
+    assert result.approved is True
+    assert result.proposed_risk == Decimal("4.3")
+
+
+def test_portfolio_limit_fractions_above_one_are_rejected(tmp_path):
+    ledger = PaperPositionLedgerV1(tmp_path / "paper_positions.jsonl")
+    with pytest.raises(ValueError, match="PORTFOLIO_LIMIT_FRACTION_OUT_OF_RANGE"):
+        PortfolioRiskAggregatorV1(ledger, max_gross_exposure_fraction="1.01")
