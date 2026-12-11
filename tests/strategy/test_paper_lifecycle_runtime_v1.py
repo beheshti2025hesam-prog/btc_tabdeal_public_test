@@ -2,6 +2,7 @@ import json
 from datetime import datetime, timezone
 
 from forward.paper_lifecycle_runtime_v1 import run_paper_lifecycle_runtime
+from forward.paper_position_ledger_v1 import PaperPositionLedgerV1
 
 
 BASE_CONFIG = {
@@ -289,6 +290,37 @@ def test_missing_candidate_identity_for_open_ledger_position_blocks_risk(tmp_pat
 
     assert resumed.status == "BLOCKED"
     assert resumed.portfolio_check.state == "UNKNOWN"
+
+
+def test_three_paper_entries_per_utc_day_blocks_a_fourth_candidate(tmp_path):
+    config_path, candidate_path, ledger_path = setup(tmp_path)
+    ledger = PaperPositionLedgerV1(ledger_path)
+    for index, opened_epoch in enumerate((1699997300, 1699998200, 1699999100), start=1):
+        opened_at = datetime.fromtimestamp(opened_epoch, timezone.utc).isoformat()
+        closed_at = datetime.fromtimestamp(opened_epoch + 900, timezone.utc).isoformat()
+        ledger.record_open(
+            event_id=f"daily-open-{index}", position_id=f"daily-position-{index}",
+            opened_at=opened_at, symbol="BTC_USDT", timeframe="15m", side="LONG",
+            quantity="1", entry_price="100", stop_price="99", take_profit="105",
+            source_event_id=f"daily-candidate-{index}",
+        )
+        ledger.record_close(
+            event_id=f"daily-close-{index}", position_id=f"daily-position-{index}",
+            closed_at=closed_at, exit_price="101", reason="TEST_DAILY_CAP",
+        )
+    write_candidates(candidate_path, [candidate()])
+
+    result = run_paper_lifecycle_runtime(
+        candidates_path=candidate_path, ledger_path=ledger_path,
+        config_path=config_path, bars=[bar()],
+        observed_at=observed(1700000900),
+    )
+
+    assert result.processed_candidate_ids == ()
+    assert result.snapshot.status == "VERIFIED"
+    assert result.snapshot.event_count == 6
+    assert result.portfolio_check.state == "FAIL"
+    assert "MAX_DAILY_PAPER_ENTRIES_REACHED" in result.portfolio_check.evidence_ref
 
 
 def test_open_candidate_outside_bounded_journal_window_blocks_fail_closed(tmp_path):
