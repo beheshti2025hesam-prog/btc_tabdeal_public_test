@@ -37,6 +37,7 @@ def _candidate(*, candidate_id="candidate-1", side="LONG", target="105", stop="9
         "execution_enabled": False,
         "orders_placed": False,
         "gate_evidence": {
+            "structure": {"status": "OBSERVED", "regime": "UPTREND" if side == "LONG" else "DOWNTREND"},
             "risk": {"state": "RISK_APPROVED"},
             "confirmation": {"state": "CONFIRMED_" + side},
         },
@@ -235,3 +236,21 @@ def test_fill_engine_refuses_non_isolated_config(tmp_path):
     import pytest
     with pytest.raises(ValueError, match="PAPER_FILL_MODEL_NOT_ISOLATED"):
         PaperNextBarFillEngineV1(ledger, bad)
+
+
+def test_next_bar_fill_requires_observed_non_unknown_structure(tmp_path):
+    ledger = PaperPositionLedgerV1(tmp_path / "paper_positions.jsonl")
+    engine = PaperNextBarFillEngineV1(ledger, CONFIG)
+    result = engine.open_from_candidate(
+        candidate={
+            **_candidate(),
+            "gate_evidence": {
+                "structure": {"status": "UNKNOWN", "regime": "UNKNOWN"},
+                "risk": {"state": "RISK_APPROVED"},
+                "confirmation": {"state": "CONFIRMED_LONG"},
+            },
+        },
+        next_bar=_bar(),
+    )
+    assert result.status == "BLOCKED"
+    assert result.reason_codes == ("STRUCTURE_EVIDENCE_NOT_VALID",)
