@@ -180,3 +180,17 @@ def test_exact_decimal_notional_cap_is_respected(tmp_path):
     result = engine.open_from_candidate(candidate=_candidate(), next_bar=_bar())
     assert result.status == "PAPER_POSITION_OPENED"
     assert result.notional <= Decimal("2000")
+
+
+def test_stop_and_target_touch_on_entry_bar_resolve_conservatively(tmp_path):
+    ledger = PaperPositionLedgerV1(tmp_path / "paper_positions.jsonl")
+    engine = PaperNextBarFillEngineV1(ledger, CONFIG)
+    bar = _bar(open_price="100", high="106", low="98.5", close="102")
+    opened = engine.open_from_candidate(candidate=_candidate(), next_bar=bar)
+    assert opened.status == "PAPER_POSITION_OPENED"
+    position = ledger.replay(
+        initial_equity="10000", mark_prices={"BTC_USDT": "100"}
+    ).open_positions[0]
+    closed = engine.close_on_bar(position=position, bar=bar)
+    assert closed.status == "PAPER_POSITION_CLOSED"
+    assert closed.reason == "STOP_AND_TARGET_SAME_CANDLE_CONSERVATIVE_LOSS"
