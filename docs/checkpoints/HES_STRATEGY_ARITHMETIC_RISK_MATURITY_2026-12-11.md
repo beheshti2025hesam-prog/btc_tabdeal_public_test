@@ -12,7 +12,7 @@ This is an isolated candidate based on release commit `6f03a3fd42adfec6ab2e425f6
 4. Applied the same contract to the forward Trend risk-evidence gate and Signal Agent geometry check.
 5. Converted Range's final entry/stop/target construction and gross/net cost-adjusted ratio gate to Decimal arithmetic. The research-only net floor remains `MIN_NET_RR_RESEARCH` (1.20); it was not promoted or changed.
 6. Hardened the legacy `core/risk/boundary.py::RiskPolicy`: only typed LONG/SHORT enum decisions can pass; NO_TRADE, unknown decisions, non-RiskInput values, booleans, non-numeric values and non-finite numbers veto.
-7. Hardened active `RiskGateV1` / `RiskPolicyV1`: malformed/non-iterable checks, non-RiskCheck values, invalid states, empty evidence references, naive/future timestamps, duplicate check names, UNKNOWN or FAIL evidence all fail closed. A custom policy cannot return approval with malformed or non-PASS checks.
+7. Hardened active `RiskGateV1` / `RiskPolicyV1`: malformed/non-iterable checks, non-RiskCheck values, invalid states, empty evidence references, naive/future timestamps, duplicate check names, UNKNOWN or FAIL evidence all fail closed. A custom policy cannot return approval with malformed/non-PASS checks, substitute a different check set, or change the observed timestamp/confirmation context.
 8. Expanded the active RiskPolicy's mandatory evidence set to include `portfolio_exposure`, `account_equity_and_sizing`, and `execution_cost_model` in addition to confirmation, risk context, directional geometry, RR, and execution-disabled proof. Missing any of the eight checks now rejects.
 9. Made the paper portfolio assumption explicit in `paper_risk_context_v1.json`: `SINGLE_POSITION_PAPER_PROXY_NO_OPEN_POSITIONS_ASSUMED`, max concurrent paper positions = 1. This is a simulation assumption, not a verified open-position ledger. Multi-position exposure remains unauthorized until a journal-derived portfolio snapshot is integrated. The strategy evidence provider that lacks account/portfolio/cost context remains fail-closed rather than fabricating those checks.
 
@@ -26,8 +26,8 @@ Venue tick-size, quantity-step, minimum quantity/notional and contract-multiplie
 
 ## Validation evidence
 
-- Focused risk + strategy + forward RiskPolicy/RiskGate/Signal integration regression: **384 passed, 71 subtests passed**.
-- Full repository regression: **1,813 passed, 106 subtests passed** with no failures on the latest full run.
+- Focused risk + strategy + forward RiskPolicy/RiskGate/Signal integration regression: **386 passed, 71 subtests passed**.
+- Full repository regression: **1,815 passed, 106 subtests passed** with no failures on the latest full run.
 - Paper-only position sizing, execution gate, strategy-family lane, Indicator forward-Paper, Mother family projection and Paper Evaluator/Journal linkage tests: **44 passed, 42 subtests passed**.
 - Deterministic exact-boundary stress: **100,000/100,000** constructed exact-3R LONG/SHORT contexts accepted by `_valid_context`; zero rejected. These are synthetic boundary vectors, not market observations or live rejection rates.
 - `git diff --check`: passed.
