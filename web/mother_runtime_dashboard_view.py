@@ -322,6 +322,11 @@ def _read_paper_lifecycle_runtime_summary(
             raise ValueError("PAPER_RUNTIME_RISK_CHECK_INVALID")
         if result_status == "DISABLED" and (snapshot is not None or check is not None):
             raise ValueError("PAPER_RUNTIME_DISABLED_STATE_INCONSISTENT")
+        if result_status in (
+            "VERIFIED", "TRACKING", "PAPER_POSITION_OPENED",
+            "PAPER_POSITION_CLOSED", "DAILY_CAP_REACHED", "BAR_CAPACITY_CONSUMED",
+        ) and (not isinstance(snapshot, dict) or snapshot.get("status") != "VERIFIED"):
+            raise ValueError("PAPER_RUNTIME_STATUS_SNAPSHOT_INCONSISTENT")
         positions = snapshot.get("open_positions", []) if isinstance(snapshot, dict) and snapshot.get("status") == "VERIFIED" else []
         if not isinstance(positions, list) or any(not isinstance(row, dict) for row in positions):
             raise ValueError("PAPER_RUNTIME_OPEN_POSITIONS_INVALID")
