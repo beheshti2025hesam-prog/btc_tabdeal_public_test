@@ -302,7 +302,10 @@ def run_paper_lifecycle_runtime(
                 str(row.get("candidate_event_id") or row.get("event_id") or ""),
             )
         )
-        candidates_to_process = open_candidates + fresh_candidates[:1]
+        # If a position was open at the start of this candle, do not open a
+        # second candidate at the same candle's open even if the old position
+        # exits later within that candle.
+        candidates_to_process = open_candidates + (fresh_candidates[:1] if not open_candidates else [])
         processed_ids: list[str] = []
         lifecycle_results: list[PaperLifecycleResult] = []
         lifecycle_status = "VERIFIED"
