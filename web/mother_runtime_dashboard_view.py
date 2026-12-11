@@ -275,6 +275,87 @@ def _load_news_context(*, observed_at: datetime) -> dict[str, Any]:
         }
 
 
+def _read_paper_lifecycle_runtime_summary(
+    *, data_root: str | Path, observed_at: datetime,
+) -> dict[str, Any]:
+    """Read the evaluator's existing Paper runtime report; never touch its ledger."""
+    report_path = Path(data_root) / "data" / "forward" / "strategy_policy_v2_eval_report.json"
+    try:
+        for parent in (report_path, *report_path.parents):
+            if parent.is_symlink():
+                raise ValueError("PAPER_RUNTIME_REPORT_PATH_UNSAFE")
+        if not report_path.exists() or not report_path.is_file():
+            raise ValueError("PAPER_RUNTIME_REPORT_UNAVAILABLE")
+        raw = report_path.read_bytes()
+        if len(raw) > 2_000_000:
+            raise ValueError("PAPER_RUNTIME_REPORT_TOO_LARGE")
+        report = json.loads(raw.decode("utf-8"))
+        if not isinstance(report, dict):
+            raise ValueError("PAPER_RUNTIME_REPORT_INVALID")
+        if report.get("source") != SOURCE or report.get("symbol") != SYMBOL:
+            raise ValueError("PAPER_RUNTIME_REPORT_SCOPE_MISMATCH")
+        updated = datetime.fromisoformat(str(report.get("updated_at", "")).replace("Z", "+00:00"))
+        if updated.tzinfo is None or updated.utcoffset() is None:
+            raise ValueError("PAPER_RUNTIME_REPORT_TIMESTAMP_INVALID")
+        age = (observed_at - updated.astimezone(timezone.utc)).total_seconds()
+        if age < -30:
+            raise ValueError("PAPER_RUNTIME_REPORT_FUTURE_DATED")
+        runtime = report.get("paper_lifecycle_runtime")
+        if not isinstance(runtime, dict):
+            raise ValueError("PAPER_RUNTIME_EVIDENCE_MISSING")
+        if runtime.get("execution_enabled") is not False or runtime.get("orders_placed") is not False:
+            raise ValueError("PAPER_RUNTIME_SAFETY_FLAGS_INVALID")
+        snapshot = runtime.get("snapshot")
+        check = runtime.get("portfolio_check")
+        if snapshot is not None and not isinstance(snapshot, dict):
+            raise ValueError("PAPER_RUNTIME_SNAPSHOT_INVALID")
+        if check is not None and (
+            not isinstance(check, dict)
+            or check.get("name") != "portfolio_exposure"
+            or check.get("state") not in ("PASS", "FAIL", "UNKNOWN")
+        ):
+            raise ValueError("PAPER_RUNTIME_RISK_CHECK_INVALID")
+        positions = snapshot.get("open_positions", []) if isinstance(snapshot, dict) else []
+        if not isinstance(positions, list) or any(not isinstance(row, dict) for row in positions):
+            raise ValueError("PAPER_RUNTIME_OPEN_POSITIONS_INVALID")
+        if isinstance(snapshot, dict) and snapshot.get("open_position_count") != len(positions):
+            raise ValueError("PAPER_RUNTIME_OPEN_POSITION_COUNT_MISMATCH")
+        result_status = str(runtime.get("status") or "UNKNOWN")
+        freshness = "STALE" if age > 900 else "FRESH"
+        status = result_status if freshness == "FRESH" else "STALE"
+        if result_status == "VERIFIED" and (check is None or check.get("state") != "PASS"):
+            status = "UNKNOWN"
+        return {
+            "status": status,
+            "runtime_status": result_status,
+            "freshness_status": freshness,
+            "age_seconds": round(age, 1),
+            "updated_at": updated.astimezone(timezone.utc).isoformat(),
+            "report_sha256": hashlib.sha256(raw).hexdigest(),
+            "reason_codes": list(runtime.get("reason_codes", [])) if isinstance(runtime.get("reason_codes"), list) else [],
+            "portfolio_check": check,
+            "snapshot": snapshot,
+            "entries_today": runtime.get("entries_today"),
+            "max_entries_per_utc_day": runtime.get("max_entries_per_utc_day"),
+            "lifecycle_results": list(runtime.get("lifecycle_results", []))[-5:]
+                if isinstance(runtime.get("lifecycle_results"), list) else [],
+            "execution_enabled": False,
+            "orders_placed": False,
+            "source": SOURCE,
+            "symbol": SYMBOL,
+            "timeframe": "15m",
+        }
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError, OverflowError) as exc:
+        reason = str(exc) if isinstance(exc, ValueError) and str(exc).startswith("PAPER_") else "PAPER_RUNTIME_REPORT_UNAVAILABLE_OR_INVALID"
+        return {
+            "status": "UNKNOWN", "runtime_status": "UNKNOWN",
+            "freshness_status": "UNVERIFIED", "reason_codes": [reason],
+            "portfolio_check": None, "snapshot": None,
+            "entries_today": None, "max_entries_per_utc_day": None,
+            "lifecycle_results": [], "execution_enabled": False, "orders_placed": False,
+        }
+
+
 def read_mother_runtime_dashboard(
     *,
     data_root: str | Path = "/opt/hes-trade-agent",
@@ -347,6 +428,9 @@ def read_mother_runtime_dashboard(
         "precision_entry": summary.get("precision_entry"),
         "recovery_evidence": summary.get("recovery_evidence"),
         "paper_execution_gate": summary.get("paper_execution_gate"),
+        "paper_lifecycle_runtime": _read_paper_lifecycle_runtime_summary(
+            data_root=data_root, observed_at=observed,
+        ),
         "sequence_validation": summary.get("sequence_validation"),
         "registered_specialists": registry,
         "executed_specialists": [row["agent"] for row in stages],
