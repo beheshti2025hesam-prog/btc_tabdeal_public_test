@@ -264,9 +264,12 @@ def run_paper_lifecycle_runtime(
                     raise ValueError("PAPER_RUNTIME_DUPLICATE_CANDIDATE_ID")
                 by_id[candidate_id] = row
 
-        open_ids = {position.source_event_id for position in snapshot.open_positions}
-        if len(open_ids) > int(portfolio.get("max_open_positions", 1)):
+        max_positions = portfolio.get("max_open_positions", 1)
+        if type(max_positions) is not int or max_positions < 1:
             raise ValueError("PAPER_RUNTIME_OPEN_POSITION_CAPACITY_INVALID")
+        if len(snapshot.open_positions) > max_positions:
+            raise ValueError("PAPER_RUNTIME_OPEN_POSITION_CAPACITY_INVALID")
+        open_ids = {position.source_event_id for position in snapshot.open_positions}
         missing_open_ids = open_ids.difference(by_id)
         if missing_open_ids:
             return _result(
@@ -356,7 +359,6 @@ def run_paper_lifecycle_runtime(
             status = lifecycle_results[-1].status
         else:
             status = "VERIFIED"
-        max_positions = portfolio.get("max_open_positions", 1)
         check = build_portfolio_exposure_check(
             snapshot,
             observed_at=observed,
