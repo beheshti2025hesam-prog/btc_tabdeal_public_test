@@ -68,7 +68,7 @@ def _bar(*, open_time=1700000000, open_price="100", high="104.5", low="99.5", cl
     }
 
 
-def _bridge(path, *, activation_watermark=1700000000):
+def _bridge(path, *, activation_watermark=1699999999):
     ledger = PaperPositionLedgerV1(path)
     engine = PaperNextBarFillEngineV1(ledger, CONFIG)
     return ledger, PaperLifecycleBridgeV1(
