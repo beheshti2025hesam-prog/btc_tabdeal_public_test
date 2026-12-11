@@ -24,6 +24,9 @@ from .risk_gate_v1 import RiskCheck
 from .sealed_jsonl_segments_v1 import has_sealed_segments, read_jsonl_entries, read_jsonl_records
 
 
+MAX_PAPER_ENTRIES_PER_UTC_DAY = 3
+
+
 @dataclass(frozen=True)
 class PaperLifecycleRuntimeResult:
     status: str
@@ -309,8 +312,14 @@ def run_paper_lifecycle_runtime(
             and (position_id not in closed_epochs or closed_epochs[position_id] > latest_open)
             for position_id, opened_at in opened_epochs.items()
         )
-        max_daily_entries = bridge_config.get("max_entries_per_utc_day", 3)
-        if type(max_daily_entries) is not int or max_daily_entries < 1:
+        max_daily_entries = bridge_config.get(
+            "max_entries_per_utc_day", MAX_PAPER_ENTRIES_PER_UTC_DAY
+        )
+        if (
+            type(max_daily_entries) is not int
+            or max_daily_entries < 1
+            or max_daily_entries > MAX_PAPER_ENTRIES_PER_UTC_DAY
+        ):
             raise ValueError("PAPER_RUNTIME_DAILY_ENTRY_CAP_INVALID")
         current_utc_day = datetime.fromtimestamp(latest_open, timezone.utc).date()
         entries_today = sum(
