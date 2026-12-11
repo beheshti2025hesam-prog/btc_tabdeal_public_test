@@ -19,9 +19,9 @@ from .paper_lifecycle_bridge_v1 import (
     build_portfolio_exposure_check,
 )
 from .paper_next_bar_fill_v1 import PaperNextBarFillEngineV1
-from .paper_position_ledger_v1 import PaperPortfolioSnapshot, PaperPositionLedgerV1
+from .paper_position_ledger_v1 import CLOSED, OPENED, PaperPortfolioSnapshot, PaperPositionLedgerV1
 from .risk_gate_v1 import RiskCheck
-from .sealed_jsonl_segments_v1 import has_sealed_segments, read_jsonl_records
+from .sealed_jsonl_segments_v1 import has_sealed_segments, read_jsonl_entries, read_jsonl_records
 
 
 @dataclass(frozen=True)
@@ -98,6 +98,15 @@ def _safe_regular_file(path: Path, *, required: bool) -> bool:
         return stat.S_ISREG(path.lstat().st_mode)
     except OSError:
         return False
+
+
+def _event_epoch(value: Any) -> int:
+    if not isinstance(value, str):
+        raise ValueError("PAPER_RUNTIME_LEDGER_EVENT_TIME_INVALID")
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise ValueError("PAPER_RUNTIME_LEDGER_EVENT_TIME_INVALID")
+    return int(parsed.timestamp())
 
 
 def _unknown_check(observed_at: datetime, reason: str) -> RiskCheck:
@@ -270,6 +279,24 @@ def run_paper_lifecycle_runtime(
         if len(snapshot.open_positions) > max_positions:
             raise ValueError("PAPER_RUNTIME_OPEN_POSITION_CAPACITY_INVALID")
         open_ids = {position.source_event_id for position in snapshot.open_positions}
+        # Derive whether a Paper position occupied this candle at its open from
+        # the existing ledger history. This survives restart even if that
+        # position closed later in the same candle; no second candidate may
+        # retroactively enter at an already-consumed candle open.
+        ledger_rows = [row for row, _raw in read_jsonl_entries(ledger_file)]
+        opened_epochs: dict[str, int] = {}
+        closed_epochs: dict[str, int] = {}
+        for event in ledger_rows:
+            position_id = event.get("position_id")
+            if event.get("event_type") == OPENED:
+                opened_epochs[position_id] = _event_epoch(event.get("opened_at"))
+            elif event.get("event_type") == CLOSED:
+                closed_epochs[position_id] = _event_epoch(event.get("closed_at"))
+        position_occupied_bar_open = any(
+            opened_at <= latest_open
+            and (position_id not in closed_epochs or closed_epochs[position_id] > latest_open)
+            for position_id, opened_at in opened_epochs.items()
+        )
         missing_open_ids = open_ids.difference(by_id)
         if missing_open_ids:
             return _result(
@@ -308,7 +335,10 @@ def run_paper_lifecycle_runtime(
         # If a position was open at the start of this candle, do not open a
         # second candidate at the same candle's open even if the old position
         # exits later within that candle.
-        candidates_to_process = open_candidates + (fresh_candidates[:1] if not open_candidates else [])
+        candidates_to_process = open_candidates + (
+            fresh_candidates[:1]
+            if not open_candidates and not position_occupied_bar_open else []
+        )
         processed_ids: list[str] = []
         lifecycle_results: list[PaperLifecycleResult] = []
         lifecycle_status = "VERIFIED"
