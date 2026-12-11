@@ -202,6 +202,24 @@ class PaperLifecycleBridgeV1:
             ]
             if len(opened_events) > 1:
                 raise PaperLedgerError("DUPLICATE_CANDIDATE_OPEN_EVENTS")
+            if opened_events:
+                original = opened_events[0]
+                try:
+                    original_open_epoch = _epoch_from_iso(original.get("opened_at"))
+                    identity_matches = (
+                        original.get("symbol") == symbol
+                        and original.get("timeframe") == "15m"
+                        and original.get("side") == candidate.get("direction")
+                        and candidate_time <= original_open_epoch <= candidate_time + 1
+                        and _decimal(original.get("stop_price"), "LEDGER_STOP_PRICE")
+                            == _decimal(candidate.get("stop_loss"), "STOP_PRICE")
+                        and _decimal(original.get("take_profit"), "LEDGER_TAKE_PROFIT")
+                            == _decimal(candidate.get("take_profit"), "TAKE_PROFIT")
+                    )
+                except (PaperLedgerError, TypeError, ValueError):
+                    identity_matches = False
+                if not identity_matches:
+                    raise PaperLedgerError("CANDIDATE_ID_COLLISION")
             closed_positions = {
                 row.get("position_id") for row in rows
                 if row.get("schema") == "hes_paper_position_event_v1"
