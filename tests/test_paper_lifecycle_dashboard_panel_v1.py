@@ -11,6 +11,8 @@ def test_mother_dashboard_contains_read_only_paper_portfolio_panel():
     assert "realized_pnl" in script_source
     assert "unrealized_pnl" in script_source
     assert "open_positions" in script_source
+    assert "Positions unavailable (not verified)" in script_source
+    assert "ps.status==='VERIFIED'" in script_source
     assert "max_entries_per_utc_day" in script_source
     assert "_read_paper_lifecycle_runtime_summary" in view_source
     assert "strategy_policy_v2_eval_report.json" in view_source
