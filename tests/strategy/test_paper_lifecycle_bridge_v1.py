@@ -222,7 +222,9 @@ def test_corrupt_ledger_forces_unknown_portfolio_evidence_and_no_trade(tmp_path)
     ledger = PaperPositionLedgerV1(path)
     snapshot = ledger.replay(initial_equity="10000", mark_prices={})
     observed = datetime.now(timezone.utc)
-    portfolio = build_portfolio_exposure_check(snapshot, observed_at=observed)
+    portfolio = build_portfolio_exposure_check(
+        snapshot, observed_at=observed, market_data_observed_at=observed
+    )
 
     assert snapshot.status == "BLOCKED"
     assert portfolio.state == "UNKNOWN"
@@ -280,3 +282,27 @@ def test_missing_or_stale_market_data_timestamp_never_passes_portfolio_check(tmp
     )
     assert missing.state == "UNKNOWN"
     assert stale.state == "UNKNOWN"
+
+    
+def test_market_bars_without_embedded_identity_use_candidate_identity(tmp_path):
+    ledger, bridge = _bridge(tmp_path / "paper.jsonl")
+    bar = _bar()
+    bar.pop("symbol")
+    bar.pop("timeframe")
+
+    result = bridge.process_candidate(_candidate(), [bar])
+
+    assert result.status == "TRACKING"
+    assert result.snapshot.status == "VERIFIED"
+    assert result.market_data_observed_at == datetime.fromtimestamp(1700000900, timezone.utc)
+
+
+def test_freshness_boundary_of_nine_hundred_seconds_is_accepted(tmp_path):
+    ledger = PaperPositionLedgerV1(tmp_path / "paper.jsonl")
+    snapshot = ledger.replay(initial_equity="10000", mark_prices={})
+    observed = datetime.now(timezone.utc)
+    check = build_portfolio_exposure_check(
+        snapshot, observed_at=observed,
+        market_data_observed_at=observed - timedelta(seconds=900),
+    )
+    assert check.state == "PASS"
