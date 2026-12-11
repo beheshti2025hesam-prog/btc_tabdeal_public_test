@@ -13,11 +13,13 @@
 ## Global Constraints
 - Paper-only; execution_enabled=False; orders_placed=False; no live orders, real capital, merge, deploy, production/VPS/service/timer changes.
 - Reuse PaperLifecycleBridgeV1, PaperNextBarFillEngineV1, PaperPositionLedgerV1, RiskCheck, RiskGateV1, and RiskPolicyV1; no second lifecycle journal or cursor.
-- Integration is disabled by default and requires explicit enabled=true plus positive operator-supplied activation watermark.
+- Integration is disabled by default and requires explicit enabled=true plus positive operator-supplied exclusive activation watermark; candidates at or before it are rejected.
 - No retroactive fills: a new candidate is eligible only against its immediate next closed 15m bar.
 - Existing theoretical candidate/outcome journals and official acceptance cohort remain unchanged.
 - Missing, corrupt, stale, future, symlinked, gapped, or unverified lifecycle evidence must never yield PASS.
-- Preserve max one open Paper position; one new candidate per closed 15m candle.
+- Preserve max one open Paper position; one new candidate per closed 15m candle; multiple eligible candidates for one candle block UNKNOWN rather than receiving an arbitrary priority. A position that occupied the candle open prevents same-candle re-entry even after restart.
+- Enforce a hard maximum of three Paper entries per UTC day; never raise it through config.
+- Use current UTC wall-clock time as the freshness reference, separate from candle observation time. Bound candidate journal reads to 2,048 records; missing open-candidate identity blocks UNKNOWN.
 - Keep PR Draft/HOLD; no merge/deploy or production activation.
 
 ## Review Focus
@@ -40,7 +42,7 @@
 - Disabled config returns DISABLED with no filesystem mutation and no check.
 - Enabled config with missing/invalid watermark or ledger returns BLOCKED with RiskCheck(name="portfolio_exposure", state="UNKNOWN").
 
-- [ ] Write tests for disabled no-op, enabled first-next-bar fill, delayed candidate rejection/no backfill, open-position restart resume, max-one-new-candidate-per-bar, missing/corrupt/symlinked ledger, missing candidate identity for an open position, and stale/future market-data timestamp.
+- [ ] Write tests for disabled no-op, enabled first-next-bar fill, delayed candidate rejection/no backfill, open-position restart resume, max-one-new-candidate-per-bar, missing/corrupt/symlinked ledger, missing candidate identity for an open position, stale/future market-data timestamp, exclusive watermark equality, and bounded candidate journal replay.
 - [ ] Run the focused tests and confirm the expected missing API failures.
 
 ### Task 2: Implement the isolated runtime adapter
