@@ -315,6 +315,17 @@ def performance_metrics():
                        'cost_fraction_per_side':cost_side,
                        'note':'Simulation assumptions only; not verified exchange/account costs.'}}
 
+def run_active_paper_lifecycle_runtime(*, bars, observed_at):
+ """Use the evaluator's existing candidate stream and canonical 15m bars."""
+ return run_paper_lifecycle_runtime(
+  candidates_path=CAND,
+  ledger_path=BASE/'paper_positions.jsonl',
+  config_path=CODE_ROOT/'forward/paper_risk_context_v1.json',
+  bars=bars,
+  observed_at=observed_at,
+  freshness_reference_at=datetime.now(timezone.utc),
+ )
+
 def main():
  try: st=json.loads(STATE.read_text())
  except Exception: st={'last_seen':None,'active':[],'wins':0,'losses':0,'timeouts':0,'ambiguous_losses':0}
@@ -327,13 +338,9 @@ def main():
    project_mother_family_candidates(now=now)
    reconcile_active_candidates(st)
    sync_outcomes_to_journal()
-   paper_runtime = run_paper_lifecycle_runtime(
-    candidates_path=CAND,
-    ledger_path=BASE/'paper_positions.jsonl',
-    config_path=CODE_ROOT/'forward/paper_risk_context_v1.json',
+   paper_runtime = run_active_paper_lifecycle_runtime(
     bars=bars,
     observed_at=now,
-    freshness_reference_at=datetime.now(timezone.utc),
    )
    pending=[]
    for t in st['active']:
