@@ -422,6 +422,13 @@ def run_paper_lifecycle_runtime(
         # Recount after bridge processing so an entry opened and closed on
         # this same candle still consumes one of the UTC-day Paper entries.
         final_ledger_rows = [row for row, _raw in read_jsonl_entries(ledger_file)]
+        if len(final_ledger_rows) != snapshot.event_count:
+            return _result(
+                "BLOCKED", observed, ("PAPER_RUNTIME_LEDGER_CHANGED_DURING_EVALUATION",),
+                processed=tuple(processed_ids), lifecycle=tuple(lifecycle_results),
+                snapshot=snapshot,
+                check=_unknown_check(observed, "LEDGER_CHANGED_DURING_EVALUATION"),
+            )
         final_opened_epochs = {
             row.get("position_id"): _event_epoch(row.get("opened_at"))
             for row in final_ledger_rows if row.get("event_type") == OPENED
