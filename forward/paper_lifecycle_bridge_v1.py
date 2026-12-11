@@ -107,6 +107,18 @@ class PaperLifecycleBridgeV1:
         if not isinstance(candidate_id, str) or not candidate_id.strip():
             raise PaperLedgerError("CANDIDATE_EVENT_ID_INVALID")
         candidate_time = _positive_int(candidate.get("candidate_time"), "CANDIDATE_TIME")
+        if candidate.get("preapproval_paper_eligible") is not True:
+            raise PaperLedgerError("CANDIDATE_NOT_PAPER_ELIGIBLE")
+        if (
+            candidate.get("execution_enabled") is not False
+            or candidate.get("orders_placed") is not False
+        ):
+            raise PaperLedgerError("PAPER_EXECUTION_FLAGS_INVALID")
+        if (
+            candidate.get("decision_authority", False) is not False
+            or candidate.get("risk_gate_bypass", False) is not False
+        ):
+            raise PaperLedgerError("PAPER_AUTHORITY_FLAGS_INVALID")
         symbol = candidate.get("symbol")
         if not isinstance(symbol, str) or not symbol.strip():
             raise PaperLedgerError("SYMBOL_INVALID")
