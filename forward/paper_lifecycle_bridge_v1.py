@@ -24,6 +24,7 @@ from .sealed_jsonl_segments_v1 import _locked, read_jsonl_entries
 
 
 MAX_PAPER_ENTRIES_PER_UTC_DAY = 3
+MAX_PAPER_MARKET_DATA_AGE_SECONDS = 900
 
 _HEALTHY_LIFECYCLE_STATES = frozenset({
     "VERIFIED", "PAPER_POSITION_OPENED", "PAPER_POSITION_CLOSED",
@@ -450,7 +451,11 @@ def build_portfolio_exposure_check(
     """
     if not isinstance(observed_at, datetime) or observed_at.tzinfo is None or observed_at.utcoffset() is None:
         raise ValueError("PAPER_RISK_OBSERVED_AT_INVALID")
-    if type(max_age_seconds) is not int or max_age_seconds < 1:
+    if (
+        type(max_age_seconds) is not int
+        or max_age_seconds < 1
+        or max_age_seconds > MAX_PAPER_MARKET_DATA_AGE_SECONDS
+    ):
         raise ValueError("PAPER_RISK_MAX_AGE_INVALID")
     if type(max_open_positions) is not int or max_open_positions < 1:
         raise ValueError("PAPER_RISK_MAX_OPEN_POSITIONS_INVALID")
