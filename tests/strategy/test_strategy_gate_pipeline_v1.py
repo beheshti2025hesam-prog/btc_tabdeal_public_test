@@ -247,3 +247,63 @@ def test_forward_risk_geometry_gate_rejects_decimal_ratio_below_three():
     )
     assert result["geometry_ok"] is True
     assert result["rr_ok"] is False
+
+def test_runtime_portfolio_check_is_the_single_existing_riskgate_source(monkeypatch):
+    from forward.opportunity_detector_v1 import OpportunityCandidate
+    from forward.risk_gate_v1 import RiskCheck
+    import forward.strategy_gate_pipeline_v1 as pipeline
+
+    def fake_structure(rows, observed_at):
+        return {
+            "observed_at": observed_at.isoformat(), "status": "OBSERVED",
+            "regime": "UPTREND", "labels": ["HH", "HL"], "swing_count": 4,
+            "last_swing_high": "110", "last_swing_low": "98",
+            "events": ["BOS_BULLISH"], "policy_note": "test-only",
+        }
+
+    def fake_candidate(self, *, observed_at, symbol, timeframe, regime,
+                       structure_labels=(), structure_events=()):
+        return OpportunityCandidate(
+            observed_at=observed_at, symbol=symbol, timeframe=timeframe,
+            state="CANDIDATE_LONG", regime="UPTREND",
+            structure_labels=("HH", "HL"), structure_events=("BOS_BULLISH",),
+            reason_codes=("TEST_FIXTURE",), quality_score=0.8,
+        )
+
+    monkeypatch.setattr(pipeline, "inspect_structure", fake_structure)
+    monkeypatch.setattr(pipeline.OpportunityDetectorV1, "evaluate", fake_candidate)
+    proposal = PolicyDecision(
+        POLICY_VERSION, "LONG", "LONG", 100, 100.0, 98.0, 106.0, 4.0,
+        ("TEST",), {"policy": "PASS"},
+    )
+    rows = candles()
+    now = rows[-1]["close_time"]
+    observed = datetime.fromtimestamp(now, timezone.utc)
+    frames = {"15m": rows, "1h": rows, "4h": rows}
+
+    passed = RiskCheck("portfolio_exposure", "PASS", "paper-ledger:test-pass", observed)
+    approved = pipeline.evaluate_gate_evidence(
+        proposal=proposal, rows_15m=rows, frames=frames,
+        source="gateio_public_spot", symbol="BTC_USDT", observed_at=now,
+        paper_portfolio_check=passed,
+    )
+    approved_checks = [item for item in approved["risk"]["checks"] if item["name"] == "portfolio_exposure"]
+    assert approved["risk"]["state"] == "RISK_APPROVED"
+    assert len(approved_checks) == 1
+    assert approved_checks[0]["state"] == "PASS"
+    assert approved["final_decision"] == "NO_TRADE"
+
+    unknown = RiskCheck("portfolio_exposure", "UNKNOWN", "paper-ledger:test-missing", observed)
+    rejected = pipeline.evaluate_gate_evidence(
+        proposal=proposal, rows_15m=rows, frames=frames,
+        source="gateio_public_spot", symbol="BTC_USDT", observed_at=now,
+        paper_portfolio_check=unknown,
+    )
+    names = [item["name"] for item in rejected["risk"]["checks"]]
+    rejected_checks = [item for item in rejected["risk"]["checks"] if item["name"] == "portfolio_exposure"]
+    assert rejected["risk"]["state"] == "RISK_REJECTED"
+    assert rejected["final_decision"] == "NO_TRADE"
+    assert len(rejected_checks) == 1
+    assert rejected_checks[0]["state"] == "UNKNOWN"
+    assert len(names) == len(set(names))
+    assert set(RiskPolicyV1.REQUIRED) == set(names)
