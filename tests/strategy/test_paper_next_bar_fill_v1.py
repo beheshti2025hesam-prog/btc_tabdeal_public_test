@@ -161,3 +161,13 @@ def test_close_engine_tracks_until_a_stop_target_or_timeout(tmp_path):
     )
     assert timeout.status == "PAPER_POSITION_CLOSED"
     assert timeout.reason == "MAX_HOLD_TIMEOUT"
+
+
+def test_next_bar_fill_rejects_unverified_timeframe(tmp_path):
+    ledger = PaperPositionLedgerV1(tmp_path / "paper_positions.jsonl")
+    engine = PaperNextBarFillEngineV1(ledger, CONFIG)
+    result = engine.open_from_candidate(
+        candidate={**_candidate(), "timeframe": "1h"}, next_bar=_bar()
+    )
+    assert result.status == "BLOCKED"
+    assert result.reason_codes == ("PAPER_FILL_TIMEFRAME_UNSUPPORTED",)
