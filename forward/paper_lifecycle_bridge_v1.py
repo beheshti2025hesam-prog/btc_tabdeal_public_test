@@ -139,11 +139,11 @@ class PaperLifecycleBridgeV1:
             previous_open = open_time
         return normalized
 
-    def _snapshot(self, bars: Sequence[Mapping[str, Any]]) -> PaperPortfolioSnapshot:
+    def _snapshot(self, bars: Sequence[Mapping[str, Any]], *, symbol: str) -> PaperPortfolioSnapshot:
         marks: dict[str, Any] = {}
         if bars:
             latest = bars[-1]
-            marks[str(latest.get("symbol", ""))] = latest["close"]
+            marks[symbol] = latest["close"]
         return self.ledger.replay(
             initial_equity=self.initial_equity,
             mark_prices=marks,
@@ -242,7 +242,7 @@ class PaperLifecycleBridgeV1:
                 if replay.status != "VERIFIED":
                     raise PaperLedgerError("PAPER_LEDGER_REPLAY_BLOCKED")
                 if position_id in closed_positions:
-                    snapshot = self._snapshot(validated_bars)
+                    snapshot = self._snapshot(validated_bars, symbol=symbol)
                     if snapshot.status != "VERIFIED":
                         raise PaperLedgerError("PAPER_LEDGER_SNAPSHOT_BLOCKED")
                     close_event = next(
@@ -327,7 +327,7 @@ class PaperLifecycleBridgeV1:
                     break
 
             processed_bars = validated_bars[:processed] or validated_bars[:1]
-            snapshot = self._snapshot(processed_bars)
+            snapshot = self._snapshot(processed_bars, symbol=symbol)
             if snapshot.status != "VERIFIED":
                 raise PaperLedgerError("PAPER_LEDGER_SNAPSHOT_BLOCKED")
             market_data_time = datetime.fromtimestamp(
