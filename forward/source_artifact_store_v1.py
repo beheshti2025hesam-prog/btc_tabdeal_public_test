@@ -17,6 +17,8 @@ from typing import Any, Mapping
 SCHEMA = "hes_source_artifact_ref_v1"
 _ALLOWED_KINDS = frozenset({
     "market_candles", "news_snapshot", "market_snapshot", "recovery_evidence",
+    "market_segment", "market_segment_manifest", "decision_journal", "decision_journal_projection_zstd",
+    "runtime_config", "runtime_code",
 })
 _TIMEFRAME_REQUIRED_KINDS = frozenset({"market_candles", "market_snapshot"})
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
@@ -250,6 +252,102 @@ def store_source_artifact(
         "uri": "sha256/" + digest[:2] + "/" + digest[2:4] + "/" + digest,
         "scope": safe_scope,
     }
+
+
+
+
+def read_confined_file(
+    root: str | Path, relative_path: str | Path, *, max_bytes: int = _MAX_ARTIFACT_BYTES,
+) -> bytes:
+    """Read one regular file beneath root without following any path component."""
+    relative = Path(relative_path)
+    if relative.is_absolute() or not relative.parts or any(part in ("", ".", "..") for part in relative.parts):
+        raise SourceArtifactError("SOURCE_ARTIFACT_RELATIVE_PATH_INVALID")
+    root_fd = _open_absolute_directory(root, create=False)
+    parent_fd = os.dup(root_fd)
+    try:
+        for part in relative.parts[:-1]:
+            child = _open_child_directory(parent_fd, part, create=False)
+            os.close(parent_fd)
+            parent_fd = child
+        return _read_regular_file(parent_fd, relative.parts[-1], max_bytes=max_bytes)
+    finally:
+        os.close(parent_fd)
+        os.close(root_fd)
+
+
+def create_confined_directory(path: str | Path) -> None:
+    """Atomically create one fresh directory below a no-follow parent."""
+    _require_dirfd_support()
+    absolute = Path(os.path.abspath(os.path.expanduser(os.fspath(path))))
+    if not absolute.is_absolute() or not absolute.name or absolute.name in (".", ".."):
+        raise SourceArtifactError("SOURCE_ARTIFACT_DIRECTORY_PATH_INVALID")
+    parent_fd = _open_absolute_directory(absolute.parent, create=False)
+    try:
+        parent_info = os.fstat(parent_fd)
+        if (
+            not stat.S_ISDIR(parent_info.st_mode)
+            or parent_info.st_uid != os.geteuid()
+            or parent_info.st_mode & 0o077
+        ):
+            raise SourceArtifactError("SOURCE_ARTIFACT_PARENT_NOT_PRIVATE")
+        try:
+            os.mkdir(absolute.name, mode=0o700, dir_fd=parent_fd)
+        except FileExistsError as exc:
+            raise SourceArtifactError("SOURCE_ARTIFACT_DIRECTORY_ALREADY_EXISTS") from exc
+        os.fsync(parent_fd)
+    except OSError as exc:
+        raise SourceArtifactError("SOURCE_ARTIFACT_DIRECTORY_CREATE_FAILED") from exc
+    finally:
+        os.close(parent_fd)
+
+
+def write_confined_file(
+    root: str | Path, relative_path: str | Path, raw: bytes, *, mode: int = 0o444,
+) -> None:
+    """Create one new file beneath root using no-follow dirfd traversal."""
+    _require_dirfd_support()
+    relative = Path(relative_path)
+    if (
+        relative.is_absolute() or not relative.parts
+        or chr(92) in os.fspath(relative_path)
+        or any(part in ("", ".", "..") for part in relative.parts)
+    ):
+        raise SourceArtifactError("SOURCE_ARTIFACT_RELATIVE_PATH_INVALID")
+    if not isinstance(raw, bytes) or len(raw) > _MAX_ARTIFACT_BYTES:
+        raise SourceArtifactError("SOURCE_ARTIFACT_SIZE_INVALID")
+    if type(mode) is not int or mode < 0 or mode > 0o777:
+        raise SourceArtifactError("SOURCE_ARTIFACT_MODE_INVALID")
+
+    root_fd = _open_absolute_directory(root, create=False)
+    parent_fd = os.dup(root_fd)
+    try:
+        for part in relative.parts[:-1]:
+            child = _open_child_directory(parent_fd, part, create=True)
+            os.close(parent_fd)
+            parent_fd = child
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+        try:
+            fd = os.open(relative.parts[-1], flags, 0o600, dir_fd=parent_fd)
+        except FileExistsError as exc:
+            raise SourceArtifactError("SOURCE_ARTIFACT_RESTORE_COLLISION") from exc
+        try:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                raise SourceArtifactError("SOURCE_ARTIFACT_RESTORE_TARGET_UNSAFE")
+            view = memoryview(raw)
+            while view:
+                written = os.write(fd, view)
+                if written <= 0:
+                    raise SourceArtifactError("SOURCE_ARTIFACT_RESTORE_WRITE_FAILED")
+                view = view[written:]
+            os.fchmod(fd, mode)
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        os.fsync(parent_fd)
+    finally:
+        os.close(parent_fd)
+        os.close(root_fd)
 
 
 def resolve_source_artifact(

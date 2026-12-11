@@ -84,6 +84,8 @@ class LiveMarketContextV1:
         data_root: str | Path,
         observed_at: datetime | None = None,
         journal_path: str | Path | None = None,
+        recovery_replay_path_context: Mapping[str, Any] | None = None,
+        journal_projection_context: Mapping[str, Any] | None = None,
     ) -> None:
         self.root = Path(data_root).expanduser().resolve()
         self.observed_at = observed_at or datetime.now(timezone.utc)
@@ -92,6 +94,8 @@ class LiveMarketContextV1:
         self.observed_at = self.observed_at.astimezone(timezone.utc)
         self.now_s = int(self.observed_at.timestamp())
         self.journal_path = Path(journal_path) if journal_path else self.root / "data/forward/trade_journal_v2.jsonl"
+        self.recovery_replay_path_context = recovery_replay_path_context
+        self.journal_projection_context = journal_projection_context
         self._loaded = False
         self.error: str | None = None
         self.market_input: dict[str, Any] | None = None
@@ -148,6 +152,7 @@ class LiveMarketContextV1:
                 self.root / "data/forward/gateio_1m_recovery_24h_evidence.json",
                 data_root=self.root,
                 now=self.observed_at,
+                replay_path_context=self.recovery_replay_path_context,
             )
             self.snapshot_sha256 = _canonical_hash({
                 "market_data_provenance": provenance,
@@ -360,15 +365,30 @@ class LiveMarketContextV1:
 
     def ensure_journal(self) -> dict[str, Any]:
         if self.journal is None:
-            self.journal = read_decision_journal(
-                self.journal_path,
-                limit=100,
-                now=self.observed_at,
-                expected_source=SOURCE,
-                expected_symbol=SYMBOL,
-                expected_policy_version=POLICY_VERSION,
-                require_execution_off=True,
-            )
+            if self.journal_projection_context is not None:
+                projection = self.journal_projection_context
+                if (
+                    not isinstance(projection, Mapping)
+                    or projection.get("schema") != "hes.trade_journal_view.v1"
+                    or projection.get("status") not in {"VERIFIED", "EMPTY"}
+                    or not isinstance(projection.get("events"), list)
+                    or type(projection.get("count")) is not int
+                    or type(projection.get("decision_count")) is not int
+                    or projection.get("execution_enabled", False) is not False
+                    or projection.get("outcomes_inferred", False) is not False
+                ):
+                    raise JournalProjectionError("journal_projection_context_invalid")
+                self.journal = dict(projection)
+            else:
+                self.journal = read_decision_journal(
+                    self.journal_path,
+                    limit=100,
+                    now=self.observed_at,
+                    expected_source=SOURCE,
+                    expected_symbol=SYMBOL,
+                    expected_policy_version=POLICY_VERSION,
+                    require_execution_off=True,
+                )
         return self.journal
 
     def summary(self) -> dict[str, Any]:
@@ -686,9 +706,19 @@ class DecisionSpecialistV1:
         }
         decision["strategy_family_paper_lane"] = lane
         decision["family_evaluation_matrix"] = lane.get("family_evaluation_matrix") if isinstance(lane, Mapping) else None
+        paper_gate_projection = decision.get("paper_execution_gate", {})
+        final_gate_core_projection = {
+            key: value for key, value in decision.items()
+            if key not in {
+                "paper_execution_gate", "strategy_family_paper_lane",
+                "family_evaluation_matrix", "mother_authority",
+            }
+        }
         refs = _unique((*self.market.batch_refs(),
                         "strategy_family_paper_lane_sha256:" + _canonical_hash(lane),
                         "mother_authority_sha256:" + _canonical_hash(decision["mother_authority"]),
+                        "paper_execution_gate_sha256:" + _canonical_hash(paper_gate_projection),
+                        "final_gate_core_sha256:" + _canonical_hash(final_gate_core_projection),
                         "final_gate_sha256:" + _canonical_hash(decision)))
         return AgentResult(
             self.name, "DECIDED", tuple(decision.get("reasons", [])), refs,
