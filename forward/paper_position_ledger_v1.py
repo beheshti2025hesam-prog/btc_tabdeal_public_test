@@ -220,12 +220,12 @@ class PaperPositionLedgerV1:
             gross_exposure = Decimal("0")
             stop_risk = Decimal("0")
             for position in positions.values():
-                if position.position_id not in mark_prices:
+                if position.symbol not in mark_prices:
                     if require_marks:
                         raise PaperLedgerError("MARK_PRICE_MISSING")
                     mark = position.entry_price
                 else:
-                    mark = _decimal(mark_prices[position.position_id], "mark_price")
+                    mark = _decimal(mark_prices[position.symbol], "mark_price")
                 pnl = position.quantity * (
                     mark - position.entry_price
                     if position.side == "LONG"
@@ -235,7 +235,7 @@ class PaperPositionLedgerV1:
                 gross_exposure += position.quantity * mark
                 stop_risk += position.quantity * abs(position.entry_price - position.stop_price) + position.entry_fee + position.estimated_exit_fee
             equity = equity0 + realized + unrealized
-            if equity <= 0:
+            if require_marks and equity <= 0:
                 raise PaperLedgerError("NON_POSITIVE_PORTFOLIO_EQUITY")
             return PaperPortfolioSnapshot(
                 "VERIFIED", equity0, realized, unrealized, equity, gross_exposure,
