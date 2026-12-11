@@ -124,7 +124,7 @@ def test_portfolio_aggregator_enforces_position_count_and_total_risk(tmp_path):
     )
     result = agg.assess_new_position(
         initial_equity="10000", mark_prices={"BTC_USDT": "100"},
-        side="LONG", quantity="1", entry_price="100", stop_price="98",
+        side="LONG", quantity="25", entry_price="100", stop_price="98",
     )
     assert result.approved is False
     assert "MAX_OPEN_POSITIONS_REACHED" in result.reason_codes
