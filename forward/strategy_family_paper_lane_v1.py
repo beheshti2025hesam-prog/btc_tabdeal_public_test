@@ -279,7 +279,9 @@ def evaluate_strategy_family_paper_lane(
                        "BLOCKED_ROUTER_AUTHORITY" if router_reasons else "NO_CANDIDATE"),
             "paper_lane_activation_state": "PAPER_SHADOW_ACTIVE",
             "reason_codes": blocked_reasons or router_reasons or ["NO_TREND_FAMILY_CANDIDATE"],
-            "candidate_count": 0, "candidates": [], "selected_candidate": None,
+            "candidate_count": 0, "eligible_candidate_count": 0,
+            "candidates": [], "selected_candidate": None, "selected_candidate_id": None,
+            "selection_policy": "NONE", "selection_reason_codes": blocked_reasons or router_reasons or ["NO_TREND_FAMILY_CANDIDATE"],
             "indicator_regimes": indicator_regimes,
             "regime_consensus": {"status": "CONFLICT" if blocked_reasons else "NOT_EVALUATED",
                                  "indicator_regimes": indicator_regimes,
@@ -344,7 +346,9 @@ def _blocked(reason: str) -> dict[str, Any]:
     return {
         "schema": "hes_strategy_family_paper_lane_v1", "lane_version": LANE_VERSION,
         "status": "BLOCKED", "reason_codes": [reason], "candidate_count": 0,
-        "candidates": [], "selected_candidate": None,
+        "eligible_candidate_count": 0, "candidates": [], "selected_candidate": None,
+        "selected_candidate_id": None, "selection_policy": "NONE",
+        "selection_reason_codes": [reason],
         "paper_candidate_generation_authorized": False, "decision_authority": False,
         "execution_enabled": False, "orders_placed": False,
     }
