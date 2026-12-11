@@ -33,3 +33,12 @@ Expose the existing Paper lifecycle runtime state in the Mother dashboard as a r
 - Runtime serialization tests verify PnL, position details, and daily cap fields.
 - Dashboard tests cover fresh/stale/disabled/missing/future/unsafe reports, symlinks, position-count mismatch, and UI wiring.
 - Exact-head full repository regression and dashboard/browser smoke are required before completion.
+
+## Exact-head validation
+- Validated implementation head: `9922a86cd26f7708d530285395a261e219194c9d`.
+- Full repository regression: **1,902 passed; 106 subtests passed**.
+- Universal Indicator Engine validation: success.
+- Dashboard Single Path: **135 passed; 19 subtests passed**.
+- Browser Render Smoke: success; `console_errors=[]`, `browser_errors=[]`.
+- Read-only VPS check confirms the currently deployed evaluator report does not yet contain `paper_lifecycle_runtime`; the dashboard therefore reports UNKNOWN until PR #617 runtime integration is merged and deployed. No VPS changes were made.
+- PR #620 remains OPEN/DRAFT/HOLD and unmerged; no activation or deployment.
