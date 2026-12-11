@@ -2,7 +2,7 @@
 from __future__ import annotations
 from dataclasses import asdict
 from datetime import datetime, timezone
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from typing import Any
 from .market_structure_v1 import SwingPoint, infer_regime
 from .candle_normalizer_v1 import Candle15m
@@ -10,6 +10,7 @@ from .structure_policy_v1 import confirm_swings_v1, label_confirmed_swings_v1, b
 from .opportunity_policy_v1 import OpportunityPolicyV1
 from .opportunity_detector_v1 import OpportunityDetectorV1
 from core.risk.position_sizing import PositionSizingInput, size_position
+from core.risk.decimal_math import as_finite_decimal, ratio_meets_minimum
 import json
 from pathlib import Path
 from .opportunity_detector_v1 import OpportunityCandidate
@@ -128,18 +129,20 @@ def evaluate_risk_evidence(*, proposal, confirmation, observed_at):
     geometry_ok = False
     rr_ok = False
     try:
-        entry_decimal = Decimal(str(entry_value))
-        stop_decimal = Decimal(str(stop_value))
-        target_decimal = Decimal(str(target_value))
-        if all(value.is_finite() and value > 0 for value in
-               (entry_decimal, stop_decimal, target_decimal)):
-            if direction == "LONG":
-                geometry_ok = stop_decimal < entry_decimal < target_decimal
-            elif direction == "SHORT":
-                geometry_ok = target_decimal < entry_decimal < stop_decimal
-            if geometry_ok:
-                actual_rr = abs(target_decimal - entry_decimal) / abs(entry_decimal - stop_decimal)
-                rr_ok = actual_rr >= Decimal("3.0")
+        with localcontext() as decimal_context:
+            decimal_context.prec = 80
+            entry_decimal = as_finite_decimal(entry_value, allow_string=True)
+            stop_decimal = as_finite_decimal(stop_value, allow_string=True)
+            target_decimal = as_finite_decimal(target_value, allow_string=True)
+            if all(value > 0 for value in (entry_decimal, stop_decimal, target_decimal)):
+                if direction == "LONG":
+                    geometry_ok = stop_decimal < entry_decimal < target_decimal
+                elif direction == "SHORT":
+                    geometry_ok = target_decimal < entry_decimal < stop_decimal
+                if geometry_ok:
+                    reward = abs(target_decimal - entry_decimal)
+                    risk_distance = abs(entry_decimal - stop_decimal)
+                    rr_ok = ratio_meets_minimum(reward, risk_distance, Decimal("3.0"))
     except (ArithmeticError, TypeError, ValueError):
         geometry_ok = False
         rr_ok = False
