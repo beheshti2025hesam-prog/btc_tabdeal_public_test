@@ -273,6 +273,24 @@ def test_symlinked_ledger_is_rejected_without_touching_target(tmp_path):
     assert target.read_text() == ""
 
 
+def test_symlinked_candidate_journal_is_rejected(tmp_path):
+    config_path, candidate_path, ledger_path = setup(tmp_path)
+    candidate_path.unlink()
+    target = tmp_path / "outside-candidates.jsonl"
+    write_candidates(target, [candidate()])
+    candidate_path.symlink_to(target)
+
+    result = run_paper_lifecycle_runtime(
+        candidates_path=candidate_path, ledger_path=ledger_path,
+        config_path=config_path, bars=[bar()],
+        observed_at=observed(1700000900),
+    )
+
+    assert result.status == "BLOCKED"
+    assert result.portfolio_check.state == "UNKNOWN"
+    assert target.read_text().count("\\n") == 1
+
+
 def test_missing_candidate_identity_for_open_ledger_position_blocks_risk(tmp_path):
     config_path, candidate_path, ledger_path = setup(tmp_path)
     write_candidates(candidate_path, [candidate()])
