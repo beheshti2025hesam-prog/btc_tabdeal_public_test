@@ -122,3 +122,28 @@ def test_symlinked_runtime_report_is_rejected(tmp_path):
     result = _read_paper_lifecycle_runtime_summary(data_root=tmp_path, observed_at=NOW)
     assert result["status"] == "UNKNOWN"
     assert result["reason_codes"] == ["PAPER_RUNTIME_REPORT_PATH_UNSAFE"]
+
+
+
+def test_blocked_snapshot_is_not_exposed_as_verified_positions(tmp_path):
+    payload = _report()
+    payload["paper_lifecycle_runtime"]["snapshot"]["status"] = "BLOCKED"
+    payload["paper_lifecycle_runtime"]["snapshot"]["reason_codes"] = ["LEDGER_REPLAY_BLOCKED"]
+    _write_report(tmp_path, payload)
+    result = _read_paper_lifecycle_runtime_summary(data_root=tmp_path, observed_at=NOW)
+    assert result["status"] == "TRACKING"
+    assert result["snapshot"] is None
+
+
+def test_disabled_runtime_with_snapshot_is_inconsistent_and_unknown(tmp_path):
+    runtime = {
+        "status": "DISABLED", "reason_codes": [],
+        "snapshot": {"status": "VERIFIED", "open_position_count": 0, "open_positions": []},
+        "portfolio_check": None, "entries_today": None,
+        "max_entries_per_utc_day": None, "execution_enabled": False,
+        "orders_placed": False,
+    }
+    _write_report(tmp_path, _report(runtime=runtime))
+    result = _read_paper_lifecycle_runtime_summary(data_root=tmp_path, observed_at=NOW)
+    assert result["status"] == "UNKNOWN"
+    assert result["reason_codes"] == ["PAPER_RUNTIME_DISABLED_STATE_INCONSISTENT"]
