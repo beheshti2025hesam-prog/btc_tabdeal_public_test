@@ -24,11 +24,14 @@ Connect the existing active Strategy V2 evaluator candidate journal and its cano
 ## Behavior
 
 - Default config remains disabled; no behavior change to current evaluator until explicit operator activation.
-- Activation requires both enabled=true and a positive explicit activation_watermark_epoch. No automatic timestamp, backfill, or historical candidate replay.
+- Activation requires both enabled=true and a positive explicit activation_watermark_epoch. The watermark is exclusive: candidates at or before it are rejected. No automatic timestamp, backfill, or historical candidate replay.
 - A new candidate can be filled only against its immediate next 15m bar, whose open_time equals the candidate close time and whose close_time is the latest closed candle time. This prevents delayed/restarted runtime from creating a retrospective fill.
 - Existing open positions are resumed from the ledger and replayed against the complete contiguous closed-bar suffix. A missing candidate identity for an open ledger position, a data gap, or an invalid ledger blocks lifecycle evidence.
-- At most one new candidate is considered per newly closed 15m candle; the existing max-one-open-position policy remains in force.
+- At most one new candidate is considered per newly closed 15m candle; if multiple eligible candidates compete for the same candle, runtime blocks UNKNOWN instead of choosing arbitrarily. The existing max-one-open-position policy remains in force. Ledger event history also proves whether a position occupied the candle at its open, preventing a second entry after a same-candle exit and process restart.
+- The active evaluator supplies a separate current UTC wall-clock freshness reference; freshness is not inferred from the candle's own close timestamp. The RiskCheck observation timestamp remains aligned with the evaluator's candle observation.
 - The runtime does not create or silently repair a missing ledger file. Initial activation requires a pre-initialized regular empty ledger file; a missing file is UNKNOWN.
+- Candidate journal reads are bounded to the newest 2,048 records. If an open candidate identity is outside that verified window, runtime blocks UNKNOWN rather than reconstructing an incomplete lifecycle.
+- The runtime enforces a hard ceiling of three actual Paper entries per UTC day from OPENED events in the same append-only ledger. The cap never creates a trade quota; it only blocks entries after the ceiling.
 - The current ledger snapshot is marked with the latest canonical Gate.io close and must be fresh (maximum age 900 seconds), verified, positive-equity, and within risk, gross-exposure, and open-position limits.
 - The existing theoretical outcome journal, state file, and acceptance cohort remain untouched.
 
@@ -44,5 +47,5 @@ Connect the existing active Strategy V2 evaluator candidate journal and its cano
 2. Enabled runtime processes only immediate next-bar candidates at/after the explicit watermark; old/delayed candidates are not filled.
 3. Restart resumes only already-open positions from the ledger; no duplicate opens/closes.
 4. Missing/corrupt/symlinked ledger, stale/future market timestamp, missing open-candidate identity, or bar gap yields UNKNOWN/BLOCKED and RiskGate rejects.
-5. The runtime supplies exactly one portfolio_exposure check to the existing RiskGate contract; no duplicate required checks.
+5. The runtime supplies exactly one portfolio_exposure check to the existing RiskGate contract; no duplicate required checks. A verified exposure/daily-cap breach is FAIL; missing or untrusted evidence is UNKNOWN.
 6. Tests cover the runtime adapter, pipeline integration, and active evaluator call boundary; exact-head full regression and dashboard/browser smoke pass.
