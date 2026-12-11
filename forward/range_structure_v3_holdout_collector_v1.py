@@ -1197,14 +1197,21 @@ def capture_once(
                     "raw_file_sha256": _sha256_file(source) if source.is_file() and not source.is_symlink() else None,
                     "logical_source_sha256": None,
                 }
-            skip = build_skip_record(
-                test_id=test_id, scheduled_close=due[-1], captured_at=now_utc,
-                affected_timeframes=(exc.timeframe,) if exc.timeframe else TIMEFRAMES,
-                reason_codes=(exc.reason_code,),
-                source_file_hashes=observed_hashes,
-            )
-            ensure_schedule_close_unclaimed(evidence_dir, due[-1], target_log="skips.jsonl")
-            outcome = append_idempotent(evidence_dir / "skips.jsonl", skip)
+            outcome = "APPENDED"
+            for close in due:
+                reasons = (
+                    (exc.reason_code,)
+                    if close == due[-1]
+                    else ("MISSED_SCHEDULE_NO_BACKFILL", exc.reason_code)
+                )
+                skip = build_skip_record(
+                    test_id=test_id, scheduled_close=close, captured_at=now_utc,
+                    affected_timeframes=(exc.timeframe,) if exc.timeframe else TIMEFRAMES,
+                    reason_codes=reasons,
+                    source_file_hashes=observed_hashes,
+                )
+                ensure_schedule_close_unclaimed(evidence_dir, close, target_log="skips.jsonl")
+                outcome = append_idempotent(evidence_dir / "skips.jsonl", skip)
             finalize_elapsed_days(
                 evidence_dir=evidence_dir, interval_start=start_epoch,
                 interval_end=end_epoch, now=now_utc,
