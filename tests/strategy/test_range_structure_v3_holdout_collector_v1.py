@@ -576,3 +576,29 @@ def test_source_failure_accounts_for_every_overdue_close_without_backfill(tmp_pa
     )
     assert records[2]["reason_codes"] == ("SOURCE_FILE_MISSING",)
     assert all(row["affected_timeframes"] == ("1h",) for row in records)
+
+
+def test_daily_archive_rejects_symlinked_parent_without_writing_outside(tmp_path):
+    from forward.range_structure_v3_holdout_collector_v1 import finalize_daily_archive
+
+    evidence = tmp_path / "evidence"
+    evidence.mkdir()
+    raw_sources = evidence / "raw_sources"
+    raw_sources.mkdir()
+    for timeframe in ("15m", "1h", "4h"):
+        (raw_sources / f"{timeframe}.jsonl").write_bytes(
+            (timeframe + "-row\\n").encode()
+        )
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (evidence / "daily").symlink_to(outside, target_is_directory=True)
+
+    with pytest.raises(IntegrityConflict, match="DAILY_DIRECTORY_SYMLINK"):
+        finalize_daily_archive(
+            evidence_dir=evidence,
+            utc_date="2027-02-01",
+            interval_start=int(datetime(2027, 2, 1, tzinfo=UTC).timestamp()),
+            interval_end=int(datetime(2027, 2, 2, tzinfo=UTC).timestamp()),
+        )
+
+    assert not (outside / "2027-02-01").exists()
