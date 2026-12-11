@@ -1,6 +1,9 @@
-"""Explicit observation-only risk policy: evidence completeness and gate integrity."""
+"""Fail-closed observation-only risk policy: evidence completeness and integrity."""
 from __future__ import annotations
-from .risk_gate_v1 import RiskGateResult
+from datetime import datetime
+
+from .risk_gate_v1 import RiskCheck, RiskGateResult, validate_risk_checks
+
 
 class RiskPolicyV1:
     REQUIRED = (
@@ -10,17 +13,35 @@ class RiskPolicyV1:
         "risk_reward_gate_passed",
         "execution_disabled",
     )
+    VALID_STATES = ("PASS", "FAIL", "UNKNOWN")
+
+    @staticmethod
+    def _reject(observed_at, confirmation_state, checks, reason):
+        return RiskGateResult(
+            observed_at, confirmation_state, tuple(checks), "RISK_REJECTED", (reason,)
+        )
 
     def evaluate(self, *, observed_at, confirmation, checks=()):
-        checks=tuple(checks); by={c.name:c for c in checks}
-        cs=getattr(confirmation,"state","UNKNOWN")
-        if cs not in ("CONFIRMED_LONG","CONFIRMED_SHORT"):
-            return RiskGateResult(observed_at,cs,checks,"RISK_REJECTED",("CONFIRMATION_NOT_VALID",))
-        missing=tuple(n for n in self.REQUIRED if n not in by)
+        confirmation_state = getattr(confirmation, "state", "UNKNOWN")
+        checks, validation_error = validate_risk_checks(checks, observed_at)
+        if validation_error:
+            return self._reject(observed_at, confirmation_state, checks, validation_error)
+        if confirmation_state not in ("CONFIRMED_LONG", "CONFIRMED_SHORT"):
+            return self._reject(observed_at, confirmation_state, checks, "CONFIRMATION_NOT_VALID")
+
+        by = {check.name: check for check in checks}
+        missing = tuple(name for name in self.REQUIRED if name not in by)
         if missing:
-            return RiskGateResult(observed_at,cs,checks,"RISK_REJECTED",("MISSING_RISK_EVIDENCE",)+missing)
-        if any(c.state=="UNKNOWN" for c in checks):
-            return RiskGateResult(observed_at,cs,checks,"RISK_REJECTED",("UNKNOWN_RISK_EVIDENCE",))
-        if any(by[n].state!="PASS" for n in self.REQUIRED):
-            return RiskGateResult(observed_at,cs,checks,"RISK_REJECTED",("RISK_CHECK_FAILED",))
-        return RiskGateResult(observed_at,cs,checks,"RISK_APPROVED",("ALL_RISK_GATES_PASSED",))
+            return RiskGateResult(
+                observed_at, confirmation_state, checks, "RISK_REJECTED",
+                ("MISSING_RISK_EVIDENCE",) + missing,
+            )
+        if any(check.state == "UNKNOWN" for check in checks):
+            return self._reject(observed_at, confirmation_state, checks, "UNKNOWN_RISK_EVIDENCE")
+        # Extra evidence is not allowed to contradict an otherwise passing
+        # required set. Every supplied risk check must be PASS for approval.
+        if any(check.state != "PASS" for check in checks):
+            return self._reject(observed_at, confirmation_state, checks, "RISK_CHECK_FAILED")
+        return RiskGateResult(
+            observed_at, confirmation_state, checks, "RISK_APPROVED", ("ALL_RISK_GATES_PASSED",)
+        )
