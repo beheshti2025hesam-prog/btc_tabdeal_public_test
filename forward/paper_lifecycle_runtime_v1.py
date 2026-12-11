@@ -1,0 +1,377 @@
+"""Opt-in runtime adapter connecting evaluator candidates to the Paper lifecycle bridge.
+
+No live execution. The adapter reuses the existing candidate journal, ledger,
+next-bar fill engine, lifecycle bridge, and RiskGate portfolio check.
+"""
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+import stat
+from typing import Any
+
+from .paper_lifecycle_bridge_v1 import (
+    PaperLifecycleBridgeV1,
+    PaperLifecycleResult,
+    build_portfolio_exposure_check,
+)
+from .paper_next_bar_fill_v1 import PaperNextBarFillEngineV1
+from .paper_position_ledger_v1 import PaperPortfolioSnapshot, PaperPositionLedgerV1
+from .risk_gate_v1 import RiskCheck
+from .sealed_jsonl_segments_v1 import has_sealed_segments, read_jsonl_records
+
+
+@dataclass(frozen=True)
+class PaperLifecycleRuntimeResult:
+    status: str
+    reason_codes: tuple[str, ...]
+    processed_candidate_ids: tuple[str, ...]
+    lifecycle_results: tuple[PaperLifecycleResult, ...]
+    snapshot: PaperPortfolioSnapshot | None
+    portfolio_check: RiskCheck | None
+
+    def as_dict(self) -> dict[str, Any]:
+        check = self.portfolio_check
+        snapshot = self.snapshot
+        return {
+            "status": self.status,
+            "reason_codes": list(self.reason_codes),
+            "processed_candidate_ids": list(self.processed_candidate_ids),
+            "lifecycle_results": [
+                {
+                    "status": item.status,
+                    "reason_codes": list(item.reason_codes),
+                    "candidate_event_id": item.candidate_event_id,
+                    "position_id": item.position_id,
+                    "fill_price": str(item.fill_price) if item.fill_price is not None else None,
+                    "exit_price": str(item.exit_price) if item.exit_price is not None else None,
+                    "processed_bars": item.processed_bars,
+                }
+                for item in self.lifecycle_results
+            ],
+            "portfolio_check": (
+                {
+                    "name": check.name,
+                    "state": check.state,
+                    "evidence_ref": check.evidence_ref,
+                    "observed_at": check.observed_at.isoformat(),
+                }
+                if check is not None else None
+            ),
+            "snapshot": (
+                {
+                    "status": snapshot.status,
+                    "equity": str(snapshot.equity),
+                    "gross_exposure": str(snapshot.gross_exposure),
+                    "open_risk_to_stop": str(snapshot.open_risk_to_stop),
+                    "open_position_count": len(snapshot.open_positions),
+                    "event_count": snapshot.event_count,
+                    "reason_codes": list(snapshot.reason_codes),
+                }
+                if snapshot is not None else None
+            ),
+            "execution_enabled": False,
+            "orders_placed": False,
+        }
+
+
+def _as_datetime(value: datetime | int | float) -> datetime:
+    if isinstance(value, datetime):
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("PAPER_RUNTIME_OBSERVED_AT_INVALID")
+        return value.astimezone(timezone.utc)
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return datetime.fromtimestamp(value, timezone.utc)
+    raise ValueError("PAPER_RUNTIME_OBSERVED_AT_INVALID")
+
+
+def _safe_regular_file(path: Path, *, required: bool) -> bool:
+    try:
+        for parent in (path, *path.parents):
+            if parent.is_symlink():
+                return False
+        if not path.exists():
+            return not required
+        return stat.S_ISREG(path.lstat().st_mode)
+    except OSError:
+        return False
+
+
+def _unknown_check(observed_at: datetime, reason: str) -> RiskCheck:
+    safe_reason = "".join(ch for ch in str(reason) if ch.isalnum() or ch in "_:-")[:120]
+    return RiskCheck(
+        "portfolio_exposure",
+        "UNKNOWN",
+        "paper-runtime:v1;state=UNKNOWN;detail=" + (safe_reason or "EVIDENCE_INVALID"),
+        observed_at,
+    )
+
+
+def _result(
+    status: str,
+    observed_at: datetime,
+    reason_codes: tuple[str, ...] = (),
+    *,
+    processed: tuple[str, ...] = (),
+    lifecycle: tuple[PaperLifecycleResult, ...] = (),
+    snapshot: PaperPortfolioSnapshot | None = None,
+    check: RiskCheck | None = None,
+) -> PaperLifecycleRuntimeResult:
+    return PaperLifecycleRuntimeResult(
+        status, reason_codes, processed, lifecycle, snapshot, check
+    )
+
+
+def run_paper_lifecycle_runtime(
+    *,
+    candidates_path: str | Path,
+    ledger_path: str | Path,
+    config_path: str | Path,
+    bars: Sequence[Mapping[str, Any]],
+    observed_at: datetime | int,
+) -> PaperLifecycleRuntimeResult:
+    """Process only immediate next-bar candidates and return current RiskGate evidence.
+
+    Disabled-by-default: no files are created or changed until the operator
+    explicitly enables the integration and supplies a positive watermark.
+    A missing ledger is never silently initialized or interpreted as empty.
+    """
+    try:
+        observed = _as_datetime(observed_at)
+    except (TypeError, ValueError, OverflowError):
+        fallback = datetime.now(timezone.utc)
+        return _result(
+            "BLOCKED", fallback, ("PAPER_RUNTIME_OBSERVED_AT_INVALID",),
+            check=_unknown_check(fallback, "OBSERVED_AT_INVALID"),
+        )
+
+    try:
+        cfg_file = Path(config_path)
+        if not _safe_regular_file(cfg_file, required=True):
+            return _result(
+                "DISABLED", observed, ("PAPER_RUNTIME_CONFIG_UNAVAILABLE",)
+            )
+        config = json.loads(cfg_file.read_text(encoding="utf-8"))
+        if not isinstance(config, Mapping):
+            raise ValueError("PAPER_RUNTIME_CONFIG_INVALID")
+        bridge_config = config.get("paper_lifecycle_bridge", {})
+        if not isinstance(bridge_config, Mapping):
+            raise ValueError("PAPER_RUNTIME_CONFIG_INVALID")
+        if bridge_config.get("enabled") is not True:
+            return _result("DISABLED", observed)
+
+        watermark = bridge_config.get("activation_watermark_epoch")
+        if type(watermark) is not int or watermark <= 0:
+            return _result(
+                "BLOCKED", observed, ("PAPER_ACTIVATION_WATERMARK_INVALID",),
+                check=_unknown_check(observed, "ACTIVATION_WATERMARK_INVALID"),
+            )
+
+        scope = config.get("scope")
+        portfolio = config.get("portfolio_ledger")
+        if not isinstance(scope, Mapping) or not isinstance(portfolio, Mapping):
+            raise ValueError("PAPER_RUNTIME_SCOPE_OR_PORTFOLIO_INVALID")
+        source = scope.get("source")
+        symbol = scope.get("symbol")
+        timeframe = scope.get("timeframe")
+        if not all(isinstance(value, str) and value for value in (source, symbol, timeframe)):
+            raise ValueError("PAPER_RUNTIME_SCOPE_INVALID")
+        if timeframe != "15m":
+            raise ValueError("PAPER_RUNTIME_TIMEFRAME_UNSUPPORTED")
+
+        if not isinstance(bars, Sequence) or isinstance(bars, (str, bytes)) or not bars:
+            raise ValueError("PAPER_RUNTIME_BARS_MISSING")
+        normalized_bars = list(bars)
+        latest = normalized_bars[-1]
+        if not isinstance(latest, Mapping):
+            raise ValueError("PAPER_RUNTIME_LATEST_BAR_INVALID")
+        latest_close = latest.get("close_time")
+        latest_open = latest.get("open_time")
+        if type(latest_close) is not int or type(latest_open) is not int:
+            raise ValueError("PAPER_RUNTIME_LATEST_BAR_TIME_INVALID")
+        if (
+            latest.get("closed") is not True
+            or latest.get("source") != source
+            or latest.get("symbol") != symbol
+            or latest.get("timeframe") != timeframe
+            or latest_close - latest_open not in (899, 900)
+        ):
+            raise ValueError("PAPER_RUNTIME_LATEST_BAR_IDENTITY_INVALID")
+        market_observed = datetime.fromtimestamp(latest_close, timezone.utc)
+        max_age = bridge_config.get("market_data_max_age_seconds", 900)
+        if type(max_age) is not int or max_age < 1:
+            raise ValueError("PAPER_RUNTIME_MAX_AGE_INVALID")
+        age = (observed - market_observed).total_seconds()
+        if age < 0 or age > max_age:
+            return _result(
+                "BLOCKED", observed, ("PAPER_RUNTIME_MARKET_DATA_STALE_OR_FUTURE",),
+                check=_unknown_check(observed, "MARKET_DATA_STALE_OR_FUTURE"),
+            )
+
+        ledger_file = Path(ledger_path)
+        if not _safe_regular_file(ledger_file, required=True):
+            return _result(
+                "BLOCKED", observed, ("PAPER_RUNTIME_LEDGER_MISSING_OR_UNSAFE",),
+                check=_unknown_check(observed, "LEDGER_MISSING_OR_UNSAFE"),
+            )
+        candidate_file = Path(candidates_path)
+        if not _safe_regular_file(candidate_file, required=False):
+            return _result(
+                "BLOCKED", observed, ("PAPER_RUNTIME_CANDIDATE_JOURNAL_UNSAFE",),
+                check=_unknown_check(observed, "CANDIDATE_JOURNAL_UNSAFE"),
+            )
+
+        if candidate_file.exists() or has_sealed_segments(candidate_file):
+            candidate_rows = read_jsonl_records(candidate_file)
+        else:
+            candidate_rows = []
+        if not isinstance(candidate_rows, list) or any(not isinstance(row, Mapping) for row in candidate_rows):
+            raise ValueError("PAPER_RUNTIME_CANDIDATE_JOURNAL_INVALID")
+
+        initial_equity = config.get("initial_simulated_equity_usdt")
+        if initial_equity is None:
+            raise ValueError("PAPER_RUNTIME_INITIAL_EQUITY_MISSING")
+        ledger = PaperPositionLedgerV1(ledger_file)
+        engine = PaperNextBarFillEngineV1(ledger, config)
+        bridge = PaperLifecycleBridgeV1(
+            ledger,
+            engine,
+            initial_equity=initial_equity,
+            activation_watermark=watermark,
+            max_hold_seconds=bridge_config.get("max_hold_seconds", 86400),
+        )
+        mark_prices = {symbol: latest.get("close")}
+        snapshot = ledger.replay(
+            initial_equity=initial_equity,
+            mark_prices=mark_prices,
+            require_marks=True,
+        )
+        if snapshot.status != "VERIFIED":
+            return _result(
+                "BLOCKED", observed, ("PAPER_RUNTIME_LEDGER_REPLAY_BLOCKED",),
+                snapshot=snapshot,
+                check=_unknown_check(observed, "LEDGER_REPLAY_BLOCKED"),
+            )
+
+        by_id: dict[str, Mapping[str, Any]] = {}
+        for row in candidate_rows:
+            candidate_id = row.get("candidate_event_id") or row.get("event_id")
+            if isinstance(candidate_id, str) and candidate_id:
+                if candidate_id in by_id:
+                    raise ValueError("PAPER_RUNTIME_DUPLICATE_CANDIDATE_ID")
+                by_id[candidate_id] = row
+
+        open_ids = {position.source_event_id for position in snapshot.open_positions}
+        if len(open_ids) > int(portfolio.get("max_open_positions", 1)):
+            raise ValueError("PAPER_RUNTIME_OPEN_POSITION_CAPACITY_INVALID")
+        missing_open_ids = open_ids.difference(by_id)
+        if missing_open_ids:
+            return _result(
+                "BLOCKED", observed, ("PAPER_RUNTIME_OPEN_CANDIDATE_IDENTITY_MISSING",),
+                snapshot=snapshot,
+                check=_unknown_check(observed, "OPEN_CANDIDATE_IDENTITY_MISSING"),
+            )
+
+        def eligible(row: Mapping[str, Any]) -> bool:
+            candidate_time = row.get("candidate_time")
+            return (
+                type(candidate_time) is int
+                and candidate_time >= watermark
+                and row.get("preapproval_paper_eligible") is True
+                and row.get("execution_enabled") is False
+                and row.get("orders_placed") is False
+                and row.get("source") == source
+                and row.get("symbol") == symbol
+                and row.get("timeframe", "15m") == timeframe
+                and row.get("direction") in ("LONG", "SHORT")
+            )
+
+        open_candidates = [by_id[candidate_id] for candidate_id in sorted(open_ids)]
+        fresh_candidates = [
+            row for row in candidate_rows
+            if eligible(row)
+            and row.get("candidate_time") == latest_close - 900
+            and (row.get("candidate_event_id") or row.get("event_id")) not in open_ids
+        ]
+        fresh_candidates.sort(
+            key=lambda row: (
+                row.get("candidate_time", 0),
+                str(row.get("candidate_event_id") or row.get("event_id") or ""),
+            )
+        )
+        candidates_to_process = open_candidates + fresh_candidates[:1]
+        processed_ids: list[str] = []
+        lifecycle_results: list[PaperLifecycleResult] = []
+        lifecycle_status = "VERIFIED"
+        reasons: list[str] = []
+
+        for candidate in candidates_to_process:
+            candidate_id = candidate.get("candidate_event_id") or candidate.get("event_id")
+            if not eligible(candidate):
+                lifecycle_status = "BLOCKED"
+                reasons.append("PAPER_RUNTIME_OPEN_CANDIDATE_NOT_ELIGIBLE")
+                break
+            candidate_time = candidate.get("candidate_time")
+            candidate_bars = [
+                bar for bar in normalized_bars
+                if isinstance(bar, Mapping)
+                and type(bar.get("open_time")) is int
+                and bar.get("open_time") >= candidate_time
+            ]
+            if not candidate_bars:
+                lifecycle_status = "BLOCKED"
+                reasons.append("PAPER_RUNTIME_CANDIDATE_BARS_MISSING")
+                break
+            result = bridge.process_candidate(candidate, candidate_bars)
+            lifecycle_results.append(result)
+            processed_ids.append(str(candidate_id))
+            if result.status == "BLOCKED":
+                lifecycle_status = "BLOCKED"
+                reasons.extend(result.reason_codes or ("PAPER_LIFECYCLE_BLOCKED",))
+                break
+            snapshot = ledger.replay(
+                initial_equity=initial_equity,
+                mark_prices=mark_prices,
+                require_marks=True,
+            )
+            if snapshot.status != "VERIFIED":
+                lifecycle_status = "BLOCKED"
+                reasons.extend(snapshot.reason_codes or ("PAPER_RUNTIME_LEDGER_REPLAY_BLOCKED",))
+                break
+
+        if lifecycle_status == "BLOCKED":
+            check = _unknown_check(observed, reasons[0] if reasons else "LIFECYCLE_BLOCKED")
+            return _result(
+                "BLOCKED", tuple(dict.fromkeys(reasons)), processed=tuple(processed_ids),
+                lifecycle=tuple(lifecycle_results), snapshot=snapshot, check=check,
+            )
+
+        if lifecycle_results:
+            status = lifecycle_results[-1].status
+        else:
+            status = "VERIFIED"
+        max_positions = portfolio.get("max_open_positions", 1)
+        check = build_portfolio_exposure_check(
+            snapshot,
+            observed_at=observed,
+            market_data_observed_at=market_observed,
+            lifecycle_status=lifecycle_status,
+            max_age_seconds=max_age,
+            max_total_risk_fraction=portfolio.get("max_total_risk_fraction", "0.005"),
+            max_gross_exposure_fraction=portfolio.get("max_gross_exposure_fraction", "1"),
+            max_open_positions=max_positions,
+        )
+        return _result(
+            status, observed, tuple(dict.fromkeys(reasons)),
+            processed=tuple(processed_ids), lifecycle=tuple(lifecycle_results),
+            snapshot=snapshot, check=check,
+        )
+    except (OSError, ValueError, TypeError, KeyError, ArithmeticError, OverflowError) as exc:
+        reason = str(exc) if isinstance(exc, ValueError) else "PAPER_RUNTIME_INPUT_INVALID"
+        return _result(
+            "BLOCKED", observed, (reason,),
+            check=_unknown_check(observed, reason),
+        )
