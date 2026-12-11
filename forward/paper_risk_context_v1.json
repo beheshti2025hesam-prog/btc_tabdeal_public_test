@@ -7,14 +7,14 @@
     "symbol": "BTC_USDT",
     "timeframe": "15m"
   },
-  "initial_simulated_equity_usdt": 10000.0,
+  "initial_simulated_equity_usdt": 10000,
   "risk_fraction_per_trade": 0.005,
-  "max_notional_fraction": 1.0,
+  "max_notional_fraction": 1,
   "fee_fraction_per_side": 0.001,
   "slippage_fraction_per_side": 0.0005,
   "funding_cost_model": "NOT_APPLICABLE_TO_SPOT_PROXY; FUTURES FUNDING NOT MODELED",
   "leverage": 1,
-  "rr_minimum": 3.0,
+  "rr_minimum": 3,
   "assumption_notice": "Explicit test assumptions only, not verified Gate.io fees, not user account equity, not live trading permission. Paper PnL must be labeled assumption-based until calibrated against intended instrument and actual fee tier. Portfolio exposure is a single-position paper-proxy assumption, not a verified open-position ledger; multi-position exposure is not authorized until a journal-derived portfolio snapshot is integrated.",
   "safety": {
     "historical_inputs_allowed_for_decision": false,
@@ -23,5 +23,15 @@
     "fail_closed_on_missing_or_invalid_data": true
   },
   "portfolio_exposure_model": "SINGLE_POSITION_PAPER_PROXY_NO_OPEN_POSITIONS_ASSUMED",
-  "max_concurrent_paper_positions": 1
+  "max_concurrent_paper_positions": 1,
+  "portfolio_ledger": {
+    "status": "ISOLATED_NOT_CONNECTED_TO_ACTIVE_DECISION_PATH",
+    "path": "data/forward/paper_positions.jsonl",
+    "schema": "hes_paper_position_event_v1",
+    "max_open_positions": 1,
+    "max_total_risk_fraction": 0.005,
+    "max_gross_exposure_fraction": 1,
+    "mark_price_key": "symbol",
+    "note": "Paper-only append-only open/close events. This isolated ledger is not yet wired to the evaluator or Risk Gate. Do not infer fills from candidates or forward-observation journal rows. Multi-position use remains disabled until independent replay, end-to-end Paper fill lifecycle integration, and review."
+  }
 }
