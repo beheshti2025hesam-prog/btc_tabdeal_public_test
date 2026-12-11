@@ -178,18 +178,18 @@ def evaluate_risk_evidence(*, proposal, confirmation, observed_at, paper_portfol
             "simulation_assumption:" + str(portfolio_model),
             obs,
         )
-        portfolio_context_ok = portfolio_assumption_ok
+        portfolio_context_available = portfolio_assumption_ok
     elif isinstance(paper_portfolio_check, RiskCheck) and paper_portfolio_check.name == "portfolio_exposure":
         portfolio_check = paper_portfolio_check
-        portfolio_context_ok = paper_portfolio_check.state == "PASS"
+        portfolio_context_available = paper_portfolio_check.state in ("PASS", "FAIL")
     else:
         portfolio_check = RiskCheck(
             "portfolio_exposure", "UNKNOWN", "paper_runtime:INVALID_PORTFOLIO_CHECK", obs
         )
-        portfolio_context_ok = False
+        portfolio_context_available = False
     risk_context_ok = bool(
         sizing and sizing.approved and cfg.get("leverage") == 1
-        and cfg.get("funding_cost_model") and portfolio_context_ok
+        and cfg.get("funding_cost_model") and portfolio_context_available
     )
     risk_checks = (
         RiskCheck(
