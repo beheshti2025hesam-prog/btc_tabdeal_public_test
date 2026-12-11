@@ -64,7 +64,7 @@ def test_gross_three_r_but_net_below_three_r_is_rejected(tmp_path):
     ledger = PaperPositionLedgerV1(tmp_path / "paper_positions.jsonl")
     engine = PaperNextBarFillEngineV1(ledger, CONFIG)
     result = engine.open_from_candidate(
-        candidate=_candidate(target="103"), next_bar=_bar(high="102.5")
+        candidate=_candidate(target="103"), next_bar=_bar(high="102.5", close="102")
     )
     assert result.status == "BLOCKED"
     assert result.reason_codes == ("POST_FILL_NET_RR_BELOW_POLICY",)
@@ -102,7 +102,7 @@ def test_next_bar_gap_through_stop_blocks_fill(tmp_path):
     ledger = PaperPositionLedgerV1(tmp_path / "paper_positions.jsonl")
     engine = PaperNextBarFillEngineV1(ledger, CONFIG)
     result = engine.open_from_candidate(
-        candidate=_candidate(), next_bar=_bar(open_price="98")
+        candidate=_candidate(), next_bar=_bar(open_price="98", low="97.5")
     )
     assert result.status == "BLOCKED"
     assert result.reason_codes == ("POST_FILL_LONG_GEOMETRY_INVALID",)
