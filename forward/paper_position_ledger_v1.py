@@ -107,7 +107,7 @@ class PaperPositionLedgerV1:
         self, *, event_id: str, position_id: str, opened_at: str, symbol: str,
         timeframe: str, side: str, quantity: Any, entry_price: Any,
         stop_price: Any, take_profit: Any, entry_fee: Any = "0",
-        source_event_id: str,
+        estimated_exit_fee: Any = "0", source_event_id: str,
     ) -> bool:
         event_id = _text(event_id, "event_id")
         position_id = _text(position_id, "position_id")
