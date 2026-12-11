@@ -198,3 +198,40 @@ def test_stop_and_target_touch_on_entry_bar_resolve_conservatively(tmp_path):
     closed = engine.close_on_bar(position=position, bar=bar)
     assert closed.status == "PAPER_POSITION_CLOSED"
     assert closed.reason == "STOP_AND_TARGET_SAME_CANDLE_CONSERVATIVE_LOSS"
+
+
+def test_next_bar_fill_requires_matching_confirmation_and_risk_gate(tmp_path):
+    ledger = PaperPositionLedgerV1(tmp_path / "paper_positions.jsonl")
+    engine = PaperNextBarFillEngineV1(ledger, CONFIG)
+    bad_confirmation = engine.open_from_candidate(
+        candidate={
+            **_candidate(),
+            "gate_evidence": {
+                "risk": {"state": "RISK_APPROVED"},
+                "confirmation": {"state": "CONFIRMED_SHORT"},
+            },
+        },
+        next_bar=_bar(),
+    )
+    assert bad_confirmation.status == "BLOCKED"
+    assert bad_confirmation.reason_codes == ("CONFIRMATION_NOT_VALID",)
+    bad_risk = engine.open_from_candidate(
+        candidate={
+            **_candidate(candidate_id="candidate-risk"),
+            "gate_evidence": {
+                "risk": {"state": "RISK_REJECTED"},
+                "confirmation": {"state": "CONFIRMED_LONG"},
+            },
+        },
+        next_bar=_bar(),
+    )
+    assert bad_risk.status == "BLOCKED"
+    assert bad_risk.reason_codes == ("RISK_GATE_NOT_APPROVED",)
+
+
+def test_fill_engine_refuses_non_isolated_config(tmp_path):
+    ledger = PaperPositionLedgerV1(tmp_path / "paper_positions.jsonl")
+    bad = {**CONFIG, "paper_fill_model": {"status": "ACTIVE"}}
+    import pytest
+    with pytest.raises(ValueError, match="PAPER_FILL_MODEL_NOT_ISOLATED"):
+        PaperNextBarFillEngineV1(ledger, bad)
