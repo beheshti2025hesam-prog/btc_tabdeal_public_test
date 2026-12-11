@@ -96,7 +96,7 @@
 - [x] Review diff for legacy-outcome mutation, live execution, production runtime, duplicate journals, and bypass paths.
 - [x] Keep PR #617 OPEN/DRAFT/HOLD, based on PR #616 branch, unmerged and undeployed.
 - [x] Exact implementation-head evidence: HES Full Regression Gate success; 1,890 passed + 106 subtests; Gate.io Dashboard Full Repository Regression success; Dashboard Single Path success; Browser Render Smoke success.
-- [x] Final checkpoint recorded. The checkpoint-only documentation commit is revalidated by CI on its own exact branch head before reporting completion.
+- [x] Checkpoint documentation head 816ec9ad85d44803522997f0fb20047f500c13c3 also passed exact-head HES Full Regression, full repository pytest, Dashboard Single Path, and Browser Render Smoke; 1,890 tests +106 subtests.
 
 ## Remaining work after this PR
 1. Upstream Mother arbitration must produce one eligible candidate per candle; multiple candidates currently fail closed.

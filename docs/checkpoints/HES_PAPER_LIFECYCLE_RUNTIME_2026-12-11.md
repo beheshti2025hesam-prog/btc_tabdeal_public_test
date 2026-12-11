@@ -41,7 +41,7 @@ Connected the active Strategy V2 evaluator to the existing Paper Lifecycle Bridg
 - Gate.io Dashboard Full Repository Regression: SUCCESS.
 - Dashboard Single Path: SUCCESS.
 - Browser Render Smoke: SUCCESS.
-- The final checkpoint-only documentation commit is subject to a fresh exact-head CI pass; do not treat the implementation-head run as proof for a later commit until that run completes.
+- The checkpoint-only documentation head 816ec9ad85d44803522997f0fb20047f500c13c3 was also revalidated at its exact head: HES Full Regression Gate SUCCESS; full repository suite 1,890 passed +106 subtests; Dashboard Single Path SUCCESS; Browser Render Smoke SUCCESS.
 
 ## Explicitly not done
 
