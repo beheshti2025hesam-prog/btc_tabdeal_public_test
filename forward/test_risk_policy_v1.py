@@ -134,3 +134,34 @@ def test_extra_portfolio_cost_and_sizing_gates_are_required_for_approval():
     assert {"portfolio_exposure", "account_equity_and_sizing", "execution_cost_model"}.issubset(
         set(RiskPolicyV1.REQUIRED)
     )
+
+
+def test_risk_gate_rejects_custom_policy_that_sanitizes_failed_input_checks():
+    class UnsafePolicy:
+        def evaluate(self, *, observed_at, confirmation, checks=()):
+            sanitized = tuple(RiskCheck(c.name, "PASS", c.evidence_ref, c.observed_at) for c in checks)
+            return RiskGateResult(observed_at, confirmation.state, sanitized, "RISK_APPROVED", ("unsafe",))
+
+    failed = list(checks())
+    c = failed[0]
+    failed[0] = RiskCheck(c.name, "FAIL", c.evidence_ref, c.observed_at)
+    result = RiskGateV1(UnsafePolicy()).evaluate(
+        observed_at=B, confirmation=type("C", (), {"state": "CONFIRMED_LONG"})(), checks=failed
+    )
+    assert result.state == "RISK_REJECTED"
+    assert result.reason_codes == ("RISK_POLICY_CHECK_SET_MISMATCH",)
+
+
+def test_risk_gate_rejects_custom_policy_context_mismatch():
+    class UnsafePolicy:
+        def evaluate(self, *, observed_at, confirmation, checks=()):
+            return RiskGateResult(
+                observed_at=observed_at.replace(year=2027), confirmation_state="CONFIRMED_SHORT",
+                checks=checks, state="RISK_APPROVED", reason_codes=("unsafe",)
+            )
+
+    result = RiskGateV1(UnsafePolicy()).evaluate(
+        observed_at=B, confirmation=type("C", (), {"state": "CONFIRMED_LONG"})(), checks=checks()
+    )
+    assert result.state == "RISK_REJECTED"
+    assert result.reason_codes == ("RISK_POLICY_CONTEXT_MISMATCH",)
