@@ -31,7 +31,9 @@ Connect the existing active Strategy V2 evaluator candidate journal and its cano
 - The active evaluator supplies a separate current UTC wall-clock freshness reference; freshness is not inferred from the candle's own close timestamp. The RiskCheck observation timestamp remains aligned with the evaluator's candle observation.
 - The runtime does not create or silently repair a missing ledger file. Initial activation requires a pre-initialized regular empty ledger file; a missing file is UNKNOWN.
 - Candidate journal reads are bounded to the newest 2,048 records. If an open candidate identity is outside that verified window, runtime blocks UNKNOWN rather than reconstructing an incomplete lifecycle.
-- The runtime enforces a hard ceiling of three actual Paper entries per UTC day from OPENED events in the same append-only ledger. The cap never creates a trade quota; it only blocks entries after the ceiling.
+- The runtime enforces a hard ceiling of three actual Paper entries per UTC day from OPENED events in the same append-only ledger. The cap cannot be configured higher, never creates a trade quota, and only blocks entries after the ceiling.
+- The market-data freshness window has a hard ceiling of 900 seconds; config cannot relax it. Freshness is measured against current UTC wall-clock time supplied separately from the candle observation timestamp.
+- Both the runtime adapter and the bridge boundary reject candidates that are not explicitly preapproval-paper-eligible, have live-execution flags enabled, or carry decision-authority/RiskGate-bypass flags.
 - The current ledger snapshot is marked with the latest canonical Gate.io close and must be fresh (maximum age 900 seconds), verified, positive-equity, and within risk, gross-exposure, and open-position limits.
 - The existing theoretical outcome journal, state file, and acceptance cohort remain untouched.
 
@@ -46,6 +48,6 @@ Connect the existing active Strategy V2 evaluator candidate journal and its cano
 1. Disabled-by-default behavior has no filesystem mutation and does not change current RiskGate evidence.
 2. Enabled runtime processes only immediate next-bar candidates at/after the explicit watermark; old/delayed candidates are not filled.
 3. Restart resumes only already-open positions from the ledger; no duplicate opens/closes.
-4. Missing/corrupt/symlinked ledger, stale/future market timestamp, missing open-candidate identity, or bar gap yields UNKNOWN/BLOCKED and RiskGate rejects.
+4. Missing/corrupt/symlinked ledger or candidate journal, stale/future market timestamp, missing open-candidate identity, unsafe authority flags, or bar gap yields UNKNOWN/BLOCKED and RiskGate rejects.
 5. The runtime supplies exactly one portfolio_exposure check to the existing RiskGate contract; no duplicate required checks. A verified exposure/daily-cap breach is FAIL; missing or untrusted evidence is UNKNOWN.
 6. Tests cover the runtime adapter, pipeline integration, and active evaluator call boundary; exact-head full regression and dashboard/browser smoke pass.
