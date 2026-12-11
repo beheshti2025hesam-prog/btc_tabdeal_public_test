@@ -288,7 +288,7 @@ def test_symlinked_candidate_journal_is_rejected(tmp_path):
 
     assert result.status == "BLOCKED"
     assert result.portfolio_check.state == "UNKNOWN"
-    assert target.read_text().count("\\n") == 1
+    assert target.read_text().count("\n") == 1
 
 
 def test_missing_candidate_identity_for_open_ledger_position_blocks_risk(tmp_path):
