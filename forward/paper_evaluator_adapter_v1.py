@@ -150,13 +150,19 @@ class PaperEvaluatorAdapterV1:
         if snapshot.status != "VERIFIED":
             return (PaperAdapterResult("*", "BLOCKED", ("PAPER_LEDGER_REPLAY_BLOCKED",)),)
         open_candidate_ids = {position.source_event_id for position in snapshot.open_positions}
-        rows = sorted(
-            (row for row in candidates if isinstance(row, Mapping)),
-            key=lambda row: (
-                0 if self._candidate_id(row) in open_candidate_ids else 1,
-                int(row.get("candidate_time", 0)),
-            ),
-        )
+        rows = [row for row in candidates if isinstance(row, Mapping)]
+        def _sort_key(row):
+            candidate_id = row.get("candidate_event_id") or row.get("event_id")
+            try:
+                candidate_time = int(row.get("candidate_time", 0))
+            except (TypeError, ValueError, OverflowError):
+                candidate_time = 0
+            return (
+                0 if isinstance(candidate_id, str) and candidate_id in open_candidate_ids else 1,
+                candidate_time,
+                str(candidate_id or ""),
+            )
+        rows.sort(key=_sort_key)
         for candidate in rows:
             try:
                 candidate_id = self._candidate_id(candidate)
