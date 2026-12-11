@@ -255,3 +255,12 @@ def test_next_bar_fill_requires_observed_non_unknown_structure(tmp_path):
     )
     assert result.status == "BLOCKED"
     assert result.reason_codes == ("STRUCTURE_EVIDENCE_NOT_VALID",)
+
+
+def test_next_bar_fill_rejects_non_15m_bar_duration(tmp_path):
+    ledger = PaperPositionLedgerV1(tmp_path / "paper_positions.jsonl")
+    engine = PaperNextBarFillEngineV1(ledger, CONFIG)
+    bar = {**_bar(), "close_time": 1700000000 + 3600}
+    result = engine.open_from_candidate(candidate=_candidate(), next_bar=bar)
+    assert result.status == "BLOCKED"
+    assert result.reason_codes == ("NEXT_BAR_CONTIGUITY_INVALID",)
