@@ -536,3 +536,90 @@ def test_strategy_and_learning_helpers_preserve_strictly_greater_than_90_percent
     assert learning_target(resolved=100, win_rate_pct=90.01, unmatched_outcomes=0,
                            ambiguous_outcomes=0, unscorable_outcomes=0,
                            minimum_resolved=100, target_pct=90.0) is True
+
+
+def test_family_paper_projection_is_excluded_from_precision_setup_validation(tmp_path):
+    base, _, _ = write_artifacts(tmp_path)
+    ledger = base / "strategy_policy_v2_eval_candidates.jsonl"
+    family_projection = {
+        "schema": "hes_strategy_policy_v2_paper_candidate",
+        "candidate_event_id": "family-paper:mother-lane-acceptance-001",
+        "event_id": "family-paper:mother-lane-acceptance-001",
+        "candidate_time": START,
+        "evaluation_mode": "PREAPPROVAL_PAPER_ONLY",
+        "preapproval_paper_eligible": True,
+        "family_candidate_origin": "MOTHER_STRATEGY_FAMILY_PAPER_LANE",
+        "entry_context": {
+            "entry_semantics": "CLOSED_15M_REFERENCE_NOT_EXECUTION_FILL",
+            "fill_model": "15M_CLOSED_REFERENCE_NOT_EXECUTION_FILL",
+        },
+        "gate_evidence": {"confirmation": {"state": "CONFIRMED_LONG"}},
+        "source": "gateio_public_spot",
+        "symbol": "BTC_USDT",
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+    with ledger.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(family_projection, sort_keys=True) + "\n")
+
+    result = evaluate(tmp_path)
+    assert result["status"] == "PASS", result
+    assert result["precision_entry_ledger"]["invalid_15m_setup_records"] == 0
+    assert result["resolved_closed_trade_count"] == 100
+
+
+def test_non_family_malformed_preapproval_setup_still_fails_closed(tmp_path):
+    base, _, _ = write_artifacts(tmp_path)
+    ledger = base / "strategy_policy_v2_eval_candidates.jsonl"
+    malformed = {
+        "schema": "hes_strategy_policy_v2_paper_candidate",
+        "candidate_event_id": "hes-v2-candidate-BTC_USDT-15m-9999999999",
+        "event_id": "hes-v2-candidate-BTC_USDT-15m-9999999999",
+        "candidate_time": 9999999999,
+        "evaluation_mode": "PREAPPROVAL_PAPER_ONLY",
+        "preapproval_paper_eligible": True,
+        "entry_context": {"schema": "not-an-entry-context"},
+        "gate_evidence": {"entry_context": {"schema": "not-an-entry-context"}},
+        "source": "gateio_public_spot",
+        "symbol": "BTC_USDT",
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+    with ledger.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(malformed, sort_keys=True) + "\n")
+
+    result = evaluate(tmp_path)
+    assert result["status"] == "NOT_MET"
+    assert result["precision_entry_ledger"]["invalid_15m_setup_records"] == 1
+    assert "INVALID_15M_SETUP_CONTEXT_RECORDS" in result["reasons"]
+
+
+
+def test_unprovenanced_family_paper_projection_is_excluded_from_precision_setup_validation(tmp_path):
+    base, _, _ = write_artifacts(tmp_path)
+    ledger = base / "strategy_policy_v2_eval_candidates.jsonl"
+    legacy_projection = {
+        "schema": "hes_strategy_policy_v2_paper_candidate",
+        "candidate_event_id": "family-paper:legacy-unprovenanced-acceptance-001",
+        "event_id": "family-paper:legacy-unprovenanced-acceptance-001",
+        "candidate_time": START,
+        "evaluation_mode": "PREAPPROVAL_PAPER_ONLY",
+        "preapproval_paper_eligible": True,
+        "entry_context": {
+            "entry_semantics": "legacy_compact_projection",
+            "fill_model": "unknown",
+            "precision_entry_1m_feed_ready": True,
+        },
+        "gate_evidence": {"confirmation": {"state": "CONFIRMED_SHORT"}},
+        "source": "gateio_public_spot",
+        "symbol": "BTC_USDT",
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+    with ledger.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(legacy_projection, sort_keys=True) + "\n")
+
+    result = evaluate(tmp_path)
+    assert result["status"] == "PASS", result
+    assert result["precision_entry_ledger"]["invalid_15m_setup_records"] == 0
+    assert result["resolved_closed_trade_count"] == 100
