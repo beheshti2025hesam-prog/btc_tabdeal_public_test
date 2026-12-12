@@ -57,3 +57,28 @@ def ratio_meets_minimum(numerator: Any, denominator: Any, minimum: Any) -> bool:
     with localcontext() as ctx:
         ctx.prec = max(80, len(d.as_tuple().digits) + len(floor.as_tuple().digits) + 2)
         return n >= d * floor
+
+def ratio_meets_minimum_with_tolerance(
+    numerator: Any, denominator: Any, minimum: Any, tolerance: Any
+) -> bool:
+    """Compare a ratio floor with an explicit, caller-authorized representation tolerance.
+
+    Tolerance is expressed in R units (not price units). Callers should use a
+    non-zero value only when the source geometry crossed a binary-float boundary.
+    """
+    n = as_finite_decimal(numerator, allow_string=True)
+    d = as_finite_decimal(denominator, allow_string=True)
+    floor = as_finite_decimal(minimum, allow_string=True)
+    tol = as_finite_decimal(tolerance, allow_string=True)
+    if d <= 0:
+        raise ValueError("NON_POSITIVE_DENOMINATOR")
+    if tol < 0:
+        raise ValueError("NEGATIVE_RATIO_TOLERANCE")
+    with localcontext() as ctx:
+        ctx.prec = max(
+            80,
+            len(n.as_tuple().digits) + 2,
+            len(d.as_tuple().digits) + len(tol.as_tuple().digits) + 2,
+            len(d.as_tuple().digits) + len(floor.as_tuple().digits) + 2,
+        )
+        return n + d * tol >= d * floor

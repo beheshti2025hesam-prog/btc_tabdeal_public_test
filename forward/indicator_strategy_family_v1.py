@@ -2,6 +2,7 @@
 from __future__ import annotations
 from dataclasses import dataclass, asdict
 from typing import Any
+from core.risk.decimal_math import ratio_meets_minimum_with_tolerance
 
 FAMILY_ID = "indicator_strategy"
 FAMILY_VERSION = "hes-indicator-strategy-family-v1.0.0"
@@ -105,7 +106,7 @@ def geometry(candidate: IndicatorCandidate, entry: float):
         valid=0<target<entry<stop
     else: raise ValueError("INVALID_DIRECTION")
     rr=abs(target-entry)/abs(entry-stop) if valid else None
-    if not valid or rr is None or rr+1e-12<RR_TARGET:
+    if not valid or rr is None or not ratio_meets_minimum_with_tolerance(abs(target-entry), abs(entry-stop), RR_TARGET, "1e-12"):
         return None
     return {"entry":float(entry),"stop_loss":float(stop),"take_profit":float(target),"rr":float(rr)}
 

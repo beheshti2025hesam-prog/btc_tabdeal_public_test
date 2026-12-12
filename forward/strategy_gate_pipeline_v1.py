@@ -10,7 +10,7 @@ from .structure_policy_v1 import confirm_swings_v1, label_confirmed_swings_v1, b
 from .opportunity_policy_v1 import OpportunityPolicyV1
 from .opportunity_detector_v1 import OpportunityDetectorV1
 from core.risk.position_sizing import PositionSizingInput, size_position
-from core.risk.decimal_math import as_finite_decimal, ratio_meets_minimum
+from core.risk.decimal_math import as_finite_decimal, ratio_meets_minimum_with_tolerance
 import json
 from pathlib import Path
 from .opportunity_detector_v1 import OpportunityCandidate
@@ -142,7 +142,17 @@ def evaluate_risk_evidence(*, proposal, confirmation, observed_at, paper_portfol
                 if geometry_ok:
                     reward = abs(target_decimal - entry_decimal)
                     risk_distance = abs(entry_decimal - stop_decimal)
-                    rr_ok = ratio_meets_minimum(reward, risk_distance, Decimal("3.0"))
+                    representation_tolerance = (
+                        Decimal("1e-12")
+                        if all(
+                            isinstance(value, float) and not isinstance(value, bool)
+                            for value in (entry_value, stop_value, target_value)
+                        )
+                        else Decimal("0")
+                    )
+                    rr_ok = ratio_meets_minimum_with_tolerance(
+                        reward, risk_distance, Decimal("3.0"), representation_tolerance
+                    )
     except (ArithmeticError, TypeError, ValueError):
         geometry_ok = False
         rr_ok = False

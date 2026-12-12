@@ -320,3 +320,52 @@ def test_runtime_portfolio_check_is_the_single_existing_riskgate_source(monkeypa
     assert capacity_checks["risk_context_available"] == "PASS"
     assert capacity_checks["account_equity_and_sizing"] == "PASS"
 
+def test_forward_risk_gate_accepts_exact_float_3r_but_rejects_real_shortfall():
+    from types import SimpleNamespace
+    from forward.strategy_gate_pipeline_v1 import evaluate_risk_evidence
+
+    confirmation = SimpleNamespace(state="CONFIRMED_SHORT")
+    observed = datetime(2026, 12, 10, 17, 58, 53, tzinfo=timezone.utc)
+
+    exact_boundary = SimpleNamespace(
+        direction="SHORT",
+        entry=47636.1,
+        stop_loss=48110.234052802734,
+        take_profit=46213.6978415918,
+    )
+    accepted = evaluate_risk_evidence(
+        proposal=exact_boundary, confirmation=confirmation, observed_at=observed,
+    )
+    assert accepted["geometry_ok"] is True
+    assert accepted["rr_ok"] is True
+
+    below_boundary = SimpleNamespace(
+        direction="SHORT",
+        entry=47636.1,
+        stop_loss=48110.234052802734,
+        take_profit=46213.6978425918,
+    )
+    rejected = evaluate_risk_evidence(
+        proposal=below_boundary, confirmation=confirmation, observed_at=observed,
+    )
+    assert rejected["geometry_ok"] is True
+    assert rejected["rr_ok"] is False
+
+
+def test_forward_risk_gate_keeps_decimal_string_boundary_strict():
+    from types import SimpleNamespace
+    from forward.strategy_gate_pipeline_v1 import evaluate_risk_evidence
+
+    proposal = SimpleNamespace(
+        direction="SHORT",
+        entry="47636.1",
+        stop_loss="48110.234052802734",
+        take_profit="46213.6978415918",
+    )
+    confirmation = SimpleNamespace(state="CONFIRMED_SHORT")
+    result = evaluate_risk_evidence(
+        proposal=proposal, confirmation=confirmation,
+        observed_at=datetime(2026, 12, 10, 17, 58, 53, tzinfo=timezone.utc),
+    )
+    assert result["geometry_ok"] is True
+    assert result["rr_ok"] is False
