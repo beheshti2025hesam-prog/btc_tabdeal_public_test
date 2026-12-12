@@ -293,3 +293,29 @@ class MotherRuntimeSpecialistsTests(TestCase):
 if __name__ == "__main__":
     import unittest
     unittest.main()
+
+    def test_family_signal_never_fabricates_quality_score(self):
+        proposal = PolicyDecision(
+            POLICY_VERSION, "LONG", "LONG", 95, 100.0, 98.0, 106.0, 3.0,
+            ("TEST_DIRECTIONAL_PROPOSAL",), {"policy": "PASS"},
+        )
+        lane = {
+            "schema": "hes_strategy_family_paper_lane_v1",
+            "selected_candidate": {
+                "direction": "LONG",
+                "reference_price": 100.0,
+                "stop_loss": 98.0,
+                "take_profit": 106.0,
+                "rr": 3.0,
+                "reason_codes": ["FULL_GATES_PASSED"],
+            },
+        }
+        market = SimpleNamespace(
+            ensure_proposal=lambda: proposal,
+            ensure_family_paper_lane=lambda _news: lane,
+            batch_refs=lambda: (),
+        )
+        signal = runtime.SignalSpecialistV1(market).evaluate({"news_context": {"status": "READY"}})
+        self.assertEqual(signal.payload["decision"], "LONG")
+        self.assertIsNone(signal.payload["quality_score"])
+
