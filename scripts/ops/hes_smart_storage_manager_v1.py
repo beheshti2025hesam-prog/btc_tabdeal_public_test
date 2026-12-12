@@ -11,6 +11,7 @@ from typing import Any
 ROOT = Path("/opt/hes-trade-agent")
 BACKUP_ROOT = Path("/var/backups/hes-trade-agent")
 MAX_REPORT_AGE_SECONDS = 900
+APPLICATION_RUNTIME_TARGET_BYTES = 10_000_000_000  # Strictly below 10 decimal GB.
 
 def parse_time(value: str) -> datetime:
     parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
@@ -329,6 +330,17 @@ def storage_budget(
     runtime_logical = scoped_bytes("HES_RUNTIME", "logical_allocated_bytes")
     unclassified_temp_logical = scoped_bytes("UNCLASSIFIED_TEMP", "logical_allocated_bytes")
 
+    # The accepted application/runtime budget is distinct from the legacy
+    # full-HES-footprint target above: checkout plus HES runtime state/logs only.
+    # Evidence, backup generations, restore staging and temporary artifacts are
+    # accounted separately and must never be subtracted to disguise project size.
+    application_runtime = project + runtime
+    application_runtime_logical = project_logical + runtime_logical
+    application_runtime_over_target = max(0, application_runtime - APPLICATION_RUNTIME_TARGET_BYTES)
+    application_runtime_over_strict_limit = max(
+        0, application_runtime - (APPLICATION_RUNTIME_TARGET_BYTES - 1)
+    )
+
     known_hes = project + evidence + backups + temp + runtime
     total = known_hes + unclassified_temp
     logical_total = project_logical + evidence_logical + backups_logical + temp_logical + runtime_logical + unclassified_temp_logical
@@ -353,7 +365,27 @@ def storage_budget(
     return {
         "target_gb": target_gb,
         "target_bytes": target,
-        "scope": "HES project checkout, independent evidence, local backups/staging, HES-owned /tmp and /var/tmp artifacts, and HES runtime state/logs; Ubuntu/SentinelX platform-private paths are excluded; unclassified temp is counted conservatively and blocks acceptance",
+        "application_runtime": {
+            "scope": "/opt/hes-trade-agent plus HES-owned runtime state/logs; evidence, backups, restore staging and temporary artifacts are excluded and reported separately",
+            "target_bytes": APPLICATION_RUNTIME_TARGET_BYTES,
+            "strictly_less_than_target_required": True,
+            "unique_allocated_bytes": application_runtime,
+            "logical_path_bytes": application_runtime_logical,
+            "shared_inode_path_bytes_not_double_counted": max(0, application_runtime_logical - application_runtime),
+            "decimal_gb": round(application_runtime / 1_000_000_000, 3),
+            "within_target": application_runtime < APPLICATION_RUNTIME_TARGET_BYTES,
+            "over_target_bytes": application_runtime_over_target,
+            "bytes_over_strict_limit": application_runtime_over_strict_limit,
+            "components_bytes": {
+                "project_checkout": project,
+                "hes_runtime_state_and_logs": runtime,
+            },
+            "component_logical_path_bytes": {
+                "project_checkout": project_logical,
+                "hes_runtime_state_and_logs": runtime_logical,
+            },
+        },
+        "scope": "Legacy full HES footprint: project checkout, independent evidence, local backups/staging, HES-owned /tmp and /var/tmp artifacts, and HES runtime state/logs; Ubuntu/SentinelX platform-private paths are excluded; unclassified temp is counted conservatively and blocks acceptance",
         "components_bytes": {
             "project_checkout_including_releases_candidates_worktrees": project,
             "independent_evidence_store": evidence,
@@ -447,10 +479,14 @@ def build_report(*, idlm: dict[str,Any], cleanup: dict[str,Any], now: datetime|N
           "remote_restore_verified":remote_recovery.get("status") == "PASS",
           "replacement_host_restore_proven":False,
           "local_footprint_target_gb":5,
-          "local_footprint_target_bytes":5_000_000_000},
+          "local_footprint_target_bytes":5_000_000_000,
+          "local_footprint_target_semantics":"LEGACY_FULL_HES_FOOTPRINT_DIAGNOSTIC_NOT_APPLICATION_RUNTIME_ACCEPTANCE",
+          "application_runtime_target_bytes":APPLICATION_RUNTIME_TARGET_BYTES,
+          "application_runtime_target_semantics":"STRICTLY_LESS_THAN_10_DECIMAL_GB"},
         "invariants":["Uses the existing IDLM and dependency-aware Smart Cleanup inventories; does not rescan project trees.",
           "Counts globally unique physical inodes once; reports logical path sums and shared-inode path bytes separately.",
-          "Includes HES-owned temporary/restore paths and HES runtime state; unclassified temporary paths block 5 GB acceptance.",
+          "The 5 GB budget is a legacy full-footprint diagnostic; application/runtime acceptance is separately /opt/hes-trade-agent plus HES runtime state/logs and must be strictly below 10 decimal GB.",
+          "Application/runtime excludes independent evidence, backups, restore staging and temporary artifacts; all are separately reported and preserved.",
           "No file is deleted, moved, truncated, rotated, pruned or compressed by this report.",
           "All backups and active/rollback releases remain protected.",
           "New compression format must be versioned; legacy gzip archives remain readable and retained.",
