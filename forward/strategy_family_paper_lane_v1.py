@@ -279,7 +279,9 @@ def evaluate_strategy_family_paper_lane(
                        "BLOCKED_ROUTER_AUTHORITY" if router_reasons else "NO_CANDIDATE"),
             "paper_lane_activation_state": "PAPER_SHADOW_ACTIVE",
             "reason_codes": blocked_reasons or router_reasons or ["NO_TREND_FAMILY_CANDIDATE"],
-            "candidate_count": 0, "candidates": [], "selected_candidate": None,
+            "candidate_count": 0, "eligible_candidate_count": 0,
+            "candidates": [], "selected_candidate": None, "selected_candidate_id": None,
+            "selection_policy": "NONE", "selection_reason_codes": blocked_reasons or router_reasons or ["NO_TREND_FAMILY_CANDIDATE"],
             "indicator_regimes": indicator_regimes,
             "regime_consensus": {"status": "CONFLICT" if blocked_reasons else "NOT_EVALUATED",
                                  "indicator_regimes": indicator_regimes,
@@ -289,15 +291,57 @@ def evaluate_strategy_family_paper_lane(
             "paper_candidate_generation_authorized": True, "decision_authority": False,
             "execution_enabled": False, "orders_placed": False,
         }
-    selected = rows[0] if len(rows) == 1 else None
-    lane_status = selected["status"] if selected else "MULTIPLE_CANDIDATES_REVIEW_REQUIRED"
+    # Mother may select a candidate only when exactly one candidate has
+    # passed every existing lane gate. Do not rank two eligible candidates by
+    # variant name, list order, or an uncalibrated quality score.
+    eligible_rows = [
+        row for row in rows
+        if row.get("status") == "CONFIRMED_RISK_APPROVED_PAPER_ONLY"
+        and row.get("confirmation", {}).get("state") in ("CONFIRMED_LONG", "CONFIRMED_SHORT")
+        and row.get("risk", {}).get("state") == "RISK_APPROVED"
+        and row.get("precision_entry_1m_ready") is True
+        and not row.get("news_veto_flags")
+        and row.get("paper_candidate_generation_authorized") is True
+        and row.get("decision_authority") is False
+        and row.get("execution_enabled") is False
+        and row.get("orders_placed") is False
+    ]
+    if len(eligible_rows) == 1:
+        selected = eligible_rows[0]
+        selection_policy = "UNIQUE_FULLY_GATED_CANDIDATE"
+        selection_reasons = ["ONLY_ONE_CANDIDATE_PASSED_ALL_GATES"]
+        lane_status = selected["status"]
+    elif len(eligible_rows) > 1:
+        selected = None
+        selection_policy = "AMBIGUOUS_MULTIPLE_FULLY_GATED_CANDIDATES"
+        selection_reasons = ["MULTIPLE_ELIGIBLE_CANDIDATES_REVIEW_REQUIRED"]
+        lane_status = "MULTIPLE_ELIGIBLE_CANDIDATES_REVIEW_REQUIRED"
+    elif len(rows) == 1:
+        # Keep the row for diagnostics, but never expose it as a selected
+        # Mother candidate unless every existing lane gate passed.
+        selected = None
+        selection_policy = "SINGLE_CANDIDATE_DIAGNOSTIC_ONLY"
+        selection_reasons = ["SINGLE_CANDIDATE_NOT_FULLY_APPROVED"]
+        lane_status = rows[0]["status"]
+    else:
+        selected = None
+        selection_policy = "NO_UNIQUE_FULLY_GATED_CANDIDATE"
+        selection_reasons = ["NO_UNIQUE_FULLY_GATED_CANDIDATE"]
+        lane_status = "MULTIPLE_CANDIDATES_REVIEW_REQUIRED"
     return {
         "schema": "hes_strategy_family_paper_lane_v1", "lane_version": LANE_VERSION,
         "status": lane_status, "paper_lane_activation_state": "PAPER_SHADOW_ACTIVE",
-        "reason_codes": list(selected["reason_codes"]) if selected else ["MULTIPLE_CANDIDATES_REVIEW_REQUIRED"],
-        "candidate_count": len(rows), "candidates": rows, "selected_candidate": selected,
+        "reason_codes": (
+            list(selected["reason_codes"]) if selected
+            else list(rows[0]["reason_codes"]) if len(rows) == 1
+            else selection_reasons
+        ),
+        "candidate_count": len(rows), "eligible_candidate_count": len(eligible_rows),
+        "candidates": rows, "selected_candidate": selected,
+        "selected_candidate_id": selected["event_id"] if selected else None,
+        "selection_policy": selection_policy, "selection_reason_codes": selection_reasons,
         "indicator_regimes": indicator_regimes,
-        "regime_consensus": rows[0]["regime_consensus"] if len(rows) == 1 else {"status": "ALIGNED"},
+        "regime_consensus": selected["regime_consensus"] if selected else {"status": "AMBIGUOUS_OR_UNRESOLVED"},
         "research_families": {"range_mean_reversion": range_research},
         "paper_candidate_generation_authorized": True, "decision_authority": False,
         "execution_enabled": False, "orders_placed": False,
@@ -308,7 +352,9 @@ def _blocked(reason: str) -> dict[str, Any]:
     return {
         "schema": "hes_strategy_family_paper_lane_v1", "lane_version": LANE_VERSION,
         "status": "BLOCKED", "reason_codes": [reason], "candidate_count": 0,
-        "candidates": [], "selected_candidate": None,
+        "eligible_candidate_count": 0, "candidates": [], "selected_candidate": None,
+        "selected_candidate_id": None, "selection_policy": "NONE",
+        "selection_reason_codes": [reason],
         "paper_candidate_generation_authorized": False, "decision_authority": False,
         "execution_enabled": False, "orders_placed": False,
     }
