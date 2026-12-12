@@ -448,7 +448,7 @@ class SignalSpecialistV1:
             direction = selected.get("direction") if selected.get("direction") in ("LONG", "SHORT") else "NONE"
             payload = {
                 "decision": direction if direction in ("LONG", "SHORT") else "NO_TRADE",
-                "direction": direction, "quality_score": 100,
+                "direction": direction, "quality_score": None,
                 "entry": selected.get("reference_price"), "stop_loss": selected.get("stop_loss"),
                 "take_profit": selected.get("take_profit"), "rr": selected.get("rr"),
                 "checks": {"indicator_family": "PASS", "family_candidate": "PASS"},
