@@ -229,6 +229,10 @@ def load_source_registry(path: str | Path) -> dict:
             raise ValueError(f"source {source_id} enabled must be boolean")
         if source["enabled"] and source.get("qualification_status") != "qualified":
             raise ValueError(f"source {source_id} cannot be enabled before qualification")
+        timeout_seconds = source.get("timeout_seconds", 5.0)
+        if (isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (int, float))
+                or not 0.1 <= timeout_seconds <= 15):
+            raise ValueError(f"source {source_id} timeout_seconds must be between 0.1 and 15")
         source_type = source.get("type", "rss")
         if source_type not in {"rss", "gate_announcements"}:
             raise ValueError(f"source {source_id} has unsupported source type")
@@ -452,10 +456,12 @@ class NewsIntelligenceBrain:
                         language=request_options.get("language", "en"),
                         days=request_options.get("days", 3),
                         page_size=request_options.get("page_size", 50),
+                        timeout_seconds=source.get("timeout_seconds", 5.0),
                     )
                 else:
                     source_items = fetch_rss(
-                        source["url"], source=source["name"], source_id=source["id"]
+                        source["url"], source=source["name"], source_id=source["id"],
+                        timeout_seconds=source.get("timeout_seconds", 5.0),
                     )
                 items.extend(source_items)
                 published_times = [

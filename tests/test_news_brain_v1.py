@@ -232,6 +232,33 @@ class NewsBrainTests(unittest.TestCase):
         self.assertIn("ecb_press_releases:news source unavailable", brief.provenance["source_failures"])
         self.assertIn("NEWS_SOURCE_COVERAGE_INCOMPLETE", brief.veto_flags)
 
+    def test_registry_uses_bounded_source_specific_timeout(self):
+        registry_path = Path(__file__).resolve().parents[1] / "config" / "news_sources_v1.json"
+        with (
+            patch("core.market_intelligence.news_brain.fetch_rss", return_value=[]) as rss_fetch,
+            patch("core.market_intelligence.news_brain.fetch_gate_announcements", return_value=[]),
+        ):
+            self.brain.run_from_registry(
+                registry_path, MarketContext("crypto", "BTCUSDT", "range"), now=NOW
+            )
+        boc_call = next(call for call in rss_fetch.call_args_list
+                        if call.kwargs["source_id"] == "boc_news")
+        cftc_call = next(call for call in rss_fetch.call_args_list
+                         if call.kwargs["source_id"] == "cftc_general_press_releases")
+        self.assertEqual(boc_call.kwargs["timeout_seconds"], 15.0)
+        self.assertEqual(cftc_call.kwargs["timeout_seconds"], 5.0)
+
+    def test_registry_rejects_unbounded_source_timeout(self):
+        registry_path = Path(__file__).resolve().parents[1] / "config" / "news_sources_v1.json"
+        registry = json.loads(registry_path.read_text(encoding="utf-8"))
+        next(source for source in registry["sources"]
+             if source["id"] == "boc_news")["timeout_seconds"] = 16.0
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "registry.json"
+            path.write_text(json.dumps(registry), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "timeout_seconds must be between 0.1 and 15"):
+                load_source_registry(path)
+
     def test_gate_announcements_are_qualified_only_for_crypto_venue_context(self):
         registry_path = Path(__file__).resolve().parents[1] / "config" / "news_sources_v1.json"
         registry = load_source_registry(registry_path)
