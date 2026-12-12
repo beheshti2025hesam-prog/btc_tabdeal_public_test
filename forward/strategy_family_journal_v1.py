@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections import Counter
 from datetime import datetime, timezone
+from decimal import Decimal
 import hashlib
 import json
 import os
@@ -336,6 +337,199 @@ def _write_report(path: Path, payload: Mapping[str, Any]) -> None:
             os.unlink(temporary)
 
 
+
+def _confirmation_priority_counterfactual_summary(
+    candidates: Mapping[str, Mapping[str, Any]],
+    outcomes: list[Mapping[str, Any]],
+    identities: Mapping[str, Mapping[str, str] | None],
+) -> dict[str, Any]:
+    """Summarize trend candidates blocked only by the lower-timeframe regime veto.
+
+    This is a research-only counterfactual. It never changes confirmation, risk,
+    paper eligibility, family activation, or execution authority.
+    """
+    outcome_by_candidate: dict[str, Mapping[str, Any]] = {}
+    duplicate_outcome_ids: set[str] = set()
+    for outcome in outcomes:
+        candidate_id = outcome.get("candidate_event_id")
+        if not isinstance(candidate_id, str) or not candidate_id:
+            continue
+        if candidate_id in outcome_by_candidate:
+            duplicate_outcome_ids.add(candidate_id)
+        else:
+            outcome_by_candidate[candidate_id] = outcome
+
+    cohort: list[tuple[str, Mapping[str, Any], Mapping[str, Any] | None, bool]] = []
+    for candidate_id, candidate in candidates.items():
+        identity = identities.get(candidate_id)
+        if not isinstance(identity, Mapping) or identity.get("family_id") != TREND_BREAKOUT_V2.family_id:
+            continue
+        if candidate.get("final_gate_decision") != "NO_TRADE":
+            continue
+        if candidate.get("execution_enabled") is not False or candidate.get("orders_placed") is not False:
+            continue
+
+        evidence = candidate.get("gate_evidence")
+        if not isinstance(evidence, Mapping):
+            continue
+        route = evidence.get("strategy_family_route")
+        if not isinstance(route, Mapping):
+            continue
+        if (
+            route.get("activation_state") != "CANDIDATE_LOCKED_NOT_ACTIVE"
+            or route.get("candidate_generation_authorized") is not False
+            or route.get("execution_enabled") is not False
+            or route.get("orders_placed") is not False
+        ):
+            continue
+
+        confirmation = evidence.get("confirmation")
+        risk = evidence.get("risk")
+        if not isinstance(confirmation, Mapping) or not isinstance(risk, Mapping):
+            continue
+
+        def named_states(section: Mapping[str, Any]) -> dict[str, str] | None:
+            rows = section.get("checks")
+            if not isinstance(rows, list):
+                return None
+            states: dict[str, str] = {}
+            for row in rows:
+                if not isinstance(row, Mapping):
+                    return None
+                name, state = row.get("name"), row.get("state")
+                if not isinstance(name, str) or not name or not isinstance(state, str):
+                    return None
+                if name in states:
+                    return None
+                states[name] = state
+            return states
+
+        confirmation_states = named_states(confirmation)
+        risk_states = named_states(risk)
+        if confirmation_states is None or risk_states is None:
+            continue
+        if (
+            confirmation_states.get("candidate_valid") != "PASS"
+            or confirmation_states.get("structural_event_present") != "PASS"
+            or confirmation_states.get("direction_regime_alignment") != "FAIL"
+            or any(
+                state != "PASS"
+                for name, state in confirmation_states.items()
+                if name != "direction_regime_alignment"
+            )
+        ):
+            continue
+        if (
+            risk_states.get("confirmation_valid") != "FAIL"
+            or risk_states.get("risk_reward_gate_passed") not in ("PASS", "FAIL")
+            or any(
+                state != "PASS"
+                for name, state in risk_states.items()
+                if name not in ("confirmation_valid", "risk_reward_gate_passed")
+            )
+        ):
+            continue
+
+        outcome = None if candidate_id in duplicate_outcome_ids else outcome_by_candidate.get(candidate_id)
+        cohort.append((
+            candidate_id,
+            candidate,
+            outcome,
+            risk_states.get("risk_reward_gate_passed") == "PASS",
+        ))
+
+    def summarize(rows: list[tuple[str, Mapping[str, Any], Mapping[str, Any] | None, bool]]) -> dict[str, Any]:
+        outcome_counts: Counter[str] = Counter()
+        direction_counts: Counter[str] = Counter()
+        regime_counts: Counter[str] = Counter()
+        entry_semantics_counts: Counter[str] = Counter()
+        gross_r_values: list[Decimal] = []
+        net_r_values: dict[int, list[Decimal]] = {bps: [] for bps in (5, 10, 20, 30)}
+        matched_outcomes = 0
+        performance_eligible = 0
+        preapproval_eligible = 0
+
+        for _, candidate, outcome, _ in rows:
+            direction = str(candidate.get("direction") or "UNKNOWN").upper()
+            direction_counts[direction] += 1
+            evidence = candidate.get("gate_evidence")
+            route = evidence.get("strategy_family_route") if isinstance(evidence, Mapping) else {}
+            regime_counts[str(route.get("regime") or "UNKNOWN")] += 1
+            if outcome is None:
+                continue
+            matched_outcomes += 1
+            outcome_counts[str(outcome.get("outcome") or "UNKNOWN")] += 1
+            performance_eligible += outcome.get("performance_eligible") is True
+            preapproval_eligible += outcome.get("preapproval_paper_eligible") is True
+            entry_semantics_counts[str(outcome.get("entry_semantics") or "UNKNOWN")] += 1
+            try:
+                entry = Decimal(str(candidate.get("entry")))
+                stop = Decimal(str(candidate.get("stop_loss")))
+                exit_price = Decimal(str(outcome.get("exit_price")))
+            except Exception:
+                continue
+            risk_distance = abs(entry - stop)
+            if risk_distance <= 0 or not entry.is_finite() or not stop.is_finite() or not exit_price.is_finite():
+                continue
+            if direction == "LONG":
+                gross_r = (exit_price - entry) / risk_distance
+            elif direction == "SHORT":
+                gross_r = (entry - exit_price) / risk_distance
+            else:
+                continue
+            gross_r_values.append(gross_r)
+            for bps in net_r_values:
+                cost_r = entry * Decimal(bps) / Decimal("10000") / risk_distance
+                net_r_values[bps].append(gross_r - cost_r)
+
+        return {
+            "candidate_count": len(rows),
+            "matched_outcome_count": matched_outcomes,
+            "raw_outcome_counts": dict(outcome_counts),
+            "gross_r_sample_count": len(gross_r_values),
+            "gross_r_sum": round(float(sum(gross_r_values, Decimal("0"))), 4) if gross_r_values else None,
+            "gross_r_mean": round(float(sum(gross_r_values, Decimal("0")) / len(gross_r_values)), 4) if gross_r_values else None,
+            "illustrative_net_r_mean_by_round_trip_bps": {
+                str(bps): round(float(sum(values, Decimal("0")) / len(values)), 4)
+                for bps, values in net_r_values.items() if values
+            },
+            "performance_eligible_outcome_count": performance_eligible,
+            "preapproval_paper_eligible_outcome_count": preapproval_eligible,
+            "direction_counts": dict(direction_counts),
+            "structure_regime_counts": dict(regime_counts),
+            "entry_semantics_counts": dict(entry_semantics_counts),
+            "candidate_event_ids": [candidate_id for candidate_id, _, _, _ in rows],
+            "execution_enabled": False,
+            "orders_placed": False,
+        }
+
+    three_r_rows = [row for row in cohort if row[3]]
+    return {
+        "schema": "hes_confirmation_priority_counterfactual_v1",
+        "status": "RESEARCH_ONLY_NOT_AUTHORIZED",
+        "cohort_rule": (
+            "TREND_BREAKOUT only; candidate_valid and structural_event_present PASS; "
+            "direction_regime_alignment is the sole confirmation failure; all other "
+            "risk checks PASS; report 3R-passing and 3R-failing subsets separately"
+        ),
+        "candidate_count": len(cohort),
+        "risk_3r_pass_count": len(three_r_rows),
+        "risk_3r_fail_count": len(cohort) - len(three_r_rows),
+        "duplicate_outcome_candidate_count": len(duplicate_outcome_ids),
+        "all_candidates": summarize(cohort),
+        "risk_3r_pass_candidates": summarize(three_r_rows),
+        "risk_3r_fail_candidates": summarize([row for row in cohort if not row[3]]),
+        "cost_sensitivity_assumption": (
+            "Illustrative round-trip notional bps only; not verified fees, funding, "
+            "spread, slippage, borrow, or derivatives contract economics."
+        ),
+        "performance_acceptance_eligible": False,
+        "live_decision_changed": False,
+        "risk_floor_3r_preserved": True,
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+
 def sync_strategy_family_result_journals(
     *,
     candidates_path: str | Path,
@@ -421,6 +615,15 @@ def sync_strategy_family_result_journals(
         family_id: _journal_summary(destination / FAMILY_FILES[family_id], family_id, profile)
         for family_id, profile in FAMILY_PROFILES.items()
     }
+    confirmation_priority = _confirmation_priority_counterfactual_summary(
+        candidates=candidate_index,
+        outcomes=outcomes,
+        identities=identities,
+    )
+    confirmation_priority["source_ledger_sha256"] = {
+        "candidates": logical_sha256(candidates_file) if candidates_file.exists() or has_sealed_segments(candidates_file) else None,
+        "outcomes": logical_sha256(outcomes_file) if outcomes_file.exists() or has_sealed_segments(outcomes_file) else None,
+    }
     report = {
         "schema": REPORT_SCHEMA,
         "projection_version": PROJECTION_VERSION,
@@ -433,6 +636,7 @@ def sync_strategy_family_result_journals(
         "unmatched_outcome_count": unmatched_outcomes,
         "new_records_appended": appended,
         "families": families,
+        "confirmation_priority_counterfactual": confirmation_priority,
         "execution_enabled": False,
         "orders_placed": False,
     }
