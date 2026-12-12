@@ -19,7 +19,7 @@ def test_no_trade_audit_reads_sealed_jsonl_segments(tmp_path, monkeypatch):
     }]
     calls = []
 
-    def read_verified(path):
+    def read_verified(path, **kwargs):
         calls.append(("read", path))
         return expected
 
