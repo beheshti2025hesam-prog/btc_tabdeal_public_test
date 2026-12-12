@@ -292,7 +292,7 @@ def run_paper_lifecycle_runtime(
                 by_id[candidate_id] = row
 
         max_positions = portfolio.get("max_open_positions", 1)
-        if type(max_positions) is not int or max_positions < 1:
+        if type(max_positions) is not int or max_positions != 1:
             raise ValueError("PAPER_RUNTIME_OPEN_POSITION_CAPACITY_INVALID")
         if len(snapshot.open_positions) > max_positions:
             raise ValueError("PAPER_RUNTIME_OPEN_POSITION_CAPACITY_INVALID")
