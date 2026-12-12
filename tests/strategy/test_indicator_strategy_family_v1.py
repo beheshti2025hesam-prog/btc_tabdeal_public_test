@@ -48,3 +48,22 @@ def test_range_mean_reversion_fails_closed_on_unknown_or_transition_higher_timef
     assert evaluate_indicator_family(
         snap("15m","RANGE",vals),snap("1h","RANGE",vals),snap("4h","TRANSITION",vals),close=100
     ) == []
+
+def test_geometry_accepts_exact_float_3r_and_rejects_real_shortfall():
+    entry = 47636.1
+    stop = 48110.234052802734
+    target = 46213.6978415918
+    exact = IndicatorCandidate(
+        "indicator_strategy", "v1", "x", "SHORT", "BEARISH", 1,
+        stop - entry, entry - target, (), {},
+    )
+    accepted = geometry(exact, entry)
+    assert accepted is not None
+    assert accepted["rr"] == pytest.approx(3.0)
+
+    below_target = 46213.6978425918
+    below = IndicatorCandidate(
+        "indicator_strategy", "v1", "x", "SHORT", "BEARISH", 1,
+        stop - entry, entry - below_target, (), {},
+    )
+    assert geometry(below, entry) is None
