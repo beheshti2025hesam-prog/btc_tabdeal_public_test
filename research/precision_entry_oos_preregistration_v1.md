@@ -82,3 +82,17 @@ This lock does not authorize Paper lifecycle activation, order placement, live e
 - No post-freeze OOS boundary or eligible outcomes exist yet.
 
 **Current verdict: PREPARATION ONLY — OOS NOT STARTED — ACCEPTANCE NOT MET.**
+
+## 9. Exact fields required by the existing Precision acceptance reader
+
+The evaluator already enforces the following OOS report contract; the future independent evaluator must emit these fields rather than inventing a parallel schema:
+
+- `evaluation_window_utc.start` and `evaluation_window_utc.end`, both timezone-aware and end strictly after start;
+- integer `wins`, `losses`, `breakevens`, and `timeouts`, with wins + losses + breakevens equal to `resolved_closed_trade_count`;
+- non-empty `long_short_split` and `regime_split`;
+- finite `net_expectancy_after_costs`, `profit_factor_after_costs`, and `maximum_drawdown`;
+- `fee_and_slippage_model.status = VERIFIED`, with its `evidence_sha256` exactly matching the verified cost model;
+- `out_of_sample_results.status = PASS`, and its resolved count and win rate consistent with the top-level report;
+- a canonical `report_sha256` that validates after excluding the hash field itself, plus a valid `evidence_sha256`.
+
+The acceptance reader also rejects a profit factor at or below 1, non-positive net expectancy, incomplete provenance, or inconsistent metrics. These are existing acceptance checks, not new thresholds introduced by this preregistration.
