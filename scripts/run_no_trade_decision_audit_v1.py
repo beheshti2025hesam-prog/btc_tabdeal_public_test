@@ -28,7 +28,19 @@ def read_jsonl(path):
     # Zstandard segments with the hot tail and validates hashes/manifests.
     if not path.exists() and not path.with_name(path.name + '.segments').exists():
         return []
-    return read_jsonl_records(path)
+    try:
+        return read_jsonl_records(path, skip_blank_lines=True)
+    except ValueError as exc:
+        # Preserve the audit producer's established error contract while the
+        # shared reader supplies the segment-level validation details.
+        message=str(exc)
+        if "malformed JSON at line " in message:
+            line=message.rsplit("malformed JSON at line ",1)[1]
+            raise ValueError(f"MALFORMED_JSONL:{path.name}:{line}") from exc
+        if "record is not an object at line " in message:
+            line=message.rsplit("record is not an object at line ",1)[1]
+            raise ValueError(f"INVALID_RECORD:{path.name}:{line}") from exc
+        raise
 def sha(path):
     if path.suffix.lower() == '.jsonl':
         if not path.exists() and not path.with_name(path.name + '.segments').exists():
