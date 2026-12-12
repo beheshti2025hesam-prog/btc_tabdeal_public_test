@@ -138,6 +138,13 @@ def test_enabled_runtime_fills_only_at_the_immediate_next_closed_bar(tmp_path):
     assert len(result.snapshot.open_positions) == 1
     assert result.portfolio_check.name == "portfolio_exposure"
     assert result.portfolio_check.state == "FAIL"  # max-one-open-position capacity is full
+    report = result.as_dict()
+    assert report["entries_today"] == 1
+    assert report["max_entries_per_utc_day"] == 3
+    assert report["snapshot"]["realized_pnl"] == "0"
+    assert "unrealized_pnl" in report["snapshot"]
+    assert report["snapshot"]["open_positions"][0]["side"] == "LONG"
+    assert report["snapshot"]["open_positions"][0]["entry_price"] == "100.0500"
 
 
 def test_delayed_candidate_is_not_backfilled(tmp_path):
@@ -453,7 +460,6 @@ def test_open_position_cap_cannot_be_configured_above_one(tmp_path):
     assert result.status == "BLOCKED"
     assert result.reason_codes == ("PAPER_RUNTIME_OPEN_POSITION_CAPACITY_INVALID",)
     assert result.portfolio_check.state == "UNKNOWN"
-
 
 def test_daily_entry_cap_cannot_be_configured_above_three(tmp_path):
     config_path, candidate_path, ledger_path = setup(tmp_path)
