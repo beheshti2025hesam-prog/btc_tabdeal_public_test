@@ -438,6 +438,23 @@ def test_market_data_freshness_window_cannot_be_relaxed_above_900_seconds(tmp_pa
     assert result.portfolio_check.state == "UNKNOWN"
 
 
+def test_open_position_cap_cannot_be_configured_above_one(tmp_path):
+    config_path, candidate_path, ledger_path = setup(tmp_path)
+    config = json.loads(config_path.read_text())
+    config["portfolio_ledger"]["max_open_positions"] = 2
+    config_path.write_text(json.dumps(config))
+
+    result = run_paper_lifecycle_runtime(
+        candidates_path=candidate_path, ledger_path=ledger_path,
+        config_path=config_path, bars=[bar()],
+        observed_at=observed(1700000900),
+    )
+
+    assert result.status == "BLOCKED"
+    assert result.reason_codes == ("PAPER_RUNTIME_OPEN_POSITION_CAPACITY_INVALID",)
+    assert result.portfolio_check.state == "UNKNOWN"
+
+
 def test_daily_entry_cap_cannot_be_configured_above_three(tmp_path):
     config_path, candidate_path, ledger_path = setup(tmp_path)
     config = json.loads(config_path.read_text())
