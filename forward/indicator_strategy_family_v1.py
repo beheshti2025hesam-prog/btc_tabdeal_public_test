@@ -106,7 +106,13 @@ def geometry(candidate: IndicatorCandidate, entry: float):
         valid=0<target<entry<stop
     else: raise ValueError("INVALID_DIRECTION")
     rr=abs(target-entry)/abs(entry-stop) if valid else None
-    if not valid or rr is None or not ratio_meets_minimum_with_tolerance(abs(target-entry), abs(entry-stop), RR_TARGET, "1e-12"):
+    if (
+        not valid
+        or rr is None
+        or not ratio_meets_minimum_with_tolerance(
+            abs(target-entry), abs(entry-stop), RR_TARGET, "1e-12"
+        )
+    ):
         return None
     return {"entry":float(entry),"stop_loss":float(stop),"take_profit":float(target),"rr":float(rr)}
 
