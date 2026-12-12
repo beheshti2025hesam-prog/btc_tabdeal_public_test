@@ -265,3 +265,47 @@ def test_next_bar_fill_rejects_non_15m_bar_duration(tmp_path):
     result = engine.open_from_candidate(candidate=_candidate(), next_bar=bar)
     assert result.status == "BLOCKED"
     assert result.reason_codes == ("NEXT_BAR_CONTIGUITY_INVALID",)
+
+
+def test_long_stop_gap_uses_adverse_bar_open_not_stop_price(tmp_path):
+    ledger = PaperPositionLedgerV1(tmp_path / "paper_positions.jsonl")
+    engine = PaperNextBarFillEngineV1(ledger, CONFIG)
+    opened = engine.open_from_candidate(candidate=_candidate(), next_bar=_bar())
+    assert opened.status == "PAPER_POSITION_OPENED"
+    position = ledger.replay(
+        initial_equity="10000", mark_prices={"BTC_USDT": "100"}
+    ).open_positions[0]
+
+    gap_bar = _bar(
+        open_time=1700000900, open_price="98", high="99",
+        low="97", close="98.5",
+    )
+    closed = engine.close_on_bar(position=position, bar=gap_bar)
+    assert closed.status == "PAPER_POSITION_CLOSED"
+    assert closed.reason == "STOP_LOSS"
+    assert closed.exit_price < position.stop_price
+    assert closed.exit_price == Decimal("97.9510")
+
+
+def test_short_stop_gap_uses_adverse_bar_open_not_stop_price(tmp_path):
+    ledger = PaperPositionLedgerV1(tmp_path / "paper_positions.jsonl")
+    engine = PaperNextBarFillEngineV1(ledger, CONFIG)
+    candidate = _candidate(side="SHORT", target="94", stop="101")
+    opened = engine.open_from_candidate(
+        candidate=candidate,
+        next_bar=_bar(open_price="100", high="100.5", low="99.5", close="100"),
+    )
+    assert opened.status == "PAPER_POSITION_OPENED"
+    position = ledger.replay(
+        initial_equity="10000", mark_prices={"BTC_USDT": "100"}
+    ).open_positions[0]
+
+    gap_bar = _bar(
+        open_time=1700000900, open_price="102", high="103",
+        low="101.5", close="102.5",
+    )
+    closed = engine.close_on_bar(position=position, bar=gap_bar)
+    assert closed.status == "PAPER_POSITION_CLOSED"
+    assert closed.reason == "STOP_LOSS"
+    assert closed.exit_price > position.stop_price
+    assert closed.exit_price == Decimal("102.0510")

@@ -270,7 +270,15 @@ class PaperNextBarFillEngineV1:
             raw_exit = None
             if stop_hit:
                 reason = "STOP_AND_TARGET_SAME_CANDLE_CONSERVATIVE_LOSS" if target_hit else "STOP_LOSS"
-                raw_exit = position.stop_price
+                # A stop-market Paper fill cannot assume the stop price after an
+                # adverse opening gap. Use the worse bar open, then apply exit
+                # slippage. Favorable target gaps remain capped at the target.
+                if is_long and bar_open < position.stop_price:
+                    raw_exit = bar_open
+                elif not is_long and bar_open > position.stop_price:
+                    raw_exit = bar_open
+                else:
+                    raw_exit = position.stop_price
             elif target_hit:
                 reason = "TAKE_PROFIT"
                 raw_exit = position.take_profit
