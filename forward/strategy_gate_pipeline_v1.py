@@ -119,7 +119,7 @@ def evaluate_confirmation_evidence(*, proposal, structure, source, symbol, obser
     }
 
 
-def evaluate_risk_evidence(*, proposal, confirmation, observed_at):
+def evaluate_risk_evidence(*, proposal, confirmation, observed_at, paper_portfolio_check: RiskCheck | None = None):
     """Run the independent bounded paper-risk specialist; never executes."""
     obs = _dt(observed_at)
     direction = getattr(proposal, "direction", "NONE")
@@ -171,9 +171,29 @@ def evaluate_risk_evidence(*, proposal, confirmation, observed_at):
         portfolio_model == "SINGLE_POSITION_PAPER_PROXY_NO_OPEN_POSITIONS_ASSUMED"
         and cfg.get("max_concurrent_paper_positions") == 1
     )
+    if paper_portfolio_check is None:
+        portfolio_check = RiskCheck(
+            "portfolio_exposure",
+            "PASS" if portfolio_assumption_ok else "UNKNOWN",
+            "simulation_assumption:" + str(portfolio_model),
+            obs,
+        )
+        portfolio_context_available = portfolio_assumption_ok
+    elif (
+        isinstance(paper_portfolio_check, RiskCheck)
+        and paper_portfolio_check.name == "portfolio_exposure"
+        and paper_portfolio_check.state in ("PASS", "FAIL", "UNKNOWN")
+    ):
+        portfolio_check = paper_portfolio_check
+        portfolio_context_available = paper_portfolio_check.state in ("PASS", "FAIL")
+    else:
+        portfolio_check = RiskCheck(
+            "portfolio_exposure", "UNKNOWN", "paper_runtime:INVALID_PORTFOLIO_CHECK", obs
+        )
+        portfolio_context_available = False
     risk_context_ok = bool(
         sizing and sizing.approved and cfg.get("leverage") == 1
-        and cfg.get("funding_cost_model") and portfolio_assumption_ok
+        and cfg.get("funding_cost_model") and portfolio_context_available
     )
     risk_checks = (
         RiskCheck(
@@ -194,12 +214,7 @@ def evaluate_risk_evidence(*, proposal, confirmation, observed_at):
             "safety:live_execution_disabled",
             obs,
         ),
-        RiskCheck(
-            "portfolio_exposure",
-            "PASS" if risk_context_ok else "UNKNOWN",
-            "simulation_assumption:" + str(portfolio_model),
-            obs,
-        ),
+        portfolio_check,
         RiskCheck(
             "account_equity_and_sizing",
             "PASS" if risk_context_ok else "UNKNOWN",
@@ -238,7 +253,7 @@ def evaluate_risk_evidence(*, proposal, confirmation, observed_at):
     }
 
 
-def evaluate_gate_evidence(*, proposal, rows_15m, frames, source, symbol, observed_at):
+def evaluate_gate_evidence(*, proposal, rows_15m, frames, source, symbol, observed_at, paper_portfolio_check: RiskCheck | None = None):
     """Compose the three independent specialists; never executes orders."""
     obs = _dt(observed_at)
     structure = inspect_structure(rows_15m, obs)
@@ -248,7 +263,8 @@ def evaluate_gate_evidence(*, proposal, rows_15m, frames, source, symbol, observ
     candidate = confirmation_bundle["candidate"]
     confirmation = confirmation_bundle["confirmation"]
     risk_bundle = evaluate_risk_evidence(
-        proposal=proposal, confirmation=confirmation, observed_at=obs
+        proposal=proposal, confirmation=confirmation, observed_at=obs,
+        paper_portfolio_check=paper_portfolio_check,
     )
     risk = risk_bundle["risk"]
     sizing = risk_bundle["sizing"]

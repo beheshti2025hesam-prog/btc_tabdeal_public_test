@@ -32,7 +32,7 @@
     "max_total_risk_fraction": 0.005,
     "max_gross_exposure_fraction": 1,
     "mark_price_key": "symbol",
-    "note": "Paper-only append-only open/close events. This isolated ledger is not yet wired to the evaluator or Risk Gate. Do not infer fills from candidates or forward-observation journal rows. Multi-position use remains disabled until independent replay, end-to-end Paper fill lifecycle integration, and review."
+    "note": "Paper-only append-only open/close events. This isolated ledger is not yet wired to the evaluator or Risk Gate. Do not infer fills from candidates or forward-observation journal rows. Multi-position use remains disabled until independent replay, end-to-end Paper fill lifecycle integration, and review. Runtime integration is opt-in and disabled by default; the ledger must be pre-initialized as a regular empty file before any operator activation."
   },
   "paper_fill_model": {
     "status": "ISOLATED_CANDIDATE_NOT_CONNECTED_TO_ACTIVE_EVALUATOR",
@@ -45,7 +45,7 @@
     "note": "Standalone simulation candidate only. It does not turn strategy candidates into fills in the active evaluator until separately reviewed and integrated."
   },
   "paper_lifecycle_bridge": {
-    "status": "ISOLATED_NOT_CONNECTED_TO_ACTIVE_EVALUATOR_OR_RISK_GATE",
+    "status": "IMPLEMENTED_OPT_IN_DISABLED_BY_DEFAULT",
     "version": "hes_paper_lifecycle_bridge_v1",
     "activation_watermark_required": true,
     "activation_watermark_source": "EXPLICIT_OPERATOR_SUPPLIED_EPOCH; NO RETROACTIVE CANDIDATE REPLAY",
@@ -54,6 +54,16 @@
     "single_writer": "BRIDGE_CALLS_SERIALIZED_BY_SIDECAR_LOCK; DIRECT_LEDGER_WRITES_MUST_NOT_RACE",
     "outcomes": "LEDGER_DERIVED_ACTUAL_PAPER_FILL_AND_EXIT_PRICES_FEES_AND_SLIPPAGE",
     "fail_closed": "MISSING_CORRUPT_STALE_FUTURE_OR_GAPPED_EVIDENCE_IS_UNKNOWN_OR_BLOCKED",
-    "note": "Isolated candidate only. It is not called by the active evaluator and does not currently feed RiskGate. Existing theoretical candidate/outcome cohorts remain unchanged and must not be relabeled as actual fills."
+    "note": "Runtime adapter is implemented but remains disabled. Activation requires an explicit operator-supplied positive epoch watermark and a pre-initialized regular non-symlink Paper ledger. No historical candidate backfill. When enabled, the active evaluator supplies only immediate next-bar candidates and the verified ledger-derived portfolio_exposure RiskCheck; missing/corrupt/stale/future/gapped evidence is UNKNOWN. Legacy theoretical cohorts remain unchanged. Candidate journal reads are bounded to the newest 2,048 records; if an open candidate identity falls outside this window, runtime blocks UNKNOWN rather than reconstructing an incomplete lifecycle. The runtime also enforces a maximum of three actual Paper entries per UTC day using OPENED events in this same ledger; the daily cap is not a signal quota and never forces an entry. The activation watermark is exclusive (candidate_time must be strictly greater). Market freshness is checked against current UTC wall-clock time, not merely the candle close timestamp. Multiple eligible candidates on one candle block UNKNOWN rather than receiving an arbitrary priority; same-candle re-entry is blocked from ledger history.",
+    "enabled": false,
+    "activation_watermark_epoch": null,
+    "max_hold_seconds": 86400,
+    "candidate_journal_read_limit": 2048,
+    "max_entries_per_utc_day": 3,
+    "activation_watermark_semantics": "EXCLUSIVE_CANDIDATE_TIME_MUST_BE_GREATER_THAN_WATERMARK",
+    "freshness_reference": "CURRENT_UTC_WALL_CLOCK; RISKCHECK_OBSERVED_AT_REMAINS_CANDLE_CLOSE_TIME",
+    "multiple_candidate_policy": "BLOCK_UNKNOWN_NO_ARBITRARY_SELECTION",
+    "same_candle_reentry_policy": "BLOCK_IF_ANY_LEDGER_POSITION_OCCUPIED_BAR_OPEN",
+    "daily_entry_cap_hard_ceiling": 3
   }
 }

@@ -1,8 +1,9 @@
 """Restart-safe, single-writer Paper lifecycle coordination.
 
-This bridge deliberately remains outside the active evaluator. It composes the
-existing next-bar fill engine and append-only position ledger; it does not
-create a second journal, infer fills from candidates, or authorize execution.
+The active evaluator may reach this bridge only through the opt-in runtime
+adapter; the default configuration remains disabled. It composes the existing
+next-bar fill engine and append-only position ledger; it does not create a
+second journal, infer fills from theoretical outcomes, or authorize execution.
 """
 from __future__ import annotations
 
@@ -21,6 +22,9 @@ from .paper_position_ledger_v1 import (
 from .risk_gate_v1 import RiskCheck
 from .sealed_jsonl_segments_v1 import _locked, read_jsonl_entries
 
+
+MAX_PAPER_ENTRIES_PER_UTC_DAY = 3
+MAX_PAPER_MARKET_DATA_AGE_SECONDS = 900
 
 _HEALTHY_LIFECYCLE_STATES = frozenset({
     "VERIFIED", "PAPER_POSITION_OPENED", "PAPER_POSITION_CLOSED",
@@ -104,6 +108,18 @@ class PaperLifecycleBridgeV1:
         if not isinstance(candidate_id, str) or not candidate_id.strip():
             raise PaperLedgerError("CANDIDATE_EVENT_ID_INVALID")
         candidate_time = _positive_int(candidate.get("candidate_time"), "CANDIDATE_TIME")
+        if candidate.get("preapproval_paper_eligible") is not True:
+            raise PaperLedgerError("CANDIDATE_NOT_PAPER_ELIGIBLE")
+        if (
+            candidate.get("execution_enabled") is not False
+            or candidate.get("orders_placed") is not False
+        ):
+            raise PaperLedgerError("PAPER_EXECUTION_FLAGS_INVALID")
+        if (
+            candidate.get("decision_authority", False) is not False
+            or candidate.get("risk_gate_bypass", False) is not False
+        ):
+            raise PaperLedgerError("PAPER_AUTHORITY_FLAGS_INVALID")
         symbol = candidate.get("symbol")
         if not isinstance(symbol, str) or not symbol.strip():
             raise PaperLedgerError("SYMBOL_INVALID")
@@ -205,7 +221,7 @@ class PaperLifecycleBridgeV1:
                     or (expected_timeframe is not None and candidate.get("timeframe", "15m") != expected_timeframe)
                 ):
                     raise PaperLedgerError("PAPER_CANDIDATE_SCOPE_MISMATCH")
-            if candidate_time < self.activation_watermark:
+            if candidate_time <= self.activation_watermark:
                 raise PaperLedgerError("PRE_ACTIVATION_CANDIDATE_REJECTED")
             rows = [row for row, _raw in read_jsonl_entries(self.ledger.path)]
             opened_events = [
@@ -418,10 +434,14 @@ def build_portfolio_exposure_check(
     *,
     observed_at: datetime,
     market_data_observed_at: datetime | None = None,
+    freshness_reference_at: datetime | None = None,
     lifecycle_status: str = "VERIFIED",
     max_age_seconds: int = 900,
     max_total_risk_fraction: Any = "0.005",
     max_gross_exposure_fraction: Any = "1",
+    max_open_positions: int = 1,
+    entries_today: int | None = None,
+    max_entries_per_utc_day: int | None = None,
 ) -> RiskCheck:
     """Adapt a current verified ledger snapshot to RiskPolicyV1's required check.
 
@@ -431,8 +451,33 @@ def build_portfolio_exposure_check(
     """
     if not isinstance(observed_at, datetime) or observed_at.tzinfo is None or observed_at.utcoffset() is None:
         raise ValueError("PAPER_RISK_OBSERVED_AT_INVALID")
-    if type(max_age_seconds) is not int or max_age_seconds < 1:
+    if (
+        type(max_age_seconds) is not int
+        or max_age_seconds < 1
+        or max_age_seconds > MAX_PAPER_MARKET_DATA_AGE_SECONDS
+    ):
         raise ValueError("PAPER_RISK_MAX_AGE_INVALID")
+    if type(max_open_positions) is not int or max_open_positions < 1:
+        raise ValueError("PAPER_RISK_MAX_OPEN_POSITIONS_INVALID")
+    if max_entries_per_utc_day is not None and (
+        type(max_entries_per_utc_day) is not int
+        or max_entries_per_utc_day < 1
+        or max_entries_per_utc_day > MAX_PAPER_ENTRIES_PER_UTC_DAY
+    ):
+        raise ValueError("PAPER_RISK_MAX_DAILY_ENTRIES_INVALID")
+    if entries_today is not None and (
+        type(entries_today) is not int or entries_today < 0
+    ):
+        raise ValueError("PAPER_RISK_ENTRIES_TODAY_INVALID")
+    if (max_entries_per_utc_day is None) != (entries_today is None):
+        raise ValueError("PAPER_RISK_DAILY_ENTRY_EVIDENCE_INCOMPLETE")
+    freshness_reference = freshness_reference_at or observed_at
+    if (
+        not isinstance(freshness_reference, datetime)
+        or freshness_reference.tzinfo is None
+        or freshness_reference.utcoffset() is None
+    ):
+        raise ValueError("PAPER_RISK_FRESHNESS_REFERENCE_INVALID")
     state = "UNKNOWN"
     detail = "SNAPSHOT_UNAVAILABLE"
     try:
@@ -449,14 +494,28 @@ def build_portfolio_exposure_check(
         ):
             detail = "MARKET_DATA_TIMESTAMP_MISSING_OR_INVALID"
         elif (
-            (observed_at.astimezone(timezone.utc) - market_data_observed_at.astimezone(timezone.utc)).total_seconds() < 0
-            or (observed_at.astimezone(timezone.utc) - market_data_observed_at.astimezone(timezone.utc)).total_seconds() > max_age_seconds
+            market_data_observed_at.astimezone(timezone.utc) > observed_at.astimezone(timezone.utc)
+            or market_data_observed_at.astimezone(timezone.utc) > freshness_reference.astimezone(timezone.utc)
+            or (
+                freshness_reference.astimezone(timezone.utc)
+                - market_data_observed_at.astimezone(timezone.utc)
+            ).total_seconds() > max_age_seconds
         ):
             detail = "MARKET_DATA_STALE_OR_FUTURE"
         elif not isinstance(snapshot, PaperPortfolioSnapshot) or snapshot.status != "VERIFIED":
             detail = "PAPER_LEDGER_NOT_VERIFIED"
         elif snapshot.equity <= 0:
             detail = "PAPER_EQUITY_INVALID"
+        elif (
+            max_entries_per_utc_day is not None
+            and entries_today is not None
+            and entries_today >= max_entries_per_utc_day
+        ):
+            state = "FAIL"
+            detail = "MAX_DAILY_PAPER_ENTRIES_REACHED"
+        elif len(snapshot.open_positions) >= max_open_positions:
+            state = "FAIL"
+            detail = "MAX_OPEN_POSITIONS_REACHED"
         elif (
             snapshot.open_risk_to_stop > snapshot.equity * risk_cap
             or snapshot.gross_exposure > snapshot.equity * gross_cap
@@ -469,5 +528,10 @@ def build_portfolio_exposure_check(
     except (PaperLedgerError, TypeError, ValueError, ArithmeticError):
         detail = "PAPER_PORTFOLIO_EVIDENCE_INVALID"
     event_count = snapshot.event_count if isinstance(snapshot, PaperPortfolioSnapshot) else 0
-    evidence_ref = f"paper-ledger:v1;state={state};events={event_count};detail={detail}"
+    daily_entry_count = str(entries_today) if entries_today is not None else "NA"
+    daily_entry_cap = str(max_entries_per_utc_day) if max_entries_per_utc_day is not None else "NA"
+    evidence_ref = (
+        f"paper-ledger:v1;state={state};events={event_count};"
+        f"daily_entries_utc={daily_entry_count};daily_cap_utc={daily_entry_cap};detail={detail}"
+    )
     return RiskCheck("portfolio_exposure", state, evidence_ref, observed_at)

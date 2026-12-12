@@ -13,6 +13,7 @@ from scripts.analyze_gateio_snapshot_v1 import snapshot
 from forward.strategy_policy_v2 import evaluate,POLICY_VERSION
 from forward.strategy_policy_gate_v1 import enforce_final_gates
 from forward.strategy_gate_pipeline_v1 import PIPELINE_VERSION, evaluate_gate_evidence
+from forward.paper_lifecycle_runtime_v1 import run_paper_lifecycle_runtime
 from forward.forward_journal_v1 import ForwardJournalV1
 from forward.sealed_jsonl_segments_v1 import read_jsonl_records, has_sealed_segments
 from forward.strategy_v2_run_provenance_v1 import create_run_manifest, append_run_manifest
@@ -314,6 +315,17 @@ def performance_metrics():
                        'cost_fraction_per_side':cost_side,
                        'note':'Simulation assumptions only; not verified exchange/account costs.'}}
 
+def run_active_paper_lifecycle_runtime(*, bars, observed_at):
+ """Use the evaluator's existing candidate stream and canonical 15m bars."""
+ return run_paper_lifecycle_runtime(
+  candidates_path=CAND,
+  ledger_path=BASE/'paper_positions.jsonl',
+  config_path=CODE_ROOT/'forward/paper_risk_context_v1.json',
+  bars=bars,
+  observed_at=observed_at,
+  freshness_reference_at=datetime.now(timezone.utc),
+ )
+
 def main():
  try: st=json.loads(STATE.read_text())
  except Exception: st={'last_seen':None,'active':[],'wins':0,'losses':0,'timeouts':0,'ambiguous_losses':0}
@@ -326,6 +338,10 @@ def main():
    project_mother_family_candidates(now=now)
    reconcile_active_candidates(st)
    sync_outcomes_to_journal()
+   paper_runtime = run_active_paper_lifecycle_runtime(
+    bars=bars,
+    observed_at=now,
+   )
    pending=[]
    for t in st['active']:
     done=False
@@ -364,7 +380,11 @@ def main():
     except Exception: gate_evidence=None
    new_candle = now != st.get('last_seen')
    feats={tf:snapshot(tf,rows) for tf,rows in frames.items()};proposal=evaluate(feats)
-   gate_evidence=evaluate_gate_evidence(proposal=proposal,rows_15m=frames['15m'],frames=frames,source=src['source'],symbol=src['symbol'],observed_at=now)
+   gate_evidence=evaluate_gate_evidence(
+    proposal=proposal,rows_15m=frames['15m'],frames=frames,
+    source=src['source'],symbol=src['symbol'],observed_at=now,
+    paper_portfolio_check=paper_runtime.portfolio_check,
+   )
    market_data_provenance=build_market_data_batch_provenance(src)
    gate_evidence['market_data_provenance']=market_data_provenance
    gate_evidence['strategy_run_provenance']=provenance_fields()
@@ -425,7 +445,7 @@ def main():
    # The 15m preapproval journal remains a separate diagnostic cohort.
    acceptance=evaluate_acceptance(root=CODE_ROOT,data_root=DATA_ROOT,metrics=pm,candidates=[],independent_oos=None)
    family_results=sync_strategy_family_result_journals(candidates_path=CAND,outcomes_path=OUT,output_dir=BASE,report_path=BASE/'strategy_family_results_report_v1.json')
-   report={'schema':'hes_strategy_policy_v2_forward_evaluation','policy_version':POLICY_VERSION,**provenance_fields(),'updated_at':datetime.now(timezone.utc).isoformat(),'source':src['source'],'symbol':src['symbol'],'closed_15m_candle_time':now,'active_candidates':len(st['active']),'wins':pm['eligible_wins'],'losses':pm['eligible_losses'],'timeouts':pm['eligible_timeouts'],'ambiguous_losses':st['ambiguous_losses'],'resolved_win_rate_pct':pm['eligible_win_rate_pct'],'performance_metrics':pm,'strategy_family_results':family_results,'research_only_raw_wins':st['wins'],'research_only_raw_losses':st['losses'],'final_gate_version':'hes-strategy-policy-final-gate-v1.0.0','gate_pipeline_version':PIPELINE_VERSION,'market_data_provenance':market_data_provenance,'latest_gate_evidence':gate_evidence,'directional_candidates_blocked_until_gates_approved':True,'target_win_rate_pct':acceptance['target_win_rate_pct'],'target_met':acceptance['status']=='PASS','precision_entry_paper_target_met':acceptance['status']=='PASS','minimum_resolved_trades_for_target_claim':acceptance['minimum_resolved_closed_trades'],'target_policy_status':acceptance['status'],'paper_performance_scope':acceptance['performance_cohort'],'signal_quality_acceptance':acceptance,'execution_enabled':False,'orders_placed':False,'caveat':'Acceptance contract is enforced fail-closed. Official paper acceptance uses only the append-only 1m precision-entry READY ledger: strictly >90% over at least 100 resolved closed trades, <=3 actionable entries per UTC day (cap, never quota), clean event/candidate/outcome linkage, verified fees/slippage, and independent out-of-sample evidence. 15m preapproval and research-only cohorts are baseline diagnostics only. Official final-gate approval remains separate; no live trading.'}
+   report={'schema':'hes_strategy_policy_v2_forward_evaluation','policy_version':POLICY_VERSION,**provenance_fields(),'updated_at':datetime.now(timezone.utc).isoformat(),'source':src['source'],'symbol':src['symbol'],'closed_15m_candle_time':now,'active_candidates':len(st['active']),'wins':pm['eligible_wins'],'losses':pm['eligible_losses'],'timeouts':pm['eligible_timeouts'],'ambiguous_losses':st['ambiguous_losses'],'resolved_win_rate_pct':pm['eligible_win_rate_pct'],'performance_metrics':pm,'strategy_family_results':family_results,'research_only_raw_wins':st['wins'],'research_only_raw_losses':st['losses'],'final_gate_version':'hes-strategy-policy-final-gate-v1.0.0','gate_pipeline_version':PIPELINE_VERSION,'market_data_provenance':market_data_provenance,'latest_gate_evidence':gate_evidence,'paper_lifecycle_runtime':paper_runtime.as_dict(),'directional_candidates_blocked_until_gates_approved':True,'target_win_rate_pct':acceptance['target_win_rate_pct'],'target_met':acceptance['status']=='PASS','precision_entry_paper_target_met':acceptance['status']=='PASS','minimum_resolved_trades_for_target_claim':acceptance['minimum_resolved_closed_trades'],'target_policy_status':acceptance['status'],'paper_performance_scope':acceptance['performance_cohort'],'signal_quality_acceptance':acceptance,'execution_enabled':False,'orders_placed':False,'caveat':'Acceptance contract is enforced fail-closed. Official paper acceptance uses only the append-only 1m precision-entry READY ledger: strictly >90% over at least 100 resolved closed trades, <=3 actionable entries per UTC day (cap, never quota), clean event/candidate/outcome linkage, verified fees/slippage, and independent out-of-sample evidence. 15m preapproval and research-only cohorts are baseline diagnostics only. Official final-gate approval remains separate; no live trading.'}
    STATE.write_text(json.dumps(st,indent=2)+'\n');REPORT.write_text(json.dumps(report,indent=2)+'\n')
    print(json.dumps({'candle':now,'active':len(st['active']),'wins':st['wins'],'losses':st['losses'],'timeouts':st['timeouts'],'win_rate_pct':wr,'decision':d.decision if new_candle else 'TRACKING','gate_version':d.gate_version} if new_candle else {'candle':now,'active':len(st['active']),'wins':st['wins'],'losses':st['losses'],'timeouts':st['timeouts'],'win_rate_pct':wr,'decision':'TRACKING'}),flush=True)
   except Exception as e:print(json.dumps({'error':type(e).__name__+':'+str(e)[:180],'decision':'NO_TRADE','execution_enabled':False}),flush=True)
