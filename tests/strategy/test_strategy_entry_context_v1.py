@@ -101,3 +101,49 @@ def test_invalid_evaluator_run_manifest_reference_is_rejected():
         assert str(exc)=="ENTRY_CONTEXT_RUN_PROVENANCE_INVALID"
     else:
         raise AssertionError("invalid run provenance must not enter the setup context")
+
+
+def test_decimal_exact_three_r_context_is_accepted_for_both_directions():
+    for direction, stop, target in (
+        ("LONG", "49999.99", "50000.03"),
+        ("SHORT", "50000.01", "49999.97"),
+    ):
+        gate = evidence(direction)
+        ctx = build_entry_context(
+            source="gateio_public_spot", symbol="BTC_USDT", candidate_time=NOW,
+            policy_version="decimal-boundary-test", direction=direction,
+            entry="50000.00", stop=stop, target=target, gate_evidence=gate,
+        )
+        assert ctx["planned_rr"] == 3.0
+        assert verify_entry_context(
+            ctx, gate_evidence=gate, now_s=NOW, expected_direction=direction
+        ) == (True, None)
+
+
+def test_decimal_just_below_three_r_context_is_rejected():
+    gate = evidence("LONG")
+    try:
+        build_entry_context(
+            source="gateio_public_spot", symbol="BTC_USDT", candidate_time=NOW,
+            policy_version="decimal-boundary-test", direction="LONG",
+            entry="50000.00", stop="49999.99", target="50000.029999",
+            gate_evidence=gate,
+        )
+    except ValueError as exc:
+        assert str(exc) == "ENTRY_CONTEXT_RR_BELOW_MINIMUM"
+    else:
+        raise AssertionError("sub-3R geometry must remain rejected")
+
+
+def test_decimal_exact_three_r_context_rejects_bool_and_non_finite_values():
+    for bad in (True, float("nan"), float("inf")):
+        try:
+            build_entry_context(
+                source="gateio_public_spot", symbol="BTC_USDT", candidate_time=NOW,
+                policy_version="decimal-boundary-test", direction="LONG",
+                entry=100.0, stop=bad, target=103.0, gate_evidence=evidence(),
+            )
+        except ValueError as exc:
+            assert str(exc) == "ENTRY_CONTEXT_GEOMETRY_INVALID"
+        else:
+            raise AssertionError("invalid geometry must be rejected")

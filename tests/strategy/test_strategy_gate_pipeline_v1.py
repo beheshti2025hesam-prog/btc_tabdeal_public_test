@@ -209,3 +209,41 @@ def test_structural_event_presence_uses_independent_candidate_direction_when_pro
     assert result["final_decision"] == "NO_TRADE"
     assert result["execution_enabled"] is False
     assert result["orders_placed"] is False
+
+
+def test_forward_risk_geometry_gate_uses_exact_decimal_three_r_for_both_sides():
+    from types import SimpleNamespace
+    from forward.strategy_gate_pipeline_v1 import evaluate_risk_evidence
+
+    observed = datetime(2026, 12, 11, tzinfo=timezone.utc)
+    confirmation = SimpleNamespace(state="CONFIRMED_LONG")
+    vectors = (
+        ("LONG", "50000.00", "49999.99", "50000.03"),
+        ("SHORT", "50000.00", "50000.01", "49999.97"),
+    )
+    for direction, entry, stop, target in vectors:
+        proposal = SimpleNamespace(
+            direction=direction, entry=entry, stop_loss=stop, take_profit=target
+        )
+        result = evaluate_risk_evidence(
+            proposal=proposal, confirmation=confirmation, observed_at=observed
+        )
+        assert result["geometry_ok"] is True
+        assert result["rr_ok"] is True
+
+
+def test_forward_risk_geometry_gate_rejects_decimal_ratio_below_three():
+    from types import SimpleNamespace
+    from forward.strategy_gate_pipeline_v1 import evaluate_risk_evidence
+
+    proposal = SimpleNamespace(
+        direction="LONG", entry="50000.00", stop_loss="49999.99",
+        take_profit="50000.029999",
+    )
+    confirmation = SimpleNamespace(state="CONFIRMED_LONG")
+    result = evaluate_risk_evidence(
+        proposal=proposal, confirmation=confirmation,
+        observed_at=datetime(2026, 12, 11, tzinfo=timezone.utc),
+    )
+    assert result["geometry_ok"] is True
+    assert result["rr_ok"] is False

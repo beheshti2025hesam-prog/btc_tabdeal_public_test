@@ -9,6 +9,8 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 import math
 from typing import Mapping, Sequence
+from decimal import Decimal, localcontext
+from core.risk.decimal_math import decimal_ratio, as_finite_decimal, ratio_meets_minimum
 from .universal_indicator_engine_v1 import OHLCVBar, calculate_indicators, normalize_bars
 
 FAMILY_ID = "range_mean_reversion"
@@ -137,7 +139,14 @@ def evaluate_range_strategy(*, source: str, symbol: str, timeframe: str,
         return _no("OBSERVATION_TIME_NOT_TIMEZONE_AWARE")
     if not isinstance(cost_model, CostModel) or not isinstance(cost_model.model_id, str) or not cost_model.model_id.strip():
         return _no("COST_MODEL_REQUIRED")
-    if isinstance(cost_model.round_trip_cost_fraction, bool) or not isinstance(cost_model.round_trip_cost_fraction, (int, float)) or not math.isfinite(float(cost_model.round_trip_cost_fraction)) or cost_model.round_trip_cost_fraction < 0:
+    try:
+        cost_fraction_d = as_finite_decimal(cost_model.round_trip_cost_fraction)
+        if cost_fraction_d < 0:
+            raise ValueError("NEGATIVE_COST_FRACTION")
+        cost_fraction = float(cost_fraction_d)
+        if not math.isfinite(cost_fraction):
+            raise ValueError("NON_FINITE_COST_FRACTION")
+    except (TypeError, ValueError, OverflowError):
         return _no("COST_MODEL_INVALID", observed_at, getattr(cost_model, "model_id", "UNSET"))
     observed_at = observed_at.astimezone(timezone.utc)
     s15, err = _valid_series(bars_15m, seconds=900, minimum=MIN_BARS_15M, observed_at=observed_at)
@@ -206,22 +215,45 @@ def evaluate_range_strategy(*, source: str, symbol: str, timeframe: str,
         and rsi > 55.0 and rsi < rsi_prev and mfi < mfi_prev and mfi > 40.0)
     if long_setup == short_setup:
         return _no("NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL", observed_at, cost_model.model_id, features)
-    entry, buffer = current.close, STOP_BUFFER_ATR * atr
-    if long_setup:
-        direction, stop, target = "LONG", current.low - buffer, midpoint
-        if not stop < entry < target: return _no("INVALID_LONG_RANGE_GEOMETRY", observed_at, cost_model.model_id, features)
-    else:
-        direction, stop, target = "SHORT", current.high + buffer, midpoint
-        if not target < entry < stop: return _no("INVALID_SHORT_RANGE_GEOMETRY", observed_at, cost_model.model_id, features)
-    risk, reward = abs(entry - stop), abs(target - entry)
-    cost = entry * float(cost_model.round_trip_cost_fraction)
-    gross_rr = reward / risk
-    net_reward = reward - cost
-    net_rr = net_reward / (risk + cost) if risk + cost > 0 else -math.inf
+    try:
+        with localcontext() as decimal_context:
+            decimal_context.prec = 80
+            entry_d = as_finite_decimal(current.close)
+            atr_d = as_finite_decimal(atr)
+            buffer_d = Decimal(str(STOP_BUFFER_ATR)) * atr_d
+            lower_d, upper_d = as_finite_decimal(lower), as_finite_decimal(upper)
+            midpoint_d = (lower_d + upper_d) / Decimal("2")
+            if long_setup:
+                direction = "LONG"
+                stop_d, target_d = as_finite_decimal(current.low) - buffer_d, midpoint_d
+                if not stop_d < entry_d < target_d:
+                    return _no("INVALID_LONG_RANGE_GEOMETRY", observed_at, cost_model.model_id, features)
+            else:
+                direction = "SHORT"
+                stop_d, target_d = as_finite_decimal(current.high) + buffer_d, midpoint_d
+                if not target_d < entry_d < stop_d:
+                    return _no("INVALID_SHORT_RANGE_GEOMETRY", observed_at, cost_model.model_id, features)
+            if min(entry_d, stop_d, target_d) <= 0 or cost_fraction_d < 0:
+                raise ValueError("INVALID_RANGE_PRICE_OR_COST")
+            risk_d, reward_d = abs(entry_d-stop_d), abs(target_d-entry_d)
+            cost_d = entry_d * cost_fraction_d
+            gross_rr_d = decimal_ratio(reward_d, risk_d)
+            net_reward_d = reward_d - cost_d
+            net_rr_d = decimal_ratio(net_reward_d, risk_d + cost_d)
+        entry, stop, target = float(entry_d), float(stop_d), float(target_d)
+        cost = float(cost_d)
+        gross_rr, net_rr = float(gross_rr_d), float(net_rr_d)
+        net_reward = float(net_reward_d)
+        if not all(math.isfinite(v) for v in (entry, stop, target, cost, gross_rr, net_rr, net_reward)):
+            raise ValueError("NON_FINITE_COST_ADJUSTED_GEOMETRY")
+    except (TypeError, ValueError, OverflowError):
+        return _no("COST_ADJUSTED_GEOMETRY_INVALID", observed_at, cost_model.model_id, features)
     features.update({"signal_open": current.open, "signal_high": current.high, "signal_low": current.low,
-        "signal_close": current.close, "cost_fraction": float(cost_model.round_trip_cost_fraction),
+        "signal_close": current.close, "cost_fraction": cost_fraction,
         "estimated_round_trip_cost_price": cost, "gross_rr": gross_rr, "net_rr_estimate": net_rr})
-    if net_reward <= 0 or net_rr < MIN_NET_RR_RESEARCH:
+    if net_reward_d <= 0 or not ratio_meets_minimum(
+        net_reward_d, risk_d + cost_d, Decimal(str(MIN_NET_RR_RESEARCH))
+    ):
         return _no("COST_ADJUSTED_NET_RR_BELOW_RESEARCH_FLOOR", observed_at, cost_model.model_id, features)
     return RangeCandidate(FAMILY_ID, FAMILY_VERSION, POLICY_ID, POLICY_VERSION, "RESEARCH_CANDIDATE",
         direction, observed_at.isoformat(), entry, stop, target, round(gross_rr, 6), round(net_rr, 6),

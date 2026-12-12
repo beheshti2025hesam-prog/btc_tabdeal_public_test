@@ -43,6 +43,9 @@ def risk_checks(state="PASS", observed_at=OBS):
         "entry_stop_target_geometry_valid",
         "risk_reward_gate_passed",
         "execution_disabled",
+        "portfolio_exposure",
+        "account_equity_and_sizing",
+        "execution_cost_model",
     )
     return tuple(RiskCheck(n, state, "forward:risk:" + n, observed_at) for n in names)
 

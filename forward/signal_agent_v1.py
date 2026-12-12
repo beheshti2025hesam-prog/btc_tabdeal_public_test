@@ -8,9 +8,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, localcontext
 from typing import Sequence
 
+from core.risk.decimal_math import as_finite_decimal, ratio_meets_minimum
 from .confirmation_engine_v1 import ConfirmationCheck, ConfirmationEngineV1
 from .confirmation_policy_v1 import ConfirmationPolicyV1
 from .decision_engine_v1 import DecisionEngineV1, DecisionResult
@@ -103,31 +104,29 @@ class SignalAgentV1:
         if geometry is None:
             return ("RISK_GEOMETRY_MISSING",)
         try:
-            if any(isinstance(v, bool) for v in (geometry.entry, geometry.stop_loss, geometry.take_profit)):
-                return ("RISK_GEOMETRY_INVALID_NUMBER",)
-            entry, stop, target = (
-                Decimal(str(geometry.entry)),
-                Decimal(str(geometry.stop_loss)),
-                Decimal(str(geometry.take_profit)),
-            )
-        except (InvalidOperation, TypeError, ValueError):
+            with localcontext() as decimal_context:
+                decimal_context.prec = 80
+                entry = as_finite_decimal(geometry.entry, allow_string=True)
+                stop = as_finite_decimal(geometry.stop_loss, allow_string=True)
+                target = as_finite_decimal(geometry.take_profit, allow_string=True)
+                if not all(v > 0 for v in (entry, stop, target)):
+                    return ("RISK_GEOMETRY_INVALID_NUMBER",)
+                if direction == "BULLISH":
+                    if not stop < entry < target:
+                        return ("LONG_RISK_GEOMETRY_ORDER_INVALID",)
+                    risk, reward = entry - stop, target - entry
+                elif direction == "BEARISH":
+                    if not target < entry < stop:
+                        return ("SHORT_RISK_GEOMETRY_ORDER_INVALID",)
+                    risk, reward = stop - entry, entry - target
+                else:
+                    return ("RISK_GEOMETRY_DIRECTION_UNKNOWN",)
+                if risk <= 0 or reward <= 0:
+                    return ("RISK_GEOMETRY_NON_POSITIVE_DISTANCE",)
+                if not ratio_meets_minimum(reward, risk, cls.MIN_REWARD_RISK):
+                    return ("RISK_REWARD_BELOW_MINIMUM_3_TO_1",)
+        except (InvalidOperation, TypeError, ValueError, OverflowError):
             return ("RISK_GEOMETRY_INVALID_NUMBER",)
-        if not all(v.is_finite() and v > 0 for v in (entry, stop, target)):
-            return ("RISK_GEOMETRY_INVALID_NUMBER",)
-        if direction == "BULLISH":
-            if not stop < entry < target:
-                return ("LONG_RISK_GEOMETRY_ORDER_INVALID",)
-            risk, reward = entry - stop, target - entry
-        elif direction == "BEARISH":
-            if not target < entry < stop:
-                return ("SHORT_RISK_GEOMETRY_ORDER_INVALID",)
-            risk, reward = stop - entry, entry - target
-        else:
-            return ("RISK_GEOMETRY_DIRECTION_UNKNOWN",)
-        if risk <= 0 or reward <= 0:
-            return ("RISK_GEOMETRY_NON_POSITIVE_DISTANCE",)
-        if reward / risk < cls.MIN_REWARD_RISK:
-            return ("RISK_REWARD_BELOW_MINIMUM_3_TO_1",)
         return ()
 
     @staticmethod

@@ -202,6 +202,82 @@ class PrecisionEntryTests(unittest.TestCase):
         self.assertFalse(result["execution_enabled"])
         self.assertFalse(result["orders_placed"])
 
+    def test_exact_three_r_long_and_short_decimal_boundaries_are_accepted(self):
+        # These are exact 3R decimal geometries. Binary-float division used to
+        # produce 2.9999999992724042 and falsely reject both directions.
+        long_ctx = context(
+            planned_entry_price=50000.00,
+            entry_zone_low=49999.9975,
+            entry_zone_high=50000.00,
+            stop_price=49999.99,
+            target_price=50000.03,
+        )
+        short_ctx = context(
+            direction="SHORT",
+            planned_entry_price=50000.00,
+            entry_zone_low=50000.00,
+            entry_zone_high=50000.0025,
+            stop_price=50000.01,
+            target_price=49999.97,
+        )
+        for direction, ctx in (("LONG", long_ctx), ("SHORT", short_ctx)):
+            with self.subTest(direction=direction):
+                result = run(direction=direction, ctx=ctx)
+                self.assertNotIn("RISK_REWARD_BELOW_MINIMUM", result["reason_codes"])
+                self.assertNotEqual(result["state"], "BLOCKED")
+                self.assertGreaterEqual(result["evidence"].get("planned_rr_worst_case", 0), 3.0)
+
+    def test_decimal_rr_just_below_three_is_still_rejected(self):
+        ctx = context(
+            planned_entry_price=50000.00,
+            entry_zone_low=49999.9975,
+            entry_zone_high=50000.00,
+            stop_price=49999.99,
+            target_price=50000.029999,
+        )
+        result = run(ctx=ctx)
+        self.assertEqual(result["state"], "BLOCKED")
+        self.assertIn("RISK_REWARD_BELOW_MINIMUM", result["reason_codes"])
+
+    def test_decimal_rr_above_three_is_accepted(self):
+        ctx = context(
+            planned_entry_price=50000.00,
+            entry_zone_low=49999.9975,
+            entry_zone_high=50000.00,
+            stop_price=49999.99,
+            target_price=50000.030001,
+        )
+        result = run(ctx=ctx)
+        self.assertNotEqual(result["state"], "BLOCKED")
+        self.assertNotIn("RISK_REWARD_BELOW_MINIMUM", result["reason_codes"])
+
+    def test_precision_context_rejects_boolean_and_non_finite_numeric_values(self):
+        for bad in (True, False, float("nan"), float("inf"), float("-inf")):
+            with self.subTest(value=bad):
+                ctx = context(stop_price=bad)
+                result = run(ctx=ctx)
+                self.assertEqual(result["state"], "BLOCKED")
+                self.assertIn("ENTRY_CONTEXT_INVALID", result["reason_codes"])
+
+    def test_precision_rr_works_at_small_and_large_price_scales(self):
+        vectors = (
+            (0.0005, 0.00049999, 0.00050003),
+            (5000000000.0, 4999999999.99, 5000000000.03),
+        )
+        for entry, stop, target in vectors:
+            with self.subTest(entry=entry):
+                risk = entry - stop
+                width = risk * 0.25
+                ctx = context(
+                    planned_entry_price=entry,
+                    entry_zone_low=entry - width,
+                    entry_zone_high=entry,
+                    stop_price=stop,
+                    target_price=target,
+                )
+                result = run(ctx=ctx)
+                self.assertNotIn("RISK_REWARD_BELOW_MINIMUM", result["reason_codes"])
+
     def test_authority_never_enables_execution(self):
         result = run()
         self.assertEqual(result["authority"], "ADVISORY_ONLY_RISK_GATE_UNCHANGED")
