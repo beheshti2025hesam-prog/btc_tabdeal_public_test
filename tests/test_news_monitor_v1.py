@@ -6,7 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from core.market_intelligence.news_brain import MarketContext
+from core.market_intelligence.news_brain import MarketContext, NewsIntelligenceBrain, NewsItem
 from core.market_intelligence.news_monitor import NewsMonitorV1, SCHEMA_VERSION
 
 
@@ -214,6 +214,65 @@ class NewsMonitorTests(unittest.TestCase):
                 context=self.context, snapshot_path=self.path, interval_seconds=1,
             )
 
+
+
+    def test_future_publication_timestamps_never_count_as_fresh(self):
+        self.monitor.clock = lambda: NOW
+        brief = self._brief()
+        brief.provenance["source_health"] = [
+            {"source_id": "one_minute_future", "status": "ok",
+             "newest_published_at": (NOW + timedelta(minutes=1)).isoformat()},
+            {"source_id": "six_minutes_future", "status": "ok",
+             "newest_published_at": (NOW + timedelta(minutes=6)).isoformat()},
+            {"source_id": "naive_timestamp", "status": "ok",
+             "newest_published_at": "2026-10-31T11:00:00"},
+            {"source_id": "exactly_24h", "status": "ok",
+             "newest_published_at": (NOW - timedelta(hours=24)).isoformat()},
+            {"source_id": "exactly_72h", "status": "ok",
+             "newest_published_at": (NOW - timedelta(hours=72)).isoformat()},
+        ]
+        self.brain.run_from_registry.return_value = brief
+        snapshot = self.monitor.poll_once()
+        health = {x["source_id"]: x for x in snapshot["monitor"]["source_health"]}
+        self.assertEqual(health["one_minute_future"]["freshness_status"], "future")
+        self.assertEqual(health["six_minutes_future"]["freshness_status"], "future")
+        self.assertLess(health["one_minute_future"]["newest_age_minutes"], 0)
+        self.assertEqual(health["naive_timestamp"]["freshness_status"], "unknown")
+        self.assertEqual(health["naive_timestamp"]["newest_age_minutes"], None)
+        self.assertEqual(health["exactly_24h"]["freshness_status"], "fresh")
+        self.assertEqual(health["exactly_72h"]["freshness_status"], "aging")
+
+
+    def test_real_brain_to_monitor_pipeline_keeps_future_news_out_of_fresh_state(self):
+        class RealBrainAdapter:
+            def run_from_registry(inner_self, registry_path, context, *, now):
+                published_at = (now + timedelta(minutes=1)).isoformat()
+                brief = NewsIntelligenceBrain().analyze(
+                    [NewsItem(
+                        "Unexpected Bitcoin exchange hack and withdrawals suspended",
+                        source="VerifiedWire",
+                        url="https://verified.example/future-event",
+                        published_at=published_at,
+                    )],
+                    context,
+                    now=now,
+                )
+                brief.provenance["source_health"] = [{
+                    "source_id": "verified_wire",
+                    "status": "ok",
+                    "newest_published_at": published_at,
+                }]
+                return brief
+
+        self.monitor.brain = RealBrainAdapter()
+        snapshot = self.monitor.poll_once()
+        finding = snapshot["brief"]["findings"][0]
+        source = snapshot["monitor"]["source_health"][0]
+        self.assertEqual(finding["freshness"], "future_timestamp")
+        self.assertIn("NEWS_TIMESTAMP_SUSPECT", snapshot["brief"]["veto_flags"])
+        self.assertNotIn("HIGH_IMPACT_NEWS_REQUIRES_CONFIRMATION", snapshot["brief"]["veto_flags"])
+        self.assertEqual(source["freshness_status"], "future")
+        self.assertLess(source["newest_age_minutes"], 0)
 
 if __name__ == "__main__":
     unittest.main()

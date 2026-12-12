@@ -135,6 +135,23 @@ _HIGH_IMPACT = ("emergency", "unexpected", "surprise", "halted", "suspended", "d
                 "exploit", "breach", "theft", "attack", "rate decision", "cpi", "fomc", "war", "default",
                 "bankruptcy", "liquidation", "فوری")
 HIGH_IMPACT_CONFIRMATION_WINDOW_MINUTES = 180
+NEWS_ITEM_FRESH_MINUTES = 180
+NEWS_ITEM_RECENT_MINUTES = 24 * 60
+NEWS_ITEM_AGING_MINUTES = 72 * 60
+
+
+def _classify_news_age(age_minutes: float | None, *, source_level: bool = False) -> str:
+    """Classify publication age consistently; future timestamps never count as fresh."""
+    if age_minutes is None:
+        return "unknown"
+    if age_minutes < 0:
+        return "future"
+    if source_level:
+        return ("fresh" if age_minutes <= NEWS_ITEM_RECENT_MINUTES else
+                "aging" if age_minutes <= NEWS_ITEM_AGING_MINUTES else "stale")
+    return ("fresh" if age_minutes <= NEWS_ITEM_FRESH_MINUTES else
+            "recent" if age_minutes <= NEWS_ITEM_RECENT_MINUTES else
+            "aging" if age_minutes <= NEWS_ITEM_AGING_MINUTES else "stale")
 _MARKET_ALIASES = {
     # Broad market terms only; asset tickers/names are matched separately.
     "crypto": ("crypto", "cryptocurrency", "stablecoin", "blockchain",
@@ -190,6 +207,11 @@ def _parse_time(value: str) -> datetime | None:
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         return None
     return parsed.astimezone(timezone.utc)
+
+
+def _classify_source_freshness(age_minutes: float | None) -> str:
+    """Source-feed freshness uses 24h/72h bands, with the same future rule as items."""
+    return _classify_news_age(age_minutes, source_level=True)
 
 
 def _iso(value: datetime) -> str:
@@ -520,7 +542,10 @@ class NewsIntelligenceBrain:
 
     def analyze(self, items: Iterable[NewsItem], context: MarketContext,
                 *, now: datetime | None = None, source_failures: Sequence[str] = ()) -> NewsBrief:
-        now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+        now = now or datetime.now(timezone.utc)
+        if now.tzinfo is None or now.utcoffset() is None:
+            raise ValueError("news analysis clock must return a timezone-aware datetime")
+        now = now.astimezone(timezone.utc)
         candidates: dict[str, tuple[NewsItem, datetime | None]] = {}
         stale_count = 0
         irrelevant_count = 0
@@ -611,7 +636,8 @@ class NewsIntelligenceBrain:
             impact = 0.20 + min(0.45, len(categories) * 0.10) + (0.40 if title_has_high_impact else 0)
             impact = min(1.0, impact)
             age_minutes = (now - published).total_seconds() / 60 if published else None
-            freshness = "unknown" if age_minutes is None else "future_timestamp" if age_minutes < 0 else "fresh" if age_minutes <= 180 else "recent"
+            age_class = _classify_news_age(age_minutes)
+            freshness = "future_timestamp" if age_class == "future" else age_class
             caveats = []
             if age_minutes is None:
                 caveats.append("publication_time_unverified")

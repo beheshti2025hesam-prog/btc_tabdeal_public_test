@@ -432,5 +432,46 @@ class NewsBrainTests(unittest.TestCase):
         self.assertEqual(brief.suggested_action, "CONTEXT_ONLY")
 
 
+
+    def test_publication_age_boundaries_and_future_timestamps_fail_closed(self):
+        from datetime import timedelta
+        cases = [
+            (-1, "future_timestamp"),
+            (0, "fresh"),
+            (180, "fresh"),
+            (181, "recent"),
+            (24 * 60, "recent"),
+            (24 * 60 + 1, "aging"),
+            (72 * 60, "aging"),
+        ]
+        for age_minutes, expected in cases:
+            with self.subTest(age_minutes=age_minutes):
+                published = (NOW - timedelta(minutes=age_minutes)).isoformat()
+                item = NewsItem(
+                    "Unexpected Bitcoin exchange hack and withdrawals suspended",
+                    source="ExampleWire",
+                    url=f"https://example.test/freshness/{age_minutes}",
+                    published_at=published,
+                )
+                brief = self.brain.analyze(
+                    [item], MarketContext("crypto", "BTCUSDT", "range"),
+                    now=NOW,
+                )
+                self.assertEqual(brief.findings[0].freshness, expected)
+                if expected == "future_timestamp":
+                    self.assertIn("NEWS_TIMESTAMP_SUSPECT", brief.veto_flags)
+                    self.assertNotIn("HIGH_IMPACT_NEWS_REQUIRES_CONFIRMATION", brief.veto_flags)
+                elif age_minutes <= 180:
+                    self.assertIn("HIGH_IMPACT_NEWS_REQUIRES_CONFIRMATION", brief.veto_flags)
+
+    def test_naive_analysis_clock_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "timezone-aware"):
+            self.brain.analyze(
+                [NewsItem("Bitcoin ETF inflows rise", source="Wire",
+                          url="https://wire.example/story")],
+                MarketContext("crypto", "BTCUSDT", "range"),
+                now=datetime(2026, 10, 23, 12, 0),
+            )
+
 if __name__ == "__main__":
     unittest.main()
