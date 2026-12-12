@@ -123,7 +123,9 @@ def test_news_veto_overrides_confirmation_and_risk(monkeypatch):
         observed_at=datetime.now(timezone.utc), precision_entry_1m={"status": "READY"},
         news_context={"status": "READY", "veto_flags": ["HIGH_IMPACT_NEWS_REQUIRES_CONFIRMATION"]},
     )
-    candidate = result["selected_candidate"]
+    candidate = result["candidates"][0]
+    assert result["selected_candidate"] is None
+    assert result["selection_policy"] == "SINGLE_CANDIDATE_DIAGNOSTIC_ONLY"
     assert result["status"] == "BLOCKED_NEWS_VETO"
     assert candidate["confirmation"]["state"] == "UNCONFIRMED"
     assert candidate["risk"]["state"] == "RISK_REJECTED"
@@ -138,7 +140,8 @@ def test_missing_news_context_and_precision_remain_fail_closed(monkeypatch):
         news_context=None,
     )
     assert result["status"] == "BLOCKED_NEWS_VETO"
-    assert "NEWS_CONTEXT_NOT_READY" in result["selected_candidate"]["news_veto_flags"]
+    assert result["selected_candidate"] is None
+    assert "NEWS_CONTEXT_NOT_READY" in result["candidates"][0]["news_veto_flags"]
 
 
 def test_noncanonical_source_and_missing_history_block(monkeypatch):
@@ -246,3 +249,20 @@ def test_mother_blocks_when_multiple_candidates_pass_every_gate(monkeypatch):
     assert result["selection_policy"] == "AMBIGUOUS_MULTIPLE_FULLY_GATED_CANDIDATES"
     assert result["status"] == "MULTIPLE_ELIGIBLE_CANDIDATES_REVIEW_REQUIRED"
     assert result["reason_codes"] == ["MULTIPLE_ELIGIBLE_CANDIDATES_REVIEW_REQUIRED"]
+
+
+def test_single_candidate_waiting_for_precision_is_diagnostic_not_selected(monkeypatch):
+    _patch_engines(monkeypatch)
+    result = lane.evaluate_strategy_family_paper_lane(
+        data=_inputs(),
+        structure={"status": "OBSERVED", "regime": "DOWNTREND", "events": ["BOS_BEARISH"]},
+        observed_at=datetime.now(timezone.utc),
+        precision_entry_1m={"status": "BLOCKED"},
+        news_context={"status": "READY", "veto_flags": []},
+    )
+    assert result["candidate_count"] == 1
+    assert result["eligible_candidate_count"] == 0
+    assert result["candidates"][0]["status"] == "WAITING_FOR_1M_PRECISION"
+    assert result["selected_candidate"] is None
+    assert result["selected_candidate_id"] is None
+    assert result["selection_policy"] == "SINGLE_CANDIDATE_DIAGNOSTIC_ONLY"
