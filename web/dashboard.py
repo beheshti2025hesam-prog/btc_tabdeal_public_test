@@ -19,6 +19,7 @@ from forward.trade_journal_view_v1 import configured_decision_journal, JournalPr
 from core.market_intelligence.news_brain import MarketContext, NewsIntelligenceBrain
 from core.market_intelligence.news_monitor import NewsMonitorV1
 from web.strategy_v2_dashboard_view import read_strategy_v2_dashboard, StrategyV2DashboardError
+from web.opportunity_performance_dashboard_view import read_opportunity_performance_dashboard, OpportunityPerformanceDashboardError
 from web.mother_runtime_dashboard_view import read_mother_runtime_dashboard, MotherRuntimeDashboardError
 from web.mother_chat_v1 import MotherChatError, MotherChatSecurityV1, build_chat_response, read_json_body
 from web.hoshyar_local_v1 import HoshyarConversationMemoryV1, HoshyarLocalAssistantV1, HoshyarLocalError, HoshyarLocalLLMV1
@@ -231,8 +232,8 @@ def _current_chart_batch_provenance():
     }
 
 HTML = r'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>HES Trade Agent</title><link rel="icon" href="/static/hes-mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/dashboard.css"><script src="/static/third_party/lightweight-charts/5.0.8/lightweight-charts.standalone.production.js" integrity="sha384-8J8e9bGIwf7e9BLO5rwf4zJwNRKcypGnvuGzORD/t4TrFA1gWbl3Hsi/RvyWwBKl" crossorigin="anonymous"></script></head><body><a class="skip-link" href="#main-content">Skip to dashboard content</a><main id="main-content" tabindex="-1"><header><div class="brand-lockup"><img class="brand-mark" src="/static/hes-mark.svg" alt="" aria-hidden="true"><div><h1 class="brand">HES Trade Agent</h1><div class="sub">Gate.io Public Spot · validated closed candles</div></div></div><div class="header-actions"><label class="language-control" for="languageSelect"><span>Language</span><select id="languageSelect" aria-label="Dashboard language"><option value="en">English</option><option value="fa">فارسی</option><option value="de">Deutsch</option><option value="fr">Français</option></select></label><span class="pill">HOLD / NO_TRADE_ONLY</span></div></header>
-<nav class="section-nav" aria-label="Dashboard sections"><a href="#marketPanel">Market</a><a href="#precisionEntryPanel">Entry</a><a href="#strategyV2Panel">Strategy</a><a href="#motherChatPanel">Command Center</a><a class="sr-only" href="#motherChatPanel">HES Command Center</a><div class="sr-only"><a href="#technicalIntelligencePanel">Indicators</a><a href="#motherPanel">Mother</a><a href="#newsRadarPanel">News</a><a href="#safetyPanel">Safety</a><a href="#journalPanel">Journal</a><a href="#documentationPanel">Documentation</a></div></nav>
+<title>HES Trade Agent</title><link rel="icon" href="/static/hes-official-logo.png" type="image/png"><link rel="stylesheet" href="/static/dashboard.css"><link rel="stylesheet" href="/static/dashboard-visual-first.css"><script src="/static/third_party/lightweight-charts/5.0.8/lightweight-charts.standalone.production.js" integrity="sha384-8J8e9bGIwf7e9BLO5rwf4zJwNRKcypGnvuGzORD/t4TrFA1gWbl3Hsi/RvyWwBKl" crossorigin="anonymous"></script></head><body><a class="skip-link" href="#main-content">Skip to dashboard content</a><main id="main-content" tabindex="-1"><header><div class="brand-lockup"><img class="brand-mark" src="/static/hes-official-emblem.png" alt="HES Trade Agent" aria-hidden="true"><div><h1 class="brand">HES Trade Agent</h1><div class="sub">Gate.io Public Spot · validated closed candles</div></div></div><div class="header-actions"><label class="language-control" for="languageSelect"><span>Language</span><select id="languageSelect" aria-label="Dashboard language"><option value="en">English</option><option value="fa">فارسی</option><option value="de">Deutsch</option><option value="fr">Français</option></select></label><span class="pill">HOLD / NO_TRADE_ONLY</span><span class="pill baseline-lock" title="Release integrity checked before service start">BASELINE LOCKED · FORWARD ONLY</span></div></header>
+<nav class="section-nav" aria-label="Dashboard sections"><a href="#marketPanel">Market</a><a href="#precisionEntryPanel">Entry</a><a href="#strategyV2Panel">Strategy</a><a href="#opportunityPerformancePanel">Opportunity</a><a href="#motherChatPanel">Command Center</a><a class="sr-only" href="#motherChatPanel">HES Command Center</a><div class="sr-only"><a href="#technicalIntelligencePanel">Indicators</a><a href="#motherPanel">Mother</a><a href="#newsRadarPanel">News</a><a href="#safetyPanel">Safety</a><a href="#journalPanel">Journal</a><a href="#documentationPanel">Documentation</a></div></nav>
 <section class="panel" id="marketPanel" aria-labelledby="marketTitle"><h2 class="panel-title" id="marketTitle">Market overview · Gate.io</h2><div class="toolbar"><label>Pair <select id="symbol"><option value="BTCUSDT">BTC / USDT</option><option value="ETHUSDT">ETH / USDT</option><option value="SOLUSDT">SOL / USDT</option></select></label><label>TF <select id="interval"><option>15m</option><option>1m</option><option>1h</option><option>4h</option></select></label><button id="refresh">Refresh</button><span class="muted" id="source">Validated Gate.io Public Spot feed</span><span class="muted">Market chart and indicators follow this symbol; Strategy/Mother decision panels remain BTC-canonical.</span></div>
 <div class="metrics"><div class="metric"><small>Last close</small><strong id="price" data-no-translate>—</strong></div><div class="metric"><small>UTC</small><strong id="stamp" data-no-translate class="stamp">—</strong></div><div class="metric"><small>Volume</small><strong id="volume" data-no-translate>—</strong></div><div class="metric"><small>Candles</small><strong id="count" data-no-translate>—</strong></div></div>
 <div class="panel chart-panel">
@@ -262,12 +263,63 @@ HTML = r'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name
 <div class="gate"><strong>Research-only · no signal or policy authority</strong><p class="muted">Indicators are grouped to avoid double-counting correlated evidence. Missing volume semantics disables volume-derived indicators only. This panel cannot generate signals, alter strategy thresholds, bypass Risk Gate, write journals, or place orders.</p></div>
 </div></details></section>
 <section class="panel" id="strategyV2Panel" aria-labelledby="strategyV2Title"><h2 class="panel-title" id="strategyV2Title">Canonical Strategy V2 · Paper evaluator</h2><div class="metrics"><div class="metric"><small>Canonical decision</small><strong id="v2Decision" data-no-translate>NO_TRADE</strong></div><div class="metric"><small>Evidence status</small><strong id="v2Status" data-no-translate role="status" aria-live="polite">Checking report…</strong></div><div class="metric"><small>Market regime</small><strong id="v2Regime" data-no-translate>UNKNOWN</strong></div><div class="metric"><small>Policy version</small><strong id="v2Version" data-no-translate>—</strong></div><div class="metric"><small>Paper outcomes</small><strong id="v2Outcomes" data-no-translate>—</strong></div><div class="metric"><small>Decision journal</small><strong id="v2Journal" data-no-translate>—</strong></div></div><p class="muted" id="v2Reasons" data-no-translate>Waiting for the canonical V2 evaluator report…</p><div class="gate"><strong>Gate.io data only · execution disabled</strong><p class="muted" id="v2Evidence" data-no-translate>This panel is a read-only projection of the existing Strategy Policy V2 evaluator and canonical journal. It does not calculate a second strategy or submit orders.</p></div></section>
-<section class="panel" id="motherPanel" aria-labelledby="motherTitle"><h2 class="panel-title" id="motherTitle"><span class="sr-only">Mother Orchestrator · canonical V2 evidence chain</span></h2><details class="panel-disclosure"><summary class="panel-disclosure-summary" aria-label="Show Mother details" title="Show Mother details"><span class="sr-only">Show Mother details</span></summary><div class="panel-disclosure-body"><div class="metrics"><div class="metric"><small>Orchestration</small><strong id="motherStatus" data-no-translate role="status" aria-live="polite">BLOCKED</strong></div><div class="metric"><small>Independent witness</small><strong id="motherWitness" data-no-translate>NOT VERIFIED</strong></div><div class="metric"><small>Trace / audit</small><strong id="motherTrace" data-no-translate>—</strong></div></div><p class="muted" id="motherReasons" data-no-translate>Waiting for live Gate.io data and runtime specialist evaluation…</p><p class="muted" id="motherPaperGate" data-no-translate>Paper simulation gate: awaiting recovery and activation evidence…</p><div class="gate"><strong>Paper portfolio · read-only</strong><p class="muted" id="motherPaperPortfolio" data-no-translate>Paper portfolio: waiting for a fresh, verified evaluator report…</p></div><div class="gate"><strong>Strategy-family paper lane</strong><p class="muted" id="motherFamilyLane" data-no-translate>Waiting for strategy-family shadow evidence…</p></div><ul id="motherStages" data-no-translate><li class="muted">No verified orchestration stages.</li></ul><div class="gate"><strong>Observation only · execution disabled</strong><p class="muted" id="motherEvidence" data-no-translate>Mother runs the seven HES specialist evaluators against the current validated Gate.io snapshot. It uses the shared persisted data path and cannot authorize orders.</p></div></div></details></section>
+<section class="panel" id="opportunityPerformancePanel" aria-labelledby="opportunityPerformanceTitle">
+<div class="evidence-panel-heading"><div><h2 class="panel-title" id="opportunityPerformanceTitle">Opportunity → Performance · evidence funnel</h2><p class="evidence-panel-subtitle">Candidate discovery, gate progression, strategy-family cohorts and Paper/research outcomes.</p></div><a class="evidence-crosslink" href="#journalPanel">Decision Journal <span aria-hidden="true">↗</span></a></div>
+<div class="evidence-rolebar evidence-rolebar-opportunity"><span class="evidence-role-icon" aria-hidden="true">◎</span><p><strong>این بخش چه چیزی را می‌سنجد؟</strong> مسیر فرصت بازار از شناسایی تا عبور از گیت‌ها و نتیجهٔ Paper/Research. ارزیابی درست یا غلط بودن تصمیم مادر و سود/زیان واقعی در ژورنال ثبت می‌شود.</p></div>
+<p class="muted" id="opportunityPerformanceStatus" role="status" aria-live="polite">Loading verified candidate, gate and outcome evidence…</p>
+<div class="metrics" aria-label="Opportunity funnel metrics">
+<div class="metric"><small>Live regime / family</small><strong id="oppRegimeFamily" data-no-translate>—</strong></div>
+<div class="metric"><small>Strategy candidates</small><strong id="oppCandidates" data-no-translate>—</strong></div>
+<div class="metric"><small>Active candidates (latest run)</small><strong id="oppActiveCandidates" data-no-translate>—</strong></div>
+<div class="metric"><small>Confirmation passed</small><strong id="oppConfirmed" data-no-translate>—</strong></div>
+<div class="metric"><small>Risk approved</small><strong id="oppRiskApproved" data-no-translate>—</strong></div>
+<div class="metric"><small>Paper preapproval</small><strong id="oppPaperEligible" data-no-translate>—</strong></div>
+<div class="metric"><small>Outcome records</small><strong id="oppOutcomes" data-no-translate>—</strong></div>
+<div class="metric"><small>Performance-eligible Paper outcomes</small><strong id="oppPerformanceEligible" data-no-translate>—</strong></div>
+<div class="metric"><small>Direction split · LONG / SHORT</small><strong id="oppDirection" data-no-translate>—</strong></div>
+</div>
+<p class="muted" id="oppRuntimeBlocker">Waiting for current family-routing and candidate-generation authorization…</p>
+<h3 class="opportunity-section-title"><span>01</span> Candidate funnel · Gate progression</h3>
+<div class="journal-scroll"><table class="journal-table"><caption class="sr-only">Candidate gate check counts, not mutually exclusive across checks</caption><thead><tr><th>Gate / check</th><th>Passed</th><th>Rejected</th><th>Unknown</th></tr></thead><tbody id="opportunityGateRows"><tr><td colspan="4">No verified gate evidence loaded.</td></tr></tbody></table></div>
+<h3 class="opportunity-section-title"><span>02</span> Strategy-family scorecard</h3>
+<div class="journal-scroll"><table class="journal-table"><caption class="sr-only">Family candidate and outcome cohorts</caption><thead><tr><th>Family / version</th><th>Activation</th><th>Candidates</th><th>Outcomes</th><th>Raw W / L</th><th>Eligible</th></tr></thead><tbody id="opportunityFamilyRows"><tr><td colspan="6">No family evidence loaded.</td></tr></tbody></table></div>
+<h3 class="opportunity-section-title"><span>03</span> Range V2 · research-only discovery</h3>
+<p class="muted" id="rangeResearchStatus" role="status" aria-live="polite">Waiting for the latest source-verified Range research replay…</p>
+<div class="metrics" aria-label="Range research replay metrics">
+<div class="metric"><small>Range setups evaluated (last report)</small><strong id="rangeEvaluated" data-no-translate>—</strong></div>
+<div class="metric"><small>Range research candidates</small><strong id="rangeCandidates" data-no-translate>—</strong></div>
+<div class="metric"><small>Activation / Paper authority</small><strong id="rangeActivation" data-no-translate>—</strong></div>
+</div>
+<div class="journal-scroll"><table class="journal-table"><caption class="sr-only">Range research first-failure attribution</caption><thead><tr><th>First failure reason</th><th>Count</th><th>Share</th></tr></thead><tbody id="rangeFirstFailRows"><tr><td colspan="3">No source-verified Range replay loaded.</td></tr></tbody></table></div>
+<p class="muted" id="rangeResearchNote">Range replay is research-only. Each setup is counted at its first failing condition; these are not independent per-gate failure counts.</p>
+<h3 class="opportunity-section-title"><span>04</span> Indicator · research-only forward lane</h3>
+<p class="muted" id="indicatorResearchStatus" role="status" aria-live="polite">Waiting for the canonical Indicator forward report and ledgers…</p>
+<div class="metrics" aria-label="Indicator research-only forward metrics">
+<div class="metric"><small>Decision records</small><strong id="indicatorDecisionRecords" data-no-translate>—</strong></div>
+<div class="metric"><small>Research-only opens</small><strong id="indicatorResearchOpens" data-no-translate>—</strong></div>
+<div class="metric"><small>Resolved outcomes</small><strong id="indicatorOutcomes" data-no-translate>—</strong></div>
+<div class="metric"><small>Active research positions</small><strong id="indicatorActive" data-no-translate>—</strong></div>
+<div class="metric"><small>Raw TP / SL · research only</small><strong id="indicatorRawResults" data-no-translate>—</strong></div>
+<div class="metric"><small>Performance eligible</small><strong id="indicatorEligible" data-no-translate>—</strong></div>
+<div class="metric"><small>Authorized Paper trades</small><strong id="indicatorAuthorizedPaper" data-no-translate>—</strong></div>
+</div>
+<div class="journal-scroll"><table class="journal-table"><caption class="sr-only">Indicator research-only decision status counts</caption><thead><tr><th>Decision status</th><th>Records</th></tr></thead><tbody id="indicatorStatusRows"><tr><td colspan="2">No verified Indicator research evidence loaded.</td></tr></tbody></table></div>
+<p class="muted">Most frequent reason tags (non-exclusive)</p>
+<ul id="indicatorReasonRows"><li class="muted">No verified Indicator reason tags loaded.</li></ul>
+<p class="muted" id="indicatorResearchNote">Indicator outcomes remain research-only and are not performance-eligible or approved Paper trades.</p>
+<p class="muted" id="oppPaperAuthority">Approved Paper trade count is waiting for canonical authority evidence.</p>
+<h3>Most frequent rejection reasons</h3>
+<ul id="opportunityReasonRows"><li class="muted">No verified rejection reasons loaded.</li></ul>
+<div class="evidence-cohort-note"><strong>Paper / Research outcome cohorts</strong><p class="muted" id="oppOutcomeDetails">Performance and cost metrics are waiting for verified outcome evidence.</p><p class="muted">Win rates and net-R shown here belong to the Paper/Research evaluation cohorts and may use assumptions. They are not the Journal's 24-hour decision verdict, verified win rate or realized USDT PnL.</p></div>
+<p class="muted" id="oppDataQuality">Data integrity and attribution checks are waiting for verified evidence.</p>
+<div class="gate"><strong>Read-only evidence · no threshold relaxation</strong><p class="muted">Counts are attributed to their own cohorts; gate reasons can overlap and must not be summed as unique opportunities. Research-only and preapproval outcomes are not performance-eligible. Cost and net-R figures remain assumption-based until independently verified. The 100-outcome milestone is a later evidence requirement, not an operating objective. Risk Gate and live execution remain unchanged.</p></div>
+</section><section class="panel" id="motherPanel" aria-labelledby="motherTitle"><h2 class="panel-title" id="motherTitle"><span class="sr-only">Mother Orchestrator · canonical V2 evidence chain</span></h2><details class="panel-disclosure"><summary class="panel-disclosure-summary" aria-label="Show Mother details" title="Show Mother details"><span class="sr-only">Show Mother details</span></summary><div class="panel-disclosure-body"><div class="metrics"><div class="metric"><small>Orchestration</small><strong id="motherStatus" data-no-translate role="status" aria-live="polite">BLOCKED</strong></div><div class="metric"><small>Independent witness</small><strong id="motherWitness" data-no-translate>NOT VERIFIED</strong></div><div class="metric"><small>Trace / audit</small><strong id="motherTrace" data-no-translate>—</strong></div></div><p class="muted" id="motherReasons" data-no-translate>Waiting for live Gate.io data and runtime specialist evaluation…</p><p class="muted" id="motherPaperGate" data-no-translate>Paper simulation gate: awaiting recovery and activation evidence…</p><div class="gate"><strong>Paper portfolio · read-only</strong><p class="muted" id="motherPaperPortfolio" data-no-translate>Paper portfolio: waiting for a fresh, verified evaluator report…</p></div><div class="gate"><strong>Strategy-family paper lane</strong><p class="muted" id="motherFamilyLane" data-no-translate>Waiting for strategy-family shadow evidence…</p></div><ul id="motherStages" data-no-translate><li class="muted">No verified orchestration stages.</li></ul><div class="gate"><strong>Observation only · execution disabled</strong><p class="muted" id="motherEvidence" data-no-translate>Mother runs the seven HES specialist evaluators against the current validated Gate.io snapshot. It uses the shared persisted data path and cannot authorize orders.</p></div></div></details></section>
 <section class="panel" id="motherChatPanel" aria-labelledby="motherChatTitle"><h2 class="panel-title" id="motherChatTitle">HES Trade AI · Private local AI — Mother Command Center</h2><p class="muted">Deterministic, multilingual, read-only access to the existing Mother specialists and evidence. No paid API or external LLM is used; the optional local model remains disabled unless separately accepted. Mother and Risk remain the only decision authorities. No account access, order tools, policy changes or journal writes.</p><div id="motherChatLogin"><form id="motherChatLoginForm"><label for="motherChatToken">Local access token</label><input id="motherChatToken" type="password" autocomplete="current-password" maxlength="256" required><button id="motherChatUnlock" type="submit">Unlock HES Command Center</button><p class="muted" id="motherChatLoginStatus" role="status" aria-live="polite">Access is disabled until the operator configures the local token file.</p></form></div><div id="motherChatWorkspace" hidden><p class="muted" id="motherChatMemoryStatus" role="status" aria-live="polite">Local model is disabled; deterministic Mother chat remains active.</p><div id="motherChatMessages" class="mother-chat-messages" role="log" aria-live="polite" aria-relevant="additions text"><p class="muted">Ask about Mother status, specialist stages, a decision, the market, journal, news or diagnostics.</p></div><form id="motherChatForm"><label for="motherChatLanguage">Response language</label><select id="motherChatLanguage" name="language" aria-label="Response language" data-no-translate><option value="auto">Auto · match message</option><option value="fa">فارسی</option><option value="en">English</option><option value="de">Deutsch</option><option value="fr">Français</option></select><label for="motherChatInput">Message HES Trade AI / Mother</label><textarea id="motherChatInput" rows="2" maxlength="1000" required placeholder="مثلاً: چرا تصمیم مادر عدم ترید است؟"></textarea><div class="mother-chat-actions"><button id="motherChatSend" type="submit">Send</button><button id="motherChatClearMemory" type="button" class="secondary" disabled>Clear local memory</button><button id="motherChatLogout" type="button" class="secondary">Lock</button></div></form></div><div class="gate"><strong>Safety boundary</strong><p class="muted">Mother explains recorded evidence; it does not create a new signal. Gate.io Public Spot BTC_USDT remains the sole analysis source. Execution, account access and all write actions remain disabled.</p></div></section>
 <section class="panel" id="newsRadarPanel" aria-labelledby="newsTitle"><h2 class="panel-title" id="newsTitle">News<span class="sr-only">News Radar · read-only evidence</span></h2><details class="panel-disclosure"><summary class="panel-disclosure-summary" aria-label="Show news details" title="Show news details"><span class="sr-only">Show news details</span></summary><div class="panel-disclosure-body"><div class="metrics"><div class="metric"><small>Monitor</small><strong id="newsStatus" data-no-translate role="status" aria-live="polite">BLOCKED</strong></div><div class="metric"><small>Qualified coverage</small><strong id="newsCoverage" data-no-translate>UNKNOWN</strong></div><div class="metric"><small>Sources OK / empty / failed</small><strong id="newsSources" data-no-translate>0 / 0 / 0</strong></div><div class="metric"><small>International / domestic / venue</small><strong id="newsScopes" data-no-translate>0 / 0 / 0</strong></div><div class="metric"><small>Fresh / aging / stale / future / empty / failed / unknown</small><strong id="newsFreshness" data-no-translate>0 / 0 / 0 / 0 / 0 / 0 / 0</strong></div><div class="metric"><small>Last poll (UTC)</small><strong id="newsLastPoll" data-no-translate>—</strong></div></div><p class="muted" id="newsSummary" data-no-translate>Waiting for verified news evidence…</p><p class="muted" id="newsFlags" data-no-translate>News does not originate trade direction or authorize execution.</p><ul id="newsItems" data-no-translate><li class="muted">No verified headlines loaded.</li></ul><h3>Per-source health and freshness</h3><ul id="newsSourceDetails" data-no-translate><li class="muted">No per-source health loaded.</li></ul><div class="gate"><strong>Context only · no trade authorization</strong><p class="muted">Gate.io remains the sole live market-data source. Gate.io announcements are venue-operational news only; candles, indicators and chart data never come from news feeds. News coverage is explicitly partial where shown.</p></div></div></details></section>
 <section class="panel" id="safetyPanel" aria-labelledby="safetyTitle"><h2 class="panel-title" id="safetyTitle">Safety<span class="sr-only">Decision and safety gates</span></h2><details class="panel-disclosure"><summary class="panel-disclosure-summary" aria-label="Show safety details" title="Show safety details"><span class="sr-only">Show safety details</span></summary><div class="panel-disclosure-body"><div class="gate"><strong>Execution: disabled</strong><p class="muted">This dashboard has no order-submit route. A global chart price is not an executable venue quote. Symbol mapping, venue filters, spread/slippage, risk approval, idempotency and fill reconciliation must pass before a venue adapter can be enabled.</p></div><div class="metrics"><div class="metric"><small>Decision mode</small><strong>NO_TRADE_ONLY</strong></div><div class="metric"><small>Account access</small><strong>None</strong></div><div class="metric"><small>Order actions</small><strong>Disabled</strong></div></div></div></details></section>
 <section class="panel" id="documentationPanel" aria-labelledby="documentationTitle" data-no-translate><div class="toolbar documentation-heading"><div><h2 class="panel-title" id="documentationTitle">Documentation</h2><p class="muted" id="documentationIntro">Project DNA, architecture, roadmap and operational knowledge in four languages.</p></div><span class="pill" id="documentationSafety">READ ONLY</span></div><details class="panel-disclosure"><summary class="panel-disclosure-summary" aria-label="Show documentation details" title="Show documentation details"><span class="sr-only">Show documentation details</span></summary><div class="panel-disclosure-body"><div class="documentation-controls"><label for="documentationSearch" id="documentationSearchLabel">Search documentation</label><input id="documentationSearch" type="search" maxlength="120" autocomplete="off" placeholder="Search titles and content"><label for="documentationCategory" id="documentationCategoryLabel">Category</label><select id="documentationCategory"><option value="">All categories</option></select><span class="muted" id="documentationStatus" role="status" aria-live="polite">Loading documentation…</span></div><div class="documentation-layout"><nav class="documentation-index" id="documentationIndex" aria-label="Documentation pages"><p class="muted">Loading…</p></nav><article class="documentation-article" id="documentationArticle" aria-live="polite"><p class="muted">Select a document.</p></article></div><div class="documentation-sources"><h3 id="documentationSourcesTitle">Source register</h3><ul id="documentationSources"></ul></div><p class="muted documentation-disclaimer" id="documentationDisclaimer">Reference material only. This section cannot change strategy, risk policy, journals or orders.</p></div></details></section>
-<section class="panel" id="journalPanel" aria-labelledby="journalTitle"><div class="toolbar"><div><h2 class="panel-title" id="journalTitle">Journal<span class="sr-only">Trade Journal · Decision & Learning Evidence</span></h2><div class="muted">Immutable forward decisions only. Executed trades and realized outcomes are not inferred from a signal.</div></div><button id="journalRefresh" type="button">Refresh</button></div><details class="panel-disclosure"><summary class="panel-disclosure-summary" aria-label="Show journal details" title="Show journal details"><span class="sr-only">Show journal details</span></summary><div class="panel-disclosure-body"><p class="muted" id="journalStatus" role="status" aria-live="polite" aria-atomic="true">Loading journal…</p><div class="journal-scroll"><table class="journal-table"><caption class="sr-only">Latest immutable forward decision events and their evidence references</caption><thead><tr><th scope="col">Time (UTC)</th><th scope="col">Market</th><th scope="col">Decision</th><th scope="col">Strategy family</th><th scope="col">Gate / reason</th><th scope="col">Outcome</th><th scope="col">Decision verification</th><th scope="col">Evidence</th></tr></thead><tbody id="journalRows" data-no-translate><tr><td colspan="8" class="muted">No journal entries loaded.</td></tr></tbody></table></div></div></details></section>
+<section class="panel" id="journalPanel" aria-labelledby="journalTitle"><div class="toolbar"><div><div class="evidence-panel-heading"><div><h2 class="panel-title" id="journalTitle">Journal<span class="sr-only">Trade Journal · Decision & Learning Evidence</span></h2><p class="evidence-panel-subtitle">Immutable decision history, 24-hour verification and financial impact.</p></div><a class="evidence-crosslink" href="#opportunityPerformancePanel">Opportunity funnel <span aria-hidden="true">↗</span></a></div><div class="muted">مرجع ارزیابی تصمیم‌های مادر: درست/نادرست/در انتظار، سود بالقوه ازدست‌رفته یا زیان اجتناب‌شده و فقط در صورت اثبات، سود/زیان واقعی.</div></div><button id="journalRefresh" type="button">Refresh</button></div>
+<div class="evidence-rolebar evidence-rolebar-journal"><span class="evidence-role-icon" aria-hidden="true">✓</span><p><strong>این بخش چه چیزی را می‌سنجد؟</strong> کیفیت تصمیم گرفته‌شده توسط ایجنت و پیامد آن. شمارش فرصت‌ها و قیف عبور از گیت‌ها در بخش «فرصت تا عملکرد» است.</p></div><details class="panel-disclosure" open><summary class="panel-disclosure-summary" aria-label="Hide journal details" title="Hide journal details"><span class="sr-only">Hide journal details</span></summary><div class="panel-disclosure-body"><div class="metrics journal-verification-summary" id="journalVerificationSummary" aria-live="polite"><div class="metric"><small>ارزیابی بالغ ۲۴ ساعته</small><strong id="journalMaturedCount">—</strong></div><div class="metric"><small>تصمیم درست</small><strong id="journalCorrectCount">—</strong></div><div class="metric"><small>فرصت بالقوه (غیرقطعی)</small><strong id="journalPotentialCount">—</strong></div><div class="metric"><small>تصمیم نادرست تأییدشده</small><strong id="journalIncorrectCount">—</strong></div><div class="metric"><small>در انتظار تکمیل ۲۴ ساعته</small><strong id="journalPendingCount">—</strong></div><div class="metric"><small>سود/زیان محقق‌شده (USDT)</small><strong id="journalPnlUsdt">ثبت نشده</strong></div><div class="metric"><small>نرخ برد تأییدشده</small><strong id="journalEligibleWinRate">NOT ESTABLISHED</strong></div></div><p class="muted" id="journalFinancialNote">سود/زیان تتر فقط با معاملهٔ اجراشده، اندازهٔ موقعیت و هزینهٔ تأییدشده گزارش می‌شود؛ مقدار فرضی سود واقعی نیست.</p><p class="muted" id="journalStatus" role="status" aria-live="polite" aria-atomic="true">Loading journal…</p><div class="journal-scroll"><table class="journal-table"><caption class="sr-only">Latest immutable forward decision events and their evidence references</caption><thead><tr><th scope="col">Time (UTC)</th><th scope="col">Market</th><th scope="col">Decision</th><th scope="col">Strategy family</th><th scope="col">Gate / reason</th><th scope="col">Outcome</th><th scope="col">Decision verification</th><th scope="col">Potential financial impact · 24h</th><th scope="col">Evidence</th></tr></thead><tbody id="journalRows" data-no-translate><tr><td colspan="9" class="muted">No journal entries loaded.</td></tr></tbody></table></div></div></details></section>
 <div class="footer"><span>Charts powered by</span> <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">TradingView Lightweight Charts™</a>. <span>Copyright (c) 2025 TradingView, Inc.</span> <span>BTC reads the validated persisted Gate.io candle feed; explicitly mapped ETH/SOL pairs reuse the shared native Gate.io Spot adapter. Chart and indicator calculations share the exact same batch and SHA-256 provenance. This is a single public venue source, not a cross-venue consolidated index. It is read-only; feature output is descriptive and does not authorize strategy or execution. Only fully closed, fresh, validated bars are displayed. Base and quote volume fields follow Gate.io's documented candlestick schema and are shown unchanged; trade count and taker-buy flow are unavailable. If the source is unavailable or stale, the chart fails closed.</span><span class="copyright" lang="en" dir="ltr" data-no-translate><span class="brand-footer-name">HES Trade Agent</span><span class="copyright-notice">Copyright © HES Trade Agent. All rights reserved.</span><span class="owner-name">SEYED HESAMEDDIN BEHESHTI SHIRAZI</span><span class="owner-role">Designer &amp; Owner</span></span></div></main>
 <link rel="stylesheet" href="/static/documentation.css"><script src="/static/dashboard.js" defer></script><script src="/static/documentation.js" defer></script></body></html>'''
 
@@ -530,10 +582,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200,asset,"text/javascript; charset=utf-8")
         static_assets = {
             "/static/dashboard.css": ("dashboard.css", "text/css; charset=utf-8"),
+            "/static/dashboard-visual-first.css": ("dashboard-visual-first.css", "text/css; charset=utf-8"),
             "/static/dashboard.js": ("dashboard.js", "text/javascript; charset=utf-8"),
             "/static/documentation.js": ("documentation.js", "text/javascript; charset=utf-8"),
             "/static/documentation.css": ("documentation.css", "text/css; charset=utf-8"),
             "/static/hes-mark.svg": ("hes-mark.svg", "image/svg+xml; charset=utf-8"),
+            "/static/hes-official-logo.png": ("hes-official-logo.png", "image/png"),
+            "/static/hes-official-emblem.png": ("hes-official-emblem.png", "image/png"),
         }
         if p.path in static_assets:
             filename, content_type = static_assets[p.path]
@@ -644,371 +699,4 @@ class Handler(BaseHTTPRequestHandler):
                 gate = strategy.get("latest_gate_evidence", {})
                 if not isinstance(gate, dict):
                     raise ValueError("strategy_gate_evidence_invalid")
-                confirmation = gate.get("confirmation", {})
-                risk = gate.get("risk", {})
-                if not isinstance(confirmation, dict) or not isinstance(risk, dict):
-                    raise ValueError("strategy_gate_stage_invalid")
-                paper_setup = strategy.get("paper_setup", {})
-                setup_valid = paper_setup.get("validated") is True
-                direction = str(paper_setup.get("direction", "NONE")).upper() if setup_valid else "NONE"
-                setup_decision = direction if setup_valid else "NO_TRADE"
-                confirmation_state = confirmation.get("state", "UNKNOWN")
-                risk_state = risk.get("state", "UNKNOWN")
-                context = paper_setup.get("context")
-                engine = evaluate_precision_entry(
-                    setup_direction=direction,
-                    candles_1m=feeds["1m"],
-                    setup_validated_15m=setup_valid,
-                    risk_gate_state=risk_state,
-                    now_s=int(time.time()),
-                    setup_context=context if isinstance(context, dict) else None,
-                )
-                if strategy.get("execution_enabled") is not False or strategy.get("orders_placed") is not False:
-                    raise ValueError("execution_boundary_violation")
-                latest_1m = feeds["1m"][-1]
-                payload = {
-                    "schema": "hes_precision_entry_status_v1",
-                    "status": "BLOCKED" if engine["state"] == "BLOCKED" else engine["state"],
-                    "source": "gateio_public_spot",
-                    "symbol": "BTC_USDT",
-                    "timeframes": timeframe_payload,
-                    "setup_timeframe": "15m",
-                    "setup_decision": setup_decision,
-                    "final_policy_decision": strategy.get("decision", "NO_TRADE"),
-                    "paper_setup_validated": setup_valid,
-                    "paper_setup_reason": paper_setup.get("reason_code"),
-                    "setup_validated_15m": setup_valid,
-                    "confirmation_state": confirmation_state,
-                    "risk_gate_state": risk_state,
-                    "entry_timeframe": "1m",
-                    "entry_state": engine["state"],
-                    "reason_codes": list(engine["reason_codes"]),
-                    "engine_evidence": engine["evidence"],
-                    "engine_authority": engine["authority"],
-                    "entry_context_status": "PRESENT" if isinstance(context, dict) else "MISSING",
-                    "latest_1m_close_time": latest_1m["close_time"],
-                    "execution_enabled": False,
-                    "orders_placed": False,
-                    "authority": "ADVISORY_ONLY_RISK_GATE_UNCHANGED",
-                }
-                return self._send(200, json.dumps(payload, separators=(",", ":")).encode(), "application/json")
-            except Exception as exc:
-                payload = {
-                    "schema": "hes_precision_entry_status_v1",
-                    "status": "BLOCKED",
-                    "error": "precision_entry_evidence_unavailable",
-                    "reason": type(exc).__name__,
-                    "reason_codes": ["MULTI_TIMEFRAME_EVIDENCE_UNAVAILABLE"],
-                    "fail_closed": True,
-                    "execution_enabled": False,
-                    "orders_placed": False,
-                    "authority": "ADVISORY_ONLY_RISK_GATE_UNCHANGED",
-                }
-                return self._send(503, json.dumps(payload, separators=(",", ":")).encode(), "application/json")
-        if p.path == "/api/journal":
-            q = parse_qs(p.query)
-            try:
-                limit = int(q.get("limit", ["50"])[0])
-                journal_path = os.environ.get(
-                    "HES_TRADE_JOURNAL_PATH",
-                    str(PROJECT_ROOT / "data" / "forward" / "trade_journal_v2.jsonl"),
-                )
-                payload = configured_decision_journal(journal_path=journal_path, limit=limit)
-                payload.setdefault("execution_enabled", False)
-                payload["orders_placed"] = False
-                payload.setdefault("outcomes_inferred", False)
-                return self._send(200, json.dumps(payload, separators=(",", ":")).encode(), "application/json")
-            except (JournalProjectionError, ValueError) as exc:
-                payload = {
-                    "schema": "hes.trade_journal_view.v1", "status": "BLOCKED",
-                    "error": str(exc), "events": [], "count": 0,
-                    "execution_enabled": False, "orders_placed": False, "outcomes_inferred": False,
-                }
-                return self._send(503, json.dumps(payload, separators=(",", ":")).encode(), "application/json")
-        if p.path == "/api/strategy-v2":
-            try:
-                current_provenance = _current_chart_batch_provenance()
-                payload = read_strategy_v2_dashboard(current_market_data_provenance=current_provenance)
-                return self._send(200, json.dumps(payload, separators=(",", ":")).encode(), "application/json")
-            except (StrategyV2DashboardError, ValueError) as exc:
-                payload = {
-                    "schema": "hes.strategy_v2_dashboard_view.v1", "status": "BLOCKED",
-                    "decision": "NO_TRADE", "direction": "NONE", "reason": str(exc),
-                    "source": "gateio_public_spot", "execution_enabled": False,
-                    "orders_placed": False, "outcomes_inferred": False, "fail_closed": True,
-                }
-                return self._send(503, json.dumps(payload, separators=(",", ":")).encode(), "application/json")
-        if p.path == "/api/mother":
-            try:
-                payload = read_mother_runtime_dashboard(data_root=_market_data_root())
-                return self._send(200, json.dumps(payload, separators=(",", ":")).encode(), "application/json")
-            except (MotherRuntimeDashboardError, ValueError) as exc:
-                payload = {
-                    "schema": "hes.mother_runtime_dashboard.v1",
-                    "runtime_mode": "BLOCKED",
-                    "status": "BLOCKED_EVIDENCE",
-                    "decision": "NO_TRADE",
-                    "reason_codes": [str(exc)],
-                    "registered_specialists": [],
-                    "executed_specialists": [],
-                    "stages": [],
-                    "witness": {"verified": False, "reason_codes": ["MOTHER_RUNTIME_EVIDENCE_UNVERIFIED"]},
-                    "execution_authorized": False,
-                    "execution_enabled": False,
-                    "orders_placed": False,
-                    "journal_write": False,
-                    "outcomes_inferred": False,
-                    "fail_closed": True,
-                }
-                return self._send(503, json.dumps(payload, separators=(",", ":")).encode(), "application/json")
-        if p.path == "/api/news":
-            try:
-                snapshot = _NEWS_MONITOR.read_snapshot(max_age_seconds=max(600, _NEWS_MONITOR_INTERVAL * 3))
-                monitor = snapshot["monitor"]
-                if monitor["status"] == "BLOCKED" or snapshot.get("brief") is None:
-                    raise ValueError("news_monitor_blocked")
-                return self._send(200, json.dumps(snapshot, separators=(",", ":")).encode(), "application/json")
-            except Exception as exc:
-                return self._send(503, json.dumps({
-                    "schema": "hes.api_error.v1",
-                    "status": "BLOCKED", "error": type(exc).__name__,
-                    "fail_closed": True, "execution_enabled": False, "orders_placed": False,
-                }, separators=(",", ":")).encode(), "application/json")
-        if p.path == "/api/technical-intelligence":
-            q = parse_qs(p.query)
-            symbol = q.get("symbol", ["BTCUSDT"])[0]
-            if symbol not in SUPPORTED_SYMBOLS:
-                return self._send(400, b'{"error":"unsupported_symbol","fail_closed":true,"execution_enabled":false,"orders_placed":false}', "application/json")
-            timeframes = {}
-            failures = []
-            for tf in ("4h", "1h", "15m", "1m"):
-                try:
-                    batch, _ = _get_batch(symbol, tf)
-                    rows = [{
-                        "timestamp": c.open_time_ms // 1000, "open": c.open, "high": c.high,
-                        "low": c.low, "close": c.close, "volume": c.volume,
-                        "quote_volume": c.quote_volume, "closed": c.closed,
-                    } for c in batch.candles]
-                    snapshot = build_universal_indicator_snapshot(
-                        rows, venue=batch.venue, market=batch.product,
-                        symbol=batch.symbol, timeframe=tf,
-                        volume_semantics_qualified=VOLUME_SEMANTICS_APPROVED_FOR_BASE_QUOTE_FEATURES,
-                    )
-                    now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
-                    age = max(0, int((now_ms - batch.candles[-1].close_time_ms) / 1000))
-                    timeframes[tf] = build_indicator_dashboard_payload(
-                        snapshot, source="gateio_public_spot",
-                        input_sha256=batch.response_sha256, freshness_seconds=age,
-                    )
-                    timeframes[tf]["source_reader"] = _source_reader_identity(batch)
-                except Exception as exc:
-                    failures.append(tf + ":" + type(exc).__name__)
-                    timeframes[tf] = {
-                        "status": "BLOCKED", "reason": type(exc).__name__,
-                        "market_identity": {"venue":"gateio","market":"spot","symbol":gateio_spot_source_symbol(symbol),"canonical_symbol":symbol,"timeframe":tf},
-                        "controls": {"decision_authority":False,"signal_generation_enabled":False,
-                                     "risk_gate_bypass":False,"execution_enabled":False,
-                                     "orders_placed":False,"journal_write":False,"policy_mutation":False},
-                    }
-            regimes = {tf: item.get("regime", {}).get("label", "UNKNOWN") for tf, item in timeframes.items()}
-            directional = {x for x in regimes.values() if x in ("BULLISH", "BEARISH")}
-            consensus = (next(iter(directional)) if len(directional) == 1 and all(x in directional for x in regimes.values())
-                         else "MIXED" if directional else "NO_DIRECTIONAL_CONSENSUS")
-            ready = not failures and all(item.get("status") == "READ_ONLY_RESEARCH" for item in timeframes.values())
-            btc_roles = symbol == CANONICAL_ANALYSIS_SYMBOL
-            first_batch = next((x for x in timeframes.values() if x.get("status") == "READ_ONLY_RESEARCH"), None)
-            source_reader = first_batch.get("source_reader") if first_batch else ("global_market_data_reader_v1" if btc_roles else "native_ohlcv_gateio_v1")
-            payload = {
-                "schema":"hes.universal_indicator_dashboard_bundle.v1",
-                "status":"VERIFIED" if ready else "PARTIAL",
-                "source":"gateio_public_spot", "source_reader":source_reader,
-                "symbol":gateio_spot_source_symbol(symbol), "canonical_symbol":symbol,
-                "setup_authority_timeframe":"15m" if btc_roles else None,
-                "precision_refinement_timeframe":"1m" if btc_roles else None,
-                "context_timeframes":["1h","4h"] if btc_roles else [],
-                "timeframe_roles":({"4h":"HIGHER_TIMEFRAME_CONTEXT","1h":"HIGHER_TIMEFRAME_CONTEXT","15m":"SETUP_AUTHORITY","1m":"PRECISION_REFINEMENT"} if btc_roles else {}),
-                "timeframe_roles_status":"INITIAL_BTC_PROFILE" if btc_roles else "DESCRIPTIVE_ONLY_NOT_YET_VALIDATED_FOR_SYMBOL",
-                "regime_consensus":consensus,
-                "timeframes":timeframes, "indicator_registry":INDICATOR_REGISTRY,
-                "failure_codes":failures,
-                "controls":{"decision_authority":False,"signal_generation_enabled":False,
-                            "risk_gate_bypass":False,"execution_enabled":False,
-                            "orders_placed":False,"journal_write":False,"policy_mutation":False},
-                "disclaimer":"Research-only descriptive features. Regime evidence share is not a probability, trade signal, strategy approval, or execution instruction."
-            }
-            return self._send(200, json.dumps(payload, separators=(",", ":")).encode(), "application/json")
-
-
-        # Retired V1 signal endpoint: never invoke the old decision engine or journal writer.
-        if p.path == "/api/signal":
-            return self._send(410, json.dumps({
-                "error": "legacy_signal_route_retired", "status": "DEPRECATED",
-                "decision": "NO_TRADE", "fail_closed": True,
-                "execution_enabled": False, "orders_placed": False,
-            }, separators=(",", ":")).encode(), "application/json")
-        if p.path!="/api/candles": return self._send(404,b'{"error":"not_found"}',"application/json")
-        q=parse_qs(p.query); symbol=q.get("symbol",["BTCUSDT"])[0]; interval=q.get("interval",["15m"])[0]
-        if symbol not in SUPPORTED_SYMBOLS or interval not in SUPPORTED_INTERVALS or interval not in INTERVAL_MS:
-            return self._send(400,b'{"error":"unsupported_symbol_or_interval"}',"application/json")
-        try:
-            # The exact same validated batch feeds the chart projection and feature pipeline.
-            batch,feature_result=_get_batch(symbol,interval)
-            now=datetime.now(timezone.utc); now_ms=int(now.timestamp()*1000); last=batch.candles[-1]
-            age=(now_ms-last.close_time_ms)/1000
-            indicator_snapshot = getattr(feature_result, "snapshot", None)
-            feature_quality = getattr(feature_result, "quality", None)
-            feature_batch_sha256 = getattr(feature_result, "source_response_sha256", None)
-            indicator_provenance_ok = feature_batch_sha256 == batch.response_sha256
-            indicator_quality_ok = getattr(feature_quality, "passed", False) is True
-            ema_series_payload = _indicator_series_payload(
-                getattr(feature_result, "ema_series", ()), batch, _FEATURES.ema_period
-            )
-            vwap_series_payload = _indicator_series_payload(
-                getattr(feature_result, "vwap_series", ()), batch, _FEATURES.vwap_period
-            )
-            indicator_series_ok = ema_series_payload is not None and vwap_series_payload is not None
-            feature_ready = getattr(feature_result, "decision_ready", False) is True
-            indicators_ready = (
-                feature_ready
-                and indicator_snapshot is not None
-                and indicator_provenance_ok
-                and indicator_quality_ok
-                and indicator_series_ok
-            )
-            indicator_reason = (
-                None if indicators_ready else
-                "FEATURE_BATCH_PROVENANCE_MISMATCH" if not indicator_provenance_ok else
-                getattr(feature_result, "reason", "INDICATOR_SNAPSHOT_UNAVAILABLE")
-                if not (feature_ready and indicator_snapshot is not None and indicator_quality_ok) else
-                "INDICATOR_SERIES_INVALID"
-            )
-            indicators = {
-                "schema": "hes_native_ohlcv_indicator_snapshot_v1",
-                "status": "READY" if indicators_ready else "BLOCKED",
-                "source": "gateio_public_spot",
-                "source_reader": _source_reader_identity(batch),
-                "venue": batch.venue,
-                "product": batch.product,
-                "symbol": batch.symbol,
-                "interval": batch.interval,
-                "input_batch_sha256": batch.response_sha256,
-                "feature_batch_sha256": feature_batch_sha256,
-                "series_schema": "hes_native_ohlcv_indicator_series_v1",
-                "ema_period": _FEATURES.ema_period,
-                "vwap_period": _FEATURES.vwap_period,
-                "ema_series": ema_series_payload if indicators_ready else [],
-                "vwap_series": vwap_series_payload if indicators_ready else [],
-                "ema": indicator_snapshot.ema if indicators_ready else None,
-                "vwap": indicator_snapshot.vwap if indicators_ready else None,
-                "average_true_range": indicator_snapshot.average_true_range if indicators_ready else None,
-                "realized_volatility": indicator_snapshot.realized_volatility if indicators_ready else None,
-                "volume_ratio": indicator_snapshot.volume_ratio if indicators_ready else None,
-                "regime": indicator_snapshot.regime if indicators_ready else None,
-                "quality_passed": indicator_quality_ok,
-                "quality_violations": list(getattr(feature_quality, "violations", ()) or ()),
-                "decision_ready": indicators_ready,
-                "reason": indicator_reason,
-                "execution_enabled": False,
-                "orders_placed": False,
-            }
-            payload={"schema":"hes.market_candles_view.v1","status":"gaps_present" if batch.gaps else "ok",
-                "source":"gateio_public_spot","source_reader":_source_reader_identity(batch),
-                "venue":batch.venue,"product":batch.product,
-                "volume_semantics_contract":VOLUME_SEMANTICS_CONTRACT_VERSION,
-                "trade_count_available":TRADE_COUNT_AVAILABLE,"taker_buy_flow_available":TAKER_BUY_FLOW_AVAILABLE,
-                "symbol":batch.symbol,"source_symbol":gateio_spot_source_symbol(batch.symbol),"symbol_mapping_verified":verify_gateio_spot_symbol_mapping(batch.symbol,gateio_spot_source_symbol(batch.symbol)),
-                "execution_instrument_mapping_verified":False,
-                "interval":batch.interval,"endpoint_kind":batch.endpoint_kind,
-                "fetched_at_ms":batch.fetched_at_ms,"input_batch_sha256":batch.response_sha256,
-                "latest_age_seconds":age,"execution_enabled":False,"orders_placed":False,
-                "feature_ready":indicators_ready,"feature_reason":indicator_reason,
-                "indicators":indicators,
-                "stream_status":_STREAM_STATE["status"] if symbol == CANONICAL_ANALYSIS_SYMBOL else "disabled",
-                "stream_reason":_STREAM_STATE["reason"] if symbol == CANONICAL_ANALYSIS_SYMBOL else "REST_ONLY_FOR_MAPPED_ALTCOIN",
-                "gaps":[{"expected_open_time_ms":g.expected_open_time_ms,
-                    "next_observed_open_time_ms":g.next_observed_open_time_ms,
-                    "missing_intervals":g.missing_intervals} for g in batch.gaps],
-                "candles":[{"open_time":c.open_time_ms,"close_time":datetime.fromtimestamp(c.close_time_ms/1000,timezone.utc).isoformat(),
-                    "open":str(c.open),"high":str(c.high),"low":str(c.low),"close":str(c.close),
-                    "volume":str(c.volume),"quote_volume":str(c.quote_volume)} for c in batch.candles]}
-            return self._send(200,json.dumps(payload,separators=(",",":")).encode(),"application/json")
-        except Exception as exc:
-            reason_code = str(exc) if str(exc) in {"latest_closed_candle_stale", "persisted_candle_gaps_present"} else type(exc).__name__
-            return self._send(503,json.dumps({"schema":"hes.market_candles_view.v1","error":"market_data_unavailable",
-                "reason":type(exc).__name__,"reason_code":reason_code,"fail_closed":True,"execution_enabled":False,"orders_placed":False}).encode(),"application/json")
-    def do_POST(self):
-        path = urlparse(self.path).path
-        allowed = {"/api/mother-chat/session", "/api/mother-chat", "/api/mother-chat/logout", "/api/mother-chat/clear"}
-        if path not in allowed:
-            return self._send(405,b'{"error":"method_not_allowed","execution_enabled":false,"orders_placed":false}',"application/json")
-        try:
-            scheme = _MOTHER_CHAT_SECURITY.check_origin(self.headers)
-            client = self.client_address[0] if self.client_address else "unknown"
-            if path == "/api/mother-chat/session":
-                _MOTHER_CHAT_SECURITY.check_rate_limit(client, "login", limit=5, window_seconds=600)
-                payload = read_json_body(self)
-                if set(payload) != {"token"}:
-                    raise MotherChatError("CHAT_LOGIN_PAYLOAD_INVALID", 400)
-                cookie = _MOTHER_CHAT_SECURITY.create_session_cookie(payload.get("token"), secure=(scheme == "https"))
-                body = json.dumps({"status":"OK","session_expires_in":1800},separators=(",",":")).encode()
-                return self._send(200,body,"application/json",[("Set-Cookie",cookie)])
-            if path == "/api/mother-chat/logout":
-                cookie = _MOTHER_CHAT_SECURITY.clear_session_cookie(secure=(scheme == "https"))
-                body = b'{"status":"OK","execution_enabled":false,"orders_placed":false}'
-                return self._send(200,body,"application/json",[("Set-Cookie",cookie)])
-            _MOTHER_CHAT_SECURITY.check_rate_limit(client, "chat", limit=30, window_seconds=60)
-            if not _MOTHER_CHAT_SECURITY.has_valid_session(self.headers):
-                raise MotherChatError("CHAT_SESSION_REQUIRED", 401)
-            if path == "/api/mother-chat/clear":
-                payload = read_json_body(self)
-                if payload:
-                    raise MotherChatError("CHAT_CLEAR_PAYLOAD_INVALID", 400)
-                if _HOSHYAR_LOCAL_ASSISTANT is None:
-                    raise MotherChatError("HOSHYAR_MEMORY_DISABLED", 409)
-                _HOSHYAR_LOCAL_ASSISTANT.clear_memory()
-                return self._send(200, b'{"status":"CLEARED","memory_cleared":true,"execution_enabled":false,"orders_placed":false}', "application/json")
-            payload = read_json_body(self)
-            if set(payload) not in ({"message"}, {"message", "language"}):
-                raise MotherChatError("CHAT_MESSAGE_PAYLOAD_INVALID", 400)
-            language = payload.get("language", "auto")
-            if not isinstance(language, str) or language not in {"auto", "fa", "en", "de", "fr"}:
-                raise MotherChatError("CHAT_LANGUAGE_INVALID", 400)
-            message = payload.get("message")
-            readers = _mother_chat_readers(message if isinstance(message, str) else "")
-            if _HOSHYAR_LOCAL_ASSISTANT is not None:
-                result = _HOSHYAR_LOCAL_ASSISTANT.respond(message, readers, language=language)
-            else:
-                result = build_chat_response(message, readers, language=language)
-            body = json.dumps(result,separators=(",",":"),ensure_ascii=False).encode("utf-8")
-            return self._send(200,body,"application/json")
-        except MotherChatError as exc:
-            body = json.dumps({
-                "status":"BLOCKED","error":exc.code,
-                "execution_enabled":False,"orders_placed":False,
-            },separators=(",",":")).encode()
-            return self._send(exc.http_status,body,"application/json")
-        except Exception:
-            body = b'{"status":"BLOCKED","error":"CHAT_REQUEST_FAILED","execution_enabled":false,"orders_placed":false}'
-            return self._send(503,body,"application/json")
-    def log_message(self,fmt,*args):
-        if os.environ.get("HES_DASHBOARD_ACCESS_LOG")=="1": super().log_message(fmt,*args)
-
-def main():
-    # The legacy Binance stream is deliberately not started by the Gate.io chart path.
-    # Gate.io candles are REST-refreshed; a matching Gate.io stream needs its own
-    # source-identity/reconciliation tests before it can be enabled.
-    _STREAM_STATE.update(status="disabled", reason="gateio_stream_not_enabled")
-    host=os.environ.get("HES_DASHBOARD_HOST","127.0.0.1"); port=int(os.environ.get("HES_DASHBOARD_PORT","8765"))
-    server=ThreadingHTTPServer((host,port),Handler)
-    stop = Event()
-    monitor_thread = Thread(target=_NEWS_MONITOR.run_forever, args=(stop,), name="hes-news-monitor", daemon=True)
-    monitor_thread.start()
-    print(f"HES read-only dashboard listening on http://{host}:{port}",flush=True)
-    try:
-        server.serve_forever()
-    finally:
-        stop.set()
-        monitor_thread.join(timeout=5)
-        server.server_close()
-
-if __name__=="__main__": main()
+                confirmation = 
