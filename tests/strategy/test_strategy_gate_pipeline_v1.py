@@ -163,6 +163,14 @@ def test_structural_event_presence_uses_independent_candidate_direction_when_pro
             "last_swing_high": "110",
             "last_swing_low": "98",
             "events": ["BOS_BEARISH"],
+            "event_evidence": [{
+                "event": "BOS",
+                "direction": "BEARISH",
+                "reference_candle_time": "2026-11-07T17:30:00+00:00",
+                "causally_confirmed_at": "2026-11-07T18:00:00+00:00",
+                "observed_at": "2026-11-07T18:15:00+00:00",
+            }],
+            "event_freshness_policy_status": "NOT_APPROVED_PENDING_DATA_VALIDATION",
             "policy_note": "test-only causal fixture",
         }
 
@@ -205,7 +213,7 @@ def test_structural_event_presence_uses_independent_candidate_direction_when_pro
     assert checks["structural_event_present"]["state"] == "UNKNOWN"
     assert checks["structural_event_present"]["evidence_ref"] == (
         "candidate_direction:SHORT;matching_event_present:True;"
-        "causal_timestamp_present:False;freshness_policy:NOT_APPROVED"
+        "causal_timestamp_present:True;freshness_policy:NOT_APPROVED"
     )
     assert result["confirmation"]["state"] == "UNCONFIRMED"
     assert result["risk"]["state"] == "RISK_REJECTED"
