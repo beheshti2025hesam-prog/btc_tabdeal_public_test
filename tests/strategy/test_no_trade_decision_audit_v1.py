@@ -238,7 +238,7 @@ def test_build_audit_counts_conflicting_structure_as_unknown_and_preserves_prove
             },
         },
     }
-    mod.JOURNAL.write_text(json.dumps(event) + '\\n')
+    mod.JOURNAL.write_text(json.dumps(event) + '\n')
     mod.NEUTRAL.write_text('')
 
     report = mod.build_audit(now)
