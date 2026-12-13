@@ -17,7 +17,7 @@ from forward.range_strategy_diagnostics_v1 import (
     diagnose_range_candidate,
 )
 from forward.range_strategy_engine_v2 import CostModel, evaluate_range_strategy
-from forward.range_research_observer_v1 import build_range_observation_id
+from forward.range_research_observer_v1 import build_range_observation_id, range_input_window_sha256
 from forward.sealed_jsonl_segments_v1 import logical_sha256, read_jsonl_records
 from forward.universal_indicator_engine_v1 import OHLCVBar
 
@@ -85,17 +85,8 @@ def load(tf: str, path: Path):
 
 
 def _window_sha256(bars):
-    payload = [
-        [bar.timestamp, bar.open, bar.high, bar.low, bar.close,
-         bar.volume, bar.quote_volume, bool(bar.closed)]
-        for bar in bars
-    ]
-    raw = json.dumps(
-        payload, sort_keys=True, separators=(",", ":"),
-        ensure_ascii=True, allow_nan=False,
-    ).encode("utf-8")
-    import hashlib
-    return hashlib.sha256(raw).hexdigest()
+    """Compatibility wrapper around the shared Range/Mother window hash."""
+    return range_input_window_sha256(bars)
 
 
 def _quantile(values, probability):
