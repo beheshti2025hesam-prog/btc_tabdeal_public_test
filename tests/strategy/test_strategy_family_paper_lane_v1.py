@@ -110,9 +110,10 @@ def test_range_only_indicator_candidate_does_not_become_signal(monkeypatch):
         observed_at=datetime.now(timezone.utc), precision_entry_1m={"status": "READY"},
         news_context={"status": "READY", "veto_flags": []},
     )
-    assert result["status"] == "NO_CANDIDATE"
+    assert result["status"] == "BLOCKED_REGIME_CONSENSUS"
     assert result["selected_candidate"] is None
     assert result["candidate_count"] == 0
+    assert "STRUCTURE_INDICATOR_REGIME_DISAGREEMENT" in result["reason_codes"]
     assert result["research_families"]["range_mean_reversion"]["status"] == "RESEARCH_ONLY_NOT_PROMOTED"
 
 
