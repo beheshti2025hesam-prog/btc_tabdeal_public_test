@@ -86,10 +86,10 @@ def test_directional_family_context_is_hashed_and_remains_non_authorizing(monkey
         proposal=p, rows_15m=rows, frames={'15m':rows,'1h':rows,'4h':rows},
         source='gateio_public_spot', symbol='BTC_USDT', observed_at=now,
     )
-    assert r['risk']['state']=='RISK_APPROVED'
+    assert r['risk']['state']=='RISK_REJECTED'
     risk_checks={c['name']:c['state'] for c in r['risk']['checks']}
     assert set(RiskPolicyV1.REQUIRED) <= set(risk_checks)
-    assert all(risk_checks[name]=='PASS' for name in RiskPolicyV1.REQUIRED)
+    assert risk_checks['confirmation_valid']=='FAIL'
     assert r['final_decision']=='NO_TRADE'  # evidence approval is not strategy-family activation
 
     low_rr=PolicyDecision(POLICY_VERSION,'LONG','LONG',100,100.0,98.0,104.0,2.0,('TEST',),{'policy':'PASS'})
@@ -200,9 +200,10 @@ def test_structural_event_presence_uses_independent_candidate_direction_when_pro
     assert checks["direction_regime_alignment"]["evidence_ref"] == (
         "proposal_direction:NONE;candidate_direction:SHORT;regime:DOWNTREND"
     )
-    assert checks["structural_event_present"]["state"] == "PASS"
+    assert checks["structural_event_present"]["state"] == "UNKNOWN"
     assert checks["structural_event_present"]["evidence_ref"] == (
-        "candidate_direction:SHORT;matching_event_present:True"
+        "candidate_direction:SHORT;matching_event_present:False;"
+        "causal_timestamp_present:False;freshness_policy:NOT_APPROVED"
     )
     assert result["confirmation"]["state"] == "UNCONFIRMED"
     assert result["risk"]["state"] == "RISK_REJECTED"
