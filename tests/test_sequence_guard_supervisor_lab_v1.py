@@ -99,41 +99,40 @@ class GuardSupervisorLabIntegrationTests(unittest.TestCase):
         collector_module = importlib.util.module_from_spec(spec)
         # This test exercises normalization and disk persistence only; it
         # deliberately does not require or instantiate a WebSocket client.
-        with patch.dict(sys.modules, {"websocket": ModuleType("websocket")}):
-            spec.loader.exec_module(collector_module)
-            record = collector_module.normalize_trade(
-                json.loads(raw), raw_message=raw, received_at=received,
-            )
-            self.assertIsNotNone(record)
-            record["connection_epoch"] = "lab-persisted-connection"
-            record["receive_ordinal"] = 1
-
-            with tempfile.TemporaryDirectory() as temp:
-                output = Path(temp) / "observations.jsonl"
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "observations.jsonl"
+            with patch.dict(sys.modules, {"websocket": ModuleType("websocket")}):
+                spec.loader.exec_module(collector_module)
+                record = collector_module.normalize_trade(
+                    json.loads(raw), raw_message=raw, received_at=received,
+                )
+                self.assertIsNotNone(record)
+                record["connection_epoch"] = "lab-persisted-connection"
+                record["receive_ordinal"] = 1
                 collector = collector_module.ForwardTabdealCollectorV1(
                     output=str(output),
                 )
                 collector._append(record)
 
-            # Verify the existing append+flush+fsync path before Guard sees bytes.
-            persisted_lines = output.read_text(encoding="utf-8").splitlines()
-            self.assertEqual(len(persisted_lines), 1)
-            persisted = json.loads(persisted_lines[0])
-            expected_hash = hashlib.sha256(raw.encode("utf-8")).hexdigest()
-            self.assertEqual(persisted["raw_payload"], raw)
-            self.assertEqual(persisted["raw_payload_encoding"], "utf-8")
-            self.assertEqual(persisted["raw_payload_sha256"], expected_hash)
-            self.assertEqual(persisted["received_at"], received)
-            self.assertEqual(persisted["event_timestamp"], "2026-12-13T07:00:00Z")
-            self.assertEqual(persisted["connection_epoch"], "lab-persisted-connection")
-            self.assertEqual(persisted["receive_ordinal"], 1)
+                # Verify append+flush+fsync before Guard sees the raw bytes.
+                persisted_lines = output.read_text(encoding="utf-8").splitlines()
+                self.assertEqual(len(persisted_lines), 1)
+                persisted = json.loads(persisted_lines[0])
+                expected_hash = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+                self.assertEqual(persisted["raw_payload"], raw)
+                self.assertEqual(persisted["raw_payload_encoding"], "utf-8")
+                self.assertEqual(persisted["raw_payload_sha256"], expected_hash)
+                self.assertEqual(persisted["received_at"], received)
+                self.assertEqual(persisted["event_timestamp"], "2026-12-13T07:00:00Z")
+                self.assertEqual(persisted["connection_epoch"], "lab-persisted-connection")
+                self.assertEqual(persisted["receive_ordinal"], 1)
 
-            result = self.make_guard().observe(raw.encode("utf-8"))
-            self.assertEqual(result.status, "OPAQUE_RETAINED")
-            self.assertEqual(result.raw_payload, raw.encode("utf-8"))
-            self.assertEqual(result.raw_payload_sha256, persisted["raw_payload_sha256"])
-            self.assertFalse(result.sequence_value_used)
-            self.assertFalse(result.execution_allowed)
+                result = self.make_guard().observe(raw.encode("utf-8"))
+                self.assertEqual(result.status, "OPAQUE_RETAINED")
+                self.assertEqual(result.raw_payload, raw.encode("utf-8"))
+                self.assertEqual(result.raw_payload_sha256, persisted["raw_payload_sha256"])
+                self.assertFalse(result.sequence_value_used)
+                self.assertFalse(result.execution_allowed)
 
     def test_blocked_guard_result_marks_supervisor_interrupted(self):
         result = self.make_guard().observe(b"")
