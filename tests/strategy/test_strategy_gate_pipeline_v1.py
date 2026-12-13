@@ -291,7 +291,9 @@ def test_runtime_portfolio_check_is_the_single_existing_riskgate_source(monkeypa
         paper_portfolio_check=passed,
     )
     approved_checks = [item for item in approved["risk"]["checks"] if item["name"] == "portfolio_exposure"]
-    assert approved["risk"]["state"] == "RISK_APPROVED"
+    assert approved["risk"]["state"] == "RISK_REJECTED"
+    approved_risk_checks = {item["name"]: item["state"] for item in approved["risk"]["checks"]}
+    assert approved_risk_checks["confirmation_valid"] == "FAIL"
     assert len(approved_checks) == 1
     assert approved_checks[0]["state"] == "PASS"
     assert approved["final_decision"] == "NO_TRADE"
