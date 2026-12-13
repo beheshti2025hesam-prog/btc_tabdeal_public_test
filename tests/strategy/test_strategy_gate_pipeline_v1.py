@@ -20,6 +20,7 @@ def test_structure_is_diagnostic_and_uses_confirmed_pivots():
     assert r['swing_count']>=0
     assert isinstance(r['event_evidence'], list)
     assert r['event_freshness_policy_status'] == 'NOT_APPROVED_PENDING_DATA_VALIDATION'
+    assert r['event_provenance_contract_version'] == 'hes-bos-choch-causal-provenance-v1.0.0'
     assert 'causal swing policy' in r['policy_note']
 
 def test_gate_pipeline_fails_closed_when_risk_context_is_missing():
