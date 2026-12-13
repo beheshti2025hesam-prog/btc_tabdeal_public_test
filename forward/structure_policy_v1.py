@@ -55,10 +55,10 @@ def confirm_swings_v1(
         right = window[RIGHT_CANDLES + 1 :]
 
         if all(pivot.high > c.high for c in (*left, *right)):
-            points.append(SwingPoint("SWING_HIGH", pivot.high, pivot.close_time, pivot.last_sequence))
+            points.append(SwingPoint("SWING_HIGH", pivot.high, pivot.close_time, pivot.last_sequence, window[-1].close_time))
 
         if all(pivot.low < c.low for c in (*left, *right)):
-            points.append(SwingPoint("SWING_LOW", pivot.low, pivot.close_time, pivot.last_sequence))
+            points.append(SwingPoint("SWING_LOW", pivot.low, pivot.close_time, pivot.last_sequence, window[-1].close_time))
 
     return tuple(sorted(points, key=lambda p: (p.candle_time, p.kind)))
 
@@ -81,8 +81,9 @@ def build_structure_events_v1(
     """Build causal HH/HL/LH/LL plus BOS/CHOCH events from confirmed swings.
 
     A break is only evaluated when the newly confirmed swing itself establishes
-    a new extreme relative to the previous same-kind swing. The event becomes
-    observable at the supplied confirmation/observed_at time.
+    a new extreme relative to the previous same-kind swing. The causal time is
+    inherited from the actual close of the second right-hand candle; observed_at
+    remains the later snapshot/evaluation time.
     """
     from .market_structure_v1 import StructureEvent, infer_regime
 
@@ -96,6 +97,13 @@ def build_structure_events_v1(
             raise ValueError("swing candle_time must be timezone-aware")
         if swing.candle_time > observed_at:
             raise ValueError("swing occurs after observed_at")
+        if swing.causally_confirmed_at is not None:
+            if swing.causally_confirmed_at.tzinfo is None:
+                raise ValueError("swing causal confirmation time must be timezone-aware")
+            if swing.causally_confirmed_at < swing.candle_time:
+                raise ValueError("swing causal confirmation precedes reference candle")
+            if swing.causally_confirmed_at > observed_at:
+                raise ValueError("swing causal confirmation occurs after observed_at")
 
     events: list[StructureEvent] = []
     history: list[SwingPoint] = []
@@ -114,6 +122,7 @@ def build_structure_events_v1(
                     reference_candle_time=swing.candle_time,
                     reference_price=swing.price,
                     reason="CONFIRMED_SWING_LABEL",
+                    causally_confirmed_at=swing.causally_confirmed_at,
                 )
             )
 
@@ -135,6 +144,7 @@ def build_structure_events_v1(
                         reference_candle_time=swing.candle_time,
                         reference_price=swing.price,
                         reason=f"CONFIRMED_HIGH_BREAK_{prior_regime}",
+                        causally_confirmed_at=swing.causally_confirmed_at,
                     )
                 )
             elif bearish_break:
@@ -147,6 +157,7 @@ def build_structure_events_v1(
                         reference_candle_time=swing.candle_time,
                         reference_price=swing.price,
                         reason=f"CONFIRMED_LOW_BREAK_{prior_regime}",
+                        causally_confirmed_at=swing.causally_confirmed_at,
                     )
                 )
 
