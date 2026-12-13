@@ -333,3 +333,24 @@ def test_runtime_portfolio_check_is_the_single_existing_riskgate_source(monkeypa
     assert capacity_checks["risk_context_available"] == "PASS"
     assert capacity_checks["account_equity_and_sizing"] == "PASS"
 
+
+
+def test_event_provenance_requires_ordered_timezone_aware_timestamps():
+    from forward.strategy_gate_pipeline_v1 import _valid_event_provenance
+
+    observed = datetime(2026, 12, 13, 12, 0, tzinfo=timezone.utc)
+    valid = {
+        "reference_candle_time": "2026-12-13T10:00:00+00:00",
+        "causally_confirmed_at": "2026-12-13T10:30:00+00:00",
+        "observed_at": "2026-12-13T10:45:00+00:00",
+    }
+    assert _valid_event_provenance(valid, observed) is True
+
+    naive = dict(valid, causally_confirmed_at="2026-12-13T10:30:00")
+    assert _valid_event_provenance(naive, observed) is False
+
+    future = dict(valid, causally_confirmed_at="2026-12-13T12:15:00+00:00")
+    assert _valid_event_provenance(future, observed) is False
+
+    reversed_order = dict(valid, causally_confirmed_at="2026-12-13T09:30:00+00:00")
+    assert _valid_event_provenance(reversed_order, observed) is False
