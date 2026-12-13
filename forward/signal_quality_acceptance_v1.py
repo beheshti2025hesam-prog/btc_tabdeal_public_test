@@ -418,11 +418,9 @@ def _precision_ledger_metrics(root: str | Path) -> dict:
         if not isinstance(setup_row, dict):
             invalid_15m_setup_records += 1
             continue
-        # Family-paper projections intentionally reuse this append-only ledger
-        # for family attribution, but their compact lane context is not a
-        # canonical immutable 15m Strategy V2 setup for the 1m precision cohort.
-        # Keep them in family reporting; exclude them only from this precision
-        # setup index instead of misclassifying them as corrupt setup records.
+        # Mother family-paper projections are valid family observations, not
+        # canonical Strategy V2 15m setup records. Exclude only these projections
+        # from this precision setup index instead of misclassifying them as corrupt.
         if (
             setup_row.get("family_candidate_origin") == "MOTHER_STRATEGY_FAMILY_PAPER_LANE"
             or str(setup_row.get("candidate_event_id") or "").startswith("family-paper:")

@@ -538,6 +538,7 @@ def test_strategy_and_learning_helpers_preserve_strictly_greater_than_90_percent
                            minimum_resolved=100, target_pct=90.0) is True
 
 
+
 def test_family_paper_projection_is_excluded_from_precision_setup_validation(tmp_path):
     base, _, _ = write_artifacts(tmp_path)
     ledger = base / "strategy_policy_v2_eval_candidates.jsonl"
@@ -592,7 +593,6 @@ def test_non_family_malformed_preapproval_setup_still_fails_closed(tmp_path):
     assert result["status"] == "NOT_MET"
     assert result["precision_entry_ledger"]["invalid_15m_setup_records"] == 1
     assert "INVALID_15M_SETUP_CONTEXT_RECORDS" in result["reasons"]
-
 
 
 def test_unprovenanced_family_paper_projection_is_excluded_from_precision_setup_validation(tmp_path):
