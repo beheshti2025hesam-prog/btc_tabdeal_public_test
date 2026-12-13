@@ -6,7 +6,7 @@ from decimal import Decimal, localcontext
 from typing import Any
 from .market_structure_regime_policy_v2 import assess_structure_regime_v2, VERSION as REGIME_POLICY_VERSION
 from .candle_normalizer_v1 import Candle15m
-from .structure_policy_v1 import confirm_swings_v1, label_confirmed_swings_v1, build_structure_events_v1
+from .structure_policy_v1 import confirm_swings_v1, label_confirmed_swings_v1, build_structure_events_v1, PROVENANCE_CONTRACT_VERSION
 from .opportunity_policy_v1 import OpportunityPolicyV1
 from .opportunity_detector_v1 import OpportunityDetectorV1
 from core.risk.position_sizing import PositionSizingInput, size_position
@@ -21,7 +21,7 @@ from .risk_policy_v1 import RiskPolicyV1
 from .strategy_family_router_v1 import route_strategy_family
 from .strategy_family_context_v1 import build_strategy_family_context, verify_strategy_family_context
 
-PIPELINE_VERSION = "hes-strategy-gate-pipeline-v1.1.0"
+PIPELINE_VERSION = "hes-strategy-gate-pipeline-v1.2.0"
 
 def _dt(value: Any) -> datetime:
     if isinstance(value, datetime): return value.astimezone(timezone.utc)
@@ -108,6 +108,7 @@ def inspect_structure(rows, observed_at):
         "last_swing_low": str(last_low.price) if last_low else None,
         "events": event_names,
         "event_evidence": event_evidence,
+        "event_provenance_contract_version": PROVENANCE_CONTRACT_VERSION,
         "event_freshness_policy_status": "NOT_APPROVED_PENDING_DATA_VALIDATION",
         "policy_note": (
             "Versioned causal swing policy v2: pivots require two right-side closed contiguous candles; "
@@ -142,13 +143,20 @@ def evaluate_confirmation_evidence(*, proposal, structure, source, symbol, obser
         if event_direction == "SHORT"
         else {}
     )
+    raw_event_evidence = structure.get("event_evidence", [])
+    if not isinstance(raw_event_evidence, (list, tuple)):
+        raw_event_evidence = []
     matching_event_evidence = [
-        item for item in structure.get("event_evidence", [])
-        if item.get("event") in expected_events
+        item for item in raw_event_evidence
+        if isinstance(item, dict)
+        and item.get("event") in expected_events
         and item.get("direction") == ("BULLISH" if event_direction == "LONG" else "BEARISH")
     ]
+    legacy_events = structure.get("events", [])
+    if not isinstance(legacy_events, (list, tuple)):
+        legacy_events = []
     event_ok = bool(matching_event_evidence) or any(
-        name in structure.get("events", []) for name in expected_events.values()
+        name in legacy_events for name in expected_events.values()
     )
     causal_event_evidence = [
         item for item in matching_event_evidence
