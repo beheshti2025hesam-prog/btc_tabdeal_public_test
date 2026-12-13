@@ -36,6 +36,19 @@ def make_verified_test_guard(*, exact_replay_only=False):
     """Build a test-only issuer-backed capability without mutating pinned registry data."""
     registry = SequenceSemanticsRegistryV1.load_default()
     record = registry.inspect(RECORD_ID)
+    test_record = json.loads(json.dumps(record))
+    test_record.update({
+        "semantic_class": "ORDERED_EVENT_SEQUENCE",
+        "normalized_field_path": "trade.sequence",
+        "status": "VERIFIED",
+        "last_verified": date.today().isoformat(),
+        "independent_review_revision": "TEST_ONLY_SYNTHETIC_REVIEW",
+    })
+    test_record["source_evidence"].update({
+        "url": "https://example.invalid/test-only-sequence-contract",
+        "source_kind": "primary",
+        "source_content_sha256": "a" * 64,
+    })
     capability = SequenceCapabilitiesV1(
         record_id=RECORD_ID,
         contract_key=tuple(sorted(record["key"].items())),
@@ -57,13 +70,19 @@ def make_verified_test_guard(*, exact_replay_only=False):
         _issuer_token=_REGISTRY_CAPABILITY_ISSUER,
     )
 
+    def inspect_test_record(record_id):
+        if record_id != RECORD_ID:
+            raise KeyError(record_id)
+        return json.loads(json.dumps(test_record))
+
     def resolve_test_capability(record_id, *, expected_key):
         if record_id != RECORD_ID or expected_key != record["key"]:
             raise ValueError("TEST_CAPABILITY_SCOPE_MISMATCH")
         return capability
 
-    # Replace only this in-memory test instance's resolver. The canonical
-    # registry snapshot remains UNKNOWN and its pinned bytes are untouched.
+    # Replace only this in-memory test instance's inspection/resolution seams.
+    # The canonical registry snapshot and its pinned bytes remain unchanged.
+    registry.inspect = inspect_test_record
     registry.resolve = resolve_test_capability
     return make_guard(registry)
 
