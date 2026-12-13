@@ -28,6 +28,11 @@ def resolve_precision_setup_context(
     matches = [
         row for row in setup_rows
         if isinstance(row, Mapping)
+        # Mother family-paper projections share the append-only 15m candidate
+        # ledger for family attribution, but they are not immutable Strategy V2
+        # setup contexts and must never be offered to the 1m precision linker.
+        and row.get("family_candidate_origin") != "MOTHER_STRATEGY_FAMILY_PAPER_LANE"
+        and not str(row.get("candidate_event_id") or "").startswith("family-paper:")
         and row.get("candidate_time") == candle_time
         and row.get("source") == "gateio_public_spot"
         and row.get("symbol") == "BTC_USDT"
