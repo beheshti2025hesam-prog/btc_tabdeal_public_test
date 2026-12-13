@@ -149,11 +149,12 @@ def test_risk_policy_json_required_checks_match_runtime_contract():
 
 
 
-def test_structural_event_presence_uses_independent_candidate_direction_when_proposal_is_no_trade(monkeypatch):
+def test_historical_matching_structural_event_does_not_confirm_without_freshness_policy(monkeypatch):
     from forward.opportunity_detector_v1 import OpportunityCandidate
     import forward.strategy_gate_pipeline_v1 as pipeline
 
-    observed = datetime(2026, 11, 7, 18, 15, tzinfo=timezone.utc)
+    # The only matching BOS is over a month old; no numeric freshness window is assumed.
+    observed = datetime(2026, 12, 13, 12, 0, tzinfo=timezone.utc)
 
     def fake_structure(rows, observed_at):
         return {
@@ -207,6 +208,8 @@ def test_structural_event_presence_uses_independent_candidate_direction_when_pro
     )
 
     checks = {item["name"]: item for item in result["confirmation"]["checks"]}
+    old_event_observed_at = datetime.fromisoformat(result["structure"]["event_evidence"][0]["observed_at"])
+    assert old_event_observed_at < observed - timedelta(days=30)
     assert checks["candidate_valid"]["state"] == "PASS"
     assert checks["direction_regime_alignment"]["state"] == "FAIL"
     assert checks["direction_regime_alignment"]["evidence_ref"] == (
