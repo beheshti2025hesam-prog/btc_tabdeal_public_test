@@ -71,5 +71,5 @@ def test_snapshot_rejects_future_causal_confirmation_timestamp():
     future_confirmed = SwingPoint(
         "SWING_HIGH", Decimal("110"), T0, 3, T2
     )
-    with pytest.raises(ValueError, match="causally_confirmed_at after observed_at"):
+    with pytest.raises(ValueError, match="causally_confirmed_at is after observed_at"):
         build_snapshot(T1, [future_confirmed], ["HH"], [])
