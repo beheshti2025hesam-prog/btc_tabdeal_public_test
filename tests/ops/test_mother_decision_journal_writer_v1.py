@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from datetime import datetime, timezone, timedelta
+from hashlib import sha256
 import json
 
 import pytest
@@ -211,3 +212,103 @@ def test_mother_writer_uses_parent_family_route_and_reference_entry():
     assert row["candidate_event_id"] == "family-paper:test-001"
     assert row["candidate_entry_semantics"] == "CLOSED_15M_REFERENCE_NOT_EXECUTION_FILL"
     assert row["witness_verified"] is True
+
+
+def test_range_research_observation_is_attached_to_existing_mother_journal_evidence(tmp_path):
+    mother = _mother()
+    mother["strategy_family_paper_lane"]["research_families"] = {
+        "range_mean_reversion": {
+            "status": "NO_SETUP_ON_LATEST_WINDOW",
+            "observation": {
+                "schema": "hes_range_research_observation_v1",
+                "observer_status": "VERIFIED",
+                "observation_id": "hes-range-observation-" + "a" * 64,
+                "family_id": "range_mean_reversion",
+                "family_version": "hes-range-mean-reversion-v2.0.0-research",
+                "policy_version": "2.0.0-research",
+                "source": "gateio_public_spot",
+                "symbol": "BTC_USDT",
+                "timeframe": "15m",
+                "observed_at": mother["observed_at"],
+                "state": "NO_CANDIDATE",
+                "direction": "NONE",
+                "reason_codes": ["TREND_STRENGTH_TOO_HIGH"],
+                "input_window_sha256": {"15m": "a" * 64, "1h": "b" * 64, "4h": "c" * 64},
+                "research_only": True,
+                "cost_model_verified": False,
+                "candidate_generation_authorized": False,
+                "confirmation_approved": False,
+                "risk_approved": False,
+                "execution_enabled": False,
+                "orders_placed": False,
+            },
+            "candidate_generation_authorized": False,
+            "paper_candidate_generation_authorized": False,
+            "decision_authority": False,
+            "execution_enabled": False,
+            "orders_placed": False,
+        }
+    }
+    row = build_mother_journal_record(mother)
+    stored = row["gate_evidence"]["strategy_family_paper_lane"]["research_families"]["range_mean_reversion"]
+    assert stored["observation"]["observation_id"] == "hes-range-observation-" + "a" * 64
+    assert stored["candidate_generation_authorized"] is False
+    assert stored["execution_enabled"] is False
+    assert row["execution_enabled"] is False
+    assert row["orders_placed"] is False
+
+    path = tmp_path / "journal.jsonl"
+    assert ForwardJournalV1(path).append_event(row) is True
+    projection = read_decision_journal(
+        path, limit=20, matured_verification_path=tmp_path / "matured.jsonl"
+    )
+    projected = projection["events"][0]["range_research_observation"]
+    assert projected["observer_status"] == "VERIFIED"
+    assert projected["observation_id"] == "hes-range-observation-" + "a" * 64
+    assert projected["state"] == "NO_CANDIDATE"
+    assert projected["candidate_generation_authorized"] is False
+    assert projected["execution_enabled"] is False
+
+def test_same_range_observation_is_idempotent_in_existing_mother_journal_identity():
+    def payload_with_observation(observation_id):
+        mother = _mother()
+        lane = mother["strategy_family_paper_lane"]
+        lane["research_families"] = {
+            "range_mean_reversion": {
+                "status": "NO_SETUP_ON_LATEST_WINDOW",
+                "observation": {
+                    "schema": "hes_range_research_observation_v1",
+                    "observer_status": "VERIFIED",
+                    "observation_id": observation_id,
+                    "candidate_generation_authorized": False,
+                    "confirmation_approved": False,
+                    "risk_approved": False,
+                    "execution_enabled": False,
+                    "orders_placed": False,
+                },
+                "candidate_generation_authorized": False,
+                "paper_candidate_generation_authorized": False,
+                "decision_authority": False,
+                "execution_enabled": False,
+                "orders_placed": False,
+            }
+        }
+        stable_lane_hash = sha256(json.dumps(
+            lane, sort_keys=True, separators=(",", ":"), ensure_ascii=True,
+        ).encode()).hexdigest()
+        mother["stages"][2]["evidence_refs"].append(
+            "strategy_family_paper_lane_sha256:" + stable_lane_hash
+        )
+        return mother
+
+    first = build_mother_journal_record(
+        payload_with_observation("hes-range-observation-" + "a" * 64)
+    )
+    repeated = build_mother_journal_record(
+        payload_with_observation("hes-range-observation-" + "a" * 64)
+    )
+    next_window = build_mother_journal_record(
+        payload_with_observation("hes-range-observation-" + "b" * 64)
+    )
+    assert first["event_id"] == repeated["event_id"]
+    assert first["event_id"] != next_window["event_id"]

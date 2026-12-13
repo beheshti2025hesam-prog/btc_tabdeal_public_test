@@ -1,0 +1,214 @@
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from math import sin
+
+from forward.range_strategy_diagnostics_v1 import diagnose_range_candidate
+from forward.range_strategy_engine_v2 import (
+    BOUNDARY_HIGH_QUANTILE,
+    BOUNDARY_LOW_QUANTILE,
+    BOUNDARY_TOUCH_ATR,
+    RangeCandidate,
+    _percentile,
+)
+from forward.universal_indicator_engine_v1 import OHLCVBar
+
+
+def _fixture():
+    bars = []
+    for index in range(239):
+        center = 100.0 + 4.0 * sin(index * 0.35)
+        close = center + 0.1
+        bars.append(
+            OHLCVBar(
+                1_900_000_000 + index * 900,
+                center,
+                max(center, close) + 0.6,
+                min(center, close) - 0.6,
+                close,
+                10.0,
+                close * 10.0,
+                True,
+            )
+        )
+
+    prior = bars[-64:]
+    lower = _percentile([bar.low for bar in prior], BOUNDARY_LOW_QUANTILE)
+    upper = _percentile([bar.high for bar in prior], BOUNDARY_HIGH_QUANTILE)
+    atr = 2.0
+    current = OHLCVBar(
+        1_900_000_000 + 239 * 900,
+        lower + 0.3,
+        lower + 0.7,
+        lower - 0.6,
+        lower + 0.5,
+        10.0,
+        (lower + 0.5) * 10.0,
+        True,
+    )
+    bars.append(current)
+
+    lower_positions = [
+        index for index, bar in enumerate(prior)
+        if bar.low <= lower + BOUNDARY_TOUCH_ATR * atr
+    ]
+    upper_positions = [
+        index for index, bar in enumerate(prior)
+        if bar.high >= upper - BOUNDARY_TOUCH_ATR * atr
+    ]
+    persistence = sum(
+        lower - 0.25 * atr <= bar.close <= upper + 0.25 * atr
+        for bar in prior
+    ) / len(prior)
+    width = upper - lower
+    entry = current.close
+    stop = current.low - 0.15 * atr
+    target = (lower + upper) / 2.0
+    cost = entry * 0.0015
+    net_rr = (target - entry - cost) / (entry - stop + cost)
+
+    features = {
+        "range_lower": lower,
+        "range_upper": upper,
+        "range_midpoint": target,
+        "range_width": width,
+        "range_width_atr": width / atr,
+        "lower_boundary_touches": len(lower_positions),
+        "upper_boundary_touches": len(upper_positions),
+        "range_persistence": persistence,
+        "atr_14": atr,
+        "adx_14_15m": 15.0,
+        "adx_14_1h": 15.0,
+        "adx_14_4h": 15.0,
+        "choppiness_14": 65.0,
+        "efficiency_ratio_20": 0.10,
+        "ema50_slope_atr_1h": 0.20,
+        "ema50_slope_atr_4h": 0.20,
+        "rsi_14": 40.0,
+        "rsi_14_previous": 35.0,
+        "mfi_14": 48.0,
+        "mfi_14_previous": 43.0,
+        "net_rr_estimate": net_rr,
+    }
+    candidate = RangeCandidate(
+        family_id="range_mean_reversion",
+        family_version="hes-range-mean-reversion-v2.0.0-research",
+        policy_id="HES_RANGE_BOUNDARY_SWEEP_RECLAIM_V2",
+        policy_version="2.0.0-research",
+        state="RESEARCH_CANDIDATE",
+        direction="LONG",
+        observed_at=datetime.fromtimestamp(
+            current.timestamp + 900, tz=timezone.utc
+        ).isoformat(),
+        entry_reference=entry,
+        stop_loss=stop,
+        take_profit=target,
+        gross_rr=(target - entry) / (entry - stop),
+        net_rr_estimate=net_rr,
+        cost_model_id="TEST",
+        cost_model_verified=False,
+        feature_snapshot=features,
+        reason_codes=("RESEARCH_CANDIDATE",),
+    )
+    return bars, candidate, features
+
+
+def test_diagnostics_accept_a_consistent_research_candidate_without_authority():
+    bars, candidate, _ = _fixture()
+    result = diagnose_range_candidate(candidate, bars)
+
+    assert result["status"] == "COMPLETE"
+    assert result["engine_first_failure_matches"] is True
+    assert result["failed_reason_codes"] == []
+    assert result["authority"] == {
+        "research_only": True,
+        "candidate_generation_authorized": False,
+        "confirmation_approved": False,
+        "risk_approved": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+
+
+def test_diagnostics_reports_overlapping_failures_not_only_first_failure():
+    bars, candidate, features = _fixture()
+    features = dict(features)
+    features["choppiness_14"] = 40.0
+    features["adx_14_4h"] = 35.0
+    features["ema50_slope_atr_4h"] = 0.80
+
+    current = bars[-1]
+    lower = features["range_lower"]
+    bars[-1] = OHLCVBar(
+        current.timestamp,
+        lower + 0.4,
+        lower + 1.0,
+        lower + 0.2,
+        lower + 0.7,
+        current.volume,
+        current.quote_volume,
+        True,
+    )
+    failed = RangeCandidate(
+        **{
+            **candidate.__dict__,
+            "state": "NO_CANDIDATE",
+            "reason_codes": ("RANGE_CLASSIFIER_NOT_CONFIRMED",),
+            "feature_snapshot": features,
+        }
+    )
+
+    result = diagnose_range_candidate(failed, bars)
+
+    assert result["status"] == "COMPLETE"
+    assert result["engine_first_failure"] == "RANGE_CLASSIFIER_NOT_CONFIRMED"
+    assert result["engine_first_failure_matches"] is True
+    assert "RANGE_CLASSIFIER_NOT_CONFIRMED" in result["failed_reason_codes"]
+    assert "TREND_STRENGTH_TOO_HIGH" in result["failed_reason_codes"]
+    assert "HTF_DIRECTIONAL_PRESSURE" in result["failed_reason_codes"]
+    assert "NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL" in result["failed_reason_codes"]
+
+
+def test_diagnostics_fails_closed_when_feature_snapshot_is_incomplete():
+    bars, candidate, _ = _fixture()
+    incomplete = RangeCandidate(
+        **{**candidate.__dict__, "feature_snapshot": {}}
+    )
+
+    result = diagnose_range_candidate(incomplete, bars)
+
+    assert result["status"] == "INCOMPLETE"
+    assert result["reason_codes"] == ["RANGE_FEATURE_SNAPSHOT_OR_WINDOW_INCOMPLETE"]
+    assert result["failed_reason_codes"] == []
+
+
+def test_diagnostics_detects_feature_snapshot_input_window_mismatch():
+    bars, candidate, features = _fixture()
+    mismatched = dict(features)
+    mismatched["range_lower"] += 0.25
+    invalid = RangeCandidate(
+        **{**candidate.__dict__, "feature_snapshot": mismatched}
+    )
+
+    result = diagnose_range_candidate(invalid, bars)
+
+    assert result["status"] == "INCONSISTENT"
+    assert result["reason_codes"] == [
+        "FEATURE_SNAPSHOT_DOES_NOT_MATCH_CLOSED_15M_WINDOW"
+    ]
+
+
+def test_diagnostics_detects_first_failure_parity_drift():
+    bars, candidate, _ = _fixture()
+    invalid = RangeCandidate(
+        **{
+            **candidate.__dict__,
+            "state": "NO_CANDIDATE",
+            "reason_codes": ("RANGE_CLASSIFIER_NOT_CONFIRMED",),
+        }
+    )
+
+    result = diagnose_range_candidate(invalid, bars)
+
+    assert result["status"] == "INCONSISTENT"
+    assert result["reason_codes"] == ["ENGINE_DIAGNOSTIC_PARITY_MISMATCH"]
