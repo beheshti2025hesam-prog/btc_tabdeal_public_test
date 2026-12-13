@@ -331,3 +331,33 @@ def test_aligned_range_remains_research_only_and_not_a_trend_blocker(monkeypatch
     assert "RANGE_FAMILY_RESEARCH_ONLY_NOT_PROMOTED" in result["reason_codes"]
     assert result["research_families"]["range_mean_reversion"]["status"] == "RESEARCH_ONLY_NOT_PROMOTED"
     assert result["execution_enabled"] is False and result["orders_placed"] is False
+
+
+def test_no_candidate_reports_unavailable_market_structure(monkeypatch):
+    result = _evaluate_empty_trend_lane(
+        monkeypatch,
+        {"15m": "BULLISH", "1h": "BULLISH", "4h": "BULLISH"},
+        {"status": "UNAVAILABLE", "regime": "UNKNOWN", "events": []},
+    )
+    assert result["status"] == "BLOCKED_REGIME_CONSENSUS"
+    assert "MARKET_STRUCTURE_REGIME_UNAVAILABLE" in result["reason_codes"]
+    assert result["regime_consensus"]["status"] == "CONFLICT"
+    assert result["selected_candidate"] is None
+    assert result["execution_enabled"] is False and result["orders_placed"] is False
+
+
+def test_candidate_without_valid_geometry_reports_geometry_blocker(monkeypatch):
+    _patch_engines(monkeypatch)
+    monkeypatch.setattr(lane, "geometry", lambda *a, **k: None)
+    result = lane.evaluate_strategy_family_paper_lane(
+        data=_inputs(),
+        structure={"status": "OBSERVED", "regime": "DOWNTREND", "events": []},
+        observed_at=datetime.now(timezone.utc),
+        precision_entry_1m={"status": "READY"},
+        news_context={"status": "READY", "veto_flags": []},
+    )
+    assert result["status"] == "NO_CANDIDATE"
+    assert result["candidate_count"] == 0
+    assert "NO_VALID_TREND_FAMILY_GEOMETRY" in result["reason_codes"]
+    assert result["selected_candidate"] is None
+    assert result["execution_enabled"] is False and result["orders_placed"] is False
