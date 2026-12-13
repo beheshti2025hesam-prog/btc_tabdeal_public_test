@@ -206,7 +206,7 @@ class SequenceSemanticsGuardV1:
             return self._result("ACCEPTED", "VERIFIED_SCALAR_SEQUENCE", digest,
                                 sequence_value_used=True, raw_payload=raw_payload)
         return self._result(result.status, result.reason or "SEQUENCE_GUARD_BLOCKED", digest,
-                            sequence_value_used=True, raw_payload=raw_payload)
+                            sequence_value_used=result.sequence is not None, raw_payload=raw_payload)
 
     def reset_for_reconnect(self, *, new_scope_context: Mapping[str, str]) -> None:
         """Start a new session epoch; all prior IDs/hashes become incomparable."""
