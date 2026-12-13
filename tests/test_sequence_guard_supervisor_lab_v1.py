@@ -6,6 +6,11 @@ from itertools import count
 from pathlib import Path
 import tempfile
 import unittest
+import hashlib
+
+from forward.forward_tabdeal_collector_v1 import (
+    ForwardTabdealCollectorV1, normalize_trade,
+)
 
 from forward.observation_supervisor_v1 import (
     ForwardObservationSupervisorV1, SupervisorError, MAX_JOURNAL_BYTES,
@@ -74,6 +79,45 @@ class GuardSupervisorLabIntegrationTests(unittest.TestCase):
             self.assertEqual([e["event_type"] for e in events],
                              ["SESSION_STARTED", "HEARTBEAT", "SESSION_STOPPED"])
             self.assertFalse(events[0]["details"]["execution_enabled"])
+
+    def test_existing_collector_durable_wire_evidence_precedes_guard(self):
+        raw = (
+            '{ "trade": {"symbol":"BTC_USDT","price":"100.00",'
+            '"amount":"0.0100","side":"buy",'
+            '"updated":"2026-12-13T07:00:00Z","sequence":77} }'
+        )
+        received = "2026-12-13T07:00:01.123456+00:00"
+        record = normalize_trade(
+            json.loads(raw), raw_message=raw, received_at=received,
+        )
+        self.assertIsNotNone(record)
+        record["connection_epoch"] = "lab-persisted-connection"
+        record["receive_ordinal"] = 1
+
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "observations.jsonl"
+            collector = ForwardTabdealCollectorV1(output=str(output))
+            collector._append(record)
+
+            # Verify the existing append+flush+fsync path before Guard sees bytes.
+            persisted_lines = output.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(len(persisted_lines), 1)
+            persisted = json.loads(persisted_lines[0])
+            expected_hash = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+            self.assertEqual(persisted["raw_payload"], raw)
+            self.assertEqual(persisted["raw_payload_encoding"], "utf-8")
+            self.assertEqual(persisted["raw_payload_sha256"], expected_hash)
+            self.assertEqual(persisted["received_at"], received)
+            self.assertEqual(persisted["event_timestamp"], "2026-12-13T07:00:00Z")
+            self.assertEqual(persisted["connection_epoch"], "lab-persisted-connection")
+            self.assertEqual(persisted["receive_ordinal"], 1)
+
+            result = self.make_guard().observe(raw.encode("utf-8"))
+            self.assertEqual(result.status, "OPAQUE_RETAINED")
+            self.assertEqual(result.raw_payload, raw.encode("utf-8"))
+            self.assertEqual(result.raw_payload_sha256, persisted["raw_payload_sha256"])
+            self.assertFalse(result.sequence_value_used)
+            self.assertFalse(result.execution_allowed)
 
     def test_blocked_guard_result_marks_supervisor_interrupted(self):
         result = self.make_guard().observe(b"")
