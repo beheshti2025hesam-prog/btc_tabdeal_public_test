@@ -266,3 +266,67 @@ def test_single_candidate_waiting_for_precision_is_diagnostic_not_selected(monke
     assert result["selected_candidate"] is None
     assert result["selected_candidate_id"] is None
     assert result["selection_policy"] == "SINGLE_CANDIDATE_DIAGNOSTIC_ONLY"
+
+
+def _evaluate_empty_trend_lane(monkeypatch, regimes, structure):
+    monkeypatch.setattr(
+        lane, "build_snapshot",
+        lambda *a, **k: SimpleNamespace(regime=SimpleNamespace(label=regimes[k["timeframe"]])),
+    )
+    monkeypatch.setattr(lane, "evaluate_indicator_family", lambda *a, **k: [])
+    return lane.evaluate_strategy_family_paper_lane(
+        data=_inputs(), structure=structure, observed_at=datetime.now(timezone.utc),
+        precision_entry_1m={"status": "READY"},
+        news_context={"status": "READY", "veto_flags": []},
+    )
+
+
+def test_no_candidate_reports_transition_and_timeframe_disagreement(monkeypatch):
+    result = _evaluate_empty_trend_lane(
+        monkeypatch,
+        {"15m": "TRANSITION", "1h": "BEARISH", "4h": "BEARISH"},
+        {"status": "OBSERVED", "regime": "DOWNTREND", "events": []},
+    )
+    assert result["status"] == "BLOCKED_REGIME_CONSENSUS"
+    assert result["candidate_count"] == 0
+    assert result["selected_candidate"] is None
+    assert "15M_REGIME_NOT_DIRECTIONAL" in result["reason_codes"]
+    assert "MULTI_TIMEFRAME_REGIME_DISAGREEMENT" in result["reason_codes"]
+    assert result["regime_consensus"]["status"] == "CONFLICT"
+    assert result["execution_enabled"] is False and result["orders_placed"] is False
+
+
+def test_aligned_directional_regime_without_setup_is_diagnostic_not_blocked(monkeypatch):
+    result = _evaluate_empty_trend_lane(
+        monkeypatch,
+        {"15m": "BEARISH", "1h": "BEARISH", "4h": "BEARISH"},
+        {"status": "OBSERVED", "regime": "DOWNTREND", "events": []},
+    )
+    assert result["status"] == "NO_CANDIDATE"
+    assert "NO_TREND_FAMILY_SETUP" in result["reason_codes"]
+    assert "NO_TREND_FAMILY_CANDIDATE" in result["reason_codes"]
+    assert result["regime_consensus"]["status"] == "ALIGNED"
+    assert result["selected_candidate"] is None
+
+
+def test_no_candidate_reports_structure_regime_conflict(monkeypatch):
+    result = _evaluate_empty_trend_lane(
+        monkeypatch,
+        {"15m": "BULLISH", "1h": "BULLISH", "4h": "BULLISH"},
+        {"status": "OBSERVED", "regime": "DOWNTREND", "events": []},
+    )
+    assert result["status"] == "BLOCKED_REGIME_CONSENSUS"
+    assert "STRUCTURE_INDICATOR_REGIME_DISAGREEMENT" in result["reason_codes"]
+    assert result["regime_consensus"]["status"] == "CONFLICT"
+
+
+def test_aligned_range_remains_research_only_and_not_a_trend_blocker(monkeypatch):
+    result = _evaluate_empty_trend_lane(
+        monkeypatch,
+        {"15m": "RANGE", "1h": "RANGE", "4h": "RANGE"},
+        {"status": "OBSERVED", "regime": "RANGE", "events": []},
+    )
+    assert result["status"] == "NO_CANDIDATE"
+    assert "RANGE_FAMILY_RESEARCH_ONLY_NOT_PROMOTED" in result["reason_codes"]
+    assert result["research_families"]["range_mean_reversion"]["status"] == "RESEARCH_ONLY_NOT_PROMOTED"
+    assert result["execution_enabled"] is False and result["orders_placed"] is False
