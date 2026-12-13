@@ -48,7 +48,7 @@ def confirm_swings_v1(
         if any(c.open_time != expected + j * TIMEFRAME_DELTA for j, c in enumerate(window)):
             continue
 
-        if pivot.close_time + RIGHT_CANDLES * TIMEFRAME_DELTA > observed_at:
+        if window[-1].close_time > observed_at:
             continue
 
         left = window[:RIGHT_CANDLES]
