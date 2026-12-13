@@ -399,11 +399,6 @@ class MotherRuntimeSpecialistsTests(TestCase):
         self.assertIn("RANGE_RESEARCH_OBSERVATION_ID_CONFLICT", result.reason_codes)
         self.assertFalse(result.payload["outcomes_inferred"])
 
-if __name__ == "__main__":
-    import unittest
-    unittest.main()
-
-
     def test_range_observer_is_bound_to_same_closed_15m_window_and_passed_to_lane(self):
         observer = {
             "schema": "hes_range_research_observation_v1",
@@ -456,3 +451,7 @@ if __name__ == "__main__":
         self.assertEqual(lane_builder.call_args.kwargs["range_research_observation"], observer)
         self.assertEqual(result, lane_result)
         self.assertFalse(observer["candidate_generation_authorized"])
+
+if __name__ == "__main__":
+    import unittest
+    unittest.main()
