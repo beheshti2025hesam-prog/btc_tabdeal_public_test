@@ -1,4 +1,5 @@
 import json
+import pytest
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from forward.risk_policy_v1 import RiskPolicyV1
@@ -355,3 +356,39 @@ def test_event_provenance_requires_ordered_timezone_aware_timestamps():
 
     reversed_order = dict(valid, causally_confirmed_at="2026-12-13T09:30:00+00:00")
     assert _valid_event_provenance(reversed_order, observed) is False
+
+
+@pytest.mark.parametrize("field", ["open_time", "close_time"])
+def test_inspect_structure_rejects_naive_datetime_candle_timestamps(field):
+    rows = candles()
+    rows[0][field] = datetime.fromtimestamp(rows[0][field], timezone.utc).replace(tzinfo=None)
+
+    with pytest.raises(ValueError, match="timestamp must be timezone-aware"):
+        inspect_structure(rows, rows[-1]["close_time"])
+
+
+@pytest.mark.parametrize("field", ["open_time", "close_time"])
+def test_inspect_structure_rejects_naive_iso_candle_timestamps(field):
+    rows = candles()
+    rows[0][field] = datetime.fromtimestamp(rows[0][field], timezone.utc).replace(tzinfo=None).isoformat()
+
+    with pytest.raises(ValueError, match="timestamp must be timezone-aware"):
+        inspect_structure(rows, rows[-1]["close_time"])
+
+
+def test_inspect_structure_rejects_naive_observed_at_datetime_and_iso_string():
+    rows = candles()
+    aware_observed = datetime.fromtimestamp(rows[-1]["close_time"], timezone.utc)
+
+    with pytest.raises(ValueError, match="timestamp must be timezone-aware"):
+        inspect_structure(rows, aware_observed.replace(tzinfo=None))
+
+    with pytest.raises(ValueError, match="timestamp must be timezone-aware"):
+        inspect_structure(rows, aware_observed.replace(tzinfo=None).isoformat())
+
+
+def test_pipeline_timestamp_normalizer_keeps_unix_timestamp_support():
+    from forward.strategy_gate_pipeline_v1 import _dt
+
+    value = 1_796_472_900
+    assert _dt(value) == datetime.fromtimestamp(value, timezone.utc)
