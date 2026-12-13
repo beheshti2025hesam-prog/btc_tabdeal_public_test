@@ -13,6 +13,7 @@ from typing import Sequence
 from .candle_normalizer_v1 import Candle15m
 from .market_structure_v1 import SwingPoint, classify_swing_labels
 
+PROVENANCE_CONTRACT_VERSION = "hes-bos-choch-causal-provenance-v1.0.0"
 RIGHT_CANDLES = 2
 TIMEFRAME_DELTA = timedelta(minutes=15)
 
