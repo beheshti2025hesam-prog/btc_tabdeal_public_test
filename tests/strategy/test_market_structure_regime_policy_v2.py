@@ -73,10 +73,18 @@ def test_inspect_structure_uses_v2_regime_policy(monkeypatch):
         SimpleNamespace(kind="SWING_HIGH", price=Decimal("44950")),
         SimpleNamespace(kind="SWING_LOW", price=Decimal("42004.5")),
     ]
+    reference_time = datetime(2026, 12, 5, 11, 30, tzinfo=timezone.utc)
+    causal_time = datetime(2026, 12, 5, 12, 0, tzinfo=timezone.utc)
     fake_events = [
-        SimpleNamespace(event="CHOCH", direction="BEARISH"),
-        SimpleNamespace(event="BOS", direction="BEARISH"),
-        SimpleNamespace(event="CHOCH", direction="BEARISH"),
+        SimpleNamespace(event="CHOCH", direction="BEARISH", reference_candle_time=reference_time,
+                        causally_confirmed_at=causal_time, observed_at=datetime(2026, 12, 5, 12, 15, tzinfo=timezone.utc),
+                        reference_price=Decimal("43000"), reason="TEST_FIXTURE"),
+        SimpleNamespace(event="BOS", direction="BEARISH", reference_candle_time=reference_time,
+                        causally_confirmed_at=causal_time, observed_at=datetime(2026, 12, 5, 12, 15, tzinfo=timezone.utc),
+                        reference_price=Decimal("43000"), reason="TEST_FIXTURE"),
+        SimpleNamespace(event="CHOCH", direction="BEARISH", reference_candle_time=reference_time,
+                        causally_confirmed_at=causal_time, observed_at=datetime(2026, 12, 5, 12, 15, tzinfo=timezone.utc),
+                        reference_price=Decimal("43000"), reason="TEST_FIXTURE"),
     ]
     monkeypatch.setattr(pipeline, "confirm_swings_v1", lambda candles, observed_at: fake_swings)
     monkeypatch.setattr(
