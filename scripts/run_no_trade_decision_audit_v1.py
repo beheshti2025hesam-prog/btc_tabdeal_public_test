@@ -64,11 +64,21 @@ def resolve_structure_regime(gate_evidence):
         lane_regime = None
 
     conflict = bool(direct and lane_regime and direct != lane_regime)
+    if conflict:
+        # A conflicting pair is not a resolved regime. Preserve both raw
+        # values for attribution, but keep the normalized regime fail-closed.
+        return {
+            'regime': 'UNKNOWN',
+            'source': 'CONFLICT',
+            'conflict': True,
+            'direct_regime': direct,
+            'lane_regime': lane_regime,
+        }
     if direct:
         return {
             'regime': direct,
             'source': 'GATE_EVIDENCE_STRUCTURE',
-            'conflict': conflict,
+            'conflict': False,
             'direct_regime': direct,
             'lane_regime': lane_regime,
         }
