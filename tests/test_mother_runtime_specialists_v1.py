@@ -441,7 +441,18 @@ if __name__ == "__main__":
             result = market.ensure_family_paper_lane({"status": "READY", "veto_flags": []})
 
         expected_close = self.data["timeframes"]["15m"][-1]["close_time"]
+        expected_windows = runtime.build_range_input_window_provenance(
+            self.data["timeframes"], expected_close_time=expected_close,
+        )
         self.assertEqual(observer_reader.call_args.kwargs["expected_close_time"], expected_close)
+        self.assertEqual(
+            observer_reader.call_args.kwargs["expected_input_window_sha256"],
+            expected_windows["input_window_sha256"],
+        )
+        self.assertEqual(
+            observer_reader.call_args.kwargs["expected_input_window_candles"],
+            expected_windows["input_window_candles"],
+        )
         self.assertEqual(lane_builder.call_args.kwargs["range_research_observation"], observer)
         self.assertEqual(result, lane_result)
         self.assertFalse(observer["candidate_generation_authorized"])
