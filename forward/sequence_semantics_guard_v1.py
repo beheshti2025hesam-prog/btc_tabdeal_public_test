@@ -26,6 +26,14 @@ class GuardResultV1:
     reason: str
     record_id: str
     raw_payload_sha256: str | None
+    registry_revision: int | None
+    registry_sha256: str | None
+    record_status: str | None
+    source_content_sha256: str | None
+    independent_review_revision: str | None
+    contract_key: tuple[tuple[str, str], ...] | None
+    normalized_scope: tuple[tuple[str, str], ...]
+    session_provenance: tuple[tuple[str, str], ...]
     raw_payload: bytes | None = None
     sequence_value_used: bool = False
     execution_allowed: bool = False
@@ -122,12 +130,28 @@ class SequenceSemanticsGuardV1:
     def _result(self, status: str, reason: str, digest: str | None,
                 *, sequence_value_used: bool = False,
                 raw_payload: bytes | None = None) -> GuardResultV1:
+        evidence = self._record.get("source_evidence", {})
+        source_hash = evidence.get("source_content_sha256")
+        if not isinstance(source_hash, str) or len(source_hash) != 64:
+            source_hash = None
+        review_revision = self._record.get("independent_review_revision")
+        if not isinstance(review_revision, str) or not review_revision.strip():
+            review_revision = None
+        session_fields = {"connection_id", "session_id", "depth_stream_session", "connection_session"}
         return GuardResultV1(
             status=status,
             action="NO_TRADE_ONLY",
             reason=reason,
             record_id=self.record_id,
             raw_payload_sha256=digest,
+            registry_revision=getattr(self.registry, "registry_version", None),
+            registry_sha256=getattr(self.registry, "registry_sha256", None),
+            record_status=self._record.get("status"),
+            source_content_sha256=source_hash,
+            independent_review_revision=review_revision,
+            contract_key=tuple(sorted(self.expected_key.items())),
+            normalized_scope=self._scope,
+            session_provenance=tuple((key, value) for key, value in self._scope if key in session_fields),
             raw_payload=raw_payload,
             sequence_value_used=sequence_value_used,
             execution_allowed=False,
@@ -177,10 +201,12 @@ class SequenceSemanticsGuardV1:
         result = self._engine.observe(event)
         self._count += 1
         if result.status == "ACCEPTED":
+            if exact_replay_only:
+                self._seen_payload_hashes.add(digest)
             return self._result("ACCEPTED", "VERIFIED_SCALAR_SEQUENCE", digest,
                                 sequence_value_used=True, raw_payload=raw_payload)
         return self._result(result.status, result.reason or "SEQUENCE_GUARD_BLOCKED", digest,
-                            sequence_value_used=True, raw_payload=raw_payload)
+                            sequence_value_used=result.sequence is not None, raw_payload=raw_payload)
 
     def reset_for_reconnect(self, *, new_scope_context: Mapping[str, str]) -> None:
         """Start a new session epoch; all prior IDs/hashes become incomparable."""
