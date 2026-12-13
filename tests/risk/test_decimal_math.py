@@ -43,3 +43,19 @@ def test_ratio_boundary_accepts_exact_three_with_long_decimal_coefficients():
     numerator = Decimal(str(base * 3))
     denominator = Decimal(str(base))
     assert ratio_meets_minimum(numerator, denominator, Decimal("3"))
+
+def test_float_representation_tolerance_is_explicit_and_bounded():
+    assert ratio_meets_minimum_with_tolerance(
+        "2.9999999999999957", "1", "3.0", "1e-12"
+    )
+    assert not ratio_meets_minimum_with_tolerance(
+        "2.9999999978908876", "1", "3.0", "1e-12"
+    )
+    assert not ratio_meets_minimum_with_tolerance(
+        "2.9999999999995", "1", "3.0", "0"
+    )
+
+
+def test_float_representation_tolerance_rejects_negative_tolerance():
+    with pytest.raises(ValueError, match="NEGATIVE_RATIO_TOLERANCE"):
+        ratio_meets_minimum_with_tolerance("3", "1", "3", "-1e-12")
