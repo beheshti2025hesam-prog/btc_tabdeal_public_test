@@ -28,6 +28,25 @@ def _dt(value: Any) -> datetime:
     if isinstance(value, (int,float)): return datetime.fromtimestamp(value, timezone.utc)
     return datetime.fromisoformat(str(value).replace("Z","+00:00")).astimezone(timezone.utc)
 
+
+def _valid_event_provenance(item: dict[str, Any], observed_at: datetime) -> bool:
+    """Require ordered, timezone-aware reference, causal and observation times."""
+    try:
+        values = []
+        for key in ("reference_candle_time", "causally_confirmed_at", "observed_at"):
+            raw = item.get(key)
+            if isinstance(raw, datetime):
+                parsed = raw
+            else:
+                parsed = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+            if parsed.tzinfo is None or parsed.utcoffset() is None:
+                return False
+            values.append(parsed.astimezone(timezone.utc))
+        reference_time, causal_time, event_observed_at = values
+        return reference_time <= causal_time <= event_observed_at <= observed_at
+    except (AttributeError, TypeError, ValueError):
+        return False
+
 def inspect_structure(rows, observed_at):
     """Use causal pivots plus versioned directional-event regime policy v2."""
     obs = _dt(observed_at)
@@ -133,7 +152,7 @@ def evaluate_confirmation_evidence(*, proposal, structure, source, symbol, obser
     )
     causal_event_evidence = [
         item for item in matching_event_evidence
-        if item.get("causally_confirmed_at") is not None
+        if _valid_event_provenance(item, obs)
     ]
     freshness_policy_pending = (
         structure.get("event_freshness_policy_status")
