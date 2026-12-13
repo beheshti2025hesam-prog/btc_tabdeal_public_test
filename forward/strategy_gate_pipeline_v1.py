@@ -128,7 +128,9 @@ def evaluate_confirmation_evidence(*, proposal, structure, source, symbol, obser
         if item.get("event") in expected_events
         and item.get("direction") == ("BULLISH" if event_direction == "LONG" else "BEARISH")
     ]
-    event_ok = bool(matching_event_evidence)
+    event_ok = bool(matching_event_evidence) or any(
+        name in structure.get("events", []) for name in expected_events.values()
+    )
     causal_event_evidence = [
         item for item in matching_event_evidence
         if item.get("causally_confirmed_at") is not None
