@@ -113,8 +113,17 @@ def _no_candidate_diagnostics(
         reasons.append("MULTI_TIMEFRAME_REGIME_DISAGREEMENT")
 
     structure_regime = structure.get("regime")
-    if structure.get("status") != "OBSERVED" or structure_regime in (None, "UNKNOWN"):
+    if structure.get("status") != "OBSERVED":
         reasons.append("MARKET_STRUCTURE_REGIME_UNAVAILABLE")
+    elif structure_regime in (None, "UNKNOWN"):
+        # Observed-but-unclassified is not the same as missing structure.
+        # Preserve the policy's concrete reason while failing closed.
+        reasons.append("MARKET_STRUCTURE_REGIME_UNCLASSIFIED")
+        evidence = structure.get("regime_evidence")
+        policy_reasons = evidence.get("reason_codes", []) if isinstance(evidence, Mapping) else []
+        reasons.extend(code for code in policy_reasons if isinstance(code, str) and code)
+        if not policy_reasons:
+            reasons.append("MARKET_STRUCTURE_REGIME_UNKNOWN")
     elif regime_15m in directional:
         expected_structure = {"BULLISH": "UPTREND", "BEARISH": "DOWNTREND"}[regime_15m]
         if structure_regime != expected_structure:
@@ -314,6 +323,7 @@ def evaluate_strategy_family_paper_lane(
             "15M_REGIME_NOT_DIRECTIONAL",
             "MULTI_TIMEFRAME_REGIME_DISAGREEMENT",
             "MARKET_STRUCTURE_REGIME_UNAVAILABLE",
+            "MARKET_STRUCTURE_REGIME_UNCLASSIFIED",
             "STRUCTURE_INDICATOR_REGIME_DISAGREEMENT",
         }
         regime_blocked = bool(blocked_reasons or regime_blockers.intersection(diagnostic_reasons))
