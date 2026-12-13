@@ -18,6 +18,8 @@ def test_structure_is_diagnostic_and_uses_confirmed_pivots():
     rows=candles(); r=inspect_structure(rows,rows[-1]['close_time'])
     assert r['status'] in ('OBSERVED','UNKNOWN')
     assert r['swing_count']>=0
+    assert isinstance(r['event_evidence'], list)
+    assert r['event_freshness_policy_status'] == 'NOT_APPROVED_PENDING_DATA_VALIDATION'
     assert 'causal swing policy' in r['policy_note']
 
 def test_gate_pipeline_fails_closed_when_risk_context_is_missing():
@@ -202,7 +204,7 @@ def test_structural_event_presence_uses_independent_candidate_direction_when_pro
     )
     assert checks["structural_event_present"]["state"] == "UNKNOWN"
     assert checks["structural_event_present"]["evidence_ref"] == (
-        "candidate_direction:SHORT;matching_event_present:False;"
+        "candidate_direction:SHORT;matching_event_present:True;"
         "causal_timestamp_present:False;freshness_policy:NOT_APPROVED"
     )
     assert result["confirmation"]["state"] == "UNCONFIRMED"
