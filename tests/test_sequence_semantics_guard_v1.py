@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from datetime import date
 
 from forward.sequence_semantics_guard_v1 import SequenceGuardError, SequenceSemanticsGuardV1
 from forward.sequence_semantics_v1 import SequenceSemanticsRegistryV1
@@ -27,6 +28,34 @@ def make_guard(registry=None, **kwargs):
         scope_context=kwargs.pop("scope_context", SCOPE),
         **kwargs,
     )
+
+
+def make_verified_test_guard(*, exact_replay_only=False):
+    """Issue a synthetic capability through the canonical resolver in memory only.
+
+    The production registry bytes and pinned hash remain unchanged; this fixture
+    is deliberately test-only and does not create a VERIFIED venue record.
+    """
+    registry = SequenceSemanticsRegistryV1.load_default()
+    record = registry._records[RECORD_ID]
+    record["semantic_class"] = "ORDERED_EVENT_SEQUENCE"
+    record["normalized_field_path"] = "trade.sequence"
+    record["status"] = "VERIFIED"
+    record["last_verified"] = date.today().isoformat()
+    record["independent_review_revision"] = "TEST_ONLY_SYNTHETIC_REVIEW"
+    record["claims"].update({"unique": True, "ordered": True, "contiguous": True})
+    record["capabilities"].update({
+        "event_identity": True,
+        "ordered_event_sequence": True,
+        "contiguous_gap_detection": True,
+        "exact_payload_replay_only": exact_replay_only,
+    })
+    record["source_evidence"].update({
+        "url": "https://example.invalid/test-only-sequence-contract",
+        "source_kind": "primary",
+        "source_content_sha256": "a" * 64,
+    })
+    return make_guard(registry)
 
 
 class SequenceSemanticsGuardTests(unittest.TestCase):
@@ -165,6 +194,84 @@ class SequenceSemanticsGuardTests(unittest.TestCase):
         self.assertFalse(result.sequence_value_used)
         self.assertEqual(result.action, "NO_TRADE_ONLY")
 
+
+    def test_result_envelope_preserves_unknown_registry_and_session_provenance(self):
+        registry = SequenceSemanticsRegistryV1.load_default()
+        record = registry.inspect(RECORD_ID)
+        result = make_guard(registry).observe(b'{"trade":{"price":"100"}}')
+        self.assertEqual(result.registry_revision, registry.registry_version)
+        self.assertEqual(result.registry_sha256, registry.registry_sha256)
+        self.assertEqual(result.record_status, "UNKNOWN")
+        self.assertIsNone(result.source_content_sha256)
+        self.assertIsNone(result.independent_review_revision)
+        self.assertEqual(result.contract_key, tuple(sorted(record["key"].items())))
+        self.assertEqual(dict(result.normalized_scope), SCOPE)
+        self.assertEqual(dict(result.session_provenance), {
+            "connection_id": "conn-1", "session_id": "session-1"
+        })
+
+    def test_replay_SEQ_004_missing_opaque_sequence_is_retained(self):
+        result = make_guard().observe(b'{"trade":{"price":"100","amount":"1"}}')
+        self.assertEqual(result.status, "OPAQUE_RETAINED")
+        self.assertFalse(result.sequence_value_used)
+        self.assertEqual(result.raw_payload, b'{"trade":{"price":"100","amount":"1"}}')
+
+    def test_replay_SEQ_012_boolean_is_not_coerced_to_integer_sequence(self):
+        guard = make_verified_test_guard()
+        result = guard.observe(b'{"trade":{"sequence":false}}')
+        self.assertEqual(result.status, "BLOCKED")
+        self.assertEqual(result.reason, "SEQUENCE_VALUE_MUST_BE_NONNEGATIVE_INTEGER")
+        self.assertFalse(result.sequence_value_used)
+
+    def test_replay_verified_nested_sequence_accepts_increasing_values(self):
+        guard = make_verified_test_guard()
+        first = guard.observe(b'{"trade":{"sequence":10,"price":"100"}}')
+        second = guard.observe(b'{"trade":{"sequence":11,"price":"101"}}')
+        self.assertEqual((first.status, second.status), ("ACCEPTED", "ACCEPTED"))
+        self.assertTrue(first.sequence_value_used and second.sequence_value_used)
+        self.assertFalse(first.execution_allowed or second.execution_allowed)
+        self.assertEqual(first.action, "NO_TRADE_ONLY")
+
+    def test_replay_SEQ_006_verified_gap_fails_closed(self):
+        guard = make_verified_test_guard()
+        self.assertEqual(guard.observe(b'{"trade":{"sequence":10}}').status, "ACCEPTED")
+        gap = guard.observe(b'{"trade":{"sequence":12}}')
+        self.assertEqual(gap.status, "REJECT_STREAM")
+        self.assertEqual(gap.reason, "MISSING_EVENT")
+        self.assertFalse(gap.execution_allowed)
+
+    def test_replay_SEQ_003_conflicting_documented_identity_fails_closed(self):
+        guard = make_verified_test_guard()
+        self.assertEqual(guard.observe(b'{"trade":{"sequence":10,"price":"100"}}').status, "ACCEPTED")
+        conflict = guard.observe(b'{"trade":{"sequence":10,"price":"101"}}')
+        self.assertEqual(conflict.status, "REJECT_STREAM")
+        self.assertEqual(conflict.reason, "CONFLICTING_DUPLICATE_IDENTITY")
+
+    def test_replay_SEQ_002_exact_raw_replay_requires_resolver_issued_capability(self):
+        guard = make_verified_test_guard(exact_replay_only=True)
+        payload = b'{"trade":{"sequence":10,"price":"100"}}'
+        self.assertEqual(guard.observe(payload).status, "ACCEPTED")
+        replay = guard.observe(payload)
+        self.assertEqual(replay.status, "EXACT_REPLAY")
+        self.assertEqual(replay.reason, "EXACT_RAW_PAYLOAD_REPLAY")
+
+    def test_replay_SEQ_014_reconnect_resets_verified_sequence_epoch(self):
+        guard = make_verified_test_guard()
+        self.assertEqual(guard.observe(b'{"trade":{"sequence":100}}').status, "ACCEPTED")
+        new_scope = dict(SCOPE, connection_id="conn-2", session_id="session-2")
+        guard.reset_for_reconnect(new_scope_context=new_scope)
+        result = guard.observe(b'{"trade":{"sequence":1}}')
+        self.assertEqual(result.status, "ACCEPTED")
+        self.assertEqual(dict(result.session_provenance), {
+            "connection_id": "conn-2", "session_id": "session-2"
+        })
+
+    def test_replay_verified_out_of_order_sequence_is_anomaly(self):
+        guard = make_verified_test_guard()
+        self.assertEqual(guard.observe(b'{"trade":{"sequence":10}}').status, "ACCEPTED")
+        result = guard.observe(b'{"trade":{"sequence":9}}')
+        self.assertEqual(result.status, "ANOMALY")
+        self.assertEqual(result.reason, "OUT_OF_ORDER_SEQUENCE")
 
 if __name__ == "__main__":
     unittest.main()
