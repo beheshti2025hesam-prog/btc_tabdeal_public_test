@@ -201,6 +201,8 @@ class SequenceSemanticsGuardV1:
         result = self._engine.observe(event)
         self._count += 1
         if result.status == "ACCEPTED":
+            if exact_replay_only:
+                self._seen_payload_hashes.add(digest)
             return self._result("ACCEPTED", "VERIFIED_SCALAR_SEQUENCE", digest,
                                 sequence_value_used=True, raw_payload=raw_payload)
         return self._result(result.status, result.reason or "SEQUENCE_GUARD_BLOCKED", digest,
