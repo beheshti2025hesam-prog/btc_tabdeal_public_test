@@ -1,16 +1,16 @@
 """Combined lab test against the exact unmerged PR #247 supervisor source."""
 from datetime import datetime, timezone
+import hashlib
+import importlib.util
 import json
 import os
+import sys
 from itertools import count
 from pathlib import Path
 import tempfile
 import unittest
-import hashlib
-
-from forward.forward_tabdeal_collector_v1 import (
-    ForwardTabdealCollectorV1, normalize_trade,
-)
+from types import ModuleType
+from unittest.mock import patch
 
 from forward.observation_supervisor_v1 import (
     ForwardObservationSupervisorV1, SupervisorError, MAX_JOURNAL_BYTES,
@@ -87,17 +87,33 @@ class GuardSupervisorLabIntegrationTests(unittest.TestCase):
             '"updated":"2026-12-13T07:00:00Z","sequence":77} }'
         )
         received = "2026-12-13T07:00:01.123456+00:00"
-        record = normalize_trade(
-            json.loads(raw), raw_message=raw, received_at=received,
+        collector_path = (
+            Path(__file__).resolve().parents[1]
+            / "forward" / "forward_tabdeal_collector_v1.py"
         )
-        self.assertIsNotNone(record)
-        record["connection_epoch"] = "lab-persisted-connection"
-        record["receive_ordinal"] = 1
+        spec = importlib.util.spec_from_file_location(
+            "hes_lab_tabdeal_collector", collector_path,
+        )
+        self.assertIsNotNone(spec)
+        self.assertIsNotNone(spec.loader)
+        collector_module = importlib.util.module_from_spec(spec)
+        # This test exercises normalization and disk persistence only; it
+        # deliberately does not require or instantiate a WebSocket client.
+        with patch.dict(sys.modules, {"websocket": ModuleType("websocket")}):
+            spec.loader.exec_module(collector_module)
+            record = collector_module.normalize_trade(
+                json.loads(raw), raw_message=raw, received_at=received,
+            )
+            self.assertIsNotNone(record)
+            record["connection_epoch"] = "lab-persisted-connection"
+            record["receive_ordinal"] = 1
 
-        with tempfile.TemporaryDirectory() as temp:
-            output = Path(temp) / "observations.jsonl"
-            collector = ForwardTabdealCollectorV1(output=str(output))
-            collector._append(record)
+            with tempfile.TemporaryDirectory() as temp:
+                output = Path(temp) / "observations.jsonl"
+                collector = collector_module.ForwardTabdealCollectorV1(
+                    output=str(output),
+                )
+                collector._append(record)
 
             # Verify the existing append+flush+fsync path before Guard sees bytes.
             persisted_lines = output.read_text(encoding="utf-8").splitlines()
