@@ -272,3 +272,90 @@ def test_existing_legacy_range_journal_rows_replay_without_rewrite(tmp_path):
     assert {row["family_version"] for row in _read(path)} == {
         "hes-range-mean-reversion-research-v1.1"
     }
+
+def test_confirmation_priority_counterfactual_is_reported_without_changing_live_decision(tmp_path):
+    candidates = tmp_path / "candidates.jsonl"
+    outcomes = tmp_path / "outcomes.jsonl"
+
+    aligned_only = _candidate("alignment-only-3r", "UPTREND")
+    aligned_only.update({
+        "direction": "SHORT",
+        "entry": 100.0,
+        "stop_loss": 101.0,
+        "take_profit": 97.0,
+        "rr": 3.0,
+        "final_gate_decision": "NO_TRADE",
+        "execution_enabled": False,
+        "orders_placed": False,
+    })
+    aligned_only["gate_evidence"]["confirmation"] = {
+        "checks": [
+            {"name": "candidate_valid", "state": "PASS"},
+            {"name": "structural_event_present", "state": "PASS"},
+            {"name": "direction_regime_alignment", "state": "FAIL"},
+        ]
+    }
+    aligned_only["gate_evidence"]["risk"] = {
+        "checks": [
+            {"name": "confirmation_valid", "state": "FAIL"},
+            {"name": "risk_context_available", "state": "PASS"},
+            {"name": "execution_disabled", "state": "PASS"},
+            {"name": "portfolio_exposure", "state": "PASS"},
+            {"name": "account_equity_and_sizing", "state": "PASS"},
+            {"name": "execution_cost_model", "state": "PASS"},
+            {"name": "entry_stop_target_geometry_valid", "state": "PASS"},
+            {"name": "risk_reward_gate_passed", "state": "PASS"},
+        ]
+    }
+
+    alignment_and_rr = _candidate("alignment-and-rr-fail", "UPTREND")
+    alignment_and_rr.update({
+        "direction": "SHORT",
+        "entry": 100.0,
+        "stop_loss": 101.0,
+        "take_profit": 98.0,
+        "rr": 2.0,
+        "final_gate_decision": "NO_TRADE",
+        "execution_enabled": False,
+        "orders_placed": False,
+    })
+    alignment_and_rr["gate_evidence"]["confirmation"] = aligned_only["gate_evidence"]["confirmation"]
+    alignment_and_rr["gate_evidence"]["risk"] = {
+        "checks": [
+            {"name": "confirmation_valid", "state": "FAIL"},
+            {"name": "risk_context_available", "state": "PASS"},
+            {"name": "execution_disabled", "state": "PASS"},
+            {"name": "portfolio_exposure", "state": "PASS"},
+            {"name": "account_equity_and_sizing", "state": "PASS"},
+            {"name": "execution_cost_model", "state": "PASS"},
+            {"name": "entry_stop_target_geometry_valid", "state": "PASS"},
+            {"name": "risk_reward_gate_passed", "state": "FAIL"},
+        ]
+    }
+
+    _write(candidates, [aligned_only, alignment_and_rr])
+    win = _outcome("alignment-only-win", "alignment-only-3r", "wins")
+    win.update({"direction": "SHORT", "entry": 100.0, "stop_loss": 101.0, "take_profit": 97.0, "exit_price": 97.0})
+    loss = _outcome("alignment-and-rr-loss", "alignment-and-rr-fail", "losses")
+    loss.update({"direction": "SHORT", "entry": 100.0, "stop_loss": 101.0, "take_profit": 98.0, "exit_price": 101.0})
+    _write(outcomes, [win, loss])
+
+    report = sync_strategy_family_result_journals(
+        candidates_path=candidates,
+        outcomes_path=outcomes,
+        output_dir=tmp_path / "family-results",
+    )
+    summary = report["confirmation_priority_counterfactual"]
+
+    assert summary["candidate_count"] == 2
+    assert summary["risk_3r_pass_count"] == 1
+    assert summary["risk_3r_fail_count"] == 1
+    assert summary["all_candidates"]["raw_outcome_counts"] == {"wins": 1, "losses": 1}
+    assert summary["risk_3r_pass_candidates"]["raw_outcome_counts"] == {"wins": 1}
+    assert summary["risk_3r_pass_candidates"]["gross_r_mean"] == 3.0
+    assert summary["risk_3r_pass_candidates"]["illustrative_net_r_mean_by_round_trip_bps"]["20"] == 2.8
+    assert summary["performance_acceptance_eligible"] is False
+    assert summary["live_decision_changed"] is False
+    assert summary["risk_floor_3r_preserved"] is True
+    assert summary["execution_enabled"] is False
+    assert summary["orders_placed"] is False
