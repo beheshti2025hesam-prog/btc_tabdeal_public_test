@@ -119,6 +119,9 @@ def test_inspect_structure_uses_v2_regime_policy(monkeypatch):
     assert structure["regime_evidence"]["evidence"]["recent_directional_events"] == [
         "BEARISH", "BEARISH", "BEARISH"
     ]
+    assert structure["event_evidence"][0]["reference_candle_time"] == reference_time.isoformat()
+    assert structure["event_evidence"][0]["causally_confirmed_at"] == causal_time.isoformat()
+    assert structure["event_evidence"][0]["observed_at"] == datetime(2026, 12, 5, 12, 15, tzinfo=timezone.utc).isoformat()
 
 
 def test_current_live_mixed_swing_sequence_with_breaks_fails_closed_as_unknown():
