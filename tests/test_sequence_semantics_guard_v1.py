@@ -82,8 +82,8 @@ def make_verified_test_guard(*, exact_replay_only=False):
 
     # Replace only this in-memory test instance's inspection/resolution seams.
     # The canonical registry snapshot and its pinned bytes remain unchanged.
-    registry.inspect = inspect_test_record
-    registry.resolve = resolve_test_capability
+    object.__setattr__(registry, "inspect", inspect_test_record)
+    object.__setattr__(registry, "resolve", resolve_test_capability)
     return make_guard(registry)
 
 class SequenceSemanticsGuardTests(unittest.TestCase):
@@ -229,6 +229,12 @@ class SequenceSemanticsGuardTests(unittest.TestCase):
             registry._records[RECORD_ID]["status"] = "VERIFIED"
         with self.assertRaises(TypeError):
             registry._records[RECORD_ID]["capabilities"]["ordered_event_sequence"] = True
+        with self.assertRaises(TypeError):
+            registry._records[RECORD_ID] = {}
+        with self.assertRaises(AttributeError):
+            registry._records = {}
+        with self.assertRaises(AttributeError):
+            registry.registry_sha256 = "0" * 64
         detached = registry.inspect(RECORD_ID)
         detached["status"] = "VERIFIED"
         detached["capabilities"]["ordered_event_sequence"] = True
