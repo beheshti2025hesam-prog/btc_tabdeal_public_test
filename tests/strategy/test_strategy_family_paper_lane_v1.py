@@ -361,3 +361,26 @@ def test_candidate_without_valid_geometry_reports_geometry_blocker(monkeypatch):
     assert "NO_VALID_TREND_FAMILY_GEOMETRY" in result["reason_codes"]
     assert result["selected_candidate"] is None
     assert result["execution_enabled"] is False and result["orders_placed"] is False
+
+
+
+def test_observed_unknown_structure_reports_policy_ambiguity_not_unavailable(monkeypatch):
+    result = _evaluate_empty_trend_lane(
+        monkeypatch,
+        {"15m": "BEARISH", "1h": "BEARISH", "4h": "BEARISH"},
+        {
+            "status": "OBSERVED",
+            "regime": "UNKNOWN",
+            "regime_evidence": {
+                "policy_version": "hes-market-structure-regime-policy-v2.0.0",
+                "reason_codes": ["MIXED_OR_EXPANDING_STRUCTURE_NOT_CLASSIFIED_AS_RANGE"],
+            },
+            "events": [],
+        },
+    )
+    assert result["status"] == "BLOCKED_REGIME_CONSENSUS"
+    assert "MARKET_STRUCTURE_REGIME_UNCLASSIFIED" in result["reason_codes"]
+    assert "MIXED_OR_EXPANDING_STRUCTURE_NOT_CLASSIFIED_AS_RANGE" in result["reason_codes"]
+    assert "MARKET_STRUCTURE_REGIME_UNAVAILABLE" not in result["reason_codes"]
+    assert result["selected_candidate"] is None
+    assert result["execution_enabled"] is False and result["orders_placed"] is False
