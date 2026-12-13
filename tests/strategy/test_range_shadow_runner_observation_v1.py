@@ -5,7 +5,10 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
-from forward.range_research_observer_v1 import validate_range_shadow_report
+from forward.range_research_observer_v1 import (
+    build_range_input_window_provenance,
+    validate_range_shadow_report,
+)
 import scripts.run_range_strategy_forward_shadow_v2 as runner
 
 
@@ -102,9 +105,14 @@ def test_shadow_runner_publishes_causal_latest_observation_consumable_by_mother(
     assert latest["execution_enabled"] is False
     assert latest["orders_placed"] is False
 
+    expected_windows = build_range_input_window_provenance(
+        rows_by_timeframe, expected_close_time=expected_close,
+    )
     verified = validate_range_shadow_report(
         report,
         expected_close_time=expected_close,
+        expected_input_window_sha256=expected_windows["input_window_sha256"],
+        expected_input_window_candles=expected_windows["input_window_candles"],
         now=datetime.now(timezone.utc),
     )
     assert verified["observer_status"] == "VERIFIED"
