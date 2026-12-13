@@ -13,21 +13,28 @@ def _sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def _write_family_fixture(root, outcomes, candidates):
+def _write_family_fixture(root, outcomes, candidates, *, attributed_candidates=None, attributed_outcomes=None):
     base = root / "data" / "forward"
     base.mkdir(parents=True, exist_ok=True)
     family_id = "trend_breakout"
     journal = base / "strategy_family_trend_breakout_results_v1.jsonl"
     journal.write_text("".join(json.dumps(x, sort_keys=True) + "\n" for x in candidates + outcomes))
+    attributed_candidates = candidates if attributed_candidates is None else attributed_candidates
+    attributed_outcomes = outcomes if attributed_outcomes is None else attributed_outcomes
     report = {
         "schema": "hes_strategy_family_results_report_v1",
+        "attribution_schema_version": "hes-family-attribution-manifest-v2",
         "execution_enabled": False, "orders_placed": False,
         "families": {
             family_id: {
                 "family_id": family_id, "family_version": "family-v1",
                 "journal_file": journal.name, "journal_sha256": _sha(journal),
                 "journal_event_count": len(candidates) + len(outcomes),
-                "candidate_count": len(candidates), "outcome_count": len(outcomes),
+                "journal_candidate_event_count": len(candidates),
+                "journal_outcome_event_count": len(outcomes),
+                "attributed_candidate_event_ids": [x["event_id"] for x in attributed_candidates],
+                "attributed_outcome_event_ids": [x["event_id"] for x in attributed_outcomes],
+                "candidate_count": len(attributed_candidates), "outcome_count": len(attributed_outcomes),
                 "performance_eligible_resolved": sum(x.get("performance_eligible") is True for x in outcomes),
                 "execution_enabled": False, "orders_placed": False,
             }
@@ -190,3 +197,56 @@ def test_tournament_rejects_rows_that_fail_family_audit_even_if_local_flags_pass
     assert report["status"] == "WAITING_FOR_PREREGISTERED_INDEPENDENT_OOS_EVIDENCE"
     assert report["safety"]["policy_mutation_enabled"] is False
     assert report["safety"]["execution_enabled"] is False
+
+
+def test_family_audit_ignores_legacy_route_only_rows_outside_attribution_manifest(tmp_path):
+    attributed_candidate = {
+        "event_type": "PAPER_CANDIDATE", "event_id": "valid-candidate",
+        "family_id": "trend_breakout", "final_gate_decision": "NO_TRADE",
+    }
+    legacy_candidate = {
+        "event_type": "PAPER_CANDIDATE", "event_id": "legacy-route-only",
+        "family_id": "trend_breakout", "final_gate_decision": "NO_TRADE",
+    }
+    attributed_outcome = {
+        "event_type": "PAPER_OUTCOME", "event_id": "valid-outcome",
+        "family_id": "trend_breakout", "candidate_event_id": "valid-candidate",
+        "performance_eligible": False, "costs_verified": False,
+    }
+    legacy_outcome = {
+        "event_type": "PAPER_OUTCOME", "event_id": "legacy-outcome",
+        "family_id": "trend_breakout", "candidate_event_id": "legacy-route-only",
+        "performance_eligible": False, "costs_verified": False,
+    }
+    _write_family_fixture(
+        tmp_path,
+        [attributed_outcome, legacy_outcome],
+        [attributed_candidate, legacy_candidate],
+        attributed_candidates=[attributed_candidate],
+        attributed_outcomes=[attributed_outcome],
+    )
+    report = run_competition_cycle(tmp_path)
+    family = report["family_evidence_audit"]["families"]["trend_breakout"]
+    assert family["candidate_count"] == 1
+    assert family["outcome_count"] == 1
+    assert family["excluded_legacy_candidate_event_count"] == 1
+    assert family["excluded_legacy_outcome_event_count"] == 1
+    assert family["verified_eligible_outcome_count"] == 0
+
+
+def test_family_audit_fails_closed_when_attribution_manifest_is_missing(tmp_path):
+    candidates = [{"event_type": "PAPER_CANDIDATE", "event_id": "c1", "family_id": "trend_breakout"}]
+    outcomes = [{"event_type": "PAPER_OUTCOME", "event_id": "o1", "family_id": "trend_breakout",
+                 "candidate_event_id": "c1", "performance_eligible": False}]
+    base, _ = _write_family_fixture(tmp_path, outcomes, candidates)
+    report_path = base / "strategy_family_results_report_v1.json"
+    report = json.loads(report_path.read_text())
+    report.pop("attribution_schema_version")
+    report["families"]["trend_breakout"].pop("attributed_candidate_event_ids")
+    report["families"]["trend_breakout"].pop("attributed_outcome_event_ids")
+    report_path.write_text(json.dumps(report, sort_keys=True))
+    result = run_competition_cycle(tmp_path)
+    family = result["family_evidence_audit"]["families"]["trend_breakout"]
+    assert family["candidate_count"] == 0
+    assert family["outcome_count"] == 0
+    assert "FAMILY_ATTRIBUTION_MANIFEST_MISSING" in family["blockers"]
