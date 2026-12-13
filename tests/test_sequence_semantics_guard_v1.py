@@ -6,7 +6,9 @@ import unittest
 from datetime import date
 
 from forward.sequence_semantics_guard_v1 import SequenceGuardError, SequenceSemanticsGuardV1
-from forward.sequence_semantics_v1 import SequenceSemanticsRegistryV1
+from forward.sequence_semantics_v1 import (
+    SequenceCapabilitiesV1, SequenceSemanticsRegistryV1, _REGISTRY_CAPABILITY_ISSUER,
+)
 
 RECORD_ID = "tabdeal_fapi_broadcast_trade_sequence_v1"
 SCOPE = {
@@ -31,32 +33,39 @@ def make_guard(registry=None, **kwargs):
 
 
 def make_verified_test_guard(*, exact_replay_only=False):
-    """Issue a synthetic capability through the canonical resolver in memory only.
-
-    The production registry bytes and pinned hash remain unchanged; this fixture
-    is deliberately test-only and does not create a VERIFIED venue record.
-    """
+    """Build a test-only issuer-backed capability without mutating pinned registry data."""
     registry = SequenceSemanticsRegistryV1.load_default()
-    record = registry._records[RECORD_ID]
-    record["semantic_class"] = "ORDERED_EVENT_SEQUENCE"
-    record["normalized_field_path"] = "trade.sequence"
-    record["status"] = "VERIFIED"
-    record["last_verified"] = date.today().isoformat()
-    record["independent_review_revision"] = "TEST_ONLY_SYNTHETIC_REVIEW"
-    record["claims"].update({"unique": True, "ordered": True, "contiguous": True})
-    record["capabilities"].update({
-        "event_identity": True,
-        "ordered_event_sequence": True,
-        "contiguous_gap_detection": True,
-        "exact_payload_replay_only": exact_replay_only,
-    })
-    record["source_evidence"].update({
-        "url": "https://example.invalid/test-only-sequence-contract",
-        "source_kind": "primary",
-        "source_content_sha256": "a" * 64,
-    })
-    return make_guard(registry)
+    record = registry.inspect(RECORD_ID)
+    capability = SequenceCapabilitiesV1(
+        record_id=RECORD_ID,
+        contract_key=tuple(sorted(record["key"].items())),
+        semantic_class="ORDERED_EVENT_SEQUENCE",
+        field_path="trade.sequence",
+        scope=tuple(record["scope"]),
+        ordered=True,
+        event_identity=True,
+        contiguous=True,
+        gap_detection=True,
+        snapshot_bootstrap=False,
+        exact_payload_replay_only=exact_replay_only,
+        registry_sha256=registry.registry_sha256,
+        source_content_sha256="a" * 64,
+        review_revision="TEST_ONLY_SYNTHETIC_REVIEW",
+        status="VERIFIED",
+        last_verified=date.today().isoformat(),
+        max_age_days=registry.max_verification_age_days,
+        _issuer_token=_REGISTRY_CAPABILITY_ISSUER,
+    )
 
+    def resolve_test_capability(record_id, *, expected_key):
+        if record_id != RECORD_ID or expected_key != record["key"]:
+            raise ValueError("TEST_CAPABILITY_SCOPE_MISMATCH")
+        return capability
+
+    # Replace only this in-memory test instance's resolver. The canonical
+    # registry snapshot remains UNKNOWN and its pinned bytes are untouched.
+    registry.resolve = resolve_test_capability
+    return make_guard(registry)
 
 class SequenceSemanticsGuardTests(unittest.TestCase):
     def test_tabdeal_repeated_opaque_sequence_different_payloads_are_retained(self):
@@ -194,6 +203,20 @@ class SequenceSemanticsGuardTests(unittest.TestCase):
         self.assertFalse(result.sequence_value_used)
         self.assertEqual(result.action, "NO_TRADE_ONLY")
 
+
+    def test_pinned_registry_records_cannot_be_mutated_to_grant_capabilities(self):
+        registry = SequenceSemanticsRegistryV1.load_default()
+        with self.assertRaises(TypeError):
+            registry._records[RECORD_ID]["status"] = "VERIFIED"
+        with self.assertRaises(TypeError):
+            registry._records[RECORD_ID]["capabilities"]["ordered_event_sequence"] = True
+        detached = registry.inspect(RECORD_ID)
+        detached["status"] = "VERIFIED"
+        detached["capabilities"]["ordered_event_sequence"] = True
+        result = make_guard(registry).observe(b'{"trade":{"sequence":10}}')
+        self.assertEqual(result.status, "OPAQUE_RETAINED")
+        self.assertEqual(result.record_status, "UNKNOWN")
+        self.assertFalse(result.sequence_value_used)
 
     def test_result_envelope_preserves_unknown_registry_and_session_provenance(self):
         registry = SequenceSemanticsRegistryV1.load_default()
