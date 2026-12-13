@@ -221,6 +221,11 @@ TABDEAL_TRADE_SEQUENCE_KEY = {
 class SequenceSemanticsRegistryV1:
     SCHEMA = "hes_sequence_semantics_registry_v1"
 
+    def __setattr__(self, name: str, value: Any) -> None:
+        if getattr(self, "_sealed", False):
+            raise AttributeError("SEQUENCE_REGISTRY_INSTANCE_IMMUTABLE")
+        object.__setattr__(self, name, value)
+
     def __init__(self, payload: dict[str, Any], *, raw_sha256: str, raw_bytes: bytes | None = None):
         # A digest string alone is not provenance. Bind the supplied payload to
         # the exact bytes whose digest is being asserted before parsing records.
@@ -319,6 +324,7 @@ class SequenceSemanticsRegistryV1:
         # Freeze the index too: neither nested claims/capabilities nor record
         # replacement may mutate the loaded, hash-pinned contract in memory.
         self._records = MappingProxyType(self._records)
+        self._sealed = True
 
     @classmethod
     def load(cls, path: str | Path, *, expected_sha256: str) -> "SequenceSemanticsRegistryV1":
