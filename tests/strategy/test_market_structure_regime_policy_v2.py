@@ -26,7 +26,7 @@ def test_current_mother_swing_sequence_is_bearish_when_recent_breaks_confirm():
     ]
 
 
-def test_uptrend_requires_higher_high_higher_low_and_bullish_breaks():
+def test_uptrend_requires_higher_high_higher_low_structure_with_separate_break_evidence():
     labels = ["LL", "HH", "HL", "LH", "HH", "HL"]
     events = ["BOS_BULLISH", "CHOCH_BULLISH", "BOS_BULLISH"]
 
@@ -111,3 +111,14 @@ def test_inspect_structure_uses_v2_regime_policy(monkeypatch):
     assert structure["regime_evidence"]["evidence"]["recent_directional_events"] == [
         "BEARISH", "BEARISH", "BEARISH"
     ]
+
+
+def test_current_live_mixed_swing_sequence_with_breaks_fails_closed_as_unknown():
+    labels = ["LL", "LH", "LL", "LH", "LL", "HH", "HL", "LH"]
+    events = ["CHOCH_BEARISH", "BOS_BEARISH", "CHOCH_BULLISH"]
+
+    result = assess_structure_regime_v2(labels, events)
+
+    assert result["regime"] == "UNKNOWN"
+    assert result["reason_codes"] == ["MIXED_OR_EXPANDING_STRUCTURE_NOT_CLASSIFIED_AS_RANGE"]
+    assert result["evidence"]["recent_directional_events"] == ["BEARISH", "BEARISH", "BULLISH"]
