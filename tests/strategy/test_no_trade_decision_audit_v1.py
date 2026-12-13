@@ -140,3 +140,84 @@ def test_audit_uses_frozen_proposal_geometry_when_final_decision_is_directionles
     assert rec['proposal_entry']==100.0 and rec['proposal_stop_loss']==102.0 and rec['proposal_take_profit']==96.0
     assert rec['candidate_geometry_available'] is True
     assert rec['screen_status']=='DIRECTIONAL_COUNTERFACTUAL_AVAILABLE'
+
+
+def test_structure_regime_falls_back_to_lane_consensus_when_direct_payload_is_absent():
+    result = mod.resolve_structure_regime({
+        'strategy_family_paper_lane': {
+            'regime_consensus': {'structure_regime': 'RANGE'}
+        }
+    })
+    assert result == {
+        'regime': 'RANGE',
+        'source': 'STRATEGY_FAMILY_PAPER_LANE_REGIME_CONSENSUS',
+        'conflict': False,
+        'direct_regime': None,
+        'lane_regime': 'RANGE',
+    }
+
+
+def test_structure_regime_conflict_is_explicit_and_direct_payload_remains_primary():
+    result = mod.resolve_structure_regime({
+        'structure': {'regime': 'DOWNTREND'},
+        'strategy_family_paper_lane': {
+            'regime_consensus': {'structure_regime': 'RANGE'}
+        },
+    })
+    assert result['regime'] == 'DOWNTREND'
+    assert result['source'] == 'GATE_EVIDENCE_STRUCTURE'
+    assert result['conflict'] is True
+    assert result['direct_regime'] == 'DOWNTREND'
+    assert result['lane_regime'] == 'RANGE'
+
+
+def test_unknown_direct_structure_falls_back_to_known_lane_regime():
+    result = mod.resolve_structure_regime({
+        'structure': {'regime': 'UNKNOWN'},
+        'strategy_family_paper_lane': {
+            'regime_consensus': {'structure_regime': 'DOWNTREND'}
+        },
+    })
+    assert result['regime'] == 'DOWNTREND'
+    assert result['source'] == 'STRATEGY_FAMILY_PAPER_LANE_REGIME_CONSENSUS'
+    assert result['conflict'] is False
+
+
+def test_missing_structure_sources_remain_unknown():
+    result = mod.resolve_structure_regime({})
+    assert result == {
+        'regime': 'UNKNOWN',
+        'source': 'UNAVAILABLE',
+        'conflict': False,
+        'direct_regime': None,
+        'lane_regime': None,
+    }
+
+
+def test_build_audit_reports_lane_fallback_regime_and_source(tmp_path, monkeypatch):
+    setup(tmp_path, monkeypatch)
+    now = datetime(2026, 10, 27, 12, tzinfo=timezone.utc)
+    event = {
+        'event_id': 'mother-lane-fallback',
+        'observed_at': now.isoformat(),
+        'decision': 'NO_TRADE',
+        'gate_evidence': {
+            'strategy_family_paper_lane': {
+                'regime_consensus': {'structure_regime': 'RANGE'}
+            }
+        },
+    }
+    mod.JOURNAL.write_text(json.dumps(event) + '\n')
+    mod.NEUTRAL.write_text('')
+
+    report = mod.build_audit(now)
+    record = json.loads(mod.RECORDS.read_text().splitlines()[0])
+
+    assert record['structure_regime'] == 'RANGE'
+    assert record['structure_regime_source'] == 'STRATEGY_FAMILY_PAPER_LANE_REGIME_CONSENSUS'
+    assert record['structure_regime_conflict'] is False
+    assert report['structure_regime_counts'] == {'RANGE': 1}
+    assert report['structure_regime_source_counts'] == {
+        'STRATEGY_FAMILY_PAPER_LANE_REGIME_CONSENSUS': 1
+    }
+    assert report['structure_regime_conflict_count'] == 0
