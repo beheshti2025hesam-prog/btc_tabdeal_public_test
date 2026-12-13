@@ -76,6 +76,9 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
     if report.get("schema") != "hes_strategy_family_results_report_v1":
         raise ValueError("CANONICAL_FAMILY_REPORT_SCHEMA_MISMATCH")
     report_sha = _sha(report_path)
+    attribution_manifest_ok = (
+        report.get("attribution_schema_version") == "hes-family-attribution-manifest-v2"
+    )
     snapshots = []
     families = {}
     all_blockers = []
@@ -91,11 +94,36 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
         if not sha_ok:
             blockers.append("FAMILY_JOURNAL_HASH_MISMATCH")
         rows = _read_jsonl(journal) if sha_ok else []
-        candidate_rows = [r for r in rows if r.get("event_type") == "PAPER_CANDIDATE"]
+        journal_candidate_rows = [r for r in rows if r.get("event_type") == "PAPER_CANDIDATE"]
+        journal_outcome_rows = [r for r in rows if r.get("event_type") == "PAPER_OUTCOME"]
+        report_count_blockers = []
+        if not attribution_manifest_ok:
+            report_count_blockers.append("FAMILY_ATTRIBUTION_MANIFEST_MISSING")
+        raw_candidate_ids = family.get("attributed_candidate_event_ids")
+        raw_outcome_ids = family.get("attributed_outcome_event_ids")
+        if (
+            not isinstance(raw_candidate_ids, list)
+            or not isinstance(raw_outcome_ids, list)
+            or any(not isinstance(x, str) or not x for x in raw_candidate_ids + raw_outcome_ids)
+            or len(set(raw_candidate_ids)) != len(raw_candidate_ids)
+            or len(set(raw_outcome_ids)) != len(raw_outcome_ids)
+        ):
+            report_count_blockers.append("FAMILY_ATTRIBUTION_EVENT_ID_MANIFEST_INVALID")
+            attributed_candidate_ids = set()
+            attributed_outcome_ids = set()
+        else:
+            attributed_candidate_ids = set(raw_candidate_ids)
+            attributed_outcome_ids = set(raw_outcome_ids)
+        candidate_rows = [
+            row for row in journal_candidate_rows
+            if row.get("event_id") in attributed_candidate_ids
+        ]
+        outcomes = [
+            row for row in journal_outcome_rows
+            if row.get("event_id") in attributed_outcome_ids
+        ]
         candidates = {}
         for candidate_row in candidate_rows:
-            if candidate_row.get("event_type") != "PAPER_CANDIDATE":
-                continue
             for candidate_key in (candidate_row.get("event_id"), candidate_row.get("candidate_event_id"),
                                   candidate_row.get("source_event_id")):
                 if candidate_key:
@@ -103,14 +131,16 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
                     if key in candidates and canonical_sha256(candidates[key]) != canonical_sha256(candidate_row):
                         raise ValueError("FAMILY_CANDIDATE_ID_COLLISION")
                     candidates[key] = candidate_row
-        outcomes = [r for r in rows if r.get("event_type") == "PAPER_OUTCOME"]
-        report_count_blockers = []
         if len(rows) != int(family.get("journal_event_count", len(rows)) or 0):
             report_count_blockers.append("JOURNAL_EVENT_COUNT_MISMATCH")
-        if len(candidate_rows) != int(family.get("candidate_count", len(candidate_rows)) or 0):
-            report_count_blockers.append("CANDIDATE_COUNT_MISMATCH")
-        if len(outcomes) != int(family.get("outcome_count", len(outcomes)) or 0):
-            report_count_blockers.append("OUTCOME_COUNT_MISMATCH")
+        if len(journal_candidate_rows) != int(family.get("journal_candidate_event_count", -1)):
+            report_count_blockers.append("JOURNAL_CANDIDATE_EVENT_COUNT_MISMATCH")
+        if len(journal_outcome_rows) != int(family.get("journal_outcome_event_count", -1)):
+            report_count_blockers.append("JOURNAL_OUTCOME_EVENT_COUNT_MISMATCH")
+        if len(candidate_rows) != int(family.get("candidate_count", -1)):
+            report_count_blockers.append("ATTRIBUTED_CANDIDATE_COUNT_MISMATCH")
+        if len(outcomes) != int(family.get("outcome_count", -1)):
+            report_count_blockers.append("ATTRIBUTED_OUTCOME_COUNT_MISMATCH")
         if sum(r.get("performance_eligible") is True for r in outcomes) != int(family.get("performance_eligible_resolved", 0) or 0):
             report_count_blockers.append("PERFORMANCE_ELIGIBLE_COUNT_MISMATCH")
         eligible = []
@@ -193,7 +223,10 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
             "family_id": family_id, "family_version": family.get("family_version"),
             "report_sha256": report_sha, "journal_sha256": journal_sha,
             "journal_sha256_verified": sha_ok, "candidate_count": len(candidate_rows),
-            "outcome_count": len(outcomes), "verified_eligible_outcome_count": len(eligible),
+            "outcome_count": len(outcomes),
+            "excluded_legacy_candidate_event_count": len(journal_candidate_rows) - len(candidate_rows),
+            "excluded_legacy_outcome_event_count": len(journal_outcome_rows) - len(outcomes),
+            "verified_eligible_outcome_count": len(eligible),
             "verified_train_count": sum(r.get("sample_role") == "TRAIN" for r in eligible),
             "verified_oos_count": sum(r.get("sample_role") == "OOS" for r in eligible),
             "verified_eligible_outcome_ids": sorted(str(r.get("event_id")) for r in eligible if r.get("event_id")),
