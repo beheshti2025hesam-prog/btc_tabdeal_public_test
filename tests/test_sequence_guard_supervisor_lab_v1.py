@@ -49,6 +49,16 @@ class GuardSupervisorLabIntegrationTests(unittest.TestCase):
         self.assertEqual(result.raw_payload, raw)
         self.assertFalse(result.sequence_value_used)
         self.assertFalse(result.execution_allowed)
+        registry = SequenceSemanticsRegistryV1.load_default()
+        self.assertEqual(result.registry_revision, registry.registry_version)
+        self.assertEqual(result.registry_sha256, registry.registry_sha256)
+        self.assertEqual(result.record_status, "UNKNOWN")
+        self.assertIsNone(result.source_content_sha256)
+        self.assertIsNone(result.independent_review_revision)
+        self.assertEqual(dict(result.session_provenance), {
+            "connection_id": "lab-connection-1", "session_id": "lab-session-1"
+        })
+        self.assertEqual(dict(result.normalized_scope), SCOPE)
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp) / "ledger"
             supervisor = self.make_supervisor(root)
