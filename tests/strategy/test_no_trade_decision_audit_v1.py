@@ -157,15 +157,15 @@ def test_structure_regime_falls_back_to_lane_consensus_when_direct_payload_is_ab
     }
 
 
-def test_structure_regime_conflict_is_explicit_and_direct_payload_remains_primary():
+def test_structure_regime_conflict_is_unresolved_and_preserves_both_sources():
     result = mod.resolve_structure_regime({
         'structure': {'regime': 'DOWNTREND'},
         'strategy_family_paper_lane': {
             'regime_consensus': {'structure_regime': 'RANGE'}
         },
     })
-    assert result['regime'] == 'DOWNTREND'
-    assert result['source'] == 'GATE_EVIDENCE_STRUCTURE'
+    assert result['regime'] == 'UNKNOWN'
+    assert result['source'] == 'CONFLICT'
     assert result['conflict'] is True
     assert result['direct_regime'] == 'DOWNTREND'
     assert result['lane_regime'] == 'RANGE'
@@ -221,3 +221,34 @@ def test_build_audit_reports_lane_fallback_regime_and_source(tmp_path, monkeypat
         'STRATEGY_FAMILY_PAPER_LANE_REGIME_CONSENSUS': 1
     }
     assert report['structure_regime_conflict_count'] == 0
+
+
+
+def test_build_audit_counts_conflicting_structure_as_unknown_and_preserves_provenance(tmp_path, monkeypatch):
+    setup(tmp_path, monkeypatch)
+    now = datetime(2026, 10, 27, 12, tzinfo=timezone.utc)
+    event = {
+        'event_id': 'mother-structure-conflict',
+        'observed_at': now.isoformat(),
+        'decision': 'NO_TRADE',
+        'gate_evidence': {
+            'structure': {'regime': 'DOWNTREND'},
+            'strategy_family_paper_lane': {
+                'regime_consensus': {'structure_regime': 'RANGE'}
+            },
+        },
+    }
+    mod.JOURNAL.write_text(json.dumps(event) + '\\n')
+    mod.NEUTRAL.write_text('')
+
+    report = mod.build_audit(now)
+    record = json.loads(mod.RECORDS.read_text().splitlines()[0])
+
+    assert record['structure_regime'] == 'UNKNOWN'
+    assert record['structure_regime_source'] == 'CONFLICT'
+    assert record['structure_regime_conflict'] is True
+    assert record['structure_regime_direct'] == 'DOWNTREND'
+    assert record['structure_regime_lane'] == 'RANGE'
+    assert report['structure_regime_counts'] == {'UNKNOWN': 1}
+    assert report['structure_regime_source_counts'] == {'CONFLICT': 1}
+    assert report['structure_regime_conflict_count'] == 1
