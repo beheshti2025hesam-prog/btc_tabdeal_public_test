@@ -56,6 +56,22 @@ def inspect_structure(rows, observed_at):
         if event.event in ("BOS", "CHOCH") and event.direction in ("BULLISH", "BEARISH"):
             directional.append((event.event, event.direction))
     event_names = [f"{kind}_{direction}" for kind, direction in directional]
+    event_evidence = [
+        {
+            "event": event.event,
+            "direction": event.direction,
+            "reference_candle_time": event.reference_candle_time.isoformat(),
+            "causally_confirmed_at": (
+                event.causally_confirmed_at.isoformat()
+                if event.causally_confirmed_at is not None else None
+            ),
+            "observed_at": event.observed_at.isoformat(),
+            "reference_price": str(event.reference_price),
+            "reason": event.reason,
+        }
+        for event in events
+        if event.event in ("BOS", "CHOCH") and event.direction in ("BULLISH", "BEARISH")
+    ]
     regime_evidence = assess_structure_regime_v2(labels, event_names)
     regime = regime_evidence["regime"]
 
@@ -72,6 +88,8 @@ def inspect_structure(rows, observed_at):
         "last_swing_high": str(last_high.price) if last_high else None,
         "last_swing_low": str(last_low.price) if last_low else None,
         "events": event_names,
+        "event_evidence": event_evidence,
+        "event_freshness_policy_status": "NOT_APPROVED_PENDING_DATA_VALIDATION",
         "policy_note": (
             "Versioned causal swing policy v2: pivots require two right-side closed contiguous candles; "
             "regime uses the latest same-kind swing pair; BOS/CHOCH remains separate confirmation evidence. "
@@ -98,16 +116,34 @@ def evaluate_confirmation_evidence(*, proposal, structure, source, symbol, obser
     )
     aligned = direction == expected_direction and direction != "NONE"
     event_direction = expected_direction
-    event_ok = (
-        ("BOS_BULLISH" in structure["events"] or "CHOCH_BULLISH" in structure["events"])
+    expected_events = (
+        {"BOS": "BOS_BULLISH", "CHOCH": "CHOCH_BULLISH"}
         if event_direction == "LONG"
-        else ("BOS_BEARISH" in structure["events"] or "CHOCH_BEARISH" in structure["events"])
+        else {"BOS": "BOS_BEARISH", "CHOCH": "CHOCH_BEARISH"}
         if event_direction == "SHORT"
-        else False
+        else {}
+    )
+    matching_event_evidence = [
+        item for item in structure.get("event_evidence", [])
+        if item.get("event") in expected_events
+        and item.get("direction") == ("BULLISH" if event_direction == "LONG" else "BEARISH")
+    ]
+    event_ok = bool(matching_event_evidence)
+    causal_event_evidence = [
+        item for item in matching_event_evidence
+        if item.get("causally_confirmed_at") is not None
+    ]
+    freshness_policy_pending = (
+        structure.get("event_freshness_policy_status")
+        != "APPROVED_AND_VALIDATED"
     )
     candidate_ref = f"proposal_decision:{getattr(proposal, 'decision', 'UNKNOWN')};candidate:{candidate.state}"
     alignment_ref = f"proposal_direction:{direction};candidate_direction:{expected_direction};regime:{regime}"
-    event_ref = f"candidate_direction:{expected_direction};matching_event_present:{event_ok}"
+    event_ref = (
+        f"candidate_direction:{expected_direction};matching_event_present:{event_ok};"
+        f"causal_timestamp_present:{bool(causal_event_evidence)};"
+        f"freshness_policy:{'NOT_APPROVED' if freshness_policy_pending else 'APPROVED'}"
+    )
     checks = (
         ConfirmationCheck(
             "candidate_valid",
@@ -123,7 +159,8 @@ def evaluate_confirmation_evidence(*, proposal, structure, source, symbol, obser
         ),
         ConfirmationCheck(
             "structural_event_present",
-            "PASS" if event_ok else "FAIL" if structure["status"] == "OBSERVED" else "UNKNOWN",
+            "UNKNOWN" if event_ok and (not causal_event_evidence or freshness_policy_pending)
+            else "PASS" if event_ok else "FAIL" if structure["status"] == "OBSERVED" else "UNKNOWN",
             event_ref,
             obs,
         ),
