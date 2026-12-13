@@ -606,7 +606,30 @@ def test_canonical_experience_index_includes_family_paper_outcomes_without_upgra
         "execution_enabled": False,
         "orders_placed": False,
     }
-    (base / "strategy_family_trend_breakout_results_v1.jsonl").write_text(json.dumps(row) + "\n")
+    journal = base / "strategy_family_trend_breakout_results_v1.jsonl"
+    journal.write_text(json.dumps(row) + "\n")
+    report = {
+        "schema": "hes_strategy_family_results_report_v1",
+        "attribution_schema_version": "hes-family-attribution-manifest-v2",
+        "families": {
+            "trend_breakout": {
+                "journal_file": journal.name,
+                "attributed_candidate_event_ids": [],
+                "attributed_outcome_event_ids": ["family-outcome-001"],
+            }
+        },
+    }
+    report["execution_enabled"] = False
+    report["orders_placed"] = False
+    report["families"]["trend_breakout"].update({
+        "journal_sha256": hashlib.sha256(journal.read_bytes()).hexdigest(),
+        "journal_event_count": 1,
+        "journal_candidate_event_count": 0,
+        "journal_outcome_event_count": 1,
+        "candidate_count": 0,
+        "outcome_count": 1,
+    })
+    (base / "strategy_family_results_report_v1.json").write_text(json.dumps(report))
     events, counts = collect_canonical_experiences(tmp_path)
     family_events = [x for x in events if x["source_event_id"] == "family-outcome-001"]
     assert counts["strategy_family_trend_breakout_results_v1.jsonl"] == 1
@@ -644,3 +667,79 @@ def test_hypothesis_events_replay_idempotently_across_wall_clock_retries(tmp_pat
     assert append_hypothesis_events(path, [transition])["appended"] == 1
     retry = dict(transition, created_at="2099-01-01T00:00:00+00:00")
     assert append_hypothesis_events(path, [retry])["exact_replays"] == 1
+
+
+def test_canonical_experience_index_fails_closed_for_legacy_family_journal_without_manifest(tmp_path):
+    from forward.blackbox_experience_memory_v1 import collect_canonical_experiences
+    base = tmp_path / "data" / "forward"
+    base.mkdir(parents=True)
+    row = {
+        "schema": "hes_strategy_family_result_event_v1",
+        "event_type": "PAPER_OUTCOME",
+        "event_id": "legacy-route-only-outcome",
+        "family_id": "range_mean_reversion",
+        "observed_at": "2026-11-18T12:00:00+00:00",
+        "symbol": "BTC_USDT",
+        "timeframe": "15m",
+        "regime": "RANGE",
+        "direction": "SHORT",
+        "outcome": "wins",
+        "performance_eligible": False,
+        "costs_verified": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+    journal = base / "strategy_family_range_mean_reversion_results_v1.jsonl"
+    journal.write_text(json.dumps(row) + "\n")
+    events, counts = collect_canonical_experiences(tmp_path)
+    assert counts["strategy_family_range_mean_reversion_results_v1.jsonl"] == 0
+    assert counts["strategy_family_range_mean_reversion_results_v1.jsonl:excluded_legacy_attribution"] == 1
+    assert not any(x["source_event_id"] == "legacy-route-only-outcome" for x in events)
+
+
+def test_family_competition_readiness_fails_closed_without_attribution_manifest(tmp_path):
+    from forward.blackbox_experience_memory_v1 import build_strategy_family_competition_readiness
+    base = tmp_path / "data" / "forward"
+    base.mkdir(parents=True)
+    journal = base / "strategy_family_range_mean_reversion_results_v1.jsonl"
+    rows = [
+        {"schema": "hes_strategy_family_result_event_v1", "event_type": "PAPER_CANDIDATE",
+         "event_id": "route-only-candidate", "family_id": "range_mean_reversion",
+         "execution_enabled": False, "orders_placed": False},
+        {"schema": "hes_strategy_family_result_event_v1", "event_type": "PAPER_OUTCOME",
+         "event_id": "route-only-outcome", "family_id": "range_mean_reversion",
+         "candidate_event_id": "route-only-candidate", "performance_eligible": False,
+         "execution_enabled": False, "orders_placed": False},
+    ]
+    journal.write_text("".join(json.dumps(x, sort_keys=True) + "\n" for x in rows))
+    report = {
+        "schema": "hes_strategy_family_results_report_v1",
+        "execution_enabled": False,
+        "orders_placed": False,
+        "families": {
+            "range_mean_reversion": {
+                "family_id": "range_mean_reversion",
+                "family_version": "range-v2",
+                "activation_state": "RESEARCH_ONLY_NOT_ACTIVE",
+                "journal_file": journal.name,
+                "journal_sha256": hashlib.sha256(journal.read_bytes()).hexdigest(),
+                "journal_event_count": 2,
+                "journal_candidate_event_count": 1,
+                "journal_outcome_event_count": 1,
+                "candidate_count": 0,
+                "outcome_count": 0,
+                "performance_eligible_resolved": 0,
+                "preapproval_paper_eligible_outcomes": 0,
+                "raw_outcome_counts": {},
+                "execution_enabled": False,
+                "orders_placed": False,
+            }
+        },
+    }
+    (base / "strategy_family_results_report_v1.json").write_text(json.dumps(report, sort_keys=True))
+    result = build_strategy_family_competition_readiness(tmp_path)
+    assert result["comparison_ready"] is False
+    family = result["families"]["range_mean_reversion"]
+    assert family["candidate_count"] == 0
+    assert family["outcome_count"] == 0
+    assert "FAMILY_ATTRIBUTION_MANIFEST_MISSING" in result["blockers"]
