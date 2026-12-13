@@ -26,7 +26,7 @@ class SwingPoint:
 
 @dataclass(frozen=True)
 class StructureEvent:
-    event: StructureLabel | Literal["BOS","CHOCH"]
+    event: StructureLabel | Literal["BOS","CHOCH"] | None
     direction: Literal["BULLISH","BEARISH","NONE"]
     observed_at: object
     reference_candle_time: object
