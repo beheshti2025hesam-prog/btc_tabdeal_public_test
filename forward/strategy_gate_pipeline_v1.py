@@ -24,9 +24,19 @@ from .strategy_family_context_v1 import build_strategy_family_context, verify_st
 PIPELINE_VERSION = "hes-strategy-gate-pipeline-v1.2.0"
 
 def _dt(value: Any) -> datetime:
-    if isinstance(value, datetime): return value.astimezone(timezone.utc)
-    if isinstance(value, (int,float)): return datetime.fromtimestamp(value, timezone.utc)
-    return datetime.fromisoformat(str(value).replace("Z","+00:00")).astimezone(timezone.utc)
+    """Normalize supported timestamps to UTC without guessing naive local time."""
+    if isinstance(value, datetime):
+        parsed = value
+    elif isinstance(value, (int, float)) and not isinstance(value, bool):
+        return datetime.fromtimestamp(value, timezone.utc)
+    elif isinstance(value, str):
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    else:
+        raise TypeError("timestamp must be an aware datetime, ISO-8601 string, or Unix timestamp")
+
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise ValueError("timestamp must be timezone-aware")
+    return parsed.astimezone(timezone.utc)
 
 
 def _valid_event_provenance(item: dict[str, Any], observed_at: datetime) -> bool:
