@@ -7,6 +7,10 @@ import pytest
 import forward.strategy_family_paper_lane_v1 as lane
 from forward.range_research_observer_v1 import build_range_observation_id
 from forward.indicator_strategy_family_v1 import IndicatorCandidate
+from forward.market_structure_regime_policy_v2 import (
+    VERSION as STRUCTURE_POLICY_VERSION,
+    assess_structure_regime_v2,
+)
 
 
 def _rows(tf):
@@ -225,10 +229,29 @@ def test_verified_range_observation_is_exposed_only_as_research_not_candidate(mo
         "execution_enabled": False,
         "orders_placed": False,
     }
+    observed_at = datetime.now(timezone.utc)
+    structure_labels = ["LH", "HL", "LH", "LL"]
+    structure_events = ["BOS_BEARISH"]
+    structure_evidence = assess_structure_regime_v2(structure_labels, structure_events)
+    structure = {
+        "observed_at": observed_at.isoformat(),
+        "status": "OBSERVED",
+        "regime": structure_evidence["regime"],
+        "regime_policy_version": STRUCTURE_POLICY_VERSION,
+        "regime_evidence": structure_evidence,
+        "labels": structure_labels,
+        "events": structure_events,
+    }
+    observation.update({
+        "entry_reference": 96.5,
+        "stop_loss": 92.7,
+        "take_profit": 102.5,
+        "net_rr_estimate": 1.45,
+    })
     result = lane.evaluate_strategy_family_paper_lane(
         data=_inputs(),
-        structure={"status": "OBSERVED", "regime": "DOWNTREND", "events": ["BOS_BEARISH"]},
-        observed_at=datetime.now(timezone.utc),
+        structure=structure,
+        observed_at=observed_at,
         precision_entry_1m={"status": "READY"},
         news_context={"status": "READY", "veto_flags": []},
         range_research_observation=observation,
@@ -242,6 +265,12 @@ def test_verified_range_observation_is_exposed_only_as_research_not_candidate(mo
     assert research["risk_approved"] is False
     assert research["execution_enabled"] is False
     assert research["orders_placed"] is False
+    shadow = research["shadow_gates"]
+    assert shadow["schema"] == "hes_range_family_shadow_gates_v2"
+    assert shadow["mother_structure_alignment"]["state"] == "FAIL"
+    assert shadow["confirmation"]["state"] == "UNCONFIRMED"
+    assert shadow["paper_candidate_generation_authorized"] is False
+    assert shadow["execution_enabled"] is False and shadow["orders_placed"] is False
     assert result["candidate_count"] == 1
     assert result["selected_candidate"]["parent_family_id"] == "trend_breakout"
     assert all(item["parent_family_id"] != "range_mean_reversion" for item in result["candidates"])
@@ -509,3 +538,24 @@ def test_observed_unknown_structure_reports_policy_ambiguity_not_unavailable(mon
     assert result["selected_candidate"] is None
     assert result["execution_enabled"] is False and result["orders_placed"] is False
 
+
+
+@pytest.mark.parametrize(
+    "veto_flags",
+    [["UNRECOGNIZED_VETO"], "not-a-list", [None]],
+)
+def test_malformed_or_unknown_news_veto_evidence_fails_closed(monkeypatch, veto_flags):
+    _patch_engines(monkeypatch)
+    result = lane.evaluate_strategy_family_paper_lane(
+        data=_inputs(),
+        structure={"status": "OBSERVED", "regime": "DOWNTREND", "events": ["BOS_BEARISH"]},
+        observed_at=datetime.now(timezone.utc),
+        precision_entry_1m={"status": "READY"},
+        news_context={"status": "READY", "veto_flags": veto_flags},
+    )
+    assert result["status"] == "BLOCKED_NEWS_VETO"
+    assert result["selected_candidate"] is None
+    assert "NEWS_VETO_EVIDENCE_INVALID" in result["candidates"][0]["news_veto_flags"]
+    assert result["candidates"][0]["confirmation"]["state"] == "UNCONFIRMED"
+    assert result["candidates"][0]["risk"]["state"] == "RISK_REJECTED"
+    assert result["execution_enabled"] is False and result["orders_placed"] is False
