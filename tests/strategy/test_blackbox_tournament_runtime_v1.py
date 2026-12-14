@@ -19,8 +19,12 @@ def _write_family_fixture(root, outcomes, candidates, *, attributed_candidates=N
     family_id = "trend_breakout"
     journal = base / "strategy_family_trend_breakout_results_v1.jsonl"
     journal.write_text("".join(json.dumps(x, sort_keys=True) + "\n" for x in candidates + outcomes))
-    attributed_candidates = candidates if attributed_candidates is None else attributed_candidates
-    attributed_outcomes = outcomes if attributed_outcomes is None else attributed_outcomes
+    paper_candidates = [x for x in candidates if x.get("event_type") == "PAPER_CANDIDATE"]
+    shadow_candidates = [x for x in candidates if x.get("event_type") == "SHADOW_CANDIDATE"]
+    paper_outcomes = [x for x in outcomes if x.get("event_type") == "PAPER_OUTCOME"]
+    shadow_outcomes = [x for x in outcomes if x.get("event_type") == "SHADOW_OUTCOME"]
+    attributed_candidates = paper_candidates if attributed_candidates is None else attributed_candidates
+    attributed_outcomes = paper_outcomes if attributed_outcomes is None else attributed_outcomes
     report = {
         "schema": "hes_strategy_family_results_report_v1",
         "attribution_schema_version": "hes-family-attribution-manifest-v2",
@@ -30,12 +34,19 @@ def _write_family_fixture(root, outcomes, candidates, *, attributed_candidates=N
                 "family_id": family_id, "family_version": "family-v1",
                 "journal_file": journal.name, "journal_sha256": _sha(journal),
                 "journal_event_count": len(candidates) + len(outcomes),
-                "journal_candidate_event_count": len(candidates),
-                "journal_outcome_event_count": len(outcomes),
+                "journal_candidate_event_count": len(paper_candidates),
+                "journal_shadow_candidate_event_count": len(shadow_candidates),
+                "journal_outcome_event_count": len(paper_outcomes),
+                "journal_shadow_outcome_event_count": len(shadow_outcomes),
                 "attributed_candidate_event_ids": [x["event_id"] for x in attributed_candidates],
+                "attributed_shadow_candidate_event_ids": [x["event_id"] for x in shadow_candidates],
                 "attributed_outcome_event_ids": [x["event_id"] for x in attributed_outcomes],
-                "candidate_count": len(attributed_candidates), "outcome_count": len(attributed_outcomes),
-                "performance_eligible_resolved": sum(x.get("performance_eligible") is True for x in outcomes),
+                "attributed_shadow_outcome_event_ids": [x["event_id"] for x in shadow_outcomes],
+                "candidate_count": len(attributed_candidates),
+                "shadow_candidate_count": len(shadow_candidates),
+                "outcome_count": len(attributed_outcomes),
+                "shadow_outcome_count": len(shadow_outcomes),
+                "performance_eligible_resolved": sum(x.get("performance_eligible") is True for x in paper_outcomes),
                 "execution_enabled": False, "orders_placed": False,
             }
         },
@@ -101,7 +112,7 @@ def test_paired_oos_tournament_accepts_only_preregistered_verified_evidence(tmp_
                 "family_id": "trend_breakout", "family_version": "family-v1", "run_id": "run-1",
                 "candidate_event_id": cid, "candidate_source_sha256": "c" * 64,
                 "source_record_sha256": "d" * 64,
-                "performance_eligible": True, "costs_verified": True,
+                "performance_eligible": True, "paper_fill_confirmed": True, "costs_verified": True,
                 "cost_model_status": "VERIFIED", "fee_schedule_sha256": sha,
                 "slippage_evidence_sha256": manifest_sha,
                 "baseline_source_sha256": "e" * 64 if role == "OOS" else None,
@@ -130,6 +141,56 @@ def test_paired_oos_tournament_accepts_only_preregistered_verified_evidence(tmp_
     assert rows[-1]["status"] == "ACCEPTED"
     assert report["safety"]["execution_enabled"] is False
     assert report["safety"]["policy_mutation_enabled"] is False
+
+def test_shadow_candidates_and_outcomes_are_counted_but_never_qualified(tmp_path):
+    candidates = [{
+        "event_type": "SHADOW_CANDIDATE", "event_id": "shadow-c1",
+        "family_id": "trend_breakout", "final_gate_decision": "NO_TRADE",
+    }]
+    outcomes = [{
+        "event_type": "SHADOW_OUTCOME", "event_id": "shadow-o1",
+        "family_id": "trend_breakout", "candidate_event_id": "shadow-c1",
+        "paper_fill_confirmed": False, "performance_eligible": False,
+        "outcome_semantics": "SHADOW_OHLC_RESEARCH_PROXY_NOT_PAPER_FILL",
+    }]
+    _write_family_fixture(tmp_path, outcomes, candidates)
+    report = run_competition_cycle(tmp_path)
+    family = report["family_evidence_audit"]["families"]["trend_breakout"]
+    assert family["candidate_count"] == 0
+    assert family["outcome_count"] == 0
+    assert family["shadow_candidate_count"] == 1
+    assert family["shadow_outcome_count"] == 1
+    assert report["family_evidence_audit"]["eligible_outcomes"] == 0
+    assert report["hypotheses_tested"] == 0
+    assert report["status"] == "WAITING_FOR_PREREGISTERED_INDEPENDENT_OOS_EVIDENCE"
+
+
+def test_paper_outcome_without_explicit_fill_confirmation_is_rejected(tmp_path):
+    candidate = {
+        "event_type": "PAPER_CANDIDATE", "event_id": "paper-c1",
+        "family_id": "trend_breakout", "family_version": "family-v1",
+        "final_gate_decision": "LONG", "run_id": "run-1",
+        "source_record_sha256": "c" * 64,
+    }
+    outcome = {
+        "event_type": "PAPER_OUTCOME", "event_id": "paper-o1",
+        "family_id": "trend_breakout", "family_version": "family-v1",
+        "run_id": "run-1", "candidate_event_id": "paper-c1",
+        "candidate_source_sha256": "c" * 64, "source_record_sha256": "d" * 64,
+        "performance_eligible": True, "costs_verified": True, "cost_model_status": "VERIFIED",
+        "fee_schedule_sha256": "a" * 64, "slippage_evidence_sha256": "b" * 64,
+        "net_R": 1.0, "sample_role": "TRAIN", "chronological_purged": True,
+        "provenance_complete": True, "preregistered": True, "hypothesis_status": "TESTING",
+        "preregistration_sha256": "a" * 64, "source_manifest_sha256": "b" * 64,
+        "source_hashes": {"source": "a" * 64}, "direction": "LONG",
+    }
+    _write_family_fixture(tmp_path, [outcome], [candidate])
+    report = run_competition_cycle(tmp_path)
+    family = report["family_evidence_audit"]["families"]["trend_breakout"]
+    assert family["verified_eligible_outcome_count"] == 0
+    assert family["rejection_reason_counts"]["PAPER_FILL_NOT_CONFIRMED"] == 1
+    assert report["hypotheses_tested"] == 0
+
 
 def test_tournament_rejects_rows_that_fail_family_audit_even_if_local_flags_pass(tmp_path):
     base = tmp_path / "data" / "forward"
