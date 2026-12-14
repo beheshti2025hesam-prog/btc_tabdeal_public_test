@@ -46,10 +46,12 @@ def test_stable_candidate_ids_prevent_same_timestamp_cross_linking(tmp_path, mon
     assert result["linked_outcome_records"] == 2
     assert result["unmatched_outcome_records"] == 1
     assert result["ambiguous_legacy_timestamp_matches"] == 1
-    assert result["eligible_resolved"] == 1
-    assert result["eligible_wins"] == 1
-    assert result["eligible_timeouts"] == 1
-    assert result["eligible_win_rate_pct"] == 100.0
+    # OHLC-only rows are not confirmed Paper fills and must not enter the
+    # official performance cohort.
+    assert result["eligible_resolved"] == 0
+    assert result["eligible_wins"] == 0
+    assert result["eligible_timeouts"] == 0
+    assert result["eligible_win_rate_pct"] is None
     assert result["excluded_rejected_outcomes"] == 1
 
 
@@ -74,7 +76,9 @@ def test_legacy_timestamp_fallback_requires_unique_candidate(tmp_path, monkeypat
     result = mod.performance_metrics()
     assert result["linked_outcome_records"] == 1
     assert result["unmatched_outcome_records"] == 0
-    assert result["eligible_resolved"] == 1
+    # Legacy OHLC-only outcomes can be linked, but cannot count as Paper fills.
+    assert result["eligible_resolved"] == 0
+    assert result["eligible_win_rate_pct"] is None
 
 
 def test_win_rate_target_requires_sample_size_and_clean_linkage():
@@ -122,7 +126,8 @@ def test_preapproval_paper_outcomes_are_scored_separately_from_official_approved
     }
     outcome = {
         "candidate_event_id":"candidate-paper-only", "candidate_time":100, "direction":"LONG",
-        "entry":100, "stop_loss":99, "take_profit":103, "outcome":"wins",
+        "entry":100, "stop_loss":99, "take_profit":103, "outcome":"wins", "paper_fill_confirmed":True,
+        "net_pnl_usdt":1.0, "net_R":1.0,
         "exit_price":103, "exit_close":103, "reason":"TAKE_PROFIT",
     }
     cpath, opath = data/"candidates.jsonl", data/"outcomes.jsonl"
