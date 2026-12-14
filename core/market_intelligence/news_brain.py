@@ -12,8 +12,10 @@ from email.utils import parsedate_to_datetime
 from hashlib import sha256
 import http.client
 import ipaddress
+import queue
 import secrets
 import socket
+import threading
 import ssl
 import struct
 import time
@@ -385,16 +387,40 @@ class _PinnedHTTPSConnection(http.client.HTTPSConnection):
         self.sock = self._context.wrap_socket(raw, server_hostname=self.host)
 
 
-def _system_ipv4_addresses(host: str) -> list[str]:
+def _system_ipv4_addresses(host: str, *, timeout_seconds: float = 1.0) -> list[str]:
+    """Resolve with the system resolver without allowing libc DNS to stall the caller.
+
+    getaddrinfo has no portable per-call timeout. Run it on a daemon thread and
+    bound how long this request waits; a late resolver result is safely ignored.
+    """
+    if timeout_seconds <= 0:
+        return []
+    result_queue: queue.Queue = queue.Queue(maxsize=1)
+
+    def resolve() -> None:
+        try:
+            result_queue.put_nowait(socket.getaddrinfo(
+                host, 443, socket.AF_INET, socket.SOCK_STREAM,
+            ))
+        except Exception:
+            try:
+                result_queue.put_nowait([])
+            except queue.Full:
+                pass
+
+    threading.Thread(target=resolve, name="hes-news-system-dns", daemon=True).start()
     try:
-        results = socket.getaddrinfo(host, 443, socket.AF_INET, socket.SOCK_STREAM)
-    except OSError:
+        results = result_queue.get(timeout=timeout_seconds)
+    except queue.Empty:
         return []
     addresses = []
     for result in results:
-        address = result[4][0]
-        if ipaddress.ip_address(address).is_global and address not in addresses:
-            addresses.append(address)
+        try:
+            address = result[4][0]
+            if ipaddress.ip_address(address).is_global and address not in addresses:
+                addresses.append(address)
+        except (IndexError, ValueError, TypeError):
+            continue
     return addresses
 
 
@@ -432,7 +458,9 @@ def _fetch_rss_payload_with_dns_fallback(url: str, *, timeout_seconds: float,
     if not host:
         raise ValueError("only HTTPS feed URLs are accepted")
     deadline = time.monotonic() + timeout_seconds
-    system_addresses = _system_ipv4_addresses(host)
+    system_addresses = _system_ipv4_addresses(
+        host, timeout_seconds=min(1.0, max(0.0, deadline - time.monotonic())),
+    )
     fallback_addresses = []
     failures = []
     max_attempts = max(1, len(system_addresses) + 2 * len(dns_fallback_resolvers))
