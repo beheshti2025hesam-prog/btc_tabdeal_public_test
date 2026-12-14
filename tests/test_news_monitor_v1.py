@@ -152,6 +152,20 @@ class NewsMonitorTests(unittest.TestCase):
         self.assertEqual(health["stale"]["future_tolerance_minutes"], 5)
         self.assertEqual(health["fresh"]["newest_age_minutes"], 60.0)
 
+    def test_non_finite_brain_age_uses_safe_default_for_source_freshness(self):
+        self.monitor.clock = lambda: NOW
+        self.brain.max_age_hours = float("nan")
+        brief = self._brief()
+        brief.provenance["source_health"] = [{
+            "source_id": "old", "status": "ok",
+            "newest_published_at": "2026-10-28T11:00:00Z",
+        }]
+        self.brain.run_from_registry.return_value = brief
+        snapshot = self.monitor.poll_once()
+        row = snapshot["monitor"]["source_health"][0]
+        self.assertEqual(row["freshness_status"], "stale")
+        self.assertEqual(row["freshness_threshold_hours"], 72)
+
     def test_source_failure_is_persisted_as_degraded_not_clean(self):
         self.brain.run_from_registry.return_value = self._brief("degraded", ["ecb_press_releases:timeout"])
         snapshot = self.monitor.poll_once()
