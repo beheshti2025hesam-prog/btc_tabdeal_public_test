@@ -420,14 +420,20 @@ class NewsBrainTests(unittest.TestCase):
         packet = struct.pack("!HHHHHH", transaction_id, 0x8180, 1, 2, 0, 0) + question + answers
         self.assertEqual(_parse_dns_a_response(packet, transaction_id, "www.example.com"), ["2.21.69.40"])
 
-    def test_system_dns_resolution_wait_is_bounded(self):
+    def test_system_dns_resolution_wait_is_bounded_and_limits_stuck_workers(self):
         from core.market_intelligence import news_brain
-        with patch.object(news_brain.socket, "getaddrinfo", side_effect=lambda *args: (time.sleep(0.3), [])[1]):
+        with patch.object(news_brain.socket, "getaddrinfo", side_effect=lambda *args: (time.sleep(0.3), [])[1]) as resolver:
             started = time.monotonic()
-            addresses = news_brain._system_ipv4_addresses("slow.example", timeout_seconds=0.03)
-            elapsed = time.monotonic() - started
-        self.assertEqual(addresses, [])
-        self.assertLess(elapsed, 0.15)
+            first = news_brain._system_ipv4_addresses("slow.example", timeout_seconds=0.03)
+            first_elapsed = time.monotonic() - started
+            started = time.monotonic()
+            second = news_brain._system_ipv4_addresses("slow.example", timeout_seconds=0.03)
+            second_elapsed = time.monotonic() - started
+        self.assertEqual(first, [])
+        self.assertEqual(second, [])
+        self.assertLess(first_elapsed, 0.15)
+        self.assertLess(second_elapsed, 0.05)
+        resolver.assert_called_once()
 
     def test_dns_fallback_retries_next_cdn_address_after_timeout(self):
         from core.market_intelligence import news_brain
