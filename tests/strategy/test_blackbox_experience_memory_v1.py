@@ -743,3 +743,92 @@ def test_family_competition_readiness_fails_closed_without_attribution_manifest(
     assert family["candidate_count"] == 0
     assert family["outcome_count"] == 0
     assert "FAMILY_ATTRIBUTION_MANIFEST_MISSING" in result["blockers"]
+
+def test_append_and_seal_experience_memory_preserves_logical_history_and_replays(tmp_path):
+    from forward.blackbox_experience_memory_v1 import (
+        build_experience_event, append_and_seal_experience_events,
+    )
+    from forward.sealed_jsonl_segments_v1 import (
+        has_sealed_segments, inspect_jsonl_segments, logical_sha256, read_jsonl_records,
+    )
+
+    path = tmp_path / "blackbox_experience_memory_v1.jsonl"
+    event = build_experience_event(
+        source_ref="tests/compaction-proof",
+        source_sha256="a" * 64,
+        source_event_id="memory-seal-001",
+        experience_type="MARKET_CONTEXT",
+        observed_at="2026-12-14T00:00:00+00:00",
+        venue="gateio",
+        market="spot",
+        symbol="BTC_USDT",
+        timeframe="15m",
+        regime="NO_TRADE",
+    )
+
+    first = append_and_seal_experience_events(path, [event], max_hot_bytes=1)
+    assert first["append"] == {"appended": 1, "exact_replays": 0}
+    assert first["seal"]["source_bytes"] > 0
+    assert path.stat().st_size == 0
+    assert has_sealed_segments(path)
+    assert read_jsonl_records(path) == [event]
+    sealed_sha = logical_sha256(path)
+    assert inspect_jsonl_segments(path, verify=True)["verified"] is True
+
+    replay = append_and_seal_experience_events(path, [event], max_hot_bytes=1)
+    assert replay["append"] == {"appended": 0, "exact_replays": 1}
+    assert replay["seal"] is None
+    assert read_jsonl_records(path) == [event]
+    assert logical_sha256(path) == sealed_sha
+
+
+def test_append_and_seal_experience_memory_respects_hot_tail_threshold(tmp_path):
+    from forward.blackbox_experience_memory_v1 import (
+        build_experience_event, append_and_seal_experience_events,
+    )
+    from forward.sealed_jsonl_segments_v1 import has_sealed_segments, read_jsonl_records
+
+    path = tmp_path / "blackbox_experience_memory_v1.jsonl"
+    event = build_experience_event(
+        source_ref="tests/compaction-threshold",
+        source_sha256="b" * 64,
+        source_event_id="memory-threshold-001",
+        experience_type="MARKET_CONTEXT",
+        observed_at="2026-12-14T00:00:00+00:00",
+        venue="gateio",
+        market="spot",
+        symbol="BTC_USDT",
+        timeframe="15m",
+        regime="NO_TRADE",
+    )
+
+    result = append_and_seal_experience_events(path, [event], max_hot_bytes=1024 * 1024)
+    assert result["append"]["appended"] == 1
+    assert result["seal"] is None
+    assert path.stat().st_size > 0
+    assert not has_sealed_segments(path)
+    assert read_jsonl_records(path) == [event]
+
+
+def test_append_and_seal_experience_memory_rejects_invalid_threshold_before_append(tmp_path):
+    import pytest
+    from forward.blackbox_experience_memory_v1 import (
+        build_experience_event, append_and_seal_experience_events,
+    )
+
+    path = tmp_path / "blackbox_experience_memory_v1.jsonl"
+    event = build_experience_event(
+        source_ref="tests/compaction-invalid-threshold",
+        source_sha256="c" * 64,
+        source_event_id="memory-threshold-invalid-001",
+        experience_type="MARKET_CONTEXT",
+        observed_at="2026-12-14T00:00:00+00:00",
+        venue="gateio",
+        market="spot",
+        symbol="BTC_USDT",
+        timeframe="15m",
+        regime="NO_TRADE",
+    )
+    with pytest.raises(ValueError, match="MAX_HOT_BYTES_INVALID"):
+        append_and_seal_experience_events(path, [event], max_hot_bytes=0)
+    assert not path.exists()
