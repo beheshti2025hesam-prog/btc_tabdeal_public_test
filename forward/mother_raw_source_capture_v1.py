@@ -140,7 +140,7 @@ def _read_source_file(
     segment_dir = path.with_name(path.name + ".segments")
     manifest_path = segment_dir / "manifest.json"
 
-    from .sealed_jsonl_segments_v1 import _locked, _segment_dir
+    from .sealed_jsonl_segments_v1 import JsonlSegmentError, _locked, _segment_dir
 
     scope = {"source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": timeframe}
     try:
@@ -277,6 +277,10 @@ def _read_source_file(
                 "logical_byte_length": len(logical_raw),
             }
             return logical_raw, package
+    except JsonlSegmentError as exc:
+        raise RawSourceCaptureError(
+            "RAW_SOURCE_FILE_MISSING_OR_UNSAFE:" + str(path.name) + ":" + str(exc)
+        ) from exc
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, SourceArtifactError) as exc:
         raise RawSourceCaptureError("RAW_SOURCE_SEGMENT_PACKAGE_INVALID:" + str(exc)[:120]) from exc
 
