@@ -14,7 +14,7 @@ def dashboard_fixture(tmp_path, *, bad_commit=False, bad_baseline_hash=False, ba
     subprocess.run(["git", "-C", str(repo), "init"], check=True, capture_output=True)
     subprocess.run(["git", "-C", str(repo), "config", "user.name", "HES Test"], check=True)
     subprocess.run(["git", "-C", str(repo), "config", "user.email", "hes-test@example.invalid"], check=True)
-    (repo / "anchor.txt").write_text("immutable source commit\\n")
+    (repo / "anchor.txt").write_text("immutable source commit\n")
     subprocess.run(["git", "-C", str(repo), "add", "anchor.txt"], check=True)
     subprocess.run(["git", "-C", str(repo), "commit", "-m", "fixture"], check=True, capture_output=True)
     commit = subprocess.run(
@@ -25,7 +25,7 @@ def dashboard_fixture(tmp_path, *, bad_commit=False, bad_baseline_hash=False, ba
     alias = "hes-dashboard-forward-test-v1"
     release = repo / "releases" / alias
     release.mkdir(parents=True)
-    content = b"dashboard fixture\\n"
+    content = b"dashboard fixture\n"
     (release / "index.html").write_bytes(content)
     entry = {
         "path": "index.html",
@@ -40,10 +40,10 @@ def dashboard_fixture(tmp_path, *, bad_commit=False, bad_baseline_hash=False, ba
         "files": [{"path": entry["path"], "sha256": entry["sha256"], "size_bytes": entry["size_bytes"]}],
     }
     manifest_path = release / "HES_RELEASE_MANIFEST_v1.json"
-    manifest_bytes = (json.dumps(manifest, sort_keys=True) + "\\n").encode()
+    manifest_bytes = (json.dumps(manifest, sort_keys=True) + "\n").encode()
     manifest_path.write_bytes(manifest_bytes)
     manifest_sha = hashlib.sha256(manifest_bytes).hexdigest()
-    manifest_path.with_suffix(".sha256").write_text(manifest_sha + "  HES_RELEASE_MANIFEST_v1.json\\n")
+    manifest_path.with_suffix(".sha256").write_text(manifest_sha + "  HES_RELEASE_MANIFEST_v1.json\n")
 
     baseline_dir = repo / "docs" / "checkpoints"
     baseline_dir.mkdir(parents=True)
