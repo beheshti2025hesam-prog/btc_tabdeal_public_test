@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
+import re
 from typing import Any, Mapping
 
 
@@ -102,6 +103,10 @@ CONTRACTS = {
 }
 
 
+def _is_content_addressed_evidence_ref(value: Any) -> bool:
+    return isinstance(value, str) and re.fullmatch(r"sha256:[0-9a-f]{64}", value) is not None
+
+
 def _parse_aware_timestamp(value: Any) -> datetime | None:
     if isinstance(value, datetime):
         parsed = value
@@ -125,7 +130,11 @@ def assess_family_gate_contract(
     decision_at: datetime,
     gate_evidence: Mapping[str, Mapping[str, Any]],
 ) -> FamilyGateAssessment:
-    """Check exact family-bound gate evidence; never authorize any trading path."""
+    """Check exact family-bound evidence; caller must resolve and verify its SHA-256 artifact.
+
+    This assessment is non-authorizing and never approves confirmation, risk,
+    paper candidate generation, or execution.
+    """
     contract = CONTRACTS.get(family_id)
     if contract is None:
         raise ValueError("UNKNOWN_STRATEGY_FAMILY")
@@ -159,8 +168,7 @@ def assess_family_gate_contract(
             and item.get("contract_version") == contract.contract_version
             and item.get("gate_id") == gate_id
             and item.get("direction") == direction
-            and isinstance(evidence_id, str)
-            and bool(evidence_id.strip())
+            and _is_content_addressed_evidence_ref(evidence_id)
             and observed_at is not None
             and observed_at <= decision_time
         )
