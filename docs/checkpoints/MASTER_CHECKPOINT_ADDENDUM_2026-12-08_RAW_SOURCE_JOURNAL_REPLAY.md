@@ -967,3 +967,23 @@ Read-only VPS measurements on the current persisted Gate.io inputs:
 5. Define reference-aware retention only after the Journal retention boundary and every live/replay reference are enumerated. Never delete an artifact merely because it is old; preserve every referenced digest. Prove a bounded disk envelope and safe GC behavior in an isolated test before any production capture or cleanup.
 
 **Ruling:** #604/#605 have implemented the missing raw-source artifact and replay mechanism, but they are not accepted or deployed. The newly measured source-artifact growth estimate is a material storage blocker under the <10 GB application-footprint target. Keep both PRs Draft/HOLD until stable chunk reuse, reference-safe retention, current-head copied-data replay, and independent maintainer review are complete. No VPS file, production Journal, timer, service, release pointer, policy, authority, order, leverage, or capital state was changed in this audit.
+
+
+### Follow-up proof — reuse the existing sealed JSONL segment layer (supersedes custom chunk proposal)
+
+A read-only code inspection found a simpler existing mechanism than a new time-bucket archive:
+
+- `forward/sealed_jsonl_segments_v1.py` already exposes `seal_if_over(path, max_hot_bytes=...)`. It seals a closed append-only JSONL prefix into a hash-verified Zstandard segment and leaves a bounded hot tail. The reader already merges verified segments and the hot tail.
+- `forward/global_market_data_gateio_v1.py` appends normal new candles under the shared writer lock. It does not currently invoke `seal_if_over`. If historical backfill is attempted after a segment manifest exists, it deliberately fails closed with `SEGMENTED_HISTORY_BACKFILL_REQUIRES_SEGMENT_AWARE_COMPACTION` rather than flattening or silently rewriting segmented history.
+- Isolated temporary proof against immutable active release `a86d7a872296904c4ba66a73bcc86da5a2134be6`: all four timeframe readers (1m/15m/1h/4h) accepted segmented histories; sealing, appending, re-sealing, logical SHA-256 reconstruction, and 221-row reader validation passed. A separate collector-level temporary proof confirmed append-after-seal succeeds and historical backfill is rejected with the expected fail-closed error. Only temporary directories were written; no production path was touched.
+
+This means the next implementation should first test and extend the existing segment layer, not create a second bucket/chunk format:
+
+1. Add a controlled `seal_if_over` call after the collector releases its existing writer lock (never recursively acquire the same lock). Use a per-feed hot-tail threshold selected by measured storage/replay tests; no threshold is approved yet.
+2. Verify exact byte reconstruction and #605 capture/replay for all four feeds, plus restart, segment-manifest tampering, missing/corrupt compressed segments, and threshold-boundary behavior.
+3. Explicitly decide how historical backfills are handled once a feed is segmented. Keep the current fail-closed behavior until a separately tested segment-aware compaction/rebuild exists; do not flatten the logical history or silently lose data.
+4. Recalculate source-artifact growth from actual segment/hot-tail sizes and manifest versions. Reference-aware retention/GC remains required; no artifact may be deleted while any Journal or replay event references it.
+
+**Correction:** the earlier proposed stable time-bucket chunker is a fallback only if the existing sealed-segment path cannot meet the measured storage bound. Do not build a parallel archive before proving that the existing segment writer is insufficient. This isolated proof is not collector integration, not a 24-hour soak, and not production acceptance.
+
+Exact PR #605 head `7a3554f1d868f5fbec789cc644d522727978105e` subsequently completed **3/3 exact-head Actions workflows successfully**. Both #604 and #605 remain Draft/HOLD pending independent review and the new storage/backfill gates.
