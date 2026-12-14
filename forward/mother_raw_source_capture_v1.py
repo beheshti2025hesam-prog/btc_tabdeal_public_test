@@ -137,25 +137,23 @@ def _read_source_file(
 ) -> tuple[bytes, dict[str, Any] | None]:
     """Read exact source bytes with no-follow traversal for source and segment paths."""
     root = Path(source_root) if source_root is not None else path.parent
-    raw_source = _safe_source_bytes(path, root)
     segment_dir = path.with_name(path.name + ".segments")
     manifest_path = segment_dir / "manifest.json"
-    try:
-        manifest_raw = _safe_source_bytes(manifest_path, root)
-    except RawSourceCaptureError as exc:
-        if "DIRECTORY_MISSING" in str(exc) or "NOT_FOUND" in str(exc):
-            return raw_source, None
-        raise
 
     from .sealed_jsonl_segments_v1 import _locked, _segment_dir
 
     scope = {"source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": timeframe}
     try:
         with _locked(path, exclusive=False):
-            # Re-read both files under the existing source lock, then validate the
-            # exact manifest bytes already obtained through the shared no-follow reader.
+            # Lock every source read, including the unsegmented hot-file case.
+            # Otherwise a concurrent append could produce a torn/non-repeatable snapshot.
             raw_source = _safe_source_bytes(path, root)
-            manifest_raw = _safe_source_bytes(manifest_path, root)
+            try:
+                manifest_raw = _safe_source_bytes(manifest_path, root)
+            except RawSourceCaptureError as exc:
+                if "DIRECTORY_MISSING" in str(exc) or "NOT_FOUND" in str(exc):
+                    return raw_source, None
+                raise
             manifest = json.loads(manifest_raw.decode("utf-8", errors="strict"))
             if (
                 not isinstance(manifest, dict)
