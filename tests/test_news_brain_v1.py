@@ -448,6 +448,22 @@ class NewsBrainTests(unittest.TestCase):
         self.assertNotIn("https://c.test/stale", by_url)
         self.assertEqual(brief.provenance["stale_items_dropped"], 1)
 
+    def test_68_hour_news_is_aging_instead_of_recent(self):
+        item = NewsItem(
+            "Unexpected Bitcoin exchange hack and withdrawals suspended",
+            source="ExampleWire",
+            url="https://example.test/news/68-hour-hack",
+            published_at=(NOW - timedelta(hours=68)).isoformat(),
+        )
+        brief = self.brain.analyze(
+            [item], MarketContext("crypto", "BTCUSDT", "range", "15m"), now=NOW
+        )
+        self.assertEqual(len(brief.findings), 1)
+        self.assertEqual(brief.findings[0].age_minutes, 4080.0)
+        self.assertEqual(brief.findings[0].freshness, "aging")
+        self.assertNotIn("HIGH_IMPACT_NEWS_REQUIRES_CONFIRMATION", brief.veto_flags)
+
+
     def test_news_future_timestamp_uses_shared_five_minute_clock_tolerance(self):
         within_tolerance = NewsItem(
             "Bitcoin ETF inflows rise", source="A", url="https://a.test/future-small",
