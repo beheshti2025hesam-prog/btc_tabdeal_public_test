@@ -14,8 +14,10 @@ from forward.strategy_policy_v2 import evaluate,POLICY_VERSION
 from forward.strategy_policy_gate_v1 import enforce_final_gates
 from forward.strategy_gate_pipeline_v1 import PIPELINE_VERSION, evaluate_gate_evidence
 from forward.paper_lifecycle_runtime_v1 import run_paper_lifecycle_runtime
+from forward.paper_position_ledger_v1 import PaperPositionLedgerV1
+from forward.paper_ledger_outcome_projection_v1 import project_closed_paper_positions
 from forward.forward_journal_v1 import ForwardJournalV1
-from forward.sealed_jsonl_segments_v1 import read_jsonl_records, has_sealed_segments
+from forward.sealed_jsonl_segments_v1 import read_jsonl_records, read_jsonl_entries, has_sealed_segments
 from forward.strategy_v2_run_provenance_v1 import create_run_manifest, append_run_manifest
 from forward.signal_quality_acceptance_v1 import evaluate_acceptance
 from forward.strategy_family_journal_v1 import sync_strategy_family_result_journals
@@ -26,6 +28,7 @@ MAX_SECONDS=86400
 JOURNAL=ForwardJournalV1(BASE/'trade_journal_v2.jsonl')
 RUN_MANIFEST=BASE/'strategy_policy_v2_run_manifests_v2.jsonl'
 RUN_PROVENANCE=None
+PAPER_OUTCOME_PROJECTION={"status":"NOT_RUN","projected_records":0,"new_records_appended":0,"execution_enabled":False,"orders_placed":False}
 PROVENANCE_FIELDS=('run_id','service_name','code_release_id','source_hashes','strategy_source_sha256','evaluator_source_sha256','gate_pipeline_source_sha256','entry_context_source_sha256','precision_engine_source_sha256','precision_journal_source_sha256','learning_loop_source_sha256','market_data_reader_source_sha256','acceptance_evaluator_source_sha256','provenance_module_sha256','run_manifest_sha256')
 def initialize_run_provenance():
  global RUN_PROVENANCE
@@ -324,9 +327,78 @@ def performance_metrics():
                        'cost_fraction_per_side':cost_side,
                        'note':'Simulation assumptions only; not verified exchange/account costs.'}}
 
+def sync_paper_ledger_outcomes_to_canonical():
+ global PAPER_OUTCOME_PROJECTION
+ try:
+  config_path=CODE_ROOT/'forward/paper_risk_context_v1.json'
+  config=json.loads(config_path.read_text(encoding='utf-8'))
+  bridge=config.get('paper_lifecycle_bridge',{})
+  if not isinstance(bridge,dict) or bridge.get('enabled') is not True:
+   PAPER_OUTCOME_PROJECTION={"status":"DISABLED","projected_records":0,"new_records_appended":0,"execution_enabled":False,"orders_placed":False}
+   return PAPER_OUTCOME_PROJECTION
+  watermark=bridge.get('activation_watermark_epoch')
+  ledger_path=BASE/'paper_positions.jsonl'
+  # Never create, follow or replace the operator-preinitialized Paper ledger.
+  if ledger_path.is_symlink() or not ledger_path.is_file():
+   raise ValueError("PAPER_LEDGER_MISSING_OR_UNSAFE")
+  scope=config.get('scope')
+  if not isinstance(scope,dict):
+   raise ValueError("PAPER_SCOPE_INVALID")
+  ledger=PaperPositionLedgerV1(ledger_path)
+  snapshot=ledger.replay(
+   initial_equity=config.get('initial_simulated_equity_usdt'),
+   mark_prices={},require_marks=False,
+  )
+  if snapshot.status!='VERIFIED':
+   raise ValueError("PAPER_LEDGER_REPLAY_NOT_VERIFIED")
+  candidates=read_jsonl_records(CAND) if CAND.exists() or has_sealed_segments(CAND) else []
+  entries=read_jsonl_entries(ledger_path)
+  records=project_closed_paper_positions(
+   ledger_entries=entries,
+   candidate_rows=candidates,
+   activation_watermark_epoch=watermark,
+   expected_source=scope.get('source'),
+   expected_symbol=scope.get('symbol'),
+   expected_timeframe=scope.get('timeframe'),
+   fee_fraction_per_side=config.get('fee_fraction_per_side'),
+   slippage_fraction_per_side=config.get('slippage_fraction_per_side'),
+   cost_model_evidence=config.get('cost_model_evidence'),
+   expected_execution_venue=config.get('execution_venue'),
+   expected_market_type=config.get('market_type'),
+  )
+  # Preflight the full batch before the first append; event IDs are deterministic.
+  existing={row.get('event_id'):row for row in _read_jsonl(OUT) if row.get('event_id')}
+  for row in records:
+   previous=existing.get(row.get('event_id'))
+   if previous is not None and json.dumps(previous,sort_keys=True,separators=(',',':')) != json.dumps(row,sort_keys=True,separators=(',',':')):
+    raise ValueError("PAPER_OUTCOME_EVENT_ID_CONTENT_CONFLICT")
+  appended=0
+  for row in records:
+   if append(OUT,row):
+    appended+=1
+  if records:
+   sync_outcomes_to_journal()
+  PAPER_OUTCOME_PROJECTION={
+   "status":"VERIFIED",
+   "ledger_event_count":snapshot.event_count,
+   "projected_records":len(records),
+   "new_records_appended":appended,
+   "costs_verified":all(row.get('costs_verified') is True for row in records) if records else False,
+   "execution_enabled":False,"orders_placed":False,
+  }
+ except (OSError,ValueError,TypeError,KeyError,ArithmeticError) as exc:
+  PAPER_OUTCOME_PROJECTION={
+   "status":"BLOCKED",
+   "reason_codes":[str(exc)[:160] or type(exc).__name__],
+   "projected_records":0,"new_records_appended":0,
+   "execution_enabled":False,"orders_placed":False,
+  }
+ return PAPER_OUTCOME_PROJECTION
+
+
 def run_active_paper_lifecycle_runtime(*, bars, observed_at):
- """Use the evaluator's existing candidate stream and canonical 15m bars."""
- return run_paper_lifecycle_runtime(
+ """Run the opt-in Paper bridge, then project only verified Paper ledger closes."""
+ result=run_paper_lifecycle_runtime(
   candidates_path=CAND,
   ledger_path=BASE/'paper_positions.jsonl',
   config_path=CODE_ROOT/'forward/paper_risk_context_v1.json',
@@ -334,6 +406,8 @@ def run_active_paper_lifecycle_runtime(*, bars, observed_at):
   observed_at=observed_at,
   freshness_reference_at=datetime.now(timezone.utc),
  )
+ sync_paper_ledger_outcomes_to_canonical()
+ return result
 
 def main():
  try: st=json.loads(STATE.read_text())
