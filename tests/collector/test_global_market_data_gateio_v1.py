@@ -364,7 +364,7 @@ def test_collector_seals_after_releasing_writer_lock_and_preserves_exact_history
     first = persisted_row(900)
     second = persisted_row(900 + collector.INTERVAL_SECONDS)
     expected_raw = b"".join(
-        (json.dumps(row, sort_keys=True, separators=(",", ":")) + "\\n").encode("utf-8")
+        (json.dumps(row, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
         for row in (first, second)
     )
 
