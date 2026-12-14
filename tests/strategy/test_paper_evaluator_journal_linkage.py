@@ -52,7 +52,8 @@ def test_stable_candidate_ids_prevent_same_timestamp_cross_linking(tmp_path, mon
     assert result["eligible_wins"] == 0
     assert result["eligible_timeouts"] == 0
     assert result["eligible_win_rate_pct"] is None
-    assert result["excluded_rejected_outcomes"] == 1
+    # Both linked OHLC-only rows remain research-only: neither confirms a Paper fill.
+    assert result["excluded_rejected_outcomes"] == 2
 
 
 def test_legacy_timestamp_fallback_requires_unique_candidate(tmp_path, monkeypatch):
