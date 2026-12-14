@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import hashlib
 import json
+from contextlib import contextmanager
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
@@ -327,3 +329,79 @@ def test_default_collector_paths_are_repository_relative():
     assert collector.DEFAULT_OUTPUTS["15m"] == expected_root / "data/forward/global_market_candles_v1.jsonl"
     assert collector.DEFAULT_OUTPUTS["1h"] == expected_root / "data/forward/global_market_candles_1h_v1.jsonl"
     assert collector.DEFAULT_OUTPUTS["4h"] == expected_root / "data/forward/global_market_candles_4h_v1.jsonl"
+
+
+def test_collector_seals_after_releasing_writer_lock_and_preserves_exact_history(tmp_path, monkeypatch):
+    from forward.sealed_jsonl_segments_v1 import inspect_jsonl_segments, logical_sha256, read_jsonl_records
+
+    path = tmp_path / "candles.jsonl"
+    original_lock = collector._locked
+    original_seal = collector.seal_if_over
+    writer_lock_held = False
+    seal_calls = []
+
+    @contextmanager
+    def tracked_lock(lock_path, *, exclusive):
+        nonlocal writer_lock_held
+        with original_lock(lock_path, exclusive=exclusive):
+            if exclusive:
+                writer_lock_held = True
+            try:
+                yield
+            finally:
+                if exclusive:
+                    writer_lock_held = False
+
+    def seal_after_unlock(source_path, *, max_hot_bytes):
+        assert writer_lock_held is False
+        seal_calls.append((Path(source_path), max_hot_bytes))
+        return original_seal(source_path, max_hot_bytes=max_hot_bytes)
+
+    monkeypatch.setattr(collector, "_locked", tracked_lock)
+    monkeypatch.setattr(collector, "seal_if_over", seal_after_unlock)
+    monkeypatch.setattr(collector, "SEGMENT_MAX_HOT_BYTES", 1)
+
+    first = persisted_row(900)
+    second = persisted_row(900 + collector.INTERVAL_SECONDS)
+    expected_raw = b"".join(
+        (json.dumps(row, sort_keys=True, separators=(",", ":")) + "\\n").encode("utf-8")
+        for row in (first, second)
+    )
+
+    assert collector._append_new([first], -1, path) == first["open_time"]
+    assert path.read_bytes() == b""
+    assert [row["open_time"] for row in read_jsonl_records(path)] == [900]
+    assert inspect_jsonl_segments(path, verify=True)["verified"] is True
+
+    assert collector._append_new([second], first["open_time"], path) == second["open_time"]
+    assert path.read_bytes() == b""
+    assert [row["open_time"] for row in read_jsonl_records(path)] == [900, second["open_time"]]
+    assert logical_sha256(path) == hashlib.sha256(expected_raw).hexdigest()
+    assert inspect_jsonl_segments(path, verify=True)["segment_count"] == 2
+    assert len(seal_calls) == 2
+    assert all(call[1] == 1 for call in seal_calls)
+
+
+def test_collector_leaves_hot_tail_unsealed_below_configured_threshold(tmp_path, monkeypatch):
+    path = tmp_path / "candles.jsonl"
+    monkeypatch.setattr(collector, "SEGMENT_MAX_HOT_BYTES", 1024 * 1024)
+
+    assert collector._append_new([persisted_row()], -1, path) == 900
+    assert path.stat().st_size > 0
+    assert not path.with_name(path.name + ".segments").exists()
+
+
+def test_collector_keeps_historical_backfill_fail_closed_after_sealing(tmp_path, monkeypatch):
+    from forward.sealed_jsonl_segments_v1 import logical_sha256, read_jsonl_records
+
+    path = tmp_path / "candles.jsonl"
+    monkeypatch.setattr(collector, "SEGMENT_MAX_HOT_BYTES", 1)
+    first = persisted_row(900)
+    assert collector._append_new([first], -1, path) == 900
+    before = logical_sha256(path)
+
+    with pytest.raises(ValueError, match="SEGMENTED_HISTORY_BACKFILL_REQUIRES_SEGMENT_AWARE_COMPACTION"):
+        collector._append_new([persisted_row(0)], 900, path)
+
+    assert logical_sha256(path) == before
+    assert read_jsonl_records(path) == [first]
