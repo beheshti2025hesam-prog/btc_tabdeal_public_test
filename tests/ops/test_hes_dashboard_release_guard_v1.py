@@ -259,6 +259,19 @@ def test_modified_approval_evidence_fails_closed(tmp_path):
         _verify(root, baseline_path, auth_path, now)
 
 
+def test_group_writable_fallback_file_fails_closed(tmp_path):
+    now = datetime(2026, 12, 14, 8, tzinfo=timezone.utc)
+    root, baseline, fallback, baseline_sha, fallback_sha, baseline_path, auth_path, pointer = _fixture(tmp_path)
+    _write_auth(auth_path, baseline=baseline, baseline_manifest_sha=baseline_sha,
+                fallback=fallback, fallback_manifest_sha=fallback_sha, now=now)
+    protected_file = fallback / "web/dashboard.py"
+    protected_file.chmod(0o664)
+    pointer.unlink()
+    pointer.symlink_to(fallback)
+    with pytest.raises(DashboardReleaseGuardError, match="RELEASE_FILE_NOT_PROTECTED"):
+        _verify(root, baseline_path, auth_path, now)
+
+
 def test_manifest_rejects_path_traversal(tmp_path):
     now = datetime(2026, 12, 14, 8, tzinfo=timezone.utc)
     root, baseline, fallback, baseline_sha, fallback_sha, baseline_path, auth_path, pointer = _fixture(tmp_path)
