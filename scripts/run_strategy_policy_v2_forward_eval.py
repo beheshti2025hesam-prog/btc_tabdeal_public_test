@@ -332,7 +332,7 @@ def performance_metrics():
          'preapproval_shadow_timeouts':pps['timeouts'],'preapproval_shadow_flats':pps['flats'],
          'preapproval_shadow_resolved':pps['resolved'],
          'preapproval_shadow_win_rate_pct':pps['win_rate_pct'],
-         'preapproval_outcome_semantics':'SHADOW_OHLC_RESEARCH_PROXY_NOT_PAPER_FILL',
+         'preapproval_shadow_outcome_semantics':'SHADOW_OHLC_RESEARCH_PROXY_NOT_PAPER_FILL',
          'paper_fill_confirmed_outcomes':sum(r.get('paper_fill_confirmed') is True for r,c in linked),
          'research_only_wins':r['wins'],'research_only_losses':r['losses'],
          'research_only_timeouts':r['timeouts'],'research_only_flats':r['flats'],
