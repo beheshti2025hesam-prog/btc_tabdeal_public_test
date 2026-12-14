@@ -84,6 +84,14 @@ def _write_auth(
     now: datetime,
     **overrides,
 ):
+    evidence_path = auth_path.parent / "owner-approval-evidence.txt"
+    evidence = (
+        "Owner-approved emergency dashboard fallback.\\n"
+        "Approval is explicit, scoped to this target, and time limited.\\n"
+    )
+    evidence_path.write_text(evidence, encoding="utf-8")
+    evidence_path.chmod(0o444)
+    evidence_sha = hashlib.sha256(evidence_path.read_bytes()).hexdigest()
     auth = {
         "schema": AUTHORIZATION_SCHEMA,
         "status": "APPROVED",
@@ -97,7 +105,8 @@ def _write_auth(
         "expires_at_utc": (now + timedelta(hours=4)).isoformat(),
         "approved_by": "project_owner",
         "approval_ref": "github:issue/608#owner-approval",
-        "approval_evidence_sha256": "c" * 64,
+        "approval_evidence_path": "docs/checkpoints/owner-approval-evidence.txt",
+        "approval_evidence_sha256": evidence_sha,
     }
     auth.update(overrides)
     auth_path.write_text(json.dumps(auth, sort_keys=True, indent=2) + "\n")
@@ -213,7 +222,7 @@ def test_group_or_world_writable_authorization_is_untrusted(tmp_path):
     root, baseline, fallback, baseline_sha, fallback_sha, baseline_path, auth_path, pointer = _fixture(tmp_path)
     _write_auth(auth_path, baseline=baseline, baseline_manifest_sha=baseline_sha,
                 fallback=fallback, fallback_manifest_sha=fallback_sha, now=now)
-    auth_path.chmod(0o644)
+    auth_path.chmod(0o664)
     pointer.unlink()
     pointer.symlink_to(fallback)
     with pytest.raises(DashboardReleaseGuardError, match="FALLBACK_AUTHORIZATION_UNTRUSTED_OR_MISSING"):
@@ -223,17 +232,30 @@ def test_group_or_world_writable_authorization_is_untrusted(tmp_path):
 def test_fallback_must_be_immediate_parent_of_protected_baseline(tmp_path):
     now = datetime(2026, 12, 14, 8, tzinfo=timezone.utc)
     root, baseline, fallback, baseline_sha, fallback_sha, baseline_path, auth_path, pointer = _fixture(tmp_path)
-    # Rebuild fallback with a different parent lineage and refresh its manifest.
-    manifest_path = fallback / "HES_RELEASE_MANIFEST_v1.json"
-    manifest = json.loads(manifest_path.read_text())
-    manifest["parent_release"] = "unrelated-release"
-    manifest_path.write_text(json.dumps(manifest, sort_keys=True, indent=2) + "\n")
-    fallback_sha = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
+    unrelated, unrelated_sha, _ = _write_release(
+        root, "dashboard-unrelated", parent_release="dashboard-older",
+        files={"web/dashboard.py": "unrelated\\n"},
+    )
+    _write_auth(auth_path, baseline=baseline, baseline_manifest_sha=baseline_sha,
+                fallback=unrelated, fallback_manifest_sha=unrelated_sha, now=now)
+    pointer.unlink()
+    pointer.symlink_to(unrelated)
+    with pytest.raises(DashboardReleaseGuardError, match="FALLBACK_NOT_IMMEDIATE_PARENT"):
+        _verify(root, baseline_path, auth_path, now)
+
+
+def test_modified_approval_evidence_fails_closed(tmp_path):
+    now = datetime(2026, 12, 14, 8, tzinfo=timezone.utc)
+    root, baseline, fallback, baseline_sha, fallback_sha, baseline_path, auth_path, pointer = _fixture(tmp_path)
     _write_auth(auth_path, baseline=baseline, baseline_manifest_sha=baseline_sha,
                 fallback=fallback, fallback_manifest_sha=fallback_sha, now=now)
+    evidence = root / "docs/checkpoints/owner-approval-evidence.txt"
+    evidence.chmod(0o644)
+    evidence.write_text("changed approval evidence\\n", encoding="utf-8")
+    evidence.chmod(0o444)
     pointer.unlink()
     pointer.symlink_to(fallback)
-    with pytest.raises(DashboardReleaseGuardError, match="FALLBACK_NOT_IMMEDIATE_PARENT"):
+    with pytest.raises(DashboardReleaseGuardError, match="FALLBACK_APPROVAL_EVIDENCE_HASH_MISMATCH"):
         _verify(root, baseline_path, auth_path, now)
 
 
