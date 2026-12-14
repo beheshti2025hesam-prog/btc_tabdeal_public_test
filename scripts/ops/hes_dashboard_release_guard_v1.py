@@ -174,9 +174,37 @@ def _parse_utc(value: Any, code: str) -> datetime:
     return parsed.astimezone(timezone.utc)
 
 
+def _verify_approval_evidence(
+    root: Path,
+    relative_path: str,
+    expected_sha256: str,
+    *,
+    expected_owner_uid: int | None,
+) -> None:
+    relative = PurePosixPath(relative_path)
+    if relative.is_absolute() or any(part in ("", ".", "..") for part in relative.parts):
+        raise DashboardReleaseGuardError("FALLBACK_APPROVAL_EVIDENCE_PATH_INVALID")
+    path = root
+    for part in relative.parts:
+        path = path / part
+        if path.is_symlink():
+            raise DashboardReleaseGuardError("FALLBACK_APPROVAL_EVIDENCE_UNTRUSTED")
+    try:
+        info = path.lstat()
+    except OSError as exc:
+        raise DashboardReleaseGuardError("FALLBACK_APPROVAL_EVIDENCE_UNTRUSTED") from exc
+    if not stat.S_ISREG(info.st_mode) or info.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+        raise DashboardReleaseGuardError("FALLBACK_APPROVAL_EVIDENCE_UNTRUSTED")
+    if expected_owner_uid is not None and info.st_uid != expected_owner_uid:
+        raise DashboardReleaseGuardError("FALLBACK_APPROVAL_EVIDENCE_UNTRUSTED")
+    if _sha256(path) != expected_sha256:
+        raise DashboardReleaseGuardError("FALLBACK_APPROVAL_EVIDENCE_HASH_MISMATCH")
+
+
 def _verify_fallback_authorization(
     authorization_path: Path,
     *,
+    root: Path,
     expected_owner_uid: int | None,
     baseline: dict[str, Any],
     baseline_manifest: dict[str, Any],
@@ -198,6 +226,7 @@ def _verify_fallback_authorization(
         "source_baseline_manifest_sha256",
         "approved_by",
         "approval_ref",
+        "approval_evidence_path",
         "approval_evidence_sha256",
     )
     if auth.get("schema") != AUTHORIZATION_SCHEMA or auth.get("status") != "APPROVED":
@@ -215,6 +244,12 @@ def _verify_fallback_authorization(
         or auth["source_baseline_manifest_sha256"] != baseline.get("release_manifest_sha256")
     ):
         raise DashboardReleaseGuardError("FALLBACK_AUTHORIZATION_SOURCE_MISMATCH")
+    _verify_approval_evidence(
+        root,
+        auth["approval_evidence_path"],
+        auth["approval_evidence_sha256"],
+        expected_owner_uid=expected_owner_uid,
+    )
     created = _parse_utc(auth.get("created_at_utc"), "FALLBACK_AUTHORIZATION_TIME_INVALID")
     expires = _parse_utc(auth.get("expires_at_utc"), "FALLBACK_AUTHORIZATION_TIME_INVALID")
     now_utc = now.astimezone(timezone.utc)
@@ -230,7 +265,10 @@ def _verify_fallback_authorization(
         "reason": auth["reason"],
         "approved_by": auth["approved_by"],
         "approval_ref": auth["approval_ref"],
+        "approval_evidence_path": auth["approval_evidence_path"],
         "approval_evidence_sha256": auth["approval_evidence_sha256"],
+        "authorization_record_sha256": _sha256(authorization_path),
+        "target_manifest_sha256": target_manifest_sha256,
         "created_at_utc": created.isoformat(),
         "expires_at_utc": expires.isoformat(),
     }
@@ -261,7 +299,10 @@ def verify_dashboard_pointer(
         raise DashboardReleaseGuardError("PROTECTED_BASELINE_SCHEMA_INVALID")
     baseline_release = baseline.get("baseline_release")
     baseline_target = _release_path(root, baseline_release)
-    recorded_baseline_path = Path(str(baseline.get("baseline_path", ""))).resolve(strict=True)
+    try:
+        recorded_baseline_path = Path(str(baseline.get("baseline_path", ""))).resolve(strict=True)
+    except OSError as exc:
+        raise DashboardReleaseGuardError("PROTECTED_BASELINE_PATH_MISMATCH") from exc
     if recorded_baseline_path != baseline_target:
         raise DashboardReleaseGuardError("PROTECTED_BASELINE_PATH_MISMATCH")
     baseline_manifest_sha = baseline.get("release_manifest_sha256")
@@ -275,8 +316,10 @@ def verify_dashboard_pointer(
     if not pointer.is_symlink():
         raise DashboardReleaseGuardError("DASHBOARD_POINTER_NOT_SYMLINK")
     try:
-        actual = pointer.resolve(strict=True)
-        actual.relative_to((root / "releases").resolve(strict=True))
+        actual_raw = pointer.resolve(strict=True)
+        actual = _release_path(root, actual_raw.name)
+        if actual != actual_raw:
+            raise DashboardReleaseGuardError("DASHBOARD_POINTER_TARGET_INVALID")
     except (OSError, ValueError) as exc:
         raise DashboardReleaseGuardError("DASHBOARD_POINTER_TARGET_INVALID") from exc
     if actual == baseline_target:
@@ -293,6 +336,7 @@ def verify_dashboard_pointer(
     target_manifest_sha = _sha256(target_manifest_path)
     auth_details = _verify_fallback_authorization(
         auth_path,
+        root=root,
         expected_owner_uid=expected_owner_uid,
         baseline=baseline,
         baseline_manifest=baseline_manifest,
