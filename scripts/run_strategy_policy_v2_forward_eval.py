@@ -29,7 +29,7 @@ JOURNAL=ForwardJournalV1(BASE/'trade_journal_v2.jsonl')
 RUN_MANIFEST=BASE/'strategy_policy_v2_run_manifests_v2.jsonl'
 RUN_PROVENANCE=None
 PAPER_OUTCOME_PROJECTION={"status":"NOT_RUN","projected_records":0,"new_records_appended":0,"execution_enabled":False,"orders_placed":False}
-PROVENANCE_FIELDS=('run_id','service_name','code_release_id','source_hashes','strategy_source_sha256','evaluator_source_sha256','gate_pipeline_source_sha256','entry_context_source_sha256','precision_engine_source_sha256','precision_journal_source_sha256','learning_loop_source_sha256','market_data_reader_source_sha256','acceptance_evaluator_source_sha256','provenance_module_sha256','run_manifest_sha256')
+PROVENANCE_FIELDS=('run_id','service_name','code_release_id','source_hashes','strategy_source_sha256','evaluator_source_sha256','gate_pipeline_source_sha256','entry_context_source_sha256','precision_engine_source_sha256','precision_journal_source_sha256','learning_loop_source_sha256','market_data_reader_source_sha256','acceptance_evaluator_source_sha256','provenance_module_sha256','source_manifest_sha256','run_manifest_sha256')
 def initialize_run_provenance():
  global RUN_PROVENANCE
  if RUN_PROVENANCE is None:
@@ -398,6 +398,7 @@ def sync_paper_ledger_outcomes_to_canonical():
    fee_fraction_per_side=config.get('fee_fraction_per_side'),
    slippage_fraction_per_side=config.get('slippage_fraction_per_side'),
    cost_model_evidence=config.get('cost_model_evidence'),
+   run_manifest_rows=read_jsonl_records(RUN_MANIFEST) if RUN_MANIFEST.exists() or has_sealed_segments(RUN_MANIFEST) else [],
    expected_execution_venue=config.get('execution_venue'),
    expected_market_type=config.get('market_type'),
   )
