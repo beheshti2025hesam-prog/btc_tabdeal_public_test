@@ -329,6 +329,11 @@ def _outcome_event(
             "PAPER_FILL_CONFIRMED" if outcome.get("paper_fill_confirmed") is True
             else "SHADOW_OHLC_RESEARCH_PROXY_NOT_PAPER_FILL",
         ),
+        "cost_model_status": outcome.get("cost_model_status"),
+        "costs_verified": outcome.get("costs_verified") is True,
+        "fee_schedule_sha256": outcome.get("fee_schedule_sha256"),
+        "slippage_evidence_sha256": outcome.get("slippage_evidence_sha256"),
+        "training_label_eligible": outcome.get("training_label_eligible") is True,
         "preapproval_paper_eligible": outcome.get(
             "preapproval_paper_eligible", candidate.get("preapproval_paper_eligible")
         ),
