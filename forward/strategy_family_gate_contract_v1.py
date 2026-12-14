@@ -18,6 +18,9 @@ class FamilyGateContract:
     family_version: str
     contract_version: str
     required_gates: tuple[str, ...]
+    # Promotion gates are evaluated only after a candidate cohort exists.
+    # They must never block the observation needed to produce that cohort.
+    promotion_gates: tuple[str, ...] = ()
     supported_directions: tuple[str, ...] = ("LONG", "SHORT")
 
 
@@ -70,7 +73,10 @@ TREND_BREAKOUT_CONTRACT_V1 = FamilyGateContract(
         "INDEPENDENT_CONFIRMATION_GATE",
         "INDEPENDENT_RISK_GATE",
         "PRECISION_1M_ENTRY",
+        "FEE_SCHEDULE_PROVENANCE",
+        "SLIPPAGE_MODEL_PROVENANCE",
     ),
+    promotion_gates=("INDEPENDENT_OUT_OF_SAMPLE_ACCEPTANCE",),
 )
 
 RANGE_MEAN_REVERSION_CONTRACT_V1 = FamilyGateContract(
@@ -84,8 +90,10 @@ RANGE_MEAN_REVERSION_CONTRACT_V1 = FamilyGateContract(
         "INDEPENDENT_CONFIRMATION_GATE",
         "INDEPENDENT_RISK_GATE",
         "PRECISION_1M_ENTRY",
-        "INDEPENDENT_OUT_OF_SAMPLE_ACCEPTANCE",
+        "FEE_SCHEDULE_PROVENANCE",
+        "SLIPPAGE_MODEL_PROVENANCE",
     ),
+    promotion_gates=("INDEPENDENT_OUT_OF_SAMPLE_ACCEPTANCE",),
 )
 
 CONTRACTS = {
