@@ -258,7 +258,11 @@
       "last_probe_utc": "2026-10-31T06:06:30Z",
       "last_probe_status": "VPS no-redirect HTTPS probe: HTTP 200; XML parsed; 10 items; newest date 2026-10-28T09:47:20Z (68.34h old at probe)",
       "terms_note": "Official Bank of Canada RSS page lists News feeds and describes RSS subscription. Low-frequency source; freshness is evaluated per item. HES consumes feed metadata and summaries only.",
-      "source_scope": "international"
+      "source_scope": "international",
+      "dns_fallback_resolvers": [
+        "1.0.0.1",
+        "1.1.1.1"
+      ]
     },
     {
       "id": "investin_news_newsdesk",
