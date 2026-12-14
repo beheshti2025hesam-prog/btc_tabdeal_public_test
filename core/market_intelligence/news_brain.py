@@ -135,6 +135,7 @@ _HIGH_IMPACT = ("emergency", "unexpected", "surprise", "halted", "suspended", "d
                 "exploit", "breach", "theft", "attack", "rate decision", "cpi", "fomc", "war", "default",
                 "bankruptcy", "liquidation", "فوری")
 HIGH_IMPACT_CONFIRMATION_WINDOW_MINUTES = 180
+NEWS_FUTURE_CLOCK_TOLERANCE_MINUTES = 5
 _MARKET_ALIASES = {
     # Broad market terms only; asset tickers/names are matched separately.
     "crypto": ("crypto", "cryptocurrency", "stablecoin", "blockchain",
@@ -611,11 +612,11 @@ class NewsIntelligenceBrain:
             impact = 0.20 + min(0.45, len(categories) * 0.10) + (0.40 if title_has_high_impact else 0)
             impact = min(1.0, impact)
             age_minutes = (now - published).total_seconds() / 60 if published else None
-            freshness = "unknown" if age_minutes is None else "future_timestamp" if age_minutes < 0 else "fresh" if age_minutes <= 180 else "recent"
+            freshness = "unknown" if age_minutes is None else "future_timestamp" if age_minutes < -NEWS_FUTURE_CLOCK_TOLERANCE_MINUTES else "fresh" if age_minutes <= HIGH_IMPACT_CONFIRMATION_WINDOW_MINUTES else "aging"
             caveats = []
             if age_minutes is None:
                 caveats.append("publication_time_unverified")
-            if age_minutes is not None and age_minutes < 0:
+            if age_minutes is not None and age_minutes < -NEWS_FUTURE_CLOCK_TOLERANCE_MINUTES:
                 caveats.append("publication_time_in_future")
             if not item.url:
                 caveats.append("source_url_missing")
