@@ -83,9 +83,9 @@ def preapproval_paper_eligibility(proposal, gate_evidence):
  if not isinstance(family_route,dict):
   reasons.append('FAMILY_ROUTE_EVIDENCE_INVALID')
  else:
-  if (family_route.get('state')!='FAMILY_IDENTIFIED_NOT_AUTHORIZED'
-      or not isinstance(family_route.get('family_id'),str) or not family_route.get('family_id')
-      or not isinstance(family_route.get('family_version'),str) or not family_route.get('family_version')):
+  if (not isinstance(family_route.get('family_id'),str) or not family_route.get('family_id')
+      or not isinstance(family_route.get('family_version'),str) or not family_route.get('family_version')
+      or not isinstance(family_route.get('activation_state'),str) or not family_route.get('activation_state')):
    reasons.append('FAMILY_ROUTE_IDENTITY_INVALID')
   if family_route.get('paper_candidate_generation_authorized') is not True:
    reasons.append('FAMILY_PAPER_SHADOW_NOT_AUTHORIZED')
