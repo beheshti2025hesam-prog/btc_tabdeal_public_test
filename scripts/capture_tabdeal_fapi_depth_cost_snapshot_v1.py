@@ -3,7 +3,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 
 from core.paper.tabdeal_fapi_book_cost_v1 import (
     DEFAULT_QUOTE_NOTIONALS_USDT,
