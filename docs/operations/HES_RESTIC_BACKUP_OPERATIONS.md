@@ -19,6 +19,19 @@ The former 1.37 GB daily full-archive Dropbox job is retired. The full-scope Res
 
 The legacy `hes-dropbox-offsite.timer` and temporary compact-only `hes-restic-dropbox-sync.timer` are disabled. The full-scope production sync timer is enabled.
 
+## Dashboard release restore-verification compatibility
+
+The isolated Restic restore verifier accepts a named dashboard release only when
+its sidecar-verified `HES_RELEASE_MANIFEST_v1.json` is self-identifying with
+schema `hes_dashboard_release_manifest_v1`, its `release_id` matches the
+directory alias, and the protected baseline binds the exact manifest SHA-256.
+For the 2026-12-13 visual-first dashboard, the authoritative protected baseline
+is `docs/checkpoints/HES_DASHBOARD_PROTECTED_BASELINE_2026-12-13.json`.
+A shortened source-commit field is accepted only when the restored Git object
+store resolves it unambiguously to a full commit object. Manifest artifacts are
+verified separately and excluded from the protected-file tree inventory.
+Any missing, mismatched, ambiguous, or unbound identity remains fail-closed.
+
 ## Retention safety
 
 Restic retention is 7 daily, 4 weekly, 6 monthly, and 2 yearly snapshots, grouped explicitly by `host,paths`. Full 43-root snapshots and evidence-only snapshots therefore belong to separate groups. An evidence-only snapshot cannot replace or cause deletion of the full-system recovery group. Future-dated snapshots are rejected by the full-scope selector.
