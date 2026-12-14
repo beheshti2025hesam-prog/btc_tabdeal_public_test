@@ -128,6 +128,7 @@ class NewsMonitorTests(unittest.TestCase):
             {"source_id": "future_small", "status": "ok", "newest_published_at": "2026-10-31T12:02:00Z"},
             {"source_id": "future", "status": "ok", "newest_published_at": "2026-10-31T12:10:00Z"},
             {"source_id": "aging", "status": "ok", "newest_published_at": "2026-10-30T00:00:00Z"},
+            {"source_id": "aging_68h", "status": "ok", "newest_published_at": "2026-10-28T16:00:00Z"},
             {"source_id": "stale", "status": "ok", "newest_published_at": "2026-10-27T00:00:00Z"},
             {"source_id": "empty", "status": "ok_empty", "newest_published_at": None},
             {"source_id": "failed", "status": "failed", "newest_published_at": None},
@@ -140,6 +141,8 @@ class NewsMonitorTests(unittest.TestCase):
         self.assertEqual(health["future_small"]["freshness_status"], "fresh")
         self.assertEqual(health["future"]["freshness_status"], "future")
         self.assertEqual(health["aging"]["freshness_status"], "aging")
+        self.assertEqual(health["aging_68h"]["freshness_status"], "aging")
+        self.assertEqual(health["aging_68h"]["newest_age_minutes"], 4080.0)
         self.assertEqual(health["stale"]["freshness_status"], "stale")
         self.assertEqual(health["empty"]["freshness_status"], "empty")
         self.assertEqual(health["failed"]["freshness_status"], "failed")
