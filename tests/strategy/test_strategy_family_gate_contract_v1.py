@@ -178,3 +178,27 @@ def test_unknown_family_and_unsupported_direction_fail_closed():
             decision_at=DECISION_AT,
             gate_evidence={},
         )
+
+
+def test_oos_is_a_promotion_gate_not_a_candidate_observation_gate():
+    contract = RANGE_MEAN_REVERSION_CONTRACT_V1
+    assert "INDEPENDENT_OUT_OF_SAMPLE_ACCEPTANCE" not in contract.required_gates
+    assert contract.promotion_gates == ("INDEPENDENT_OUT_OF_SAMPLE_ACCEPTANCE",)
+
+
+@pytest.mark.parametrize(
+    "contract",
+    [TREND_BREAKOUT_CONTRACT_V1, RANGE_MEAN_REVERSION_CONTRACT_V1],
+)
+def test_verified_fee_and_slippage_provenance_are_required_for_candidate_evidence(contract):
+    evidence = _evidence(contract)
+    evidence.pop("FEE_SCHEDULE_PROVENANCE")
+    result = assess_family_gate_contract(
+        family_id=contract.family_id,
+        family_version=contract.family_version,
+        direction="LONG",
+        decision_at=DECISION_AT,
+        gate_evidence=evidence,
+    )
+    assert result.status == "BLOCKED"
+    assert "FEE_SCHEDULE_PROVENANCE" in result.missing_gates
