@@ -103,6 +103,16 @@ def test_preapproval_paper_eligibility_is_separate_from_final_gate():
         "structure": {"status":"OBSERVED", "regime":"UPTREND"},
         "confirmation": {"state":"CONFIRMED_LONG"},
         "risk": {"state":"RISK_APPROVED"},
+        "strategy_family_route": {
+            "state": "FAMILY_IDENTIFIED_NOT_AUTHORIZED",
+            "family_id": "trend_breakout",
+            "family_version": "hes-btcusdt-mtf-confirmed-breakout-v2.0.0",
+            "activation_state": "CANDIDATE_LOCKED_NOT_ACTIVE",
+            "candidate_generation_authorized": False,
+            "paper_candidate_generation_authorized": True,
+            "execution_enabled": False,
+            "orders_placed": False,
+        },
         "execution_enabled": False, "orders_placed": False,
     }
     result = mod.preapproval_paper_eligibility(proposal, evidence)
@@ -114,6 +124,38 @@ def test_preapproval_paper_eligibility_is_separate_from_final_gate():
     blocked = mod.preapproval_paper_eligibility(proposal, {**evidence, "risk":{"state":"RISK_REJECTED"}})
     assert blocked["eligible"] is False
     assert "RISK_NOT_APPROVED" in blocked["reasons"]
+
+
+def test_preapproval_paper_eligibility_rejects_research_only_family_and_missing_route():
+    from types import SimpleNamespace
+    proposal = SimpleNamespace(decision="SHORT", direction="SHORT", entry=100.0,
+                               stop_loss=101.0, take_profit=97.0, rr=3.0)
+    evidence = {
+        "structure": {"status": "OBSERVED", "regime": "DOWNTREND"},
+        "confirmation": {"state": "CONFIRMED_SHORT"},
+        "risk": {"state": "RISK_APPROVED"},
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+    research_route = {
+        "state": "FAMILY_IDENTIFIED_NOT_AUTHORIZED",
+        "family_id": "range_mean_reversion",
+        "family_version": "hes-range-mean-reversion-v2.0.0-research",
+        "activation_state": "RESEARCH_ONLY_NOT_ACTIVE",
+        "candidate_generation_authorized": False,
+        "paper_candidate_generation_authorized": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+    blocked = mod.preapproval_paper_eligibility(
+        proposal, {**evidence, "strategy_family_route": research_route}
+    )
+    assert blocked["eligible"] is False
+    assert "FAMILY_PAPER_SHADOW_NOT_AUTHORIZED" in blocked["reasons"]
+
+    missing = mod.preapproval_paper_eligibility(proposal, evidence)
+    assert missing["eligible"] is False
+    assert "FAMILY_ROUTE_EVIDENCE_INVALID" in missing["reasons"]
 
 
 def test_preapproval_paper_outcomes_are_scored_separately_from_official_approved_trades(tmp_path, monkeypatch):
