@@ -2,6 +2,8 @@ import hashlib
 import json
 from pathlib import Path
 
+import pytest
+
 from forward.blackbox_experience_memory_v1 import (
     append_hypothesis_events, build_hypothesis_event, build_hypothesis_transition_event,
     canonical_sha256,
@@ -214,7 +216,8 @@ def test_tournament_rejects_rows_that_fail_family_audit_even_if_local_flags_pass
     assert report["safety"]["execution_enabled"] is False
 
 
-def test_preregistered_manifest_mismatch_does_not_enter_testing(tmp_path, monkeypatch):
+@pytest.mark.parametrize("mismatch_field", ["preregistration_sha256", "source_manifest_sha256"])
+def test_preregistered_manifest_mismatch_does_not_enter_testing(tmp_path, monkeypatch, mismatch_field):
     base = tmp_path / "data" / "forward"
     base.mkdir(parents=True)
     hypothesis_id = "HES-BBX-MANIFEST-MISMATCH-001"
@@ -247,9 +250,10 @@ def test_preregistered_manifest_mismatch_does_not_enter_testing(tmp_path, monkey
     ])
     mismatched_row = {
         "hypothesis_id": hypothesis_id,
-        "preregistration_sha256": "d" * 64,
+        "preregistration_sha256": prereg_sha,
         "source_manifest_sha256": source_sha,
     }
+    mismatched_row[mismatch_field] = "d" * 64
     monkeypatch.setattr(runtime, "collect_family_evidence_audit", lambda root: {"families": {}})
     monkeypatch.setattr(
         runtime,
