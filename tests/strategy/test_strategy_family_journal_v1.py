@@ -26,7 +26,7 @@ def _candidate(candidate_id, family_regime=None):
         "take_profit": 103.0,
         "rr": 3.0,
         "final_gate_decision": "NO_TRADE",
-        "preapproval_paper_eligible": False,
+        "preapproval_paper_eligible": True,
         "execution_enabled": False,
         "orders_placed": False,
     }
@@ -80,7 +80,8 @@ def _outcome(event_id, candidate_id, outcome):
         "outcome": outcome,
         "reason": "TEST_FIXTURE",
         "performance_eligible": False,
-        "preapproval_paper_eligible": False,
+        "paper_fill_confirmed": True,
+        "preapproval_paper_eligible": True,
         "execution_enabled": False,
         "orders_placed": False,
     }
@@ -142,6 +143,55 @@ def test_trend_and_range_results_are_projected_to_separate_idempotent_journals(t
     assert second["new_records_appended"] == {"trend_breakout": 0, "range_mean_reversion": 0}
     assert len(_read(trend_path)) == 2
     assert len(_read(range_path)) == 2
+
+
+def test_shadow_candidates_and_unconfirmed_outcomes_never_enter_paper_journal(tmp_path):
+    candidates = tmp_path / "candidates.jsonl"
+    outcomes = tmp_path / "outcomes.jsonl"
+    candidate = _candidate("shadow-candidate", "UPTREND")
+    candidate["preapproval_paper_eligible"] = False
+    outcome = _outcome("shadow-outcome", "shadow-candidate", "losses")
+    outcome["paper_fill_confirmed"] = False
+    outcome["performance_eligible"] = True  # must be overridden by the Paper-fill gate
+    _write(candidates, [candidate])
+    _write(outcomes, [outcome])
+
+    output = tmp_path / "family-results"
+    first = sync_strategy_family_result_journals(
+        candidates_path=candidates, outcomes_path=outcomes, output_dir=output
+    )
+    rows = _read(output / FAMILY_FILES["trend_breakout"])
+    assert [row["event_type"] for row in rows] == ["SHADOW_CANDIDATE", "SHADOW_OUTCOME"]
+    assert rows[1]["paper_fill_confirmed"] is False
+    assert rows[1]["performance_eligible"] is False
+    family = first["families"]["trend_breakout"]
+    assert family["candidate_count"] == 0
+    assert family["shadow_candidate_count"] == 1
+    assert family["outcome_count"] == 0
+    assert family["shadow_outcome_count"] == 1
+    second = sync_strategy_family_result_journals(
+        candidates_path=candidates, outcomes_path=outcomes, output_dir=output
+    )
+    assert second["new_records_appended"]["trend_breakout"] == 0
+    assert len(_read(output / FAMILY_FILES["trend_breakout"])) == 2
+
+
+def test_missing_paper_fill_confirmation_defaults_to_shadow_outcome(tmp_path):
+    candidates = tmp_path / "candidates.jsonl"
+    outcomes = tmp_path / "outcomes.jsonl"
+    candidate = _candidate("paper-candidate", "UPTREND")
+    outcome = _outcome("unconfirmed-outcome", "paper-candidate", "wins")
+    outcome.pop("paper_fill_confirmed")
+    _write(candidates, [candidate])
+    _write(outcomes, [outcome])
+    report = sync_strategy_family_result_journals(
+        candidates_path=candidates, outcomes_path=outcomes,
+        output_dir=tmp_path / "family-results",
+    )
+    rows = _read(tmp_path / "family-results" / FAMILY_FILES["trend_breakout"])
+    assert rows[-1]["event_type"] == "SHADOW_OUTCOME"
+    assert report["families"]["trend_breakout"]["outcome_count"] == 0
+    assert report["families"]["trend_breakout"]["shadow_outcome_count"] == 1
 
 
 def test_family_journal_rejects_profile_version_mismatch(tmp_path):
