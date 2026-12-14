@@ -987,3 +987,28 @@ This means the next implementation should first test and extend the existing seg
 **Correction:** the earlier proposed stable time-bucket chunker is a fallback only if the existing sealed-segment path cannot meet the measured storage bound. Do not build a parallel archive before proving that the existing segment writer is insufficient. This isolated proof is not collector integration, not a 24-hour soak, and not production acceptance.
 
 Exact PR #605 head `7a3554f1d868f5fbec789cc644d522727978105e` subsequently completed **3/3 exact-head Actions workflows successfully**. Both #604 and #605 remain Draft/HOLD pending independent review and the new storage/backfill gates.
+
+
+## 2026-12-14 — Collector sealing integration and source-read consistency
+
+### Implementation now exists on PR #605 (not deployed)
+
+- Extended the existing #605 dependency branch; did not create a parallel branch, archive format, or PR.
+- Gate.io collector now calls existing `seal_if_over` **after releasing** the append lock. Default hot-tail limits: 64 KiB for 1m and 16 KiB for 15m/1h/4h. Optional override: positive integer `HES_GLOBAL_CANDLES_SEGMENT_MAX_HOT_BYTES`. These are conservative initial engineering bounds, not production-tuned thresholds.
+- Mother raw-source capture now obtains the same shared read lock before reading either an unsegmented source or a segment manifest. This closes the concurrent-append snapshot race for the unsegmented case. Unsafe path/parent errors preserve the existing fail-closed `RAW_SOURCE_FILE_MISSING_OR_UNSAFE` contract.
+- Historical backfill after segmentation remains fail-closed with `SEGMENTED_HISTORY_BACKFILL_REQUIRES_SEGMENT_AWARE_COMPACTION`. No history flattening or silent rewrite was introduced.
+
+### Exact-head evidence
+
+- Code/test head: `9e9720d909ecfce2fcc91a4991bf311be0c830df`.
+- Exact-head GitHub Actions: **3/3 successful**.
+- Full repository regression: **1,943 passed + 84 subtests**, zero failures. Dashboard-native and browser-render workflows also passed.
+- New tests cover sealing only after writer-lock release, exact logical SHA-256 across multiple segment generations, exact Mother capture and resolver reconstruction from the automatically sealed source, below-threshold behavior, fail-closed historical backfill, and shared-lock capture of unsegmented sources.
+
+### Still open — do not claim production acceptance
+
+- No collector deployment, live feed segmentation, 24-hour soak, current-head full copied-data Mother replay, reference-aware artifact GC, or independent maintainer approval has occurred.
+- The 5.96 GB/month whole-file baseline was an estimate. Actual post-segmentation artifact growth must be measured using all four persisted source formats, the real 15-minute Mother cadence, manifest versions and News artifacts.
+- The hot-tail defaults are initial limits only. Change them only with measured disk-growth, replay-latency, CPU and recovery evidence.
+- #604 and #605 remain OPEN / Draft / HOLD / unmerged. Keep the zero-qualified-paper-trade P0 priority intact; this raw-source work does not supersede it or authorize strategy/threshold changes.
+- No production VPS file, Journal, timer, service, release pointer, risk/policy, authority, order, leverage or capital state changed.
