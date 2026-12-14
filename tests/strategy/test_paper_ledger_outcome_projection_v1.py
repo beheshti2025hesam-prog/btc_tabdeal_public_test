@@ -208,6 +208,25 @@ def test_provenance_rejects_release_source_file_tampering(tmp_path):
     assert row["provenance_complete"] is False
 
 
+def test_provenance_rejects_source_symlink_escape(tmp_path):
+    manifest = _run_manifest(tmp_path)
+    candidate = _candidate_with_manifest(manifest)
+    relative = next(iter(SOURCE_PATHS.values()))
+    source = tmp_path / relative
+    outside = tmp_path.parent / "hes-outside-source-fixture"
+    outside.write_text("outside release root", encoding="utf-8")
+    source.unlink()
+    source.symlink_to(outside)
+
+    row = _project(
+        candidate=candidate,
+        run_manifest_rows=[manifest],
+        run_manifest_roots={manifest["code_release_id"]: tmp_path},
+    )[0]
+    assert row["run_manifest_verified"] is False
+    assert row["provenance_complete"] is False
+
+
 def test_pre_activation_ledger_history_is_never_backfilled():
     rows = _project(watermark=OPEN_EPOCH)
     assert rows == []
