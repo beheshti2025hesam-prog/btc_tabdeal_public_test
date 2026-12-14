@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Forward-only paper evaluator. No live orders."""
-import hashlib,json,sys,time,uuid
+import hashlib,json,math,sys,time,uuid
 from pathlib import Path
 from datetime import datetime,timezone
 from types import SimpleNamespace
@@ -228,8 +228,7 @@ def win_rate_target_met(metrics, *, minimum_resolved=100, target_pct=90.0, cohor
  )
 
 def performance_metrics():
- # Only proposals that actually passed every operational gate count as strategy trades.
- # Prefer stable candidate IDs. Legacy timestamp matching is allowed only when unique.
+ # Stable candidate IDs are authoritative; legacy timestamp matches require uniqueness.
  candidates=_read_jsonl(CAND)
  by_id={_candidate_event_id(row):row for row in candidates if _candidate_event_id(row)}
  by_time={}
@@ -249,11 +248,14 @@ def performance_metrics():
    unmatched+=1
    continue
   linked.append((row,candidate))
- # Only an explicitly confirmed Paper fill can enter the performance cohort.
  approved=[(r,c) for r,c in linked if c.get('final_gate_decision') in ('LONG','SHORT')
            and r.get('paper_fill_confirmed') is True and r.get('performance_eligible') is True]
- preapproval=[(r,c) for r,c in linked if c.get('final_gate_decision') not in ('LONG','SHORT') and c.get('preapproval_paper_eligible') is True]
- research=[(r,c) for r,c in linked if c.get('final_gate_decision') not in ('LONG','SHORT') and c.get('preapproval_paper_eligible') is not True]
+ preapproval=[(r,c) for r,c in linked if c.get('final_gate_decision') not in ('LONG','SHORT')
+              and c.get('preapproval_paper_eligible') is True and r.get('paper_fill_confirmed') is True]
+ preapproval_shadow=[(r,c) for r,c in linked if c.get('final_gate_decision') not in ('LONG','SHORT')
+                      and c.get('preapproval_paper_eligible') is True and r.get('paper_fill_confirmed') is not True]
+ research=[(r,c) for r,c in linked if c.get('preapproval_paper_eligible') is not True
+           and r.get('paper_fill_confirmed') is not True]
  fee=slip=0.0
  try:
   cfg=json.loads((ROOT/'forward/paper_risk_context_v1.json').read_text())
@@ -262,31 +264,41 @@ def performance_metrics():
   fee=slip=0.0
  cost_side=fee+slip
  def score(rows):
-  wins=losses=flats=timeouts=unscorable=0; net_r_values=[]; net_pnl_values=[]
+  wins=losses=flats=timeouts=unscorable=0
+  net_r_values=[]; net_pnl_per_unit_values=[]; net_pnl_usdt_values=[]
   for r,c in rows:
    outcome=str(r.get('outcome','')).lower()
-   if outcome not in ('wins','losses','timeouts'): continue
+   if outcome not in ('wins','losses','flats','timeouts'): continue
    if outcome=='timeouts': timeouts+=1
-   direction=str(r.get('direction') or c.get('direction') or '')
-   entry=r.get('entry',c.get('entry')); stop=r.get('stop_loss',c.get('stop_loss'))
-   target=r.get('take_profit',c.get('take_profit'))
-   exit_price=r.get('exit_price')
-   if exit_price is None:
-    reason=str(r.get('reason') or '')
-    if 'STOP_LOSS' in reason or 'STOP_AND_TARGET' in reason: exit_price=stop
-    elif 'TAKE_PROFIT' in reason: exit_price=target
-    else: exit_price=r.get('exit_close')
-   try:
-    entry=float(entry); stop=float(stop); exit_price=float(exit_price)
-    if entry<=0 or stop<=0 or exit_price<=0 or direction not in ('LONG','SHORT'): raise ValueError()
-   except (TypeError,ValueError):
-    unscorable+=1
-    continue
-   gross=(exit_price-entry) if direction=='LONG' else (entry-exit_price)
-   net=gross-(entry+exit_price)*cost_side
-   risk=abs(entry-stop)
-   net_r=net/risk if risk>0 else None
-   net_pnl_values.append(net)
+   if r.get('paper_fill_confirmed') is True:
+    try:
+     net=float(r['net_pnl_usdt']); net_r=float(r['net_R'])
+     if not math.isfinite(net) or not math.isfinite(net_r): raise ValueError()
+    except (KeyError,TypeError,ValueError):
+     unscorable+=1
+     continue
+    net_pnl_usdt_values.append(net)
+   else:
+    direction=str(r.get('direction') or c.get('direction') or '')
+    entry=r.get('entry',c.get('entry')); stop=r.get('stop_loss',c.get('stop_loss'))
+    target=r.get('take_profit',c.get('take_profit'))
+    exit_price=r.get('exit_price')
+    if exit_price is None:
+     reason=str(r.get('reason') or '')
+     if 'STOP_LOSS' in reason or 'STOP_AND_TARGET' in reason: exit_price=stop
+     elif 'TAKE_PROFIT' in reason: exit_price=target
+     else: exit_price=r.get('exit_close')
+    try:
+     entry=float(entry); stop=float(stop); exit_price=float(exit_price)
+     if entry<=0 or stop<=0 or exit_price<=0 or direction not in ('LONG','SHORT'): raise ValueError()
+    except (TypeError,ValueError):
+     unscorable+=1
+     continue
+    gross=(exit_price-entry) if direction=='LONG' else (entry-exit_price)
+    net=gross-(entry+exit_price)*cost_side
+    risk=abs(entry-stop)
+    net_r=net/risk if risk>0 else None
+    net_pnl_per_unit_values.append(net)
    if net_r is not None: net_r_values.append(net_r)
    if net>0: wins+=1
    elif net<0: losses+=1
@@ -296,36 +308,45 @@ def performance_metrics():
           'resolved':resolved,'win_rate_pct':round(100*wins/resolved,2) if resolved else None,
           'decisive_win_rate_pct':round(100*wins/(wins+losses),2) if wins+losses else None,
           'net_R_sum_assumption_based':round(sum(net_r_values),6) if net_r_values else None,
-          'net_pnl_per_unit_sum_assumption_based':round(sum(net_pnl_values),6) if net_pnl_values else None,
+          'net_pnl_per_unit_sum_assumption_based':round(sum(net_pnl_per_unit_values),6) if net_pnl_per_unit_values else None,
+          'net_pnl_usdt_sum_assumption_based':round(sum(net_pnl_usdt_values),6) if net_pnl_usdt_values else None,
           'unscorable_outcomes':unscorable}
- e=score(approved); pp=score(preapproval); r=score(research)
+ e=score(approved); pp=score(preapproval); pps=score(preapproval_shadow); r=score(research)
  return {'eligible_wins':e['wins'],'eligible_losses':e['losses'],'eligible_timeouts':e['timeouts'],
          'eligible_flats':e['flats'],'eligible_resolved':e['resolved'],
          'eligible_win_rate_pct':e['win_rate_pct'],'eligible_decisive_win_rate_pct':e['decisive_win_rate_pct'],
          'eligible_net_R_sum_assumption_based':e['net_R_sum_assumption_based'],
          'eligible_net_pnl_per_unit_sum_assumption_based':e['net_pnl_per_unit_sum_assumption_based'],
+         'eligible_net_pnl_usdt_sum_assumption_based':e['net_pnl_usdt_sum_assumption_based'],
          'eligible_unscorable_outcomes':e['unscorable_outcomes'],
          'preapproval_paper_outcomes':len(preapproval),'preapproval_paper_wins':pp['wins'],
          'preapproval_paper_losses':pp['losses'],'preapproval_paper_timeouts':pp['timeouts'],
-         'preapproval_shadow_outcomes':len(preapproval),
-         'preapproval_outcome_semantics':'SHADOW_OHLC_RESEARCH_PROXY_NOT_PAPER_FILL',
-         'paper_fill_confirmed_outcomes':sum(r.get('paper_fill_confirmed') is True for r,c in linked),
          'preapproval_paper_flats':pp['flats'],'preapproval_paper_resolved':pp['resolved'],
          'preapproval_paper_win_rate_pct':pp['win_rate_pct'],
          'preapproval_paper_decisive_win_rate_pct':pp['decisive_win_rate_pct'],
          'preapproval_paper_net_R_sum_assumption_based':pp['net_R_sum_assumption_based'],
+         'preapproval_paper_net_pnl_usdt_sum_assumption_based':pp['net_pnl_usdt_sum_assumption_based'],
          'preapproval_paper_unscorable_outcomes':pp['unscorable_outcomes'],
+         'preapproval_shadow_outcomes':len(preapproval_shadow),
+         'preapproval_shadow_wins':pps['wins'],'preapproval_shadow_losses':pps['losses'],
+         'preapproval_shadow_timeouts':pps['timeouts'],'preapproval_shadow_flats':pps['flats'],
+         'preapproval_shadow_resolved':pps['resolved'],
+         'preapproval_shadow_win_rate_pct':pps['win_rate_pct'],
+         'preapproval_outcome_semantics':'SHADOW_OHLC_RESEARCH_PROXY_NOT_PAPER_FILL',
+         'paper_fill_confirmed_outcomes':sum(r.get('paper_fill_confirmed') is True for r,c in linked),
          'research_only_wins':r['wins'],'research_only_losses':r['losses'],
          'research_only_timeouts':r['timeouts'],'research_only_flats':r['flats'],
          'research_only_resolved':r['resolved'],'research_only_win_rate_pct':r['win_rate_pct'],
          'research_only_net_R_sum_assumption_based':r['net_R_sum_assumption_based'],
          'excluded_rejected_outcomes':len(research),'outcome_records':len(outcomes),
-         'candidate_records':len(candidates),'preapproval_paper_candidate_records':sum(c.get('preapproval_paper_eligible') is True for c in candidates),'linked_outcome_records':len(linked),
-         'unmatched_outcome_records':unmatched,'ambiguous_legacy_timestamp_matches':ambiguous,
+         'candidate_records':len(candidates),
+         'preapproval_paper_candidate_records':sum(c.get('preapproval_paper_eligible') is True for c in candidates),
+         'linked_outcome_records':len(linked),'unmatched_outcome_records':unmatched,
+         'ambiguous_legacy_timestamp_matches':ambiguous,
          'cost_model':{'status':'ASSUMPTION_BASED' if cost_side>0 else 'UNAVAILABLE',
                        'fee_fraction_per_side':fee,'slippage_fraction_per_side':slip,
                        'cost_fraction_per_side':cost_side,
-                       'note':'Simulation assumptions only; not verified exchange/account costs.'}}
+                       'note':'Conservative simulation assumptions only; not verified exchange/account costs.'}}
 
 def sync_paper_ledger_outcomes_to_canonical():
  global PAPER_OUTCOME_PROJECTION
