@@ -240,6 +240,9 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
             family_blockers.append("INSUFFICIENT_VERIFIED_TRAIN_AND_OOS_OUTCOMES")
         if not any(r.get("sample_role") == "TRAIN" for r in eligible):
             family_blockers.append("NO_VERIFIED_TRAIN_OUTCOMES")
+        verified_oos_count = sum(r.get("sample_role") == "OOS" for r in eligible)
+        if verified_oos_count < 100:
+            family_blockers.append("INSUFFICIENT_VERIFIED_INDEPENDENT_OOS_OUTCOMES")
         if not any(r.get("sample_role") == "OOS" for r in eligible):
             family_blockers.append("NO_VERIFIED_INDEPENDENT_OOS_OUTCOMES")
         blockers.extend(family_blockers)
