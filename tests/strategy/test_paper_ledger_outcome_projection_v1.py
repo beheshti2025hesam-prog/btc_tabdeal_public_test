@@ -60,13 +60,14 @@ def _run_manifest(tmp_path):
         root=tmp_path,
         service_name="strategy_policy_v2_forward_evaluator",
         policy_version="test-policy-v1",
-        run_id="run-test",
+        run_id="HESV2-run-test-0001",
     )
 
 
 def _candidate_with_manifest(manifest):
     candidate = _candidate()
     candidate.update({
+        "run_id": manifest["run_id"],
         "service_name": manifest["service_name"],
         "code_release_id": manifest["code_release_id"],
         "source_hashes": dict(manifest["source_hashes"]),
