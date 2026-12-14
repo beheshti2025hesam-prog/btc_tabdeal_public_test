@@ -163,10 +163,14 @@ def test_tournament_rejects_rows_that_fail_family_audit_even_if_local_flags_pass
     ledger = base / "blackbox_hypothesis_events_v1.jsonl"
     append_hypothesis_events(ledger, [discovery])
     append_hypothesis_events(ledger, [
-        build_hypothesis_transition_event(hypothesis_id=hypothesis_id, previous_status="DISCOVERED",
-                                          next_status="PREREGISTERED"),
-        build_hypothesis_transition_event(hypothesis_id=hypothesis_id, previous_status="PREREGISTERED",
-                                          next_status="TESTING"),
+        build_hypothesis_transition_event(
+            hypothesis_id=hypothesis_id,
+            previous_status="DISCOVERED",
+            next_status="PREREGISTERED",
+            preregistration_sha256=sha,
+            source_manifest_sha256=manifest_sha,
+            rationale="Pin the hypothesis protocol and independent source manifest.",
+        ),
     ])
 
     candidates, outcomes = [], []
