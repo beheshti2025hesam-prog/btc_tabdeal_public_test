@@ -8,6 +8,10 @@ from forward.paper_ledger_outcome_projection_v1 import (
     PaperOutcomeProjectionError,
     project_closed_paper_positions,
 )
+from forward.strategy_v2_run_provenance_v1 import (
+    SOURCE_PATHS,
+    create_run_manifest,
+)
 
 
 WATERMARK = 1_699_999_999
@@ -45,6 +49,32 @@ def _candidate(*, candidate_id="candidate-1", side="LONG", candidate_time=OPEN_E
         "run_manifest_sha256": "c" * 64,
         "source_hashes": {"market_data": "a" * 64, "strategy_code": "b" * 64},
     }
+
+
+def _run_manifest(tmp_path):
+    for relative in SOURCE_PATHS.values():
+        path = tmp_path / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(relative, encoding="utf-8")
+    return create_run_manifest(
+        root=tmp_path,
+        service_name="strategy_policy_v2_forward_evaluator",
+        policy_version="test-policy-v1",
+        run_id="run-test",
+    )
+
+
+def _candidate_with_manifest(manifest):
+    candidate = _candidate()
+    candidate.update({
+        "service_name": manifest["service_name"],
+        "code_release_id": manifest["code_release_id"],
+        "source_hashes": dict(manifest["source_hashes"]),
+        "source_manifest_sha256": manifest["source_manifest_sha256"],
+        "run_manifest_sha256": manifest["run_manifest_sha256"],
+    })
+    candidate.update(manifest["source_hashes"])
+    return candidate
 
 
 def _entries(*, side="LONG", candidate_id="candidate-1", opened_epoch=OPEN_EPOCH, close_epoch=OPEN_EPOCH + 900):
@@ -123,6 +153,31 @@ def test_only_confirmed_open_close_pair_becomes_paper_outcome():
     assert row["source_hashes"]["paper_open_event_sha256"] == hashlib.sha256(_entries()[0][1]).hexdigest()
     assert row["source_hashes"]["paper_close_event_sha256"] == hashlib.sha256(_entries()[1][1]).hexdigest()
     assert row["execution_enabled"] is False and row["orders_placed"] is False
+
+
+def test_provenance_requires_exact_verified_run_manifest(tmp_path):
+    manifest = _run_manifest(tmp_path)
+    candidate = _candidate_with_manifest(manifest)
+
+    verified = _project(candidate=candidate, run_manifest_rows=[manifest])[0]
+    assert verified["run_manifest_verified"] is True
+    assert verified["provenance_complete"] is True
+    assert verified["source_manifest_sha256"] == manifest["source_manifest_sha256"]
+
+    tampered = dict(candidate)
+    tampered["strategy_source_sha256"] = "f" * 64
+    rejected = _project(candidate=tampered, run_manifest_rows=[manifest])[0]
+    assert rejected["run_manifest_verified"] is False
+    assert rejected["provenance_complete"] is False
+    assert rejected["provenance_rejection_reason"] == "RUN_MANIFEST_NOT_VERIFIED"
+
+
+def test_duplicate_run_manifest_identity_is_ambiguous_and_rejected(tmp_path):
+    manifest = _run_manifest(tmp_path)
+    candidate = _candidate_with_manifest(manifest)
+    row = _project(candidate=candidate, run_manifest_rows=[manifest, manifest])[0]
+    assert row["run_manifest_verified"] is False
+    assert row["provenance_complete"] is False
 
 
 def test_pre_activation_ledger_history_is_never_backfilled():
