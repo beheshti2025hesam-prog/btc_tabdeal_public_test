@@ -137,6 +137,9 @@ def _read_source_file(
 ) -> tuple[bytes, dict[str, Any] | None]:
     """Read exact source bytes with no-follow traversal for source and segment paths."""
     root = Path(source_root) if source_root is not None else path.parent
+    # Avoid creating a lock sidecar/parent directory when the source itself is absent.
+    if not path.exists():
+        _safe_source_bytes(path, root)
     segment_dir = path.with_name(path.name + ".segments")
     manifest_path = segment_dir / "manifest.json"
 
