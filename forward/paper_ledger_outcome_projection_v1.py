@@ -150,20 +150,24 @@ def project_closed_paper_positions(
             raise PaperOutcomeProjectionError("LEDGER_SCHEMA_MISMATCH")
         event_id = row.get("event_id")
         position_id = row.get("position_id")
-        if not isinstance(event_id, str) or not event_id or event_id in seen_event_ids:
+        if not isinstance(event_id, str) or not event_id:
             raise PaperOutcomeProjectionError("LEDGER_EVENT_ID_INVALID_OR_DUPLICATE")
         if not isinstance(position_id, str) or not position_id:
             raise PaperOutcomeProjectionError("LEDGER_POSITION_ID_INVALID")
+        kind = row.get("event_type")
+        # Prefer position lifecycle errors when the duplicate is the same OPEN/CLOSE
+        # record; retain the event-ID guard for cross-position or cross-kind reuse.
+        if kind == OPENED and position_id in opened:
+            raise PaperOutcomeProjectionError("DUPLICATE_POSITION_OPEN")
+        if kind == CLOSED and position_id in closed:
+            raise PaperOutcomeProjectionError("DUPLICATE_POSITION_CLOSE")
+        if event_id in seen_event_ids:
+            raise PaperOutcomeProjectionError("LEDGER_EVENT_ID_INVALID_OR_DUPLICATE")
         seen_event_ids.add(event_id)
         event_hash = _sha256(raw)
-        kind = row.get("event_type")
         if kind == OPENED:
-            if position_id in opened:
-                raise PaperOutcomeProjectionError("DUPLICATE_POSITION_OPEN")
             opened[position_id] = (row, event_hash)
         elif kind == CLOSED:
-            if position_id in closed:
-                raise PaperOutcomeProjectionError("DUPLICATE_POSITION_CLOSE")
             closed[position_id] = (row, event_hash)
         else:
             raise PaperOutcomeProjectionError("LEDGER_EVENT_TYPE_INVALID")
