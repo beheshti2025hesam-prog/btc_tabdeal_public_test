@@ -15,6 +15,12 @@ class NewsBrainTests(unittest.TestCase):
     def setUp(self):
         self.brain = NewsIntelligenceBrain()
 
+    def test_news_max_age_rejects_non_finite_or_invalid_values(self):
+        for value in (True, 0, -1, float("nan"), float("inf"), -float("inf"), "72"):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(ValueError, "invalid news-brain configuration"):
+                    NewsIntelligenceBrain(max_age_hours=value)
+
     def test_relevant_crypto_security_news_escalates_confirmation(self):
         item = NewsItem("Major crypto exchange reports security breach; withdrawals suspended",
                         "Bitcoin market watches venue risk", "ExampleWire",
