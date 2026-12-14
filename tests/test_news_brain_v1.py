@@ -250,7 +250,7 @@ class NewsBrainTests(unittest.TestCase):
                          if call.kwargs["source_id"] == "cftc_general_press_releases")
         self.assertEqual(boc_call.kwargs["timeout_seconds"], 15.0)
         self.assertEqual(boc_call.kwargs["dns_fallback_resolvers"], ["1.0.0.1", "1.1.1.1"])
-        self.assertEqual(cftc_call.kwargs["timeout_seconds"], 5.0)
+        self.assertEqual(cftc_call.kwargs["timeout_seconds"], 10.0)
         self.assertEqual(cftc_call.kwargs["dns_fallback_resolvers"], ())
 
     def test_registry_rejects_unbounded_source_timeout(self):
