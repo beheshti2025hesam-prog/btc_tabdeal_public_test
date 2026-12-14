@@ -8,6 +8,8 @@ import math
 from dataclasses import dataclass, asdict
 from typing import Any, Mapping
 
+from core.risk.decimal_math import normalize_serialized_rr_geometry
+
 POLICY_VERSION = "hes-btcusdt-mtf-confirmed-breakout-v2.0.0"
 REQUIRED_TIMEFRAMES = ("15m", "1h", "4h")
 NUMERIC_FEATURES = ("close", "ema50", "ema200", "atr14", "rsi14", "mfi14", "vwap20")
@@ -160,7 +162,16 @@ def evaluate(
             POLICY_VERSION, "NO_TRADE", "NONE", quality, None, None, None, None,
             ("INVALID_RISK_GEOMETRY",), checks,
         )
+    try:
+        entry, stop, target, actual_rr = normalize_serialized_rr_geometry(
+            direction, entry, stop, target, min_rr, max_target_steps=8
+        )
+    except (ArithmeticError, TypeError, ValueError):
+        return PolicyDecision(
+            POLICY_VERSION, "NO_TRADE", "NONE", quality, None, None, None, None,
+            ("RISK_GEOMETRY_SERIALIZATION_FAILED",), checks,
+        )
     return PolicyDecision(
-        POLICY_VERSION, direction, direction, quality, entry, stop, target, min_rr,
+        POLICY_VERSION, direction, direction, quality, entry, stop, target, actual_rr,
         ("ALL_POLICY_GATES_PASSED",), checks,
     )

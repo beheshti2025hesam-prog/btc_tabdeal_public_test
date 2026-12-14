@@ -1,5 +1,9 @@
 import importlib.util
 import json
+from decimal import Decimal
+from types import SimpleNamespace
+
+from forward.indicator_strategy_family_v1 import IndicatorCandidate, geometry
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "run_strategy_policy_v2_forward_eval.py"
@@ -113,3 +117,32 @@ def test_outcome_event_ids_are_unique_for_multiple_family_candidates_on_same_can
     assert a != b
     assert a == mod._outcome_event_id("family-paper:a", "outcome")
     assert mod._outcome_event_id("family-paper:a", "timeout") != a
+
+
+def test_mother_family_geometry_serialization_passes_preapproval_at_strict_three_r():
+    candidate = IndicatorCandidate(
+        "indicator_strategy", "v1", "trend_confirmation", "SHORT",
+        "BEARISH", 1, 1155.9061336851883, 3467.7184010555575, (), {},
+    )
+    prices = geometry(candidate, 52272.8)
+    assert prices is not None
+    entry = Decimal(str(prices["entry"]))
+    stop = Decimal(str(prices["stop_loss"]))
+    target = Decimal(str(prices["take_profit"]))
+    assert abs(entry - target) >= Decimal("3.0") * abs(stop - entry)
+
+    proposal = SimpleNamespace(
+        decision="SHORT", direction="SHORT", entry=prices["entry"],
+        stop_loss=prices["stop_loss"], take_profit=prices["take_profit"],
+        rr=prices["rr"],
+    )
+    evidence = {
+        "structure": {"status": "OBSERVED", "regime": "DOWNTREND"},
+        "confirmation": {"state": "CONFIRMED_SHORT"},
+        "risk": {"state": "RISK_APPROVED"},
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+    result = mod.preapproval_paper_eligibility(proposal, evidence)
+    assert result["eligible"] is True
+    assert result["reasons"] == []

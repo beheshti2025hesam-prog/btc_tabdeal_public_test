@@ -2,7 +2,8 @@
 from __future__ import annotations
 from dataclasses import dataclass, asdict
 from typing import Any
-from core.risk.decimal_math import ratio_meets_minimum_with_tolerance
+
+from core.risk.decimal_math import normalize_serialized_rr_geometry
 
 FAMILY_ID = "indicator_strategy"
 FAMILY_VERSION = "hes-indicator-strategy-family-v1.0.0"
@@ -97,24 +98,33 @@ def _candidate(variant,direction,regime,snapshot,atr,features,reasons):
         stop_distance,stop_distance*RR_TARGET,tuple(reasons),dict(features))
 
 def geometry(candidate: IndicatorCandidate, entry: float):
-    if entry<=0: raise ValueError("INVALID_ENTRY")
-    if candidate.direction=="LONG":
-        stop,target=entry-candidate.stop_distance,entry+candidate.target_distance
-        valid=0<stop<entry<target
-    elif candidate.direction=="SHORT":
-        stop,target=entry+candidate.stop_distance,entry-candidate.target_distance
-        valid=0<target<entry<stop
-    else: raise ValueError("INVALID_DIRECTION")
-    rr=abs(target-entry)/abs(entry-stop) if valid else None
-    if (
-        not valid
-        or rr is None
-        or not ratio_meets_minimum_with_tolerance(
-            abs(target-entry), abs(entry-stop), RR_TARGET, "1e-12"
-        )
-    ):
+    if entry <= 0:
+        raise ValueError("INVALID_ENTRY")
+    if candidate.direction == "LONG":
+        stop = entry - candidate.stop_distance
+        target = entry + candidate.target_distance
+        valid = 0 < stop < entry < target
+    elif candidate.direction == "SHORT":
+        stop = entry + candidate.stop_distance
+        target = entry - candidate.target_distance
+        valid = 0 < target < entry < stop
+    else:
+        raise ValueError("INVALID_DIRECTION")
+    if not valid:
         return None
-    return {"entry":float(entry),"stop_loss":float(stop),"take_profit":float(target),"rr":float(rr)}
+    try:
+        entry, stop, target, actual_rr = normalize_serialized_rr_geometry(
+            candidate.direction, entry, stop, target, RR_TARGET, max_target_steps=8
+        )
+    except (ArithmeticError, TypeError, ValueError):
+        return None
+    return {
+        "entry": entry,
+        "stop_loss": stop,
+        "take_profit": target,
+        "rr": actual_rr,
+    }
+
 
 def candidate_record(candidate, *, event_id, symbol, timeframe, entry=None, source="gateio_public_spot"):
     row={"schema":"hes_indicator_strategy_shadow_decision_v1","event_id":event_id,

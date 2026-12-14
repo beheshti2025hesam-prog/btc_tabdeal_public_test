@@ -1,3 +1,9 @@
+from datetime import datetime, timezone
+from decimal import Decimal
+from types import SimpleNamespace
+
+from core.risk.decimal_math import ratio_meets_minimum
+from forward.strategy_gate_pipeline_v1 import evaluate_risk_evidence
 from forward.strategy_policy_v2 import evaluate, POLICY_VERSION
 
 def base(tf, e50, e200, close, rsi, mfi, breakout, side):
@@ -54,3 +60,50 @@ def test_rejects_oversized_integer_feature_without_raising():
     features={'15m':base('15m',110,100,120,60,65,'UP','ABOVE'),'1h':base('1h',110,100,120,60,65,'NONE','ABOVE'),'4h':base('4h',110,100,120,60,65,'NONE','ABOVE')}
     features['15m']['close']=10**10000
     assert evaluate(features).decision=='NO_TRADE'
+
+
+def test_strategy_policy_v2_serialized_geometry_passes_strict_risk_gate_for_both_directions():
+    observed = datetime(2026, 12, 14, tzinfo=timezone.utc)
+    for direction in ("LONG", "SHORT"):
+        if direction == "LONG":
+            features = {
+                "15m": base("15m", 110, 100, 52272.8, 60, 65, "UP", "ABOVE"),
+                "1h": base("1h", 110, 100, 52272.8, 60, 65, "NONE", "ABOVE"),
+                "4h": base("4h", 110, 100, 52272.8, 60, 65, "NONE", "ABOVE"),
+            }
+        else:
+            features = {
+                "15m": base("15m", 90, 100, 52272.8, 35, 40, "DOWN", "BELOW"),
+                "1h": base("1h", 90, 100, 52272.8, 35, 40, "NONE", "BELOW"),
+                "4h": base("4h", 90, 100, 52272.8, 35, 40, "NONE", "BELOW"),
+            }
+        features["15m"]["atr14"] = 770.6040891234589
+        proposal = evaluate(features)
+        assert proposal.decision == direction
+        entry = Decimal(str(proposal.entry))
+        stop = Decimal(str(proposal.stop_loss))
+        target = Decimal(str(proposal.take_profit))
+        assert ratio_meets_minimum(abs(target - entry), abs(entry - stop), Decimal("3.0"))
+        assert proposal.rr >= 3.0
+
+        risk = evaluate_risk_evidence(
+            proposal=SimpleNamespace(
+                direction=direction, entry=proposal.entry,
+                stop_loss=proposal.stop_loss, take_profit=proposal.take_profit,
+            ),
+            confirmation=SimpleNamespace(state=f"CONFIRMED_{direction}"),
+            observed_at=observed,
+        )
+        assert risk["geometry_ok"] is True
+        assert risk["rr_ok"] is True
+        assert risk["risk"].state == "RISK_APPROVED"
+        assert all(check.state == "PASS" for check in risk["risk"].checks)
+
+
+def test_strategy_policy_v2_never_lowers_the_three_r_floor():
+    features = {
+        "15m": base("15m", 110, 100, 52272.8, 60, 65, "UP", "ABOVE"),
+        "1h": base("1h", 110, 100, 52272.8, 60, 65, "NONE", "ABOVE"),
+        "4h": base("4h", 110, 100, 52272.8, 60, 65, "NONE", "ABOVE"),
+    }
+    assert evaluate(features, min_rr=2.999).decision == "NO_TRADE"
