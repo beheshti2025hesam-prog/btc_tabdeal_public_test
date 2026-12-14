@@ -12,7 +12,9 @@ import hashlib
 import json
 from typing import Any
 
-from .strategy_v2_run_provenance_v1 import validate_run_manifest, source_manifest_sha256
+from .strategy_v2_run_provenance_v1 import (
+    validate_run_manifest, source_manifest_sha256, verify_run_manifest_sources,
+ )
 
 LEDGER_SCHEMA = "hes_paper_position_event_v1"
 OPENED = "PAPER_POSITION_OPENED"
@@ -76,6 +78,7 @@ def _valid_sha(value: Any) -> bool:
 def _verified_run_manifest(
     candidate: Mapping[str, Any],
     run_manifest_rows: Sequence[Mapping[str, Any]],
+    run_manifest_roots: Mapping[str, Any] | None,
 ) -> Mapping[str, Any] | None:
     """Verify candidate identity against exactly one immutable, self-hashed run manifest."""
     run_id = candidate.get("run_id")
@@ -89,6 +92,10 @@ def _verified_run_manifest(
         return None
     manifest = matches[0]
     if not validate_run_manifest(manifest):
+        return None
+    release_id = manifest.get("code_release_id")
+    root = run_manifest_roots.get(release_id) if isinstance(run_manifest_roots, Mapping) else None
+    if root is None or not verify_run_manifest_sources(manifest, root):
         return None
     if (
         candidate.get("run_manifest_sha256") != manifest.get("run_manifest_sha256")
@@ -140,6 +147,7 @@ def project_closed_paper_positions(
     slippage_fraction_per_side: Any,
     cost_model_evidence: Mapping[str, Any] | None = None,
     run_manifest_rows: Sequence[Mapping[str, Any]] = (),
+    run_manifest_roots: Mapping[str, Any] | None = None,
     expected_execution_venue: str | None = None,
     expected_market_type: str | None = None,
 ) -> list[dict[str, Any]]:
@@ -248,7 +256,9 @@ def project_closed_paper_positions(
             raise PaperOutcomeProjectionError("PAPER_CANDIDATE_NOT_FOUND")
         if not isinstance(run_manifest_rows, Sequence) or isinstance(run_manifest_rows, (str, bytes)):
             raise PaperOutcomeProjectionError("RUN_MANIFEST_ROWS_INVALID")
-        verified_run_manifest = _verified_run_manifest(candidate, run_manifest_rows)
+        verified_run_manifest = _verified_run_manifest(
+            candidate, run_manifest_rows, run_manifest_roots
+        )
         candidate_time = candidate.get("candidate_time")
         if type(candidate_time) is not int or candidate_time <= activation_watermark_epoch:
             raise PaperOutcomeProjectionError("PRE_ACTIVATION_CANDIDATE_REJECTED")
