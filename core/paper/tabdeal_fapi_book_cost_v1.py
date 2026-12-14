@@ -138,9 +138,13 @@ def estimate_book_cost(raw_payload: bytes | str | Mapping[str, object], *,
     now = now or datetime.now(timezone.utc)
     if now.tzinfo is None or now.utcoffset() is None:
         raise BookCostError("NOW_TIMESTAMP_MUST_BE_TIMEZONE_AWARE")
-    age_ms = int((now - received_at).total_seconds() * 1000)
-    if age_ms < 0 or age_ms > MAX_SNAPSHOT_AGE_MS:
+    age_seconds = (now - received_at).total_seconds()
+    # Check the precise timedelta before truncating for the reported integer age.
+    # Otherwise a 2,000.9 ms snapshot or a 0.1 ms future timestamp can round
+    # into the accepted integer boundary.
+    if age_seconds < 0 or age_seconds > MAX_SNAPSHOT_AGE_MS / 1000:
         raise BookCostError("BOOK_SNAPSHOT_STALE_OR_FUTURE")
+    age_ms = int(age_seconds * 1000)
     if isinstance(raw_payload, bytes):
         raw = raw_payload
         try:
