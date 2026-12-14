@@ -159,14 +159,22 @@ def test_provenance_requires_exact_verified_run_manifest(tmp_path):
     manifest = _run_manifest(tmp_path)
     candidate = _candidate_with_manifest(manifest)
 
-    verified = _project(candidate=candidate, run_manifest_rows=[manifest])[0]
+    verified = _project(
+        candidate=candidate,
+        run_manifest_rows=[manifest],
+        run_manifest_roots={manifest["code_release_id"]: tmp_path},
+    )[0]
     assert verified["run_manifest_verified"] is True
     assert verified["provenance_complete"] is True
     assert verified["source_manifest_sha256"] == manifest["source_manifest_sha256"]
 
     tampered = dict(candidate)
     tampered["strategy_source_sha256"] = "f" * 64
-    rejected = _project(candidate=tampered, run_manifest_rows=[manifest])[0]
+    rejected = _project(
+        candidate=tampered,
+        run_manifest_rows=[manifest],
+        run_manifest_roots={manifest["code_release_id"]: tmp_path},
+    )[0]
     assert rejected["run_manifest_verified"] is False
     assert rejected["provenance_complete"] is False
     assert rejected["provenance_rejection_reason"] == "RUN_MANIFEST_NOT_VERIFIED"
@@ -175,7 +183,26 @@ def test_provenance_requires_exact_verified_run_manifest(tmp_path):
 def test_duplicate_run_manifest_identity_is_ambiguous_and_rejected(tmp_path):
     manifest = _run_manifest(tmp_path)
     candidate = _candidate_with_manifest(manifest)
-    row = _project(candidate=candidate, run_manifest_rows=[manifest, manifest])[0]
+    row = _project(
+        candidate=candidate,
+        run_manifest_rows=[manifest, manifest],
+        run_manifest_roots={manifest["code_release_id"]: tmp_path},
+    )[0]
+    assert row["run_manifest_verified"] is False
+    assert row["provenance_complete"] is False
+
+
+def test_provenance_rejects_release_source_file_tampering(tmp_path):
+    manifest = _run_manifest(tmp_path)
+    candidate = _candidate_with_manifest(manifest)
+    relative = next(iter(SOURCE_PATHS.values()))
+    (tmp_path / relative).write_text("tampered source", encoding="utf-8")
+
+    row = _project(
+        candidate=candidate,
+        run_manifest_rows=[manifest],
+        run_manifest_roots={manifest["code_release_id"]: tmp_path},
+    )[0]
     assert row["run_manifest_verified"] is False
     assert row["provenance_complete"] is False
 
