@@ -231,7 +231,8 @@ def test_run_reconnects_after_disconnect_with_bounded_backoff(monkeypatch):
     assert sleeps == [2]
     assert all(socket.closed for socket in connections)
 
-def test_persisted_history_is_not_truncated_to_native_rest_fetch_limit(tmp_path):
+def test_persisted_history_is_not_truncated_to_native_rest_fetch_limit(tmp_path, monkeypatch):
+    monkeypatch.setattr(collector, "SEGMENT_MAX_HOT_BYTES", 2 * 1024 * 1024)
     path = tmp_path / "candles.jsonl"
     rows = [persisted_row(900 + index * collector.INTERVAL_SECONDS) for index in range(501)]
     assert collector._append_new(rows, -1, path) == rows[-1]["open_time"]
@@ -253,7 +254,8 @@ def test_collector_startup_reads_only_bounded_history_tail(tmp_path, monkeypatch
     assert collector._last_saved_ts(path) == rows[-1]["open_time"]
 
 
-def test_steady_state_append_preserves_history_older_than_bounded_tail(tmp_path):
+def test_steady_state_append_preserves_history_older_than_bounded_tail(tmp_path, monkeypatch):
+    monkeypatch.setattr(collector, "SEGMENT_MAX_HOT_BYTES", 10 * 1024 * 1024)
     path = tmp_path / "candles.jsonl"
     rows = [persisted_row(900 + index * collector.INTERVAL_SECONDS) for index in range(6001)]
     write_rows(path, rows)
@@ -269,7 +271,8 @@ def test_steady_state_append_preserves_history_older_than_bounded_tail(tmp_path)
     assert json.loads(persisted_lines[-1])["open_time"] == next_row["open_time"]
 
 
-def test_historical_backfill_rewrite_preserves_full_history_beyond_tail(tmp_path):
+def test_historical_backfill_rewrite_preserves_full_history_beyond_tail(tmp_path, monkeypatch):
+    monkeypatch.setattr(collector, "SEGMENT_MAX_HOT_BYTES", 10 * 1024 * 1024)
     path = tmp_path / "candles.jsonl"
     rows = [persisted_row(900 + index * collector.INTERVAL_SECONDS) for index in range(6001) if index != 5500]
     write_rows(path, rows)
