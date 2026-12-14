@@ -55,18 +55,48 @@ def _file_sha256(path: Path) -> str:
 
 def _candidate_collector_manifest_error(
     value: Any, *, market_data_root: Path, release_dir: Path,
+    replay_path_context: Mapping[str, Any] | None = None,
 ) -> str | None:
-    """Validate the isolated candidate collector's captured systemd contract."""
+    """Validate the captured collector contract, including explicit replay relocation."""
+    expected_market_root = market_data_root
+    expected_release_root = release_dir
+    if replay_path_context is not None:
+        if not isinstance(replay_path_context, Mapping):
+            return "RECOVERY_REPLAY_PATH_CONTEXT_INVALID"
+        raw_market_root = replay_path_context.get("recorded_market_data_root")
+        raw_release_root = replay_path_context.get("recorded_release_dir")
+        if not isinstance(raw_market_root, str) or not isinstance(raw_release_root, str):
+            return "RECOVERY_REPLAY_PATH_CONTEXT_INVALID"
+        recorded_market_root = Path(raw_market_root)
+        recorded_release_root = Path(raw_release_root)
+        relative_market_root = Path(RECOVERY_MARKET_DATA_ROOT)
+        if (
+            not recorded_market_root.is_absolute()
+            or not recorded_release_root.is_absolute()
+            or any(part in ("", ".", "..") for part in recorded_market_root.parts)
+            or any(part in ("", ".", "..") for part in recorded_release_root.parts)
+        ):
+            return "RECOVERY_REPLAY_PATH_CONTEXT_UNSAFE"
+        original_root = recorded_market_root
+        for _ in relative_market_root.parts:
+            original_root = original_root.parent
+        if (
+            recorded_market_root != original_root / relative_market_root
+            or recorded_release_root != original_root / "releases" / EXPECTED_RECOVERY_CANDIDATE_HEAD
+        ):
+            return "RECOVERY_REPLAY_PATH_CONTEXT_SCOPE_MISMATCH"
+        expected_market_root = recorded_market_root
+        expected_release_root = recorded_release_root
     if not isinstance(value, Mapping) or value.get("schema") != "hes.gateio_1m_candidate_collector_unit.v1":
         return "RECOVERY_CANDIDATE_COLLECTOR_MANIFEST_SCHEMA_INVALID"
-    if value.get("unit_name") != RECOVERY_CANDIDATE_1M_SERVICE or value.get("candidate_root") != str(market_data_root):
+    if value.get("unit_name") != RECOVERY_CANDIDATE_1M_SERVICE or value.get("candidate_root") != str(expected_market_root):
         return "RECOVERY_CANDIDATE_COLLECTOR_IDENTITY_MISMATCH"
     properties = value.get("properties")
     if not isinstance(properties, Mapping):
         return "RECOVERY_CANDIDATE_COLLECTOR_PROPERTIES_MISSING"
-    expected_forward = str(market_data_root / "data/forward")
-    expected_output = str(market_data_root / "data/forward/global_market_candles_1m_v1.jsonl")
-    expected_script = str(release_dir / "scripts/run_global_market_data_gateio_service.py")
+    expected_forward = str(expected_market_root / "data/forward")
+    expected_output = str(expected_market_root / "data/forward/global_market_candles_1m_v1.jsonl")
+    expected_script = str(expected_release_root / "scripts/run_global_market_data_gateio_service.py")
     environment = str(properties.get("Environment", "")).split()
     read_write_paths = str(properties.get("ReadWritePaths", "")).split()
     exec_start = str(properties.get("ExecStart", ""))
@@ -75,7 +105,7 @@ def _candidate_collector_manifest_error(
         or properties.get("SubState") != "running"
         or properties.get("User") != "sentinelx"
         or properties.get("Group") != "sentinelx"
-        or properties.get("WorkingDirectory") != str(release_dir)
+        or properties.get("WorkingDirectory") != str(expected_release_root)
         or properties.get("Restart") != "always"
         or "HES_GLOBAL_CANDLES_INTERVAL=1m" not in environment
         or f"HES_GLOBAL_CANDLES_OUTPUT={expected_output}" not in environment
@@ -110,6 +140,7 @@ def verify_gateio_1m_recovery_evidence(
     *,
     data_root: str | Path,
     now: datetime | None = None,
+    replay_path_context: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Verify the official release-bound 24h soak v3 and its durable artifacts."""
     root = Path(data_root).expanduser().resolve()
@@ -290,11 +321,16 @@ def verify_gateio_1m_recovery_evidence(
     except (OSError, UnicodeError, json.JSONDecodeError):
         return {"status": "BLOCKED", "reason": "RECOVERY_CANDIDATE_RUNTIME_ARTIFACT_INVALID"}
     manifest_error = _candidate_collector_manifest_error(
-        collector_manifest, market_data_root=market_data_root, release_dir=release_dir
+        collector_manifest, market_data_root=market_data_root, release_dir=release_dir,
+        replay_path_context=replay_path_context,
     )
     if manifest_error:
         return {"status": "BLOCKED", "reason": manifest_error}
-    wrapper_error = _candidate_soak_wrapper_error(wrapper_text, release_dir=release_dir)
+    wrapper_release_dir = (
+        Path(str(replay_path_context["recorded_release_dir"]))
+        if replay_path_context is not None else release_dir
+    )
+    wrapper_error = _candidate_soak_wrapper_error(wrapper_text, release_dir=wrapper_release_dir)
     if wrapper_error:
         return {"status": "BLOCKED", "reason": wrapper_error}
     collector_log_text = artifact_paths["collector_log"].read_text(encoding="utf-8", errors="replace")

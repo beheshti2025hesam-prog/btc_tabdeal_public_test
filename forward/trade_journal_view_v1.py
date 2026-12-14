@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from hashlib import sha256
 import json
 import os
+import io
 from pathlib import Path
 from typing import Any
 
@@ -393,6 +394,7 @@ def read_decision_journal(
     expected_policy_version: str | None = None,
     require_execution_off: bool = False,
     matured_verification_path: str | Path | None = None,
+    _raw_bytes: bytes | None = None,
 ) -> dict[str, Any]:
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= MAX_ROWS:
         raise JournalProjectionError("invalid_limit")
@@ -401,12 +403,20 @@ def read_decision_journal(
         if file_path.is_symlink() or not file_path.is_file():
             raise JournalProjectionError("journal_not_a_regular_file")
         size = file_path.stat().st_size
+        if _raw_bytes is not None:
+            if not isinstance(_raw_bytes, bytes):
+                raise JournalProjectionError("journal_bytes_invalid")
+            if len(_raw_bytes) != size:
+                raise JournalProjectionError("journal_bytes_size_mismatch")
         if size == 0:
             return {"schema": "hes.trade_journal_view.v1", "status": "EMPTY", "count": 0, "decision_count": 0, "events": []}
-        with file_path.open("rb") as handle:
-            handle.seek(-1, 2)
-            if handle.read(1) != b"\n":
-                raise JournalProjectionError("partial_trailing_record")
+        if _raw_bytes is None:
+            with file_path.open("rb") as handle:
+                handle.seek(-1, 2)
+                if handle.read(1) != b"\n":
+                    raise JournalProjectionError("partial_trailing_record")
+        elif not _raw_bytes.endswith(b"\n"):
+            raise JournalProjectionError("partial_trailing_record")
     except JournalProjectionError:
         raise
     except OSError as exc:
@@ -421,7 +431,8 @@ def read_decision_journal(
     total_records = 0
     decision_total = 0
     try:
-        with file_path.open("rb") as handle:
+        journal_handle = file_path.open("rb") if _raw_bytes is None else io.BytesIO(_raw_bytes)
+        with journal_handle as handle:
             for line_no, raw_line in enumerate(handle, start=1):
                 if len(raw_line) > MAX_LINE_BYTES:
                     raise JournalProjectionError(f"record_size_limit_exceeded:{line_no}")

@@ -20,7 +20,7 @@ from typing import Any
 import websocket
 
 from .native_ohlcv_gateio_v1 import GateioSpotKlineSource
-from .sealed_jsonl_segments_v1 import _locked, _read_records_unlocked
+from .sealed_jsonl_segments_v1 import _locked, _read_records_unlocked, seal_if_over
 
 ROOT = Path(__file__).resolve().parents[1]
 WS_URL = "wss://api.gateio.ws/ws/v4/"
@@ -38,6 +38,31 @@ def persisted_candle_limit(interval: str) -> int:
 
 
 MAX_PERSISTED_CANDLES = persisted_candle_limit(INTERVAL)
+
+# Keep the raw hot tail small because Mother snapshots it every 15 minutes.
+# The content-addressed capture path deduplicates sealed segments by digest.
+_DEFAULT_SEGMENT_MAX_HOT_BYTES = {
+    "1m": 64 * 1024,
+    "15m": 16 * 1024,
+    "1h": 16 * 1024,
+    "4h": 16 * 1024,
+}
+
+
+def _configured_segment_max_hot_bytes() -> int:
+    override = os.environ.get("HES_GLOBAL_CANDLES_SEGMENT_MAX_HOT_BYTES")
+    if override is None:
+        return _DEFAULT_SEGMENT_MAX_HOT_BYTES[INTERVAL]
+    try:
+        value = int(override)
+    except (TypeError, ValueError) as exc:
+        raise RuntimeError("HES_GLOBAL_CANDLES_SEGMENT_MAX_HOT_BYTES must be a positive integer") from exc
+    if value < 1:
+        raise RuntimeError("HES_GLOBAL_CANDLES_SEGMENT_MAX_HOT_BYTES must be a positive integer")
+    return value
+
+
+SEGMENT_MAX_HOT_BYTES = _configured_segment_max_hot_bytes()
 # Bounded steady-state read window; this never limits on-disk retention.
 LIVE_WINDOW_CANDLES = 5000
 DEFAULT_OUTPUTS = {
@@ -346,9 +371,13 @@ def _append_new_unlocked(candles: list[dict[str, Any]], last_ts: int, output: Pa
 
 
 def _append_new(candles: list[dict[str, Any]], last_ts: int, output: Path = OUTPUT) -> int:
-    """Serialize collector appends with readers and explicit segment sealing."""
+    """Serialize appends, then seal oversized hot tails after releasing the writer lock."""
     with _locked(output, exclusive=True):
-        return _append_new_unlocked(candles, last_ts, output)
+        result = _append_new_unlocked(candles, last_ts, output)
+    # seal_if_over acquires the same sidecar lock itself. Calling it outside the
+    # collector lock avoids recursive flock behavior and keeps readers/writers serialized.
+    seal_if_over(output, max_hot_bytes=SEGMENT_MAX_HOT_BYTES)
+    return result
 
 
 def _last_saved_ts(path: Path) -> int:

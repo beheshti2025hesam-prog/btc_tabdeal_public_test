@@ -149,7 +149,7 @@ def test_invalid_or_unsafe_mother_payload_fails_closed(change, message):
 
 def test_run_once_appends_to_existing_journal_and_never_creates_orders(tmp_path):
     path = tmp_path / "trade_journal_v2.jsonl"
-    result = run_once(journal_path=path, mother_payload=_mother())
+    result = run_once(journal_path=path, mother_payload=_mother(), capture_raw_sources=False)
     assert result["status"] == "RECORDED"
     row = json.loads(path.read_text())
     assert row["service_name"] == "mother_runtime_decision_journal_writer"
@@ -161,7 +161,7 @@ def test_run_once_appends_to_existing_journal_and_never_creates_orders(tmp_path)
 
 def test_mother_event_is_visible_in_existing_decision_journal_projection(tmp_path):
     path = tmp_path / "trade_journal_v2.jsonl"
-    result = run_once(journal_path=path, mother_payload=_mother())
+    result = run_once(journal_path=path, mother_payload=_mother(), capture_raw_sources=False)
     projection = read_decision_journal(
         path, limit=20, matured_verification_path=tmp_path / "matured.jsonl"
     )

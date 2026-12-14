@@ -32,7 +32,9 @@ def _unverifiable(reason: str) -> dict[str, Any]:
     }
 
 
-def replay_mother_decision_event_v1(event: Mapping[str, Any]) -> dict[str, Any]:
+def replay_mother_decision_event_v1(
+    event: Mapping[str, Any], *, source_artifact_root: Any = None
+) -> dict[str, Any]:
     """Recompute the v1 authority adjudication from one immutable journal event.
 
     This verifies the complete stored evidence envelope and the Mother
@@ -54,6 +56,26 @@ def replay_mother_decision_event_v1(event: Mapping[str, Any]) -> dict[str, Any]:
         evidence_sha = row.get("gate_evidence_sha256")
         if not isinstance(evidence_sha, str) or _sha(evidence) != evidence_sha:
             return _unverifiable("MOTHER_GATE_EVIDENCE_HASH_MISMATCH")
+        raw_source_result = None
+        raw_source_evidence = evidence.get("raw_source_artifacts")
+        if raw_source_evidence is not None:
+            if source_artifact_root is None:
+                return _unverifiable("MOTHER_RAW_SOURCE_ROOT_REQUIRED")
+            from forward.mother_raw_source_capture_v1 import verify_mother_raw_sources_v1
+            raw_source_result = verify_mother_raw_sources_v1(
+                raw_source_evidence, artifact_root=source_artifact_root,
+                observed_at=row.get("observed_at"),
+                evaluation_stages=evidence.get("stages"),
+                journal_event=row,
+            )
+            if raw_source_result.get("status") != "VERIFIED":
+                return _unverifiable(
+                    "MOTHER_RAW_SOURCE_" + str(raw_source_result.get("reason_code", "UNVERIFIABLE"))
+                )
+            if row.get("source_artifacts_sha256") != _sha(raw_source_evidence):
+                return _unverifiable("MOTHER_RAW_SOURCE_ENVELOPE_HASH_MISMATCH")
+            if row.get("source_hashes", {}).get("raw_source_artifacts_sha256") != row.get("source_artifacts_sha256"):
+                return _unverifiable("MOTHER_RAW_SOURCE_EVENT_HASH_MISMATCH")
         stages = evidence.get("stages")
         if not isinstance(stages, list):
             return _unverifiable("MOTHER_STAGES_MISSING")
@@ -208,6 +230,24 @@ def replay_mother_decision_event_v1(event: Mapping[str, Any]) -> dict[str, Any]:
             "reason_codes": sorted(set(reasons)),
             "gate_evidence_sha256": evidence_sha,
             "event_sha256": event_sha,
+            "raw_source_status": raw_source_result.get("status") if raw_source_result else "NOT_PRESENT_LEGACY_EVENT",
+            "raw_source_artifact_sha256": row.get("source_artifacts_sha256"),
+            "evaluation_replay_status": raw_source_result.get("evaluation_replay_status")
+            if raw_source_result else "NOT_PRESENT_LEGACY_EVENT",
+            "full_mother_replay_status": raw_source_result.get("full_mother_replay_status")
+            if raw_source_result else "NOT_PRESENT_LEGACY_EVENT",
+            "recomputed_stage_agents": raw_source_result.get("recomputed_stage_agents", [])
+            if raw_source_result else [],
+            "recomputed_trace_id": raw_source_result.get("recomputed_trace_id")
+            if raw_source_result else None,
+            "recomputed_audit_sha256": raw_source_result.get("recomputed_audit_sha256")
+            if raw_source_result else None,
+            "recovery_evidence_status": raw_source_result.get("recovery_evidence_status")
+            if raw_source_result else "NOT_PRESENT_LEGACY_EVENT",
+            "recovery_dependency_closure_status": raw_source_result.get("recovery_dependency_closure_status")
+            if raw_source_result else "NOT_PRESENT_LEGACY_EVENT",
+            "recovery_dependency_closure": raw_source_result.get("recovery_dependency_closure")
+            if raw_source_result else {"status": "NOT_PRESENT_LEGACY_EVENT"},
             "execution_enabled": False,
             "orders_placed": False,
         }

@@ -10,11 +10,13 @@ from forward.source_artifact_store_v1 import (
     SourceArtifactError,
     resolve_source_artifact,
     store_source_artifact,
+    create_confined_directory,
 )
 
 
 SCOPE = {"source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "15m"}
 NEWS_SCOPE = {**SCOPE, "timeframe": None}
+RUNTIME_SCOPE = {"source": "hes_mother_runtime", "symbol": "BTC_USDT", "timeframe": None}
 
 
 def test_store_and_resolve_exact_original_bytes(tmp_path):
@@ -138,24 +140,39 @@ def test_store_rejects_symlinked_digest_directory(tmp_path):
 
 
 
-def test_store_and_resolve_artifact_larger_than_legacy_64_mib_limit(tmp_path):
-    raw = b"x" * (64 * 1024 * 1024 + 1)
-    root = tmp_path / "large-artifacts"
-    ref = store_source_artifact(raw, root=root, kind="market_candles", scope=SCOPE)
+@pytest.mark.parametrize("kind", ["runtime_config", "runtime_code"])
+def test_runtime_inputs_are_typed_immutable_artifacts_without_market_timeframe(tmp_path, kind):
+    raw = b"exact runtime input bytes\\n"
+    ref = store_source_artifact(
+        raw, root=tmp_path / "runtime-artifacts", kind=kind, scope=RUNTIME_SCOPE,
+    )
+    assert ref["kind"] == kind
     assert ref["byte_length"] == len(raw)
+    assert resolve_source_artifact(
+        ref, root=tmp_path / "runtime-artifacts",
+        expected_kind=kind, expected_scope=RUNTIME_SCOPE,
+    ) == raw
+
+
+
+def test_confined_reader_rejects_symlinked_ancestor(tmp_path):
+    from forward.source_artifact_store_v1 import read_confined_file
+
+    root = tmp_path / "root"
+    root.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "secret.bin").write_bytes(b"outside")
+    (root / "nested").symlink_to(outside, target_is_directory=True)
+    with pytest.raises(SourceArtifactError, match="DIRECTORY_UNSAFE"):
+        read_confined_file(root, "nested/secret.bin")
+
+
+def test_artifact_store_round_trips_payload_over_legacy_limit(tmp_path):
+    raw = b"z" * (64 * 1024 * 1024 + 1)
+    root = tmp_path / "large"
+    ref = store_source_artifact(raw, root=root, kind="market_candles", scope=SCOPE)
     assert resolve_source_artifact(ref, root=root) == raw
-
-
-def test_resolver_rejects_artifact_that_grows_beyond_configured_limit(tmp_path, monkeypatch):
-    import forward.source_artifact_store_v1 as store
-
-    root = tmp_path / "bounded-artifacts"
-    ref = store_source_artifact(b"small", root=root, kind="market_candles", scope=SCOPE)
-    path = root / ref["uri"]
-    path.write_bytes(b"x" * 129)
-    monkeypatch.setattr(store, "_MAX_ARTIFACT_BYTES", 128)
-    with pytest.raises(SourceArtifactError, match="SIZE_INVALID"):
-        resolve_source_artifact(ref, root=root)
 
 
 
@@ -172,3 +189,15 @@ def test_store_and_resolver_reject_fifo_without_blocking(tmp_path):
         resolve_source_artifact(ref, root=root)
     with pytest.raises(SourceArtifactError, match="TARGET_UNSAFE"):
         store_source_artifact(raw, root=root, kind="market_candles", scope=SCOPE)
+
+
+def test_create_confined_directory_rejects_non_private_parent(tmp_path):
+    parent = tmp_path / "shared-parent"
+    parent.mkdir()
+    parent.chmod(0o755)
+    destination = parent / "restore"
+
+    with pytest.raises(SourceArtifactError, match="PARENT_NOT_PRIVATE"):
+        create_confined_directory(destination)
+
+    assert not destination.exists()

@@ -18,6 +18,7 @@ if str(CODE_ROOT) not in sys.path:
     sys.path.insert(0, str(CODE_ROOT))
 
 from forward.forward_journal_v1 import ForwardJournalV1  # noqa: E402
+from forward.mother_raw_source_capture_v1 import capture_mother_raw_sources_v1  # noqa: E402
 
 SCHEMA = "hes_mother_decision_journal_event_v1"
 SOURCE = "gateio_public_spot"
@@ -340,6 +341,8 @@ def build_mother_journal_record(mother: Mapping[str, Any]) -> dict[str, Any]:
             "strategy_family_paper_lane": mother.get("strategy_family_paper_lane"),
             "news_context": news,
             "market_data_provenance": provenance,
+            "precision_entry": mother.get("precision_entry"),
+            "recovery_evidence": mother.get("recovery_evidence"),
             "execution_enabled": False,
             "orders_placed": False,
         },
@@ -369,11 +372,36 @@ def run_once(
     data_root: str | Path = ROOT,
     journal_path: str | Path | None = None,
     mother_payload: Mapping[str, Any] | None = None,
+    capture_raw_sources: bool = True,
 ) -> dict[str, Any]:
     if mother_payload is None:
         from web.mother_runtime_dashboard_view import read_mother_runtime_dashboard
         mother_payload = read_mother_runtime_dashboard(data_root=data_root)
     record = build_mother_journal_record(mother_payload)
+    if capture_raw_sources:
+        raw_sources = capture_mother_raw_sources_v1(
+            data_root=data_root,
+            market_data_provenance=record["gate_evidence"]["market_data_provenance"],
+            news_context=record["gate_evidence"]["news_context"],
+            precision_entry_context=record["gate_evidence"].get("precision_entry"),
+            recovery_evidence_context=record["gate_evidence"].get("recovery_evidence"),
+            artifact_root=Path(data_root) / "data/forward/source_artifacts",
+            evaluation_stages=record["gate_evidence"]["stages"],
+            observed_at=record["observed_at"],
+        )
+        record["gate_evidence"]["raw_source_artifacts"] = raw_sources
+        raw_sources_sha256 = _sha(raw_sources)
+        record["source_artifacts_sha256"] = raw_sources_sha256
+        record["source_hashes"]["raw_source_artifacts_sha256"] = raw_sources_sha256
+        # Raw source bytes are part of event identity: a change outside the bounded
+        # indicator window must not be collapsed into an older Journal event.
+        record["event_id"] = "hes-mother-" + _sha({
+            "prior_event_id": record["event_id"],
+            "raw_source_artifacts_sha256": raw_sources_sha256,
+        })
+        record["gate_evidence_sha256"] = _sha(record["gate_evidence"])
+        record.pop("event_sha256", None)
+        record["event_sha256"] = _sha(record)
     target = Path(journal_path or os.environ.get(
         "HES_TRADE_JOURNAL_PATH",
         str(Path(data_root) / "data/forward/trade_journal_v2.jsonl"),

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 import hashlib
 import json
 import math
@@ -280,12 +280,18 @@ def read_mother_runtime_dashboard(
     data_root: str | Path = "/opt/hes-trade-agent",
     journal_path: str | Path | None = None,
     now: datetime | None = None,
+    recovery_replay_path_context: Mapping[str, Any] | None = None,
+    journal_projection_context: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     observed = now or datetime.now(timezone.utc)
     if observed.tzinfo is None or observed.utcoffset() is None:
         raise MotherRuntimeDashboardError("MOTHER_RUNTIME_CLOCK_NOT_TIMEZONE_AWARE")
     observed = observed.astimezone(timezone.utc)
-    market = LiveMarketContextV1(data_root=data_root, observed_at=observed, journal_path=journal_path)
+    market = LiveMarketContextV1(
+        data_root=data_root, observed_at=observed, journal_path=journal_path,
+        recovery_replay_path_context=recovery_replay_path_context,
+        journal_projection_context=journal_projection_context,
+    )
 
     # Load the canonical persisted market input once. Every specialist below
     # shares this memoized snapshot; no specialist makes a second REST request.
