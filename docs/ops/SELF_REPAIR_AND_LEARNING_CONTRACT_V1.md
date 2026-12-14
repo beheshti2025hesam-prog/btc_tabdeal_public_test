@@ -1,7 +1,7 @@
 # HES Trade Agent — Self-Improvement and Self-Repair Contract v1
 
-**Status (verified 2026-11-10):** The bounded paper-worker recovery V1 and its five-minute operational health timer are installed and active on the sole VPS in immutable release `f5d505567522555ee1be9c260e83085347515721`. The readiness-hardening changes in this PR are a Draft candidate and are not deployed. IDLM cleanup remains read-only and is not activated.  
-**Delivery target:** 2026-11-19.  
+**Status (verified 2026-12-07):** On the sole VPS, `current` resolves to immutable release `6f03a3fd42adfec6ab2e425f6709ef456ede8ea8`. The five-minute `hes-operational-healthcheck.timer` is enabled and active. Its root-owned oneshot service is expected to be inactive between timer ticks. A systemd drop-in pins the healthcheck executable to immutable verifier release `63c5ef219f69d367a685db26fff8375ebaedd2bd`; that verifier checks the active `current` release rather than switching it. The healthcheck source hash is identical in the active and pinned releases. The latest inspected invocation (2026-12-07 15:13:11 UTC) exited successfully with runtime health `OK` and no reported issues. All four bounded paper workers below were enabled and active at the inspection time. Focused recovery/service-contract tests on the pinned verifier release: **22 passed**. IDLM remains read-only; no broad cleanup or deletion is authorized.  
+**Original delivery target:** 2026-11-19 (historical; not a current delivery commitment).  
 **Market-data boundary:** Gate.io Public Spot BTC_USDT is the canonical live analysis/chart/candle/indicator source. Exchange/broker adapters are execution-only.  
 **Execution boundary:** PAPER-ONLY / NO-TRADE-ONLY; `execution_enabled=false`, `orders_placed=false`.
 
@@ -34,6 +34,9 @@ Automatic recovery is limited to these already-existing paper-only workers, in d
 1. `hes-strategy-paper-evaluator.service`
 2. `hes-strategy-learning-loop.service`
 3. `hes-precision-entry-journal.service`
+4. `hes-indicator-strategy-forward-paper.service`
+
+The fourth worker is part of the deployed recovery implementation and must not be omitted from this contract.
 
 Recovery is permitted only when all conditions hold:
 
@@ -66,7 +69,7 @@ The recovery audit is append-only, fsynced, mode 0600, and records service, acti
 - Disable automatic recovery by creating `/var/lib/hes-operational-health/hold/<unit>.hold` for the relevant paper worker, or by stopping the operational healthcheck timer through an approved maintenance procedure.
 - Remove a hold only after the cause is reviewed. Do not delete repair audit events.
 - Roll back by restoring the previous immutable release pointer and its exact systemd unit/configuration from the recorded rollback bundle. Preserve canonical journals and their lock inode.
-- This candidate is not production-active. Installation, daemon reload, and timer activation require the existing explicit release approval and exact-SHA acceptance gates.
+- The operational health monitor and bounded paper-worker recovery are deployed and timer-active as verified above. This does not activate a strategy family, grant candidate/decision authority, approve Paper/Live trading, or authorize orders. Self-cleanup remains a separate staged control and is not authorized by this recovery contract.
 
 ## 7. Deployment-lock procedure
 
@@ -82,8 +85,7 @@ flock -x 9
 
 Do not run deployment commands outside this lock. The monitor reports `MAINTENANCE` and takes no recovery action while the lock is held. For a deliberate per-service hold outside a deployment, create the corresponding `hold/<unit>.hold` file; remove it only after the operator has reviewed the cause.
 
-
-## 8. Self-cleanup safety contract — staged, not yet activated
+## 8. Self-cleanup safety contract — staged, not activated
 
 The existing IDLM scanner remains the sole inventory/classification source. It is read-only by default; it must not be converted into an unrestricted cleanup command.
 
@@ -92,4 +94,4 @@ The existing IDLM scanner remains the sole inventory/classification source. It i
 - Every cleanup candidate must be tied to a fresh inventory, exact path + device/inode + size + mtime + content/tree digest, an explicit policy version, a minimum age, no active process/file reference, and a second pre-action revalidation. Any mismatch cancels the whole batch.
 - Temporary clones, scratch workspaces, old logs, backups, and arbitrary `REVIEW_*` candidates remain manual-review only. No recursive deletion based on wildcard patterns.
 - Cleanup must have a dry-run plan, bounded batch/byte budget, append-only pre/post audit, recoverable quarantine where appropriate, and a tested rollback/rebuild path. If the audit, registry, filesystem identity, or capacity probe is unavailable, take no action.
-- Until the cleanup executor, adversarial tests, owner-approved allowlist, rollback proof, and exact-release deployment gate all pass, keep `automatic_action=NONE` and `deletion_authorized=false`. No cleanup is run by this candidate.
+- Until the cleanup executor, adversarial tests, owner-approved allowlist, rollback proof, and exact-release deployment gate all pass, keep `automatic_action=NONE` and `deletion_authorized=false`. No cleanup is run by this contract.
