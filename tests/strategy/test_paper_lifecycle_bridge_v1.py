@@ -18,7 +18,7 @@ CONFIG = {
     "initial_simulated_equity_usdt": 10000,
     "risk_fraction_per_trade": 0.005,
     "max_notional_fraction": 1.0,
-    "fee_fraction_per_side": 0.001,
+    "fee_fraction_per_side": 0.0011,
     "slippage_fraction_per_side": 0.0005,
     "rr_minimum": 3.0,
     "safety": {"live_execution_enabled": False, "orders_placed": False},
