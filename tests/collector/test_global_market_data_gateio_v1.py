@@ -337,7 +337,7 @@ def test_default_collector_paths_are_repository_relative():
 def test_collector_seals_after_releasing_writer_lock_and_preserves_exact_history(tmp_path, monkeypatch):
     from forward.sealed_jsonl_segments_v1 import inspect_jsonl_segments, logical_sha256, read_jsonl_records
 
-    path = tmp_path / "candles.jsonl"
+    path = tmp_path / collector.DEFAULT_OUTPUTS[collector.INTERVAL].name
     original_lock = collector._locked
     original_seal = collector.seal_if_over
     writer_lock_held = False
