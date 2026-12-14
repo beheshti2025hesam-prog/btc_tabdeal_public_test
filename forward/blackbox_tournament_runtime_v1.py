@@ -95,25 +95,35 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
             blockers.append("FAMILY_JOURNAL_HASH_MISMATCH")
         rows = _read_jsonl(journal) if sha_ok else []
         journal_candidate_rows = [r for r in rows if r.get("event_type") == "PAPER_CANDIDATE"]
+        journal_shadow_candidate_rows = [r for r in rows if r.get("event_type") == "SHADOW_CANDIDATE"]
         journal_outcome_rows = [r for r in rows if r.get("event_type") == "PAPER_OUTCOME"]
+        journal_shadow_outcome_rows = [r for r in rows if r.get("event_type") == "SHADOW_OUTCOME"]
         report_count_blockers = []
         if not attribution_manifest_ok:
             report_count_blockers.append("FAMILY_ATTRIBUTION_MANIFEST_MISSING")
         raw_candidate_ids = family.get("attributed_candidate_event_ids")
         raw_outcome_ids = family.get("attributed_outcome_event_ids")
+        raw_shadow_candidate_ids = family.get("attributed_shadow_candidate_event_ids", [])
+        raw_shadow_outcome_ids = family.get("attributed_shadow_outcome_event_ids", [])
+        manifests = (raw_candidate_ids, raw_outcome_ids, raw_shadow_candidate_ids, raw_shadow_outcome_ids)
         if (
-            not isinstance(raw_candidate_ids, list)
-            or not isinstance(raw_outcome_ids, list)
-            or any(not isinstance(x, str) or not x for x in raw_candidate_ids + raw_outcome_ids)
-            or len(set(raw_candidate_ids)) != len(raw_candidate_ids)
-            or len(set(raw_outcome_ids)) != len(raw_outcome_ids)
+            any(not isinstance(items, list) for items in manifests)
+            or any(
+                not isinstance(item, str) or not item
+                for items in manifests if isinstance(items, list) for item in items
+            )
+            or any(len(set(items)) != len(items) for items in manifests if isinstance(items, list))
         ):
             report_count_blockers.append("FAMILY_ATTRIBUTION_EVENT_ID_MANIFEST_INVALID")
             attributed_candidate_ids = set()
             attributed_outcome_ids = set()
+            attributed_shadow_candidate_ids = set()
+            attributed_shadow_outcome_ids = set()
         else:
             attributed_candidate_ids = set(raw_candidate_ids)
             attributed_outcome_ids = set(raw_outcome_ids)
+            attributed_shadow_candidate_ids = set(raw_shadow_candidate_ids)
+            attributed_shadow_outcome_ids = set(raw_shadow_outcome_ids)
         candidate_rows = [
             row for row in journal_candidate_rows
             if row.get("event_id") in attributed_candidate_ids
@@ -121,6 +131,14 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
         outcomes = [
             row for row in journal_outcome_rows
             if row.get("event_id") in attributed_outcome_ids
+        ]
+        shadow_candidates = [
+            row for row in journal_shadow_candidate_rows
+            if row.get("event_id") in attributed_shadow_candidate_ids
+        ]
+        shadow_outcomes = [
+            row for row in journal_shadow_outcome_rows
+            if row.get("event_id") in attributed_shadow_outcome_ids
         ]
         candidates = {}
         for candidate_row in candidate_rows:
@@ -137,10 +155,18 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
             report_count_blockers.append("JOURNAL_CANDIDATE_EVENT_COUNT_MISMATCH")
         if len(journal_outcome_rows) != int(family.get("journal_outcome_event_count", -1)):
             report_count_blockers.append("JOURNAL_OUTCOME_EVENT_COUNT_MISMATCH")
+        if len(journal_shadow_candidate_rows) != int(family.get("journal_shadow_candidate_event_count", 0) or 0):
+            report_count_blockers.append("JOURNAL_SHADOW_CANDIDATE_EVENT_COUNT_MISMATCH")
+        if len(journal_shadow_outcome_rows) != int(family.get("journal_shadow_outcome_event_count", 0) or 0):
+            report_count_blockers.append("JOURNAL_SHADOW_OUTCOME_EVENT_COUNT_MISMATCH")
         if len(candidate_rows) != int(family.get("candidate_count", -1)):
             report_count_blockers.append("ATTRIBUTED_CANDIDATE_COUNT_MISMATCH")
         if len(outcomes) != int(family.get("outcome_count", -1)):
             report_count_blockers.append("ATTRIBUTED_OUTCOME_COUNT_MISMATCH")
+        if len(shadow_candidates) != int(family.get("shadow_candidate_count", 0) or 0):
+            report_count_blockers.append("ATTRIBUTED_SHADOW_CANDIDATE_COUNT_MISMATCH")
+        if len(shadow_outcomes) != int(family.get("shadow_outcome_count", 0) or 0):
+            report_count_blockers.append("ATTRIBUTED_SHADOW_OUTCOME_COUNT_MISMATCH")
         if sum(r.get("performance_eligible") is True for r in outcomes) != int(family.get("performance_eligible_resolved", 0) or 0):
             report_count_blockers.append("PERFORMANCE_ELIGIBLE_COUNT_MISMATCH")
         eligible = []
@@ -165,6 +191,8 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
                 reasons.append("CANDIDATE_OUTCOME_RUN_MISMATCH")
             if outcome.get("performance_eligible") is not True:
                 reasons.append("PERFORMANCE_NOT_GATE_APPROVED")
+            if outcome.get("paper_fill_confirmed") is not True:
+                reasons.append("PAPER_FILL_NOT_CONFIRMED")
             if outcome.get("costs_verified") is not True:
                 reasons.append("EXECUTION_COSTS_UNVERIFIED")
             if outcome.get("cost_model_status") != "VERIFIED":
@@ -224,8 +252,12 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
             "report_sha256": report_sha, "journal_sha256": journal_sha,
             "journal_sha256_verified": sha_ok, "candidate_count": len(candidate_rows),
             "outcome_count": len(outcomes),
+            "shadow_candidate_count": len(shadow_candidates),
+            "shadow_outcome_count": len(shadow_outcomes),
             "excluded_legacy_candidate_event_count": len(journal_candidate_rows) - len(candidate_rows),
             "excluded_legacy_outcome_event_count": len(journal_outcome_rows) - len(outcomes),
+            "excluded_legacy_shadow_candidate_event_count": len(journal_shadow_candidate_rows) - len(shadow_candidates),
+            "excluded_legacy_shadow_outcome_event_count": len(journal_shadow_outcome_rows) - len(shadow_outcomes),
             "verified_eligible_outcome_count": len(eligible),
             "verified_train_count": sum(r.get("sample_role") == "TRAIN" for r in eligible),
             "verified_oos_count": sum(r.get("sample_role") == "OOS" for r in eligible),
