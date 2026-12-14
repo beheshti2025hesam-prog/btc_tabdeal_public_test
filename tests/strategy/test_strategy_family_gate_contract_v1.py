@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import hashlib
 
 import pytest
 
@@ -23,7 +24,7 @@ def _evidence(contract, direction="LONG"):
             "gate_id": gate_id,
             "direction": direction,
             "status": "PASS",
-            "evidence_id": f"sha256:{contract.family_id}:{gate_id}",
+            "evidence_id": "sha256:" + hashlib.sha256(f"{contract.family_id}:{contract.family_version}:{contract.contract_version}:{gate_id}".encode()).hexdigest(),
             "observed_at": "2026-12-14T11:59:00Z",
         }
         for gate_id in contract.required_gates
@@ -207,3 +208,18 @@ def test_verified_fee_and_slippage_provenance_are_required_for_candidate_evidenc
     )
     assert result.status == "BLOCKED"
     assert missing_gate in result.missing_gates
+
+
+@pytest.mark.parametrize("evidence_id", ["", "sha256:range", "not-a-hash", "sha256:" + "A" * 64])
+def test_non_content_addressed_evidence_reference_is_rejected(evidence_id):
+    evidence = _evidence(TREND_BREAKOUT_CONTRACT_V1)
+    evidence["STRUCTURE_CONFIRMATION"]["evidence_id"] = evidence_id
+    result = assess_family_gate_contract(
+        family_id=TREND_BREAKOUT_CONTRACT_V1.family_id,
+        family_version=TREND_BREAKOUT_CONTRACT_V1.family_version,
+        direction="LONG",
+        decision_at=DECISION_AT,
+        gate_evidence=evidence,
+    )
+    assert result.status == "BLOCKED"
+    assert "STRUCTURE_CONFIRMATION" in result.invalid_gates
