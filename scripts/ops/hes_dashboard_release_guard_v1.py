@@ -201,6 +201,33 @@ def _verify_approval_evidence(
         raise DashboardReleaseGuardError("FALLBACK_APPROVAL_EVIDENCE_HASH_MISMATCH")
 
 
+def _verify_approval_evidence(
+    root: Path,
+    relative_path: str,
+    expected_sha256: str,
+    *,
+    expected_owner_uid: int | None,
+) -> None:
+    relative = PurePosixPath(relative_path)
+    if relative.is_absolute() or any(part in ("", ".", "..") for part in relative.parts):
+        raise DashboardReleaseGuardError("FALLBACK_APPROVAL_EVIDENCE_PATH_INVALID")
+    path = root
+    for part in relative.parts:
+        path = path / part
+        if path.is_symlink():
+            raise DashboardReleaseGuardError("FALLBACK_APPROVAL_EVIDENCE_UNTRUSTED")
+    try:
+        info = path.lstat()
+    except OSError as exc:
+        raise DashboardReleaseGuardError("FALLBACK_APPROVAL_EVIDENCE_UNTRUSTED") from exc
+    if not stat.S_ISREG(info.st_mode) or info.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+        raise DashboardReleaseGuardError("FALLBACK_APPROVAL_EVIDENCE_UNTRUSTED")
+    if expected_owner_uid is not None and info.st_uid != expected_owner_uid:
+        raise DashboardReleaseGuardError("FALLBACK_APPROVAL_EVIDENCE_UNTRUSTED")
+    if _sha256(path) != expected_sha256:
+        raise DashboardReleaseGuardError("FALLBACK_APPROVAL_EVIDENCE_HASH_MISMATCH")
+
+
 def _verify_fallback_authorization(
     authorization_path: Path,
     *,
