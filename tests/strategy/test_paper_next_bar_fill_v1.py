@@ -1,6 +1,8 @@
 from decimal import Decimal
 
-from forward.paper_position_ledger_v1 import PaperPositionLedgerV1
+import pytest
+
+from forward.paper_position_ledger_v1 import PaperLedgerError, PaperPositionLedgerV1
 from forward.paper_next_bar_fill_v1 import PaperNextBarFillEngineV1
 
 
@@ -9,7 +11,7 @@ CONFIG = {
     "initial_simulated_equity_usdt": 10000,
     "risk_fraction_per_trade": 0.005,
     "max_notional_fraction": 1.0,
-    "fee_fraction_per_side": 0.001,
+    "fee_fraction_per_side": 0.0011,
     "slippage_fraction_per_side": 0.0005,
     "rr_minimum": 3.0,
     "safety": {"live_execution_enabled": False, "orders_placed": False},
@@ -49,6 +51,18 @@ def _bar(*, open_time=1700000000, open_price="100", high="104.5", low="99.5", cl
         "open_time": open_time, "close_time": open_time + 900, "closed": True,
         "open": open_price, "high": high, "low": low, "close": close,
     }
+
+
+def test_fee_and_slippage_below_conservative_stress_floors_are_rejected(tmp_path):
+    low_fee = dict(CONFIG)
+    low_fee["fee_fraction_per_side"] = 0.001
+    with pytest.raises(PaperLedgerError, match="PAPER_FEE_STRESS_FLOOR_NOT_MET"):
+        PaperNextBarFillEngineV1(PaperPositionLedgerV1(tmp_path / "low-fee.jsonl"), low_fee)
+
+    low_slippage = dict(CONFIG)
+    low_slippage["slippage_fraction_per_side"] = 0.0004
+    with pytest.raises(PaperLedgerError, match="PAPER_SLIPPAGE_STRESS_FLOOR_NOT_MET"):
+        PaperNextBarFillEngineV1(PaperPositionLedgerV1(tmp_path / "low-slip.jsonl"), low_slippage)
 
 
 def test_next_bar_open_creates_explicit_paper_position_with_adverse_slippage(tmp_path):
