@@ -859,7 +859,8 @@ def test_preregistration_transition_requires_hashes_and_rationale():
         )
 
 
-def test_preregistration_hash_cannot_change_after_discovery(tmp_path):
+@pytest.mark.parametrize("changed_field", ["preregistration_sha256", "source_manifest_sha256"])
+def test_preregistration_hash_cannot_change_after_discovery(tmp_path, changed_field):
     from forward.blackbox_experience_memory_v1 import (
         append_hypothesis_events,
         build_hypothesis_event,
@@ -890,13 +891,15 @@ def test_preregistration_hash_cannot_change_after_discovery(tmp_path):
         rationale="Pin the preregistration and source manifest.",
     )
     append_hypothesis_events(path, [prereg])
+    changed_preregistration = "d" * 64 if changed_field == "preregistration_sha256" else "b" * 64
+    changed_manifest = "e" * 64 if changed_field == "source_manifest_sha256" else "c" * 64
     changed = build_hypothesis_transition_event(
         hypothesis_id="HES-BBX-PREREG-BIND-1",
         previous_status="PREREGISTERED",
         next_status="TESTING",
-        preregistration_sha256="d" * 64,
-        source_manifest_sha256="c" * 64,
-        rationale="Attempt to switch the preregistration hash.",
+        preregistration_sha256=changed_preregistration,
+        source_manifest_sha256=changed_manifest,
+        rationale="Attempt to switch a pinned preregistration or source manifest hash.",
     )
     with pytest.raises(ValueError, match="HYPOTHESIS_PREREGISTRATION_HASH_CHANGED"):
         append_hypothesis_events(path, [changed])
