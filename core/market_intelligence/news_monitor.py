@@ -18,6 +18,7 @@ from threading import Event, Lock
 from typing import Callable
 
 from core.market_intelligence.news_brain import (
+    DEFAULT_NEWS_MAX_AGE_HOURS,
     HIGH_IMPACT_CONFIRMATION_WINDOW_MINUTES,
     NEWS_FUTURE_CLOCK_TOLERANCE_MINUTES,
     MarketContext,
@@ -100,7 +101,10 @@ class NewsMonitorV1:
                             raise ValueError("timezone missing")
                         age_minutes = (started - published.astimezone(timezone.utc)).total_seconds() / 60
                         row["newest_age_minutes"] = round(age_minutes, 1)
-                        max_age_minutes = self.brain.max_age_hours * 60
+                        max_age_hours = getattr(self.brain, "max_age_hours", DEFAULT_NEWS_MAX_AGE_HOURS)
+                        if isinstance(max_age_hours, bool) or not isinstance(max_age_hours, (int, float)) or max_age_hours <= 0:
+                            max_age_hours = DEFAULT_NEWS_MAX_AGE_HOURS
+                        max_age_minutes = max_age_hours * 60
                         row["freshness_status"] = (
                             "future" if age_minutes < -NEWS_FUTURE_CLOCK_TOLERANCE_MINUTES else
                             "fresh" if age_minutes <= HIGH_IMPACT_CONFIRMATION_WINDOW_MINUTES else
@@ -109,7 +113,9 @@ class NewsMonitorV1:
                     except (TypeError, ValueError, OverflowError):
                         row["freshness_status"] = "unknown"
                         row["newest_age_minutes"] = None
-                row["freshness_threshold_hours"] = self.brain.max_age_hours
+                row["freshness_threshold_hours"] = getattr(self.brain, "max_age_hours", DEFAULT_NEWS_MAX_AGE_HOURS)
+                if isinstance(row["freshness_threshold_hours"], bool) or not isinstance(row["freshness_threshold_hours"], (int, float)) or row["freshness_threshold_hours"] <= 0:
+                    row["freshness_threshold_hours"] = DEFAULT_NEWS_MAX_AGE_HOURS
                 row["freshness_threshold_minutes"] = HIGH_IMPACT_CONFIRMATION_WINDOW_MINUTES
                 row["future_tolerance_minutes"] = NEWS_FUTURE_CLOCK_TOLERANCE_MINUTES
                 source_health.append(row)
