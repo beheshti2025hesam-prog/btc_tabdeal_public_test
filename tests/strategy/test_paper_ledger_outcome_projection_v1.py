@@ -135,9 +135,14 @@ def test_candidate_must_be_explicitly_paper_eligible():
         _project(candidate=_candidate(eligible=False))
 
 
-def test_missing_candidate_or_close_without_open_fails_closed():
+def test_missing_candidate_fails_closed():
     with pytest.raises(PaperOutcomeProjectionError, match="PAPER_CANDIDATE_NOT_FOUND"):
-        _project(candidate_rows=[])  # helper wrapper is not used for this call
+        project_closed_paper_positions(
+            ledger_entries=_entries(), candidate_rows=[],
+            activation_watermark_epoch=WATERMARK, expected_source="gateio_public_spot",
+            expected_symbol="BTC_USDT", expected_timeframe="15m",
+            fee_fraction_per_side="0.0011", slippage_fraction_per_side="0.0005",
+        )
 
 
 def test_cost_stress_floor_cannot_be_lowered():
