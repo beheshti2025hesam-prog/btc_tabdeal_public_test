@@ -154,7 +154,13 @@ def _read_source_file(
             try:
                 manifest_raw = _safe_source_bytes(manifest_path, root)
             except RawSourceCaptureError as exc:
-                if "DIRECTORY_MISSING" in str(exc) or "NOT_FOUND" in str(exc):
+                if "SOURCE_ARTIFACT_DIRECTORY_MISSING" in str(exc):
+                    return raw_source, None
+                if "SOURCE_ARTIFACT_NOT_FOUND" in str(exc):
+                    # An existing segment directory without its manifest is ambiguous:
+                    # it may hide a committed segment whose manifest was removed.
+                    if segment_dir.exists():
+                        raise RawSourceCaptureError("RAW_SOURCE_SEGMENT_MANIFEST_MISSING") from exc
                     return raw_source, None
                 raise
             manifest = json.loads(manifest_raw.decode("utf-8", errors="strict"))
