@@ -75,3 +75,69 @@ def test_non_adjacent_or_backward_transitions_are_rejected(current, requested):
             requested_state=requested,
             evidence={},
         )
+
+
+def _qualified_promotion_evidence(family_id="trend_breakout", family_version="v2"):
+    keys = (
+        "qualified_paper_outcome_sample_met",
+        "outcome_lineage_immutable",
+        "net_expectancy_acceptance_passed",
+        "win_rate_target_met",
+        "drawdown_and_tail_risk_passed",
+        "walk_forward_stability_passed",
+        "no_unresolved_critical_incidents",
+    )
+    evidence = _evidence(keys)
+    evidence["qualified_paper_outcome_sample_met"].update({
+        "family_id": family_id,
+        "family_version": family_version,
+        "valid_independent_oos_outcomes": 100,
+        "independent_oos_verified": True,
+        "costs_verified": True,
+        "win_rate_pct": 90.1,
+        "net_expectancy_after_costs": 0.05,
+        "oos_dataset_sha256": "a" * 64,
+        "fee_schedule_sha256": "b" * 64,
+        "slippage_model_sha256": "c" * 64,
+    })
+    return evidence
+
+
+def test_qualified_paper_requires_100_valid_independent_oos_outcomes_and_verified_costs():
+    evidence = _qualified_promotion_evidence()
+    result = assess_family_promotion(
+        family_id="trend_breakout",
+        family_version="v2",
+        current_state="PAPER_CANDIDATE",
+        requested_state="QUALIFIED_PAPER",
+        evidence=evidence,
+    )
+    assert result.status == "ELIGIBLE_FOR_OWNER_REVIEW"
+    assert result.execution_enabled is False
+    assert result.orders_placed is False
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("valid_independent_oos_outcomes", 99),
+        ("independent_oos_verified", False),
+        ("costs_verified", False),
+        ("win_rate_pct", 90.0),
+        ("net_expectancy_after_costs", 0.0),
+        ("slippage_model_sha256", "not-a-sha256"),
+        ("family_id", "range_mean_reversion"),
+    ],
+)
+def test_invalid_or_insufficient_oos_sample_blocks_qualification(field, value):
+    evidence = _qualified_promotion_evidence()
+    evidence["qualified_paper_outcome_sample_met"][field] = value
+    result = assess_family_promotion(
+        family_id="trend_breakout",
+        family_version="v2",
+        current_state="PAPER_CANDIDATE",
+        requested_state="QUALIFIED_PAPER",
+        evidence=evidence,
+    )
+    assert result.status == "BLOCKED"
+    assert "qualified_paper_outcome_sample_met" in result.failed_evidence
