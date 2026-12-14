@@ -1012,3 +1012,14 @@ Exact PR #605 head `7a3554f1d868f5fbec789cc644d522727978105e` subsequently compl
 - The hot-tail defaults are initial limits only. Change them only with measured disk-growth, replay-latency, CPU and recovery evidence.
 - #604 and #605 remain OPEN / Draft / HOLD / unmerged. Keep the zero-qualified-paper-trade P0 priority intact; this raw-source work does not supersede it or authorize strategy/threshold changes.
 - No production VPS file, Journal, timer, service, release pointer, risk/policy, authority, order, leverage or capital state changed.
+
+
+### Final exact-head hardening — 2026-12-14
+
+- Latest code/test head before this documentation-only update: `f240626ec6a0881cfdad5c29ed79eff908b6a83e`.
+- Exact-head GitHub Actions: **3/3 successful**. Full repository regression: **1,945 passed + 84 subtests**, zero failures; dashboard-native and browser-render workflows passed.
+- Additional fail-closed review found and fixed an ambiguity: an existing `.segments/` directory with a missing `manifest.json` must not be treated as an ordinary unsegmented file. Capture now rejects this state as `RAW_SOURCE_SEGMENT_MANIFEST_MISSING`; a regression test covers it.
+- The shared-lock capture change also preserves the existing unsafe-path error contract for symlinked parents and avoids creating parent/lock paths when a source file is missing.
+- With the initial hot-tail limits and a 15-minute Mother snapshot cadence, a cadence-based estimate for raw hot-tail artifact bytes alone is approximately **8.36 MB/day / 239 MiB per 30 days**: 1m 64 KiB × 96 snapshots/day; 15m 16 KiB × 96/day; 1h 16 KiB × 24/day; 4h 16 KiB × 6/day. This is not a measured total-store bound. It excludes manifest versions, compressed segments, News, metadata and other artifacts. The manifest versions can grow over time and still require reference-aware retention/GC.
+- No production collector deployment, live feed segmentation, 24-hour soak, current-head full copied-data Mother replay, reference-aware GC, or independent maintainer approval. #604/#605 remain OPEN / Draft / HOLD / unmerged.
+- No production VPS, Journal, timer, service, release pointer, risk/policy, authority, order, leverage or capital state changed.
