@@ -128,6 +128,7 @@ def test_paired_oos_tournament_accepts_only_preregistered_verified_evidence(tmp_
     report = run_competition_cycle(tmp_path)
     assert report["status"] == "TOURNAMENT_EVALUATED"
     assert report["hypotheses_tested"] == 1
+    assert report["hypothesis_state_gate"]["transitions_to_testing"] == 1
     assert report["family_evidence_audit"]["families"]["trend_breakout"]["candidate_count"] == 200
     result = report["tournament"]["results"][0]
     assert result["status"] == "ACCEPTED"
@@ -212,6 +213,9 @@ def test_tournament_rejects_rows_that_fail_family_audit_even_if_local_flags_pass
     assert report["family_evidence_audit"]["eligible_outcomes"] == 0
     assert report["hypotheses_tested"] == 0
     assert report["status"] == "WAITING_FOR_PREREGISTERED_INDEPENDENT_OOS_EVIDENCE"
+    assert report["hypothesis_state_gate"]["transitions_to_testing"] == 0
+    ledger_rows = [json.loads(line) for line in ledger.read_text().splitlines()]
+    assert ledger_rows[-1]["status"] == "PREREGISTERED"
     assert report["safety"]["policy_mutation_enabled"] is False
     assert report["safety"]["execution_enabled"] is False
 
