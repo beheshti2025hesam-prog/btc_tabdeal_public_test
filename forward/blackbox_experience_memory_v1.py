@@ -689,6 +689,9 @@ def append_hypothesis_events(path: str | Path, events: Iterable[dict[str, Any]])
             preregistration_sha256=prereg,
             source_manifest_sha256=manifest,
         )
+        if event.get("status") in ("PREREGISTERED", "TESTING", "ACCEPTED", "REJECTED", "INCONCLUSIVE"):
+            if not isinstance(event.get("rationale"), str) or not event.get("rationale", "").strip():
+                raise ValueError("HYPOTHESIS_TRANSITION_REQUIRES_RATIONALE")
         if previous != "DISCOVERED":
             if prereg != state.get("preregistration_sha256") or manifest != state.get("source_manifest_sha256"):
                 raise ValueError("HYPOTHESIS_PREREGISTRATION_HASH_CHANGED")
