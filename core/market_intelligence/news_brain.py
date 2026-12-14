@@ -21,8 +21,6 @@ import struct
 import time
 from typing import Iterable, Mapping, Sequence
 
-_SYSTEM_DNS_RESOLUTION_SLOT = threading.BoundedSemaphore(1)
-
 from .news_education_v1 import build_news_item_interpretation_v1
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen, HTTPRedirectHandler, build_opener
@@ -31,6 +29,8 @@ from pathlib import Path
 import json
 import re
 import xml.etree.ElementTree as ET
+
+_SYSTEM_DNS_RESOLUTION_SLOT = threading.BoundedSemaphore(1)
 
 
 @dataclass(frozen=True)
