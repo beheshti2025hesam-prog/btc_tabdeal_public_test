@@ -2,6 +2,7 @@ import json
 import socket
 import struct
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from datetime import datetime, timezone
@@ -418,6 +419,15 @@ class NewsBrainTests(unittest.TestCase):
         )
         packet = struct.pack("!HHHHHH", transaction_id, 0x8180, 1, 2, 0, 0) + question + answers
         self.assertEqual(_parse_dns_a_response(packet, transaction_id, "www.example.com"), ["2.21.69.40"])
+
+    def test_system_dns_resolution_wait_is_bounded(self):
+        from core.market_intelligence import news_brain
+        with patch.object(news_brain.socket, "getaddrinfo", side_effect=lambda *args: (time.sleep(0.3), [])[1]):
+            started = time.monotonic()
+            addresses = news_brain._system_ipv4_addresses("slow.example", timeout_seconds=0.03)
+            elapsed = time.monotonic() - started
+        self.assertEqual(addresses, [])
+        self.assertLess(elapsed, 0.15)
 
     def test_dns_fallback_retries_next_cdn_address_after_timeout(self):
         from core.market_intelligence import news_brain
