@@ -933,3 +933,37 @@ The recovery restore cleanup review note above is narrowed by a fresh exact-sour
 6. Rerun isolated numerical property tests, full strategy/risk regression, and counterfactual validation after any proposed code change. No production deployment, Paper authority change or live trading without separate approval.
 
 **Session ruling:** the float-based exact-3R rejection is confirmed; the latest NO_TRADE cohort is primarily caused by confirmation and candidate-authorization gates, not demonstrated decimal arithmetic failures. The precision defect is a valid P0 correction, but no fix has yet been applied.
+
+
+## 2026-12-14 — Raw-source replay stack refresh and storage-growth gate
+
+### Corrected implementation status — reuse existing work
+
+- The earlier 2026-12-14 checkpoint statement that no source-artifact implementation was complete is superseded by the existing PR stack discovered and revalidated today:
+  - PR #604 implements the content-addressed, exact-byte source artifact store/resolver. Current head: `8a3a7c83f7dba884a04f4434b04cd090ba094208`; exact-head Actions: **3/3 successful**.
+  - PR #605 integrates the store with Mother capture, Journal evidence, recovery dependency closure, and full read-only replay. Current head: `aa6130deb96fd0572d04fa505e9c4b6b6c04e0b2`; exact-head Actions: **3/3 successful**.
+  - #605 is directly stacked on #604. Both remain OPEN / Draft / HOLD / unmerged. Review comments exist, but the submitted review records are from the PR owner; independent maintainer approval is still absent.
+- #605 includes no-follow source capture, bounded Zstandard restore, recovery dependency closure, seven-specialist replay, and a compact Evaluation journal projection. Its documented full copied-data replay was last repeated on code/test head `b4036df6150048eb4c931b03aab15510a65510a0`; current head `aa6130d...` is 30 commits ahead and has green exact-head CI, but that manual real-bundle replay has not been repeated on the current head. Do not claim current-head copied-data acceptance.
+- Do not create another artifact store, Journal writer, Mother orchestrator, or duplicate replay branch. Continue from #604 → #605.
+
+### New measured storage risk — not yet bounded
+
+Read-only VPS measurements on the current persisted Gate.io inputs:
+
+- 15m source: **1,393,050 B / 4,137 rows**.
+- 1h source: **578,646 B / 1,720 rows**.
+- 4h source: **271,829 B / 805 rows**.
+- 1m source file: **9,608,953 B / 28,787 rows**. Its existing sealed manifest covers **9,095,227 B / 27,272 rows**; the changing unsealed hot tail is **513,726 B / 1,515 rows**.
+- Mother Journal writer cadence is 15 minutes (**96 captures/day**). #605 stores exact whole-file artifacts for unsegmented 15m/1h/4h feeds and an exact hot-tail artifact for the segmented 1m feed. Content-addressing deduplicates identical bytes, but a newly closed candle changes the corresponding whole-file/hot-tail hash; stable historical prefixes in the unsegmented files are therefore stored again.
+- Steady-state estimate, assuming each feed changes at its candle cadence and every 15-minute Mother run captures the source: approximately **198.6 MB/day / 5.96 GB per 30 days (5.55 GiB/month)** for these four market inputs alone. This excludes News, runtime code/config, manifests, and other artifacts. It is an estimate from current file sizes and capture cadence, not observed artifact-store growth.
+- The compact Evaluation projection estimate in #605 (**1.06 MiB/day**) covers that projection only; it does not bound the market-source artifact growth above. The current #604/#605 implementation has no complete retention/garbage-collection policy for source artifacts.
+
+### Required next gate — stable chunk reuse, exact replay, bounded retention
+
+1. Preserve exact original JSONL record bytes; do not normalize them and label the result as raw bytes.
+2. For unsegmented 15m/1h/4h sources, add stable UTC-time-bucketed immutable chunks so only the active bucket changes; each Journal event binds an immutable compact manifest of chunk refs and exact whole-source digest/count/time ranges.
+3. Reuse #604's content-addressed store and #605's capture/replay path. Keep the existing sealed 1m segment package compatible; do not add a competing archive or rewrite the live collector merely to make a test pass.
+4. Add tests proving byte-for-byte reconstruction, unchanged-chunk dedup across consecutive snapshots, changed-tail isolation, malformed/gap/duplicate rejection, manifest tamper rejection, and full Mother replay from the reconstructed source bytes.
+5. Define reference-aware retention only after the Journal retention boundary and every live/replay reference are enumerated. Never delete an artifact merely because it is old; preserve every referenced digest. Prove a bounded disk envelope and safe GC behavior in an isolated test before any production capture or cleanup.
+
+**Ruling:** #604/#605 have implemented the missing raw-source artifact and replay mechanism, but they are not accepted or deployed. The newly measured source-artifact growth estimate is a material storage blocker under the <10 GB application-footprint target. Keep both PRs Draft/HOLD until stable chunk reuse, reference-safe retention, current-head copied-data replay, and independent maintainer review are complete. No VPS file, production Journal, timer, service, release pointer, policy, authority, order, leverage, or capital state was changed in this audit.
