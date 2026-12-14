@@ -9,6 +9,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
+import math
 import os
 import fcntl
 from pathlib import Path
@@ -102,7 +103,8 @@ class NewsMonitorV1:
                         age_minutes = (started - published.astimezone(timezone.utc)).total_seconds() / 60
                         row["newest_age_minutes"] = round(age_minutes, 1)
                         max_age_hours = getattr(self.brain, "max_age_hours", DEFAULT_NEWS_MAX_AGE_HOURS)
-                        if isinstance(max_age_hours, bool) or not isinstance(max_age_hours, (int, float)) or max_age_hours <= 0:
+                        if (isinstance(max_age_hours, bool) or not isinstance(max_age_hours, (int, float))
+                                or not math.isfinite(max_age_hours) or max_age_hours <= 0):
                             max_age_hours = DEFAULT_NEWS_MAX_AGE_HOURS
                         max_age_minutes = max_age_hours * 60
                         row["freshness_status"] = (
@@ -114,7 +116,10 @@ class NewsMonitorV1:
                         row["freshness_status"] = "unknown"
                         row["newest_age_minutes"] = None
                 row["freshness_threshold_hours"] = getattr(self.brain, "max_age_hours", DEFAULT_NEWS_MAX_AGE_HOURS)
-                if isinstance(row["freshness_threshold_hours"], bool) or not isinstance(row["freshness_threshold_hours"], (int, float)) or row["freshness_threshold_hours"] <= 0:
+                if (isinstance(row["freshness_threshold_hours"], bool)
+                        or not isinstance(row["freshness_threshold_hours"], (int, float))
+                        or not math.isfinite(row["freshness_threshold_hours"])
+                        or row["freshness_threshold_hours"] <= 0):
                     row["freshness_threshold_hours"] = DEFAULT_NEWS_MAX_AGE_HOURS
                 row["freshness_threshold_minutes"] = HIGH_IMPACT_CONFIRMATION_WINDOW_MINUTES
                 row["future_tolerance_minutes"] = NEWS_FUTURE_CLOCK_TOLERANCE_MINUTES
