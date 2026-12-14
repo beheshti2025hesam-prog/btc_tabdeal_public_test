@@ -179,8 +179,10 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
             candidate = candidates.get(candidate_id)
             if candidate is None:
                 reasons.append("CANDIDATE_LINK_MISSING")
-            elif candidate.get("final_gate_decision") not in ("LONG", "SHORT"):
-                reasons.append("CANDIDATE_NOT_GATE_APPROVED")
+            elif candidate.get("preapproval_paper_eligible") is not True:
+                reasons.append("CANDIDATE_NOT_PAPER_ELIGIBLE")
+            elif candidate.get("execution_enabled") is not False or candidate.get("orders_placed") is not False:
+                reasons.append("CANDIDATE_PAPER_SAFETY_FLAGS_INVALID")
             elif not _valid_sha(candidate.get("source_record_sha256")) or outcome.get("candidate_source_sha256") != candidate.get("source_record_sha256"):
                 reasons.append("CANDIDATE_SOURCE_HASH_LINK_INVALID")
             if not _valid_sha(outcome.get("source_record_sha256")):
