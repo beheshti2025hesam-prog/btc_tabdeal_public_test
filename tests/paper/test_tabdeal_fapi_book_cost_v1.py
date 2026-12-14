@@ -59,7 +59,7 @@ def test_opaque_last_update_id_is_never_used_as_a_sequence_capability():
     assert a.status == b.status == "ESTIMATED_READ_ONLY_SNAPSHOT"
 
 
-@pytest.mark.parametrize("age", [-1, 2001, 5000])
+@pytest.mark.parametrize("age", [-0.1, 2000.1, 2001, 5000])
 def test_stale_or_future_snapshot_fails_closed(age):
     with pytest.raises(BookCostError, match="BOOK_SNAPSHOT_STALE_OR_FUTURE"):
         estimate_book_cost(
