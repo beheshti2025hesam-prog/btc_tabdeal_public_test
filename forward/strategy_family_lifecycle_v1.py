@@ -15,6 +15,11 @@ from typing import Any, Mapping
 MINIMUM_VALID_INDEPENDENT_OOS_OUTCOMES = 100
 MINIMUM_WIN_RATE_PCT = 90.0
 
+
+def _is_immutable_evidence_ref(value: Any) -> bool:
+    """Accept only content-addressed SHA-256 references from the verifier."""
+    return isinstance(value, str) and re.fullmatch(r"sha256:[0-9a-f]{64}", value) is not None
+
 LIFECYCLE_STATES = (
     "RESEARCH_ONLY",
     "SHADOW",
@@ -107,11 +112,18 @@ def assess_family_promotion(
 ) -> PromotionAssessment:
     """Assess one adjacent lifecycle transition; never promote or authorize.
 
-    Each evidence item must be a mapping with status='PASS' and a non-empty
-    evidence_id. A missing, malformed, unverified, or failed item blocks review.
+    Each evidence item must bind the exact family/version and required evidence key,
+    have status='PASS', and carry a content-addressed SHA-256 evidence_id. The caller
+    must resolve and verify the referenced artifact before supplying the item. A
+    missing, malformed, cross-family, unverified, or failed item blocks review.
     """
-    if not family_id.strip() or not family_version.strip():
+    if (
+        not isinstance(family_id, str) or not family_id.strip()
+        or not isinstance(family_version, str) or not family_version.strip()
+    ):
         raise ValueError("family identity and version are required")
+    if not isinstance(evidence, Mapping):
+        raise ValueError("evidence must be a mapping")
     if current_state not in LIFECYCLE_STATES or requested_state not in LIFECYCLE_STATES:
         raise ValueError("unknown lifecycle state")
 
@@ -134,7 +146,12 @@ def assess_family_promotion(
             failed.append(key)
             continue
         evidence_id = item.get("evidence_id")
-        if not isinstance(evidence_id, str) or not evidence_id.strip():
+        if (
+            item.get("family_id") != family_id
+            or item.get("family_version") != family_version
+            or item.get("evidence_key") != key
+            or not _is_immutable_evidence_ref(evidence_id)
+        ):
             failed.append(key)
             continue
 
