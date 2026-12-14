@@ -388,6 +388,15 @@ def sync_paper_ledger_outcomes_to_canonical():
    raise ValueError("PAPER_LEDGER_REPLAY_NOT_VERIFIED")
   candidates=read_jsonl_records(CAND) if CAND.exists() or has_sealed_segments(CAND) else []
   entries=read_jsonl_entries(ledger_path)
+  run_manifest_rows=read_jsonl_records(RUN_MANIFEST) if RUN_MANIFEST.exists() or has_sealed_segments(RUN_MANIFEST) else []
+  run_manifest_roots={}
+  for row in run_manifest_rows:
+   if not isinstance(row,dict) or not isinstance(row.get('code_release_id'),str):
+    continue
+   release_id=row['code_release_id']
+   release_root=CODE_ROOT if CODE_ROOT.name==release_id else CODE_ROOT.parent/release_id
+   if release_root.is_dir():
+    run_manifest_roots[release_id]=release_root
   records=project_closed_paper_positions(
    ledger_entries=entries,
    candidate_rows=candidates,
@@ -398,19 +407,8 @@ def sync_paper_ledger_outcomes_to_canonical():
    fee_fraction_per_side=config.get('fee_fraction_per_side'),
    slippage_fraction_per_side=config.get('slippage_fraction_per_side'),
    cost_model_evidence=config.get('cost_model_evidence'),
-   run_manifest_rows=(run_manifest_rows := (read_jsonl_records(RUN_MANIFEST) if RUN_MANIFEST.exists() or has_sealed_segments(RUN_MANIFEST) else [])),
-   run_manifest_roots={
-    str(row.get('code_release_id')): (
-     CODE_ROOT if CODE_ROOT.name == str(row.get('code_release_id'))
-     else CODE_ROOT.parent / str(row.get('code_release_id'))
-    )
-    for row in run_manifest_rows
-    if isinstance(row,dict) and isinstance(row.get('code_release_id'),str)
-    and (
-     CODE_ROOT.name == str(row.get('code_release_id'))
-     or (CODE_ROOT.parent / str(row.get('code_release_id'))).is_dir()
-    )
-   },
+   run_manifest_rows=run_manifest_rows,
+   run_manifest_roots=run_manifest_roots,
    expected_execution_venue=config.get('execution_venue'),
    expected_market_type=config.get('market_type'),
   )
