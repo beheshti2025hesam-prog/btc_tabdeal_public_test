@@ -1,9 +1,9 @@
 """Research-only indicator strategy family built on the validated universal indicator engine."""
 from __future__ import annotations
 from dataclasses import dataclass, asdict
-from decimal import Decimal
-from math import inf, nextafter
 from typing import Any
+
+from core.risk.decimal_math import normalize_serialized_rr_geometry
 
 FAMILY_ID = "indicator_strategy"
 FAMILY_VERSION = "hes-indicator-strategy-family-v1.0.0"
@@ -104,48 +104,25 @@ def geometry(candidate: IndicatorCandidate, entry: float):
         stop = entry - candidate.stop_distance
         target = entry + candidate.target_distance
         valid = 0 < stop < entry < target
-        target_direction = inf
     elif candidate.direction == "SHORT":
         stop = entry + candidate.stop_distance
         target = entry - candidate.target_distance
         valid = 0 < target < entry < stop
-        target_direction = -inf
     else:
         raise ValueError("INVALID_DIRECTION")
     if not valid:
         return None
-
-    # Match the strict Decimal comparison used by the downstream Risk Gate.
-    # Float arithmetic can place an intended 3R target a few ULPs inside the
-    # boundary; move only the target outward, never relax the 3R requirement.
     try:
-        entry_decimal = Decimal(str(entry))
-        stop_decimal = Decimal(str(stop))
-        target_decimal = Decimal(str(target))
-        if not all(value.is_finite() for value in (entry_decimal, stop_decimal, target_decimal)):
-            return None
-        risk_distance = abs(entry_decimal - stop_decimal)
-        if risk_distance <= 0:
-            return None
-        minimum_rr = Decimal(str(RR_TARGET))
-        for _ in range(8):
-            actual_rr = abs(target_decimal - entry_decimal) / risk_distance
-            if actual_rr >= minimum_rr:
-                break
-            target = nextafter(target, target_direction)
-            target_decimal = Decimal(str(target))
-        else:
-            return None
-        if not target_decimal.is_finite() or actual_rr < minimum_rr:
-            return None
+        entry, stop, target, actual_rr = normalize_serialized_rr_geometry(
+            candidate.direction, entry, stop, target, RR_TARGET, max_target_steps=8
+        )
     except (ArithmeticError, TypeError, ValueError):
         return None
-
     return {
-        "entry": float(entry),
-        "stop_loss": float(stop),
-        "take_profit": float(target),
-        "rr": float(actual_rr),
+        "entry": entry,
+        "stop_loss": stop,
+        "take_profit": target,
+        "rr": actual_rr,
     }
 
 
