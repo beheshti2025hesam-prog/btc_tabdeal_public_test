@@ -16,6 +16,13 @@ def _sha(path):
 def _write_family_fixture(root, outcomes, candidates, *, attributed_candidates=None, attributed_outcomes=None):
     base = root / "data" / "forward"
     base.mkdir(parents=True, exist_ok=True)
+    for row in candidates:
+        if row.get("event_type") == "PAPER_CANDIDATE":
+            row.setdefault("preapproval_paper_eligible", True)
+            row.setdefault("execution_enabled", False)
+            row.setdefault("orders_placed", False)
+        elif row.get("event_type") == "SHADOW_CANDIDATE":
+            row.setdefault("preapproval_paper_eligible", False)
     family_id = "trend_breakout"
     journal = base / "strategy_family_trend_breakout_results_v1.jsonl"
     journal.write_text("".join(json.dumps(x, sort_keys=True) + "\n" for x in candidates + outcomes))
@@ -105,8 +112,9 @@ def test_paired_oos_tournament_accepts_only_preregistered_verified_evidence(tmp_
             cid = f"{role.lower()}-c{i}"
             candidates.append({"event_type": "PAPER_CANDIDATE", "event_id": cid,
                                "family_id": "trend_breakout", "family_version": "family-v1",
-                               "final_gate_decision": "LONG", "run_id": "run-1",
-                               "source_record_sha256": "c" * 64})
+                               "final_gate_decision": "NO_TRADE", "preapproval_paper_eligible": True,
+                               "execution_enabled": False, "orders_placed": False,
+                               "run_id": "run-1", "source_record_sha256": "c" * 64})
             row = {
                 "event_type": "PAPER_OUTCOME", "event_id": f"{role.lower()}-o{i}",
                 "family_id": "trend_breakout", "family_version": "family-v1", "run_id": "run-1",
