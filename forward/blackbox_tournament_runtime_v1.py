@@ -340,9 +340,19 @@ def _latest_hypothesis_states(path: Path) -> dict[str, dict[str, Any]]:
         if not hid:
             continue
         if row.get("event_type") == "DISCOVERY":
-            latest[hid] = {"status": "DISCOVERED", "evidence_sha256": None}
+            latest[hid] = {
+                "status": "DISCOVERED",
+                "evidence_sha256": None,
+                "preregistration_sha256": None,
+                "source_manifest_sha256": None,
+            }
         elif row.get("event_type") == "STATUS_TRANSITION":
-            latest[hid] = {"status": row.get("status"), "evidence_sha256": row.get("evidence_sha256")}
+            latest[hid] = {
+                "status": row.get("status"),
+                "evidence_sha256": row.get("evidence_sha256"),
+                "preregistration_sha256": row.get("preregistration_sha256"),
+                "source_manifest_sha256": row.get("source_manifest_sha256"),
+            }
     return latest
 
 
@@ -361,39 +371,81 @@ def run_competition_cycle(data_root: str | Path) -> dict[str, Any]:
     )
     hypothesis_ledger = base / "blackbox_hypothesis_events_v1.jsonl"
     states = _latest_hypothesis_states(hypothesis_ledger)
-    eligible_rows = [r for r in evidence_rows if states.get(r["hypothesis_id"], {}).get("status") in ("TESTING", "INCONCLUSIVE")]
+    eligible_rows = []
+    manifest_mismatch_rows = 0
+    for row in evidence_rows:
+        state = states.get(row["hypothesis_id"], {})
+        if state.get("status") not in ("PREREGISTERED", "TESTING", "INCONCLUSIVE"):
+            continue
+        if (
+            row.get("preregistration_sha256") != state.get("preregistration_sha256")
+            or row.get("source_manifest_sha256") != state.get("source_manifest_sha256")
+        ):
+            manifest_mismatch_rows += 1
+            continue
+        eligible_rows.append(row)
+
     transitions = []
-    if eligible_rows:
-        for row in eligible_rows:
-            state = states[row["hypothesis_id"]]
-            if state["status"] == "INCONCLUSIVE" and state.get("evidence_sha256") != canonical_sha256(row):
-                event = build_hypothesis_transition_event(
-                    hypothesis_id=row["hypothesis_id"], previous_status="INCONCLUSIVE",
-                    next_status="TESTING", rationale="New independently verified evidence snapshot; reopen testing.")
-                transitions.append(event)
-        if transitions:
-            append_hypothesis_events(hypothesis_ledger, transitions)
-            states = _latest_hypothesis_states(hypothesis_ledger)
-        testing = [r for r in eligible_rows if states.get(r["hypothesis_id"], {}).get("status") == "TESTING"]
-        results = evaluate_hypothesis_tournament(testing) if testing else {"results": [], "safety": {"execution_enabled": False, "orders_placed": False, "policy_mutation_enabled": False}}
-        final_events = []
-        for result in results.get("results", []):
-            if result["status"] in ("ACCEPTED", "REJECTED", "INCONCLUSIVE"):
-                final_events.append(build_hypothesis_transition_event(
-                    hypothesis_id=result["hypothesis_id"], previous_status="TESTING",
-                    next_status=result["status"], evidence_sha256=result["evidence_sha256"],
-                    rationale="Automated paired exact OOS net-R sign test with Holm correction; see immutable tournament report."))
-        if final_events:
-            append_hypothesis_events(hypothesis_ledger, final_events)
-        status = "TOURNAMENT_EVALUATED"
-    else:
-        results = {"results": [], "safety": {"execution_enabled": False, "orders_placed": False, "policy_mutation_enabled": False}}
-        status = "WAITING_FOR_PREREGISTERED_INDEPENDENT_OOS_EVIDENCE"
+    for row in eligible_rows:
+        state = states[row["hypothesis_id"]]
+        if state["status"] == "PREREGISTERED":
+            transitions.append(build_hypothesis_transition_event(
+                hypothesis_id=row["hypothesis_id"],
+                previous_status="PREREGISTERED",
+                next_status="TESTING",
+                preregistration_sha256=state["preregistration_sha256"],
+                source_manifest_sha256=state["source_manifest_sha256"],
+                rationale="First verified TRAIN/OOS evidence rows match the pinned preregistration and source manifest.",
+            ))
+        elif state["status"] == "INCONCLUSIVE" and state.get("evidence_sha256") != canonical_sha256(row):
+            transitions.append(build_hypothesis_transition_event(
+                hypothesis_id=row["hypothesis_id"],
+                previous_status="INCONCLUSIVE",
+                next_status="TESTING",
+                preregistration_sha256=state["preregistration_sha256"],
+                source_manifest_sha256=state["source_manifest_sha256"],
+                rationale="New independently verified evidence snapshot under the unchanged preregistration; reopen testing.",
+            ))
+    if transitions:
+        append_hypothesis_events(hypothesis_ledger, transitions)
+        states = _latest_hypothesis_states(hypothesis_ledger)
+
+    testing = [
+        row for row in eligible_rows
+        if states.get(row["hypothesis_id"], {}).get("status") == "TESTING"
+        and row.get("preregistration_sha256") == states[row["hypothesis_id"]].get("preregistration_sha256")
+        and row.get("source_manifest_sha256") == states[row["hypothesis_id"]].get("source_manifest_sha256")
+    ]
+    results = evaluate_hypothesis_tournament(testing) if testing else {
+        "results": [],
+        "safety": {"execution_enabled": False, "orders_placed": False, "policy_mutation_enabled": False},
+    }
+    final_events = []
+    for result in results.get("results", []):
+        if result["status"] in ("ACCEPTED", "REJECTED", "INCONCLUSIVE"):
+            state = states[result["hypothesis_id"]]
+            final_events.append(build_hypothesis_transition_event(
+                hypothesis_id=result["hypothesis_id"],
+                previous_status="TESTING",
+                next_status=result["status"],
+                evidence_sha256=result["evidence_sha256"],
+                preregistration_sha256=state["preregistration_sha256"],
+                source_manifest_sha256=state["source_manifest_sha256"],
+                rationale="Automated paired exact OOS net-R sign test with Holm correction; see immutable tournament report.",
+            ))
+    if final_events:
+        append_hypothesis_events(hypothesis_ledger, final_events)
+    status = "TOURNAMENT_EVALUATED" if testing else "WAITING_FOR_PREREGISTERED_INDEPENDENT_OOS_EVIDENCE"
     report = {
         "schema": "hes_blackbox_continuous_tournament_v1",
         "status": status, "generated_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
         "family_evidence_audit": family_audit, "evidence_collection": evidence_counts,
         "hypotheses_with_eligible_evidence": len(evidence_rows),
+        "hypothesis_state_gate": {
+            "registered_hash_matched_rows": len(eligible_rows),
+            "manifest_mismatch_rows": manifest_mismatch_rows,
+            "transitions_to_testing": sum(1 for event in transitions if event.get("previous_status") == "PREREGISTERED"),
+        },
         "hypotheses_tested": len(results.get("results", [])),
         "tournament": results,
         "safety": {"execution_enabled": False, "orders_placed": False,
