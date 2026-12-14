@@ -7,8 +7,13 @@ or treats research observations as qualified outcomes.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
+import re
 from typing import Any, Mapping
 
+
+MINIMUM_VALID_INDEPENDENT_OOS_OUTCOMES = 100
+MINIMUM_WIN_RATE_PCT = 90.0
 
 LIFECYCLE_STATES = (
     "RESEARCH_ONLY",
@@ -131,6 +136,38 @@ def assess_family_promotion(
         if not isinstance(evidence_id, str) or not evidence_id.strip():
             failed.append(key)
             continue
+
+        if key == "qualified_paper_outcome_sample_met":
+            count = item.get("valid_independent_oos_outcomes")
+            win_rate = item.get("win_rate_pct")
+            net_expectancy = item.get("net_expectancy_after_costs")
+            hashes = (
+                item.get("oos_dataset_sha256"),
+                item.get("fee_schedule_sha256"),
+                item.get("slippage_model_sha256"),
+            )
+            valid_sample = (
+                item.get("family_id") == family_id
+                and item.get("family_version") == family_version
+                and item.get("independent_oos_verified") is True
+                and item.get("costs_verified") is True
+                and isinstance(count, int)
+                and not isinstance(count, bool)
+                and count >= MINIMUM_VALID_INDEPENDENT_OOS_OUTCOMES
+                and isinstance(win_rate, (int, float))
+                and not isinstance(win_rate, bool)
+                and math.isfinite(float(win_rate))
+                and float(win_rate) > MINIMUM_WIN_RATE_PCT
+                and isinstance(net_expectancy, (int, float))
+                and not isinstance(net_expectancy, bool)
+                and math.isfinite(float(net_expectancy))
+                and float(net_expectancy) > 0
+                and all(isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) for value in hashes)
+            )
+            if not valid_sample:
+                failed.append(key)
+                continue
+
         evidence_ids.append(evidence_id.strip())
 
     status = "ELIGIBLE_FOR_OWNER_REVIEW" if not missing and not failed else "BLOCKED"
