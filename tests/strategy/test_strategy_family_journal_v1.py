@@ -124,6 +124,12 @@ def test_trend_and_range_results_are_projected_to_separate_idempotent_journals(t
     assert {row["family_id"] for row in range_rows} == {"range_mean_reversion"}
     assert trend_rows[1]["outcome"] == "losses"
     assert range_rows[1]["outcome"] == "wins"
+    # Historical rows without explicit evidence stay unqualified; projection never infers it.
+    assert trend_rows[1]["costs_verified"] is None
+    assert trend_rows[1]["fee_schedule_sha256"] is None
+    assert trend_rows[1]["slippage_evidence_sha256"] is None
+    assert trend_rows[1]["preregistered"] is None
+    assert trend_rows[1]["sample_role"] is None
     assert len(trend_rows[1]["candidate_source_sha256"]) == 64
     assert len(range_rows[1]["source_record_sha256"]) == 64
     assert all(row["execution_enabled"] is False and row["orders_placed"] is False
@@ -457,3 +463,42 @@ def test_unprovenanced_legacy_family_paper_projection_is_not_attributed(tmp_path
     assert result["families"]["trend_breakout"]["candidate_count"] == 0
     assert result["families"]["trend_breakout"]["outcome_count"] == 0
     assert not (tmp_path / "family-results" / FAMILY_FILES["trend_breakout"]).exists()
+
+
+def test_outcome_projection_preserves_explicit_cost_and_train_oos_provenance(tmp_path):
+    candidates = tmp_path / "candidates.jsonl"
+    outcomes = tmp_path / "outcomes.jsonl"
+    candidate = _candidate("trend-candidate-with-evidence", "UPTREND")
+    outcome = _outcome("trend-outcome-with-evidence", "trend-candidate-with-evidence", "wins")
+    evidence = {
+        "costs_verified": True,
+        "fee_schedule_sha256": "a" * 64,
+        "slippage_evidence_sha256": "b" * 64,
+        "preregistered": True,
+        "preregistration_sha256": "c" * 64,
+        "source_manifest_sha256": "d" * 64,
+        "hypothesis_status": "TESTING",
+        "sample_role": "OOS",
+        "independent_oos": True,
+        "chronological_purged": True,
+        "net_R": 0.25,
+        "baseline_net_R": 0.10,
+        "baseline_source_sha256": "e" * 64,
+        "multiple_testing_family": "trend-breakout-family-v1",
+        "short_economics_validated": True,
+        "provenance_complete": True,
+        "unmatched": 0,
+        "unscorable": 0,
+    }
+    outcome.update(evidence)
+    _write(candidates, [candidate])
+    _write(outcomes, [outcome])
+    output = tmp_path / "family-results"
+    sync_strategy_family_result_journals(
+        candidates_path=candidates,
+        outcomes_path=outcomes,
+        output_dir=output,
+    )
+    row = _read(output / FAMILY_FILES["trend_breakout"])[1]
+    for key, value in evidence.items():
+        assert row[key] == value
