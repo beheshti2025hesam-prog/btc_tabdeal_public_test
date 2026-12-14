@@ -275,7 +275,13 @@ def evaluate_strategy_family_paper_lane(
     news = news_context if isinstance(news_context, Mapping) else {}
     news_status = str(news.get("status") or "BLOCKED")
     supplied_vetoes = news.get("veto_flags", [])
-    vetoes = sorted(set(x for x in supplied_vetoes if isinstance(x, str) and x in _NEWS_VETOES)) if isinstance(supplied_vetoes, (list, tuple)) else []
+    if (
+        not isinstance(supplied_vetoes, (list, tuple))
+        or any(not isinstance(item, str) or item not in _NEWS_VETOES for item in supplied_vetoes)
+    ):
+        vetoes = ["NEWS_VETO_EVIDENCE_INVALID"]
+    else:
+        vetoes = sorted(set(supplied_vetoes))
     if news_status != "READY":
         vetoes = sorted(set((*vetoes, "NEWS_CONTEXT_NOT_READY")))
 
