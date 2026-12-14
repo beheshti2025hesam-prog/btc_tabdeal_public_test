@@ -793,7 +793,7 @@ def build_chat_response(
                 if not isinstance(item, Mapping):
                     continue
                 claims.append(_claim("News item", str(item.get("title") or "Untitled") + " · " + str(item.get("source") or "source unknown")))
-                if item.get("freshness") not in {"fresh", "recent"}:
+                if item.get("freshness") not in {"fresh", "aging", "recent"}:
                     uncertainties.append("NEWS_ITEM_FRESHNESS_UNVERIFIED:" + str(item.get("item_id") or "unknown"))
                     continue
                 interpretation = item.get("interpretation")
