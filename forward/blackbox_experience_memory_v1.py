@@ -8,7 +8,7 @@ import fcntl, hashlib, json, math, os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
-from .sealed_jsonl_segments_v1 import _locked, _read_records_unlocked, read_jsonl_records, logical_sha256, has_sealed_segments
+from .sealed_jsonl_segments_v1 import _locked, _read_records_unlocked, read_jsonl_records, logical_sha256, has_sealed_segments, seal_if_over
 
 SCHEMA = "hes_blackbox_experience_event_v1"
 HYPOTHESIS_SCHEMA = "hes_blackbox_hypothesis_event_v1"
@@ -120,6 +120,27 @@ def append_experience_events(path: str | Path, events: Iterable[dict[str, Any]])
                 os.fsync(stream.fileno())
     return counts
 
+
+DEFAULT_EXPERIENCE_MEMORY_MAX_HOT_BYTES = 8 * 1024 * 1024
+
+
+def append_and_seal_experience_events(
+    path: str | Path,
+    events: Iterable[dict[str, Any]],
+    *,
+    max_hot_bytes: int = DEFAULT_EXPERIENCE_MEMORY_MAX_HOT_BYTES,
+) -> dict[str, Any]:
+    """Append idempotently, then seal only an oversized hot tail into verified Zstandard segments.
+
+    This is storage-only: the logical event stream, IDs, ordering and evidence
+    remain unchanged. The caller must explicitly choose the append path;
+    read-only preview never invokes this helper.
+    """
+    if type(max_hot_bytes) is not int or max_hot_bytes < 1:
+        raise ValueError("MAX_HOT_BYTES_INVALID")
+    append_result = append_experience_events(path, events)
+    seal_result = seal_if_over(path, max_hot_bytes=max_hot_bytes)
+    return {"append": append_result, "seal": seal_result}
 
 
 def _normalize_outcome_label(value: Any) -> str:
