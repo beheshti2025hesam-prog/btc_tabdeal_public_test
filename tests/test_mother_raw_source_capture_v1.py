@@ -124,6 +124,19 @@ def test_segmented_source_replay_fails_closed_after_compressed_artifact_tamper(t
         )
 
 
+def test_segmented_source_capture_fails_closed_when_manifest_is_missing(tmp_path):
+    source = tmp_path / "global_market_candles_v1.jsonl"
+    source.write_bytes(_line("source-bytes"))
+    source.with_name(source.name + ".segments").mkdir()
+    with pytest.raises(RawSourceCaptureError, match="RAW_SOURCE_SEGMENT_MANIFEST_MISSING"):
+        _read_source_file(
+            source,
+            artifact_root=tmp_path / "artifacts",
+            timeframe="15m",
+            source_root=tmp_path,
+        )
+
+
 def test_segmented_source_capture_rejects_corrupt_manifest(tmp_path):
     source = tmp_path / "global_market_candles_v1.jsonl"
     source.write_bytes(_line("hot"))
