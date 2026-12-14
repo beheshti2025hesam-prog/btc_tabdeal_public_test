@@ -180,19 +180,24 @@ def test_unknown_family_and_unsupported_direction_fail_closed():
         )
 
 
-def test_oos_is_a_promotion_gate_not_a_candidate_observation_gate():
-    contract = RANGE_MEAN_REVERSION_CONTRACT_V1
+@pytest.mark.parametrize("contract", [TREND_BREAKOUT_CONTRACT_V1, RANGE_MEAN_REVERSION_CONTRACT_V1])
+def test_oos_is_a_promotion_gate_not_a_candidate_observation_gate(contract):
     assert "INDEPENDENT_OUT_OF_SAMPLE_ACCEPTANCE" not in contract.required_gates
     assert contract.promotion_gates == ("INDEPENDENT_OUT_OF_SAMPLE_ACCEPTANCE",)
 
 
 @pytest.mark.parametrize(
-    "contract",
-    [TREND_BREAKOUT_CONTRACT_V1, RANGE_MEAN_REVERSION_CONTRACT_V1],
+    ("contract", "missing_gate"),
+    [
+        (TREND_BREAKOUT_CONTRACT_V1, "FEE_SCHEDULE_PROVENANCE"),
+        (TREND_BREAKOUT_CONTRACT_V1, "SLIPPAGE_MODEL_PROVENANCE"),
+        (RANGE_MEAN_REVERSION_CONTRACT_V1, "FEE_SCHEDULE_PROVENANCE"),
+        (RANGE_MEAN_REVERSION_CONTRACT_V1, "SLIPPAGE_MODEL_PROVENANCE"),
+    ],
 )
-def test_verified_fee_and_slippage_provenance_are_required_for_candidate_evidence(contract):
+def test_verified_fee_and_slippage_provenance_are_required_for_candidate_evidence(contract, missing_gate):
     evidence = _evidence(contract)
-    evidence.pop("FEE_SCHEDULE_PROVENANCE")
+    evidence.pop(missing_gate)
     result = assess_family_gate_contract(
         family_id=contract.family_id,
         family_version=contract.family_version,
@@ -201,4 +206,4 @@ def test_verified_fee_and_slippage_provenance_are_required_for_candidate_evidenc
         gate_evidence=evidence,
     )
     assert result.status == "BLOCKED"
-    assert "FEE_SCHEDULE_PROVENANCE" in result.missing_gates
+    assert missing_gate in result.missing_gates
