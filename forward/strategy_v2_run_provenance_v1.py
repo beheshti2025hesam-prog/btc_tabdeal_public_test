@@ -45,6 +45,22 @@ def source_manifest_sha256(manifest: Mapping[str, object]) -> str:
  raw = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode()
  return hashlib.sha256(raw).hexdigest()
 
+def verify_run_manifest_sources(manifest: Mapping[str, object], root: Path) -> bool:
+ """Re-hash every attested source file from its immutable release directory."""
+ if not validate_run_manifest(manifest):
+  return False
+ root = Path(root)
+ hashes = manifest.get("source_hashes")
+ if not isinstance(hashes, Mapping):
+  return False
+ try:
+  return all(
+   sha256_file(root / relative) == hashes[key]
+   for key, relative in SOURCE_PATHS.items()
+  )
+ except (OSError, KeyError, TypeError, ValueError):
+  return False
+
 def create_run_manifest(*,root:Path,service_name:str,policy_version:str,run_id:str)->dict:
  root=Path(root)
  if not isinstance(run_id,str) or not run_id.startswith("HESV2-") or len(run_id)<12: raise ValueError("invalid Strategy V2 run_id")
