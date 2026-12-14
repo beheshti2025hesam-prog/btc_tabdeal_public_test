@@ -12,6 +12,8 @@ import hashlib
 import json
 from typing import Any
 
+from .strategy_v2_run_provenance_v1 import validate_run_manifest, source_manifest_sha256
+
 LEDGER_SCHEMA = "hes_paper_position_event_v1"
 OPENED = "PAPER_POSITION_OPENED"
 CLOSED = "PAPER_POSITION_CLOSED"
@@ -71,6 +73,37 @@ def _valid_sha(value: Any) -> bool:
     )
 
 
+def _verified_run_manifest(
+    candidate: Mapping[str, Any],
+    run_manifest_rows: Sequence[Mapping[str, Any]],
+) -> Mapping[str, Any] | None:
+    """Verify candidate identity against exactly one immutable, self-hashed run manifest."""
+    run_id = candidate.get("run_id")
+    if not isinstance(run_id, str) or not run_id:
+        return None
+    matches = [
+        row for row in run_manifest_rows
+        if isinstance(row, Mapping) and row.get("run_id") == run_id
+    ]
+    if len(matches) != 1:
+        return None
+    manifest = matches[0]
+    if not validate_run_manifest(manifest):
+        return None
+    if (
+        candidate.get("run_manifest_sha256") != manifest.get("run_manifest_sha256")
+        or candidate.get("source_manifest_sha256") != source_manifest_sha256(manifest)
+        or candidate.get("code_release_id") != manifest.get("code_release_id")
+        or candidate.get("service_name") != manifest.get("service_name")
+        or candidate.get("policy_version") != manifest.get("policy_version")
+        or candidate.get("source_hashes") != manifest.get("source_hashes")
+    ):
+        return None
+    if any(candidate.get(key) != value for key, value in manifest["source_hashes"].items()):
+        return None
+    return manifest
+
+
 def _costs_verified(
     evidence: Any, *, expected_execution_venue: str | None,
     expected_market_type: str | None, expected_symbol: str,
@@ -106,6 +139,7 @@ def project_closed_paper_positions(
     fee_fraction_per_side: Any,
     slippage_fraction_per_side: Any,
     cost_model_evidence: Mapping[str, Any] | None = None,
+    run_manifest_rows: Sequence[Mapping[str, Any]] = (),
     expected_execution_venue: str | None = None,
     expected_market_type: str | None = None,
 ) -> list[dict[str, Any]]:
@@ -212,6 +246,9 @@ def project_closed_paper_positions(
         candidate = candidates.get(candidate_id) if isinstance(candidate_id, str) else None
         if candidate is None:
             raise PaperOutcomeProjectionError("PAPER_CANDIDATE_NOT_FOUND")
+        if not isinstance(run_manifest_rows, Sequence) or isinstance(run_manifest_rows, (str, bytes)):
+            raise PaperOutcomeProjectionError("RUN_MANIFEST_ROWS_INVALID")
+        verified_run_manifest = _verified_run_manifest(candidate, run_manifest_rows)
         candidate_time = candidate.get("candidate_time")
         if type(candidate_time) is not int or candidate_time <= activation_watermark_epoch:
             raise PaperOutcomeProjectionError("PRE_ACTIVATION_CANDIDATE_REJECTED")
@@ -344,7 +381,25 @@ def project_closed_paper_positions(
             "baseline_source_sha256": candidate.get("baseline_source_sha256"),
             "multiple_testing_family": candidate.get("multiple_testing_family"),
             "short_economics_validated": candidate.get("short_economics_validated") is True,
-            "provenance_complete": False,
+            "run_manifest_verified": verified_run_manifest is not None,
+            "run_manifest_sha256": (
+                verified_run_manifest.get("run_manifest_sha256")
+                if verified_run_manifest is not None else None
+            ),
+            "source_manifest_sha256": (
+                source_manifest_sha256(verified_run_manifest)
+                if verified_run_manifest is not None else None
+            ),
+            "provenance_complete": bool(
+                verified_run_manifest is not None
+                and _valid_sha(candidate_hash)
+                and _valid_sha(open_hash)
+                and _valid_sha(close_hash)
+                and _valid_sha(cost_assumption_sha)
+            ),
+            "provenance_rejection_reason": (
+                None if verified_run_manifest is not None else "RUN_MANIFEST_NOT_VERIFIED"
+            ),
             "unmatched": 0,
             "unscorable": 0,
             "execution_enabled": False,
