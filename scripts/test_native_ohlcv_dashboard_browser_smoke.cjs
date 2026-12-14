@@ -115,7 +115,7 @@ const dashboardBaseUrl = process.env.HES_DASHBOARD_SMOKE_BASE_URL || "http://127
         if (responseUrl.pathname === "/static/third_party/lightweight-charts/5.0.8/lightweight-charts.standalone.production.js") {
           chartAssetResponse = { status: response.status(), content_type: response.headers()["content-type"] || null };
         }
-        if (responseUrl.pathname === "/static/hes-mark.svg") {
+        if (responseUrl.pathname === "/static/hes-official-emblem.png") {
           logoAssetResponse = { status: response.status(), content_type: response.headers()["content-type"] || null };
         }
         const url = new URL(response.url());
@@ -277,7 +277,7 @@ const dashboardBaseUrl = process.env.HES_DASHBOARD_SMOKE_BASE_URL || "http://127
     assert.equal(candlePayload.venue, "gateio");
     assert.equal(candlePayload.execution_enabled, false);
     assert.equal(logoAssetResponse?.status, 200, "HES logo asset must be served locally");
-    assert.ok((logoAssetResponse?.content_type || "").startsWith("image/svg+xml"), "HES logo must be served as SVG");
+    assert.ok((logoAssetResponse?.content_type || "").startsWith("image/png"), "HES header emblem must be served as PNG");
     assert.equal(externalChartCdnRequested, false, "chart must not request a remote CDN");
     assert.equal(directMarketDataRequest, false, "dashboard must read the persisted global feed, not call an exchange REST endpoint");
 
