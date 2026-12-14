@@ -390,13 +390,19 @@ def sync_paper_ledger_outcomes_to_canonical():
   entries=read_jsonl_entries(ledger_path)
   run_manifest_rows=read_jsonl_records(RUN_MANIFEST) if RUN_MANIFEST.exists() or has_sealed_segments(RUN_MANIFEST) else []
   run_manifest_roots={}
+  release_base=CODE_ROOT.parent.resolve()
   for row in run_manifest_rows:
    if not isinstance(row,dict) or not isinstance(row.get('code_release_id'),str):
     continue
    release_id=row['code_release_id']
-   release_root=CODE_ROOT if CODE_ROOT.name==release_id else CODE_ROOT.parent/release_id
-   if release_root.is_dir():
-    run_manifest_roots[release_id]=release_root
+   release_root=CODE_ROOT if CODE_ROOT.name==release_id else release_base/release_id
+   try:
+    resolved_root=release_root.resolve(strict=True)
+    if (not release_root.is_symlink() and resolved_root.is_dir()
+        and resolved_root.is_relative_to(release_base)):
+     run_manifest_roots[release_id]=resolved_root
+   except (OSError,RuntimeError):
+    continue
   records=project_closed_paper_positions(
    ledger_entries=entries,
    candidate_rows=candidates,
