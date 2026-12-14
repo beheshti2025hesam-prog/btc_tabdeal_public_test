@@ -9,6 +9,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
+import pytest
+
 SCHEMA = "hes_blackbox_experience_event_v1"
 HYPOTHESIS_SCHEMA = "hes_blackbox_hypothesis_event_v1"
 ALLOWED_REGIMES = {"BULLISH", "BEARISH", "RANGE", "NO_TRADE"}
@@ -663,6 +665,9 @@ def test_hypothesis_events_replay_idempotently_across_wall_clock_retries(tmp_pat
     transition = build_hypothesis_transition_event(
         hypothesis_id="HES-BBX-IDEMPOTENT-1", previous_status="DISCOVERED",
         next_status="PREREGISTERED",
+        preregistration_sha256="b" * 64,
+        source_manifest_sha256="c" * 64,
+        rationale="Freeze the hypothesis protocol and independent source manifest.",
     )
     assert append_hypothesis_events(path, [transition])["appended"] == 1
     retry = dict(transition, created_at="2099-01-01T00:00:00+00:00")
@@ -832,3 +837,69 @@ def test_append_and_seal_experience_memory_rejects_invalid_threshold_before_appe
     with pytest.raises(ValueError, match="MAX_HOT_BYTES_INVALID"):
         append_and_seal_experience_events(path, [event], max_hot_bytes=0)
     assert not path.exists()
+
+
+def test_preregistration_transition_requires_hashes_and_rationale():
+    from forward.blackbox_experience_memory_v1 import build_hypothesis_transition_event
+
+    with pytest.raises(ValueError, match="HYPOTHESIS_PREREGISTRATION_REQUIRES_HASHES"):
+        build_hypothesis_transition_event(
+            hypothesis_id="HES-BBX-PREREG-1",
+            previous_status="DISCOVERED",
+            next_status="PREREGISTERED",
+            rationale="Missing immutable preregistration and source hashes.",
+        )
+    with pytest.raises(ValueError, match="HYPOTHESIS_TRANSITION_REQUIRES_RATIONALE"):
+        build_hypothesis_transition_event(
+            hypothesis_id="HES-BBX-PREREG-1",
+            previous_status="DISCOVERED",
+            next_status="PREREGISTERED",
+            preregistration_sha256="b" * 64,
+            source_manifest_sha256="c" * 64,
+        )
+
+
+@pytest.mark.parametrize("changed_field", ["preregistration_sha256", "source_manifest_sha256"])
+def test_preregistration_hash_cannot_change_after_discovery(tmp_path, changed_field):
+    from forward.blackbox_experience_memory_v1 import (
+        append_hypothesis_events,
+        build_hypothesis_event,
+        build_hypothesis_transition_event,
+    )
+
+    path = tmp_path / "hypotheses.jsonl"
+    discovery = build_hypothesis_event(
+        hypothesis_id="HES-BBX-PREREG-BIND-1",
+        family_id="test-family",
+        statement="A fixed test hypothesis.",
+        discovery_window={"start": "2026-01-01T00:00:00+00:00", "end": "2026-02-01T00:00:00+00:00"},
+        source_hashes={"discovery": "a" * 64},
+        feature_definition={"feature": "x"},
+        null_hypothesis="No improvement.",
+        alternative_hypothesis="Positive improvement.",
+        primary_metric="oos_mean_net_r_minus_baseline",
+        falsification_rule="Reject on significant underperformance.",
+        multiple_testing_family="test-family-v1",
+    )
+    append_hypothesis_events(path, [discovery])
+    prereg = build_hypothesis_transition_event(
+        hypothesis_id="HES-BBX-PREREG-BIND-1",
+        previous_status="DISCOVERED",
+        next_status="PREREGISTERED",
+        preregistration_sha256="b" * 64,
+        source_manifest_sha256="c" * 64,
+        rationale="Pin the preregistration and source manifest.",
+    )
+    append_hypothesis_events(path, [prereg])
+    changed_preregistration = "d" * 64 if changed_field == "preregistration_sha256" else "b" * 64
+    changed_manifest = "e" * 64 if changed_field == "source_manifest_sha256" else "c" * 64
+    changed = build_hypothesis_transition_event(
+        hypothesis_id="HES-BBX-PREREG-BIND-1",
+        previous_status="PREREGISTERED",
+        next_status="TESTING",
+        preregistration_sha256=changed_preregistration,
+        source_manifest_sha256=changed_manifest,
+        rationale="Attempt to switch a pinned preregistration or source manifest hash.",
+    )
+    with pytest.raises(ValueError, match="HYPOTHESIS_PREREGISTRATION_HASH_CHANGED"):
+        append_hypothesis_events(path, [changed])
