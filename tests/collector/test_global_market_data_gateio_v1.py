@@ -378,6 +378,18 @@ def test_collector_seals_after_releasing_writer_lock_and_preserves_exact_history
     assert [row["open_time"] for row in read_jsonl_records(path)] == [900, second["open_time"]]
     assert logical_sha256(path) == hashlib.sha256(expected_raw).hexdigest()
     assert inspect_jsonl_segments(path, verify=True)["segment_count"] == 2
+    from forward.mother_raw_source_capture_v1 import _read_source_file, _resolve_segment_package
+    captured_raw, package = _read_source_file(
+        path,
+        artifact_root=tmp_path / "artifacts",
+        timeframe=collector.INTERVAL,
+        source_root=tmp_path,
+    )
+    assert package is not None
+    assert captured_raw == expected_raw
+    assert _resolve_segment_package(
+        package, artifact_root=tmp_path / "artifacts", timeframe=collector.INTERVAL
+    ) == expected_raw
     assert len(seal_calls) == 2
     assert all(call[1] == 1 for call in seal_calls)
 
