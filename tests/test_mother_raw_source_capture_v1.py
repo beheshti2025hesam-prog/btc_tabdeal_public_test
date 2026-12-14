@@ -67,6 +67,19 @@ def test_unsegmented_source_capture_reads_under_shared_lock(tmp_path, monkeypatc
     assert package is None
 
 
+def test_missing_unsegmented_source_does_not_create_parent_or_lock_sidecar(tmp_path):
+    missing_parent = tmp_path / "not-created"
+    source = missing_parent / "global_market_candles_v1.jsonl"
+    with pytest.raises(RawSourceCaptureError, match="MISSING_OR_UNSAFE"):
+        _read_source_file(
+            source,
+            artifact_root=tmp_path / "artifacts",
+            timeframe="15m",
+            source_root=tmp_path,
+        )
+    assert not missing_parent.exists()
+
+
 def test_segmented_source_capture_preserves_manifest_segments_and_hot_tail(tmp_path):
     source = tmp_path / "global_market_candles_v1.jsonl"
     first = _line("sealed-1") + _line("sealed-2")
