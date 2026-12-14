@@ -17,7 +17,12 @@ import time
 from threading import Event, Lock
 from typing import Callable
 
-from core.market_intelligence.news_brain import MarketContext, NewsIntelligenceBrain
+from core.market_intelligence.news_brain import (
+    HIGH_IMPACT_CONFIRMATION_WINDOW_MINUTES,
+    NEWS_FUTURE_CLOCK_TOLERANCE_MINUTES,
+    MarketContext,
+    NewsIntelligenceBrain,
+)
 
 
 SCHEMA_VERSION = "hes.news_monitor_snapshot.v1"
@@ -95,15 +100,18 @@ class NewsMonitorV1:
                             raise ValueError("timezone missing")
                         age_minutes = (started - published.astimezone(timezone.utc)).total_seconds() / 60
                         row["newest_age_minutes"] = round(age_minutes, 1)
+                        max_age_minutes = self.brain.max_age_hours * 60
                         row["freshness_status"] = (
-                            "future" if age_minutes < -5 else
-                            "fresh" if age_minutes <= 24 * 60 else
-                            "aging" if age_minutes <= 72 * 60 else "stale"
+                            "future" if age_minutes < -NEWS_FUTURE_CLOCK_TOLERANCE_MINUTES else
+                            "fresh" if age_minutes <= HIGH_IMPACT_CONFIRMATION_WINDOW_MINUTES else
+                            "aging" if age_minutes <= max_age_minutes else "stale"
                         )
                     except (TypeError, ValueError, OverflowError):
                         row["freshness_status"] = "unknown"
                         row["newest_age_minutes"] = None
-                row["freshness_threshold_hours"] = 72
+                row["freshness_threshold_hours"] = self.brain.max_age_hours
+                row["freshness_threshold_minutes"] = HIGH_IMPACT_CONFIRMATION_WINDOW_MINUTES
+                row["future_tolerance_minutes"] = NEWS_FUTURE_CLOCK_TOLERANCE_MINUTES
                 source_health.append(row)
             brief_digest = sha256(_canonical(brief_data)).hexdigest()
             event_ledger = self._append_event_ledger(brief_data, brief_digest, started)
