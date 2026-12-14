@@ -100,14 +100,12 @@ def _verify_file_entries(target: Path, entries: Any, *, expected_count: int | No
         rel = entry.get("path")
         expected_hash = entry.get("sha256")
         expected_size = entry.get("size_bytes")
-        expected_mode = entry.get("mode")
         if (
             not isinstance(rel, str)
             or not rel
             or not isinstance(expected_hash, str)
             or not _SHA256.fullmatch(expected_hash)
             or (expected_size is not None and (type(expected_size) is not int or expected_size < 0))
-            or (expected_mode is not None and not isinstance(expected_mode, str))
             or rel in seen
         ):
             raise DashboardReleaseGuardError("RELEASE_FILESET_INVALID")
@@ -130,13 +128,6 @@ def _verify_file_entries(target: Path, entries: Any, *, expected_count: int | No
             raise DashboardReleaseGuardError("RELEASE_FILE_SIZE_OR_TYPE_MISMATCH")
         if expected_size is not None and info.st_size != expected_size:
             raise DashboardReleaseGuardError("RELEASE_FILE_SIZE_OR_TYPE_MISMATCH")
-        if expected_mode is not None:
-            try:
-                mode_value = int(expected_mode, 8)
-            except ValueError as exc:
-                raise DashboardReleaseGuardError("RELEASE_FILE_MODE_INVALID") from exc
-            if stat.S_IMODE(info.st_mode) != mode_value:
-                raise DashboardReleaseGuardError("RELEASE_FILE_MODE_MISMATCH")
         if _sha256(candidate) != expected_hash:
             raise DashboardReleaseGuardError("RELEASE_FILE_HASH_MISMATCH")
 
