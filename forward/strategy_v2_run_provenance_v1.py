@@ -49,15 +49,18 @@ def verify_run_manifest_sources(manifest: Mapping[str, object], root: Path) -> b
  """Re-hash every attested source file from its immutable release directory."""
  if not validate_run_manifest(manifest):
   return False
- root = Path(root)
+ root = Path(root).resolve()
  hashes = manifest.get("source_hashes")
  if not isinstance(hashes, Mapping):
   return False
  try:
-  return all(
-   sha256_file(root / relative) == hashes[key]
-   for key, relative in SOURCE_PATHS.items()
-  )
+  for key, relative in SOURCE_PATHS.items():
+   source_path = (root / relative).resolve(strict=True)
+   if not source_path.is_relative_to(root) or not source_path.is_file():
+    return False
+   if sha256_file(source_path) != hashes[key]:
+    return False
+  return True
  except (OSError, KeyError, TypeError, ValueError):
   return False
 
