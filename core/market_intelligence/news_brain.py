@@ -136,6 +136,7 @@ _HIGH_IMPACT = ("emergency", "unexpected", "surprise", "halted", "suspended", "d
                 "bankruptcy", "liquidation", "فوری")
 HIGH_IMPACT_CONFIRMATION_WINDOW_MINUTES = 180
 NEWS_FUTURE_CLOCK_TOLERANCE_MINUTES = 5
+DEFAULT_NEWS_MAX_AGE_HOURS = 72
 _MARKET_ALIASES = {
     # Broad market terms only; asset tickers/names are matched separately.
     "crypto": ("crypto", "cryptocurrency", "stablecoin", "blockchain",
@@ -415,7 +416,7 @@ def fetch_gate_announcements(url: str, *, source: str, source_id: str,
 class NewsIntelligenceBrain:
     """Market-aware news ranking and compact Mother Agent handoff."""
 
-    def __init__(self, *, max_age_hours: float = 72, max_findings: int = 8,
+    def __init__(self, *, max_age_hours: float = DEFAULT_NEWS_MAX_AGE_HOURS, max_findings: int = 8,
                  high_impact_threshold: float = 0.65, min_relevance: float = 0.35):
         if max_age_hours <= 0 or max_findings < 1 or not 0 <= high_impact_threshold <= 1 or not 0 <= min_relevance <= 1:
             raise ValueError("invalid news-brain configuration")
