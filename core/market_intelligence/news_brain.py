@@ -18,6 +18,7 @@ from urllib.request import Request, urlopen, HTTPRedirectHandler, build_opener
 from urllib.parse import urlsplit, urljoin
 from pathlib import Path
 import json
+import math
 import re
 import xml.etree.ElementTree as ET
 
@@ -418,7 +419,10 @@ class NewsIntelligenceBrain:
 
     def __init__(self, *, max_age_hours: float = DEFAULT_NEWS_MAX_AGE_HOURS, max_findings: int = 8,
                  high_impact_threshold: float = 0.65, min_relevance: float = 0.35):
-        if max_age_hours <= 0 or max_findings < 1 or not 0 <= high_impact_threshold <= 1 or not 0 <= min_relevance <= 1:
+        if (isinstance(max_age_hours, bool) or not isinstance(max_age_hours, (int, float))
+                or not math.isfinite(max_age_hours) or max_age_hours <= 0
+                or max_findings < 1 or not 0 <= high_impact_threshold <= 1
+                or not 0 <= min_relevance <= 1):
             raise ValueError("invalid news-brain configuration")
         self.max_age_hours = max_age_hours
         self.max_findings = max_findings
