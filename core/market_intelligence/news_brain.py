@@ -21,6 +21,8 @@ import struct
 import time
 from typing import Iterable, Mapping, Sequence
 
+_SYSTEM_DNS_RESOLUTION_SLOT = threading.BoundedSemaphore(1)
+
 from .news_education_v1 import build_news_item_interpretation_v1
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen, HTTPRedirectHandler, build_opener
@@ -395,6 +397,8 @@ def _system_ipv4_addresses(host: str, *, timeout_seconds: float = 1.0) -> list[s
     """
     if timeout_seconds <= 0:
         return []
+    if not _SYSTEM_DNS_RESOLUTION_SLOT.acquire(blocking=False):
+        return []
     result_queue: queue.Queue = queue.Queue(maxsize=1)
 
     def resolve() -> None:
@@ -407,8 +411,15 @@ def _system_ipv4_addresses(host: str, *, timeout_seconds: float = 1.0) -> list[s
                 result_queue.put_nowait([])
             except queue.Full:
                 pass
+        finally:
+            _SYSTEM_DNS_RESOLUTION_SLOT.release()
 
-    threading.Thread(target=resolve, name="hes-news-system-dns", daemon=True).start()
+    resolver_thread = threading.Thread(target=resolve, name="hes-news-system-dns", daemon=True)
+    try:
+        resolver_thread.start()
+    except RuntimeError:
+        _SYSTEM_DNS_RESOLUTION_SLOT.release()
+        return []
     try:
         results = result_queue.get(timeout=timeout_seconds)
     except queue.Empty:
