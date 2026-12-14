@@ -584,15 +584,15 @@ def sync_strategy_family_result_journals(
                     appended[family_id] += 1
                     existing_by_id[event["event_id"]] = event
                 effective_type = event.get("event_type")
-            if event.get("source_file") == candidates_file.name:
+            if effective_type in ("PAPER_CANDIDATE", "SHADOW_CANDIDATE"):
                 if effective_type == "PAPER_CANDIDATE":
                     attributed_candidate_event_ids[family_id].add(event["event_id"])
-                elif effective_type == "SHADOW_CANDIDATE":
+                else:
                     attributed_shadow_candidate_event_ids[family_id].add(event["event_id"])
-            elif event.get("source_file") == outcomes_file.name:
+            elif effective_type in ("PAPER_OUTCOME", "SHADOW_OUTCOME"):
                 if effective_type == "PAPER_OUTCOME":
                     attributed_outcome_event_ids[family_id].add(event["event_id"])
-                elif effective_type == "SHADOW_OUTCOME":
+                else:
                     attributed_shadow_outcome_event_ids[family_id].add(event["event_id"])
         # Validate the physical append-only journal and its current attribution manifest.
         _journal_summary(
