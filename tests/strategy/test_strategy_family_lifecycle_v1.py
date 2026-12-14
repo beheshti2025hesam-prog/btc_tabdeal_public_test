@@ -121,6 +121,9 @@ def test_qualified_paper_requires_100_valid_independent_oos_outcomes_and_verifie
     "field,value",
     [
         ("valid_independent_oos_outcomes", 99),
+        ("valid_independent_oos_outcomes", True),
+        ("win_rate_pct", float("nan")),
+        ("net_expectancy_after_costs", float("nan")),
         ("independent_oos_verified", False),
         ("costs_verified", False),
         ("win_rate_pct", 90.0),
