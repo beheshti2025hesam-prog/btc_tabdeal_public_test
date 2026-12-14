@@ -74,3 +74,4 @@ def validate_run_manifest(manifest:Mapping[str,object])->bool:
 def append_run_manifest(path:Path,manifest:Mapping[str,object])->None:
  if not validate_run_manifest(manifest): raise ValueError("invalid Strategy V2 run manifest digest")
  if not ForwardJournalV1(path).append_event(dict(manifest)): raise ValueError("duplicate Strategy V2 run_id")
+
