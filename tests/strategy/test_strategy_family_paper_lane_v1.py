@@ -538,3 +538,24 @@ def test_observed_unknown_structure_reports_policy_ambiguity_not_unavailable(mon
     assert result["selected_candidate"] is None
     assert result["execution_enabled"] is False and result["orders_placed"] is False
 
+
+
+@pytest.mark.parametrize(
+    "veto_flags",
+    [["UNRECOGNIZED_VETO"], "not-a-list", [None]],
+)
+def test_malformed_or_unknown_news_veto_evidence_fails_closed(monkeypatch, veto_flags):
+    _patch_engines(monkeypatch)
+    result = lane.evaluate_strategy_family_paper_lane(
+        data=_inputs(),
+        structure={"status": "OBSERVED", "regime": "DOWNTREND", "events": ["BOS_BEARISH"]},
+        observed_at=datetime.now(timezone.utc),
+        precision_entry_1m={"status": "READY"},
+        news_context={"status": "READY", "veto_flags": veto_flags},
+    )
+    assert result["status"] == "BLOCKED_NEWS_VETO"
+    assert result["selected_candidate"] is None
+    assert "NEWS_VETO_EVIDENCE_INVALID" in result["candidates"][0]["news_veto_flags"]
+    assert result["candidates"][0]["confirmation"]["state"] == "UNCONFIRMED"
+    assert result["candidates"][0]["risk"]["state"] == "RISK_REJECTED"
+    assert result["execution_enabled"] is False and result["orders_placed"] is False
