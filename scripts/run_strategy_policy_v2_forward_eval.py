@@ -398,7 +398,19 @@ def sync_paper_ledger_outcomes_to_canonical():
    fee_fraction_per_side=config.get('fee_fraction_per_side'),
    slippage_fraction_per_side=config.get('slippage_fraction_per_side'),
    cost_model_evidence=config.get('cost_model_evidence'),
-   run_manifest_rows=read_jsonl_records(RUN_MANIFEST) if RUN_MANIFEST.exists() or has_sealed_segments(RUN_MANIFEST) else [],
+   run_manifest_rows=(run_manifest_rows := (read_jsonl_records(RUN_MANIFEST) if RUN_MANIFEST.exists() or has_sealed_segments(RUN_MANIFEST) else [])),
+   run_manifest_roots={
+    str(row.get('code_release_id')): (
+     CODE_ROOT if CODE_ROOT.name == str(row.get('code_release_id'))
+     else CODE_ROOT.parent / str(row.get('code_release_id'))
+    )
+    for row in run_manifest_rows
+    if isinstance(row,dict) and isinstance(row.get('code_release_id'),str)
+    and (
+     CODE_ROOT.name == str(row.get('code_release_id'))
+     or (CODE_ROOT.parent / str(row.get('code_release_id'))).is_dir()
+    )
+   },
    expected_execution_venue=config.get('execution_venue'),
    expected_market_type=config.get('market_type'),
   )
