@@ -128,7 +128,7 @@ def _load_news_context(*, observed_at: datetime) -> dict[str, Any]:
                 raise ValueError("NEWS_FINDING_TITLE_INVALID")
             if not isinstance(item.get("source"), str) or not item["source"].strip():
                 raise ValueError("NEWS_FINDING_SOURCE_INVALID")
-            if item.get("freshness") not in {"fresh", "recent", "unknown", "future_timestamp"}:
+            if item.get("freshness") not in {"fresh", "aging", "recent", "unknown", "future_timestamp"}:
                 raise ValueError("NEWS_FINDING_FRESHNESS_INVALID")
             categories = item.get("categories", [])
             if not isinstance(categories, list) or any(not isinstance(value, str) or not value for value in categories):
