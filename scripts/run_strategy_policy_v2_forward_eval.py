@@ -79,6 +79,20 @@ def preapproval_paper_eligibility(proposal, gate_evidence):
  # Research-only paper cohort: all observable structure/confirmation/risk checks must pass,
  # while the final policy-approval gate remains closed. This never authorizes live execution.
  reasons=[]
+ family_route=gate_evidence.get('strategy_family_route') if isinstance(gate_evidence,dict) else None
+ if not isinstance(family_route,dict):
+  reasons.append('FAMILY_ROUTE_EVIDENCE_INVALID')
+ else:
+  if (family_route.get('state')!='FAMILY_IDENTIFIED_NOT_AUTHORIZED'
+      or not isinstance(family_route.get('family_id'),str) or not family_route.get('family_id')
+      or not isinstance(family_route.get('family_version'),str) or not family_route.get('family_version')):
+   reasons.append('FAMILY_ROUTE_IDENTITY_INVALID')
+  if family_route.get('paper_candidate_generation_authorized') is not True:
+   reasons.append('FAMILY_PAPER_SHADOW_NOT_AUTHORIZED')
+  if (family_route.get('candidate_generation_authorized') is not False
+      or family_route.get('execution_enabled') is not False
+      or family_route.get('orders_placed') is not False):
+   reasons.append('FAMILY_ROUTE_AUTHORITY_BOUNDARY_NOT_CONFIRMED')
  direction=getattr(proposal,'direction','NONE')
  if getattr(proposal,'decision','NO_TRADE') not in ('LONG','SHORT') or direction not in ('LONG','SHORT'):
   reasons.append('NO_DIRECTIONAL_POLICY_PROPOSAL')
