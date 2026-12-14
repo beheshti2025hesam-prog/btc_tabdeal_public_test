@@ -23,8 +23,9 @@ LIFECYCLE_STATES = (
     "LIVE_READINESS",
 )
 
-# These are evidence keys, not thresholds. Quantitative acceptance thresholds
-# remain in separately versioned family policies and are not inferred here.
+# Stage evidence is explicit. Qualification also enforces the project-wide
+# minimum independent OOS sample, verified cost lineage, >90% win rate and
+# positive net expectancy after costs before owner review can be requested.
 _STAGE_REQUIREMENTS: dict[tuple[str, str], tuple[str, ...]] = {
     ("RESEARCH_ONLY", "SHADOW"): (
         "hypothesis_preregistered",
