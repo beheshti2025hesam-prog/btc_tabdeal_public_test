@@ -31,6 +31,42 @@ def _line(event_id: str) -> bytes:
     return (json.dumps({"event_id": event_id}, sort_keys=True, separators=(",", ":")) + "\n").encode()
 
 
+def test_unsegmented_source_capture_reads_under_shared_lock(tmp_path, monkeypatch):
+    from contextlib import contextmanager
+    import forward.mother_raw_source_capture_v1 as capture_module
+    import forward.sealed_jsonl_segments_v1 as segments
+
+    source = tmp_path / "global_market_candles_v1.jsonl"
+    original = _line("unsegmented")
+    source.write_bytes(original)
+    original_lock = segments._locked
+    lock_held = False
+    original_read = capture_module._safe_source_bytes
+
+    @contextmanager
+    def tracked_lock(path, *, exclusive):
+        nonlocal lock_held
+        with original_lock(path, exclusive=exclusive):
+            lock_held = True
+            try:
+                yield
+            finally:
+                lock_held = False
+
+    def read_only_while_locked(path, root):
+        assert lock_held is True
+        return original_read(path, root)
+
+    monkeypatch.setattr(segments, "_locked", tracked_lock)
+    monkeypatch.setattr(capture_module, "_safe_source_bytes", read_only_while_locked)
+
+    logical, package = _read_source_file(
+        source, artifact_root=tmp_path / "artifacts", timeframe="15m", source_root=tmp_path
+    )
+    assert logical == original
+    assert package is None
+
+
 def test_segmented_source_capture_preserves_manifest_segments_and_hot_tail(tmp_path):
     source = tmp_path / "global_market_candles_v1.jsonl"
     first = _line("sealed-1") + _line("sealed-2")
