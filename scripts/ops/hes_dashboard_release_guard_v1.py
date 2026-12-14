@@ -70,12 +70,15 @@ def _read_protected_json(
     return value
 
 
-def _release_path(root: Path, release_id: str) -> Path:
+def _release_path(root: Path, release_id: str, *, expected_owner_uid: int | None) -> Path:
     if not isinstance(release_id, str) or not _RELEASE_ID.fullmatch(release_id):
         raise DashboardReleaseGuardError("RELEASE_ID_INVALID")
     releases = root / "releases"
     if releases.is_symlink() or not releases.is_dir():
         raise DashboardReleaseGuardError("RELEASES_ROOT_INVALID")
+    releases_info = releases.stat()
+    if (expected_owner_uid is not None and releases_info.st_uid != expected_owner_uid) or releases_info.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+        raise DashboardReleaseGuardError("RELEASES_ROOT_UNTRUSTED")
     releases_real = releases.resolve(strict=True)
     candidate = releases / release_id
     try:
@@ -84,10 +87,13 @@ def _release_path(root: Path, release_id: str) -> Path:
         raise DashboardReleaseGuardError("RELEASE_PATH_INVALID") from exc
     if candidate.is_symlink() or resolved.parent != releases_real or resolved.name != release_id or not resolved.is_dir():
         raise DashboardReleaseGuardError("RELEASE_PATH_INVALID")
+    target_info = resolved.stat()
+    if (expected_owner_uid is not None and target_info.st_uid != expected_owner_uid) or target_info.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+        raise DashboardReleaseGuardError("RELEASE_PATH_UNTRUSTED")
     return resolved
 
 
-def _verify_file_entries(target: Path, entries: Any, *, expected_count: int | None = None) -> None:
+def _verify_file_entries(target: Path, entries: Any, *, expected_count: int | None = None, expected_owner_uid: int | None) -> None:
     if not isinstance(entries, list) or not entries:
         raise DashboardReleaseGuardError("RELEASE_FILESET_INVALID")
     if expected_count is not None and (type(expected_count) is not int or expected_count != len(entries)):
@@ -126,6 +132,8 @@ def _verify_file_entries(target: Path, entries: Any, *, expected_count: int | No
             raise DashboardReleaseGuardError("RELEASE_FILE_MISSING_OR_OUTSIDE") from exc
         if not stat.S_ISREG(info.st_mode):
             raise DashboardReleaseGuardError("RELEASE_FILE_SIZE_OR_TYPE_MISMATCH")
+        if (expected_owner_uid is not None and info.st_uid != expected_owner_uid) or info.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+            raise DashboardReleaseGuardError("RELEASE_FILE_NOT_PROTECTED")
         if expected_size is not None and info.st_size != expected_size:
             raise DashboardReleaseGuardError("RELEASE_FILE_SIZE_OR_TYPE_MISMATCH")
         if _sha256(candidate) != expected_hash:
@@ -137,10 +145,14 @@ def _verify_release_manifest(
     *,
     expected_sha256: str,
     expected_release_id: str,
+    expected_owner_uid: int | None,
 ) -> dict[str, Any]:
     manifest_path = target / "HES_RELEASE_MANIFEST_v1.json"
     if manifest_path.is_symlink() or not manifest_path.is_file():
         raise DashboardReleaseGuardError("RELEASE_MANIFEST_MISSING")
+    manifest_info = manifest_path.stat()
+    if (expected_owner_uid is not None and manifest_info.st_uid != expected_owner_uid) or manifest_info.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+        raise DashboardReleaseGuardError("RELEASE_MANIFEST_NOT_PROTECTED")
     if not isinstance(expected_sha256, str) or not _SHA256.fullmatch(expected_sha256):
         raise DashboardReleaseGuardError("RELEASE_MANIFEST_EXPECTATION_INVALID")
     if _sha256(manifest_path) != expected_sha256:
@@ -159,6 +171,7 @@ def _verify_release_manifest(
         target,
         manifest.get("files"),
         expected_count=manifest.get("file_count"),
+        expected_owner_uid=expected_owner_uid,
     )
     return manifest
 
@@ -326,7 +339,7 @@ def verify_dashboard_pointer(
     if baseline.get("schema") != BASELINE_SCHEMA:
         raise DashboardReleaseGuardError("PROTECTED_BASELINE_SCHEMA_INVALID")
     baseline_release = baseline.get("baseline_release")
-    baseline_target = _release_path(root, baseline_release)
+    baseline_target = _release_path(root, baseline_release, expected_owner_uid=expected_owner_uid)
     try:
         recorded_baseline_path = Path(str(baseline.get("baseline_path", ""))).resolve(strict=True)
     except OSError as exc:
@@ -338,14 +351,15 @@ def verify_dashboard_pointer(
         baseline_target,
         expected_sha256=baseline_manifest_sha,
         expected_release_id=baseline_release,
+        expected_owner_uid=expected_owner_uid,
     )
-    _verify_file_entries(baseline_target, baseline.get("files"))
+    _verify_file_entries(baseline_target, baseline.get("files"), expected_owner_uid=expected_owner_uid)
     pointer = root / "dashboard-current"
     if not pointer.is_symlink():
         raise DashboardReleaseGuardError("DASHBOARD_POINTER_NOT_SYMLINK")
     try:
         actual_raw = pointer.resolve(strict=True)
-        actual = _release_path(root, actual_raw.name)
+        actual = _release_path(root, actual_raw.name, expected_owner_uid=expected_owner_uid)
         if actual != actual_raw:
             raise DashboardReleaseGuardError("DASHBOARD_POINTER_TARGET_INVALID")
     except (OSError, ValueError) as exc:
@@ -376,6 +390,7 @@ def verify_dashboard_pointer(
         actual,
         expected_sha256=target_manifest_sha,
         expected_release_id=target_release,
+        expected_owner_uid=expected_owner_uid,
     )
     return {
         "status": "OK",
