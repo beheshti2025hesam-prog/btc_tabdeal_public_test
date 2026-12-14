@@ -309,6 +309,27 @@ def _outcome_event(
             "final_gate_decision", candidate.get("final_gate_decision")
         ),
         "performance_eligible": outcome.get("performance_eligible"),
+        # Preserve only explicit evidence fields required by the Black Box TRAIN/OOS
+        # gate. Missing source fields stay None/falsey; historical outcomes are not
+        # upgraded or inferred during projection.
+        "costs_verified": outcome.get("costs_verified", candidate.get("costs_verified")),
+        "fee_schedule_sha256": outcome.get("fee_schedule_sha256", candidate.get("fee_schedule_sha256")),
+        "slippage_evidence_sha256": outcome.get("slippage_evidence_sha256", candidate.get("slippage_evidence_sha256")),
+        "preregistered": outcome.get("preregistered", candidate.get("preregistered")),
+        "preregistration_sha256": outcome.get("preregistration_sha256", candidate.get("preregistration_sha256")),
+        "source_manifest_sha256": outcome.get("source_manifest_sha256", candidate.get("source_manifest_sha256")),
+        "hypothesis_status": outcome.get("hypothesis_status", candidate.get("hypothesis_status")),
+        "sample_role": outcome.get("sample_role", candidate.get("sample_role")),
+        "independent_oos": outcome.get("independent_oos", candidate.get("independent_oos")),
+        "chronological_purged": outcome.get("chronological_purged", candidate.get("chronological_purged")),
+        "net_R": outcome.get("net_R"),
+        "baseline_net_R": outcome.get("baseline_net_R"),
+        "baseline_source_sha256": outcome.get("baseline_source_sha256"),
+        "multiple_testing_family": outcome.get("multiple_testing_family", candidate.get("multiple_testing_family")),
+        "short_economics_validated": outcome.get("short_economics_validated", candidate.get("short_economics_validated")),
+        "provenance_complete": outcome.get("provenance_complete", candidate.get("provenance_complete")),
+        "unmatched": outcome.get("unmatched", 0),
+        "unscorable": outcome.get("unscorable", 0),
         "preapproval_paper_eligible": outcome.get(
             "preapproval_paper_eligible", candidate.get("preapproval_paper_eligible")
         ),
