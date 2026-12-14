@@ -603,27 +603,66 @@ def build_hypothesis_event(*, hypothesis_id: str, family_id: str, statement: str
         "multiple_testing_family": multiple_testing_family, "status": "DISCOVERED"}
 
 
-def validate_hypothesis_transition(previous: str, next_status: str, *, evidence_sha256: str | None = None) -> None:
+def validate_hypothesis_transition(
+    previous: str,
+    next_status: str,
+    *,
+    evidence_sha256: str | None = None,
+    preregistration_sha256: str | None = None,
+    source_manifest_sha256: str | None = None,
+) -> None:
     if previous not in STATUSES or next_status not in TRANSITIONS[previous]:
         raise ValueError("HYPOTHESIS_STATUS_TRANSITION_INVALID")
+    requires_preregistration = (
+        next_status == "PREREGISTERED"
+        or previous in ("PREREGISTERED", "TESTING", "INCONCLUSIVE", "ACCEPTED", "REJECTED")
+        or next_status == "TESTING"
+    )
+    if requires_preregistration:
+        if not _is_sha256(preregistration_sha256) or not _is_sha256(source_manifest_sha256):
+            raise ValueError("HYPOTHESIS_PREREGISTRATION_REQUIRES_HASHES")
     if next_status in ("ACCEPTED", "REJECTED", "INCONCLUSIVE"):
         if not _is_sha256(evidence_sha256):
             raise ValueError("FINAL_HYPOTHESIS_TRANSITION_REQUIRES_EVIDENCE_HASH")
 
 
-
-def build_hypothesis_transition_event(*, hypothesis_id: str, previous_status: str,
-                                     next_status: str, evidence_sha256: str | None = None,
-                                     rationale: str = "") -> dict[str, Any]:
-    validate_hypothesis_transition(previous_status, next_status, evidence_sha256=evidence_sha256)
-    if not hypothesis_id: raise ValueError("HYPOTHESIS_ID_REQUIRED")
-    if next_status in ("ACCEPTED", "REJECTED", "INCONCLUSIVE") and not rationale:
-        raise ValueError("FINAL_HYPOTHESIS_TRANSITION_REQUIRES_RATIONALE")
-    payload = {"schema": HYPOTHESIS_SCHEMA, "hypothesis_id": hypothesis_id,
-               "previous_status": previous_status, "status": next_status,
-               "evidence_sha256": evidence_sha256, "rationale": rationale}
-    return {**payload, "event_id": "HES-HYSTATE-" + canonical_sha256(payload)[:24],
-            "created_at": datetime.now(timezone.utc).isoformat(), "event_type": "STATUS_TRANSITION"}
+def build_hypothesis_transition_event(
+    *,
+    hypothesis_id: str,
+    previous_status: str,
+    next_status: str,
+    evidence_sha256: str | None = None,
+    preregistration_sha256: str | None = None,
+    source_manifest_sha256: str | None = None,
+    rationale: str = "",
+) -> dict[str, Any]:
+    validate_hypothesis_transition(
+        previous_status,
+        next_status,
+        evidence_sha256=evidence_sha256,
+        preregistration_sha256=preregistration_sha256,
+        source_manifest_sha256=source_manifest_sha256,
+    )
+    if not hypothesis_id:
+        raise ValueError("HYPOTHESIS_ID_REQUIRED")
+    if next_status in ("PREREGISTERED", "TESTING", "ACCEPTED", "REJECTED", "INCONCLUSIVE") and not rationale:
+        raise ValueError("HYPOTHESIS_TRANSITION_REQUIRES_RATIONALE")
+    payload = {
+        "schema": HYPOTHESIS_SCHEMA,
+        "hypothesis_id": hypothesis_id,
+        "previous_status": previous_status,
+        "status": next_status,
+        "evidence_sha256": evidence_sha256,
+        "preregistration_sha256": preregistration_sha256,
+        "source_manifest_sha256": source_manifest_sha256,
+        "rationale": rationale,
+    }
+    return {
+        **payload,
+        "event_id": "HES-HYSTATE-" + canonical_sha256(payload)[:24],
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "event_type": "STATUS_TRANSITION",
+    }
 
 
 def _hypothesis_event_digest(event: dict[str, Any]) -> str:
@@ -632,50 +671,104 @@ def _hypothesis_event_digest(event: dict[str, Any]) -> str:
 
 
 def append_hypothesis_events(path: str | Path, events: Iterable[dict[str, Any]]) -> dict[str, int]:
-    """Append immutable hypothesis discovery/status events and enforce the lifecycle."""
-    target = Path(path); target.parent.mkdir(parents=True, exist_ok=True)
+    """Append immutable hypothesis events and bind every post-discovery state to one preregistration."""
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
     counts = {"appended": 0, "exact_replays": 0}
+
+    def apply_transition(state: dict[str, Any], event: dict[str, Any]) -> dict[str, Any]:
+        previous = state.get("status")
+        if previous != event.get("previous_status"):
+            raise ValueError("HYPOTHESIS_TRANSITION_PREVIOUS_STATE_MISMATCH")
+        prereg = event.get("preregistration_sha256")
+        manifest = event.get("source_manifest_sha256")
+        validate_hypothesis_transition(
+            previous,
+            event.get("status"),
+            evidence_sha256=event.get("evidence_sha256"),
+            preregistration_sha256=prereg,
+            source_manifest_sha256=manifest,
+        )
+        if event.get("status") in ("PREREGISTERED", "TESTING", "ACCEPTED", "REJECTED", "INCONCLUSIVE"):
+            if not isinstance(event.get("rationale"), str) or not event.get("rationale", "").strip():
+                raise ValueError("HYPOTHESIS_TRANSITION_REQUIRES_RATIONALE")
+        if previous != "DISCOVERED":
+            if prereg != state.get("preregistration_sha256") or manifest != state.get("source_manifest_sha256"):
+                raise ValueError("HYPOTHESIS_PREREGISTRATION_HASH_CHANGED")
+        elif event.get("status") == "PREREGISTERED":
+            if state.get("preregistration_sha256") is not None or state.get("source_manifest_sha256") is not None:
+                raise ValueError("HYPOTHESIS_ALREADY_PREREGISTERED")
+        return {
+            "status": event.get("status"),
+            "evidence_sha256": event.get("evidence_sha256"),
+            "preregistration_sha256": prereg,
+            "source_manifest_sha256": manifest,
+        }
+
     with target.open("a+", encoding="utf-8") as stream:
         fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
-        stream.seek(0); existing = {}; latest: dict[str, str] = {}
+        stream.seek(0)
+        existing: dict[str, str] = {}
+        latest: dict[str, dict[str, Any]] = {}
         for line_no, line in enumerate(stream, 1):
-            if not line.strip(): continue
+            if not line.strip():
+                continue
             row = json.loads(line)
             if row.get("schema") != HYPOTHESIS_SCHEMA or not row.get("event_id"):
                 raise ValueError(f"HYPOTHESIS_LEDGER_CORRUPT:{line_no}")
-            digest = _hypothesis_event_digest(row); prior = existing.setdefault(row["event_id"], digest)
-            if prior != digest: raise ValueError("HYPOTHESIS_LEDGER_EVENT_COLLISION")
+            digest = _hypothesis_event_digest(row)
+            prior = existing.setdefault(row["event_id"], digest)
+            if prior != digest:
+                raise ValueError("HYPOTHESIS_LEDGER_EVENT_COLLISION")
             hid = row.get("hypothesis_id")
             if row.get("event_type") == "DISCOVERY":
-                latest[hid] = "DISCOVERED"
+                if hid in latest:
+                    raise ValueError("HYPOTHESIS_LEDGER_DUPLICATE_DISCOVERY")
+                latest[hid] = {
+                    "status": "DISCOVERED",
+                    "evidence_sha256": None,
+                    "preregistration_sha256": None,
+                    "source_manifest_sha256": None,
+                }
             elif row.get("event_type") == "STATUS_TRANSITION":
-                if latest.get(hid) != row.get("previous_status"):
-                    raise ValueError("HYPOTHESIS_LEDGER_LIFECYCLE_CORRUPT")
-                validate_hypothesis_transition(row["previous_status"], row["status"], evidence_sha256=row.get("evidence_sha256"))
-                latest[hid] = row["status"]
+                state = latest.get(hid)
+                if state is None:
+                    raise ValueError("HYPOTHESIS_TRANSITION_WITHOUT_DISCOVERY")
+                latest[hid] = apply_transition(state, row)
             else:
                 raise ValueError("HYPOTHESIS_LEDGER_EVENT_TYPE_INVALID")
+
         for event in events:
             if event.get("schema") != HYPOTHESIS_SCHEMA or not event.get("event_id"):
                 raise ValueError("HYPOTHESIS_EVENT_SCHEMA_INVALID")
-            digest = _hypothesis_event_digest(event); prior = existing.get(event["event_id"])
+            digest = _hypothesis_event_digest(event)
+            prior = existing.get(event["event_id"])
             if prior is not None:
-                if prior != digest: raise ValueError("HYPOTHESIS_EVENT_CONTENT_CONFLICT")
-                counts["exact_replays"] += 1; continue
+                if prior != digest:
+                    raise ValueError("HYPOTHESIS_EVENT_CONTENT_CONFLICT")
+                counts["exact_replays"] += 1
+                continue
             hid = event.get("hypothesis_id")
             if event.get("event_type") == "DISCOVERY":
-                if hid in latest: raise ValueError("HYPOTHESIS_ALREADY_DISCOVERED")
-                latest[hid] = "DISCOVERED"
+                if hid in latest:
+                    raise ValueError("HYPOTHESIS_ALREADY_DISCOVERED")
+                latest[hid] = {
+                    "status": "DISCOVERED",
+                    "evidence_sha256": None,
+                    "preregistration_sha256": None,
+                    "source_manifest_sha256": None,
+                }
             elif event.get("event_type") == "STATUS_TRANSITION":
-                previous = latest.get(hid)
-                if previous != event.get("previous_status"):
-                    raise ValueError("HYPOTHESIS_TRANSITION_PREVIOUS_STATE_MISMATCH")
-                validate_hypothesis_transition(previous, event.get("status"), evidence_sha256=event.get("evidence_sha256"))
-                latest[hid] = event["status"]
+                state = latest.get(hid)
+                if state is None:
+                    raise ValueError("HYPOTHESIS_TRANSITION_WITHOUT_DISCOVERY")
+                latest[hid] = apply_transition(state, event)
             else:
                 raise ValueError("HYPOTHESIS_LEDGER_EVENT_TYPE_INVALID")
-            stream.seek(0, 2); stream.write(json.dumps(event, sort_keys=True, ensure_ascii=False) + "\n")
-            existing[event["event_id"]] = digest; counts["appended"] += 1
+            stream.seek(0, 2)
+            stream.write(json.dumps(event, sort_keys=True, ensure_ascii=False) + "\n")
+            existing[event["event_id"]] = digest
+            counts["appended"] += 1
         stream.flush()
     return counts
 
