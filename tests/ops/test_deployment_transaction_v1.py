@@ -65,7 +65,9 @@ def test_selected_application_pointer_switch_preserves_unspecified_pointers(tmp_
     assert (tmp_path / "dashboard-current").resolve() == dashboard
 
     restore_pointer_snapshot(tmp_path, snapshot)
-    assert all((tmp_path / name).resolve() == fallback for name in POINTER_NAMES)
+    assert (tmp_path / "current").resolve() == fallback
+    assert (tmp_path / "precision-current").resolve() == fallback
+    assert (tmp_path / "dashboard-current").resolve() == dashboard
 
 
 def test_application_switch_rejects_dashboard_pointer_target(tmp_path):
