@@ -19,6 +19,23 @@ The former 1.37 GB daily full-archive Dropbox job is retired. The full-scope Res
 
 The legacy `hes-dropbox-offsite.timer` and temporary compact-only `hes-restic-dropbox-sync.timer` are disabled. The full-scope production sync timer is enabled.
 
+## Backup / storage-preflight dependency
+
+The daily Smart Storage Manager validates the freshness and exact scope of a
+verified Restic restore snapshot. The Restic backup job is the component that
+creates that snapshot. Therefore, the backup service must not have a hard
+`Requires=hes-smart-storage-maintenance.service` dependency: that creates a
+cycle in which storage maintenance waits for a fresh snapshot while the backup
+waits for storage maintenance to succeed.
+
+Use the versioned drop-in
+`deploy/systemd/hes-restic-incremental-backup.service.d/20-smart-storage-preflight.conf`
+with `Wants=` plus `After=`. This still runs the storage preflight first when
+available, but its fail-closed result cannot prevent the independently guarded
+backup from running. The backup retains its own operational-health and free-space
+gates. A failed storage audit does not authorize cleanup, retention, or timer
+changes.
+
 ## Retention safety
 
 Restic retention is 7 daily, 4 weekly, 6 monthly, and 2 yearly snapshots, grouped explicitly by `host,paths`. Full 43-root snapshots and evidence-only snapshots therefore belong to separate groups. An evidence-only snapshot cannot replace or cause deletion of the full-system recovery group. Future-dated snapshots are rejected by the full-scope selector.
