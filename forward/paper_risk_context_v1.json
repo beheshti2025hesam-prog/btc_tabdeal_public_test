@@ -77,5 +77,7 @@
     "fee_schedule_sha256": null,
     "slippage_evidence_sha256": null,
     "note": "Existing Tabdeal FAPI depth snapshots are diagnostic only; they are not yet bound to the intended execution venue and market type for this Gate.io Spot analysis proxy."
-  }
+  },
+  "execution_venue": null,
+  "market_type": null
 }
