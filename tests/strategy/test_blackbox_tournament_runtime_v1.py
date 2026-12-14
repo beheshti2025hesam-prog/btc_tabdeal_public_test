@@ -7,6 +7,7 @@ from forward.blackbox_experience_memory_v1 import (
     canonical_sha256,
 )
 from forward.blackbox_tournament_runtime_v1 import run_competition_cycle
+import forward.blackbox_tournament_runtime_v1 as runtime
 
 
 def _sha(path):
@@ -83,10 +84,14 @@ def test_paired_oos_tournament_accepts_only_preregistered_verified_evidence(tmp_
     ledger = base / "blackbox_hypothesis_events_v1.jsonl"
     append_hypothesis_events(ledger, [discovery])
     append_hypothesis_events(ledger, [
-        build_hypothesis_transition_event(hypothesis_id=hypothesis_id, previous_status="DISCOVERED",
-                                          next_status="PREREGISTERED"),
-        build_hypothesis_transition_event(hypothesis_id=hypothesis_id, previous_status="PREREGISTERED",
-                                          next_status="TESTING"),
+        build_hypothesis_transition_event(
+            hypothesis_id=hypothesis_id,
+            previous_status="DISCOVERED",
+            next_status="PREREGISTERED",
+            preregistration_sha256=sha,
+            source_manifest_sha256=manifest_sha,
+            rationale="Pin the hypothesis protocol and independent source manifest.",
+        ),
     ])
     candidates, outcomes = [], []
     for role, count in (("TRAIN", 100), ("OOS", 100)):
@@ -126,8 +131,14 @@ def test_paired_oos_tournament_accepts_only_preregistered_verified_evidence(tmp_
     assert result["status"] == "ACCEPTED"
     assert result["holm_adjusted_p_value"] <= 0.05
     rows = [json.loads(x) for x in ledger.read_text().splitlines()]
+    assert rows[-2]["event_type"] == "STATUS_TRANSITION"
+    assert rows[-2]["status"] == "TESTING"
+    assert rows[-2]["preregistration_sha256"] == sha
+    assert rows[-2]["source_manifest_sha256"] == manifest_sha
     assert rows[-1]["event_type"] == "STATUS_TRANSITION"
     assert rows[-1]["status"] == "ACCEPTED"
+    assert rows[-1]["preregistration_sha256"] == sha
+    assert rows[-1]["source_manifest_sha256"] == manifest_sha
     assert report["safety"]["execution_enabled"] is False
     assert report["safety"]["policy_mutation_enabled"] is False
 
@@ -197,6 +208,61 @@ def test_tournament_rejects_rows_that_fail_family_audit_even_if_local_flags_pass
     assert report["status"] == "WAITING_FOR_PREREGISTERED_INDEPENDENT_OOS_EVIDENCE"
     assert report["safety"]["policy_mutation_enabled"] is False
     assert report["safety"]["execution_enabled"] is False
+
+
+def test_preregistered_manifest_mismatch_does_not_enter_testing(tmp_path, monkeypatch):
+    base = tmp_path / "data" / "forward"
+    base.mkdir(parents=True)
+    hypothesis_id = "HES-BBX-MANIFEST-MISMATCH-001"
+    prereg_sha = "a" * 64
+    source_sha = "b" * 64
+    discovery = build_hypothesis_event(
+        hypothesis_id=hypothesis_id,
+        family_id="trend_breakout",
+        statement="A fixed hypothesis with a pinned preregistration.",
+        discovery_window={"start": "2026-01-01T00:00:00+00:00", "end": "2026-06-30T00:00:00+00:00"},
+        source_hashes={"discovery": "c" * 64},
+        feature_definition={"feature": "x", "threshold": 1.0},
+        null_hypothesis="No improvement.",
+        alternative_hypothesis="Positive improvement.",
+        primary_metric="oos_mean_net_r_minus_baseline",
+        falsification_rule="Reject on significant paired underperformance.",
+        multiple_testing_family="family-v1",
+    )
+    ledger = base / "blackbox_hypothesis_events_v1.jsonl"
+    append_hypothesis_events(ledger, [discovery])
+    append_hypothesis_events(ledger, [
+        build_hypothesis_transition_event(
+            hypothesis_id=hypothesis_id,
+            previous_status="DISCOVERED",
+            next_status="PREREGISTERED",
+            preregistration_sha256=prereg_sha,
+            source_manifest_sha256=source_sha,
+            rationale="Pin the preregistration and source manifest.",
+        ),
+    ])
+    mismatched_row = {
+        "hypothesis_id": hypothesis_id,
+        "preregistration_sha256": "d" * 64,
+        "source_manifest_sha256": source_sha,
+    }
+    monkeypatch.setattr(runtime, "collect_family_evidence_audit", lambda root: {"families": {}})
+    monkeypatch.setattr(
+        runtime,
+        "_aggregate_hypothesis_evidence",
+        lambda root, **kwargs: ([mismatched_row], {"outcomes_seen": 2, "outcomes_qualified": 2, "outcomes_rejected": 0}),
+    )
+    monkeypatch.setattr(
+        runtime,
+        "evaluate_hypothesis_tournament",
+        lambda rows: (_ for _ in ()).throw(AssertionError("mismatched manifest must not enter tournament")),
+    )
+    report = runtime.run_competition_cycle(tmp_path)
+    assert report["status"] == "WAITING_FOR_PREREGISTERED_INDEPENDENT_OOS_EVIDENCE"
+    assert report["hypothesis_state_gate"]["manifest_mismatch_rows"] == 1
+    assert report["hypothesis_state_gate"]["registered_hash_matched_rows"] == 0
+    rows = [json.loads(line) for line in ledger.read_text().splitlines()]
+    assert rows[-1]["status"] == "PREREGISTERED"
 
 
 def test_family_audit_ignores_legacy_route_only_rows_outside_attribution_manifest(tmp_path):
