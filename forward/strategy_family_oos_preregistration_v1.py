@@ -23,6 +23,8 @@ INDICATOR_STRATEGY_VARIANTS = frozenset({
     "trend_confirmation", "momentum_breakout", "range_mean_reversion",
 })
 NO_TRADE_BASELINE_POLICY_ID = "HES_NO_TRADE_ZERO_R_V1"
+# Release-pinned SHA-256 of forward/baselines/no_trade_zero_r_v1.json (exact 199 bytes).
+NO_TRADE_BASELINE_SOURCE_EXPECTED_SHA256 = "3ee9f02ba6c8eb4755e03f4a2397e3821c9c063d44ce08ead229e65a59b7708b"
 
 
 def _assert_no_symlink_components(path: Path) -> None:
@@ -60,6 +62,9 @@ def _resolve_no_trade_baseline_source() -> dict[str, Any]:
         payload = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ValueError("OOS_BASELINE_SOURCE_CONTENT_INVALID") from exc
+    actual_sha256 = hashlib.sha256(raw).hexdigest()
+    if actual_sha256 != NO_TRADE_BASELINE_SOURCE_EXPECTED_SHA256:
+        raise ValueError("OOS_BASELINE_SOURCE_HASH_MISMATCH")
     expected = {
         "schema": "hes_no_trade_baseline_source_v1",
         "policy_id": NO_TRADE_BASELINE_POLICY_ID,
@@ -82,7 +87,7 @@ def _resolve_no_trade_baseline_source() -> dict[str, Any]:
         raise ValueError("OOS_BASELINE_SOURCE_CONTENT_INVALID")
     return {
         "path": str(resolved_source),
-        "sha256": hashlib.sha256(raw).hexdigest(),
+        "sha256": actual_sha256,
         "payload": payload,
     }
 
