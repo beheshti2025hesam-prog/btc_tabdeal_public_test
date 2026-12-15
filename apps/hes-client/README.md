@@ -1,0 +1,46 @@
+# HES Trade Agent — Native Client Prototype
+
+This is the first shared Tauri 2 client shell for Windows, macOS and Android. It is intentionally a small connection bootstrap, not a second trading engine and not a local copy of Mother Agent.
+
+## Current scope
+
+- A local bootstrap screen accepts only a public HTTPS origin on standard port 443.
+- The native command repeats URL validation and can be called only while the local bootstrap page is loaded.
+- The client stores only the non-secret server origin in local browser storage.
+- No password, API token, Tailscale key, SSH key or exchange key is collected or embedded.
+- The remote HES dashboard is not granted filesystem, shell, credential-store or trading permissions.
+- The secure public gateway is not deployed yet, so the prototype cannot connect to the live HES dashboard until that gateway and its public DNS origin pass the separate security gate.
+
+## Local development
+
+Install the Tauri 2 prerequisites for the platform you are building. The Android target requires Android Studio, a JDK, Android SDK Platform/Build Tools and the NDK. Windows requires the Microsoft C++ Build Tools and WebView2; macOS requires Xcode tooling.
+
+From this directory:
+
+~~~bash
+cargo install tauri-cli --version "^2" --locked
+cargo tauri icon assets/hes-app-icon.svg
+cargo tauri dev
+~~~
+
+Build a desktop installer:
+
+~~~bash
+cargo tauri build
+~~~
+
+Initialize and build an Android APK:
+
+~~~bash
+cargo tauri android init
+cargo tauri android build --apk --debug
+~~~
+
+The repository CI builds Windows and macOS bundles and an unsigned/debug Android APK. Production signing, notarization, store distribution and update channels are separate release gates.
+
+## Security notes
+
+- The server address is configuration, not a credential.
+- Only HTTPS origin URLs are accepted; IP, local/private hostnames, credentials, paths, query strings, fragments and non-standard ports are rejected.
+- The native navigation command rejects calls from remote dashboard origins.
+- The server must authenticate the complete dashboard/API surface before it is exposed publicly. This client must never be used as a substitute for gateway authentication.
