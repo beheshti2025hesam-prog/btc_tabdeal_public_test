@@ -270,11 +270,18 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
                 with socket.create_connection(server.server_address, timeout=5) as conn:
                     conn.sendall(preamble + request)
                     response = bytearray()
-                    while True:
+                    while b"\\r\\n\\r\\n" not in response:
                         chunk = conn.recv(4096)
                         if not chunk:
                             break
                         response.extend(chunk)
+                    header_end = response.find(b"\\r\\n\\r\\n")
+                    self.assertGreaterEqual(header_end, 0, bytes(response[:120]))
+                    headers = response[:header_end].decode("latin-1").split("\\r\\n")
+                    content_length = next(int(line.split(":", 1)[1].strip()) for line in headers[1:]
+                                           if line.casefold().startswith("content-length:"))
+                    while len(response) - header_end - 4 < content_length:
+                        response.extend(conn.recv(4096))
             self.assertTrue(response.startswith(b"HTTP/1.0 401"), bytes(response[:80]))
             self.assertEqual(len(gateway.LOGIN_EVENTS["203.0.113.7"]), 1)
             self.assertNotIn("127.0.0.1", gateway.LOGIN_EVENTS)
