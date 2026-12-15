@@ -250,6 +250,8 @@ def assign_family_oos_candidate(
         "hypothesis_id": registration["hypothesis_id"],
         "multiple_testing_family": registration["multiple_testing_family"],
         "sample_role": "OOS",
+        "preregistered": True,
+        "hypothesis_status": "PREREGISTERED",
         "oos_assignment_status": "ASSIGNED",
         "oos_assignment_reason": None,
     })
