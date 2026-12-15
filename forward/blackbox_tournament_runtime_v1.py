@@ -251,16 +251,27 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
                 reasons.append("SLIPPAGE_PROVENANCE_INVALID")
             if not _finite_number(outcome.get("net_R")):
                 reasons.append("NET_R_MISSING_OR_INVALID")
+            verification_outcome = dict(outcome)
+            if candidate is not None and outcome.get("sample_role") == "OOS":
+                baseline_event = baseline_events.get(str(outcome.get("candidate_event_id")))
+                if isinstance(baseline_event, Mapping):
+                    verification_outcome.update({
+                        "baseline_match_id": baseline_event.get("baseline_match_id"),
+                        "baseline_observed_at": baseline_event.get("baseline_observed_at"),
+                        "baseline_net_R": baseline_event.get("baseline_net_R"),
+                        "baseline_source_sha256": baseline_event.get("baseline_source_sha256"),
+                        "baseline_evidence_sha256": baseline_event.get("baseline_evidence_sha256"),
+                    })
             assignment = (
-                verify_family_oos_assignment(outcome, candidate, preregistrations, baseline_events)
+                verify_family_oos_assignment(verification_outcome, candidate, preregistrations, baseline_events)
                 if candidate is not None else
                 {"valid": False, "reason": "OOS_CANDIDATE_LINK_MISSING"}
             )
             if not assignment.get("valid"):
                 reasons.append(str(assignment.get("reason", "OOS_ASSIGNMENT_INVALID")))
-            if outcome.get("sample_role") == "OOS" and not _finite_number(outcome.get("baseline_net_R")):
+            if outcome.get("sample_role") == "OOS" and not _finite_number(verification_outcome.get("baseline_net_R")):
                 reasons.append("MATCHED_BASELINE_NET_R_MISSING")
-            if outcome.get("sample_role") == "OOS" and not _valid_sha(outcome.get("baseline_source_sha256")):
+            if outcome.get("sample_role") == "OOS" and not _valid_sha(verification_outcome.get("baseline_source_sha256")):
                 reasons.append("BASELINE_SOURCE_PROVENANCE_INVALID")
             if outcome.get("sample_role") == "OOS" and outcome.get("independent_oos") is not True:
                 reasons.append("OOS_NOT_INDEPENDENT")
@@ -284,7 +295,7 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
             for reason in reasons:
                 reason_counts[reason] = reason_counts.get(reason, 0) + 1
             if not reasons:
-                eligible.append(outcome)
+                eligible.append(verification_outcome)
         shadow_oos_eligible = []
         shadow_oos_reason_counts: dict[str, int] = {}
         if family_id == "range_mean_reversion":
@@ -334,8 +345,19 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
                 candidate_hashes = candidate.get("source_hashes") if candidate is not None else None
                 if not isinstance(candidate_hashes, dict) or not candidate_hashes or not all(_valid_sha(v) for v in candidate_hashes.values()):
                     reasons.append("RANGE_SHADOW_CANDIDATE_SOURCE_HASH_SET_INVALID")
+                verification_outcome = dict(outcome)
+                if candidate is not None:
+                    baseline_event = baseline_events.get(str(outcome.get("candidate_event_id")))
+                    if isinstance(baseline_event, Mapping):
+                        verification_outcome.update({
+                            "baseline_match_id": baseline_event.get("baseline_match_id"),
+                            "baseline_observed_at": baseline_event.get("baseline_observed_at"),
+                            "baseline_net_R": baseline_event.get("baseline_net_R"),
+                            "baseline_source_sha256": baseline_event.get("baseline_source_sha256"),
+                            "baseline_evidence_sha256": baseline_event.get("baseline_evidence_sha256"),
+                        })
                 assignment = (
-                    verify_family_oos_assignment(outcome, candidate, preregistrations, baseline_events)
+                    verify_family_oos_assignment(verification_outcome, candidate, preregistrations, baseline_events)
                     if candidate is not None else
                     {"valid": False, "reason": "OOS_CANDIDATE_LINK_MISSING"}
                 )
@@ -426,14 +448,26 @@ def _aggregate_hypothesis_evidence(
     data_root: Path, *, verified_outcome_keys: set[tuple[str, str]]
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
     base = data_root / "data" / "forward"
+    baseline_events = load_matched_baseline_events(base / OOS_BASELINE_LEDGER)
     grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
     counts = {"outcomes_seen": 0, "outcomes_qualified": 0, "outcomes_rejected": 0}
     family_paths = set(base.glob("strategy_family_*_results_v1.jsonl"))
     family_paths.update(Path(str(item)[:-len(".segments")]) for item in base.glob("strategy_family_*_results_v1.jsonl.segments"))
     for path in sorted(family_paths):
-        for row in _read_jsonl(path):
-            if row.get("event_type") != "PAPER_OUTCOME":
+        for source_row in _read_jsonl(path):
+            if source_row.get("event_type") != "PAPER_OUTCOME":
                 continue
+            row = dict(source_row)
+            if row.get("sample_role") == "OOS":
+                baseline_event = baseline_events.get(str(row.get("candidate_event_id")))
+                if isinstance(baseline_event, Mapping):
+                    row.update({
+                        "baseline_match_id": baseline_event.get("baseline_match_id"),
+                        "baseline_observed_at": baseline_event.get("baseline_observed_at"),
+                        "baseline_net_R": baseline_event.get("baseline_net_R"),
+                        "baseline_source_sha256": baseline_event.get("baseline_source_sha256"),
+                        "baseline_evidence_sha256": baseline_event.get("baseline_evidence_sha256"),
+                    })
             counts["outcomes_seen"] += 1
             # The family audit is the single source of truth for candidate linkage,
             # journal hashes, fee/slippage evidence, run/version provenance and OOS gates.

@@ -66,19 +66,26 @@ def _write_family_fixture(root, outcomes, candidates, *, attributed_candidates=N
                 candidate_time=candidate["candidate_time"],
                 baseline_net_R=candidate["baseline_net_R"],
                 baseline_source_sha256=candidate["baseline_source_sha256"],
+                baseline_observed_at=datetime.now(timezone.utc).isoformat(),
             )
-            candidate["baseline_evidence_sha256"] = baseline["baseline_evidence_sha256"]
-            for outcome in outcomes:
-                if outcome.get("candidate_event_id") == candidate["candidate_event_id"]:
-                    outcome["baseline_evidence_sha256"] = baseline["baseline_evidence_sha256"]
             baseline_events.append(baseline)
         (base / "strategy_family_matched_baseline_v1.jsonl").write_text(
             "".join(json.dumps(x, sort_keys=True) + "\n" for x in baseline_events)
         )
         registration_map = {x["preregistration_id"]: x for x in registrations}
-        baseline_map = {x["candidate_event_id"]: x for x in baseline_events}
+        baseline_fields = (
+            "baseline_match_id", "baseline_observed_at", "baseline_net_R",
+            "baseline_source_sha256", "baseline_evidence_sha256",
+        )
+        # Candidate/outcome rows are immutable and predate baseline maturity.
+        # The audit must join the later append-only baseline ledger itself.
         for candidate in candidates:
-            candidate.update(assign_family_oos_candidate(candidate, registration_map, baseline_map))
+            for key in baseline_fields:
+                candidate.pop(key, None)
+            candidate.update(assign_family_oos_candidate(candidate, registration_map))
+        for outcome in outcomes:
+            for key in baseline_fields:
+                outcome.pop(key, None)
     for row in candidates:
         if row.get("event_type") == "PAPER_CANDIDATE":
             row.setdefault("preapproval_paper_eligible", True)
@@ -355,6 +362,7 @@ def test_range_shadow_oos_is_observation_only_and_never_paper_performance(tmp_pa
         candidate_time=candidate_time,
         baseline_net_R=0.1,
         baseline_source_sha256=baseline_sha,
+        baseline_observed_at=datetime.now(timezone.utc).isoformat(),
     )
     candidate = {
         "event_type": "SHADOW_CANDIDATE",
@@ -378,7 +386,6 @@ def test_range_shadow_oos_is_observation_only_and_never_paper_performance(tmp_pa
     }
     candidate.update(assign_family_oos_candidate(
         candidate, {protocol["preregistration_id"]: protocol},
-        {candidate_id: baseline},
     ))
     outcome = {
         "event_type": "SHADOW_OUTCOME",
@@ -403,11 +410,6 @@ def test_range_shadow_oos_is_observation_only_and_never_paper_performance(tmp_pa
         "source_manifest_sha256": source_sha,
         "hypothesis_id": protocol["hypothesis_id"],
         "multiple_testing_family": protocol["multiple_testing_family"],
-        "baseline_match_id": candidate_id,
-        "baseline_observed_at": candidate["baseline_observed_at"],
-        "baseline_net_R": candidate["baseline_net_R"],
-        "baseline_source_sha256": baseline_sha,
-        "baseline_evidence_sha256": candidate["baseline_evidence_sha256"],
         "source_hashes": manifest["source_hashes"],
         "outcome": "wins",
         "outcome_semantics": "SHADOW_OHLC_RESEARCH_PROXY_NOT_PAPER_FILL",
