@@ -280,6 +280,8 @@ def test_assignment_derives_oos_from_candidate_time_and_checks_matched_baseline(
         ("outcome", "performance_eligible", True),
         ("outcome", "execution_enabled", True),
         ("outcome", "orders_placed", True),
+        ("candidate", "event_type", "PAPER_CANDIDATE"),
+        ("candidate", "event_type", None),
         ("candidate", "preapproval_paper_eligible", True),
         ("candidate", "execution_enabled", True),
         ("candidate", "orders_placed", True),
@@ -300,6 +302,7 @@ def test_observation_only_exception_rejects_each_non_research_flag(
         "orders_placed": False,
     })
     candidate.update({
+        "event_type": "SHADOW_CANDIDATE",
         "preapproval_paper_eligible": False,
         "execution_enabled": False,
         "orders_placed": False,
@@ -327,6 +330,7 @@ def test_observation_only_exception_is_scoped_to_range_shadow_research(tmp_path)
         "orders_placed": False,
     })
     candidate.update({
+        "event_type": "SHADOW_CANDIDATE",
         "preapproval_paper_eligible": False,
         "execution_enabled": False,
         "orders_placed": False,
@@ -352,6 +356,7 @@ def test_observation_only_exception_cannot_bypass_other_family_baseline_gate(tmp
         "orders_placed": False,
     })
     candidate.update({
+        "event_type": "SHADOW_CANDIDATE",
         "preapproval_paper_eligible": False,
         "execution_enabled": False,
         "orders_placed": False,
