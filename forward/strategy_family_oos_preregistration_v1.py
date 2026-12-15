@@ -317,7 +317,7 @@ def build_matched_baseline_event(
     if not isinstance(candidate_event_id, str) or not candidate_event_id.strip():
         raise ValueError("OOS_BASELINE_CANDIDATE_ID_REQUIRED")
     strategy_variant_id = _validate_family_variant(family_id, strategy_variant_id)
-    if family_id == "indicator_strategy" and baseline_source_sha256 != NO_TRADE_BASELINE_SOURCE_SHA256:
+    if family_id == "indicator_strategy" and baseline_source_sha256 != _no_trade_baseline_source_sha256():
         raise ValueError("OOS_INDICATOR_BASELINE_MUST_BE_NO_TRADE_ZERO_R")
     if not isinstance(family_version, str) or not family_version.strip():
         raise ValueError("OOS_BASELINE_FAMILY_VERSION_REQUIRED")
@@ -377,7 +377,7 @@ def validate_matched_baseline_event(event: Mapping[str, Any]) -> bool:
         _validate_family_variant(event.get("family_id"), event.get("strategy_variant_id"))
         if event.get("family_id") == "indicator_strategy" and (
             event.get("baseline_policy_id") != NO_TRADE_BASELINE_POLICY_ID
-            or event.get("baseline_source_sha256") != NO_TRADE_BASELINE_SOURCE_SHA256
+            or event.get("baseline_source_sha256") != _no_trade_baseline_source_sha256()
         ):
             return False
         if not isinstance(event.get("family_version"), str) or not event["family_version"].strip():
