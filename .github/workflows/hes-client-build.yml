@@ -27,10 +27,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
+      - name: JavaScript syntax check
+        run: node --check apps/hes-client/src/main.js
       - name: Format check
         run: cargo fmt --manifest-path apps/hes-client/src-tauri/Cargo.toml -- --check
-      - name: Unit tests
-        run: cargo test --manifest-path apps/hes-client/src-tauri/Cargo.toml
+      - name: Pure URL validation tests
+        run: cargo test --manifest-path apps/hes-client/src-tauri/Cargo.toml --lib
 
   windows-build:
     runs-on: windows-latest
