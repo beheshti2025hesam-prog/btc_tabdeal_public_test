@@ -2,6 +2,7 @@ import importlib.util
 from pathlib import Path
 import unittest
 import os
+import socket
 import threading
 from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -245,6 +246,57 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
             },
         )
         self.assertEqual(status, 403)
+
+
+    def test_bounded_server_consumes_proxy_v2_and_uses_real_client_ip(self):
+        server = gateway.BoundedHTTPServer(("127.0.0.1", 0), gateway.Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        signature = gateway.PROXY_V2_SIGNATURE
+        address = bytes([203, 0, 113, 7, 127, 0, 0, 1]) + (443).to_bytes(2, "big") + (8766).to_bytes(2, "big")
+        preamble = signature + bytes([0x21, 0x11]) + len(address).to_bytes(2, "big") + address
+        body = b"password=wrong"
+        request = (
+            b"POST /_hes/login HTTP/1.1\\r\\n"
+            + ("Host: " + self.host + "\\r\\n").encode()
+            + ("Origin: https://" + self.host + "\\r\\n").encode()
+            + b"Content-Type: application/x-www-form-urlencoded\\r\\n"
+            + ("Content-Length: " + str(len(body)) + "\\r\\n").encode()
+            + b"Connection: close\\r\\n\\r\\n"
+            + body
+        )
+        try:
+            with patch.dict(os.environ, {"HES_GATEWAY_PROXY_PROTOCOL": "2"}):
+                with socket.create_connection(server.server_address, timeout=5) as conn:
+                    conn.sendall(preamble + request)
+                    response = bytearray()
+                    while True:
+                        chunk = conn.recv(4096)
+                        if not chunk:
+                            break
+                        response.extend(chunk)
+            self.assertTrue(response.startswith(b"HTTP/1.0 401"), bytes(response[:80]))
+            self.assertEqual(len(gateway.LOGIN_EVENTS["203.0.113.7"]), 1)
+            self.assertNotIn("127.0.0.1", gateway.LOGIN_EVENTS)
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+
+    def test_bounded_server_rejects_missing_proxy_preamble(self):
+        server = gateway.BoundedHTTPServer(("127.0.0.1", 0), gateway.Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with patch.dict(os.environ, {"HES_GATEWAY_PROXY_PROTOCOL": "2"}):
+                with socket.create_connection(server.server_address, timeout=5) as conn:
+                    conn.sendall(b"GET / HTTP/1.1\\r\\nHost: " + self.host.encode() + b"\\r\\n\\r\\n")
+                    conn.settimeout(5)
+                    self.assertEqual(conn.recv(4096), b"")
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
 
 
 if __name__ == "__main__":
