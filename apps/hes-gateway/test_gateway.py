@@ -1,6 +1,11 @@
 import importlib.util
 from pathlib import Path
 import unittest
+import os
+import threading
+from http.client import HTTPConnection
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest.mock import patch
 
 MODULE = Path(__file__).with_name("gateway.py")
 SPEC = importlib.util.spec_from_file_location("hes_gateway", MODULE)
@@ -56,6 +61,118 @@ class GatewayPolicyTests(unittest.TestCase):
         self.assertTrue(gateway.verify_password("correct horse battery staple 2026", first))
         self.assertFalse(gateway.verify_password("wrong password", first))
         self.assertFalse(gateway.verify_password("correct horse battery staple 2026", "invalid"))
+
+
+class GatewayHTTPIntegrationTests(unittest.TestCase):
+    class Upstream(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.server.seen_host = self.headers.get("Host")
+            self.server.seen_origin = self.headers.get("Origin")
+            body = b"<html><header>HES</header></html>"
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_):
+            pass
+
+    def setUp(self):
+        self.host = "hes-test.example.ts.net:8443"
+        self.password = "integration test password long enough"
+        self.upstream = ThreadingHTTPServer(("127.0.0.1", 0), self.Upstream)
+        self.gateway = ThreadingHTTPServer(("127.0.0.1", 0), gateway.Handler)
+        self.upstream_thread = threading.Thread(target=self.upstream.serve_forever, daemon=True)
+        self.gateway_thread = threading.Thread(target=self.gateway.serve_forever, daemon=True)
+        self.upstream_thread.start()
+        self.gateway_thread.start()
+        self.env = patch.dict(os.environ, {
+            "HES_GATEWAY_PUBLIC_HOST": self.host,
+            "HES_GATEWAY_PASSWORD_HASH": gateway.password_hash(self.password),
+        })
+        self.env.start()
+        self.port_patch = patch.object(gateway, "UPSTREAM_PORT", self.upstream.server_port)
+        self.port_patch.start()
+        with gateway.LOCK:
+            gateway.SESSIONS.clear()
+            gateway.REQUEST_EVENTS.clear()
+            gateway.LOGIN_FAILURES.clear()
+
+    def tearDown(self):
+        self.port_patch.stop()
+        self.env.stop()
+        self.gateway.shutdown()
+        self.upstream.shutdown()
+        self.gateway.server_close()
+        self.upstream.server_close()
+
+    def request(self, method, path, body=None, headers=None):
+        conn = HTTPConnection("127.0.0.1", self.gateway.server_port, timeout=5)
+        merged = {"Host": self.host}
+        if headers:
+            merged.update(headers)
+        conn.request(method, path, body=body, headers=merged)
+        response = conn.getresponse()
+        payload = response.read()
+        result = (response.status, dict(response.getheaders()), payload)
+        conn.close()
+        return result
+
+    def test_login_session_proxy_csp_and_logout(self):
+        status, headers, _ = self.request("GET", "/")
+        self.assertEqual(status, 303)
+        self.assertEqual(headers.get("Location"), "/_hes/login")
+
+        status, _, page = self.request("GET", "/_hes/login")
+        self.assertEqual(status, 200)
+        self.assertIn("رمز عبور".encode("utf-8"), page)
+
+        form = "password=" + self.password.replace(" ", "+")
+        status, headers, _ = self.request(
+            "POST", "/_hes/login", body=form,
+            headers={
+                "Origin": "https://" + self.host,
+                "Content-Type": "application/x-www-form-urlencoded",
+                "Content-Length": str(len(form)),
+            },
+        )
+        self.assertEqual(status, 303)
+        cookie = headers.get("Set-Cookie", "")
+        self.assertIn("Secure", cookie)
+        self.assertIn("HttpOnly", cookie)
+        self.assertIn("SameSite=Strict", cookie)
+        token = cookie.split(";", 1)[0]
+
+        status, headers, body = self.request(
+            "GET", "/", headers={"Cookie": token, "Origin": "https://" + self.host}
+        )
+        self.assertEqual(status, 200)
+        self.assertIn("خروج / Sign out".encode("utf-8"), body)
+        self.assertEqual(headers.get("Content-Security-Policy"), "default-src 'self'; script-src 'self'")
+        self.assertEqual(self.upstream.seen_host, self.host)
+        self.assertEqual(self.upstream.seen_origin, "https://" + self.host)
+
+        status, headers, _ = self.request(
+            "POST", "/_hes/logout",
+            headers={"Cookie": token, "Origin": "https://" + self.host},
+        )
+        self.assertEqual(status, 303)
+        self.assertEqual(headers.get("Location"), "/_hes/login")
+        self.assertFalse(gateway._session_valid(token.split("=", 1)[1]))
+
+    def test_cross_origin_post_is_rejected(self):
+        status, _, _ = self.request(
+            "POST", "/_hes/login", body="password=anything",
+            headers={
+                "Origin": "https://evil.example",
+                "Content-Type": "application/x-www-form-urlencoded",
+                "Content-Length": "16",
+            },
+        )
+        self.assertEqual(status, 403)
+
 
 if __name__ == "__main__":
     unittest.main()
