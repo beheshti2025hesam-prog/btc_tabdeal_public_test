@@ -1,4 +1,5 @@
 import hashlib
+import hashlib
 import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -12,6 +13,25 @@ from forward.blackbox_experience_memory_v1 import (
 from forward.blackbox_tournament_runtime_v1 import run_competition_cycle
 from forward.strategy_family_oos_preregistration_v1 import build_family_oos_preregistration
 import forward.blackbox_tournament_runtime_v1 as runtime
+
+
+
+
+def _oos_protocol(preregistration_id, source_manifest_sha256, baseline_source_sha256, hypothesis_id, multiple_testing_family):
+    now = datetime.now(timezone.utc)
+    return build_family_oos_preregistration(
+        preregistration_id=preregistration_id,
+        family_id="trend_breakout", family_version="family-v1",
+        train_start_at=(now-timedelta(days=30)).isoformat(),
+        train_end_at=(now-timedelta(days=3)).isoformat(),
+        oos_start_at=(now+timedelta(days=1)).isoformat(),
+        oos_end_at=(now+timedelta(days=30)).isoformat(),
+        purge_seconds=86400,
+        source_manifest_sha256=source_manifest_sha256,
+        baseline_source_sha256=baseline_source_sha256,
+        hypothesis_id=hypothesis_id,
+        multiple_testing_family=multiple_testing_family,
+    )
 
 
 def _sha(path):
