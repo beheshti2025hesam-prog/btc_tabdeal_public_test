@@ -42,7 +42,16 @@ const server=http.createServer((req,res)=>{
  if(u.pathname==="/api/technical-intelligence"){const symbol=u.searchParams.get("symbol")||"BTCUSDT",sourceMap={BTCUSDT:"BTC_USDT",ETHUSDT:"ETH_USDT",SOLUSDT:"SOL_USDT"};if(!sourceMap[symbol])return send(400,JSON.stringify({error:"unsupported_symbol"}));if(failTechnical)return send(200,JSON.stringify({status:"BLOCKED",source:"unavailable",source_reader:"unavailable",symbol:sourceMap[symbol],canonical_symbol:symbol,controls:{decision_authority:false,execution_enabled:false,orders_placed:false}}));const btc=symbol==="BTCUSDT";return send(200,JSON.stringify({...technical,symbol:sourceMap[symbol],canonical_symbol:symbol,source_reader:btc?"global_market_data_reader_v1":"native_ohlcv_gateio_v1",timeframe_roles:btc?technical.timeframe_roles:{},timeframe_roles_status:btc?"INITIAL_BTC_PROFILE":"DESCRIPTIVE_ONLY_NOT_YET_VALIDATED_FOR_SYMBOL"}));}
  if(u.pathname==="/api/candles"){
   const interval=u.searchParams.get("interval")||"15m",symbol=u.searchParams.get("symbol")||"BTCUSDT",sourceMap={BTCUSDT:"BTC_USDT",ETHUSDT:"ETH_USDT",SOLUSDT:"SOL_USDT"};
-  return send(200,JSON.stringify({status:"ok",source:"gateio_public_spot",source_reader:symbol==="BTCUSDT"?"global_market_data_reader_v1":"native_ohlcv_gateio_v1",venue:"gateio",product:"spot",symbol,source_symbol:sourceMap[symbol],symbol_mapping_verified:!!sourceMap[symbol],execution_instrument_mapping_verified:false,volume_semantics_contract:"gateio_spot_candlestick_volume_v1",trade_count_available:false,taker_buy_flow_available:false,execution_enabled:false,orders_placed:false,interval,gaps:[],latest_age_seconds:8,feature_ready:true,stream_status:"disabled",stream_reason:null,input_batch_sha256:"b".repeat(64),candles:[{open_time:1794927000,close_time:1794927900000,open:"90000",high:"90100",low:"89900",close:"90050",volume:"12"}]}));
+  const stepMs=({"1m":60_000,"15m":900_000,"1h":3_600_000,"4h":14_400_000})[interval]||900_000;
+  const lastClosedMs=Math.floor(Date.now()/stepMs)*stepMs;
+  const candles=Array.from({length:120},(_,i)=>{
+   const openTime=lastClosedMs-(120-i)*stepMs;
+   const wave=Math.sin(i/5)*85+Math.sin(i/13)*42+i*0.35;
+   const open=90000+wave,close=open+Math.sin(i/2.7)*24+Math.cos(i/7)*9;
+   return {open_time:Math.floor(openTime/1000),close_time:openTime+stepMs,open:open.toFixed(2),high:(Math.max(open,close)+18+Math.abs(Math.sin(i))*8).toFixed(2),low:(Math.min(open,close)-17-Math.abs(Math.cos(i))*7).toFixed(2),close:close.toFixed(2),volume:(8+Math.abs(Math.sin(i/3))*19).toFixed(4)};
+  });
+  const latestAgeSeconds=Math.max(0,(Date.now()-lastClosedMs)/1000);
+  return send(200,JSON.stringify({status:"ok",source:"gateio_public_spot",source_reader:symbol==="BTCUSDT"?"global_market_data_reader_v1":"native_ohlcv_gateio_v1",venue:"gateio",product:"spot",symbol,source_symbol:sourceMap[symbol],symbol_mapping_verified:!!sourceMap[symbol],execution_instrument_mapping_verified:false,volume_semantics_contract:"gateio_spot_candlestick_volume_v1",trade_count_available:false,taker_buy_flow_available:false,execution_enabled:false,orders_placed:false,interval,gaps:[],latest_age_seconds:latestAgeSeconds,feature_ready:true,stream_status:"disabled",stream_reason:null,input_batch_sha256:"b".repeat(64),candles}));
  }
  if(u.pathname.startsWith("/api/"))return send(200,JSON.stringify({status:"BLOCKED",error:"fixture_not_configured",decision:"NO_TRADE",market_regime:"UNKNOWN",execution_enabled:false,orders_placed:false,events:[],items:[],sources:[],stages:[],reason_codes:[]}));
  return send(404,"not found","text/plain");
@@ -74,6 +83,9 @@ const server=http.createServer((req,res)=>{
   const visualDesktop=await page.evaluate(()=>({nav: getComputedStyle(document.querySelector(".section-nav a")).paddingLeft, metricColumns:getComputedStyle(document.querySelector("#marketPanel .metrics")).gridTemplateColumns, metricFont:getComputedStyle(document.querySelector("#price")).fontSize, chartHeight:document.querySelector("#chart").getBoundingClientRect().height}));
   assert.ok(parseFloat(visualDesktop.metricFont)>=20,JSON.stringify(visualDesktop));
   assert.ok(visualDesktop.chartHeight>=300,JSON.stringify(visualDesktop));
+  assert.equal(await page.locator("#count").textContent(),"120","browser fixture must render a representative 120-candle chart, not a single-bar placeholder");
+  assert.ok(await page.locator("#chart canvas").count()>=1,"chart renderer must mount its canvas");
+  assert.ok(Number((await page.locator("#stamp").textContent()).match(/\\d{4}-\\d{2}-\\d{2}/)?.[0]?.slice(0,4))>=2026,"chart fixture timestamp must not be a stale historical placeholder");
   // Global identity v2: all existing product sections remain visible and reachable.
   const navigationAudit=await page.evaluate(()=>{
     const nav=[...document.querySelectorAll(".section-nav a[href^='#']")].filter(a=>!a.classList.contains("sr-only"));
