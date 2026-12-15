@@ -1,0 +1,113 @@
+# HES Cross-Platform Standalone Application — Architecture V1
+
+**Recorded:** 2026-12-15  
+**Priority:** P1 permanent product workstream; existing P0 trading-evidence, capital-protection and security gates retain precedence.  
+**Status:** APP0 inventory completed; Tauri client bootstrap prototype started; secure public gateway and real-device acceptance are not implemented.
+
+## 1. Product decision
+
+HES Trade Agent / Mother Agent must be delivered as independently installable applications for Windows, macOS and Android. A browser dashboard reachable only through a private Tailscale network is not the final product.
+
+The existing dashboard remains the UI source of truth. All clients connect to one Mother Agent backend on the VPS. No client contains a trading engine, exchange credential, VPS/SSH key, Tailscale key or private API secret.
+
+Required deliverables:
+- Windows: signed installer (MSI/EXE or equivalent).
+- macOS: signed/notarized DMG/PKG or equivalent.
+- Android: signed APK; AAB when a store distribution channel is selected.
+- One shared product experience, responsive layouts, Persian RTL and English/German/French LTR.
+- No end-user requirement to install Tailscale or possess a private tailnet key.
+
+## 2. Verified current-state inventory — 2026-12-15
+
+The inventory was performed read-only against the single connected production VPS and the active dashboard release.
+
+### Existing dashboard
+
+- Active service: **hes-readonly-dashboard.service**.
+- Runtime: Python ThreadingHTTPServer, entry point **web.dashboard**.
+- Bind address: **127.0.0.1:8765**; it is not directly bound to a public interface.
+- Active dashboard pointer: **/opt/hes-trade-agent/dashboard-current**, resolving to the immutable **releases/hes-dashboard-forward-20261213-visual-first-v1** tree.
+- The page HTML is currently assembled in **web/dashboard.py**; frontend assets are **web/static/dashboard.js**, **dashboard.css**, **dashboard-visual-first.css**, **documentation.js** and **documentation.css**.
+- TradingView Lightweight Charts 5.0.8 is bundled locally under **web/static/third_party**; chart rendering does not need a third-party runtime CDN.
+- Existing routes include market candles, technical intelligence, precision entry, Strategy V2, Mother runtime, opportunity performance, journal, news, documentation and the bounded Mother chat.
+- The dashboard is read-only for trading: no order-submit route; NO_TRADE_ONLY, execution_enabled=false and orders_placed=false remain required invariants.
+
+### Access and security boundary
+
+- Tailscale Serve currently publishes the dashboard as **tailnet-only**. This confirms why the current user workflow depends on private Tailscale access.
+- The dashboard process is local-only. Do not bind port 8765 to the public interface and do not expose it directly.
+- The current Mother Chat has a separate short-lived signed HttpOnly session. That is not equivalent to authentication for the complete dashboard API: the existing GET projections are not protected by a global end-user authentication layer.
+- Therefore, switching Tailscale Serve to a public endpoint or embedding the existing URL in an app would be unsafe and would not satisfy the product requirement.
+- No PWA manifest, service worker, Tauri/Electron/Capacitor project, native installer or APK was present in the active release during this inventory.
+- Port 443 is currently occupied by Tailscale Serve. Any public edge design must preserve operator access and must not silently replace or disable the existing private control path.
+
+### Repository and release safety
+
+- The VPS checkout had 1,137 dirty/untracked entries on branch **feat/no-trade-counterfactual-maturity-v2** at observed HEAD **30794d906e2a**. It was not edited.
+- The dashboard is served from a separately protected immutable release pointer. Production release pointers, service state, trading logic and data were not changed.
+- GitHub PR #661 is an active presentation-only visual identity change. This workstream must not duplicate or overwrite its UI changes.
+- The GitHub repository contains web/dashboard.py and the dashboard source. The older DNA note saying the frontend repository was unresolved is historical and is superseded by this verified source/release evidence; retain the old note as history, not as the current status.
+
+## 3. Client technology decision — prototype, not final acceptance
+
+**Selected for the first proof of concept: Tauri 2.**
+
+Reason:
+- One lightweight native shell can target Windows, macOS and Android.
+- It uses each platform's maintained system webview: WebView2 on Windows, WKWebView on macOS and Android System WebView on Android.
+- This avoids shipping a full Chromium runtime and avoids maintaining three separate frontends.
+- The current dashboard can remain the same remote UI while the client shell supplies native installation and a safe connection bootstrap.
+
+The prototype deliberately grants no filesystem, shell, credential-store or trading permissions to remote dashboard content. Its only native bootstrap action validates an HTTPS server origin and navigates to it. The configured server address is not a secret.
+
+This is a candidate architecture until the prototype passes platform builds, remote-navigation restrictions, cookie/session behavior, Android back navigation, reconnect behavior and real-device tests. If any platform fails, compare alternatives before committing to a heavier or duplicated stack.
+
+Official references:
+- Tauri prerequisites and platform toolchains: https://v2.tauri.app/start/prerequisites/
+- Tauri webview/runtime behavior: https://github.com/tauri-apps/tauri-docs/blob/v2/src/content/docs/reference/webview-versions.md
+- Tauri configuration and external webview URLs: https://v2.tauri.app/reference/config/
+- Tauri WebviewWindow API: https://v2.tauri.app/reference/javascript/api/namespacewebviewwindow/
+
+## 4. Required client/server architecture
+
+1. **Native client shell:** Tauri app installed on Windows/macOS/Android. It stores only the non-secret HES service origin and uses the platform webview.
+2. **Public HTTPS edge / Secure API Gateway:** the only public application entry point. It must authenticate every protected dashboard/API request, apply least-privilege scopes, rate limits, origin/CSRF protections for stateful routes, short-lived revocable sessions and privacy-safe audit logs.
+3. **Existing dashboard service:** remains loopback-only and read-only. The gateway proxies only explicitly allowlisted routes. It must not bypass current source, freshness, provenance, NO_TRADE or Risk Gate contracts.
+4. **Mother Agent / HES core:** remains one backend on the VPS. No duplicated agent or strategy runtime is placed in the clients.
+
+### Gateway requirements before public exposure
+
+- HTTPS with a verified public origin and a managed certificate.
+- Authentication across all dashboard projections, not only Mother Chat.
+- Secure, HttpOnly, SameSite session cookies; short expiry and revocation.
+- CSRF/origin checks for any stateful endpoint; rate limiting and request-size limits.
+- Explicit route/method allowlist. Keep the existing read-only product read-only.
+- No direct public route to port 8765, internal data paths, SSH, Tailscale or system services.
+- Separate operator administration from end-user access. Tailscale remains for private maintenance only.
+- The existing Tailscale Serve listener on 443 must not be displaced until a tested edge coexistence/cutover and rollback plan exists.
+- A public DNS name / domain and final edge ownership remain unresolved. Do not invent a hostname, open ports, expose the service or weaken authentication to unblock packaging.
+
+## 5. Work breakdown and evidence gates
+
+| ID | Deliverable | Current status |
+|---|---|---|
+| APP0 | Inventory actual dashboard, routes, assets, deployment and access model | **Completed — read-only evidence recorded above** |
+| APP1 | Secure API Gateway contract, threat model, public edge and session lifecycle | In progress; no public exposure |
+| APP2 | Tauri 2 shared client bootstrap and cross-platform build proof | Prototype started in apps/hes-client |
+| APP3 | Implement and test authenticated gateway; keep dashboard service private | Not started |
+| APP4 | Build Windows, macOS and Android packages from the shared client | Not started |
+| APP5 | Real-device installation, security, UX, reconnect, update/rollback, exact-head CI and independent review | Not started |
+
+## 6. Acceptance criteria
+
+- Installable, launchable and independently testable Windows, macOS and Android deliverables exist.
+- The end user does not need Tailscale or a private Tailscale key.
+- All clients use the same authenticated HTTPS gateway and the same Mother Agent.
+- Remote content has no native filesystem, shell, secret-store or trading capability.
+- Existing dashboard sections, charts, Gate.io provenance, journal, data-quality, NO_TRADE and Risk Gate visibility are preserved.
+- Offline/stale information is timestamped and explicitly labeled; offline mode never authorizes orders.
+- Session expiry/revocation, rate limits, CSRF/origin behavior, route allowlisting, reconnect, platform compatibility, update/rollback and failure states pass tests.
+- Exact-build CI and independent review evidence are available for the release commit.
+- No merge, production deployment, service restart, public port exposure or trading permission change is implied by this prototype.
+
+**Completion rule:** product status remains ACCEPTED / ROADMAP — NOT YET IMPLEMENTED until all three installable clients and the secure gateway pass the acceptance criteria.
