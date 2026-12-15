@@ -25,11 +25,14 @@ pub fn validate_server_url(raw: &str) -> Result<Url, String> {
         .host_str()
         .ok_or_else(|| "The server address needs a hostname.".to_string())?;
     let host_lower = host.to_ascii_lowercase();
+    let normalized_host = host_lower.trim_end_matches('.');
     if host.parse::<IpAddr>().is_ok()
-        || host_lower == "localhost"
-        || host_lower.ends_with(".localhost")
-        || host_lower.ends_with(".local")
-        || host_lower.ends_with(".internal")
+        || normalized_host == "localhost"
+        || normalized_host.ends_with(".localhost")
+        || normalized_host.ends_with(".local")
+        || normalized_host.ends_with(".internal")
+        || normalized_host.ends_with(".home.arpa")
+        || normalized_host.ends_with(".lan")
     {
         return Err("Private, local and IP-address endpoints are not accepted.".to_string());
     }
@@ -75,7 +78,10 @@ mod tests {
     fn rejects_private_and_ip_endpoints() {
         for value in [
             "https://localhost",
+            "https://localhost.",
             "https://service.local",
+            "https://service.local.",
+            "https://router.home.arpa",
             "https://10.0.0.4",
             "https://192.168.1.10",
             "https://100.100.5.17",
