@@ -68,3 +68,22 @@ Local full Restic same-host restore and Dropbox compact-core remote restore are 
 ## Strategy-family activation boundary
 
 Strategy families may be enabled for a dedicated PAPER_SHADOW candidate lane without being activated for live decisions. Trend-family candidates must pass the existing independent market-structure/confirmation and risk gates, the current news veto, and the closed-candle data contract. The legacy indicator-family Range variant is not admitted to Mother candidates; Range v2 remains RESEARCH_ONLY_NOT_PROMOTED until its own evidence gate passes. Shadow activation never grants decision authority, risk-gate bypass, execution, orders, or capital mutation. Live policy/ruleset activation remains a separate evidence-backed promotion decision.
+
+## Mandatory cross-platform standalone application
+
+The HES product must ship independently installable applications for Windows, macOS and Android. A browser dashboard that requires the user to join a private Tailscale network is not the final product.
+
+- Preserve the existing dashboard as the shared UI foundation; reuse its routes, charts, components and data contracts.
+- Keep one Mother Agent backend on the VPS. Native clients are presentation/access surfaces, not separate trading engines.
+- Provide a separately authenticated, versioned HTTPS API Gateway. Do not expose the current loopback dashboard service directly.
+- Tailscale remains for operator administration and maintenance only; it is not an end-user dependency.
+- Never embed VPS, SSH, Tailscale, exchange or API secrets in browser code or client binaries.
+- Keep clients read-only for trading. No order placement, policy mutation, journal writes or Risk Gate bypass.
+- Support Persian RTL and English/German/French LTR, responsive layouts, clear data freshness, NO_TRADE and Risk Gate states.
+- Offline data must be explicitly timestamped/cached and must never authorize execution.
+- Prefer one lightweight shared native shell. The first prototype uses Tauri 2; retain the choice as provisional until Windows, macOS and Android builds plus security and real-device tests pass.
+- Do not perform native build workloads on the production VPS; use isolated CI/build runners.
+
+Acceptance requires real installable Windows, macOS and Android packages, end-user access without Tailscale, a secure gateway, exact-build CI, independent review, update/rollback evidence and real-device validation. Until then the product remains NOT IMPLEMENTED / NOT ACCEPTED.
+
+Canonical architecture and current evidence: docs/architecture/HES_CROSS_PLATFORM_STANDALONE_APPLICATION_V1.md. Dashboard contract: docs/dashboard/CROSS_PLATFORM_STANDALONE_APPLICATION_V1.md.
