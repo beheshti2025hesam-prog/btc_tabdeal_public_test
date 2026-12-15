@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Forward-only indicator-family paper observer with 1m precision entry. No orders."""
 from __future__ import annotations
-import argparse, hashlib, json, os, sys, time
+import argparse, hashlib, json, os, sys, time, uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -10,14 +10,44 @@ if str(CODE_ROOT) not in sys.path: sys.path.insert(0,str(CODE_ROOT))
 DATA_ROOT=Path(os.environ.get("HES_DATA_ROOT","/opt/hes-trade-agent")).expanduser().resolve()
 from forward.global_market_data_reader_v1 import load_market_input, read_closed_candles, SOURCE, SYMBOL
 from forward.universal_indicator_engine_v1 import OHLCVBar, build_snapshot
-from forward.indicator_strategy_family_v1 import evaluate_indicator_family, geometry, VARIANTS
+from forward.indicator_strategy_family_v1 import (
+    FAMILY_ID, FAMILY_VERSION, evaluate_indicator_family, geometry, VARIANTS,
+)
 from forward.forward_journal_v1 import ForwardJournalV1
+from forward.strategy_v2_run_provenance_v1 import create_run_manifest, append_run_manifest
+from forward.strategy_family_oos_preregistration_v1 import (
+    LEDGER_NAME as OOS_PREREGISTRATION_LEDGER,
+    BASELINE_LEDGER_NAME as OOS_BASELINE_LEDGER,
+    NO_TRADE_BASELINE_SOURCE_SHA256,
+    append_matched_baseline_event,
+    assign_family_oos_candidate,
+    build_matched_baseline_event,
+    load_family_oos_preregistrations,
+    load_matched_baseline_events,
+)
 
 BASE=DATA_ROOT/"data/forward"
 STATE=BASE/"indicator_strategy_forward_paper_state_v1.json"
 DECISIONS=BASE/"indicator_strategy_forward_paper_journal_v1.jsonl"
 OUTCOMES=BASE/"indicator_strategy_forward_paper_outcomes_v1.jsonl"
 REPORT=BASE/"indicator_strategy_forward_paper_report_v1.json"
+RUN_MANIFEST=BASE/"strategy_policy_v2_run_manifests_v2.jsonl"
+OOS_PREREGISTRATION=BASE/OOS_PREREGISTRATION_LEDGER
+OOS_BASELINE=BASE/OOS_BASELINE_LEDGER
+SERVICE_NAME="hes-indicator-strategy-forward-paper"
+POLICY_VERSION=FAMILY_VERSION
+INDICATOR_SOURCE_PATHS={
+    "indicator_family":"forward/indicator_strategy_family_v1.py",
+    "indicator_runner":"scripts/run_indicator_strategy_forward_paper_v1.py",
+    "universal_indicator_engine":"forward/universal_indicator_engine_v1.py",
+    "global_market_data_reader":"forward/global_market_data_reader_v1.py",
+    "forward_journal":"forward/forward_journal_v1.py",
+    "oos_contract":"forward/strategy_family_oos_preregistration_v1.py",
+    "run_provenance":"forward/strategy_v2_run_provenance_v1.py",
+    "decimal_math":"core/risk/decimal_math.py",
+    "sealed_jsonl_segments":"forward/sealed_jsonl_segments_v1.py",
+}
+RUN_PROVENANCE=None
 COST_BPS=20
 MAX_HOLD_MINUTES=1440
 POLL_SECONDS=20
@@ -26,8 +56,58 @@ def utc_now():
     return datetime.now(timezone.utc).isoformat()
 
 def sha256_obj(value):
-    raw=json.dumps(value,sort_keys=True,separators=(",",":"),ensure_ascii=False).encode()
+    raw=json.dumps(value,sort_keys=True,separators=(",",":"),ensure_ascii=False,allow_nan=False).encode()
     return hashlib.sha256(raw).hexdigest()
+
+def record_sha256(value):
+    payload={key:item for key,item in dict(value).items() if key!="source_record_sha256"}
+    return sha256_obj(payload)
+
+def initialize_run_provenance():
+    global RUN_PROVENANCE
+    if RUN_PROVENANCE is None:
+        RUN_PROVENANCE=create_run_manifest(
+            root=CODE_ROOT, service_name=SERVICE_NAME, policy_version=POLICY_VERSION,
+            run_id="HESIND-"+uuid.uuid4().hex,
+            source_paths=INDICATOR_SOURCE_PATHS,
+            run_scope="INDICATOR_STRATEGY_FORWARD_PAPER",
+        )
+        append_run_manifest(RUN_MANIFEST,RUN_PROVENANCE)
+    return RUN_PROVENANCE
+
+def _load_oos_evidence():
+    registrations=load_family_oos_preregistrations(OOS_PREREGISTRATION)
+    baselines=load_matched_baseline_events(OOS_BASELINE)
+    return registrations,baselines
+
+def _bind_oos_candidate(row, registrations, baseline_events, baseline_ledger_path):
+    if not registrations:
+        return dict(row),baseline_events
+    assigned=assign_family_oos_candidate(row,registrations,baseline_events)
+    if (
+        assigned.get("sample_role")=="OOS"
+        and assigned.get("baseline_evidence_status")=="PENDING"
+        and baseline_ledger_path is not None
+    ):
+        baseline=build_matched_baseline_event(
+            candidate_event_id=str(row["candidate_event_id"]),
+            family_id=FAMILY_ID,
+            family_version=POLICY_VERSION,
+            candidate_time=float(row["candidate_time"]),
+            baseline_net_R=0.0,
+            baseline_source_sha256=NO_TRADE_BASELINE_SOURCE_SHA256,
+            baseline_observed_at=utc_now(),
+            strategy_variant_id=row["strategy_variant_id"],
+        )
+        append_matched_baseline_event(baseline_ledger_path,baseline)
+        baseline_events=load_matched_baseline_events(baseline_ledger_path)
+        assigned=assign_family_oos_candidate(row,registrations,baseline_events)
+    return assigned,baseline_events
+
+def _run_provenance_fields(manifest):
+    keys=("run_id","service_name","policy_version","code_release_id","source_hashes",
+          "source_manifest_sha256","run_manifest_sha256")
+    return {key:manifest[key] for key in keys}
 
 def to_bar(row, timeframe):
     seconds={"1m":60,"15m":900,"1h":3600,"4h":14400}[timeframe]
@@ -67,7 +147,8 @@ def _append_decision(journal, row):
     except ValueError as exc:
         if str(exc)!="duplicate event_id": raise
 
-def _decision_record(candidate, *, signal_bar, entry_bar, hashes, status, reasons, variant_id=None, regime=None):
+def _decision_record(candidate, *, signal_bar, entry_bar, hashes, status, reasons,
+                     variant_id=None, regime=None, run_provenance=None):
     variant_id=candidate.variant_id if candidate else variant_id
     if variant_id not in VARIANTS: raise ValueError("INVALID_STRATEGY_VARIANT")
     direction=candidate.direction if candidate and status=="OPENED" else "NO_TRADE"
@@ -75,10 +156,13 @@ def _decision_record(candidate, *, signal_bar, entry_bar, hashes, status, reason
         "schema":"hes_indicator_strategy_forward_decision_v1",
         "event_id":f"hes-indicator-forward-{variant_id}-{signal_bar['close_time']}",
         "observed_at":utc_now(),"symbol":SYMBOL,"timeframe":"15m","decision":direction,
+        "candidate_event_id":(f"hes-indicator-forward-{variant_id}-{signal_bar['close_time']}" if status=="OPENED" else None),
+        "candidate_time":(int(signal_bar["close_time"]) if status=="OPENED" else None),
+        "max_hold_minutes":MAX_HOLD_MINUTES,
         "evidence_source":SOURCE,"signal_candle_close_time":int(signal_bar["close_time"]),
         "entry_candle_open_time":int(entry_bar["open_time"]),"entry":float(entry_bar["open"]) if candidate else None,
         "entry_timeframe":"1m","entry_model":"FIRST_1M_OPEN_AFTER_15M_SIGNAL_CLOSE",
-        "strategy_family_id":"indicator_strategy","strategy_family_version":"hes-indicator-strategy-family-v1.0.0",
+        "strategy_family_id":FAMILY_ID,"strategy_family_version":POLICY_VERSION,
         "strategy_variant_id":variant_id,
         "direction":candidate.direction if candidate else None,
         "market_regime":candidate.regime if candidate else (regime or "UNKNOWN"),
@@ -91,7 +175,22 @@ def _decision_record(candidate, *, signal_bar, entry_bar, hashes, status, reason
         "decision_authority":False,"candidate_generation_authorized":False,
         "risk_gate_bypass":False,"execution_enabled":False,"orders_placed":False,
         "outcome":None,"closed_at":None
-    }
+    } | (_run_provenance_fields(run_provenance) if isinstance(run_provenance,dict) else {})
+
+def _extend_1m_path(position, bar):
+    """Append one exact closed 1m OHLCV row to the position's ordered hash chain."""
+    candle_sha256=sha256_obj(bar)
+    prior=position.get("one_minute_path_sha256")
+    if not prior:
+        # Legacy open positions lack their true entry candle; never backfill a false path.
+        position["path_provenance_status"]="LEGACY_PATH_INCOMPLETE"
+        position["last_1m_candle_sha256"]=candle_sha256
+        return
+    position["one_minute_path_sha256"]=sha256_obj({
+        "previous_path_sha256":prior,"candle_sha256":candle_sha256,
+    })
+    position["one_minute_candle_count"]=int(position.get("one_minute_candle_count",0))+1
+    position["last_1m_candle_sha256"]=candle_sha256
 
 def _exit_for_bar(position, bar):
     entry=float(position["entry"]); stop=float(position["stop_loss"]); target=float(position["take_profit"])
@@ -115,24 +214,53 @@ def _outcome(position, bar, exit_price, reason):
     gross_pct=((exit_price-entry)/entry if direction=="LONG" else (entry-exit_price)/entry)*100
     net_pct=gross_pct-COST_BPS/100
     short=direction=="SHORT"
-    return {
+    result = {
         "schema":"hes_indicator_strategy_forward_outcome_v1",
         "event_id":"outcome-"+position["candidate_event_id"],
         "candidate_event_id":position["candidate_event_id"],"observed_at":utc_now(),
         "symbol":SYMBOL,"timeframe":"15m","entry_timeframe":"1m","exit_timeframe":"1m",
-        "strategy_family_id":"indicator_strategy","strategy_family_version":position["strategy_family_version"],
+        "strategy_family_id":FAMILY_ID,"strategy_family_version":position["strategy_family_version"],
+        "family_id":FAMILY_ID,"family_version":position["strategy_family_version"],
         "strategy_variant_id":position["strategy_variant_id"],"direction":direction,
         "market_regime":position["market_regime"],"entry":entry,"stop_loss":position["stop_loss"],
         "take_profit":position["take_profit"],"exit_price":float(exit_price),
-        "exit_candle_close_time":int(bar["close_time"]),"hold_minutes":int(position["hold_minutes"]),
+        "entry_candle_open_time":int(position["entry_candle_open_time"]),
+        "exit_candle_close_time":int(bar["close_time"]),
+        "entry_1m_candle_sha256":position.get("entry_1m_candle_sha256"),
+        "exit_1m_candle_sha256":position.get("last_1m_candle_sha256"),
+        "one_minute_path_sha256":position.get("one_minute_path_sha256"),
+        "one_minute_candle_count":position.get("one_minute_candle_count"),
+        "path_provenance_status":position.get("path_provenance_status"),
+        "hold_minutes":int(position["hold_minutes"]),
+        "max_hold_minutes":position.get("max_hold_minutes"),
         "outcome":reason,"gross_return_pct":round(gross_pct,8),
         "net_return_pct_assumption_20bps":round(net_pct,8),"cost_assumption_round_trip_bps":COST_BPS,
         "economics_status":"NOT_ECONOMICALLY_VALIDATED_FROM_SPOT" if short else "ASSUMPTION_BASED_SPOT_REFERENCE",
         "research_only":True,"performance_eligible":False,"research_label_eligible":True,
-        "training_label_eligible":False,"decision_authority":False,"execution_enabled":False,"orders_placed":False
+        "training_label_eligible":False,"decision_authority":False,"execution_enabled":False,"orders_placed":False,
+        "paper_fill_confirmed":False,"costs_verified":False,"short_economics_validated":False,
+        "outcome_semantics":"INDICATOR_1M_BAR_OHLC_RESEARCH_PROXY_NOT_PAPER_FILL",
+        "candidate_time":position.get("candidate_time"),
+        "observed_candidate_at":position.get("candidate_observed_at"),
+        "input_sha256_by_timeframe":position.get("input_sha256_by_timeframe"),
+        "candidate_source_sha256":position.get("source_record_sha256"),
+        **{key:position[key] for key in (
+            "run_id","service_name","policy_version","code_release_id","source_hashes",
+            "source_manifest_sha256","run_manifest_sha256","preregistration_id",
+            "preregistration_sha256","hypothesis_id","multiple_testing_family","sample_role",
+            "independent_oos","chronological_purged","preregistered","hypothesis_status",
+            "oos_assignment_status","oos_assignment_reason","baseline_evidence_status",
+            "baseline_match_id","baseline_observed_at","baseline_net_R","baseline_source_sha256",
+            "baseline_policy_id","baseline_evidence_sha256","strategy_variant_id","strategy_family_id",
+            "strategy_family_version",
+        ) if key in position}
     }
+    result["source_record_sha256"]=record_sha256(result)
+    return result
 
-def process_new_closed_minutes(frames, state, decision_journal, outcome_journal, save_state=None):
+def process_new_closed_minutes(frames, state, decision_journal, outcome_journal, save_state=None,
+                               run_provenance=None, oos_registrations=None, baseline_events=None,
+                               baseline_ledger_path=None):
     mins=frames["1m"]; opens=[int(r["open_time"]) for r in mins]
     cursor=state["last_processed_1m_open_time"]
     start=opens.index(cursor) if cursor in set(opens) else None
@@ -151,6 +279,7 @@ def process_new_closed_minutes(frames, state, decision_journal, outcome_journal,
         # Resolve existing positions first using only the newly closed 1m bar.
         for variant,position in list(state["active"].items()):
             if int(position["entry_candle_open_time"])>=minute_open: continue
+            _extend_1m_path(position,minute)
             position["hold_minutes"]+=1
             px,reason=_exit_for_bar(position,minute)
             if px is None and position["hold_minutes"]>=MAX_HOLD_MINUTES:
@@ -183,16 +312,59 @@ def process_new_closed_minutes(frames, state, decision_journal, outcome_journal,
                         status="BLOCKED_INVALID_GEOMETRY",reasons=["INVALID_STOP_TARGET_GEOMETRY"])
                     _append_decision(decision_journal,row);continue
                 row=_decision_record(candidate,signal_bar=signal_bar,entry_bar=minute,hashes=hashes,
-                    status="OPENED",reasons=[])
+                    status="OPENED",reasons=[],run_provenance=run_provenance)
                 row.update({"stop_loss":geo["stop_loss"],"take_profit":geo["take_profit"],"rr":geo["rr"]})
+                entry_1m_sha256=sha256_obj(minute)
+                row.update({
+                    "entry_1m_candle_sha256":entry_1m_sha256,
+                    "one_minute_path_sha256":entry_1m_sha256,
+                    "one_minute_candle_count":1,
+                    "path_provenance_status":"VERIFIED_CHAIN_V1",
+                })
                 candidate_id=row["event_id"]
+                row["candidate_event_id"]=candidate_id
+                row["candidate_time"]=int(signal_bar["close_time"])
+                row["strategy_family_id"]=FAMILY_ID
+                row["strategy_family_version"]=candidate.family_version
+                row["strategy_variant_id"]=variant
+                if isinstance(run_provenance,dict):
+                    row.update(_run_provenance_fields(run_provenance))
+                    row["source_manifest_sha256"]=run_provenance["source_manifest_sha256"]
+                registrations=oos_registrations or {}
+                current_baselines=baseline_events or {}
+                if registrations:
+                    row,current_baselines=_bind_oos_candidate(
+                        row,registrations,current_baselines,baseline_ledger_path
+                    )
+                    if baseline_events is not None:
+                        baseline_events.clear()
+                        baseline_events.update(current_baselines)
+                row["source_record_sha256"]=record_sha256(row)
                 _append_decision(decision_journal,row)
-                state["active"][variant]={
-                    "candidate_event_id":candidate_id,"strategy_family_version":candidate.family_version,
+                position={
+                    "candidate_event_id":candidate_id,"candidate_time":row["candidate_time"],
+                    "candidate_observed_at":row["observed_at"],"source_record_sha256":row["source_record_sha256"],
+                    "strategy_family_id":FAMILY_ID,"strategy_family_version":candidate.family_version,
                     "strategy_variant_id":variant,"direction":candidate.direction,"market_regime":candidate.regime,
                     "entry":geo["entry"],"stop_loss":geo["stop_loss"],"take_profit":geo["take_profit"],
-                    "entry_candle_open_time":minute_open,"hold_minutes":0
+                    "input_sha256_by_timeframe":hashes,"entry_candle_open_time":minute_open,"hold_minutes":0,
+                    "entry_1m_candle_sha256":entry_1m_sha256,
+                    "one_minute_path_sha256":entry_1m_sha256,"one_minute_candle_count":1,
+                    "last_1m_candle_sha256":entry_1m_sha256,"path_provenance_status":"VERIFIED_CHAIN_V1",
+                    "max_hold_minutes":MAX_HOLD_MINUTES,
                 }
+                for key in (
+                    "run_id","service_name","policy_version","code_release_id","source_hashes",
+                    "source_manifest_sha256","run_manifest_sha256","preregistration_id",
+                    "preregistration_sha256","hypothesis_id","multiple_testing_family","sample_role",
+                    "independent_oos","chronological_purged","preregistered","hypothesis_status",
+                    "oos_assignment_status","oos_assignment_reason","baseline_evidence_status",
+                    "baseline_match_id","baseline_observed_at","baseline_net_R","baseline_source_sha256",
+                    "baseline_evidence_sha256",
+                ):
+                    if key in row:
+                        position[key]=row[key]
+                state["active"][variant]=position
                 px,reason=_exit_for_bar(state["active"][variant],minute)
                 if px is not None:
                     outcome_journal.append_event(_outcome(state["active"][variant],minute,px,reason))
@@ -213,6 +385,8 @@ def _new_state(frames, *, migration_from=None):
         "processed_1m_bars":0,"active":{}}
 
 def run_once(process_mode="ONE_SHOT"):
+    run_provenance=initialize_run_provenance()
+    oos_registrations,baseline_events=_load_oos_evidence()
     src=load_market_input(root=DATA_ROOT,min_bars=220)
     frames=src["timeframes"]
     frames["1m"]=read_closed_candles("1m",root=DATA_ROOT,min_bars=220)
@@ -223,7 +397,11 @@ def run_once(process_mode="ONE_SHOT"):
     elif old.get("schema")=="hes_indicator_strategy_forward_paper_state_v2":
         state=old
         decisions=ForwardJournalV1(DECISIONS);outcomes=ForwardJournalV1(OUTCOMES)
-        count=process_new_closed_minutes(frames,state,decisions,outcomes,_save_state)
+        count=process_new_closed_minutes(
+            frames,state,decisions,outcomes,_save_state,
+            run_provenance=run_provenance,oos_registrations=oos_registrations,
+            baseline_events=baseline_events,baseline_ledger_path=OOS_BASELINE,
+        )
     elif old.get("schema")=="hes_indicator_strategy_forward_paper_state_v1":
         # Prior bootstrap-only state had no decision/outcome records; migrate cursor without backfill.
         dcount=sum(1 for _ in DECISIONS.open()) if DECISIONS.exists() else 0
@@ -242,6 +420,10 @@ def run_once(process_mode="ONE_SHOT"):
         "source":SOURCE,"symbol":SYMBOL,"latest_closed_15m_time":int(frames["15m"][-1]["close_time"]),
         "latest_closed_1m_time":int(frames["1m"][-1]["close_time"]),
         "new_1m_bars_processed":count,"processed_1m_bars_total":state["processed_1m_bars"],
+        "run_id":run_provenance["run_id"],
+        "source_manifest_sha256":run_provenance["source_manifest_sha256"],
+        "oos_preregistration_count":len(oos_registrations),
+        "matched_baseline_event_count":len(baseline_events),
         "decision_records":decisions_count,"outcome_records":outcomes_count,
         "active_positions_by_variant":{k:{"direction":v["direction"],"regime":v["market_regime"],"entry":v["entry"],"hold_minutes":v["hold_minutes"]} for k,v in state["active"].items()},
         "method":{"setup_timeframe":"15m","context_timeframes":["1h","4h"],

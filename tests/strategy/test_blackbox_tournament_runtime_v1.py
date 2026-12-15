@@ -12,6 +12,8 @@ from forward.blackbox_experience_memory_v1 import (
 )
 from forward.blackbox_tournament_runtime_v1 import run_competition_cycle
 from forward.strategy_v2_run_provenance_v1 import SOURCE_PATHS, create_run_manifest, source_manifest_sha256
+from scripts.run_indicator_strategy_forward_paper_v1 import INDICATOR_SOURCE_PATHS
+from forward.strategy_family_oos_preregistration_v1 import NO_TRADE_BASELINE_SOURCE_SHA256
 import forward.strategy_family_oos_preregistration_v1 as oos_contract
 from forward.strategy_family_oos_preregistration_v1 import (
     assign_family_oos_candidate, build_family_oos_preregistration, build_matched_baseline_event,
@@ -21,7 +23,7 @@ import forward.blackbox_tournament_runtime_v1 as runtime
 
 
 
-def _oos_protocol(preregistration_id, source_manifest_sha256, baseline_source_sha256, hypothesis_id, multiple_testing_family, family_id="trend_breakout"):
+def _oos_protocol(preregistration_id, source_manifest_sha256, baseline_source_sha256, hypothesis_id, multiple_testing_family, family_id="trend_breakout", family_version=None, strategy_variant_id=None):
     real_datetime = oos_contract.datetime
     class FrozenDateTime(real_datetime):
         @classmethod
@@ -32,7 +34,8 @@ def _oos_protocol(preregistration_id, source_manifest_sha256, baseline_source_sh
     try:
         return build_family_oos_preregistration(
         preregistration_id=preregistration_id,
-        family_id=family_id, family_version=("family-v1" if family_id == "trend_breakout" else "range-v1"),
+        family_id=family_id, family_version=(family_version or ("family-v1" if family_id == "trend_breakout" else "range-v1")),
+        strategy_variant_id=strategy_variant_id,
         train_start_at=(now+timedelta(days=1)).isoformat(),
         train_end_at=(now+timedelta(days=2)).isoformat(),
         oos_start_at=(now+timedelta(days=4)).isoformat(),
@@ -216,7 +219,7 @@ def test_continuous_cycle_collects_unverified_family_rows_but_never_promotes(tmp
     assert first["family_evidence_audit"]["eligible_outcomes"] == 0
     assert first["family_evidence_audit"]["families"]["trend_breakout"]["candidate_count"] == 1
     assert "trend_breakout:INSUFFICIENT_VERIFIED_TRAIN_AND_OOS_OUTCOMES" in first["family_evidence_audit"]["blockers"]
-    assert second["family_evidence_audit"]["append_result"]["exact_replays"] == 1
+    assert second["family_evidence_audit"]["append_result"]["exact_replays"] == 2
     assert first["safety"]["execution_enabled"] is False
     assert first["safety"]["policy_mutation_enabled"] is False
 
@@ -470,6 +473,7 @@ def test_range_shadow_oos_is_observation_only_and_never_paper_performance(tmp_pa
     assert result["safety"]["execution_enabled"] is False
     assert result["safety"]["policy_mutation_enabled"] is False
 
+
 def test_shadow_candidates_and_outcomes_are_counted_but_never_qualified(tmp_path):
     candidates = [{
         "event_type": "SHADOW_CANDIDATE", "event_id": "shadow-c1",
@@ -704,3 +708,159 @@ def test_family_audit_fails_closed_when_attribution_manifest_is_missing(tmp_path
     assert family["candidate_count"] == 0
     assert family["outcome_count"] == 0
     assert "FAMILY_ATTRIBUTION_MANIFEST_MISSING" in family["blockers"]
+
+def _indicator_row_sha(row):
+    payload={key:value for key,value in dict(row).items() if key!="source_record_sha256"}
+    return hashlib.sha256(json.dumps(payload,sort_keys=True,separators=(",",":"),
+        ensure_ascii=False,allow_nan=False).encode("utf-8")).hexdigest()
+
+
+def test_indicator_family_shadow_oos_is_variant_scoped_and_never_performance(tmp_path):
+    base,_=_write_family_fixture(tmp_path,[],[])
+    repository_root=Path(__file__).resolve().parents[2]
+    release_root=tmp_path/"releases"/("e"*40)
+    for relative in INDICATOR_SOURCE_PATHS.values():
+        source=repository_root/relative
+        target=release_root/relative
+        target.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copy2(source,target)
+    manifest=create_run_manifest(
+        root=release_root,
+        service_name="hes-indicator-strategy-forward-paper",
+        policy_version="hes-indicator-strategy-family-v1.0.0",
+        run_id="HESIND-test-run-0001",
+        source_paths=INDICATOR_SOURCE_PATHS,
+        run_scope="INDICATOR_STRATEGY_FORWARD_PAPER",
+    )
+    source_sha=source_manifest_sha256(manifest)
+    protocol=_oos_protocol(
+        "indicator-prereg-001",source_sha,NO_TRADE_BASELINE_SOURCE_SHA256,
+        "HES-INDICATOR-TREND-OOS-001","indicator-family-v1",
+        family_id="indicator_strategy",
+        family_version="hes-indicator-strategy-family-v1.0.0",
+        strategy_variant_id="trend_confirmation",
+    )
+    candidate_time=int((int(datetime.now(timezone.utc).timestamp())//60-1)*60)
+    observed=datetime.now(timezone.utc).isoformat()
+    raw_entry_bar={
+        "schema":"hes_global_candle_v1","source":"gateio_public_spot","symbol":"BTC_USDT",
+        "timeframe":"1m","open_time":int(candidate_time),"close_time":int(candidate_time)+60,
+        "open":100.0,"high":103.5,"low":99.5,"close":103.0,
+        "volume":1.0,"quote_volume":103.0,"closed":True,"observed_at":observed,
+    }
+    entry_bar_sha=hashlib.sha256(json.dumps(
+        raw_entry_bar,sort_keys=True,separators=(",",":"),ensure_ascii=False,allow_nan=False
+    ).encode("utf-8")).hexdigest()
+    (base/"global_market_candles_1m_v1.jsonl").write_text(json.dumps(raw_entry_bar,sort_keys=True)+"\n")
+    candidate_id="hes-indicator-forward-trend_confirmation-test"
+    candidate={
+        "schema":"hes_indicator_strategy_forward_decision_v1",
+        "event_id":candidate_id,"candidate_event_id":candidate_id,
+        "candidate_time":candidate_time,"observed_at":observed,
+        "entry_candle_open_time":candidate_time,
+        "entry_1m_candle_sha256":entry_bar_sha,"one_minute_path_sha256":entry_bar_sha,
+        "one_minute_candle_count":1,"path_provenance_status":"VERIFIED_CHAIN_V1",
+        "max_hold_minutes":1440,
+        "symbol":"BTC_USDT","timeframe":"15m","status":"OPENED",
+        "strategy_family_id":"indicator_strategy",
+        "strategy_family_version":"hes-indicator-strategy-family-v1.0.0",
+        "strategy_variant_id":"trend_confirmation","direction":"LONG",
+        "market_regime":"BULLISH","entry":100.0,"stop_loss":99.0,"take_profit":103.0,
+        "cost_assumption_round_trip_bps":20,
+        "input_sha256_by_timeframe":{"15m":"1"*64,"1h":"2"*64,"4h":"3"*64},
+        "research_only":True,"performance_eligible":False,"training_label_eligible":False,
+        "candidate_generation_authorized":False,"decision_authority":False,
+        "risk_gate_bypass":False,"execution_enabled":False,"orders_placed":False,
+        "run_id":manifest["run_id"],"service_name":manifest["service_name"],
+        "policy_version":manifest["policy_version"],"code_release_id":manifest["code_release_id"],
+        "source_hashes":manifest["source_hashes"],
+        "source_manifest_sha256":source_sha,"run_manifest_sha256":manifest["run_manifest_sha256"],
+    }
+    candidate.update(assign_family_oos_candidate(candidate,{protocol["preregistration_id"]:protocol}))
+    baseline=build_matched_baseline_event(
+        candidate_event_id=candidate_id,family_id="indicator_strategy",
+        family_version="hes-indicator-strategy-family-v1.0.0",
+        strategy_variant_id="trend_confirmation",candidate_time=candidate_time,
+        baseline_net_R=0.0,baseline_source_sha256=NO_TRADE_BASELINE_SOURCE_SHA256,
+        baseline_observed_at=observed,
+    )
+    candidate.update(assign_family_oos_candidate(
+        candidate,{protocol["preregistration_id"]:protocol},{candidate_id:baseline}
+    ))
+    candidate["source_record_sha256"]=_indicator_row_sha(candidate)
+    outcome={
+        "schema":"hes_indicator_strategy_forward_outcome_v1",
+        "event_id":"outcome-"+candidate_id,"candidate_event_id":candidate_id,
+        "family_id":"indicator_strategy","family_version":"hes-indicator-strategy-family-v1.0.0",
+        "strategy_variant_id":"trend_confirmation","direction":"LONG",
+        "candidate_time":candidate_time,"observed_candidate_at":observed,
+        "input_sha256_by_timeframe":candidate["input_sha256_by_timeframe"],
+        "entry_candle_open_time":candidate_time,"exit_candle_close_time":candidate_time+60,
+        "entry_1m_candle_sha256":entry_bar_sha,"exit_1m_candle_sha256":entry_bar_sha,
+        "one_minute_path_sha256":entry_bar_sha,"one_minute_candle_count":1,
+        "path_provenance_status":"VERIFIED_CHAIN_V1","hold_minutes":0,
+        "max_hold_minutes":1440,"entry":100.0,"stop_loss":99.0,"take_profit":103.0,
+        "exit_price":103.0,
+        "cost_assumption_round_trip_bps":20,
+        "economics_status":"ASSUMPTION_BASED_SPOT_REFERENCE",
+        "outcome":"TAKE_PROFIT","outcome_semantics":"INDICATOR_1M_BAR_OHLC_RESEARCH_PROXY_NOT_PAPER_FILL",
+        "research_only":True,"performance_eligible":False,"paper_fill_confirmed":False,
+        "training_label_eligible":False,"costs_verified":False,"short_economics_validated":False,
+        "decision_authority":False,"execution_enabled":False,"orders_placed":False,
+        "run_id":manifest["run_id"],"service_name":manifest["service_name"],
+        "policy_version":manifest["policy_version"],"code_release_id":manifest["code_release_id"],
+        "source_hashes":manifest["source_hashes"],
+        "source_manifest_sha256":source_sha,"run_manifest_sha256":manifest["run_manifest_sha256"],
+        "candidate_source_sha256":candidate["source_record_sha256"],
+    }
+    for key in (
+        "preregistration_id","preregistration_sha256","hypothesis_id","multiple_testing_family",
+        "sample_role","independent_oos","chronological_purged","preregistered","hypothesis_status",
+        "oos_assignment_status","baseline_evidence_status","baseline_match_id","baseline_observed_at",
+        "baseline_net_R","baseline_source_sha256","baseline_policy_id","baseline_evidence_sha256",
+    ):
+        outcome[key]=candidate[key]
+    outcome["source_record_sha256"]=_indicator_row_sha(outcome)
+    decisions=base/"indicator_strategy_forward_paper_journal_v1.jsonl"
+    outcomes=base/"indicator_strategy_forward_paper_outcomes_v1.jsonl"
+    decisions.write_text(json.dumps(candidate,sort_keys=True)+ "\n")
+    outcomes.write_text(json.dumps(outcome,sort_keys=True)+ "\n")
+    (base/"strategy_family_oos_preregistrations_v1.jsonl").write_text(json.dumps(protocol,sort_keys=True)+ "\n")
+    (base/"strategy_family_matched_baseline_v1.jsonl").write_text(json.dumps(baseline,sort_keys=True)+ "\n")
+    (base/"strategy_policy_v2_run_manifests_v2.jsonl").write_text(json.dumps(manifest,sort_keys=True)+ "\n")
+
+    result=run_competition_cycle(tmp_path)
+    family=result["family_evidence_audit"]["families"]["indicator_strategy"]
+    assert family["validated_shadow_oos_observation_count"]==1
+    assert family["variants"]["trend_confirmation"]["validated_shadow_oos_observation_count"]==1
+    assert family["performance_eligible_outcome_count"]==0
+    assert family["shadow_oos_status"]=="OBSERVATION_ONLY_NOT_PERFORMANCE_ELIGIBLE"
+    assert "INDICATOR_SHADOW_LANE_CANNOT_SATISFY_PAPER_PERFORMANCE_GATE" in family["blockers"]
+    assert any(item.startswith("indicator_strategy:") for item in result["family_evidence_audit"]["blockers"])
+    assert result["family_evidence_audit"]["eligible_outcomes"]==0
+    assert result["hypotheses_tested"]==0
+    assert result["safety"]["execution_enabled"] is False
+    assert result["safety"]["policy_mutation_enabled"] is False
+
+    # A self-consistent outcome hash cannot hide a semantically broken 1m path chain.
+    outcome["one_minute_path_sha256"]="9"*64
+    outcome["source_record_sha256"]=_indicator_row_sha(outcome)
+    outcomes.write_text(json.dumps(outcome,sort_keys=True)+"\n")
+    tampered=run_competition_cycle(tmp_path)
+    tampered_family=tampered["family_evidence_audit"]["families"]["indicator_strategy"]
+    assert tampered_family["validated_shadow_oos_observation_count"]==0
+    assert tampered_family["rejection_reason_counts"]["INDICATOR_OUTCOME_1M_PATH_PROVENANCE_INVALID"]==1
+
+    # Restore the outcome digest, then tamper with the raw 1m source itself.
+    outcome["one_minute_path_sha256"]=entry_bar_sha
+    outcome["source_record_sha256"]=_indicator_row_sha(outcome)
+    outcomes.write_text(json.dumps(outcome,sort_keys=True)+"\n")
+    raw_entry_bar["high"]=102.5
+    raw_entry_bar["close"]=102.0
+    raw_entry_bar["quote_volume"]=102.0
+    (base/"global_market_candles_1m_v1.jsonl").write_text(json.dumps(raw_entry_bar,sort_keys=True)+"\n")
+    source_tampered=run_competition_cycle(tmp_path)
+    source_family=source_tampered["family_evidence_audit"]["families"]["indicator_strategy"]
+    assert source_family["validated_shadow_oos_observation_count"]==0
+    assert source_family["rejection_reason_counts"]["INDICATOR_1M_RAW_PATH_HASH_MISMATCH"]==1
+    assert source_family["rejection_reason_counts"]["INDICATOR_1M_REPLAY_DID_NOT_RESOLVE"]==1

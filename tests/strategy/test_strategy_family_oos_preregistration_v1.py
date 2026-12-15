@@ -281,3 +281,132 @@ def test_preregistration_append_is_idempotent_and_rejects_conflict(tmp_path):
     tampered["preregistration_sha256"] = "c" * 64
     with pytest.raises(ValueError, match="OOS_PREREGISTRATION_INVALID"):
         append_family_oos_preregistration(ledger, tampered)
+
+
+def test_indicator_oos_protocol_and_baseline_are_variant_scoped(tmp_path, monkeypatch):
+    import forward.strategy_family_oos_preregistration_v1 as contract
+
+    real_datetime = contract.datetime
+    class PastDateTime(real_datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return real_datetime.now(tz) - timedelta(days=5)
+    monkeypatch.setattr(contract, "datetime", PastDateTime)
+    now = real_datetime.now(timezone.utc) - timedelta(days=5)
+    protocol = build_family_oos_preregistration(
+        preregistration_id="HES-OOS-INDICATOR-TREND-001",
+        family_id="indicator_strategy",
+        family_version="hes-indicator-strategy-family-v1.0.0",
+        strategy_variant_id="trend_confirmation",
+        train_start_at=(now + timedelta(days=1)).isoformat(),
+        train_end_at=(now + timedelta(days=2)).isoformat(),
+        oos_start_at=(now + timedelta(days=4)).isoformat(),
+        oos_end_at=(now + timedelta(days=30)).isoformat(),
+        purge_seconds=86400,
+        source_manifest_sha256="a" * 64,
+        baseline_source_sha256=contract.NO_TRADE_BASELINE_SOURCE_SHA256,
+        hypothesis_id="HES-INDICATOR-TREND-001",
+        multiple_testing_family="indicator-family-v1",
+    )
+    monkeypatch.setattr(contract, "datetime", real_datetime)
+    assert protocol["strategy_variant_id"] == "trend_confirmation"
+    assert protocol["baseline_policy_id"] == contract.NO_TRADE_BASELINE_POLICY_ID
+    assert contract.validate_family_oos_preregistration(protocol)
+    with pytest.raises(ValueError, match="OOS_INDICATOR_VARIANT_REQUIRED_OR_INVALID"):
+        build_family_oos_preregistration(
+            preregistration_id="missing-variant", family_id="indicator_strategy",
+            family_version="hes-indicator-strategy-family-v1.0.0",
+            train_start_at=(real_datetime.now(timezone.utc)+timedelta(days=1)).isoformat(),
+            train_end_at=(real_datetime.now(timezone.utc)+timedelta(days=2)).isoformat(),
+            oos_start_at=(real_datetime.now(timezone.utc)+timedelta(days=4)).isoformat(),
+            oos_end_at=(real_datetime.now(timezone.utc)+timedelta(days=30)).isoformat(),
+            purge_seconds=86400, source_manifest_sha256="a"*64,
+            baseline_source_sha256="b"*64, hypothesis_id="H", multiple_testing_family="M",
+        )
+
+    candidate_time = (real_datetime.now(timezone.utc)-timedelta(minutes=2)).timestamp()
+    observed = real_datetime.now(timezone.utc).isoformat()
+    candidate = {
+        "event_id":"indicator-candidate-001","candidate_event_id":"indicator-candidate-001",
+        "candidate_time":candidate_time,"observed_at":observed,
+        "strategy_family_id":"indicator_strategy",
+        "strategy_family_version":"hes-indicator-strategy-family-v1.0.0",
+        "strategy_variant_id":"trend_confirmation",
+        "source_manifest_sha256":protocol["source_manifest_sha256"],
+    }
+    registrations={protocol["preregistration_id"]:protocol}
+    assigned=assign_family_oos_candidate(candidate,registrations)
+    assert assigned["sample_role"]=="OOS"
+    assert assigned["baseline_evidence_status"]=="PENDING"
+    baseline=build_matched_baseline_event(
+        candidate_event_id=candidate["event_id"], family_id="indicator_strategy",
+        family_version=protocol["family_version"], strategy_variant_id="trend_confirmation",
+        candidate_time=candidate_time, baseline_net_R=0.0,
+        baseline_source_sha256=protocol["baseline_source_sha256"],
+        baseline_observed_at=observed,
+    )
+    assert validate_matched_baseline_event(baseline)
+    baselines={candidate["event_id"]:baseline}
+    assigned=assign_family_oos_candidate(candidate,registrations,baselines)
+    assert assigned["baseline_evidence_status"]=="MATCHED"
+    assert assigned["baseline_policy_id"]==contract.NO_TRADE_BASELINE_POLICY_ID
+    outcome={
+        "event_id":"indicator-outcome-001","candidate_event_id":candidate["event_id"],
+        "family_id":"indicator_strategy","family_version":protocol["family_version"],
+        "strategy_variant_id":"trend_confirmation",
+        **{key:assigned[key] for key in (
+            "preregistration_id","preregistration_sha256","source_manifest_sha256",
+            "hypothesis_id","multiple_testing_family","sample_role","independent_oos",
+            "chronological_purged","preregistered","hypothesis_status",
+            "baseline_match_id","baseline_observed_at","baseline_net_R",
+            "baseline_source_sha256","baseline_policy_id","baseline_evidence_sha256",
+        )},
+    }
+    verified=verify_family_oos_assignment(outcome,assigned,registrations,baselines)
+    assert verified["valid"] is True
+    wrong_variant=dict(assigned)
+    wrong_variant["strategy_variant_id"]="momentum_breakout"
+    rejected=verify_family_oos_assignment(outcome,wrong_variant,registrations,baselines)
+    assert rejected["valid"] is False
+    assert rejected["reason"]=="OOS_CANDIDATE_VARIANT_MISMATCH"
+    other_variant=dict(candidate, strategy_variant_id="momentum_breakout")
+    assert "preregistration_id" not in assign_family_oos_candidate(other_variant,registrations)
+
+
+def test_indicator_baseline_variant_is_required_and_bound():
+    with pytest.raises(ValueError, match="OOS_INDICATOR_VARIANT_REQUIRED_OR_INVALID"):
+        build_matched_baseline_event(
+            candidate_event_id="indicator-candidate-002", family_id="indicator_strategy",
+            family_version="hes-indicator-strategy-family-v1.0.0",
+            candidate_time=1_800_000_000, baseline_net_R=0.0,
+            baseline_source_sha256="b"*64,
+            baseline_observed_at=datetime.now(timezone.utc).isoformat(),
+        )
+
+
+def test_indicator_oos_rejects_noncanonical_baseline_and_unknown_family_stays_unassigned():
+    import forward.strategy_family_oos_preregistration_v1 as contract
+
+    now=datetime.now(timezone.utc)
+    with pytest.raises(ValueError,match="OOS_INDICATOR_BASELINE_MUST_BE_NO_TRADE_ZERO_R"):
+        build_family_oos_preregistration(
+            preregistration_id="indicator-wrong-baseline",family_id="indicator_strategy",
+            family_version="hes-indicator-strategy-family-v1.0.0",
+            strategy_variant_id="trend_confirmation",
+            train_start_at=(now+timedelta(days=1)).isoformat(),
+            train_end_at=(now+timedelta(days=2)).isoformat(),
+            oos_start_at=(now+timedelta(days=4)).isoformat(),
+            oos_end_at=(now+timedelta(days=30)).isoformat(),
+            purge_seconds=86400,source_manifest_sha256="a"*64,
+            baseline_source_sha256="b"*64,hypothesis_id="H",multiple_testing_family="M",
+        )
+    unknown={"event_id":"legacy-candidate","strategy_family_id":"legacy_unknown",
+             "strategy_family_version":"v1","observed_at":now.isoformat(),
+             "candidate_time":now.timestamp()-30}
+    assert assign_family_oos_candidate(unknown,{})==unknown
+    missing_variant={"event_id":"indicator-missing-variant","strategy_family_id":"indicator_strategy",
+                     "strategy_family_version":"hes-indicator-strategy-family-v1.0.0",
+                     "observed_at":now.isoformat(),"candidate_time":now.timestamp()-30}
+    blocked=assign_family_oos_candidate(missing_variant,{})
+    assert blocked["oos_assignment_status"]=="BLOCKED"
+    assert blocked["oos_assignment_reason"]=="OOS_INDICATOR_VARIANT_REQUIRED_OR_INVALID"
