@@ -1,4 +1,6 @@
 from datetime import datetime, timedelta, timezone
+import hashlib
+import json
 
 import pytest
 
@@ -140,6 +142,24 @@ def test_matched_baseline_ledger_is_immutable_and_time_bound(tmp_path):
         baseline_observed_at=datetime.now(timezone.utc).isoformat(),
     )
     assert validate_matched_baseline_event(event) is True
+    assert datetime.fromisoformat(event["baseline_observed_at"]) >= datetime.fromtimestamp(candidate_time, tz=timezone.utc)
+    with pytest.raises(ValueError, match="OOS_BASELINE_OUTCOME_NOT_MATURED"):
+        build_matched_baseline_event(
+            candidate_event_id="candidate-baseline-early",
+            family_id="trend_breakout",
+            family_version="family-v1",
+            candidate_time=candidate_time,
+            baseline_net_R=0.2,
+            baseline_source_sha256="b" * 64,
+            baseline_observed_at=datetime.fromtimestamp(candidate_time - 1, tz=timezone.utc).isoformat(),
+        )
+    malformed = dict(event)
+    malformed["baseline_net_R"] = "0.2"
+    payload = {key: value for key, value in malformed.items() if key != "baseline_evidence_sha256"}
+    malformed["baseline_evidence_sha256"] = hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode("utf-8")
+    ).hexdigest()
+    assert validate_matched_baseline_event(malformed) is False
     ledger = tmp_path / "strategy_family_matched_baseline_v1.jsonl"
     append_matched_baseline_event(ledger, event)
     append_matched_baseline_event(ledger, event)
