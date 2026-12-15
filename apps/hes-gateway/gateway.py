@@ -112,6 +112,19 @@ def _cookie(headers, name):
         return None
 
 
+def _upstream_cookie(headers):
+    cookie_headers = headers.get_all("Cookie", [])
+    if len(cookie_headers) != 1:
+        return None
+    try:
+        jar = SimpleCookie()
+        jar.load(cookie_headers[0])
+        jar.pop(SESSION_COOKIE, None)
+        return "; ".join(f"{name}={morsel.value}" for name, morsel in jar.items())
+    except Exception:
+        return None
+
+
 def _digest(token):
     return hashlib.sha256(token.encode("ascii")).hexdigest()
 
@@ -357,11 +370,14 @@ class Handler(BaseHTTPRequestHandler):
                 if self.headers.get_content_type() != "application/json":
                     return self.error(415, "json_required")
         forwarded = []
-        allowed = {"Accept", "Accept-Language", "Content-Type", "Cookie", "Origin",
-                   "Sec-Fetch-Site", "User-Agent", "Referer"}
+        allowed = {"accept", "accept-language", "content-type", "origin",
+                   "sec-fetch-site", "user-agent", "referer"}
         for name, value in self.headers.items():
-            if name in allowed:
+            if name.casefold() in allowed:
                 forwarded.append((name, value))
+        upstream_cookie = _upstream_cookie(self.headers)
+        if upstream_cookie:
+            forwarded.append(("Cookie", upstream_cookie))
         forwarded.extend([
             ("Host", os.environ["HES_GATEWAY_PUBLIC_HOST"]),
             ("X-Forwarded-Proto", "https"),
@@ -377,8 +393,16 @@ class Handler(BaseHTTPRequestHandler):
                 payload = payload.replace(b"<header>", '<header><form method="post" action="/_hes/logout" aria-label="Sign out"><button type="submit">خروج / Sign out</button></form>'.encode("utf-8"), 1)
             if len(payload) > MAX_RESPONSE:
                 return self.error(502, "upstream_response_too_large")
-            response_headers = [(n, v) for n, v in response.getheaders()
-                                if n.casefold() in {"set-cookie", "location", "content-security-policy"}]
+            response_headers = [
+                (n, v) for n, v in response.getheaders()
+                if (
+                    n.casefold() in {"location", "content-security-policy"}
+                    or (
+                        n.casefold() == "set-cookie"
+                        and v.split("=", 1)[0].strip().casefold() != SESSION_COOKIE
+                    )
+                )
+            ]
             content_type = next((v for n, v in response.getheaders()
                                  if n.casefold() == "content-type"), "application/octet-stream")
             self.send_body(response.status, payload, content_type, response_headers)
