@@ -85,7 +85,8 @@ const server=http.createServer((req,res)=>{
   assert.ok(visualDesktop.chartHeight>=300,JSON.stringify(visualDesktop));
   assert.equal(await page.locator("#count").textContent(),"120","browser fixture must render a representative 120-candle chart, not a single-bar placeholder");
   assert.ok(await page.locator("#chart canvas").count()>=1,"chart renderer must mount its canvas");
-  assert.ok(Number((await page.locator("#stamp").textContent()).match(/\\d{4}-\\d{2}-\\d{2}/)?.[0]?.slice(0,4))>=2026,"chart fixture timestamp must not be a stale historical placeholder");
+  const chartStamp=Date.parse((await page.locator("#stamp").textContent()).replace(" UTC","Z"));
+  assert.ok(Number.isFinite(chartStamp)&&new Date(chartStamp).getUTCFullYear()>=2026,"chart fixture timestamp must not be a stale historical placeholder");
   // Global identity v2: all existing product sections remain visible and reachable.
   const navigationAudit=await page.evaluate(()=>{
     const nav=[...document.querySelectorAll(".section-nav a[href^='#']")].filter(a=>!a.classList.contains("sr-only"));
