@@ -23,9 +23,81 @@ INDICATOR_STRATEGY_VARIANTS = frozenset({
     "trend_confirmation", "momentum_breakout", "range_mean_reversion",
 })
 NO_TRADE_BASELINE_POLICY_ID = "HES_NO_TRADE_ZERO_R_V1"
-NO_TRADE_BASELINE_SOURCE_SHA256 = hashlib.sha256(
-    b"HES_NO_TRADE_ZERO_R_V1:baseline_net_R=0.0"
-).hexdigest()
+# Release-pinned SHA-256 of forward/baselines/no_trade_zero_r_v1.json (exact 199 bytes).
+NO_TRADE_BASELINE_SOURCE_EXPECTED_SHA256 = "3ee9f02ba6c8eb4755e03f4a2397e3821c9c063d44ce08ead229e65a59b7708b"
+
+
+def _assert_no_symlink_components(path: Path) -> None:
+    """Fail closed if any component of a trusted source path is a symlink."""
+    absolute = Path(os.path.abspath(os.fspath(path)))
+    current = Path(absolute.anchor)
+    for component in absolute.parts[1:]:
+        current = current / component
+        try:
+            if current.is_symlink():
+                raise ValueError("OOS_BASELINE_SOURCE_SYMLINK_FORBIDDEN")
+        except OSError as exc:
+            raise ValueError("OOS_BASELINE_SOURCE_PATH_INVALID") from exc
+
+
+def _resolve_no_trade_baseline_source() -> dict[str, Any]:
+    """Resolve and hash the exact immutable zero-R policy artifact shipped with this release."""
+    module_file = Path(os.path.abspath(__file__))
+    _assert_no_symlink_components(module_file)
+    if not module_file.is_file():
+        raise ValueError("OOS_BASELINE_SOURCE_MODULE_MISSING")
+    module_dir = module_file.parent
+    source_path = module_dir / "baselines" / "no_trade_zero_r_v1.json"
+    _assert_no_symlink_components(source_path)
+    try:
+        resolved_root = module_dir.resolve(strict=True)
+        resolved_source = source_path.resolve(strict=True)
+        expected_source = resolved_root / "baselines" / "no_trade_zero_r_v1.json"
+        if resolved_source != expected_source or not resolved_source.is_file():
+            raise ValueError("OOS_BASELINE_SOURCE_PATH_INVALID")
+        raw = resolved_source.read_bytes()
+    except OSError as exc:
+        raise ValueError("OOS_BASELINE_SOURCE_MISSING_OR_UNREADABLE") from exc
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("OOS_BASELINE_SOURCE_CONTENT_INVALID") from exc
+    actual_sha256 = hashlib.sha256(raw).hexdigest()
+    if actual_sha256 != NO_TRADE_BASELINE_SOURCE_EXPECTED_SHA256:
+        raise ValueError("OOS_BASELINE_SOURCE_HASH_MISMATCH")
+    expected = {
+        "schema": "hes_no_trade_baseline_source_v1",
+        "policy_id": NO_TRADE_BASELINE_POLICY_ID,
+        "benchmark": "NO_TRADE",
+        "baseline_net_R": 0.0,
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+    if (
+        not isinstance(payload, dict)
+        or set(payload) != set(expected)
+        or payload.get("schema") != expected["schema"]
+        or payload.get("policy_id") != expected["policy_id"]
+        or payload.get("benchmark") != expected["benchmark"]
+        or type(payload.get("baseline_net_R")) is not float
+        or payload.get("baseline_net_R") != 0.0
+        or payload.get("execution_enabled") is not False
+        or payload.get("orders_placed") is not False
+    ):
+        raise ValueError("OOS_BASELINE_SOURCE_CONTENT_INVALID")
+    return {
+        "path": str(resolved_source),
+        "sha256": actual_sha256,
+        "payload": payload,
+    }
+
+
+def _no_trade_baseline_source_sha256() -> str:
+    return str(_resolve_no_trade_baseline_source()["sha256"])
+
+
+# Compatibility export; validators re-resolve the artifact instead of trusting this cached value.
+NO_TRADE_BASELINE_SOURCE_SHA256 = _no_trade_baseline_source_sha256()
 
 
 def _validate_family_variant(family_id: Any, strategy_variant_id: Any) -> str | None:
@@ -85,7 +157,7 @@ def build_family_oos_preregistration(
     if not isinstance(preregistration_id, str) or not preregistration_id.strip():
         raise ValueError("OOS_PREREGISTRATION_ID_REQUIRED")
     strategy_variant_id = _validate_family_variant(family_id, strategy_variant_id)
-    if family_id == "indicator_strategy" and baseline_source_sha256 != NO_TRADE_BASELINE_SOURCE_SHA256:
+    if family_id == "indicator_strategy" and baseline_source_sha256 != _no_trade_baseline_source_sha256():
         raise ValueError("OOS_INDICATOR_BASELINE_MUST_BE_NO_TRADE_ZERO_R")
     if not isinstance(family_version, str) or not family_version.strip():
         raise ValueError("OOS_FAMILY_VERSION_REQUIRED")
@@ -143,7 +215,7 @@ def validate_family_oos_preregistration(event: Mapping[str, Any]) -> bool:
         _validate_family_variant(event.get("family_id"), event.get("strategy_variant_id"))
         if event.get("family_id") == "indicator_strategy" and (
             event.get("baseline_policy_id") != NO_TRADE_BASELINE_POLICY_ID
-            or event.get("baseline_source_sha256") != NO_TRADE_BASELINE_SOURCE_SHA256
+            or event.get("baseline_source_sha256") != _no_trade_baseline_source_sha256()
         ):
             return False
         if not _sha(event.get("source_manifest_sha256")) or not _sha(event.get("baseline_source_sha256")):
@@ -250,7 +322,7 @@ def build_matched_baseline_event(
     if not isinstance(candidate_event_id, str) or not candidate_event_id.strip():
         raise ValueError("OOS_BASELINE_CANDIDATE_ID_REQUIRED")
     strategy_variant_id = _validate_family_variant(family_id, strategy_variant_id)
-    if family_id == "indicator_strategy" and baseline_source_sha256 != NO_TRADE_BASELINE_SOURCE_SHA256:
+    if family_id == "indicator_strategy" and baseline_source_sha256 != _no_trade_baseline_source_sha256():
         raise ValueError("OOS_INDICATOR_BASELINE_MUST_BE_NO_TRADE_ZERO_R")
     if not isinstance(family_version, str) or not family_version.strip():
         raise ValueError("OOS_BASELINE_FAMILY_VERSION_REQUIRED")
@@ -310,7 +382,7 @@ def validate_matched_baseline_event(event: Mapping[str, Any]) -> bool:
         _validate_family_variant(event.get("family_id"), event.get("strategy_variant_id"))
         if event.get("family_id") == "indicator_strategy" and (
             event.get("baseline_policy_id") != NO_TRADE_BASELINE_POLICY_ID
-            or event.get("baseline_source_sha256") != NO_TRADE_BASELINE_SOURCE_SHA256
+            or event.get("baseline_source_sha256") != _no_trade_baseline_source_sha256()
         ):
             return False
         if not isinstance(event.get("family_version"), str) or not event["family_version"].strip():
