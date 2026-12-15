@@ -45,7 +45,7 @@ def test_no_trade_baseline_source_rejects_tampering(tmp_path, monkeypatch):
     original["baseline_net_R"] = 1.0
     raw = (json.dumps(original, sort_keys=True) + "\n").encode()
     _isolated_module_tree(tmp_path, monkeypatch, raw)
-    with pytest.raises(ValueError, match="OOS_BASELINE_SOURCE_CONTENT_INVALID"):
+    with pytest.raises(ValueError, match="OOS_BASELINE_SOURCE_HASH_MISMATCH"):
         contract._resolve_no_trade_baseline_source()
 
 
@@ -129,7 +129,7 @@ def test_matched_baseline_builder_rejects_stale_source_hash(tmp_path, monkeypatc
     source_sha = contract._no_trade_baseline_source_sha256()
     artifact.write_bytes(artifact.read_bytes() + b" ")
     now = datetime.now(timezone.utc)
-    with pytest.raises(ValueError, match="OOS_INDICATOR_BASELINE_MUST_BE_NO_TRADE_ZERO_R"):
+    with pytest.raises(ValueError, match="OOS_BASELINE_SOURCE_HASH_MISMATCH"):
         contract.build_matched_baseline_event(
             candidate_event_id="candidate-stale-baseline-source",
             family_id="indicator_strategy",
