@@ -151,7 +151,7 @@ def test_indicator_forward_candidate_gets_variant_scoped_oos_and_zero_r_baseline
     )
     monkeypatch.setattr(contract,"datetime",real_datetime)
 
-    signal_close=(int(datetime.now(timezone.utc).timestamp())//900)*900
+    signal_close=(int(datetime.now(timezone.utc).timestamp())//900)*900-900
     rows15=[bar(signal_close-(220-i)*900,900) for i in range(220)]
     rows1=[bar(signal_close-(239-i)*60,60) for i in range(240)]
     rows1[-1]=bar(signal_close,60,o=100,h=101,l=99.5,c=100.5)
