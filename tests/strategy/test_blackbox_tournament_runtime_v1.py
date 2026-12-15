@@ -168,6 +168,8 @@ def test_paired_oos_tournament_accepts_only_preregistered_verified_evidence(tmp_
     sha = "a" * 64
     manifest_sha = "b" * 64
     hypothesis_id = "HES-BBX-TEST-001"
+    protocol = _oos_protocol("prereg-tournament-001", manifest_sha, "e"*64,
+                             hypothesis_id, "family-v1")
     discovery = build_hypothesis_event(
         hypothesis_id=hypothesis_id, family_id="trend_breakout",
         statement="Test frozen breakout hypothesis against baseline.",
@@ -187,14 +189,12 @@ def test_paired_oos_tournament_accepts_only_preregistered_verified_evidence(tmp_
             hypothesis_id=hypothesis_id,
             previous_status="DISCOVERED",
             next_status="PREREGISTERED",
-            preregistration_sha256=sha,
+            preregistration_sha256=protocol["preregistration_sha256"],
             source_manifest_sha256=manifest_sha,
             rationale="Pin the hypothesis protocol and independent source manifest.",
         ),
     ])
     candidates, outcomes = [], []
-    protocol = _oos_protocol("prereg-tournament-001", manifest_sha, "e"*64,
-                             hypothesis_id, "family-v1")
     for role, count in (("TRAIN", 100), ("OOS", 100)):
         for i in range(count):
             cid = f"{role.lower()}-c{i}"
@@ -244,11 +244,11 @@ def test_paired_oos_tournament_accepts_only_preregistered_verified_evidence(tmp_
     rows = [json.loads(x) for x in ledger.read_text().splitlines()]
     assert rows[-2]["event_type"] == "STATUS_TRANSITION"
     assert rows[-2]["status"] == "TESTING"
-    assert rows[-2]["preregistration_sha256"] == sha
+    assert rows[-2]["preregistration_sha256"] == protocol["preregistration_sha256"]
     assert rows[-2]["source_manifest_sha256"] == manifest_sha
     assert rows[-1]["event_type"] == "STATUS_TRANSITION"
     assert rows[-1]["status"] == "ACCEPTED"
-    assert rows[-1]["preregistration_sha256"] == sha
+    assert rows[-1]["preregistration_sha256"] == protocol["preregistration_sha256"]
     assert rows[-1]["source_manifest_sha256"] == manifest_sha
     assert report["safety"]["execution_enabled"] is False
     assert report["safety"]["policy_mutation_enabled"] is False
