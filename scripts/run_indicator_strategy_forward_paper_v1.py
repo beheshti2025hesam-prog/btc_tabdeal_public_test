@@ -83,26 +83,61 @@ def _load_oos_evidence():
 def _bind_oos_candidate(row, registrations, baseline_events, baseline_ledger_path):
     if not registrations:
         return dict(row),baseline_events
+    # Candidate-time identity is immutable. The matched no-trade baseline is
+    # appended only when this candidate's outcome matures.
     assigned=assign_family_oos_candidate(row,registrations,baseline_events)
+    return assigned,baseline_events
+
+
+def _mature_oos_baseline(position, outcome, baseline_events, baseline_ledger_path):
     if (
-        assigned.get("sample_role")=="OOS"
-        and assigned.get("baseline_evidence_status")=="PENDING"
-        and baseline_ledger_path is not None
+        outcome.get("sample_role") != "OOS"
+        or outcome.get("baseline_evidence_status") != "PENDING"
+        or baseline_ledger_path is None
     ):
+        return outcome, baseline_events
+    candidate_id=str(position["candidate_event_id"])
+    exit_close=int(outcome["exit_candle_close_time"])
+    # The market-data close time, not wall-clock processing time, makes
+    # maturation deterministic and safe to replay after a process restart.
+    from datetime import datetime, timezone
+    resolved_at=datetime.fromtimestamp(exit_close,tz=timezone.utc).isoformat()
+    baseline=(baseline_events or {}).get(candidate_id)
+    if baseline is None:
         baseline=build_matched_baseline_event(
-            candidate_event_id=str(row["candidate_event_id"]),
+            candidate_event_id=candidate_id,
             family_id=FAMILY_ID,
-            family_version=POLICY_VERSION,
-            candidate_time=float(row["candidate_time"]),
+            family_version=str(position["strategy_family_version"]),
+            candidate_time=float(position["candidate_time"]),
             baseline_net_R=0.0,
             baseline_source_sha256=NO_TRADE_BASELINE_SOURCE_SHA256,
-            baseline_observed_at=utc_now(),
-            strategy_variant_id=row["strategy_variant_id"],
+            baseline_observed_at=resolved_at,
+            strategy_variant_id=str(position["strategy_variant_id"]),
         )
+        baseline["evaluation_horizon_minutes"] = int(outcome["hold_minutes"])
+        baseline["evaluation_end_at"] = resolved_at
+        baseline.pop("baseline_evidence_sha256", None)
+        baseline["baseline_evidence_sha256"] = hashlib.sha256(
+            json.dumps(baseline, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode("utf-8")
+        ).hexdigest()
         append_matched_baseline_event(baseline_ledger_path,baseline)
         baseline_events=load_matched_baseline_events(baseline_ledger_path)
-        assigned=assign_family_oos_candidate(row,registrations,baseline_events)
-    return assigned,baseline_events
+        baseline=baseline_events.get(candidate_id)
+    elif (
+        not validate_matched_baseline_event(baseline)
+        or baseline.get("evaluation_horizon_minutes") != int(outcome["hold_minutes"])
+        or baseline.get("evaluation_end_at") != resolved_at
+        or baseline.get("strategy_variant_id") != position.get("strategy_variant_id")
+    ):
+        raise ValueError("OOS_EXISTING_BASELINE_MATURITY_CONFLICT")
+    for key in ("baseline_match_id","baseline_observed_at","baseline_net_R",
+                "baseline_source_sha256","baseline_policy_id","baseline_evidence_sha256"):
+        outcome[key]=baseline.get("baseline_match_id") if key=="baseline_match_id" else baseline.get(key)
+    outcome["baseline_evaluation_horizon_minutes"]=baseline["evaluation_horizon_minutes"]
+    outcome["baseline_evaluation_end_at"]=baseline["evaluation_end_at"]
+    outcome["baseline_evidence_status"]="MATCHED"
+    outcome["source_record_sha256"]=record_sha256({k:v for k,v in outcome.items() if k!="source_record_sha256"})
+    return outcome,baseline_events
 
 def _run_provenance_fields(manifest):
     keys=("run_id","service_name","policy_version","code_release_id","source_hashes",
@@ -285,7 +320,15 @@ def process_new_closed_minutes(frames, state, decision_journal, outcome_journal,
             if px is None and position["hold_minutes"]>=MAX_HOLD_MINUTES:
                 px=float(minute["close"]);reason="MAX_HOLD_TIMEOUT"
             if px is not None:
-                outcome_journal.append_event(_outcome(position,minute,px,reason))
+                outcome=_outcome(position,minute,px,reason)
+                prior_baselines=baseline_events if isinstance(baseline_events,dict) else None
+                outcome,updated_baselines=_mature_oos_baseline(
+                    position,outcome,prior_baselines or {},baseline_ledger_path
+                )
+                if prior_baselines is not None and updated_baselines is not prior_baselines:
+                    prior_baselines.clear()
+                    prior_baselines.update(updated_baselines)
+                outcome_journal.append_event(outcome)
                 del state["active"][variant]
         # 15m setup can only be evaluated at its exact close; first 1m bar is the precision entry.
         if minute_open%900==0 and minute_open>int(state["last_processed_signal_close_time"]):
@@ -367,7 +410,16 @@ def process_new_closed_minutes(frames, state, decision_journal, outcome_journal,
                 state["active"][variant]=position
                 px,reason=_exit_for_bar(state["active"][variant],minute)
                 if px is not None:
-                    outcome_journal.append_event(_outcome(state["active"][variant],minute,px,reason))
+                    position=state["active"][variant]
+                    outcome=_outcome(position,minute,px,reason)
+                    prior_baselines=baseline_events if isinstance(baseline_events,dict) else None
+                    outcome,updated_baselines=_mature_oos_baseline(
+                        position,outcome,prior_baselines or {},baseline_ledger_path
+                    )
+                    if prior_baselines is not None and updated_baselines is not prior_baselines:
+                        prior_baselines.clear()
+                        prior_baselines.update(updated_baselines)
+                    outcome_journal.append_event(outcome)
                     del state["active"][variant]
             state["last_processed_signal_close_time"]=minute_open
         state["last_processed_1m_open_time"]=minute_open

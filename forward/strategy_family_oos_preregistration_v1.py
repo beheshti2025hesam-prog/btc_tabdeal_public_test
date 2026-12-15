@@ -258,6 +258,8 @@ def build_matched_baseline_event(
         raise ValueError("OOS_BASELINE_CANDIDATE_TIME_INVALID")
     if isinstance(baseline_net_R, bool) or not isinstance(baseline_net_R, (int, float)) or not math.isfinite(float(baseline_net_R)):
         raise ValueError("OOS_BASELINE_NET_R_INVALID")
+    if family_id == "indicator_strategy" and float(baseline_net_R) != 0.0:
+        raise ValueError("OOS_INDICATOR_BASELINE_MUST_BE_NO_TRADE_ZERO_R")
     if not _sha(baseline_source_sha256):
         raise ValueError("OOS_BASELINE_SOURCE_HASH_INVALID")
     candidate_dt = datetime.fromtimestamp(float(candidate_time), tz=timezone.utc)
@@ -326,6 +328,14 @@ def validate_matched_baseline_event(event: Mapping[str, Any]) -> bool:
             or not math.isfinite(float(raw_baseline_net_r))
         ):
             return False
+        if event.get("family_id") == "indicator_strategy" and float(raw_baseline_net_r) != 0.0:
+            return False
+        if event.get("family_id") == "indicator_strategy":
+            horizon = event.get("evaluation_horizon_minutes")
+            if isinstance(horizon, bool) or not isinstance(horizon, int) or horizon < 0:
+                return False
+            if _utc(event.get("evaluation_end_at")) != _utc(event.get("baseline_observed_at")):
+                return False
         candidate_time = float(raw_candidate_time)
         candidate_dt = datetime.fromtimestamp(candidate_time, tz=timezone.utc)
         observed_dt = _utc(event.get("baseline_observed_at"))
@@ -583,6 +593,16 @@ def verify_family_oos_assignment(
                 or baseline_candidate_time != timestamp.timestamp()
                 or baseline_observed_at < timestamp
                 or baseline_created_at < baseline_observed_at
+                or (
+                    registration.get("family_id") == "indicator_strategy"
+                    and (
+                        baseline_event.get("evaluation_horizon_minutes") != outcome.get("hold_minutes")
+                        or baseline_event.get("evaluation_end_at") != datetime.fromtimestamp(
+                            int(outcome.get("exit_candle_close_time")), tz=timezone.utc
+                        ).isoformat()
+                        or baseline_observed_at != _utc(baseline_event.get("evaluation_end_at"))
+                    )
+                )
             ):
                 return {"valid": False, "reason": "OOS_MATCHED_BASELINE_BINDING_INVALID"}
             baseline_fields = {
@@ -598,23 +618,9 @@ def verify_family_oos_assignment(
                 if key in candidate and candidate.get(key) != value:
                     return {"valid": False, "reason": "OOS_MATCHED_BASELINE_CANDIDATE_LINK_INVALID"}
         else:
-            # Standalone contract callers may supply the same signed evidence inline;
-            # the production audit always passes the append-only baseline ledger.
-            try:
-                baseline_observed_at = _utc(outcome.get("baseline_observed_at"))
-                baseline_net_r = outcome.get("baseline_net_R")
-            except (TypeError, ValueError, OverflowError):
-                return {"valid": False, "reason": "OOS_MATCHED_BASELINE_EVIDENCE_INVALID"}
-            if (
-                outcome.get("baseline_match_id") != candidate_id
-                or baseline_observed_at < timestamp
-                or outcome.get("baseline_source_sha256") != registration.get("baseline_source_sha256")
-                or not _sha(outcome.get("baseline_evidence_sha256"))
-                or not isinstance(baseline_net_r, (int, float))
-                or isinstance(baseline_net_r, bool)
-                or not math.isfinite(float(baseline_net_r))
-            ):
-                return {"valid": False, "reason": "OOS_MATCHED_BASELINE_EVIDENCE_INVALID"}
+            # An inline digest is not provenance: acceptance requires the
+            # validated append-only baseline ledger and a recomputed event hash.
+            return {"valid": False, "reason": "OOS_MATCHED_BASELINE_LEDGER_REQUIRED"}
         if outcome.get("independent_oos") is not True:
             return {"valid": False, "reason": "OOS_INDEPENDENCE_FLAG_MISSING"}
 

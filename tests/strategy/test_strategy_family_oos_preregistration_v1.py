@@ -235,12 +235,38 @@ def test_candidate_role_is_frozen_before_delayed_baseline_matures(tmp_path, monk
     assert verified["sample_role"] == "OOS"
     assert verified["baseline_evidence_sha256"] == baseline["baseline_evidence_sha256"]
 
-def test_assignment_derives_oos_from_candidate_time_and_checks_matched_baseline(tmp_path):
+def test_assignment_derives_oos_from_candidate_time_and_checks_matched_baseline(tmp_path, monkeypatch):
     protocol, _, oos_start = _protocol(tmp_path)
     candidate_time = (oos_start + timedelta(seconds=5)).timestamp()
     outcome, candidate = _rows(protocol, candidate_time, role="OOS")
+    for key in ("baseline_match_id", "baseline_observed_at", "baseline_source_sha256", "baseline_net_R", "baseline_evidence_sha256"):
+        candidate.pop(key, None)
     verified = verify_family_oos_assignment(
         outcome, candidate, {protocol["preregistration_id"]: protocol}
+    )
+    assert verified["valid"] is False
+    assert verified["reason"] == "OOS_MATCHED_BASELINE_LEDGER_REQUIRED"
+    import forward.strategy_family_oos_preregistration_v1 as oos_contract
+    real_datetime = oos_contract.datetime
+    class MaturedDateTime(real_datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return real_datetime.fromtimestamp(candidate_time + 120, tz=timezone.utc)
+    monkeypatch.setattr(oos_contract, "datetime", MaturedDateTime)
+    baseline = build_matched_baseline_event(
+        candidate_event_id=candidate["candidate_event_id"],
+        family_id=protocol["family_id"], family_version=protocol["family_version"],
+        candidate_time=candidate_time, baseline_net_R=0.1,
+        baseline_source_sha256=protocol["baseline_source_sha256"],
+        baseline_observed_at=datetime.fromtimestamp(candidate_time + 60, tz=timezone.utc).isoformat(),
+    )
+    outcome.update({key: baseline[key] for key in (
+        "baseline_match_id", "baseline_observed_at", "baseline_net_R",
+        "baseline_source_sha256", "baseline_evidence_sha256",
+    )})
+    verified = verify_family_oos_assignment(
+        outcome, candidate, {protocol["preregistration_id"]: protocol},
+        {candidate["candidate_event_id"]: baseline},
     )
     assert verified["valid"] is True
     assert verified["sample_role"] == "OOS"
@@ -267,7 +293,7 @@ def test_oos_assignment_rejects_unmatched_baseline(tmp_path):
         outcome, candidate, {protocol["preregistration_id"]: protocol}
     )
     assert verified["valid"] is False
-    assert verified["reason"] == "OOS_MATCHED_BASELINE_EVIDENCE_INVALID"
+    assert verified["reason"] == "OOS_MATCHED_BASELINE_LEDGER_REQUIRED"
 
 
 def test_preregistration_append_is_idempotent_and_rejects_conflict(tmp_path):
@@ -343,8 +369,17 @@ def test_indicator_oos_protocol_and_baseline_are_variant_scoped(tmp_path, monkey
         family_version=protocol["family_version"], strategy_variant_id="trend_confirmation",
         candidate_time=candidate_time, baseline_net_R=0.0,
         baseline_source_sha256=protocol["baseline_source_sha256"],
-        baseline_observed_at=observed,
+        baseline_observed_at=real_datetime.now(timezone.utc).isoformat(),
     )
+    baseline["evaluation_horizon_minutes"] = 7
+    baseline["evaluation_end_at"] = datetime.fromtimestamp(
+        int(datetime.fromisoformat(baseline["baseline_observed_at"]).timestamp()), timezone.utc
+    ).isoformat()
+    baseline["baseline_observed_at"] = baseline["evaluation_end_at"]
+    baseline.pop("baseline_evidence_sha256", None)
+    baseline["baseline_evidence_sha256"] = hashlib.sha256(
+        json.dumps(baseline, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode("utf-8")
+    ).hexdigest()
     assert validate_matched_baseline_event(baseline)
     baselines={candidate["event_id"]:baseline}
     assigned=assign_family_oos_candidate(candidate,registrations,baselines)
@@ -361,9 +396,21 @@ def test_indicator_oos_protocol_and_baseline_are_variant_scoped(tmp_path, monkey
             "baseline_match_id","baseline_observed_at","baseline_net_R",
             "baseline_source_sha256","baseline_policy_id","baseline_evidence_sha256",
         )},
+        "observed_at": baseline["evaluation_end_at"], "hold_minutes": 7,
+        "exit_candle_close_time": int(datetime.fromisoformat(baseline["evaluation_end_at"]).timestamp()),
     }
     verified=verify_family_oos_assignment(outcome,assigned,registrations,baselines)
     assert verified["valid"] is True
+    wrong_horizon=dict(outcome, hold_minutes=8)
+    rejected_horizon=verify_family_oos_assignment(wrong_horizon,assigned,registrations,baselines)
+    assert rejected_horizon["valid"] is False
+    assert rejected_horizon["reason"]=="OOS_MATCHED_BASELINE_BINDING_INVALID"
+    nonzero=dict(baseline, baseline_net_R=0.01)
+    nonzero.pop("baseline_evidence_sha256",None)
+    nonzero["baseline_evidence_sha256"]=hashlib.sha256(
+        json.dumps(nonzero,sort_keys=True,separators=(",",":"),ensure_ascii=True,allow_nan=False).encode("utf-8")
+    ).hexdigest()
+    assert not validate_matched_baseline_event(nonzero)
     wrong_variant=dict(assigned)
     wrong_variant["strategy_variant_id"]="momentum_breakout"
     rejected=verify_family_oos_assignment(outcome,wrong_variant,registrations,baselines)
@@ -410,3 +457,19 @@ def test_indicator_oos_rejects_noncanonical_baseline_and_unknown_family_stays_un
     blocked=assign_family_oos_candidate(missing_variant,{})
     assert blocked["oos_assignment_status"]=="BLOCKED"
     assert blocked["oos_assignment_reason"]=="OOS_INDICATOR_VARIANT_REQUIRED_OR_INVALID"
+
+
+def test_indicator_zero_r_baseline_rejects_nonzero_values():
+    import forward.strategy_family_oos_preregistration_v1 as contract
+    now = datetime.now(timezone.utc)
+    with pytest.raises(ValueError, match="OOS_INDICATOR_BASELINE_MUST_BE_NO_TRADE_ZERO_R"):
+        build_matched_baseline_event(
+            candidate_event_id="indicator-nonzero-baseline",
+            family_id="indicator_strategy",
+            family_version="hes-indicator-strategy-family-v1.0.0",
+            strategy_variant_id="trend_confirmation",
+            candidate_time=(now - timedelta(minutes=5)).timestamp(),
+            baseline_net_R=0.01,
+            baseline_source_sha256=contract.NO_TRADE_BASELINE_SOURCE_SHA256,
+            baseline_observed_at=now.isoformat(),
+        )
