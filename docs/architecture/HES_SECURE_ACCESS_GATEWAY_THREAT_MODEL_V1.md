@@ -61,23 +61,29 @@ Protect against:
 - stale or misleading market information;
 - an app update or remote page attempting to invoke native filesystem, shell, secret-store or trading capabilities.
 
-## 3. Preferred public-edge candidate
+## 3. Selected free public-edge candidate — Tailscale Funnel
 
-Evaluate Cloudflare Tunnel + Cloudflare Access as the first low-operations candidate, subject to the user owning/providing a domain and explicitly connecting a Cloudflare account.
+The user explicitly selected a no-cost solution. Use Tailscale Funnel as the first staging candidate; no purchased domain, Cloudflare account or additional VPS is required.
 
-Why it fits the current server:
-- Tunnel creates outbound connections; it does not require opening inbound VPS ports.
-- A public hostname can route to a loopback HTTP service behind cloudflared.
-- Access can put an identity policy in front of the hostname and can use approved-email one-time PIN login.
-- The existing Tailscale Serve listener on port 443 can remain untouched; Cloudflare Tunnel is a separate outbound connector and does not need to bind public port 443 locally.
+Verified official constraints:
+- Funnel is available on all Tailscale plans and currently remains in beta.
+- It publishes a stable hostname under the tailnet's `.ts.net` domain; end users do not need Tailscale installed.
+- Funnel accepts HTTPS ports 443, 8443 and 10000 only, and has non-configurable bandwidth limits.
+- A port cannot be shared by Serve and Funnel at the same time. The existing private Tailscale Serve listener on 443 must remain untouched.
+- Use Funnel HTTPS port 8443 for the gateway staging path, subject to confirming the actual public URL and Host header.
+- Funnel is a transport/public edge, not an identity provider. Anyone who knows the URL can reach the gateway login page; the gateway must authenticate every dashboard route independently.
 
-References:
-- Tunnel connectivity and outbound-only model: https://developers.cloudflare.com/cloudflare-one/networks/connectivity-options/
-- Public hostname to local service routing: https://developers.cloudflare.com/tunnel/concepts/routing/
-- Access self-hosted application policies: https://developers.cloudflare.com/cloudflare-one/access-controls/applications/choose-application-type/
-- Email one-time PIN identity provider: https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/
+Chosen staging topology:
+Internet → Tailscale Funnel HTTPS :8443 → loopback gateway 127.0.0.1:8766 → existing dashboard 127.0.0.1:8765.
 
-No Cloudflare account is currently connected to SentinelX, no user-owned domain has been confirmed, and no Tunnel/Access application exists in the verified state. Do not invent a hostname, register a domain, alter DNS, or expose a route without explicit authorization.
+Never point Funnel directly at port 8765. Do not expose the dashboard until the gateway's password/session layer, route allowlist, rate limits, CSRF/origin checks and platform cookie behavior pass review. Tailscale Serve on 443 remains tailnet-only for operator recovery.
+
+Official references:
+- Funnel availability, requirements and limitations: https://tailscale.com/docs/features/tailscale-funnel
+- Funnel CLI and supported HTTPS ports: https://tailscale.com/docs/reference/tailscale-cli/funnel
+- Funnel public exposure warning and setup: https://tailscale.com/docs/use-cases/application-testing/share-local-dev-server-with-internet
+
+No Funnel has been enabled and no public route exists yet. The exact hostname, admin-policy approval and HTTPS port behavior must be confirmed before configuring the app origin.
 
 ## 4. Edge and origin requirements
 
@@ -158,3 +164,12 @@ A second read-only check on the sole production VPS confirmed:
 
 No package was installed, no service was created, no port was opened, and no existing listener was changed. Before selecting Caddy/Nginx, inspect existing nftables/iptables policy and choose the smallest maintainable route-filter proxy.
 
+
+
+## 11. Free Funnel gateway implementation — 2026-12-15
+
+A standard-library Python gateway candidate has been added under `apps/hes-gateway/`. It binds only to 127.0.0.1:8766 and proxies to the existing 127.0.0.1:8765 dashboard. It requires a PBKDF2-HMAC-SHA256 password hash, issues random Secure/HttpOnly/SameSite=Strict eight-hour in-memory sessions, supports logout, applies request/body/response limits and rate limits, and enforces an exact read-only route/method/query allowlist. It preserves the dashboard CSP and original Host/Origin semantics needed by Mother Chat. It does not read or store the separate Mother Chat application token.
+
+The native client URL validator now permits only HTTPS port 443 or the dedicated Funnel candidate port 8443; all other nonstandard ports remain rejected.
+
+Seven gateway policy tests have been executed on the VPS in an isolated temporary directory and passed. The gateway is not installed or running; no password hash, service, package, public route, port, firewall or Tailscale Serve setting has been changed. Exact active-release route reconciliation, full HTTP integration tests, CI and cross-platform cookie tests remain release blockers.
