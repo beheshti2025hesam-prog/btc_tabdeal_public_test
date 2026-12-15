@@ -253,7 +253,7 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
         self.assertEqual(status, 403)
 
 
-    def test_bounded_server_consumes_proxy_v2_and_uses_real_client_ip(self):
+    def test_bounded_server_consumes_proxy_v2_and_enforces_per_ip_limit(self):
         server = gateway.BoundedHTTPServer(("127.0.0.1", 0), gateway.Handler)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -272,23 +272,17 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
         )
         try:
             with patch.dict(os.environ, {"HES_GATEWAY_PROXY_PROTOCOL": "2"}):
-                with socket.create_connection(server.server_address, timeout=5) as conn:
-                    conn.sendall(preamble + request)
-                    response = bytearray()
-                    while b"\r\n\r\n" not in response:
-                        chunk = conn.recv(4096)
-                        if not chunk:
-                            break
-                        response.extend(chunk)
-                    header_end = response.find(b"\r\n\r\n")
-                    self.assertGreaterEqual(header_end, 0, bytes(response[:120]))
-                    headers = response[:header_end].decode("latin-1").split("\r\n")
-                    content_length = next(int(line.split(":", 1)[1].strip()) for line in headers[1:]
-                                           if line.casefold().startswith("content-length:"))
-                    while len(response) - header_end - 4 < content_length:
-                        response.extend(conn.recv(4096))
-            self.assertTrue(response.startswith(b"HTTP/1.0 401"), bytes(response[:80]))
-            self.assertEqual(len(gateway.LOGIN_EVENTS["203.0.113.7"]), 1)
+                statuses = []
+                for _ in range(11):
+                    with socket.create_connection(server.server_address, timeout=5) as conn:
+                        conn.sendall(preamble + request)
+                        conn.settimeout(5)
+                        response = conn.recv(512)
+                        self.assertTrue(response.startswith(b"HTTP/1.0 "), bytes(response[:100]))
+                        statuses.append(int(response.split(b" ", 2)[1]))
+            self.assertEqual(statuses[:10], [401] * 10)
+            self.assertEqual(statuses[10], 429)
+            self.assertEqual(len(gateway.LOGIN_EVENTS["203.0.113.7"]), 10)
             self.assertNotIn("127.0.0.1", gateway.LOGIN_EVENTS)
         finally:
             server.shutdown()
