@@ -406,6 +406,7 @@ def project_closed_paper_positions(
             "baseline_observed_at": candidate.get("baseline_observed_at"),
             "baseline_net_R": candidate.get("baseline_net_R"),
             "baseline_source_sha256": candidate.get("baseline_source_sha256"),
+            "baseline_evidence_sha256": candidate.get("baseline_evidence_sha256"),
             "oos_assignment_status": candidate.get("oos_assignment_status"),
             "oos_assignment_reason": candidate.get("oos_assignment_reason"),
             "multiple_testing_family": candidate.get("multiple_testing_family"),
