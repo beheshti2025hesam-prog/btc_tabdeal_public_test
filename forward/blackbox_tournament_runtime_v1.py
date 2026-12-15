@@ -239,7 +239,7 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
                 reasons.append("PROVENANCE_INCOMPLETE")
             if outcome.get("sample_role") not in ("TRAIN", "OOS"):
                 reasons.append("TRAIN_OOS_ROLE_MISSING")
-            if outcome.get("preregistered") is not True or outcome.get("hypothesis_status") != "TESTING":
+            if outcome.get("preregistered") is not True or outcome.get("hypothesis_status") not in ("PREREGISTERED", "TESTING"):
                 reasons.append("HYPOTHESIS_NOT_PREREGISTERED_FOR_TESTING")
             if not _valid_sha(outcome.get("preregistration_sha256")):
                 reasons.append("PREREGISTRATION_HASH_INVALID")
@@ -329,7 +329,7 @@ def _aggregate_hypothesis_evidence(
             required_true = ("performance_eligible", "costs_verified",
                              "chronological_purged", "provenance_complete", "preregistered")
             ok = all(row.get(k) is True for k in required_true)
-            ok = ok and row.get("hypothesis_status") == "TESTING"
+            ok = ok and row.get("hypothesis_status") in ("PREREGISTERED", "TESTING")
             ok = ok and row.get("sample_role") in ("TRAIN", "OOS")
             if row.get("sample_role") == "OOS":
                 ok = ok and row.get("independent_oos") is True
