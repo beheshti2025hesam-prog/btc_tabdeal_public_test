@@ -5,6 +5,10 @@ description = "Cross-platform HES Trade Agent client shell"
 authors = ["HES Trade Agent"]
 edition = "2021"
 
+[lib]
+name = "hes_client"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
 [build-dependencies]
 tauri-build = { version = "2" }
 
