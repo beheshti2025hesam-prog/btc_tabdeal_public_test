@@ -31,3 +31,41 @@ def test_block_reason_preserves_final_approval_hold_vs_gate_rejection():
     assert mod.classify_block_reason("NO_TRADE", True) == "FINAL_POLICY_APPROVAL_REQUIRED"
     assert mod.classify_block_reason("NO_TRADE", False) == "GATE_REJECTED"
     assert mod.classify_block_reason("LONG", True) is None
+
+
+def test_sync_persists_blocked_candidate_and_hypothetical_outcome_classes(tmp_path, monkeypatch):
+    import json
+    candidates = tmp_path / "candidates.jsonl"
+    outcomes = tmp_path / "outcomes.jsonl"
+    candidates.write_text(json.dumps({
+        "event_id": "candidate-1",
+        "candidate_event_id": "candidate-1",
+        "observed_at": "2026-12-15T10:00:00+00:00",
+        "direction": "LONG",
+        "final_gate_decision": "NO_TRADE",
+        "preapproval_paper_eligible": False,
+    }) + "\n", encoding="utf-8")
+    outcomes.write_text(json.dumps({
+        "event_id": "outcome-1",
+        "candidate_event_id": "candidate-1",
+        "resolved_at": "2026-12-15T11:00:00+00:00",
+        "candidate_time": 1797338400,
+        "direction": "LONG",
+        "entry": 100.0,
+        "stop_loss": 99.0,
+        "take_profit": 103.0,
+        "outcome": "losses",
+        "final_gate_decision": "NO_TRADE",
+        "preapproval_paper_eligible": False,
+    }) + "\n", encoding="utf-8")
+    monkeypatch.setattr(mod, "BASE", tmp_path)
+    monkeypatch.setattr(mod, "CAND", candidates)
+    monkeypatch.setattr(mod, "OUT", outcomes)
+    mod.sync_outcomes_to_journal()
+    journal_rows = mod._read_jsonl(tmp_path / "trade_journal_v2.jsonl")
+    candidate_row = next(row for row in journal_rows if row["decision"] == "PAPER_CANDIDATE")
+    outcome_row = next(row for row in journal_rows if row["decision"] == "PAPER_OUTCOME")
+    assert candidate_row["candidate_class"] == "BLOCKED"
+    assert candidate_row["block_reason_class"] == "GATE_REJECTED"
+    assert outcome_row["outcome_class"] == "BLOCKED"
+    assert outcome_row["outcome_semantics"] == "COUNTERFACTUAL_RESEARCH_ONLY"
