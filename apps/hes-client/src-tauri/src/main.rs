@@ -46,7 +46,7 @@ fn main() {
     tauri::Builder::default()
         .manage(AllowedServerOrigin(allowed_origin))
         .plugin(
-            PluginBuilder::new("navigation-guard")
+            PluginBuilder::<tauri::Wry, ()>::new("navigation-guard")
                 .on_navigation(move |_window, url: &Url| {
                     let expected = navigation_policy
                         .lock()
