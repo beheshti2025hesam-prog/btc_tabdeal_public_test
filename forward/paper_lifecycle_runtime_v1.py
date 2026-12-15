@@ -13,6 +13,7 @@ from pathlib import Path
 import stat
 from typing import Any
 
+from core.execution.paper_adapter import PaperExecutionAdapter
 from .paper_lifecycle_bridge_v1 import (
     MAX_PAPER_ENTRIES_PER_UTC_DAY,
     MAX_PAPER_MARKET_DATA_AGE_SECONDS,
@@ -167,6 +168,7 @@ def run_paper_lifecycle_runtime(
     bars: Sequence[Mapping[str, Any]],
     observed_at: datetime | int,
     freshness_reference_at: datetime | int | None = None,
+    execution_adapter: PaperExecutionAdapter | None = None,
 ) -> PaperLifecycleRuntimeResult:
     """Process only immediate next-bar candidates and return current RiskGate evidence.
 
@@ -284,8 +286,14 @@ def run_paper_lifecycle_runtime(
         initial_equity = config.get("initial_simulated_equity_usdt")
         if initial_equity is None:
             raise ValueError("PAPER_RUNTIME_INITIAL_EQUITY_MISSING")
+        if execution_adapter is not None and not isinstance(
+            execution_adapter, PaperExecutionAdapter
+        ):
+            raise ValueError("PAPER_RUNTIME_EXECUTION_ADAPTER_INVALID")
         ledger = PaperPositionLedgerV1(ledger_file)
-        engine = PaperNextBarFillEngineV1(ledger, config)
+        engine = PaperNextBarFillEngineV1(
+            ledger, config, execution_adapter=execution_adapter
+        )
         bridge = PaperLifecycleBridgeV1(
             ledger,
             engine,

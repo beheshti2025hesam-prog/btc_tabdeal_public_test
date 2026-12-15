@@ -13,6 +13,10 @@ import hashlib
 from typing import Any, Mapping
 
 from core.risk.decimal_math import as_finite_decimal, ratio_meets_minimum
+from core.execution.contract import (
+    ExecutionAction, ExecutionMode, ExecutionRequest, ExecutionResult,
+)
+from core.execution.paper_adapter import PaperExecutionAdapter
 from core.risk.position_sizing import PositionSizingInput, size_position
 from .paper_position_ledger_v1 import (
     PaperLedgerError, PaperPosition, PaperPositionLedgerV1,
@@ -74,8 +78,16 @@ class PaperCloseResult:
 class PaperNextBarFillEngineV1:
     """Next-bar open fill model; no live execution and no candidate-as-fill shortcut."""
 
-    def __init__(self, ledger: PaperPositionLedgerV1, config: Mapping[str, Any]):
+    def __init__(
+        self, ledger: PaperPositionLedgerV1, config: Mapping[str, Any],
+        *, execution_adapter: PaperExecutionAdapter | None = None,
+    ):
+        if execution_adapter is not None and not isinstance(
+            execution_adapter, PaperExecutionAdapter
+        ):
+            raise PaperLedgerError("PAPER_EXECUTION_ADAPTER_INVALID")
         self.ledger = ledger
+        self.execution_adapter = execution_adapter or PaperExecutionAdapter()
         self.config = dict(config)
         safety = self.config.get("safety", {})
         if (
@@ -217,6 +229,33 @@ class PaperNextBarFillEngineV1:
             position_id = _hash_id("paper-pos-", candidate_id)
             opened_at = _iso(open_time)
             event_id = _hash_id("paper-open-", candidate_id)
+            action = (
+                ExecutionAction.ENTER_LONG if side == "LONG"
+                else ExecutionAction.ENTER_SHORT
+            )
+            core_request = ExecutionRequest(
+                request_id=candidate_id,
+                action=action,
+                symbol=symbol,
+                price=float(fill),
+                mode=ExecutionMode.PAPER,
+            )
+            try:
+                core_result = self.execution_adapter.submit(core_request)
+            except Exception as exc:
+                raise PaperLedgerError(
+                    "EXECUTION_CORE_ERROR:" + type(exc).__name__
+                ) from None
+            if (
+                not isinstance(core_result, ExecutionResult)
+                or core_result.request_id != candidate_id
+                or core_result.accepted is not True
+            ):
+                reason = (
+                    core_result.reason if isinstance(core_result, ExecutionResult)
+                    else "EXECUTION_CORE_RESULT_INVALID"
+                )
+                raise PaperLedgerError("EXECUTION_CORE_REJECTED:" + reason)
             appended = self.ledger.record_open(
                 event_id=event_id, position_id=position_id, opened_at=opened_at,
                 symbol=symbol, timeframe=str(timeframe), side=side, quantity=quantity,
@@ -293,6 +332,33 @@ class PaperNextBarFillEngineV1:
             exit_fee = position.quantity * exit_price * self.fee
             closed_at = _iso(close_time)
             close_id = _hash_id("paper-close-", position.position_id + "|" + str(close_time) + "|" + reason)
+            close_action = (
+                ExecutionAction.CLOSE_LONG if is_long
+                else ExecutionAction.CLOSE_SHORT
+            )
+            core_request = ExecutionRequest(
+                request_id=close_id,
+                action=close_action,
+                symbol=position.symbol,
+                price=float(exit_price),
+                mode=ExecutionMode.PAPER,
+            )
+            try:
+                core_result = self.execution_adapter.submit(core_request)
+            except Exception as exc:
+                raise PaperLedgerError(
+                    "EXECUTION_CORE_ERROR:" + type(exc).__name__
+                ) from None
+            if (
+                not isinstance(core_result, ExecutionResult)
+                or core_result.request_id != close_id
+                or core_result.accepted is not True
+            ):
+                core_reason = (
+                    core_result.reason if isinstance(core_result, ExecutionResult)
+                    else "EXECUTION_CORE_RESULT_INVALID"
+                )
+                raise PaperLedgerError("EXECUTION_CORE_REJECTED:" + core_reason)
             self.ledger.record_close(
                 event_id=close_id, position_id=position.position_id,
                 closed_at=closed_at, exit_price=exit_price,

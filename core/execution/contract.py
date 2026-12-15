@@ -1,7 +1,7 @@
-"""Execution-free port contract for a future execution layer.
+"""Venue-neutral execution request contract.
 
-The contract is deliberately transport- and venue-agnostic. Implementations
-must remain behind explicit safety controls and are not provided here.
+The only concrete adapter is local-only PAPER admission. No venue transport,
+live order submission, account mutation, or leverage mutation is implemented.
 """
 
 from dataclasses import dataclass
@@ -12,6 +12,7 @@ from typing import Protocol
 class ExecutionMode(str, Enum):
     DISABLED = "DISABLED"
     SHADOW = "SHADOW"
+    PAPER = "PAPER"
 
 
 class ExecutionAction(str, Enum):
@@ -38,7 +39,7 @@ class ExecutionResult:
 
 
 class ExecutionAdapter(Protocol):
-    """Future execution port; no concrete venue implementation is included."""
+    """Execution boundary; only a local Paper adapter is implemented."""
 
     def submit(self, request: ExecutionRequest) -> ExecutionResult:
         """Accept or reject a request without defining venue mechanics."""

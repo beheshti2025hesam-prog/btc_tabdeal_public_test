@@ -31,6 +31,10 @@ class ExecutionContractTests(unittest.TestCase):
         self.assertEqual(request.symbol, "BTC_USDT")
         self.assertEqual(request.action, ExecutionAction.CLOSE_LONG)
 
+    def test_paper_mode_is_explicit_and_separate_from_shadow(self):
+        self.assertEqual(ExecutionMode.PAPER.value, "PAPER")
+        self.assertNotEqual(ExecutionMode.PAPER, ExecutionMode.SHADOW)
+
     def test_result_is_explicit(self):
         result = ExecutionResult(
             request_id="req-3",

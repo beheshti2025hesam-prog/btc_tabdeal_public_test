@@ -1,7 +1,7 @@
-"""Execution safety contracts for HES Trade Agent.
+"""Execution safety contracts and local-only Paper admission.
 
-This package defines execution boundaries only. It does not connect to venues,
-submit orders, mutate capital, or enable live trading.
+No venue connection, live order submission, capital mutation, or leverage
+mutation is implemented by this package.
 """
 
 from .idempotency import IdempotencyKey, IdempotencyRecord, IdempotencyRegistry
@@ -15,3 +15,15 @@ __all__ = [
 from .order_state import OrderEvent, OrderState, OrderStateMachine
 
 __all__ += ["OrderEvent", "OrderState", "OrderStateMachine"]
+
+
+from .contract import (
+    ExecutionAction, ExecutionAdapter, ExecutionMode, ExecutionRequest,
+    ExecutionResult,
+)
+from .paper_adapter import PaperExecutionAdapter, PaperExecutionReceipt
+
+__all__ += [
+    "ExecutionAction", "ExecutionAdapter", "ExecutionMode", "ExecutionRequest",
+    "ExecutionResult", "PaperExecutionAdapter", "PaperExecutionReceipt",
+]
