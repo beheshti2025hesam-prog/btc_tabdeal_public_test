@@ -213,10 +213,15 @@ def verify_family_oos_assignment(
         candidate.get("candidate_event_id"), candidate.get("event_id")
     ):
         return {"valid": False, "reason": "OOS_CANDIDATE_LINK_MISMATCH"}
+    if candidate.get("source_manifest_sha256") != registration.get("source_manifest_sha256"):
+        return {"valid": False, "reason": "OOS_CANDIDATE_SOURCE_MANIFEST_MISMATCH"}
     try:
         timestamp = _candidate_timestamp(candidate)
+        observed_at = _utc(candidate.get("observed_at"))
         train_start, train_end = _utc(registration["train_start_at"]), _utc(registration["train_end_at"])
         oos_start, oos_end = _utc(registration["oos_start_at"]), _utc(registration["oos_end_at"])
+        if abs((observed_at - timestamp).total_seconds()) > 1:
+            return {"valid": False, "reason": "OOS_CANDIDATE_TIMESTAMP_FIELDS_DISAGREE"}
     except (KeyError, TypeError, ValueError, OverflowError, OSError):
         return {"valid": False, "reason": "OOS_TIMESTAMP_OR_WINDOW_INVALID"}
     if train_start <= timestamp <= train_end:
@@ -228,6 +233,14 @@ def verify_family_oos_assignment(
     if outcome.get("sample_role") != role:
         return {"valid": False, "reason": "OOS_CALLER_ROLE_DIFFERS_FROM_CHRONOLOGICAL_ASSIGNMENT"}
     if role == "OOS":
+        if (
+            candidate.get("preregistration_id") != prereg_id
+            or candidate.get("preregistration_sha256") != registration.get("preregistration_sha256")
+            or candidate.get("hypothesis_id") != registration.get("hypothesis_id")
+            or candidate.get("multiple_testing_family") != registration.get("multiple_testing_family")
+            or candidate.get("sample_role") != "OOS"
+        ):
+            return {"valid": False, "reason": "OOS_CANDIDATE_NOT_BOUND_AT_GENERATION"}
         if outcome.get("independent_oos") is not True:
             return {"valid": False, "reason": "OOS_INDEPENDENCE_FLAG_MISSING"}
         if (
