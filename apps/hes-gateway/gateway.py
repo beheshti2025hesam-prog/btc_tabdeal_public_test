@@ -68,7 +68,7 @@ def validate_query(path: str, raw: str) -> bool:
 
 
 def route_allowed(method: str, path: str, query: str = "") -> bool:
-    if "%" in path or "\\\\" in path or "//" in path or path in {"/healthz", "/api/signal"}:
+    if "%" in path or "\\" in path or "//" in path or path in {"/healthz", "/api/signal"}:
         return False
     if method == "GET" and (path in STATIC_GET or path in API_GET):
         return validate_query(path, query)
