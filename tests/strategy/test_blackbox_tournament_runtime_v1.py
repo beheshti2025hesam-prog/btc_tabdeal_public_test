@@ -32,9 +32,9 @@ def _oos_protocol(preregistration_id, source_manifest_sha256, baseline_source_sh
         return build_family_oos_preregistration(
         preregistration_id=preregistration_id,
         family_id="trend_breakout", family_version="family-v1",
-        train_start_at=(now-timedelta(days=30)).isoformat(),
-        train_end_at=(now-timedelta(days=3)).isoformat(),
-        oos_start_at=(now+timedelta(days=1)).isoformat(),
+        train_start_at=(now+timedelta(days=1)).isoformat(),
+        train_end_at=(now+timedelta(days=2)).isoformat(),
+        oos_start_at=(now+timedelta(days=4)).isoformat(),
         oos_end_at=(now+timedelta(days=30)).isoformat(),
         purge_seconds=86400,
         source_manifest_sha256=source_manifest_sha256,
