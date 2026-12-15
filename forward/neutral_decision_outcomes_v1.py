@@ -66,6 +66,10 @@ def evaluate_no_trade(decision: dict[str, Any], candles: list[dict[str, Any]], *
     baseline = next((r for r in reversed(candles) if _dt(r["close_time"]) <= observed), None)
     if baseline is None: raise ValueError("NO_CLOSED_CANDLE_AT_DECISION_TIME")
     base_close = _price(baseline, "close")
+    decision_record_payload = json.dumps(
+        decision, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+    )
+    decision_record_sha256 = hashlib.sha256(decision_record_payload.encode("utf-8")).hexdigest()
     direction = decision.get("proposal_direction") or decision.get("direction") or "NONE"
     if direction not in ("LONG", "SHORT"): direction = "NONE"
     vals = [decision.get("proposal_entry", decision.get("entry")),
@@ -85,8 +89,16 @@ def evaluate_no_trade(decision: dict[str, Any], candles: list[dict[str, Any]], *
             window.append(candle)
             if _dt(candle["close_time"]).timestamp() >= cutoff: break
         horizon_complete = bool(window and _dt(window[-1]["close_time"]).timestamp() >= cutoff)
+        candle_evidence_payload = json.dumps(
+            [baseline, *window], sort_keys=True, separators=(",", ":"),
+            ensure_ascii=False, allow_nan=False,
+        )
+        candle_evidence_sha256 = hashlib.sha256(candle_evidence_payload.encode("utf-8")).hexdigest()
         rec = {"schema": SCHEMA, "outcome_id": _stable_id(event_id, horizon),
                "decision_event_id": event_id, "observed_at": observed.isoformat(),
+               "decision_record_sha256": decision_record_sha256,
+               "decision_evidence_source": decision.get("evidence_source") or decision.get("source"),
+               "candle_evidence_sha256": candle_evidence_sha256,
                "horizon": horizon, "horizon_seconds": seconds, "horizon_complete": horizon_complete,
                "source": "gateio_public_spot", "symbol": decision.get("symbol", "BTC_USDT"),
                "timeframe": decision.get("timeframe", "15m"), "decision": "NO_TRADE",
