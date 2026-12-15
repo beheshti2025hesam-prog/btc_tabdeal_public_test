@@ -645,6 +645,11 @@ def verify_family_oos_assignment(
 
     baseline_event = None
     if role == "OOS":
+        # Trend/Range have no selected, immutable baseline implementation yet.
+        # A caller-supplied digest plus a self-hashed ledger row is not source authenticity.
+        # Keep their OOS evidence non-qualifying until a family-specific artifact resolver exists.
+        if registration.get("family_id") != "indicator_strategy":
+            return {"valid": False, "reason": "OOS_BASELINE_SOURCE_NOT_VERIFIED"}
         if baseline_events is not None:
             baseline_event = baseline_events.get(candidate_id)
             if not isinstance(baseline_event, Mapping) or not validate_matched_baseline_event(baseline_event):
