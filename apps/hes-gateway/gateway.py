@@ -508,6 +508,8 @@ def main():
         raise SystemExit("Usage: gateway.py [--hash-password]")
     if not os.environ.get("HES_GATEWAY_PUBLIC_HOST") or not os.environ.get("HES_GATEWAY_PASSWORD_HASH"):
         raise SystemExit("HES_GATEWAY_PUBLIC_HOST and HES_GATEWAY_PASSWORD_HASH are required.")
+    if os.environ.get("HES_GATEWAY_PROXY_PROTOCOL") != "2":
+        raise SystemExit("HES_GATEWAY_PROXY_PROTOCOL=2 is required; direct public HTTP mode is disabled.")
     BoundedHTTPServer((BIND_HOST, BIND_PORT), Handler).serve_forever()
 
 
