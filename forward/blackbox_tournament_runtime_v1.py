@@ -16,6 +16,11 @@ from .strategy_family_oos_preregistration_v1 import (
     load_matched_baseline_events,
     verify_family_oos_assignment,
 )
+from .strategy_v2_run_provenance_v1 import (
+    validate_run_manifest,
+    source_manifest_sha256,
+    verify_run_manifest_sources,
+)
 
 AUDIT_SCHEMA = "hes_blackbox_family_evidence_audit_v1"
 
@@ -89,6 +94,17 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
     baseline_ledger_path = base / OOS_BASELINE_LEDGER
     baseline_ledger_sha = _sha(baseline_ledger_path)
     baseline_events = load_matched_baseline_events(baseline_ledger_path)
+    run_manifest_path = base / "strategy_policy_v2_run_manifests_v2.jsonl"
+    run_manifest_rows = _read_jsonl(run_manifest_path)
+    run_manifests: dict[str, dict[str, Any]] = {}
+    for line_no, manifest in enumerate(run_manifest_rows, 1):
+        if not validate_run_manifest(manifest):
+            raise ValueError(f"STRATEGY_V2_RUN_MANIFEST_LEDGER_INVALID:{line_no}")
+        run_id = manifest["run_id"]
+        prior = run_manifests.get(run_id)
+        if prior is not None and prior.get("run_manifest_sha256") != manifest.get("run_manifest_sha256"):
+            raise ValueError("STRATEGY_V2_RUN_MANIFEST_RUN_ID_COLLISION")
+        run_manifests[run_id] = manifest
     for line_no, event in enumerate(_read_jsonl(preregistration_path), 1):
         if not validate_family_oos_preregistration(event):
             raise ValueError(f"OOS_PREREGISTRATION_LEDGER_INVALID:{line_no}")
@@ -296,13 +312,25 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
                     reasons.append("RANGE_SHADOW_OUTCOME_AUTHORITY_INVALID")
                 if candidate is not None and outcome.get("run_id") != candidate.get("run_id"):
                     reasons.append("RANGE_SHADOW_RUN_ID_MISMATCH")
-                if candidate is not None and (
-                    not _valid_sha(candidate.get("run_manifest_sha256"))
-                    or outcome.get("run_manifest_sha256") != candidate.get("run_manifest_sha256")
-                    or outcome.get("service_name") != candidate.get("service_name")
-                    or outcome.get("policy_version") != candidate.get("policy_version")
-                ):
-                    reasons.append("RANGE_SHADOW_RUN_MANIFEST_IDENTITY_INVALID")
+                if candidate is not None:
+                    manifest = run_manifests.get(str(candidate.get("run_id")))
+                    release_root = base.parent.parent / "releases" / str(candidate.get("code_release_id"))
+                    if (
+                        not isinstance(manifest, Mapping)
+                        or not validate_run_manifest(manifest)
+                        or not _valid_sha(candidate.get("run_manifest_sha256"))
+                        or manifest.get("run_manifest_sha256") != candidate.get("run_manifest_sha256")
+                        or outcome.get("run_manifest_sha256") != candidate.get("run_manifest_sha256")
+                        or manifest.get("code_release_id") != candidate.get("code_release_id")
+                        or manifest.get("service_name") != candidate.get("service_name")
+                        or manifest.get("policy_version") != candidate.get("policy_version")
+                        or source_manifest_sha256(manifest) != candidate.get("source_manifest_sha256")
+                        or manifest.get("source_hashes") != candidate.get("source_hashes")
+                        or outcome.get("service_name") != candidate.get("service_name")
+                        or outcome.get("policy_version") != candidate.get("policy_version")
+                        or not verify_run_manifest_sources(manifest, release_root)
+                    ):
+                        reasons.append("RANGE_SHADOW_RUN_MANIFEST_IDENTITY_INVALID")
                 candidate_hashes = candidate.get("source_hashes") if candidate is not None else None
                 if not isinstance(candidate_hashes, dict) or not candidate_hashes or not all(_valid_sha(v) for v in candidate_hashes.values()):
                     reasons.append("RANGE_SHADOW_CANDIDATE_SOURCE_HASH_SET_INVALID")
