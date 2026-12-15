@@ -11,7 +11,8 @@ Keep all live execution and order writes disabled. Do not start the private snap
 
 ## Evidence labels
 
-- **DOC-VERIFIED:** endpoint or behavior is visible in the official Tabdeal Python SDK source inspected on 2026-12-15. The SDK is supporting evidence, not a substitute for a pinned formal API specification.
+- **DOC-VERIFIED:** endpoint or behavior is visible in a pinned official Tabdeal source. The SDK/Postman collection is supporting evidence, not a substitute for a pinned formal API specification.
+- **LIVE-CAPTURED:** raw unauthenticated response captured from the official endpoint and preserved with byte count and SHA-256. This proves only the returned fields at capture time, not undocumented exchange semantics.
 - **IMPLEMENTED / NOT LIVE-VERIFIED:** the repository contains a bounded implementation or test, but no successful exchange response was captured in this assessment.
 - **UNKNOWN:** current response schema, exact values, or behavior is not established by evidence.
 - **BLOCKED:** must remain disabled until the listed evidence and approval exist.
@@ -21,9 +22,9 @@ Keep all live execution and order writes disabled. Do not start the private snap
 | Area | Evidence currently available | Status | What is still required |
 |---|---|---|---|
 | FAPI base/read routing | Official SDK uses `https://api1.tabdeal.org`, with separate `/fapi/` and `/r/fapi/` bases. | DOC-VERIFIED | Pin the SDK source revision used as evidence. |
-| Public symbol metadata | SDK exposes public `GET /r/fapi/v1/exchangeInfo` (SDK path `v1/exchangeInfo`, no API-key auth). | DOC-VERIFIED | Capture the exact current BTC contract response and hash it. |
-| Symbol identity / aliases | Existing snapshot runner probes `BTC_USDT` and `BTCUSDT` independently; automatic alias rewriting is disabled. No successful live result is present. | IMPLEMENTED / UNKNOWN | Confirm one exact tradable symbol from exchange metadata; do not merge alias results. |
-| Price tick, quantity step, min/max quantity, min notional, contract status | `exchangeInfo` endpoint exists in SDK; no exact current BTC response/filter values are stored in this evidence set. | UNKNOWN | Preserve raw public response, identify every applicable filter, validate decimal rounding and boundary cases. |
+| Public symbol metadata | Official endpoint response captured from the VPS without credentials: 131 symbols; exact BTC entry is `BTC_USDT`, `TRADING`, BTC/USDT, `pricePrecision=1`, `quantityPrecision=5`, `quotePrecision=3`. Raw response is preserved in `evidence/TABDEAL_FAPI_EXCHANGEINFO_20261216.json`. | LIVE-CAPTURED | Re-capture periodically and confirm exchange's precision semantics; this endpoint does not expose all order filters. |
+| Symbol identity / aliases | Live `exchangeInfo` contains `BTC_USDT` (not `BTCUSDT`) with `status=TRADING`. Existing snapshot runner probes `BTC_USDT` and `BTCUSDT` independently; automatic alias rewriting remains disabled. | LIVE-CAPTURED / PARTIAL | Keep exact canonical `BTC_USDT`; do not merge aliases. Confirm private endpoints accept the same exact symbol before any account polling. |
+| Price tick, quantity step, min/max quantity, min notional, contract status | Live response confirms `pricePrecision=1`, `quantityPrecision=5`, `status=TRADING`; it contains no `filters`, tick-size, step-size, min/max quantity, or min-notional fields for BTC. | PARTIAL / UNKNOWN | Obtain authoritative order-filter rules and boundary semantics. Do not equate decimal precision with tick/step or minimum-notional constraints. |
 | Leverage query | SDK exposes signed `GET /r/fapi/v1/leverage`; repository client implements a signed-GET allowlist. | IMPLEMENTED / NOT LIVE-VERIFIED | Confirm account access and returned symbol/value. This does not authorize changing leverage. |
 | Leverage brackets / notional tiers | No verified bracket endpoint or response was established in the inspected SDK evidence. | UNKNOWN | Obtain official endpoint/schema or explicit exchange confirmation; otherwise block risk sizing based on assumed brackets. |
 | Margin mode and position mode | No verified read endpoint/response for isolated/cross or one-way/hedge mode was established. | UNKNOWN | Obtain authoritative read evidence for both settings and their account/symbol scope. |
@@ -38,6 +39,16 @@ Keep all live execution and order writes disabled. Do not start the private snap
 | Close-position semantics | SDK exposes DELETE on the position endpoint. This is a mutating action and is intentionally absent from the repository read-only client. | BLOCKED | Establish reduce-only/side/quantity semantics, partial-close behavior, idempotency and reconciliation before any execution adapter is considered. |
 | API-key permission scope | SDK labels private methods as signed `TRADE`; that label does not prove the actual API key is exchange-side read-only. | BLOCKED | Verify the key's permission screen/settings independently. Never infer permissions from the client implementation. |
 | Host snapshot service | Unit exists as a hardened `Type=oneshot` service. Host inspection on 2026-12-15: unit is **static/inactive**, no timer was listed, and the two expected encrypted credential files were absent. | BLOCKED / NOT DEPLOYED | Do not enable or start it. First obtain explicit approval, verify read-only key scope, provision credentials securely, and perform a controlled rollback/access preflight. |
+
+## Live public FAPI response — captured evidence
+
+- Endpoint: `GET https://api1.tabdeal.org/r/fapi/v1/exchangeInfo` (no API key or private credentials).
+- Captured at: `2026-12-15T21:04:21.278069+00:00`.
+- Raw response: `docs/protocol/evidence/TABDEAL_FAPI_EXCHANGEINFO_20261216.json`.
+- Byte count: `18471`.
+- SHA-256: `1390d0059a00acfcae2923c32be22c30a66b518d5e15aecef8f51b71179d8c5a`.
+- Response contained 131 symbol records. The exact BTC record was `BTC_USDT`, `status=TRADING`, `baseAsset=BTC`, `quoteAsset=USDT`, `pricePrecision=1`, `quantityPrecision=5`, `quotePrecision=3`.
+- Important limitation: this response did **not** contain BTC `filters`, `tickSize`, `stepSize`, minimum/maximum quantity, or minimum notional. Precision fields alone are insufficient to construct safe order quantities or prices.
 
 ## Existing repository safeguards
 
