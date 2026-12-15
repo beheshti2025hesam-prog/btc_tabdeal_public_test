@@ -125,7 +125,7 @@ Important confirmed details:
 - Internal /healthz and retired /api/signal are excluded from public ingress.
 - The route/method/query allowlist must be reconciled against the exact release before implementation.
 
-**Cloudflare Tunnel + Cloudflare Access** is the preferred low-operations candidate for evaluation because it can route a public hostname to a loopback service through outbound-only tunnel connections and apply an identity policy. It can coexist with the current Tailscale Serve listener because it does not need to bind the VPS's local port 443. This is not yet a deployment decision: no Cloudflare integration or user-owned domain is confirmed. No DNS, tunnel, firewall, service or public access change has been made.
+**Tailscale Funnel** is the selected no-cost public-edge candidate. It provides the public HTTPS path on the existing tailnet-owned `.ts.net` hostname without requiring end users to install Tailscale. Funnel is transport only, not an identity provider; the single-user gateway password/session authenticates all routes. Use HTTPS 8443 so the current tailnet-only Tailscale Serve listener on 443 remains untouched. Funnel is not enabled; explicit owner approval and the gateway security gate are still required.
 
 ## 8. CI correction status
 
@@ -175,9 +175,9 @@ The live `dashboard-current` symlink was inspected read-only and resolved to `re
 
 Nine gateway policy and HTTP integration tests passed on the VPS in an isolated temporary directory. They verify login/session cookie flags, password hashing, exact route policy, authenticated reverse proxying, preservation of Host/Origin and the dashboard CSP, Mother Chat cookie pass-through, logout/revocation and cross-origin POST rejection. The live production checkout, dashboard service, private Serve listener, firewall and trading runtime remain unchanged.
 
-The exact-head GitHub Actions run is queued; no native platform build is yet verified.
+The exact-head client CI at source SHA 4563a343f9bd1ec525a9b58f2d9914eefad75a91 passed all four jobs: Rust/security/URL tests, Windows bundle, macOS bundle and Android debug APK. Full repository regression and the execution canary also passed after action refs were pinned. The subsequent documentation-only alignment commit requires a fresh exact-head CI run before merge.
 
 
 ## 13. Exact HES origin pin and client URL tests — 2026-12-15
 
-The native bootstrap and Rust validator now pin the first deployment to the existing Tailscale hostname `hes-app.tail27d155.ts.net`; arbitrary public domains and DNS aliases are rejected. Only HTTPS 443 and the dedicated Funnel candidate port 8443 are accepted. Changing the server hostname requires a reviewed client update. The bootstrap URL policy was extracted into a pure ES module and tested: 4/4 Node tests passed on the VPS, and the main ES-module syntax check passed. The exact-head GitHub Actions run #72 is queued; Rust compilation and platform builds remain unverified.
+The native bootstrap and Rust validator pin the first deployment to the existing Tailscale hostname `hes-app.tail27d155.ts.net`; arbitrary public domains and DNS aliases are rejected. Only HTTPS 443 and the dedicated Funnel candidate port 8443 are accepted. Changing the server hostname requires a reviewed client update. The pure ES-module URL policy passed 4/4 Node tests and the main JavaScript syntax check passed. The Rust client now uses the documented Tauri 2 mobile entry point in `lib.rs`, with desktop `main.rs` delegating to the same shared library. Cross-platform CI passed at source SHA 4563a343f9bd1ec525a9b58f2d9914eefad75a91; the documentation-only commit after that run still needs a fresh exact-head check.
