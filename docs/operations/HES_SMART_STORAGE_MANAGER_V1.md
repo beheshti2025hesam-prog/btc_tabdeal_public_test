@@ -291,3 +291,21 @@ Smart Cleanup now validates and reads worktree_registry.repo_root, excludes the 
 ### Fail-closed temporary classification — 2026-11-23
 
 IDLM now protects an unregistered Git workspace under /tmp or /var/tmp as KEEP_UNREGISTERED_GIT_WORKSPACE whenever its root contains .git metadata. It also classifies archive/recovery/evidence/model/data/candidate/release/rollback/snapshot/test/soak/smoke/audit/review/Restic/strace-named temporary paths as KEEP_TEMP_EVIDENCE. Only generic unmarked temporary paths remain REVIEW_TEMP or REVIEW_STALE_TEMP. These are review-only labels and do not grant deletion authority. Regression tests cover Git workspace and encrypted recovery archive cases.
+
+
+## Application/runtime budget correction — 2026-12-05
+
+The accepted resource target is **application/runtime strictly below 10,000,000,000 decimal bytes**. Its non-overlapping scope is `/opt/hes-trade-agent` plus HES-owned runtime state/logs. Independent evidence (`/srv/hes-evidence`), local backups/offsite staging, and temporary/restore artifacts are reported separately and are not included in this target. The existing 5 GB full-footprint budget remains a legacy diagnostic and must not be used as the application/runtime acceptance metric.
+
+The existing Smart Storage Manager now emits `storage_budget.application_runtime` with globally inode-deduplicated physical bytes, logical path bytes, shared-inode accounting, component subtotals, and a strict `<10 GB` pass/fail. Equality with 10,000,000,000 bytes fails. No parallel scanner or manager is introduced.
+
+Fresh IDLM + Smart Cleanup snapshot at `2026-12-05T03:45:27Z` (587 items, zero scan errors, zero unclassified temporary items):
+- Project checkout: 10,193,346,560 unique physical bytes.
+- HES runtime state/logs: 319,336,448 bytes.
+- Application/runtime subtotal: **10,512,683,008 bytes (10.513 decimal GB)** — FAIL; 512,683,009 bytes above the maximum allowed integer value (9,999,999,999).
+- Independent evidence: 1,156,468,736 bytes (separate).
+- Local backups/offsite staging: 17,953,431,552 bytes (separate).
+- HES temporary/restore artifacts: 2,285,240,320 bytes (separate).
+- Full local HES footprint including backups: 31,907,823,616 bytes.
+
+The Dropbox audit separately reports 345,841,190 bytes in the known backup root and 702,942,198 bytes across the global HES scope/revisions, 302,942,198 bytes above the 400,000,000-byte project cap. Unknown remote objects remain KEEP; no prune was run. No project data, evidence, backups, releases, candidates, worktrees, or temporary paths were deleted or moved.
