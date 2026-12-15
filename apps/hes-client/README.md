@@ -4,7 +4,8 @@ This is the first shared Tauri 2 client shell for Windows, macOS and Android. It
 
 ## Current scope
 
-- A local bootstrap screen accepts only a public HTTPS origin on standard port 443.
+- A local bootstrap screen defaults to Persian (RTL) and supports English, German and French.
+- It accepts only a public HTTPS origin on standard port 443.
 - The native command repeats URL validation and can be called only while the local bootstrap page is loaded.
 - The client stores only the non-secret server origin in local browser storage.
 - No password, API token, Tailscale key, SSH key or exchange key is collected or embedded.
@@ -41,6 +42,8 @@ The repository CI builds Windows and macOS bundles and an unsigned/debug Android
 ## Security notes
 
 - The server address is configuration, not a credential.
+- The bootstrap language preference and non-secret server origin are stored locally; no authentication token is stored.
+- The current URL validator is an initial safety filter, not a final domain allowlist. Production must pin the approved HES hostname and block navigation to every other origin.
 - Only HTTPS origin URLs are accepted; IP, local/private hostnames, credentials, paths, query strings, fragments and non-standard ports are rejected.
 - The native navigation command rejects calls from remote dashboard origins.
 - The server must authenticate the complete dashboard/API surface before it is exposed publicly. This client must never be used as a substitute for gateway authentication.
