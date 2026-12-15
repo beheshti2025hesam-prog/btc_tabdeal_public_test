@@ -661,6 +661,7 @@ def verify_family_oos_assignment(
                 or outcome.get("performance_eligible") is not False
                 or outcome.get("execution_enabled") is not False
                 or outcome.get("orders_placed") is not False
+                or candidate.get("event_type") != "SHADOW_CANDIDATE"
                 or candidate.get("preapproval_paper_eligible") is not False
                 or candidate.get("execution_enabled") is not False
                 or candidate.get("orders_placed") is not False
