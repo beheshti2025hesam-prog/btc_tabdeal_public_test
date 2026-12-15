@@ -96,6 +96,7 @@ def evaluate_no_trade(decision: dict[str, Any], candles: list[dict[str, Any]], *
         candle_evidence_sha256 = hashlib.sha256(candle_evidence_payload.encode("utf-8")).hexdigest()
         rec = {"schema": SCHEMA, "outcome_id": _stable_id(event_id, horizon),
                "decision_event_id": event_id, "observed_at": observed.isoformat(),
+               "decision_class": decision.get("decision_class") or ("BLOCKED" if direction in ("LONG", "SHORT") else "NO_TRADE"),
                "decision_record_sha256": decision_record_sha256,
                "decision_evidence_source": decision.get("evidence_source") or decision.get("source"),
                "candle_evidence_sha256": candle_evidence_sha256,
