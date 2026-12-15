@@ -196,9 +196,9 @@ def build_matched_baseline_event(
     candidate_time: int | float,
     baseline_net_R: int | float,
     baseline_source_sha256: str,
-    baseline_observed_at: str | None = None,
+    baseline_observed_at: str,
 ) -> dict[str, Any]:
-    """Record a matched baseline only when its forward outcome has actually matured."""
+    """Record a matched baseline only with an explicit matured-outcome timestamp."""
     if not isinstance(candidate_event_id, str) or not candidate_event_id.strip():
         raise ValueError("OOS_BASELINE_CANDIDATE_ID_REQUIRED")
     if family_id not in ("trend_breakout", "range_mean_reversion"):
@@ -212,7 +212,7 @@ def build_matched_baseline_event(
     if not _sha(baseline_source_sha256):
         raise ValueError("OOS_BASELINE_SOURCE_HASH_INVALID")
     candidate_dt = datetime.fromtimestamp(float(candidate_time), tz=timezone.utc)
-    observed_dt = _utc(baseline_observed_at) if baseline_observed_at is not None else datetime.now(timezone.utc)
+    observed_dt = _utc(baseline_observed_at)
     created_dt = datetime.now(timezone.utc)
     if observed_dt < candidate_dt or observed_dt > created_dt:
         raise ValueError("OOS_BASELINE_OUTCOME_NOT_MATURED")
