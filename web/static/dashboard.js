@@ -201,8 +201,10 @@ async function refreshOpportunityPerformance(){
   $('oppOutcomeDetails').textContent='Preapproval Paper cohort: '+String(o.preapproval_paper_wins??0)+' W / '+String(o.preapproval_paper_losses??0)+' L · cohort win rate '+String(o.preapproval_paper_win_rate_pct??'—')+'% · net R '+String(o.preapproval_paper_net_R_sum_assumption_based??'—')+'. Research-only cohort: '+String(o.research_only_wins??0)+' W / '+String(o.research_only_losses??0)+' L · cohort win rate '+String(o.research_only_win_rate_pct??'—')+'% · net R '+String(o.research_only_net_R_sum_assumption_based??'—')+'. Performance-eligible resolved Paper outcomes: '+String(o.performance_eligible_resolved??0)+' · eligible cohort win rate '+String(o.performance_eligible_win_rate_pct??'NOT ESTABLISHED')+' · '+assumption+'. These are not realized live-trading PnL or Journal decision-verification metrics.';
   const quality=j.data_quality||{};
   $('oppDataQuality').textContent='Data integrity: '+String(quality.candidate_records??0)+' candidates · '+String(quality.outcome_records??0)+' outcomes · '+String(quality.unmatched_outcome_records??0)+' unmatched outcomes · '+String(quality.unattributed_candidate_records??0)+' unattributed candidates · '+String(quality.unattributed_outcome_records??0)+' unattributed outcomes.';
+  renderOpportunityCharts(j);
   status.textContent='VERIFIED · '+String(j.symbol)+' · '+String(j.report_updated_at||'')+' · report age '+String(j.report_age_seconds??'—')+'s · run '+String(j.run_id||'—')+' · SHA-256 '+String(j.report_sha256||'').slice(0,16)+'…';
  }catch(error){
+  renderOpportunityCharts(null);
   status.textContent='BLOCKED · '+error.message;
   ['oppRegimeFamily','oppCandidates','oppActiveCandidates','oppConfirmed','oppRiskApproved','oppPaperEligible','oppOutcomes','oppPerformanceEligible','oppDirection','oppRuntimeBlocker','oppOutcomeDetails','oppDataQuality','rangeEvaluated','rangeCandidates','rangeActivation','rangeResearchStatus','rangeResearchNote','indicatorDecisionRecords','indicatorResearchOpens','indicatorOutcomes','indicatorActive','indicatorRawResults','indicatorEligible','indicatorAuthorizedPaper','indicatorResearchStatus','indicatorResearchNote','oppPaperAuthority'].forEach(id=>$(id).textContent='—');
   gateRows.replaceChildren();familyRows.replaceChildren();reasonRows.replaceChildren();$('rangeFirstFailRows').replaceChildren();$('indicatorStatusRows').replaceChildren();$('indicatorReasonRows').replaceChildren();
@@ -498,3 +500,51 @@ refreshPrecisionEntry();setInterval(refreshPrecisionEntry,15000);
  observer.observe(document.body,{subtree:true,childList:true,characterData:true});
  window.HESDashboardLocale={set:setLocale,get:()=>document.documentElement.lang||'en',supported:[...LOCALES]};
 })();
+
+
+/* Chart-led read-only analytics: source values are rendered only after the canonical API passes its provenance and safety checks. */
+function renderOpportunityCharts(payload){
+ const panel=$('opportunityPerformancePanel');if(!panel)return;
+ let host=$('opportunityAnalyticsCharts');
+ if(!host){host=document.createElement('section');host.id='opportunityAnalyticsCharts';host.className='opportunity-analytics-charts';host.setAttribute('aria-label','Opportunity analytics charts');const heading=document.createElement('h3');heading.className='panel-title';heading.textContent='Opportunity analytics';host.appendChild(heading);const note=document.createElement('p');note.className='muted';note.id='opportunityChartsNote';host.appendChild(note);const grid=document.createElement('div');grid.className='opportunity-chart-grid';grid.id='opportunityChartGrid';host.appendChild(grid);const firstTable=panel.querySelector('table');if(firstTable&&firstTable.parentElement)firstTable.parentElement.insertBefore(host,firstTable);else panel.appendChild(host);}
+ const grid=$('opportunityChartGrid'),note=$('opportunityChartsNote');grid.replaceChildren();
+ const blocked=!payload||payload.status!=='VERIFIED'||payload.read_only!==true||payload.execution_enabled!==false||payload.orders_placed!==false||payload.outcomes_inferred!==false;
+ if(blocked){note.textContent='Charts blocked · canonical evidence is unavailable or failed validation. No stale values are retained.';return;}
+ note.textContent='Verified report · '+String(payload.symbol)+' · '+String(payload.report_updated_at||payload.generated_at||'')+' · SHA-256 '+String(payload.report_sha256||'').slice(0,16)+'… · read-only research; counts are not live PnL or predictive probabilities.';
+ const safeCount=v=>Number.isSafeInteger(v)&&v>=0?v:null;
+ const charts=[
+  {title:'Opportunity funnel · records',items:[['Candidates',payload.funnel?.strategy_candidate_records],['Confirmed',payload.funnel?.confirmation_passed],['Risk approved',payload.funnel?.risk_approved],['Paper eligible',payload.funnel?.preapproval_paper_eligible],['Outcomes',payload.funnel?.outcome_records],['Performance eligible',payload.funnel?.performance_eligible_outcomes]]},
+  {title:'Strategy families · raw wins / losses',items:(Array.isArray(payload.families)?payload.families:[]).map(f=>({label:String(f.family_id||'Unknown family'),wins:safeCount(f.raw_outcome_counts?.wins),losses:safeCount(f.raw_outcome_counts?.losses)}))},
+  {title:'Top rejection reasons · first-failure attribution',items:(Array.isArray(payload.top_rejection_reasons)?payload.top_rejection_reasons:[]).slice(0,8).map(x=>({label:String(x.stage||'stage')+' · '+String(x.reason_code||'UNKNOWN'),value:safeCount(x.count)}))}
+ ];
+ for(const chartData of charts){
+  const card=document.createElement('article');card.className='opportunity-chart-card';
+  const h=document.createElement('h4');h.textContent=chartData.title;card.appendChild(h);
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 640 250');svg.setAttribute('role','img');svg.setAttribute('aria-label',chartData.title);svg.setAttribute('preserveAspectRatio','xMinYMin meet');
+  const add=(tag,attrs,textValue)=>{const el=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs||{}))el.setAttribute(k,String(v));if(textValue!==undefined)el.textContent=String(textValue);svg.appendChild(el);return el;};
+  let rows=[];
+  if(chartData.title.startsWith('Strategy families')){
+   rows=chartData.items.map(x=>({label:x.label,value:x.wins===null||x.losses===null?null:x.wins+x.losses,detail:x.wins===null||x.losses===null?'Unavailable':x.wins+' wins / '+x.losses+' losses',wins:x.wins,losses:x.losses}));
+  }else if(chartData.title.startsWith('Top rejection')){
+   rows=chartData.items.map(x=>({label:x.label,value:x.value,detail:x.value===null?'Unavailable':String(x.value)}));
+  }else{
+   rows=chartData.items.map(x=>({label:x[0],value:safeCount(x[1]),detail:x[1]===undefined?'Unavailable':String(x[1])}));
+  }
+  if(!rows.length)rows=[{label:'No verified records',value:null,detail:'Unavailable'}];
+  const max=Math.max(1,...rows.map(x=>x.value??0)),rowH=Math.min(34,220/rows.length);
+  rows.forEach((row,index)=>{
+   const y=12+index*rowH,barX=240,barMax=300,barWidth=row.value===null?0:Math.max(0,barMax*row.value/max);
+   add('text',{x:4,y:y+15,'font-size':12,fill:'currentColor'},row.label.slice(0,34));
+   add('rect',{x:barX,y:y+3,width:barMax,height:13,rx:5,fill:'rgba(140,160,185,.12)'});
+   if(chartData.title.startsWith('Strategy families')&&row.wins!==null&&row.losses!==null){
+    const total=row.wins+row.losses,winWidth=total?barMax*row.wins/total:0;
+    add('rect',{x:barX,y:y+3,width:winWidth,height:13,rx:5,fill:'#42c9a1'});
+    add('rect',{x:barX+winWidth,y:y+3,width:barMax-winWidth,height:13,rx:5,fill:'#ef858d'});
+   }else if(row.value!==null)add('rect',{x:barX,y:y+3,width:barWidth,height:13,rx:5,fill:'#49b8c5'});
+   add('text',{x:550,y:y+15,'font-size':11,fill:'currentColor'},row.detail);
+  });
+  card.appendChild(svg);
+  const caption=document.createElement('p');caption.className='muted';caption.textContent=chartData.title.startsWith('Strategy families')?'Raw resolved outcome counts only; no rate is implied.':chartData.title.startsWith('Top rejection')?'First failure only; reasons are not independent gate-failure totals.':'Absolute record counts; stages are not assumed to be a nested conversion cohort.';card.appendChild(caption);
+  grid.appendChild(card);
+ }
+}
