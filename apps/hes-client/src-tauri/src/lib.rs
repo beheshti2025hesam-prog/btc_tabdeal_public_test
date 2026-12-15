@@ -52,13 +52,21 @@ pub fn validate_server_url(raw: &str) -> Result<Url, String> {
 }
 
 pub fn is_local_bootstrap(url: &Url) -> bool {
-    matches!(url.scheme(), "tauri" | "http" | "https")
-        && matches!(url.host_str(), Some("localhost" | "tauri.localhost"))
+    url.port().is_none()
+        && matches!(
+            (url.scheme(), url.host_str()),
+            ("tauri", Some("localhost")) | ("http", Some("tauri.localhost"))
+        )
 }
 
 pub fn is_allowed_navigation(url: &Url, expected_origin: Option<&str>) -> bool {
     match expected_origin {
-        Some(expected) => url.scheme() == "https" && url.origin().ascii_serialization() == expected,
+        Some(expected) => {
+            url.scheme() == "https"
+                && url.username().is_empty()
+                && url.password().is_none()
+                && url.origin().ascii_serialization() == expected
+        },
         None => is_local_bootstrap(url),
     }
 }
@@ -202,6 +210,10 @@ mod tests {
             &Url::parse("https://localhost/").unwrap(),
             expected
         ));
+        assert!(!is_allowed_navigation(
+            &Url::parse("https://user:pass@app.example.com/").unwrap(),
+            expected
+        ));
     }
 
     #[test]
@@ -227,8 +239,17 @@ mod tests {
             &Url::parse("tauri://localhost/index.html").unwrap()
         ));
         assert!(is_local_bootstrap(
-            &Url::parse("https://tauri.localhost/index.html").unwrap()
+            &Url::parse("http://tauri.localhost/index.html").unwrap()
         ));
+        for value in [
+            "http://localhost/index.html",
+            "https://localhost/index.html",
+            "https://tauri.localhost/index.html",
+            "http://evil.localhost/index.html",
+            "http://tauri.localhost:8080/index.html",
+        ] {
+            assert!(!is_local_bootstrap(&Url::parse(value).unwrap()), "{value}");
+        }
         assert!(!is_local_bootstrap(
             &Url::parse("https://app.example.com").unwrap()
         ));
