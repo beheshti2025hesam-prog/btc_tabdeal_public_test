@@ -110,7 +110,16 @@ def test_family_audit_requires_at_least_100_independent_oos_outcomes(tmp_path):
                 "family_id": "trend_breakout", "family_version": "family-v1",
                 "preapproval_paper_eligible": True, "execution_enabled": False,
                 "orders_placed": False, "run_id": "run-1", "source_record_sha256": "c" * 64,
+                "source_manifest_sha256": protocol["source_manifest_sha256"],
             })
+            if role == "OOS":
+                candidates[-1].update({
+                    "preregistration_id": protocol["preregistration_id"],
+                    "preregistration_sha256": protocol["preregistration_sha256"],
+                    "hypothesis_id": protocol["hypothesis_id"],
+                    "multiple_testing_family": protocol["multiple_testing_family"],
+                    "sample_role": "OOS",
+                })
             outcomes.append({
                 "event_type": "PAPER_OUTCOME", "event_id": f"{role.lower()}-o{i}",
                 "family_id": "trend_breakout", "family_version": "family-v1", "run_id": "run-1",
@@ -206,7 +215,16 @@ def test_paired_oos_tournament_accepts_only_preregistered_verified_evidence(tmp_
                                "family_id": "trend_breakout", "family_version": "family-v1",
                                "final_gate_decision": "NO_TRADE", "preapproval_paper_eligible": True,
                                "execution_enabled": False, "orders_placed": False,
-                               "run_id": "run-1", "source_record_sha256": "c" * 64})
+                               "run_id": "run-1", "source_record_sha256": "c" * 64,
+                               "source_manifest_sha256": protocol["source_manifest_sha256"]})
+            if role == "OOS":
+                candidates[-1].update({
+                    "preregistration_id": protocol["preregistration_id"],
+                    "preregistration_sha256": protocol["preregistration_sha256"],
+                    "hypothesis_id": protocol["hypothesis_id"],
+                    "multiple_testing_family": protocol["multiple_testing_family"],
+                    "sample_role": "OOS",
+                })
             row = {
                 "event_type": "PAPER_OUTCOME", "event_id": f"{role.lower()}-o{i}",
                 "family_id": "trend_breakout", "family_version": "family-v1", "run_id": "run-1",
