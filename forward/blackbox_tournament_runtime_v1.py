@@ -931,7 +931,7 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
                             "baseline_evidence_sha256": baseline_event.get("baseline_evidence_sha256"),
                         })
                 assignment = (
-                    verify_family_oos_assignment(verification_outcome, candidate, preregistrations, baseline_events)
+                    verify_family_oos_assignment(verification_outcome, candidate, preregistrations, baseline_events, observation_only=True)
                     if candidate is not None else
                     {"valid": False, "reason": "OOS_CANDIDATE_LINK_MISSING"}
                 )
