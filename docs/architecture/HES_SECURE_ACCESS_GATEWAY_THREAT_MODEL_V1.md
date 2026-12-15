@@ -18,6 +18,7 @@ The active dashboard is a Python ThreadingHTTPServer on 127.0.0.1:8765. It curre
 - GET /static/hes-mark.svg
 - GET /static/hes-official-logo.png
 - GET /static/hes-official-emblem.png
+- GET /static/third_party/lightweight-charts/5.0.8/lightweight-charts.standalone.production.js
 - GET of the exact bundled chart-library asset path (resolve its constant from the active release during implementation).
 
 ### Read-only dashboard API projections
