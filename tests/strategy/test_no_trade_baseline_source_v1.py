@@ -115,3 +115,28 @@ def test_preregistration_is_invalidated_if_pinned_baseline_source_changes(tmp_pa
     assert contract.validate_family_oos_preregistration(registration) is True
     artifact.write_bytes(artifact.read_bytes() + b" ")
     assert contract.validate_family_oos_preregistration(registration) is False
+
+
+def test_no_trade_baseline_source_rejects_missing_artifact(tmp_path, monkeypatch):
+    artifact = _isolated_module_tree(tmp_path, monkeypatch)
+    artifact.unlink()
+    with pytest.raises(ValueError, match="OOS_BASELINE_SOURCE_MISSING_OR_UNREADABLE"):
+        contract._resolve_no_trade_baseline_source()
+
+
+def test_matched_baseline_builder_rejects_stale_source_hash(tmp_path, monkeypatch):
+    artifact = _isolated_module_tree(tmp_path, monkeypatch)
+    source_sha = contract._no_trade_baseline_source_sha256()
+    artifact.write_bytes(artifact.read_bytes() + b" ")
+    now = datetime.now(timezone.utc)
+    with pytest.raises(ValueError, match="OOS_INDICATOR_BASELINE_MUST_BE_NO_TRADE_ZERO_R"):
+        contract.build_matched_baseline_event(
+            candidate_event_id="candidate-stale-baseline-source",
+            family_id="indicator_strategy",
+            family_version="hes-indicator-strategy-family-v1.0.0",
+            strategy_variant_id="trend_confirmation",
+            candidate_time=(now - timedelta(minutes=5)).timestamp(),
+            baseline_net_R=0.0,
+            baseline_source_sha256=source_sha,
+            baseline_observed_at=now.isoformat(),
+        )
