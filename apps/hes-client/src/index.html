@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" dir="ltr">
+<html lang="fa" dir="rtl">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -10,35 +10,46 @@
 </head>
 <body>
   <main class="shell">
-    <header class="brand">
-      <span class="mark" aria-hidden="true">H</span>
-      <div>
-        <h1>HES Trade Agent</h1>
-        <p>Mother Agent · Secure connection</p>
+    <header class="topbar">
+      <div class="brand">
+        <span class="mark" aria-hidden="true">H</span>
+        <div>
+          <h1>HES Trade Agent</h1>
+          <p data-i18n="subtitle">مادر ایجنت · اتصال امن</p>
+        </div>
       </div>
+      <label class="language-picker">
+        <span class="sr-only" data-i18n="languageLabel">زبان</span>
+        <select id="language" aria-label="Language">
+          <option value="fa">فارسی</option>
+          <option value="en">English</option>
+          <option value="de">Deutsch</option>
+          <option value="fr">Français</option>
+        </select>
+      </label>
     </header>
 
     <section class="connect-card" aria-labelledby="connect-title">
-      <p class="eyebrow">PRIVATE TRADING COMMAND CENTER</p>
-      <h2 id="connect-title">Connect to HES</h2>
-      <p class="intro">Enter the official HTTPS address provided for your HES service. This app connects to your existing Mother Agent; it does not run a separate trading engine.</p>
+      <p class="eyebrow" data-i18n="eyebrow">مرکز فرماندهی خصوصی معاملات</p>
+      <h2 id="connect-title" data-i18n="title">اتصال به HES</h2>
+      <p class="intro" data-i18n="intro">آدرس رسمی HTTPS سرویس HES را وارد کنید. این برنامه به همان Mother Agent فعلی متصل می‌شود و موتور معاملاتی جداگانه‌ای اجرا نمی‌کند.</p>
 
       <form id="connect-form">
-        <label for="server-url">Secure HES address</label>
+        <label for="server-url" data-i18n="addressLabel">آدرس امن HES</label>
         <input id="server-url" name="server-url" type="url" inputmode="url"
           placeholder="https://app.example.com" autocomplete="url"
           autocapitalize="none" spellcheck="false" required>
-        <button id="connect-button" type="submit">Connect securely</button>
+        <button id="connect-button" type="submit" data-i18n="connect">اتصال امن</button>
       </form>
 
-      <p id="status" class="status" role="status" aria-live="polite">No server address configured.</p>
-      <p class="security-note">Enter an address only. Never enter a password, access token, Tailscale key, SSH key or exchange key here.</p>
-      <p class="boundary-note">The service address must use HTTPS on the standard secure port. Private-network and local addresses are rejected by the native bootstrap.</p>
+      <p id="status" class="status" role="status" aria-live="polite" data-i18n="initialStatus">هنوز آدرسی ذخیره نشده است.</p>
+      <p class="security-note" data-i18n="security">فقط آدرس را وارد کنید. رمز عبور، توکن، کلید Tailscale، کلید SSH یا کلید صرافی را اینجا وارد نکنید.</p>
+      <p class="boundary-note" data-i18n="boundary">آدرس سرویس باید HTTPS عمومی روی پورت استاندارد ۴۴۳ باشد. آدرس‌های خصوصی، محلی و IP پذیرفته نمی‌شوند.</p>
     </section>
 
     <footer>
-      <span>One HES core · Windows · macOS · Android</span>
-      <span>Trading execution remains governed by the server-side Risk Gate.</span>
+      <span data-i18n="footer1">یک هسته HES · ویندوز · مک · اندروید</span>
+      <span data-i18n="footer2">اجرای معامله همچنان تحت کنترل Risk Gate سمت سرور است.</span>
     </footer>
   </main>
 </body>
