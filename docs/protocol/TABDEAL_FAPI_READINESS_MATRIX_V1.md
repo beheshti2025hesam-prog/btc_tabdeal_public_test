@@ -67,6 +67,17 @@ These safeguards do not establish exchange-side permissions or live endpoint cor
 - No API credentials were read and no authenticated exchange request was made for this assessment.
 - No production service, timer, VPS runtime, or active release was changed.
 
+## Additional official source — Postman collection
+
+Official Tabdeal Postman collection:
+https://github.com/Tabdeal-Exchange/tabdeal-api-postman/blob/5b63f61cc6551a2a847ac39af993717851c293fe/Tabdeal-API-Postman.postman_collection.json
+
+- Upstream repository commit: `5b63f61cc6551a2a847ac39af993717851c293fe` (2026-05-11).
+- Collection file blob SHA observed during inspection: `031882580b7a18d2c73332ac87d9a818f447a82b`.
+- The collection corroborates the documented FAPI route inventory, including public `GET /r/fapi/v1/exchangeInfo`, private read routes, and the existence of mutating position/order routes.
+- Its FAPI exchange-info request has no saved response example. It therefore does **not** establish current BTC filters, live response fields, account permissions, or order/SL-TP behavior. Older saved Spot examples are not evidence of current Futures contract values.
+- Treat this as a pinned supporting source, not a formal OpenAPI schema or live exchange verification.
+
 ## Primary source — pinned revision
 
 Official Tabdeal Python SDK, `tabdeal/future.py`:
