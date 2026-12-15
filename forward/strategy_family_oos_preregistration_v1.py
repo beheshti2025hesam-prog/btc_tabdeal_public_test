@@ -461,6 +461,19 @@ def verify_family_oos_assignment(
         return {"valid": False, "reason": "OOS_CANDIDATE_OUTSIDE_FROZEN_WINDOWS"}
     if outcome.get("sample_role") != role:
         return {"valid": False, "reason": "OOS_CALLER_ROLE_DIFFERS_FROM_CHRONOLOGICAL_ASSIGNMENT"}
+    if (
+        candidate.get("preregistration_id") != prereg_id
+        or candidate.get("preregistration_sha256") != registration.get("preregistration_sha256")
+        or candidate.get("hypothesis_id") != registration.get("hypothesis_id")
+        or candidate.get("multiple_testing_family") != registration.get("multiple_testing_family")
+        or candidate.get("sample_role") != role
+        or candidate.get("oos_assignment_status") != "ASSIGNED"
+        or candidate.get("preregistered") is not True
+        or candidate.get("hypothesis_status") != "PREREGISTERED"
+        or candidate.get("independent_oos") is not (role == "OOS")
+        or candidate.get("chronological_purged") is not True
+    ):
+        return {"valid": False, "reason": "OOS_CANDIDATE_NOT_BOUND_AT_GENERATION"}
     if role == "OOS":
         if baseline_events is not None:
             baseline_event = baseline_events.get(str(candidate.get("candidate_event_id", candidate.get("event_id"))))
@@ -473,15 +486,6 @@ def verify_family_oos_assignment(
                 or baseline_event.get("baseline_source_sha256") != registration.get("baseline_source_sha256")
             ):
                 return {"valid": False, "reason": "OOS_MATCHED_BASELINE_LEDGER_BINDING_INVALID"}
-        if (
-            candidate.get("preregistration_id") != prereg_id
-            or candidate.get("preregistration_sha256") != registration.get("preregistration_sha256")
-            or candidate.get("hypothesis_id") != registration.get("hypothesis_id")
-            or candidate.get("multiple_testing_family") != registration.get("multiple_testing_family")
-            or candidate.get("sample_role") != "OOS"
-            or candidate.get("oos_assignment_status") != "ASSIGNED"
-        ):
-            return {"valid": False, "reason": "OOS_CANDIDATE_NOT_BOUND_AT_GENERATION"}
         if outcome.get("independent_oos") is not True:
             return {"valid": False, "reason": "OOS_INDEPENDENCE_FLAG_MISSING"}
         if (
