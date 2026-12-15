@@ -472,6 +472,8 @@ def verify_family_oos_assignment(
         or candidate.get("chronological_purged") is not True
     ):
         return {"valid": False, "reason": "OOS_CANDIDATE_NOT_BOUND_AT_GENERATION"}
+    if role == "TRAIN" and outcome.get("independent_oos") is not False:
+        return {"valid": False, "reason": "TRAIN_OUTCOME_MUST_NOT_CLAIM_INDEPENDENT_OOS"}
     if role == "OOS":
         if baseline_events is not None:
             baseline_event = baseline_events.get(str(candidate.get("candidate_event_id", candidate.get("event_id"))))
