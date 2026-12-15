@@ -24,7 +24,9 @@ pub fn validate_server_url(raw: &str) -> Result<Url, String> {
         return Err("Use the HES server origin only; paths are not accepted.".to_string());
     }
     if !matches!(parsed.port_or_known_default(), Some(443 | 8443)) {
-        return Err("The HES server must use HTTPS port 443 or the approved Funnel port 8443.".to_string());
+        return Err(
+            "The HES server must use HTTPS port 443 or the approved Funnel port 8443.".to_string(),
+        );
     }
 
     let host = parsed
@@ -174,7 +176,7 @@ mod tests {
     fn rejects_paths_queries_and_fragments() {
         assert!(validate_server_url("https://hes-app.tail27d155.ts.net/dashboard").is_err());
         assert!(validate_server_url("https://hes-app.tail27d155.ts.net/?token=abc").is_err());
-        assert!(validate_server_url("https://hes-app.tail27d155.ts.net/#home").is_err());
+        assert!(validate_server_url("https://hes-app.tail27d155.ts.net/#fragment").is_err());
     }
 
     #[test]
