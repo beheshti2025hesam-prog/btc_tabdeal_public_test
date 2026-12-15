@@ -17,6 +17,8 @@ from typing import Any, Mapping
 
 SCHEMA = "hes_strategy_family_oos_preregistration_v1"
 LEDGER_NAME = "strategy_family_oos_preregistrations_v1.jsonl"
+BASELINE_LEDGER_NAME = "strategy_family_matched_baseline_v1.jsonl"
+BASELINE_SCHEMA = "hes_strategy_family_matched_baseline_v1"
 
 
 def _utc(value: Any) -> datetime:
@@ -187,11 +189,139 @@ def _candidate_timestamp(candidate: Mapping[str, Any]) -> datetime:
 
 
 
+
+def build_matched_baseline_event(
+    *,
+    candidate_event_id: str,
+    family_id: str,
+    family_version: str,
+    candidate_time: int | float,
+    baseline_net_R: int | float,
+    baseline_source_sha256: str,
+) -> dict[str, Any]:
+    """Validate a baseline adapter's result for one exact candidate timestamp."""
+    if not isinstance(candidate_event_id, str) or not candidate_event_id.strip():
+        raise ValueError("OOS_BASELINE_CANDIDATE_ID_REQUIRED")
+    if family_id not in ("trend_breakout", "range_mean_reversion"):
+        raise ValueError("OOS_BASELINE_FAMILY_INVALID")
+    if not isinstance(family_version, str) or not family_version.strip():
+        raise ValueError("OOS_BASELINE_FAMILY_VERSION_REQUIRED")
+    if isinstance(candidate_time, bool) or not isinstance(candidate_time, (int, float)) or not math.isfinite(float(candidate_time)):
+        raise ValueError("OOS_BASELINE_CANDIDATE_TIME_INVALID")
+    if isinstance(baseline_net_R, bool) or not isinstance(baseline_net_R, (int, float)) or not math.isfinite(float(baseline_net_R)):
+        raise ValueError("OOS_BASELINE_NET_R_INVALID")
+    if not _sha(baseline_source_sha256):
+        raise ValueError("OOS_BASELINE_SOURCE_HASH_INVALID")
+    observed = datetime.fromtimestamp(float(candidate_time), tz=timezone.utc).isoformat()
+    payload = {
+        "schema": BASELINE_SCHEMA,
+        "event_type": "MATCHED_BASELINE_OUTCOME",
+        "event_id": "HES-BASELINE-" + hashlib.sha256(candidate_event_id.encode("utf-8")).hexdigest()[:24],
+        "candidate_event_id": candidate_event_id,
+        "baseline_match_id": candidate_event_id,
+        "family_id": family_id,
+        "family_version": family_version,
+        "candidate_time": float(candidate_time),
+        "baseline_observed_at": observed,
+        "baseline_net_R": float(baseline_net_R),
+        "baseline_source_sha256": baseline_source_sha256,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+    payload["baseline_evidence_sha256"] = hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode("utf-8")
+    ).hexdigest()
+    return payload
+
+
+def validate_matched_baseline_event(event: Mapping[str, Any]) -> bool:
+    try:
+        if not isinstance(event, Mapping) or event.get("schema") != BASELINE_SCHEMA:
+            return False
+        if event.get("event_type") != "MATCHED_BASELINE_OUTCOME":
+            return False
+        if event.get("execution_enabled") is not False or event.get("orders_placed") is not False:
+            return False
+        rebuilt = build_matched_baseline_event(
+            candidate_event_id=event["candidate_event_id"],
+            family_id=event["family_id"],
+            family_version=event["family_version"],
+            candidate_time=event["candidate_time"],
+            baseline_net_R=event["baseline_net_R"],
+            baseline_source_sha256=event["baseline_source_sha256"],
+        )
+        # created_at is an append-time fact and part of the stored digest.
+        payload = {key: value for key, value in dict(event).items()
+                   if key not in ("baseline_evidence_sha256",)}
+        digest = hashlib.sha256(
+            json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode("utf-8")
+        ).hexdigest()
+        return (
+            event.get("event_id") == rebuilt.get("event_id")
+            and _utc(event.get("created_at")) <= datetime.now(timezone.utc)
+            and event.get("baseline_evidence_sha256") == digest
+        )
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return False
+
+
+def append_matched_baseline_event(path: str | Path, event: Mapping[str, Any]) -> None:
+    if not validate_matched_baseline_event(event):
+        raise ValueError("OOS_MATCHED_BASELINE_EVENT_INVALID")
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with target.open("a+", encoding="utf-8") as stream:
+        fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
+        stream.seek(0)
+        existing: dict[str, str] = {}
+        for line_no, line in enumerate(stream, 1):
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            if not validate_matched_baseline_event(row):
+                raise ValueError(f"OOS_MATCHED_BASELINE_LEDGER_CORRUPT:{line_no}")
+            key = row["candidate_event_id"]
+            digest = row["baseline_evidence_sha256"]
+            if key in existing and existing[key] != digest:
+                raise ValueError("OOS_MATCHED_BASELINE_CANDIDATE_CONFLICT")
+            existing[key] = digest
+        key = event["candidate_event_id"]
+        digest = event["baseline_evidence_sha256"]
+        if key in existing:
+            if existing[key] != digest:
+                raise ValueError("OOS_MATCHED_BASELINE_CONTENT_CONFLICT")
+            return
+        stream.seek(0, os.SEEK_END)
+        stream.write(json.dumps(dict(event), sort_keys=True, ensure_ascii=True) + "\\n")
+        stream.flush()
+        os.fsync(stream.fileno())
+
+
+def load_matched_baseline_events(path: str | Path) -> dict[str, dict[str, Any]]:
+    target = Path(path)
+    if not target.exists():
+        return {}
+    result: dict[str, dict[str, Any]] = {}
+    for line_no, line in enumerate(target.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        event = json.loads(line)
+        if not validate_matched_baseline_event(event):
+            raise ValueError(f"OOS_MATCHED_BASELINE_LEDGER_INVALID:{line_no}")
+        key = event["candidate_event_id"]
+        prior = result.get(key)
+        if prior is not None and prior.get("baseline_evidence_sha256") != event.get("baseline_evidence_sha256"):
+            raise ValueError("OOS_MATCHED_BASELINE_CANDIDATE_CONFLICT")
+        result[key] = event
+    return result
+
 def assign_family_oos_candidate(
     candidate: Mapping[str, Any],
     registrations: Mapping[str, Mapping[str, Any]],
+    baseline_events: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Bind a newly generated candidate to exactly one frozen, active OOS protocol."""
+    """Bind a newly generated candidate to exactly one frozen OOS protocol and matched baseline."""
     family_id = candidate.get("strategy_family_id", candidate.get("family_id"))
     family_version = candidate.get("strategy_family_version", candidate.get("family_version"))
     try:
@@ -218,12 +348,27 @@ def assign_family_oos_candidate(
     if len(active) != 1:
         raise ValueError("OOS_MULTIPLE_ACTIVE_PREREGISTRATIONS")
     registration = active[0]
+    candidate_id = candidate.get("candidate_event_id", candidate.get("event_id"))
+    baseline = (baseline_events or {}).get(candidate_id) if isinstance(candidate_id, str) else None
+    if baseline is not None:
+        if not validate_matched_baseline_event(baseline):
+            raise ValueError("OOS_MATCHED_BASELINE_EVENT_INVALID")
+        if (
+            baseline.get("family_id") != family_id
+            or baseline.get("family_version") != family_version
+            or baseline.get("baseline_source_sha256") != registration.get("baseline_source_sha256")
+            or float(baseline.get("candidate_time")) != float(candidate.get("candidate_time"))
+        ):
+            raise ValueError("OOS_MATCHED_BASELINE_BINDING_MISMATCH")
+        candidate = dict(candidate)
+        candidate.update({key: baseline[key] for key in (
+            "baseline_match_id", "baseline_observed_at", "baseline_net_R", "baseline_source_sha256"
+        )})
     if candidate.get("source_manifest_sha256") != registration.get("source_manifest_sha256"):
         result = dict(candidate)
         result.update({"oos_assignment_status": "BLOCKED",
                        "oos_assignment_reason": "OOS_CANDIDATE_SOURCE_MANIFEST_MISMATCH"})
         return result
-    candidate_id = candidate.get("candidate_event_id", candidate.get("event_id"))
     try:
         baseline_time = _utc(candidate.get("baseline_observed_at"))
         baseline_value = candidate.get("baseline_net_R")
