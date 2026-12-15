@@ -230,3 +230,17 @@ def test_outcome_is_bound_to_immutable_decision_and_candle_evidence():
     changed_outcome = mod.evaluate_no_trade(changed, candles, horizons={"30m": 1800})[0]
     assert changed_outcome["decision_record_sha256"] != outcome["decision_record_sha256"]
     assert changed_outcome["candle_evidence_sha256"] == outcome["candle_evidence_sha256"]
+
+
+def test_restart_after_sealing_outcome_ledger_does_not_duplicate(tmp_path):
+    data = _write_minimal_neutral_fixture(tmp_path, event_id="sealed-neutral")
+    first = mod.run(tmp_path)
+    outcome_path = data / "neutral_decision_outcomes_v1.jsonl"
+    assert first["new_records_added"] == 1
+    sealed = mod.ForwardJournalV1(outcome_path).seal()
+    assert sealed is not None
+    second = mod.run(tmp_path)
+    rows = mod._read_jsonl(outcome_path)
+    assert second["new_records_added"] == 0
+    assert len(rows) == 1
+    assert rows[0]["event_id"] == rows[0]["outcome_id"]
