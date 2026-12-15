@@ -71,7 +71,7 @@ const messages = {
 
 let language = "fa";
 function setLanguage(next) {
-  language = Object.hasOwn(messages, next) ? next : "fa";
+  language = Object.prototype.hasOwnProperty.call(messages, next) ? next : "fa";
   const rtl = language === "fa";
   document.documentElement.lang = language;
   document.documentElement.dir = rtl ? "rtl" : "ltr";
