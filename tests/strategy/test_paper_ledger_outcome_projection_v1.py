@@ -147,7 +147,8 @@ def test_only_confirmed_open_close_pair_becomes_paper_outcome():
     row = _project()[0]
     assert row["paper_fill_confirmed"] is True
     assert row["outcome_semantics"] == "PAPER_NEXT_BAR_LEDGER_FILL"
-    assert row["performance_eligible"] is True
+    assert row["performance_eligible"] is False
+    assert row["performance_eligibility_rejection_reason"] == "EXECUTION_COSTS_UNVERIFIED"
     assert row["preapproval_paper_eligible"] is True
     assert row["costs_verified"] is False
     assert row["cost_model_status"] == "CONSERVATIVE_STRESS_NOT_VERIFIED"
@@ -172,6 +173,9 @@ def test_provenance_requires_exact_verified_run_manifest(tmp_path):
     )[0]
     assert verified["run_manifest_verified"] is True
     assert verified["provenance_complete"] is True
+    # A valid immutable release manifest does not compensate for unverified execution costs.
+    assert verified["performance_eligible"] is False
+    assert verified["performance_eligibility_rejection_reason"] == "EXECUTION_COSTS_UNVERIFIED"
     assert verified["source_manifest_sha256"] == manifest["source_manifest_sha256"]
 
     tampered = dict(candidate)
@@ -184,6 +188,33 @@ def test_provenance_requires_exact_verified_run_manifest(tmp_path):
     assert rejected["run_manifest_verified"] is False
     assert rejected["provenance_complete"] is False
     assert rejected["provenance_rejection_reason"] == "RUN_MANIFEST_NOT_VERIFIED"
+
+
+def test_performance_eligibility_requires_verified_manifest_and_costs(tmp_path):
+    manifest = _run_manifest(tmp_path)
+    candidate = _candidate_with_manifest(manifest)
+    cost_evidence = {
+        "status": "VERIFIED", "costs_verified": True,
+        "execution_venue": "tabdeal_fapi", "market_type": "futures",
+        "symbol": "BTC_USDT", "fee_stress_bps_per_side": 11,
+        "slippage_stress_bps_per_side": 5,
+        "fee_schedule_sha256": "d" * 64, "slippage_evidence_sha256": "e" * 64,
+    }
+    row = project_closed_paper_positions(
+        ledger_entries=_entries(), candidate_rows=[candidate],
+        activation_watermark_epoch=WATERMARK, expected_source="gateio_public_spot",
+        expected_symbol="BTC_USDT", expected_timeframe="15m",
+        fee_fraction_per_side="0.0011", slippage_fraction_per_side="0.0005",
+        cost_model_evidence=cost_evidence,
+        run_manifest_rows=[manifest],
+        run_manifest_roots={manifest["code_release_id"]: tmp_path / RELEASE_ID},
+        expected_execution_venue="tabdeal_fapi", expected_market_type="futures",
+    )[0]
+    assert row["run_manifest_verified"] is True
+    assert row["provenance_complete"] is True
+    assert row["costs_verified"] is True
+    assert row["performance_eligible"] is True
+    assert row["performance_eligibility_rejection_reason"] is None
 
 
 def test_duplicate_run_manifest_identity_is_ambiguous_and_rejected(tmp_path):
