@@ -15,15 +15,15 @@ from forward.strategy_family_oos_preregistration_v1 import (
 )
 
 
-def _protocol(tmp_path):
+def _protocol(tmp_path, *, family_id="trend_breakout"):
     now = datetime.now(timezone.utc)
     train_start = now + timedelta(days=1)
     train_end = now + timedelta(days=10)
     oos_start = now + timedelta(days=12)
     oos_end = now + timedelta(days=30)
     event = build_family_oos_preregistration(
-        preregistration_id="HES-OOS-TREND-20261215-001",
-        family_id="trend_breakout",
+        preregistration_id=f"HES-OOS-{family_id.upper()}-20261215-001",
+        family_id=family_id,
         family_version="family-v1",
         train_start_at=train_start.isoformat(),
         train_end_at=train_end.isoformat(),
@@ -33,7 +33,7 @@ def _protocol(tmp_path):
         source_manifest_sha256="a" * 64,
         baseline_source_sha256="b" * 64,
         hypothesis_id="HES-HYPOTHESIS-001",
-        multiple_testing_family="trend-breakout-v1",
+        multiple_testing_family=f"{family_id}-v1",
     )
     return event, train_end, oos_start
 
@@ -271,6 +271,74 @@ def test_assignment_derives_oos_from_candidate_time_and_checks_matched_baseline(
     assert verified["reason"] == "OOS_BASELINE_SOURCE_NOT_VERIFIED"
 
 
+@pytest.mark.parametrize(
+    ("target", "field", "invalid_value"),
+    [
+        ("outcome", "event_type", "PAPER_OUTCOME"),
+        ("outcome", "outcome_semantics", "PAPER_FILL"),
+        ("outcome", "paper_fill_confirmed", True),
+        ("outcome", "performance_eligible", True),
+        ("outcome", "execution_enabled", True),
+        ("outcome", "orders_placed", True),
+        ("candidate", "preapproval_paper_eligible", True),
+        ("candidate", "execution_enabled", True),
+        ("candidate", "orders_placed", True),
+    ],
+)
+def test_observation_only_exception_rejects_each_non_research_flag(
+    tmp_path, target, field, invalid_value
+):
+    protocol, _, oos_start = _protocol(tmp_path, family_id="range_mean_reversion")
+    candidate_time = (oos_start + timedelta(seconds=5)).timestamp()
+    outcome, candidate = _rows(protocol, candidate_time, role="OOS")
+    outcome.update({
+        "event_type": "SHADOW_OUTCOME",
+        "outcome_semantics": "SHADOW_OHLC_RESEARCH_PROXY_NOT_PAPER_FILL",
+        "paper_fill_confirmed": False,
+        "performance_eligible": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+    })
+    candidate.update({
+        "preapproval_paper_eligible": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+    })
+    row = outcome if target == "outcome" else candidate
+    row[field] = invalid_value
+    rejected = verify_family_oos_assignment(
+        outcome, candidate, {protocol["preregistration_id"]: protocol},
+        {}, observation_only=True,
+    )
+    assert rejected["valid"] is False
+    assert rejected["reason"] == "OOS_OBSERVATION_ONLY_SCOPE_INVALID"
+
+
+def test_observation_only_exception_is_scoped_to_range_shadow_research(tmp_path):
+    protocol, _, oos_start = _protocol(tmp_path, family_id="range_mean_reversion")
+    candidate_time = (oos_start + timedelta(seconds=5)).timestamp()
+    outcome, candidate = _rows(protocol, candidate_time, role="OOS")
+    outcome.update({
+        "event_type": "SHADOW_OUTCOME",
+        "outcome_semantics": "SHADOW_OHLC_RESEARCH_PROXY_NOT_PAPER_FILL",
+        "paper_fill_confirmed": False,
+        "performance_eligible": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+    })
+    candidate.update({
+        "preapproval_paper_eligible": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+    })
+    result = verify_family_oos_assignment(
+        outcome, candidate, {protocol["preregistration_id"]: protocol},
+        {}, observation_only=True,
+    )
+    assert result["valid"] is False
+    assert result["reason"] == "OOS_MATCHED_BASELINE_EVENT_NOT_READY"
+
+
 def test_observation_only_exception_cannot_bypass_other_family_baseline_gate(tmp_path):
     protocol, _, oos_start = _protocol(tmp_path)
     candidate_time = (oos_start + timedelta(seconds=5)).timestamp()
@@ -290,7 +358,7 @@ def test_observation_only_exception_cannot_bypass_other_family_baseline_gate(tmp
     })
     rejected = verify_family_oos_assignment(
         outcome, candidate, {protocol["preregistration_id"]: protocol},
-        {"candidate-001": {}}, observation_only=True,
+        {}, observation_only=True,
     )
     assert rejected["valid"] is False
     assert rejected["reason"] == "OOS_OBSERVATION_ONLY_SCOPE_INVALID"
