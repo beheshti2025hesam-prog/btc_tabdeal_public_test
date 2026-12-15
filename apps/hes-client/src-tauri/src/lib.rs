@@ -129,6 +129,24 @@ mod tests {
         ));
     }
 
+
+    #[test]
+    fn navigation_pins_the_exact_funnel_port() {
+        let expected = Some("https://app.example.com:8443");
+        assert!(is_allowed_navigation(
+            &Url::parse("https://app.example.com:8443/dashboard").unwrap(),
+            expected
+        ));
+        assert!(!is_allowed_navigation(
+            &Url::parse("https://app.example.com/dashboard").unwrap(),
+            expected
+        ));
+        assert!(!is_allowed_navigation(
+            &Url::parse("https://app.example.com:9443/dashboard").unwrap(),
+            expected
+        ));
+    }
+
     #[test]
     fn native_setup_is_limited_to_local_bootstrap_origin() {
         assert!(is_local_bootstrap(
