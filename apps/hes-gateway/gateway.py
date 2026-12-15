@@ -306,11 +306,17 @@ class Handler(BaseHTTPRequestHandler):
             return self.error(429, "request_rate_limited")
         body = b""
         if method == "POST":
-            body = self.read_body(MAX_BODY)
-            if body is None:
-                return self.error(413, "request_body_rejected")
-            if self.headers.get_content_type() != "application/json":
-                return self.error(415, "json_required")
+            if path == "/api/mother-chat/logout":
+                lengths = self.headers.get_all("Content-Length", [])
+                if self.headers.get("Transfer-Encoding") or lengths not in ([], ["0"]):
+                    return self.error(400, "logout_body_not_allowed")
+                body = b""
+            else:
+                body = self.read_body(MAX_BODY)
+                if body is None:
+                    return self.error(413, "request_body_rejected")
+                if self.headers.get_content_type() != "application/json":
+                    return self.error(415, "json_required")
         forwarded = []
         allowed = {"Accept", "Accept-Language", "Content-Type", "Cookie", "Origin",
                    "Sec-Fetch-Site", "User-Agent", "Referer"}
