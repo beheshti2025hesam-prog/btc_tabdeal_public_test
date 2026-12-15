@@ -185,3 +185,8 @@ Read-only inspection of the live symlink `dashboard-current` resolved to `releas
 The gateway intentionally excludes `/healthz`, `/api/signal`, every other method, unknown query keys, duplicate query keys, unsupported symbols/timeframes/languages, and unknown static paths. The source branch's dashboard implementation was not used as a substitute for this live-release check.
 
 The gateway test suite now includes 9 passing tests on the production VPS using an isolated temporary directory and loopback mock upstream. The integration tests verify login/session cookie flags, password verification, authenticated proxying, preservation of Host/Origin and existing CSP, Mother Chat cookie pass-through, logout/revocation, and cross-origin POST rejection. No files in the production checkout were modified.
+
+
+## 13. Gateway concurrency and client-origin hardening — 2026-12-15
+
+The gateway now caps concurrent request handlers at 32, applies a 10-second client socket read timeout, rejects duplicate Host/Origin/Fetch-Site/Content-Type headers, and handles the existing bodyless Mother Chat logout contract. Its nine policy/HTTP integration tests passed again after these changes. The client now pins the exact current `ts.net` hostname and only allows HTTPS 443/8443; four Node URL-policy tests and ES-module syntax validation passed. The sandboxed systemd unit is a template only. Funnel remains disabled and the dashboard remains tailnet-only.
