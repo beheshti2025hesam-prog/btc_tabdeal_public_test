@@ -140,3 +140,13 @@ def test_matched_baseline_builder_rejects_stale_source_hash(tmp_path, monkeypatc
             baseline_source_sha256=source_sha,
             baseline_observed_at=now.isoformat(),
         )
+
+
+def test_no_trade_baseline_source_rejects_unpinned_valid_artifact_variant(tmp_path, monkeypatch):
+    canonical = (
+        Path(contract.__file__).parent / "baselines" / "no_trade_zero_r_v1.json"
+    ).read_bytes()
+    # Semantically identical JSON must not silently become a new trusted source.
+    _isolated_module_tree(tmp_path, monkeypatch, canonical + b" ")
+    with pytest.raises(ValueError, match="OOS_BASELINE_SOURCE_HASH_MISMATCH"):
+        contract._resolve_no_trade_baseline_source()
