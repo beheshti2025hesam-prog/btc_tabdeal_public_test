@@ -36,7 +36,7 @@ LANGUAGES = {"fa", "en", "de", "fr"}
 LOCK = RLock()
 SESSIONS = {}
 REQUEST_EVENTS = defaultdict(deque)
-LOGIN_FAILURES = deque()
+LOGIN_SEMAPHORE = BoundedSemaphore(1)
 
 
 def validate_query(path: str, raw: str) -> bool:
@@ -176,14 +176,6 @@ def _rate_ok(key, limit):
         return True
 
 
-def _login_allowed():
-    now = time.monotonic()
-    with LOCK:
-        while LOGIN_FAILURES and now - LOGIN_FAILURES[0] >= 600:
-            LOGIN_FAILURES.popleft()
-        return len(LOGIN_FAILURES) < 10
-
-
 LOGIN_HTML = """<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>ورود امن | HES</title>
 <style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b1220;color:#e5edf7;font-family:system-ui,sans-serif;padding:20px}main{width:min(100%,420px);padding:30px;border:1px solid #29384d;border-radius:20px;background:#111b2b}h1{font-size:22px}p,small{color:#a9b8cb;line-height:1.7}label{display:block;margin:22px 0 8px}input,button{width:100%;height:50px;border-radius:10px;font:inherit}input{padding:0 12px;border:1px solid #40516a;background:#0c1626;color:white}button{margin-top:14px;border:0;background:#38c8bd;color:#07151b;font-weight:800}</style>
@@ -313,39 +305,38 @@ class Handler(BaseHTTPRequestHandler):
         self.proxy("POST", parsed.path, parsed.query, token)
 
     def login(self, expected):
-        if not _login_allowed():
-            return self.error(429, "login_temporarily_limited")
-        body = self.read_body(4096)
-        if body is None or self.headers.get_content_type() != "application/x-www-form-urlencoded":
-            return self.error(400, "invalid_login_request")
+        if not LOGIN_SEMAPHORE.acquire(blocking=False):
+            return self.error(429, "login_temporarily_busy")
         try:
-            pairs = parse_qsl(body.decode("utf-8"), keep_blank_values=True, strict_parsing=True, max_num_fields=2)
-            fields = dict(pairs)
-            if len(pairs) != 1 or set(fields) != {"password"}:
-                raise ValueError("fields")
-        except (UnicodeDecodeError, ValueError):
-            return self.error(400, "invalid_login_request")
-        encoded = os.environ.get("HES_GATEWAY_PASSWORD_HASH", "")
-        if not encoded or not verify_password(fields["password"], encoded):
+            body = self.read_body(4096)
+            if body is None or self.headers.get_content_type() != "application/x-www-form-urlencoded":
+                return self.error(400, "invalid_login_request")
+            try:
+                pairs = parse_qsl(body.decode("utf-8"), keep_blank_values=True, strict_parsing=True, max_num_fields=2)
+                fields = dict(pairs)
+                if len(pairs) != 1 or set(fields) != {"password"}:
+                    raise ValueError("fields")
+            except (UnicodeDecodeError, ValueError):
+                return self.error(400, "invalid_login_request")
+            encoded = os.environ.get("HES_GATEWAY_PASSWORD_HASH", "")
+            if not encoded or not verify_password(fields["password"], encoded):
+                time.sleep(0.25)
+                return self.error(401, "authentication_failed")
+            token = secrets.token_urlsafe(32)
+            key, now = _digest(token), time.monotonic()
             with LOCK:
-                LOGIN_FAILURES.append(time.monotonic())
-            time.sleep(0.25)
-            return self.error(401, "authentication_failed")
-        with LOCK:
-            LOGIN_FAILURES.clear()
-        token = secrets.token_urlsafe(32)
-        key, now = _digest(token), time.monotonic()
-        with LOCK:
-            for old in [k for k, v in SESSIONS.items() if v["expires"] <= now]:
-                SESSIONS.pop(old, None)
-                REQUEST_EVENTS.pop(old, None)
-            while len(SESSIONS) >= 8:
-                oldest = min(SESSIONS, key=lambda k: SESSIONS[k]["created"])
-                SESSIONS.pop(oldest, None)
-                REQUEST_EVENTS.pop(oldest, None)
-            SESSIONS[key] = {"created": now, "expires": now + SESSION_TTL}
-        cookie = "%s=%s; Max-Age=%d; Path=/; Secure; HttpOnly; SameSite=Strict" % (SESSION_COOKIE, token, SESSION_TTL)
-        self.send_body(303, headers=[("Location", "/"), ("Set-Cookie", cookie)])
+                for old in [k for k, v in SESSIONS.items() if v["expires"] <= now]:
+                    SESSIONS.pop(old, None)
+                    REQUEST_EVENTS.pop(old, None)
+                while len(SESSIONS) >= 8:
+                    oldest = min(SESSIONS, key=lambda k: SESSIONS[k]["created"])
+                    SESSIONS.pop(oldest, None)
+                    REQUEST_EVENTS.pop(oldest, None)
+                SESSIONS[key] = {"created": now, "expires": now + SESSION_TTL}
+            cookie = "%s=%s; Max-Age=%d; Path=/; Secure; HttpOnly; SameSite=Strict" % (SESSION_COOKIE, token, SESSION_TTL)
+            self.send_body(303, headers=[("Location", "/"), ("Set-Cookie", cookie)])
+        finally:
+            LOGIN_SEMAPHORE.release()
 
     def proxy(self, method, path, query, token):
         if not route_allowed(method, path, query):
