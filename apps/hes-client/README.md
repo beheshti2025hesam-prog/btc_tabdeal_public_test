@@ -19,25 +19,29 @@ Install the Tauri 2 prerequisites for the platform you are building. The Android
 From this directory:
 
 ~~~bash
-cargo install tauri-cli --version "^2" --locked
-cargo tauri icon assets/hes-app-icon.svg
-cargo tauri dev
+npm install --global @tauri-apps/cli@^2.0.0
+tauri icon assets/hes-app-icon.svg
+tauri dev
 ~~~
 
 Build a desktop installer:
 
 ~~~bash
-cargo tauri build
+tauri build
 ~~~
 
 Initialize and build an Android APK:
 
 ~~~bash
-cargo tauri android init
-cargo tauri android build --apk --debug
+tauri android init
+tauri android build --apk --debug
 ~~~
 
 The repository CI builds Windows and macOS bundles and an unsigned/debug Android APK. Production signing, notarization, store distribution and update channels are separate release gates.
+
+## Free public access path
+
+The intended no-domain-cost public HTTPS option is Tailscale Funnel, which provides a stable `ts.net` hostname on the free Personal plan. Funnel is not enabled by this repository change. It must be staged on a separate local gateway port, with the current tailnet-only dashboard access preserved, and only after the gateway independently authenticates every dashboard/API route. Funnel has bandwidth limits and is currently beta. See the [official Funnel documentation](https://tailscale.com/docs/features/tailscale-funnel).
 
 ## Security notes
 
