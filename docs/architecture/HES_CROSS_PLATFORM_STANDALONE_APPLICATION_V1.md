@@ -135,3 +135,13 @@ The first CI attempt found two actionable setup defects:
 
 The Rust source has been formatted. Android setup was upgraded to android-actions/setup-android v4, and the workflow now uses current checkout/setup-java actions plus a pinned Android API 36 toolchain. Duplicate push-triggered CI was removed so an open PR does not build the same change twice. The corrected PR CI run is pending/in progress; no platform build is claimed as passing until the run completes.
 
+## 9. Native IPC security hardening
+
+The Tauri prototype now defines one explicit custom permission for connect_to_server and one capability that applies only to the bundled local bootstrap window. No remote URL capability is configured. Remote dashboard content must therefore receive no native IPC permission; it can only render the server-hosted dashboard. The native command independently checks that the current window origin is still the local bootstrap before navigating.
+
+This is defense in depth, not the final navigation policy. Once the official hostname is selected, the app must additionally pin that hostname and block unexpected redirects/popups and navigation to any other origin. Verify the capability behavior in all three platform builds and with an adversarial remote-origin test before acceptance.
+
+Tauri security references:
+- https://v2.tauri.app/security/capabilities/
+- https://v2.tauri.app/security/runtime-authority/
+
