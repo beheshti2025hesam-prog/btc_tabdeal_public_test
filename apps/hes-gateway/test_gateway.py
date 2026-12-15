@@ -179,6 +179,13 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
         self.assertIn(gateway.SESSION_COOKIE, self.upstream.post_cookie)
         self.assertIn("hes_mother_session=chat-session", chat_headers.get("Set-Cookie", ""))
 
+        status, chat_logout_headers, _ = self.request(
+            "POST", "/api/mother-chat/logout",
+            headers={"Cookie": token, "Origin": "https://" + self.host},
+        )
+        self.assertEqual(status, 200)
+        self.assertIn("hes_mother_session=chat-session", chat_logout_headers.get("Set-Cookie", ""))
+
         status, headers, _ = self.request(
             "POST", "/_hes/logout",
             headers={"Cookie": token, "Origin": "https://" + self.host},
