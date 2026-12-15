@@ -11,15 +11,25 @@ from forward.blackbox_experience_memory_v1 import (
     canonical_sha256,
 )
 from forward.blackbox_tournament_runtime_v1 import run_competition_cycle
-from forward.strategy_family_oos_preregistration_v1 import build_family_oos_preregistration
+import forward.strategy_family_oos_preregistration_v1 as oos_contract
+from forward.strategy_family_oos_preregistration_v1 import (
+    build_family_oos_preregistration, build_matched_baseline_event,
+)
 import forward.blackbox_tournament_runtime_v1 as runtime
 
 
 
 
 def _oos_protocol(preregistration_id, source_manifest_sha256, baseline_source_sha256, hypothesis_id, multiple_testing_family):
-    now = datetime.now(timezone.utc)
-    return build_family_oos_preregistration(
+    real_datetime = oos_contract.datetime
+    class FrozenDateTime(real_datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return real_datetime.now(tz) - timedelta(days=5)
+    oos_contract.datetime = FrozenDateTime
+    now = real_datetime.now(timezone.utc) - timedelta(days=5)
+    try:
+        return build_family_oos_preregistration(
         preregistration_id=preregistration_id,
         family_id="trend_breakout", family_version="family-v1",
         train_start_at=(now-timedelta(days=30)).isoformat(),
@@ -31,7 +41,9 @@ def _oos_protocol(preregistration_id, source_manifest_sha256, baseline_source_sh
         baseline_source_sha256=baseline_source_sha256,
         hypothesis_id=hypothesis_id,
         multiple_testing_family=multiple_testing_family,
-    )
+        )
+    finally:
+        oos_contract.datetime = real_datetime
 
 
 def _sha(path):
@@ -41,6 +53,27 @@ def _sha(path):
 def _write_family_fixture(root, outcomes, candidates, *, attributed_candidates=None, attributed_outcomes=None, registrations=None):
     base = root / "data" / "forward"
     base.mkdir(parents=True, exist_ok=True)
+    baseline_events = []
+    if registrations:
+        for candidate in candidates:
+            if candidate.get("sample_role") != "OOS":
+                continue
+            baseline = build_matched_baseline_event(
+                candidate_event_id=candidate["candidate_event_id"],
+                family_id=candidate["family_id"],
+                family_version=candidate["family_version"],
+                candidate_time=candidate["candidate_time"],
+                baseline_net_R=candidate["baseline_net_R"],
+                baseline_source_sha256=candidate["baseline_source_sha256"],
+            )
+            candidate["baseline_evidence_sha256"] = baseline["baseline_evidence_sha256"]
+            for outcome in outcomes:
+                if outcome.get("candidate_event_id") == candidate["candidate_event_id"]:
+                    outcome["baseline_evidence_sha256"] = baseline["baseline_evidence_sha256"]
+            baseline_events.append(baseline)
+        (base / "strategy_family_matched_baseline_v1.jsonl").write_text(
+            "".join(json.dumps(x, sort_keys=True) + "\\n" for x in baseline_events)
+        )
     for row in candidates:
         if row.get("event_type") == "PAPER_CANDIDATE":
             row.setdefault("preapproval_paper_eligible", True)
