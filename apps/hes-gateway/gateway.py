@@ -329,7 +329,7 @@ class Handler(BaseHTTPRequestHandler):
             response = conn.getresponse()
             payload = response.read(MAX_RESPONSE + 1)
             if method == "GET" and path == "/":
-                payload = payload.replace(b"<header>", b"<header><form method=\\"post\\" action=\\"/_hes/logout\\" aria-label=\\"Sign out\\"><button type=\\"submit\\">خروج / Sign out</button></form>", 1)
+                payload = payload.replace(b"<header>", '<header><form method="post" action="/_hes/logout" aria-label="Sign out"><button type="submit">خروج / Sign out</button></form>'.encode("utf-8"), 1)
             if len(payload) > MAX_RESPONSE:
                 return self.error(502, "upstream_response_too_large")
             response_headers = [(n, v) for n, v in response.getheaders()
