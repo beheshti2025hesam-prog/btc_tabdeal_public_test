@@ -7,6 +7,7 @@ on:
       - "feat/hes-cross-platform-client-v1-20261215"
     paths:
       - "apps/hes-client/**"
+      - "apps/hes-gateway/**"
       - ".github/workflows/hes-client-build.yml"
 
 permissions:
@@ -29,6 +30,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
+      - name: Gateway security policy tests
+        run: python3 -B -m unittest discover -s apps/hes-gateway -p 'test_*.py'
       - name: JavaScript syntax check
         run: node --check apps/hes-client/src/main.js
       - name: Format check
