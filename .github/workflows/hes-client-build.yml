@@ -1,6 +1,7 @@
 name: HES cross-platform client
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - "feat/hes-cross-platform-client-v1-20261215"
