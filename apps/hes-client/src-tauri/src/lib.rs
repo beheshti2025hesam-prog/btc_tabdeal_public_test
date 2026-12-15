@@ -17,8 +17,8 @@ pub fn validate_server_url(raw: &str) -> Result<Url, String> {
     if parsed.path() != "/" {
         return Err("Use the HES server origin only; paths are not accepted.".to_string());
     }
-    if parsed.port_or_known_default() != Some(443) {
-        return Err("The HES server must use standard HTTPS port 443.".to_string());
+    if !matches!(parsed.port_or_known_default(), Some(443 | 8443)) {
+        return Err("The HES server must use HTTPS port 443 or the approved Funnel port 8443.".to_string());
     }
 
     let host = parsed
@@ -93,7 +93,8 @@ mod tests {
     #[test]
     fn rejects_embedded_credentials_and_nonstandard_ports() {
         assert!(validate_server_url("https://user:pass@app.example.com").is_err());
-        assert!(validate_server_url("https://app.example.com:8443").is_err());
+        assert_eq!(validate_server_url("https://app.example.com:8443").unwrap().as_str(), "https://app.example.com:8443/");
+        assert!(validate_server_url("https://app.example.com:9443").is_err());
     }
 
     #[test]
