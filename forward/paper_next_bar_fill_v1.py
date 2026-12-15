@@ -139,6 +139,15 @@ class PaperNextBarFillEngineV1:
                 raise PaperLedgerError("PAPER_SAFETY_INVARIANT_NOT_CONFIRMED")
             if candidate.get("timeframe", "15m") != "15m":
                 raise PaperLedgerError("PAPER_FILL_TIMEFRAME_UNSUPPORTED")
+            symbol = candidate.get("symbol")
+            if not isinstance(symbol, str) or not symbol.strip():
+                raise PaperLedgerError("SYMBOL_INVALID")
+            if (
+                next_bar.get("symbol", symbol) != symbol
+                or next_bar.get("timeframe", candidate.get("timeframe", "15m"))
+                    != candidate.get("timeframe", "15m")
+            ):
+                raise PaperLedgerError("NEXT_BAR_IDENTITY_MISMATCH")
             evidence = candidate.get("gate_evidence")
             if not isinstance(evidence, Mapping):
                 raise PaperLedgerError("GATE_EVIDENCE_MISSING")
@@ -284,6 +293,11 @@ class PaperNextBarFillEngineV1:
         try:
             if not isinstance(position, PaperPosition) or not isinstance(bar, Mapping):
                 raise PaperLedgerError("POSITION_OR_BAR_INVALID")
+            if (
+                bar.get("symbol", position.symbol) != position.symbol
+                or bar.get("timeframe", position.timeframe) != position.timeframe
+            ):
+                raise PaperLedgerError("EXIT_BAR_IDENTITY_MISMATCH")
             if type(max_hold_seconds) is not int or max_hold_seconds < 1:
                 raise PaperLedgerError("MAX_HOLD_SECONDS_INVALID")
             open_time = _epoch(bar.get("open_time"), "BAR_OPEN_TIME")
