@@ -137,6 +137,7 @@ def test_matched_baseline_ledger_is_immutable_and_time_bound(tmp_path):
         candidate_time=candidate_time,
         baseline_net_R=0.2,
         baseline_source_sha256="b" * 64,
+        baseline_observed_at=datetime.now(timezone.utc).isoformat(),
     )
     assert validate_matched_baseline_event(event) is True
     ledger = tmp_path / "strategy_family_matched_baseline_v1.jsonl"
