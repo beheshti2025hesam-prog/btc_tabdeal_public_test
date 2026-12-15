@@ -1,0 +1,13 @@
+[package]
+name = "hes-client"
+version = "0.1.0"
+description = "Cross-platform HES Trade Agent client shell"
+authors = ["HES Trade Agent"]
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2" }
+
+[dependencies]
+tauri = { version = "2" }
+url = "2"
