@@ -173,3 +173,15 @@ A standard-library Python gateway candidate has been added under `apps/hes-gatew
 The native client URL validator now permits only HTTPS port 443 or the dedicated Funnel candidate port 8443; all other nonstandard ports remain rejected.
 
 Seven gateway policy tests have been executed on the VPS in an isolated temporary directory and passed. The gateway is not installed or running; no password hash, service, package, public route, port, firewall or Tailscale Serve setting has been changed. Exact active-release route reconciliation, full HTTP integration tests, CI and cross-platform cookie tests remain release blockers.
+
+
+## 12. Exact active-release route reconciliation — 2026-12-15
+
+Read-only inspection of the live symlink `dashboard-current` resolved to `releases/hes-dashboard-forward-20261213-visual-first-v1`. Its actual `web/dashboard.py` route table and HTML asset references were checked directly. The gateway allowlist now includes the observed active GET surface:
+- `/`, `/api/candles`, `/api/precision-entry`, `/api/journal`, `/api/strategy-v2`, `/api/opportunity-performance`, `/api/mother`, `/api/news`, `/api/technical-intelligence`, `/api/documentation`, `/api/mother-chat/history`;
+- the exact observed CSS, JavaScript, logo/emblem PNG, SVG mark and bundled Lightweight Charts asset paths;
+- the four exact existing Mother Chat POST paths.
+
+The gateway intentionally excludes `/healthz`, `/api/signal`, every other method, unknown query keys, duplicate query keys, unsupported symbols/timeframes/languages, and unknown static paths. The source branch's dashboard implementation was not used as a substitute for this live-release check.
+
+The gateway test suite now includes 9 passing tests on the production VPS using an isolated temporary directory and loopback mock upstream. The integration tests verify login/session cookie flags, password verification, authenticated proxying, preservation of Host/Origin and existing CSP, Mother Chat cookie pass-through, logout/revocation, and cross-origin POST rejection. No files in the production checkout were modified.
