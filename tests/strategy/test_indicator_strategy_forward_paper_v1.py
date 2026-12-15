@@ -1,6 +1,9 @@
 from types import SimpleNamespace
 import json
 import pytest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+import shutil
 from scripts import run_indicator_strategy_forward_paper_v1 as paper
 from scripts.run_indicator_strategy_learning_v1 import build_report
 
@@ -101,3 +104,129 @@ def test_learning_bridge_keeps_forward_paper_separate_from_training(tmp_path):
     assert result["forward_paper"]["variants"]["trend_confirmation"]["resolved"]==1
     assert result["forward_paper"]["training_eligible_labels"]==0
     assert result["training_gate"]["eligible_forward_paper_labels"]==0
+
+
+def test_indicator_run_manifest_is_pinned_to_immutable_release(tmp_path, monkeypatch):
+    release_root=tmp_path/("e"*40)
+    for relative in paper.INDICATOR_SOURCE_PATHS.values():
+        source=Path(paper.__file__).resolve().parents[1]/relative
+        target=release_root/relative
+        target.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copy2(source,target)
+    monkeypatch.setattr(paper,"CODE_ROOT",release_root)
+    monkeypatch.setattr(paper,"RUN_MANIFEST",tmp_path/"runs.jsonl")
+    monkeypatch.setattr(paper,"RUN_PROVENANCE",None)
+    manifest=paper.initialize_run_provenance()
+    assert manifest["schema"]=="hes_strategy_run_manifest_v2"
+    assert manifest["run_id"].startswith("HESIND-")
+    assert manifest["run_scope"]=="INDICATOR_STRATEGY_FORWARD_PAPER"
+    assert manifest["code_release_id"]==release_root.name
+    assert len(paper.RUN_MANIFEST.read_text().splitlines())==1
+
+
+def test_indicator_forward_candidate_gets_variant_scoped_oos_and_zero_r_baseline(tmp_path, monkeypatch):
+    import forward.strategy_family_oos_preregistration_v1 as contract
+
+    real_datetime=contract.datetime
+    class PastDateTime(real_datetime):
+        @classmethod
+        def now(cls,tz=None):
+            return real_datetime.now(tz)-timedelta(days=5)
+    monkeypatch.setattr(contract,"datetime",PastDateTime)
+    now=real_datetime.now(timezone.utc)-timedelta(days=5)
+    protocol=contract.build_family_oos_preregistration(
+        preregistration_id="HES-INDICATOR-OOS-TREND-TEST",
+        family_id="indicator_strategy",
+        family_version=paper.POLICY_VERSION,
+        strategy_variant_id="trend_confirmation",
+        train_start_at=(now+timedelta(days=1)).isoformat(),
+        train_end_at=(now+timedelta(days=2)).isoformat(),
+        oos_start_at=(now+timedelta(days=4)).isoformat(),
+        oos_end_at=(now+timedelta(days=30)).isoformat(),
+        purge_seconds=86400,
+        source_manifest_sha256="a"*64,
+        baseline_source_sha256=contract.NO_TRADE_BASELINE_SOURCE_SHA256,
+        hypothesis_id="HES-INDICATOR-TREND-TEST",
+        multiple_testing_family="indicator-family-v1",
+    )
+    monkeypatch.setattr(contract,"datetime",real_datetime)
+
+    signal_close=(int(datetime.now(timezone.utc).timestamp())//900)*900
+    rows15=[bar(signal_close-(220-i)*900,900) for i in range(220)]
+    rows1=[bar(signal_close-(239-i)*60,60) for i in range(240)]
+    rows1[-1]=bar(signal_close,60,o=100,h=101,l=99.5,c=100.5)
+    frames={"15m":rows15,"1m":rows1,
+        "1h":[bar(signal_close-(240-i)*3600,3600) for i in range(240)],
+        "4h":[bar(signal_close-(240-i)*14400,14400) for i in range(240)]}
+    dummy=SimpleNamespace(regime=SimpleNamespace(label="BULLISH"))
+    monkeypatch.setattr(paper,"snapshot_asof",lambda rows,tf,ts:(dummy,"a"*64))
+    candidate=SimpleNamespace(
+        variant_id="trend_confirmation",direction="LONG",regime="BULLISH",
+        family_version=paper.POLICY_VERSION,stop_distance=1.0,target_distance=3.0,
+        reason_codes=("HTF_ALIGNMENT",),feature_snapshot={"adx_14":25.0},
+    )
+    monkeypatch.setattr(paper,"evaluate_indicator_family",lambda *args,**kwargs:[candidate])
+    state={"last_processed_1m_open_time":rows1[-2]["open_time"],
+        "last_processed_signal_close_time":signal_close-900,"active":{},"processed_1m_bars":0}
+    class Journal:
+        def __init__(self): self.rows=[]
+        def append_decision(self,row): self.rows.append(dict(row))
+    class Outcomes:
+        def append_event(self,row): raise AssertionError("candidate should remain open")
+    decisions=Journal()
+    provenance={
+        "run_id":"HESIND-test-run-0001","service_name":paper.SERVICE_NAME,
+        "policy_version":paper.POLICY_VERSION,"code_release_id":"f"*40,
+        "source_hashes":{"indicator_family":"b"*64},
+        "source_manifest_sha256":protocol["source_manifest_sha256"],
+        "run_manifest_sha256":"c"*64,
+    }
+    baselines={}
+    baseline_path=tmp_path/"baseline.jsonl"
+    processed=paper.process_new_closed_minutes(
+        frames,state,decisions,Outcomes(),
+        run_provenance=provenance,
+        oos_registrations={protocol["preregistration_id"]:protocol},
+        baseline_events=baselines,baseline_ledger_path=baseline_path,
+    )
+    assert processed==1
+    row=next(x for x in decisions.rows if x["status"]=="OPENED")
+    assert row["strategy_variant_id"]=="trend_confirmation"
+    assert row["sample_role"]=="OOS"
+    assert row["baseline_evidence_status"]=="PENDING"
+    assert row.get("baseline_evidence_sha256") is None
+    assert not baseline_path.exists()
+    assert row["run_id"]==provenance["run_id"]
+    assert row["source_record_sha256"]==paper.record_sha256(row)
+    assert row["max_hold_minutes"]==paper.MAX_HOLD_MINUTES
+    position=state["active"]["trend_confirmation"]
+    paper._extend_1m_path(position,bar(signal_close+60,60,o=100.5,h=103.2,l=100.4,c=103.0))
+    position["hold_minutes"]+=1
+    outcome=paper._outcome(position,bar(signal_close+60,60,o=100.5,h=103.2,l=100.4,c=103.0),103.0,"TAKE_PROFIT")
+    outcome,baselines=paper._mature_oos_baseline(position,outcome,baselines,baseline_path)
+    assert outcome["baseline_evidence_status"]=="MATCHED"
+    assert outcome["baseline_net_R"]==0.0
+    assert outcome["baseline_evaluation_horizon_minutes"]==outcome["hold_minutes"]
+    assert outcome["baseline_evaluation_end_at"]==datetime.fromtimestamp(
+        outcome["exit_candle_close_time"],timezone.utc
+    ).isoformat()
+    assert len(baselines)==1
+    assert outcome["outcome_semantics"]=="INDICATOR_1M_BAR_OHLC_RESEARCH_PROXY_NOT_PAPER_FILL"
+    assert outcome["paper_fill_confirmed"] is False
+    assert outcome["performance_eligible"] is False
+    assert outcome["sample_role"]=="OOS"
+    assert outcome["baseline_net_R"]==0.0
+    assert outcome["candidate_source_sha256"]==row["source_record_sha256"]
+    assert outcome["run_manifest_sha256"]==provenance["run_manifest_sha256"]
+    assert outcome["path_provenance_status"]=="VERIFIED_CHAIN_V1"
+    assert outcome["one_minute_candle_count"]==2
+    assert outcome["one_minute_path_sha256"]!=outcome["entry_1m_candle_sha256"]
+    assert outcome["max_hold_minutes"]==paper.MAX_HOLD_MINUTES
+
+
+def test_legacy_indicator_position_does_not_get_a_fabricated_1m_path():
+    position={"candidate_event_id":"legacy-candidate","hold_minutes":0}
+    paper._extend_1m_path(position,bar(1_800_000_000,60))
+    assert position["path_provenance_status"]=="LEGACY_PATH_INCOMPLETE"
+    assert position.get("one_minute_path_sha256") is None
+    assert position.get("one_minute_candle_count") is None
