@@ -102,8 +102,11 @@ def verify_password(password: str, encoded: str) -> bool:
 
 def _cookie(headers, name):
     try:
+        cookie_headers = headers.get_all("Cookie", [])
+        if len(cookie_headers) > 1:
+            return None
         jar = SimpleCookie()
-        jar.load(headers.get("Cookie", ""))
+        jar.load(cookie_headers[0] if cookie_headers else "")
         return jar[name].value if name in jar else None
     except Exception:
         return None
@@ -114,10 +117,15 @@ def _digest(token):
 
 
 def _host_origin_ok(handler, expected):
-    host = handler.headers.get("Host", "")
+    host_headers = handler.headers.get_all("Host", [])
+    origin_headers = handler.headers.get_all("Origin", [])
+    fetch_headers = handler.headers.get_all("Sec-Fetch-Site", [])
+    if len(host_headers) != 1 or len(origin_headers) > 1 or len(fetch_headers) > 1:
+        return False
+    host = host_headers[0]
     if not host or not hmac.compare_digest(host.casefold(), expected.casefold()):
         return False
-    origin = handler.headers.get("Origin")
+    origin = origin_headers[0] if origin_headers else None
     if origin:
         try:
             parsed = urlsplit(origin)
@@ -306,6 +314,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.error(429, "request_rate_limited")
         body = b""
         if method == "POST":
+            if len(self.headers.get_all("Content-Type", [])) > 1:
+                return self.error(400, "duplicate_content_type")
             if path == "/api/mother-chat/logout":
                 lengths = self.headers.get_all("Content-Length", [])
                 if self.headers.get("Transfer-Encoding") or lengths not in ([], ["0"]):
