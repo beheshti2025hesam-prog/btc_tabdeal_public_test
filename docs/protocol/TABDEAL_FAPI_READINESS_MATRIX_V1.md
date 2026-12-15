@@ -67,9 +67,11 @@ These safeguards do not establish exchange-side permissions or live endpoint cor
 - No API credentials were read and no authenticated exchange request was made for this assessment.
 - No production service, timer, VPS runtime, or active release was changed.
 
-## Primary source
+## Primary source — pinned revision
 
-Official Tabdeal Python SDK, `tabdeal/future.py` (inspected 2026-12-15):  
-https://github.com/Tabdeal-Exchange/tabdeal-python/blob/master/tabdeal/future.py
+Official Tabdeal Python SDK, `tabdeal/future.py`:
+https://github.com/Tabdeal-Exchange/tabdeal-python/blob/5d414c3997143b32b933366678a67a72698320c1/tabdeal/future.py
 
-The SDK's `master` URL is mutable. Before treating this matrix as a release artifact, pin the exact upstream commit and attach any applicable official API/Postman specification and response hashes.
+- Upstream commit: `5d414c3997143b32b933366678a67a72698320c1` (2026-05-10; message: `[fix] base_read_url for read apis`).
+- The GitHub commit API reports this commit's signature as **unsigned**. The revision is pinned for reproducibility, not asserted as cryptographically verified.
+- This SDK is supporting evidence only. Attach the formal API/Postman specification and exact response hashes before using this matrix as a release artifact.
