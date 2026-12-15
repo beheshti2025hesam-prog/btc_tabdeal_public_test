@@ -80,7 +80,7 @@ class GatewayPolicyTests(unittest.TestCase):
             self.assertTrue(gateway._login_rate_ok("203.0.113.1"))
 
     def test_gateway_startup_fails_closed_without_proxy_protocol(self):
-        with patch.dict(os.environ, {}, clear=True), patch.object(gateway.sys, "argv", ["gateway.py"]):
+        with patch.dict(os.environ, {"HES_GATEWAY_PUBLIC_HOST": "hes-test.example:8443", "HES_GATEWAY_PASSWORD_HASH": "test"}, clear=True), patch.object(gateway.sys, "argv", ["gateway.py"]):
             with self.assertRaisesRegex(SystemExit, "HES_GATEWAY_PROXY_PROTOCOL=2 is required"):
                 gateway.main()
 
