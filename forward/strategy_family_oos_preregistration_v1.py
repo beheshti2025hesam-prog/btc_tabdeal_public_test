@@ -196,8 +196,9 @@ def build_matched_baseline_event(
     candidate_time: int | float,
     baseline_net_R: int | float,
     baseline_source_sha256: str,
+    baseline_observed_at: str | None = None,
 ) -> dict[str, Any]:
-    """Validate a baseline adapter's result for one exact candidate timestamp."""
+    """Record a matched baseline only when its forward outcome has actually matured."""
     if not isinstance(candidate_event_id, str) or not candidate_event_id.strip():
         raise ValueError("OOS_BASELINE_CANDIDATE_ID_REQUIRED")
     if family_id not in ("trend_breakout", "range_mean_reversion"):
@@ -210,7 +211,11 @@ def build_matched_baseline_event(
         raise ValueError("OOS_BASELINE_NET_R_INVALID")
     if not _sha(baseline_source_sha256):
         raise ValueError("OOS_BASELINE_SOURCE_HASH_INVALID")
-    observed = datetime.fromtimestamp(float(candidate_time), tz=timezone.utc).isoformat()
+    candidate_dt = datetime.fromtimestamp(float(candidate_time), tz=timezone.utc)
+    observed_dt = _utc(baseline_observed_at) if baseline_observed_at is not None else datetime.now(timezone.utc)
+    created_dt = datetime.now(timezone.utc)
+    if observed_dt < candidate_dt or observed_dt > created_dt:
+        raise ValueError("OOS_BASELINE_OUTCOME_NOT_MATURED")
     payload = {
         "schema": BASELINE_SCHEMA,
         "event_type": "MATCHED_BASELINE_OUTCOME",
@@ -220,10 +225,10 @@ def build_matched_baseline_event(
         "family_id": family_id,
         "family_version": family_version,
         "candidate_time": float(candidate_time),
-        "baseline_observed_at": observed,
+        "baseline_observed_at": observed_dt.isoformat(),
         "baseline_net_R": float(baseline_net_R),
         "baseline_source_sha256": baseline_source_sha256,
-        "created_at": datetime.now(timezone.utc).isoformat(),
+        "created_at": created_dt.isoformat(),
         "execution_enabled": False,
         "orders_placed": False,
     }
@@ -241,32 +246,33 @@ def validate_matched_baseline_event(event: Mapping[str, Any]) -> bool:
             return False
         if event.get("execution_enabled") is not False or event.get("orders_placed") is not False:
             return False
-        rebuilt = build_matched_baseline_event(
-            candidate_event_id=event["candidate_event_id"],
-            family_id=event["family_id"],
-            family_version=event["family_version"],
-            candidate_time=event["candidate_time"],
-            baseline_net_R=event["baseline_net_R"],
-            baseline_source_sha256=event["baseline_source_sha256"],
-        )
-        # created_at is an append-time fact and part of the stored digest.
-        payload = {key: value for key, value in dict(event).items()
-                   if key not in ("baseline_evidence_sha256",)}
+        candidate_id = event["candidate_event_id"]
+        if not isinstance(candidate_id, str) or not candidate_id.strip():
+            return False
+        if event.get("event_id") != "HES-BASELINE-" + hashlib.sha256(candidate_id.encode("utf-8")).hexdigest()[:24]:
+            return False
+        if event.get("baseline_match_id") != candidate_id:
+            return False
+        if event.get("family_id") not in ("trend_breakout", "range_mean_reversion"):
+            return False
+        if not isinstance(event.get("family_version"), str) or not event["family_version"].strip():
+            return False
+        if not _sha(event.get("baseline_source_sha256")) or not _sha(event.get("baseline_evidence_sha256")):
+            return False
+        candidate_time = float(event["candidate_time"])
+        if not math.isfinite(candidate_time):
+            return False
+        candidate_dt = datetime.fromtimestamp(candidate_time, tz=timezone.utc)
+        observed_dt = _utc(event.get("baseline_observed_at"))
+        created_dt = _utc(event.get("created_at"))
+        if observed_dt < candidate_dt or created_dt < observed_dt or created_dt > datetime.now(timezone.utc):
+            return False
+        payload = {key: value for key, value in dict(event).items() if key != "baseline_evidence_sha256"}
         digest = hashlib.sha256(
             json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode("utf-8")
         ).hexdigest()
-        candidate_time = float(event["candidate_time"])
-        created_at = _utc(event.get("created_at"))
-        expected_observed = datetime.fromtimestamp(candidate_time, tz=timezone.utc).isoformat()
-        return (
-            event.get("event_id") == rebuilt.get("event_id")
-            and event.get("baseline_match_id") == event.get("candidate_event_id")
-            and event.get("baseline_observed_at") == expected_observed
-            and created_at.timestamp() >= candidate_time
-            and created_at <= datetime.now(timezone.utc)
-            and event.get("baseline_evidence_sha256") == digest
-        )
-    except (KeyError, TypeError, ValueError, OverflowError):
+        return event.get("baseline_evidence_sha256") == digest
+    except (KeyError, TypeError, ValueError, OverflowError, OSError):
         return False
 
 
@@ -325,7 +331,7 @@ def assign_family_oos_candidate(
     registrations: Mapping[str, Mapping[str, Any]],
     baseline_events: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Bind a newly generated candidate to exactly one frozen OOS protocol and matched baseline."""
+    """Freeze TRAIN/OOS role at candidate time; baseline evidence may mature later."""
     family_id = candidate.get("strategy_family_id", candidate.get("family_id"))
     family_version = candidate.get("strategy_family_version", candidate.get("family_version"))
     try:
@@ -340,10 +346,7 @@ def assign_family_oos_candidate(
     for registration in registrations.values():
         if not validate_family_oos_preregistration(registration):
             raise ValueError("OOS_PREREGISTRATION_INVALID")
-        if (
-            registration.get("family_id") != family_id
-            or registration.get("family_version") != family_version
-        ):
+        if registration.get("family_id") != family_id or registration.get("family_version") != family_version:
             continue
         in_train = _utc(registration["train_start_at"]) <= timestamp <= _utc(registration["train_end_at"])
         in_oos = _utc(registration["oos_start_at"]) <= timestamp <= _utc(registration["oos_end_at"])
@@ -355,46 +358,39 @@ def assign_family_oos_candidate(
         raise ValueError("OOS_MULTIPLE_ACTIVE_PREREGISTRATIONS")
     registration, role = active[0]
     candidate_id = candidate.get("candidate_event_id", candidate.get("event_id"))
-    if candidate.get("source_manifest_sha256") != registration.get("source_manifest_sha256"):
-        result = dict(candidate)
-        result.update({"oos_assignment_status": "BLOCKED",
-                       "oos_assignment_reason": "OOS_CANDIDATE_SOURCE_MANIFEST_MISMATCH"})
-        return result
+    if not isinstance(candidate_id, str) or not candidate_id.strip():
+        raise ValueError("OOS_CANDIDATE_ID_REQUIRED")
     result = dict(candidate)
+    if candidate.get("source_manifest_sha256") != registration.get("source_manifest_sha256"):
+        result.update({
+            "oos_assignment_status": "BLOCKED",
+            "oos_assignment_reason": "OOS_CANDIDATE_SOURCE_MANIFEST_MISMATCH",
+        })
+        return result
+
+    baseline_status = "NOT_REQUIRED" if role == "TRAIN" else "PENDING"
     if role == "OOS":
-        baseline = (baseline_events or {}).get(candidate_id) if isinstance(candidate_id, str) else None
+        baseline = (baseline_events or {}).get(candidate_id)
         if baseline is not None:
             if not validate_matched_baseline_event(baseline):
                 raise ValueError("OOS_MATCHED_BASELINE_EVENT_INVALID")
             if (
-                baseline.get("family_id") != family_id
+                baseline.get("candidate_event_id") != candidate_id
+                or baseline.get("family_id") != family_id
                 or baseline.get("family_version") != family_version
                 or baseline.get("baseline_source_sha256") != registration.get("baseline_source_sha256")
                 or float(baseline.get("candidate_time")) != float(candidate.get("candidate_time"))
             ):
                 raise ValueError("OOS_MATCHED_BASELINE_BINDING_MISMATCH")
-            result.update({key: baseline[key] for key in (
-                "baseline_match_id", "baseline_observed_at", "baseline_net_R",
-                "baseline_source_sha256", "baseline_evidence_sha256"
-            )})
-        try:
-            baseline_time = _utc(result.get("baseline_observed_at"))
-            baseline_value = result.get("baseline_net_R")
-            baseline_ready = (
-                result.get("baseline_match_id") == candidate_id
-                and baseline_time == timestamp
-                and result.get("baseline_source_sha256") == registration.get("baseline_source_sha256")
-                and _sha(result.get("baseline_evidence_sha256"))
-                and isinstance(baseline_value, (int, float))
-                and not isinstance(baseline_value, bool)
-                and math.isfinite(float(baseline_value))
-            )
-        except (TypeError, ValueError, OverflowError):
-            baseline_ready = False
-        if not baseline_ready:
-            result.update({"oos_assignment_status": "BLOCKED",
-                           "oos_assignment_reason": "OOS_MATCHED_BASELINE_NOT_READY"})
-            return result
+            result.update({
+                "baseline_match_id": baseline["baseline_match_id"],
+                "baseline_observed_at": baseline["baseline_observed_at"],
+                "baseline_net_R": baseline["baseline_net_R"],
+                "baseline_source_sha256": baseline["baseline_source_sha256"],
+                "baseline_evidence_sha256": baseline["baseline_evidence_sha256"],
+            })
+            baseline_status = "MATCHED"
+
     result.update({
         "preregistration_id": registration["preregistration_id"],
         "preregistration_sha256": registration["preregistration_sha256"],
@@ -408,8 +404,10 @@ def assign_family_oos_candidate(
         "chronological_purged": True,
         "oos_assignment_status": "ASSIGNED",
         "oos_assignment_reason": None,
+        "baseline_evidence_status": baseline_status,
     })
     return result
+
 
 def verify_family_oos_assignment(
     outcome: Mapping[str, Any],
@@ -417,7 +415,7 @@ def verify_family_oos_assignment(
     registrations: Mapping[str, Mapping[str, Any]],
     baseline_events: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Derive and verify TRAIN/OOS role from frozen protocol and candidate time."""
+    """Verify immutable candidate-time role binding and, separately, matured baseline evidence."""
     prereg_id = outcome.get("preregistration_id")
     registration = registrations.get(prereg_id) if isinstance(prereg_id, str) else None
     if not isinstance(registration, Mapping) or not validate_family_oos_preregistration(registration):
@@ -435,9 +433,8 @@ def verify_family_oos_assignment(
         return {"valid": False, "reason": "OOS_CANDIDATE_FAMILY_MISMATCH"}
     if candidate.get("strategy_family_version", candidate.get("family_version")) != registration.get("family_version"):
         return {"valid": False, "reason": "OOS_CANDIDATE_VERSION_MISMATCH"}
-    if outcome.get("candidate_event_id") not in (
-        candidate.get("candidate_event_id"), candidate.get("event_id")
-    ):
+    candidate_id = str(candidate.get("candidate_event_id", candidate.get("event_id", "")))
+    if not candidate_id or outcome.get("candidate_event_id") != candidate_id:
         return {"valid": False, "reason": "OOS_CANDIDATE_LINK_MISMATCH"}
     if candidate.get("source_manifest_sha256") != registration.get("source_manifest_sha256"):
         return {"valid": False, "reason": "OOS_CANDIDATE_SOURCE_MANIFEST_MISMATCH"}
@@ -474,34 +471,62 @@ def verify_family_oos_assignment(
         return {"valid": False, "reason": "OOS_CANDIDATE_NOT_BOUND_AT_GENERATION"}
     if role == "TRAIN" and outcome.get("independent_oos") is not False:
         return {"valid": False, "reason": "TRAIN_OUTCOME_MUST_NOT_CLAIM_INDEPENDENT_OOS"}
+
+    baseline_event = None
     if role == "OOS":
         if baseline_events is not None:
-            baseline_event = baseline_events.get(str(candidate.get("candidate_event_id", candidate.get("event_id"))))
+            baseline_event = baseline_events.get(candidate_id)
+            if not isinstance(baseline_event, Mapping) or not validate_matched_baseline_event(baseline_event):
+                return {"valid": False, "reason": "OOS_MATCHED_BASELINE_EVENT_NOT_READY"}
+            try:
+                baseline_candidate_time = float(baseline_event.get("candidate_time"))
+                baseline_observed_at = _utc(baseline_event.get("baseline_observed_at"))
+                baseline_created_at = _utc(baseline_event.get("created_at"))
+            except (TypeError, ValueError, OverflowError):
+                return {"valid": False, "reason": "OOS_MATCHED_BASELINE_EVENT_INVALID"}
             if (
-                not isinstance(baseline_event, Mapping)
-                or not validate_matched_baseline_event(baseline_event)
-                or baseline_event.get("baseline_evidence_sha256") != candidate.get("baseline_evidence_sha256")
-                or baseline_event.get("baseline_evidence_sha256") != outcome.get("baseline_evidence_sha256")
-                or baseline_event.get("baseline_net_R") != candidate.get("baseline_net_R")
+                baseline_event.get("candidate_event_id") != candidate_id
+                or baseline_event.get("family_id") != registration.get("family_id")
+                or baseline_event.get("family_version") != registration.get("family_version")
                 or baseline_event.get("baseline_source_sha256") != registration.get("baseline_source_sha256")
+                or baseline_candidate_time != timestamp.timestamp()
+                or baseline_observed_at < timestamp
+                or baseline_created_at < baseline_observed_at
             ):
-                return {"valid": False, "reason": "OOS_MATCHED_BASELINE_LEDGER_BINDING_INVALID"}
+                return {"valid": False, "reason": "OOS_MATCHED_BASELINE_BINDING_INVALID"}
+            baseline_fields = {
+                "baseline_match_id": baseline_event["baseline_match_id"],
+                "baseline_observed_at": baseline_event["baseline_observed_at"],
+                "baseline_net_R": baseline_event["baseline_net_R"],
+                "baseline_source_sha256": baseline_event["baseline_source_sha256"],
+                "baseline_evidence_sha256": baseline_event["baseline_evidence_sha256"],
+            }
+            if any(outcome.get(key) != value for key, value in baseline_fields.items()):
+                return {"valid": False, "reason": "OOS_MATCHED_BASELINE_OUTCOME_LINK_INVALID"}
+            for key, value in baseline_fields.items():
+                if key in candidate and candidate.get(key) != value:
+                    return {"valid": False, "reason": "OOS_MATCHED_BASELINE_CANDIDATE_LINK_INVALID"}
+        else:
+            # Standalone contract callers may supply the same signed evidence inline;
+            # the production audit always passes the append-only baseline ledger.
+            try:
+                baseline_observed_at = _utc(outcome.get("baseline_observed_at"))
+                baseline_net_r = outcome.get("baseline_net_R")
+            except (TypeError, ValueError, OverflowError):
+                return {"valid": False, "reason": "OOS_MATCHED_BASELINE_EVIDENCE_INVALID"}
+            if (
+                outcome.get("baseline_match_id") != candidate_id
+                or baseline_observed_at < timestamp
+                or outcome.get("baseline_source_sha256") != registration.get("baseline_source_sha256")
+                or not _sha(outcome.get("baseline_evidence_sha256"))
+                or not isinstance(baseline_net_r, (int, float))
+                or isinstance(baseline_net_r, bool)
+                or not math.isfinite(float(baseline_net_r))
+            ):
+                return {"valid": False, "reason": "OOS_MATCHED_BASELINE_EVIDENCE_INVALID"}
         if outcome.get("independent_oos") is not True:
             return {"valid": False, "reason": "OOS_INDEPENDENCE_FLAG_MISSING"}
-        if (
-            outcome.get("baseline_match_id") != candidate.get("candidate_event_id", candidate.get("event_id"))
-            or _utc(outcome.get("baseline_observed_at")) != timestamp
-            or outcome.get("baseline_source_sha256") != registration.get("baseline_source_sha256")
-            or outcome.get("baseline_match_id") != candidate.get("baseline_match_id")
-            or outcome.get("baseline_observed_at") != candidate.get("baseline_observed_at")
-            or outcome.get("baseline_net_R") != candidate.get("baseline_net_R")
-            or outcome.get("baseline_evidence_sha256") != candidate.get("baseline_evidence_sha256")
-            or not _sha(candidate.get("baseline_evidence_sha256"))
-            or not isinstance(outcome.get("baseline_net_R"), (int, float))
-            or isinstance(outcome.get("baseline_net_R"), bool)
-            or not math.isfinite(float(outcome.get("baseline_net_R")))
-        ):
-            return {"valid": False, "reason": "OOS_MATCHED_BASELINE_EVIDENCE_INVALID"}
+
     return {
         "valid": True,
         "sample_role": role,
@@ -510,6 +535,7 @@ def verify_family_oos_assignment(
         "preregistration_sha256": registration["preregistration_sha256"],
         "source_manifest_sha256": registration["source_manifest_sha256"],
         "baseline_source_sha256": registration["baseline_source_sha256"] if role == "OOS" else None,
+        "baseline_evidence_sha256": baseline_event.get("baseline_evidence_sha256") if baseline_event else outcome.get("baseline_evidence_sha256"),
         "hypothesis_id": registration["hypothesis_id"],
         "multiple_testing_family": registration["multiple_testing_family"],
     }
