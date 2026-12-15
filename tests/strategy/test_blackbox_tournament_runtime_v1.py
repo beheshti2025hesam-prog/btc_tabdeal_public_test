@@ -72,7 +72,7 @@ def _write_family_fixture(root, outcomes, candidates, *, attributed_candidates=N
                     outcome["baseline_evidence_sha256"] = baseline["baseline_evidence_sha256"]
             baseline_events.append(baseline)
         (base / "strategy_family_matched_baseline_v1.jsonl").write_text(
-            "".join(json.dumps(x, sort_keys=True) + "\\n" for x in baseline_events)
+            "".join(json.dumps(x, sort_keys=True) + "\n" for x in baseline_events)
         )
         registration_map = {x["preregistration_id"]: x for x in registrations}
         baseline_map = {x["candidate_event_id"]: x for x in baseline_events}
