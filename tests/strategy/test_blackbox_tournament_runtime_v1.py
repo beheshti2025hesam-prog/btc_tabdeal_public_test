@@ -1,6 +1,7 @@
 import hashlib
 import hashlib
 import json
+import shutil
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from forward.blackbox_experience_memory_v1 import (
     canonical_sha256,
 )
 from forward.blackbox_tournament_runtime_v1 import run_competition_cycle
+from forward.strategy_v2_run_provenance_v1 import SOURCE_PATHS, create_run_manifest, source_manifest_sha256
 import forward.strategy_family_oos_preregistration_v1 as oos_contract
 from forward.strategy_family_oos_preregistration_v1 import (
     assign_family_oos_candidate, build_family_oos_preregistration, build_matched_baseline_event,
@@ -322,8 +324,21 @@ def test_paired_oos_tournament_accepts_only_preregistered_verified_evidence(tmp_
 def test_range_shadow_oos_is_observation_only_and_never_paper_performance(tmp_path):
     base = tmp_path / "data" / "forward"
     base.mkdir(parents=True)
-    source_sha = "a" * 64
     baseline_sha = "b" * 64
+    repository_root = Path(__file__).resolve().parents[2]
+    release_root = tmp_path / "releases" / ("a" * 40)
+    for relative in SOURCE_PATHS.values():
+        source = repository_root / relative
+        target = release_root / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+    manifest = create_run_manifest(
+        root=release_root,
+        service_name="strategy_policy_v2_forward_evaluator",
+        policy_version="test-policy-v1",
+        run_id="HESV2-range-shadow-0001",
+    )
+    source_sha = source_manifest_sha256(manifest)
     protocol = _oos_protocol(
         "range-prereg-001", source_sha, baseline_sha,
         "HES-RANGE-SHADOW-OOS-001", "range-multiple-testing-v1",
@@ -352,14 +367,15 @@ def test_range_shadow_oos_is_observation_only_and_never_paper_performance(tmp_pa
         "family_version": "range-v1",
         "source_manifest_sha256": source_sha,
         "source_record_sha256": "c" * 64,
-        "source_hashes": {"source": source_sha},
-        "run_manifest_sha256": "f" * 64,
-        "service_name": "strategy_policy_v2_forward_evaluator",
-        "policy_version": "test-policy-v1",
+        "source_hashes": manifest["source_hashes"],
+        "code_release_id": manifest["code_release_id"],
+        "run_manifest_sha256": manifest["run_manifest_sha256"],
+        "service_name": manifest["service_name"],
+        "policy_version": manifest["policy_version"],
         "preapproval_paper_eligible": False,
         "execution_enabled": False,
         "orders_placed": False,
-        "run_id": "range-run-001",
+        "run_id": manifest["run_id"],
     }
     candidate.update(assign_family_oos_candidate(
         candidate, {protocol["preregistration_id"]: protocol},
@@ -370,7 +386,8 @@ def test_range_shadow_oos_is_observation_only_and_never_paper_performance(tmp_pa
         "event_id": "range-shadow-outcome-001",
         "family_id": "range_mean_reversion",
         "family_version": "range-v1",
-        "run_id": "range-run-001",
+        "run_id": manifest["run_id"],
+        "code_release_id": manifest["code_release_id"],
         "candidate_event_id": candidate_id,
         "candidate_source_sha256": candidate["source_record_sha256"],
         "source_record_sha256": "d" * 64,
@@ -392,7 +409,7 @@ def test_range_shadow_oos_is_observation_only_and_never_paper_performance(tmp_pa
         "baseline_net_R": candidate["baseline_net_R"],
         "baseline_source_sha256": baseline_sha,
         "baseline_evidence_sha256": candidate["baseline_evidence_sha256"],
-        "source_hashes": {"source": source_sha},
+        "source_hashes": manifest["source_hashes"],
         "outcome": "wins",
         "outcome_semantics": "SHADOW_OHLC_RESEARCH_PROXY_NOT_PAPER_FILL",
         "paper_fill_confirmed": False,
@@ -407,6 +424,9 @@ def test_range_shadow_oos_is_observation_only_and_never_paper_performance(tmp_pa
     )
     (base / "strategy_family_matched_baseline_v1.jsonl").write_text(
         json.dumps(baseline, sort_keys=True) + "\n"
+    )
+    (base / "strategy_policy_v2_run_manifests_v2.jsonl").write_text(
+        json.dumps(manifest, sort_keys=True) + "\n"
     )
     report = {
         "schema": "hes_strategy_family_results_report_v1",
