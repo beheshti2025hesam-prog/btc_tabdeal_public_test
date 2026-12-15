@@ -22,7 +22,10 @@ pub fn validate_server_url(raw: &str) -> Result<Url, String> {
         return Err("Use the HES server origin only; paths are not accepted.".to_string());
     }
     if !matches!(parsed.port_or_known_default(), Some(443 | 8443)) {
-        return Err("The HES server must use HTTPS port 443 or the approved Funnel port 8443.".to_string());
+        return Err(
+            "The HES server must use HTTPS port 443 or the approved Funnel port 8443."
+                .to_string(),
+        );
     }
 
     let host = parsed
@@ -54,9 +57,7 @@ pub fn is_local_bootstrap(url: &Url) -> bool {
 
 pub fn is_allowed_navigation(url: &Url, expected_origin: Option<&str>) -> bool {
     match expected_origin {
-        Some(expected) => {
-            url.scheme() == "https" && url.origin().ascii_serialization() == expected
-        }
+        Some(expected) => url.scheme() == "https" && url.origin().ascii_serialization() == expected,
         None => is_local_bootstrap(url),
     }
 }
@@ -105,7 +106,12 @@ mod tests {
     #[test]
     fn rejects_embedded_credentials_and_nonstandard_ports() {
         assert!(validate_server_url("https://user:pass@app.example.com").is_err());
-        assert_eq!(validate_server_url("https://hes-app.tail27d155.ts.net:8443").unwrap().as_str(), "https://hes-app.tail27d155.ts.net:8443/");
+        assert_eq!(
+            validate_server_url("https://hes-app.tail27d155.ts.net:8443")
+                .unwrap()
+                .as_str(),
+            "https://hes-app.tail27d155.ts.net:8443/"
+        );
         assert!(validate_server_url("https://hes-app.tail27d155.ts.net:9443").is_err());
     }
 
@@ -140,7 +146,6 @@ mod tests {
             expected
         ));
     }
-
 
     #[test]
     fn navigation_pins_the_exact_funnel_port() {
