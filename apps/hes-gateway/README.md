@@ -51,12 +51,12 @@ sudo tailscale funnel status
 
 Funnel is available on all Tailscale plans but is currently beta, has non-configurable bandwidth limits, and makes the configured service reachable from the public Internet. PROXY protocol v2 is used so the gateway can rate-limit login attempts by the actual client IP instead of trusting an HTTP header. Never point it directly at dashboard port 8765. The gateway must be running and independently tested first. Port 443 remains assigned to private Tailscale Serve.
 
-Official documentation: https://tailscale.com/docs/features/tailscale-funnel
+Official documentation: https://tailscale.com/docs/reference/tailscale-cli/funnel
 
 ## Important deployment blockers
 
 - The active dashboard release route surface must be rechecked immediately before rollout; this allowlist is intentionally conservative.
-- The exact Funnel public hostname/port and PROXY v2 source-address path must be verified before setting the native app origin.
+- The exact Funnel public hostname/port and PROXY v2 source-address path must be verified before setting the native app origin. The CLI currently installed on the HES VPS is Tailscale 1.106.6; read-only status confirms the existing HTTPS 443 endpoint is tailnet-only and Funnel has not been enabled.
 - Tailscale admin policy may require explicit approval to enable Funnel.
 - Native app login, cookie persistence, sign-out and chat session behavior must pass on Windows WebView2, macOS WKWebView and Android System WebView.
 - This candidate is not deployed. No service, package, firewall, Tailscale Serve or public route is changed by these source files.
