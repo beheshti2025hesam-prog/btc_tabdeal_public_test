@@ -258,6 +258,8 @@ def _candidate_event(candidate: Mapping[str, Any], identity: Mapping[str, str]) 
         "hypothesis_id": candidate.get("hypothesis_id"),
         "multiple_testing_family": candidate.get("multiple_testing_family"),
         "sample_role": candidate.get("sample_role"),
+        "independent_oos": candidate.get("independent_oos"),
+        "chronological_purged": candidate.get("chronological_purged"),
         "preregistered": candidate.get("preregistered"),
         "hypothesis_status": candidate.get("hypothesis_status"),
         "oos_assignment_status": candidate.get("oos_assignment_status"),
