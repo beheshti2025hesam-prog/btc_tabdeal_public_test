@@ -199,7 +199,8 @@ def assign_family_oos_candidate(
         observed_at = _utc(candidate.get("observed_at"))
     except (TypeError, ValueError, OverflowError, OSError):
         raise ValueError("OOS_CANDIDATE_TIMESTAMP_INVALID")
-    if abs((observed_at - timestamp).total_seconds()) > 1:
+    delay = (observed_at - timestamp).total_seconds()
+    if delay < 0 or delay > 900:
         raise ValueError("OOS_CANDIDATE_TIMESTAMP_FIELDS_DISAGREE")
     active = []
     for registration in registrations.values():
@@ -264,7 +265,8 @@ def verify_family_oos_assignment(
         observed_at = _utc(candidate.get("observed_at"))
         train_start, train_end = _utc(registration["train_start_at"]), _utc(registration["train_end_at"])
         oos_start, oos_end = _utc(registration["oos_start_at"]), _utc(registration["oos_end_at"])
-        if abs((observed_at - timestamp).total_seconds()) > 1:
+        delay = (observed_at - timestamp).total_seconds()
+        if delay < 0 or delay > 900:
             return {"valid": False, "reason": "OOS_CANDIDATE_TIMESTAMP_FIELDS_DISAGREE"}
     except (KeyError, TypeError, ValueError, OverflowError, OSError):
         return {"valid": False, "reason": "OOS_TIMESTAMP_OR_WINDOW_INVALID"}
@@ -289,7 +291,7 @@ def verify_family_oos_assignment(
             return {"valid": False, "reason": "OOS_INDEPENDENCE_FLAG_MISSING"}
         if (
             outcome.get("baseline_match_id") != candidate.get("candidate_event_id", candidate.get("event_id"))
-            or outcome.get("baseline_observed_at") != candidate.get("observed_at")
+            or _utc(outcome.get("baseline_observed_at")) != timestamp
             or outcome.get("baseline_source_sha256") != registration.get("baseline_source_sha256")
             or not isinstance(outcome.get("baseline_net_R"), (int, float))
             or isinstance(outcome.get("baseline_net_R"), bool)
