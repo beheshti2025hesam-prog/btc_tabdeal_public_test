@@ -628,3 +628,34 @@ def test_execution_core_exception_fails_closed_before_paper_open(tmp_path):
     )
     assert snapshot.status == "VERIFIED"
     assert snapshot.event_count == 0
+
+
+def test_execution_core_close_does_not_report_closed_when_ledger_append_is_rejected(tmp_path, monkeypatch):
+    config_path, candidate_path, ledger_path = setup(tmp_path)
+    write_candidates(candidate_path, [candidate()])
+    adapter = PaperExecutionAdapter()
+    opened = run_paper_lifecycle_runtime(
+        candidates_path=candidate_path, ledger_path=ledger_path,
+        config_path=config_path, bars=[bar()],
+        observed_at=observed(1700000900), execution_adapter=adapter,
+    )
+    assert opened.status == "TRACKING"
+
+    def reject_close_append(self, **kwargs):
+        return False
+
+    monkeypatch.setattr(PaperPositionLedgerV1, "record_close", reject_close_append)
+    exit_bar = bar(1700000900, high="106", low="99.5", close="105")
+    blocked = run_paper_lifecycle_runtime(
+        candidates_path=candidate_path, ledger_path=ledger_path,
+        config_path=config_path, bars=[bar(), exit_bar],
+        observed_at=observed(1700001800), execution_adapter=adapter,
+    )
+
+    assert blocked.status == "BLOCKED"
+    assert blocked.lifecycle_results[0].reason_codes == (
+        "PAPER_CLOSE_EVENT_ALREADY_EXISTS",
+    )
+    assert blocked.snapshot.status == "VERIFIED"
+    assert len(blocked.snapshot.open_positions) == 1
+    assert blocked.snapshot.event_count == 1
