@@ -1,6 +1,10 @@
 use std::net::IpAddr;
 use url::Url;
 
+// Pin the first free HES deployment to the existing Tailscale device hostname.
+// A future host change must be reviewed and shipped as a client update.
+const APPROVED_HES_HOST: &str = "hes-app.tail27d155.ts.net";
+
 pub fn validate_server_url(raw: &str) -> Result<Url, String> {
     let parsed =
         Url::parse(raw.trim()).map_err(|_| "Enter a valid HTTPS server address.".to_string())?;
@@ -26,6 +30,9 @@ pub fn validate_server_url(raw: &str) -> Result<Url, String> {
         .ok_or_else(|| "The server address needs a hostname.".to_string())?;
     let host_lower = host.to_ascii_lowercase();
     let normalized_host = host_lower.trim_end_matches('.');
+    if host_lower.ends_with('.') || normalized_host != APPROVED_HES_HOST {
+        return Err("Only the approved HES server hostname is accepted.".to_string());
+    }
     if host.parse::<IpAddr>().is_ok()
         || normalized_host == "localhost"
         || normalized_host.ends_with(".localhost")
@@ -62,11 +69,16 @@ mod tests {
     #[test]
     fn accepts_https_public_domain_origin() {
         assert_eq!(
-            validate_server_url("https://app.example.com")
+            validate_server_url("https://hes-app.tail27d155.ts.net")
                 .unwrap()
                 .as_str(),
-            "https://app.example.com/"
+            "https://hes-app.tail27d155.ts.net/"
         );
+    }
+
+    #[test]
+    fn rejects_unapproved_public_hostname() {
+        assert!(validate_server_url("https://attacker.example.com").is_err());
     }
 
     #[test]
@@ -93,8 +105,8 @@ mod tests {
     #[test]
     fn rejects_embedded_credentials_and_nonstandard_ports() {
         assert!(validate_server_url("https://user:pass@app.example.com").is_err());
-        assert_eq!(validate_server_url("https://app.example.com:8443").unwrap().as_str(), "https://app.example.com:8443/");
-        assert!(validate_server_url("https://app.example.com:9443").is_err());
+        assert_eq!(validate_server_url("https://hes-app.tail27d155.ts.net:8443").unwrap().as_str(), "https://hes-app.tail27d155.ts.net:8443/");
+        assert!(validate_server_url("https://hes-app.tail27d155.ts.net:9443").is_err());
     }
 
     #[test]
