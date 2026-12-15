@@ -650,7 +650,23 @@ def verify_family_oos_assignment(
         # Trend/Range have no selected, immutable baseline implementation yet.
         # A caller-supplied digest plus a self-hashed ledger row is not source authenticity.
         # Keep their OOS evidence non-qualifying until a family-specific artifact resolver exists.
-        if registration.get("family_id") != "indicator_strategy" and not observation_only:
+        if observation_only:
+            # This exception is only for the isolated Range shadow-research audit.
+            # It must never qualify a Paper/performance outcome or another family.
+            if (
+                registration.get("family_id") != "range_mean_reversion"
+                or outcome.get("event_type") != "SHADOW_OUTCOME"
+                or outcome.get("outcome_semantics") != "SHADOW_OHLC_RESEARCH_PROXY_NOT_PAPER_FILL"
+                or outcome.get("paper_fill_confirmed") is not False
+                or outcome.get("performance_eligible") is not False
+                or outcome.get("execution_enabled") is not False
+                or outcome.get("orders_placed") is not False
+                or candidate.get("preapproval_paper_eligible") is not False
+                or candidate.get("execution_enabled") is not False
+                or candidate.get("orders_placed") is not False
+            ):
+                return {"valid": False, "reason": "OOS_OBSERVATION_ONLY_SCOPE_INVALID"}
+        elif registration.get("family_id") != "indicator_strategy":
             return {"valid": False, "reason": "OOS_BASELINE_SOURCE_NOT_VERIFIED"}
         if baseline_events is not None:
             baseline_event = baseline_events.get(candidate_id)
