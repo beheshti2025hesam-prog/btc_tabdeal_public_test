@@ -78,10 +78,8 @@ def build_family_oos_preregistration(
     prereg = datetime.now(timezone.utc)
     train_start, train_end = _utc(train_start_at), _utc(train_end_at)
     oos_start, oos_end = _utc(oos_start_at), _utc(oos_end_at)
-    if not train_start < train_end:
-        raise ValueError("OOS_TRAIN_WINDOW_INVALID")
-    if not train_end <= prereg < oos_start < oos_end:
-        raise ValueError("OOS_PREREGISTRATION_MUST_PRECEDE_OOS")
+    if not prereg < train_start < train_end < oos_start < oos_end:
+        raise ValueError("OOS_PREREGISTRATION_MUST_PRECEDE_TRAIN_AND_OOS")
     actual_gap = (oos_start - train_end).total_seconds()
     if actual_gap < purge_seconds:
         raise ValueError("OOS_PURGE_GAP_TOO_SHORT")
