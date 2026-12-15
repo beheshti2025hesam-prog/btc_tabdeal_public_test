@@ -85,7 +85,7 @@ Official references:
 - No direct public route to port 8765, internal data paths, SSH, Tailscale or system services.
 - Separate operator administration from end-user access. Tailscale remains for private maintenance only.
 - The existing Tailscale Serve listener on 443 must not be displaced until a tested edge coexistence/cutover and rollback plan exists.
-- A public DNS name / domain and final edge ownership remain unresolved. Do not invent a hostname, open ports, expose the service or weaken authentication to unblock packaging.
+- Tailscale Funnel is selected as the no-cost public-edge candidate; it supplies a tailnet-owned `ts.net` hostname without a purchased domain. The staging candidate uses HTTPS port 8443 so the current private Tailscale Serve listener on 443 remains untouched. Funnel is beta, has non-configurable bandwidth limits and is not an identity provider. The gateway must authenticate every route independently. No public Funnel route is enabled yet.
 
 ## 5. Work breakdown and evidence gates
 
@@ -153,3 +153,12 @@ The navigation guard has also been added: before configuration it permits only t
 - CI jobs have explicit time limits and a concurrency group that cancels superseded branch builds.
 - The current exact-origin navigation guard and local-only IPC capability are included in the branch; the most recent completed CI run still predates these changes. A fresh exact-head green run remains required.
 
+
+
+## 11. Free public edge and gateway prototype — 2026-12-15
+
+The user selected a no-cost path. Tailscale Funnel is now the chosen staging candidate instead of a paid-domain-dependent Cloudflare setup. It can provide a stable `.ts.net` HTTPS hostname on all Tailscale plans without requiring end users to install Tailscale. Funnel is beta and has non-configurable bandwidth limits. Since the current private Tailscale Serve listener owns port 443, the candidate public edge uses Funnel port 8443; the existing Serve configuration must not be changed.
+
+A standard-library Python gateway prototype now exists at `apps/hes-gateway/gateway.py`, with policy tests at `apps/hes-gateway/test_gateway.py`. It binds to 127.0.0.1:8766 and proxies only to the existing 127.0.0.1:8765 dashboard. It requires a generated PBKDF2 password hash and a verified public Host setting; issues random Secure/HttpOnly/SameSite=Strict sessions; includes logout; limits routes, methods, query keys, request/response sizes and request rates; and preserves the dashboard CSP and original Host/Origin semantics. The separate Mother Chat application token is not stored or reused by the gateway.
+
+The Tauri origin validator now allows HTTPS port 443 or 8443 only. Seven gateway policy tests passed on the VPS in an isolated temporary directory. No production checkout was modified, no gateway service or package was installed, no credential was generated, and Funnel was not enabled. Remaining gates: add full HTTP integration tests, reconcile the allowlist against the exact active dashboard release, obtain a user-chosen gateway password through the secure setup flow, complete CI and verify WebView cookie/session behavior on all three platforms.
