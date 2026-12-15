@@ -244,3 +244,32 @@ def test_restart_after_sealing_outcome_ledger_does_not_duplicate(tmp_path):
     assert second["new_records_added"] == 0
     assert len(rows) == 1
     assert rows[0]["event_id"] == rows[0]["outcome_id"]
+
+
+def test_blocked_directional_no_trade_is_not_plain_no_trade():
+    candles = [
+        candle(0, 100, 101, 99, 100),
+        candle(900, 100, 102, 99, 101),
+        candle(1800, 101, 103, 100, 102),
+        candle(2700, 102, 104, 101, 103),
+    ]
+    blocked = {
+        "event_id": "blocked-directional",
+        "observed_at": "1970-01-01T00:15:00+00:00",
+        "decision": "NO_TRADE",
+        "decision_class": "BLOCKED",
+        "proposal_direction": "LONG",
+        "symbol": "BTC_USDT",
+    }
+    plain = {
+        "event_id": "plain-no-trade",
+        "observed_at": "1970-01-01T00:15:00+00:00",
+        "decision": "NO_TRADE",
+        "decision_class": "NO_TRADE",
+        "proposal_direction": "NONE",
+        "symbol": "BTC_USDT",
+    }
+    blocked_out = mod.evaluate_no_trade(blocked, candles, horizons={"30m": 1800})[0]
+    plain_out = mod.evaluate_no_trade(plain, candles, horizons={"30m": 1800})[0]
+    assert blocked_out["decision_class"] == "BLOCKED"
+    assert plain_out["decision_class"] == "NO_TRADE"
