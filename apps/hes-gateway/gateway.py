@@ -6,7 +6,7 @@ from collections import defaultdict, deque
 from http.client import HTTPConnection
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-import base64, hashlib, hmac, json, os, secrets, sys, time
+import base64, hashlib, hmac, json, os, secrets, sys, time, traceback
 from threading import RLock
 from urllib.parse import parse_qsl, urlsplit
 
@@ -339,6 +339,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_body(response.status, payload, content_type, response_headers)
         except Exception as exc:
             sys.stderr.write("hes-gateway upstream failure: %s\\n" % type(exc).__name__)
+            traceback.print_exc(file=sys.stderr)
             self.error(502, "upstream_unavailable")
         finally:
             conn.close()
