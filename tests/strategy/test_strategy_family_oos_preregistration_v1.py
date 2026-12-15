@@ -271,6 +271,31 @@ def test_assignment_derives_oos_from_candidate_time_and_checks_matched_baseline(
     assert verified["reason"] == "OOS_BASELINE_SOURCE_NOT_VERIFIED"
 
 
+def test_observation_only_exception_cannot_bypass_other_family_baseline_gate(tmp_path):
+    protocol, _, oos_start = _protocol(tmp_path)
+    candidate_time = (oos_start + timedelta(seconds=5)).timestamp()
+    outcome, candidate = _rows(protocol, candidate_time, role="OOS")
+    outcome.update({
+        "event_type": "SHADOW_OUTCOME",
+        "outcome_semantics": "SHADOW_OHLC_RESEARCH_PROXY_NOT_PAPER_FILL",
+        "paper_fill_confirmed": False,
+        "performance_eligible": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+    })
+    candidate.update({
+        "preapproval_paper_eligible": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+    })
+    rejected = verify_family_oos_assignment(
+        outcome, candidate, {protocol["preregistration_id"]: protocol},
+        {"candidate-001": {}}, observation_only=True,
+    )
+    assert rejected["valid"] is False
+    assert rejected["reason"] == "OOS_OBSERVATION_ONLY_SCOPE_INVALID"
+
+
 def test_caller_cannot_relabel_train_timestamp_as_oos(tmp_path):
     protocol, train_end, _ = _protocol(tmp_path)
     candidate_time = (train_end - timedelta(seconds=5)).timestamp()
