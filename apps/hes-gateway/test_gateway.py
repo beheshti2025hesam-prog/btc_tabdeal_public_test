@@ -72,6 +72,7 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'")
+            self.send_header("Set-Cookie", "hes_gateway_session=upstream-forgery; Path=/; Secure; HttpOnly; SameSite=Strict")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -163,20 +164,24 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("خروج / Sign out".encode("utf-8"), body)
         self.assertEqual(headers.get("Content-Security-Policy"), "default-src 'self'; script-src 'self'")
+        self.assertNotIn("hes_gateway_session", headers.get("Set-Cookie", ""))
         self.assertEqual(self.upstream.seen_host, self.host)
         self.assertEqual(self.upstream.seen_origin, "https://" + self.host)
 
         chat_body = '{"token":"not-a-real-chat-token"}'
         status, chat_headers, chat_payload = self.request(
             "POST", "/api/mother-chat/session", body=chat_body,
-            headers={"Cookie": token, "Origin": "https://" + self.host,
+            headers={"Cookie": token + "; hes_mother_session=chat-token; theme=dark",
+                     "Origin": "https://" + self.host,
                      "Content-Type": "application/json", "Content-Length": str(len(chat_body))},
         )
         self.assertEqual(status, 200)
         self.assertEqual(chat_payload, b'{"status":"OK"}')
         self.assertEqual(self.upstream.post_host, self.host)
         self.assertEqual(self.upstream.post_origin, "https://" + self.host)
-        self.assertIn(gateway.SESSION_COOKIE, self.upstream.post_cookie)
+        self.assertNotIn(gateway.SESSION_COOKIE, self.upstream.post_cookie or "")
+        self.assertIn("hes_mother_session=chat-token", self.upstream.post_cookie or "")
+        self.assertIn("theme=dark", self.upstream.post_cookie or "")
         self.assertIn("hes_mother_session=chat-session", chat_headers.get("Set-Cookie", ""))
 
         status, chat_logout_headers, _ = self.request(
