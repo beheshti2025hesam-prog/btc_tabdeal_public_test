@@ -275,3 +275,21 @@ The 2026-11-22 live observation found a bearish trend-family SHORT candidate, bu
 - `hes-readonly-dashboard.service` restarted and is active. `/api/mother`, dashboard panel, JavaScript, and official HES emblem/footer logo asset smoke checks passed.
 - Live API remains `BLOCKED_RISK_VETO / NO_TRADE`: News Radar is READY but has partial coverage and `HIGH_IMPACT_NEWS_REQUIRES_CONFIRMATION`; current family lane has zero qualifying Trend candidates. Range is explicitly `RESEARCH_ONLY_NOT_PROMOTED`. Audit witness verified; execution, orders and capital mutation remain false.
 - Deployment-branch regression: 1,626 passed, 84 subtests passed. This is not a live-policy activation or trading authorization.
+
+## 2026-12-15 — Cross-platform standalone application: current verified implementation status
+
+The earlier 2026-10-25 statement that the production frontend repository/entry point was unresolved is historical and is superseded by the later live VPS and GitHub evidence. The active dashboard release is served from the HES project release tree and contains web/dashboard.py plus web/static assets; GitHub also contains the dashboard source and the active visual-identity PR #661.
+
+Read-only inventory on 2026-12-15 verified:
+- dashboard service runs Python web.dashboard and binds only to 127.0.0.1:8765;
+- the active dashboard release pointer is dashboard-current -> releases/hes-dashboard-forward-20261213-visual-first-v1;
+- Tailscale Serve is tailnet-only;
+- the dashboard GET API projections do not have a global end-user authentication layer;
+- no PWA/native installer/Android APK packaging project existed in the active release;
+- the VPS Git checkout was heavily dirty, so it was not edited and production pointers/services were left unchanged.
+
+Implementation has started on branch feat/hes-cross-platform-client-v1-20261215. The first Tauri 2 client bootstrap prototype, URL validation tests, platform build workflow and architecture/dashboard contracts are being added in isolation. This is not a production app, public gateway or completed platform build.
+
+APP0 inventory is complete. APP1 secure gateway design and APP2 client prototype are in progress. Do not expose port 8765 or replace Tailscale Serve on port 443 until the public HTTPS edge, complete API authentication, coexistence and rollback are proven. Existing P0 trading-evidence, capital-protection and security gates retain precedence. No live trading permission changes are authorized.
+
+Canonical architecture: docs/architecture/HES_CROSS_PLATFORM_STANDALONE_APPLICATION_V1.md.
