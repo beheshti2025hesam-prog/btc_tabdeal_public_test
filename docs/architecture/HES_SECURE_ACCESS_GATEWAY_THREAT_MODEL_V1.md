@@ -201,3 +201,13 @@ Before enabling Funnel:
 - If the host cannot enforce this distinction safely, replace the trust design with an authenticated local ingress boundary before public exposure.
 
 No firewall or host configuration has been changed. Funnel remains disabled. This is an additional release blocker, not a reason to weaken the gateway password or publish the dashboard directly.
+
+
+### Read-only VPS validation of the local boundary
+
+The sole HES VPS was inspected without changing host configuration:
+- tailscaled runs as root (systemd User is unset; observed process user is root).
+- The active inet filter input chain currently accepts all loopback traffic with an unconditional iifname "lo" accept; therefore, if the Gateway were installed on 127.0.0.1:8766, that current rule would not distinguish Tailscale from another local process.
+- Port 8766 is currently not listening and the Gateway is not installed.
+
+This confirms the local-origin concern is applicable to the actual host, not merely theoretical. Before deployment, add and validate a narrowly scoped local-output/socket-owner restriction so only the verified Tailscale daemon identity can connect to TCP 8766, or implement an equivalent authenticated local ingress boundary. Preserve the existing 443 Serve path and all current firewall rules except a separately reviewed minimal rule. Test both an allowed Tailscale connection and a denied unprivileged local connection. No firewall rule was added or changed.
