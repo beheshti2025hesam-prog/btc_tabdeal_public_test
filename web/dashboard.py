@@ -19,6 +19,7 @@ from forward.trade_journal_view_v1 import configured_decision_journal, JournalPr
 from core.market_intelligence.news_brain import MarketContext, NewsIntelligenceBrain
 from core.market_intelligence.news_monitor import NewsMonitorV1
 from web.strategy_v2_dashboard_view import read_strategy_v2_dashboard, StrategyV2DashboardError
+from web.opportunity_performance_dashboard_view import read_opportunity_performance_dashboard, OpportunityPerformanceDashboardError
 from web.mother_runtime_dashboard_view import read_mother_runtime_dashboard, MotherRuntimeDashboardError
 from web.mother_chat_v1 import MotherChatError, MotherChatSecurityV1, build_chat_response, read_json_body
 from web.hoshyar_local_v1 import HoshyarConversationMemoryV1, HoshyarLocalAssistantV1, HoshyarLocalError, HoshyarLocalLLMV1
