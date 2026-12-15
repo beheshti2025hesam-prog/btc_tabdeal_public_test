@@ -122,12 +122,13 @@ form.addEventListener("submit", async (event) => {
       throw new Error(messages[language].bridgeError);
     }
 
-    await invoke("connect_to_server", { serverUrl });
     try {
+      // Save on the local bootstrap origin before native navigation changes the webview origin.
       window.localStorage.setItem(STORAGE_KEY, serverUrl);
     } catch {
       // The address is non-secret; failure to persist must not block this connection.
     }
+    await invoke("connect_to_server", { serverUrl });
   } catch (error) {
     status.textContent = error instanceof Error ? error.message : messages[language].connectionError;
     button.disabled = false;
