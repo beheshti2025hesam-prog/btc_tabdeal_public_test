@@ -4,6 +4,7 @@ import pytest
 
 from forward.strategy_family_oos_preregistration_v1 import (
     append_family_oos_preregistration,
+    assign_family_oos_candidate,
     build_family_oos_preregistration,
     verify_family_oos_assignment,
 )
@@ -115,6 +116,35 @@ def test_protocol_rejects_insufficient_purge_gap():
             multiple_testing_family="trend-breakout-v1",
         )
 
+
+
+def test_candidate_assignment_waits_for_verified_matched_baseline(tmp_path):
+    protocol, _, oos_start = _protocol(tmp_path)
+    candidate_time = (oos_start + timedelta(seconds=5)).timestamp()
+    observed = datetime.fromtimestamp(candidate_time, tz=timezone.utc).isoformat()
+    candidate = {
+        "event_id": "candidate-001", "candidate_event_id": "candidate-001",
+        "candidate_time": candidate_time, "observed_at": observed,
+        "strategy_family_id": protocol["family_id"],
+        "strategy_family_version": protocol["family_version"],
+        "source_manifest_sha256": protocol["source_manifest_sha256"],
+    }
+    registrations = {protocol["preregistration_id"]: protocol}
+    blocked = assign_family_oos_candidate(candidate, registrations)
+    assert blocked["oos_assignment_status"] == "BLOCKED"
+    assert blocked["oos_assignment_reason"] == "OOS_MATCHED_BASELINE_NOT_READY"
+    assert "sample_role" not in blocked
+
+    candidate.update({
+        "baseline_match_id": "candidate-001",
+        "baseline_observed_at": observed,
+        "baseline_source_sha256": protocol["baseline_source_sha256"],
+        "baseline_net_R": 0.15,
+    })
+    assigned = assign_family_oos_candidate(candidate, registrations)
+    assert assigned["oos_assignment_status"] == "ASSIGNED"
+    assert assigned["sample_role"] == "OOS"
+    assert assigned["preregistration_sha256"] == protocol["preregistration_sha256"]
 
 def test_assignment_derives_oos_from_candidate_time_and_checks_matched_baseline(tmp_path):
     protocol, _, oos_start = _protocol(tmp_path)
