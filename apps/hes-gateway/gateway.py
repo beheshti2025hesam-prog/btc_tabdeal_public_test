@@ -189,7 +189,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Frame-Options", "DENY")
-        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+        if not any(key.casefold() == "content-security-policy" for key, _ in headers):
+            self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
         for key, value in headers:
             self.send_header(key, value)
         self.end_headers()
@@ -213,7 +214,8 @@ class Handler(BaseHTTPRequestHandler):
             return None
         if size < 0 or size > maximum:
             return None
-        return self.rfile.read(size)
+        body = self.rfile.read(size)
+        return body if len(body) == size else None
 
     def authenticated_token(self):
         token = _cookie(self.headers, SESSION_COOKIE)
@@ -236,7 +238,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         expected = os.environ.get("HES_GATEWAY_PUBLIC_HOST", "").strip()
-        if not expected or not _host_origin_ok(self, expected):
+        if not expected or not self.headers.get("Origin") or not _host_origin_ok(self, expected):
             return self.error(403, "host_or_origin_rejected")
         try:
             parsed = urlsplit(self.path)
@@ -329,7 +331,7 @@ class Handler(BaseHTTPRequestHandler):
             if len(payload) > MAX_RESPONSE:
                 return self.error(502, "upstream_response_too_large")
             response_headers = [(n, v) for n, v in response.getheaders()
-                                if n.casefold() in {"set-cookie", "location"}]
+                                if n.casefold() in {"set-cookie", "location", "content-security-policy"}]
             content_type = next((v for n, v in response.getheaders()
                                  if n.casefold() == "content-type"), "application/octet-stream")
             self.send_body(response.status, payload, content_type, response_headers)
