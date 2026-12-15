@@ -67,10 +67,17 @@ def _write_family_fixture(root, outcomes, candidates, *, attributed_candidates=N
                 baseline_net_R=candidate["baseline_net_R"],
                 baseline_source_sha256=candidate["baseline_source_sha256"],
             )
-            candidate["baseline_evidence_sha256"] = baseline["baseline_evidence_sha256"]
+            baseline_fields = {
+                "baseline_match_id": baseline["baseline_match_id"],
+                "baseline_observed_at": baseline["baseline_observed_at"],
+                "baseline_net_R": baseline["baseline_net_R"],
+                "baseline_source_sha256": baseline["baseline_source_sha256"],
+                "baseline_evidence_sha256": baseline["baseline_evidence_sha256"],
+            }
+            candidate.update(baseline_fields)
             for outcome in outcomes:
                 if outcome.get("candidate_event_id") == candidate["candidate_event_id"]:
-                    outcome["baseline_evidence_sha256"] = baseline["baseline_evidence_sha256"]
+                    outcome.update(baseline_fields)
             baseline_events.append(baseline)
         (base / "strategy_family_matched_baseline_v1.jsonl").write_text(
             "".join(json.dumps(x, sort_keys=True) + "\n" for x in baseline_events)
