@@ -10,12 +10,16 @@ from forward.paper_ledger_outcome_projection_v1 import (
 )
 from forward.strategy_v2_run_provenance_v1 import (
     SOURCE_PATHS,
+    canonical_sha256,
     create_run_manifest,
+    source_manifest_sha256,
+    validate_run_manifest,
 )
 
 
 WATERMARK = 1_699_999_999
 OPEN_EPOCH = 1_700_000_000
+RELEASE_ID = "a" * 40
 
 
 def _iso(epoch):
@@ -52,12 +56,13 @@ def _candidate(*, candidate_id="candidate-1", side="LONG", candidate_time=OPEN_E
 
 
 def _run_manifest(tmp_path):
+    release_root = tmp_path / RELEASE_ID
     for relative in SOURCE_PATHS.values():
-        path = tmp_path / relative
+        path = release_root / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(relative, encoding="utf-8")
     return create_run_manifest(
-        root=tmp_path,
+        root=release_root,
         service_name="strategy_policy_v2_forward_evaluator",
         policy_version="test-policy-v1",
         run_id="HESV2-run-test-0001",
@@ -163,7 +168,7 @@ def test_provenance_requires_exact_verified_run_manifest(tmp_path):
     verified = _project(
         candidate=candidate,
         run_manifest_rows=[manifest],
-        run_manifest_roots={manifest["code_release_id"]: tmp_path},
+        run_manifest_roots={manifest["code_release_id"]: tmp_path / RELEASE_ID},
     )[0]
     assert verified["run_manifest_verified"] is True
     assert verified["provenance_complete"] is True
@@ -174,7 +179,7 @@ def test_provenance_requires_exact_verified_run_manifest(tmp_path):
     rejected = _project(
         candidate=tampered,
         run_manifest_rows=[manifest],
-        run_manifest_roots={manifest["code_release_id"]: tmp_path},
+        run_manifest_roots={manifest["code_release_id"]: tmp_path / RELEASE_ID},
     )[0]
     assert rejected["run_manifest_verified"] is False
     assert rejected["provenance_complete"] is False
@@ -187,7 +192,7 @@ def test_duplicate_run_manifest_identity_is_ambiguous_and_rejected(tmp_path):
     row = _project(
         candidate=candidate,
         run_manifest_rows=[manifest, manifest],
-        run_manifest_roots={manifest["code_release_id"]: tmp_path},
+        run_manifest_roots={manifest["code_release_id"]: tmp_path / RELEASE_ID},
     )[0]
     assert row["run_manifest_verified"] is False
     assert row["provenance_complete"] is False
@@ -197,12 +202,12 @@ def test_provenance_rejects_release_source_file_tampering(tmp_path):
     manifest = _run_manifest(tmp_path)
     candidate = _candidate_with_manifest(manifest)
     relative = next(iter(SOURCE_PATHS.values()))
-    (tmp_path / relative).write_text("tampered source", encoding="utf-8")
+    (tmp_path / RELEASE_ID / relative).write_text("tampered source", encoding="utf-8")
 
     row = _project(
         candidate=candidate,
         run_manifest_rows=[manifest],
-        run_manifest_roots={manifest["code_release_id"]: tmp_path},
+        run_manifest_roots={manifest["code_release_id"]: tmp_path / RELEASE_ID},
     )[0]
     assert row["run_manifest_verified"] is False
     assert row["provenance_complete"] is False
@@ -212,12 +217,34 @@ def test_provenance_rejects_source_symlink_escape(tmp_path):
     manifest = _run_manifest(tmp_path)
     candidate = _candidate_with_manifest(manifest)
     relative = next(iter(SOURCE_PATHS.values()))
-    source = tmp_path / relative
-    outside = tmp_path.parent / "hes-outside-source-fixture"
+    source = tmp_path / RELEASE_ID / relative
+    outside = tmp_path / "hes-outside-source-fixture"
     outside.write_text("outside release root", encoding="utf-8")
     source.unlink()
     source.symlink_to(outside)
 
+    row = _project(
+        candidate=candidate,
+        run_manifest_rows=[manifest],
+        run_manifest_roots={manifest["code_release_id"]: tmp_path / RELEASE_ID},
+    )[0]
+    assert row["run_manifest_verified"] is False
+    assert row["provenance_complete"] is False
+
+
+
+def test_manifest_rejects_path_like_release_identity_even_with_recomputed_hashes(tmp_path):
+    manifest = _run_manifest(tmp_path)
+    tampered = dict(manifest)
+    tampered["code_release_id"] = "nested/release"
+    tampered["source_manifest_sha256"] = source_manifest_sha256(tampered)
+    tampered["run_manifest_sha256"] = canonical_sha256(tampered)
+    assert validate_run_manifest(tampered) is False
+
+
+def test_source_verifier_requires_exact_release_directory_name(tmp_path):
+    manifest = _run_manifest(tmp_path)
+    candidate = _candidate_with_manifest(manifest)
     row = _project(
         candidate=candidate,
         run_manifest_rows=[manifest],
@@ -226,6 +253,15 @@ def test_provenance_rejects_source_symlink_escape(tmp_path):
     assert row["run_manifest_verified"] is False
     assert row["provenance_complete"] is False
 
+
+def test_run_manifest_creation_rejects_non_commit_release_directory(tmp_path):
+    with pytest.raises(ValueError, match="invalid immutable code_release_id"):
+        create_run_manifest(
+            root=tmp_path,
+            service_name="strategy_policy_v2_forward_evaluator",
+            policy_version="test-policy-v1",
+            run_id="HESV2-run-test-0001",
+        )
 
 def test_pre_activation_ledger_history_is_never_backfilled():
     rows = _project(watermark=OPEN_EPOCH)
