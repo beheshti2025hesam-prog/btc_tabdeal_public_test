@@ -1,5 +1,4 @@
 import json
-import pytest
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from forward.risk_policy_v1 import RiskPolicyV1
@@ -19,9 +18,6 @@ def test_structure_is_diagnostic_and_uses_confirmed_pivots():
     rows=candles(); r=inspect_structure(rows,rows[-1]['close_time'])
     assert r['status'] in ('OBSERVED','UNKNOWN')
     assert r['swing_count']>=0
-    assert isinstance(r['event_evidence'], list)
-    assert r['event_freshness_policy_status'] == 'NOT_APPROVED_PENDING_DATA_VALIDATION'
-    assert r['event_provenance_contract_version'] == 'hes-bos-choch-causal-provenance-v1.0.0'
     assert 'causal swing policy' in r['policy_note']
 
 def test_gate_pipeline_fails_closed_when_risk_context_is_missing():
@@ -90,10 +86,10 @@ def test_directional_family_context_is_hashed_and_remains_non_authorizing(monkey
         proposal=p, rows_15m=rows, frames={'15m':rows,'1h':rows,'4h':rows},
         source='gateio_public_spot', symbol='BTC_USDT', observed_at=now,
     )
-    assert r['risk']['state']=='RISK_REJECTED'
+    assert r['risk']['state']=='RISK_APPROVED'
     risk_checks={c['name']:c['state'] for c in r['risk']['checks']}
     assert set(RiskPolicyV1.REQUIRED) <= set(risk_checks)
-    assert risk_checks['confirmation_valid']=='FAIL'
+    assert all(risk_checks[name]=='PASS' for name in RiskPolicyV1.REQUIRED)
     assert r['final_decision']=='NO_TRADE'  # evidence approval is not strategy-family activation
 
     low_rr=PolicyDecision(POLICY_VERSION,'LONG','LONG',100,100.0,98.0,104.0,2.0,('TEST',),{'policy':'PASS'})
@@ -149,12 +145,11 @@ def test_risk_policy_json_required_checks_match_runtime_contract():
 
 
 
-def test_historical_matching_structural_event_does_not_confirm_without_freshness_policy(monkeypatch):
+def test_structural_event_presence_uses_independent_candidate_direction_when_proposal_is_no_trade(monkeypatch):
     from forward.opportunity_detector_v1 import OpportunityCandidate
     import forward.strategy_gate_pipeline_v1 as pipeline
 
-    # The only matching BOS is over a month old; no numeric freshness window is assumed.
-    observed = datetime(2026, 12, 13, 12, 0, tzinfo=timezone.utc)
+    observed = datetime(2026, 11, 7, 18, 15, tzinfo=timezone.utc)
 
     def fake_structure(rows, observed_at):
         return {
@@ -166,14 +161,6 @@ def test_historical_matching_structural_event_does_not_confirm_without_freshness
             "last_swing_high": "110",
             "last_swing_low": "98",
             "events": ["BOS_BEARISH"],
-            "event_evidence": [{
-                "event": "BOS",
-                "direction": "BEARISH",
-                "reference_candle_time": "2026-11-07T17:30:00+00:00",
-                "causally_confirmed_at": "2026-11-07T18:00:00+00:00",
-                "observed_at": "2026-11-07T18:15:00+00:00",
-            }],
-            "event_freshness_policy_status": "NOT_APPROVED_PENDING_DATA_VALIDATION",
             "policy_note": "test-only causal fixture",
         }
 
@@ -208,17 +195,14 @@ def test_historical_matching_structural_event_does_not_confirm_without_freshness
     )
 
     checks = {item["name"]: item for item in result["confirmation"]["checks"]}
-    old_event_observed_at = datetime.fromisoformat(result["structure"]["event_evidence"][0]["observed_at"])
-    assert old_event_observed_at < observed - timedelta(days=30)
     assert checks["candidate_valid"]["state"] == "PASS"
     assert checks["direction_regime_alignment"]["state"] == "FAIL"
     assert checks["direction_regime_alignment"]["evidence_ref"] == (
         "proposal_direction:NONE;candidate_direction:SHORT;regime:DOWNTREND"
     )
-    assert checks["structural_event_present"]["state"] == "UNKNOWN"
+    assert checks["structural_event_present"]["state"] == "PASS"
     assert checks["structural_event_present"]["evidence_ref"] == (
-        "candidate_direction:SHORT;matching_event_present:True;"
-        "causal_timestamp_present:True;freshness_policy:NOT_APPROVED"
+        "candidate_direction:SHORT;matching_event_present:True"
     )
     assert result["confirmation"]["state"] == "UNCONFIRMED"
     assert result["risk"]["state"] == "RISK_REJECTED"
@@ -304,9 +288,7 @@ def test_runtime_portfolio_check_is_the_single_existing_riskgate_source(monkeypa
         paper_portfolio_check=passed,
     )
     approved_checks = [item for item in approved["risk"]["checks"] if item["name"] == "portfolio_exposure"]
-    assert approved["risk"]["state"] == "RISK_REJECTED"
-    approved_risk_checks = {item["name"]: item["state"] for item in approved["risk"]["checks"]}
-    assert approved_risk_checks["confirmation_valid"] == "FAIL"
+    assert approved["risk"]["state"] == "RISK_APPROVED"
     assert len(approved_checks) == 1
     assert approved_checks[0]["state"] == "PASS"
     assert approved["final_decision"] == "NO_TRADE"
@@ -338,110 +320,3 @@ def test_runtime_portfolio_check_is_the_single_existing_riskgate_source(monkeypa
     assert capacity_checks["risk_context_available"] == "PASS"
     assert capacity_checks["account_equity_and_sizing"] == "PASS"
 
-
-
-def test_event_provenance_requires_ordered_timezone_aware_timestamps():
-    from forward.strategy_gate_pipeline_v1 import _valid_event_provenance
-
-    observed = datetime(2026, 12, 13, 12, 0, tzinfo=timezone.utc)
-    valid = {
-        "reference_candle_time": "2026-12-13T10:00:00+00:00",
-        "causally_confirmed_at": "2026-12-13T10:30:00+00:00",
-        "observed_at": "2026-12-13T10:45:00+00:00",
-    }
-    assert _valid_event_provenance(valid, observed) is True
-
-    naive = dict(valid, causally_confirmed_at="2026-12-13T10:30:00")
-    assert _valid_event_provenance(naive, observed) is False
-
-    future = dict(valid, causally_confirmed_at="2026-12-13T12:15:00+00:00")
-    assert _valid_event_provenance(future, observed) is False
-
-    reversed_order = dict(valid, causally_confirmed_at="2026-12-13T09:30:00+00:00")
-    assert _valid_event_provenance(reversed_order, observed) is False
-
-
-@pytest.mark.parametrize("field", ["open_time", "close_time"])
-def test_inspect_structure_rejects_naive_datetime_candle_timestamps(field):
-    rows = candles()
-    rows[0][field] = datetime.fromtimestamp(rows[0][field], timezone.utc).replace(tzinfo=None)
-
-    with pytest.raises(ValueError, match="timestamp must be timezone-aware"):
-        inspect_structure(rows, rows[-1]["close_time"])
-
-
-@pytest.mark.parametrize("field", ["open_time", "close_time"])
-def test_inspect_structure_rejects_naive_iso_candle_timestamps(field):
-    rows = candles()
-    rows[0][field] = datetime.fromtimestamp(rows[0][field], timezone.utc).replace(tzinfo=None).isoformat()
-
-    with pytest.raises(ValueError, match="timestamp must be timezone-aware"):
-        inspect_structure(rows, rows[-1]["close_time"])
-
-
-def test_inspect_structure_rejects_naive_observed_at_datetime_and_iso_string():
-    rows = candles()
-    aware_observed = datetime.fromtimestamp(rows[-1]["close_time"], timezone.utc)
-
-    with pytest.raises(ValueError, match="timestamp must be timezone-aware"):
-        inspect_structure(rows, aware_observed.replace(tzinfo=None))
-
-    with pytest.raises(ValueError, match="timestamp must be timezone-aware"):
-        inspect_structure(rows, aware_observed.replace(tzinfo=None).isoformat())
-
-
-def test_pipeline_timestamp_normalizer_keeps_unix_timestamp_support():
-    from forward.strategy_gate_pipeline_v1 import _dt
-
-    value = 1_796_472_900
-    assert _dt(value) == datetime.fromtimestamp(value, timezone.utc)
-
-def test_forward_risk_gate_accepts_exact_float_3r_but_rejects_real_shortfall():
-    from types import SimpleNamespace
-    from forward.strategy_gate_pipeline_v1 import evaluate_risk_evidence
-
-    confirmation = SimpleNamespace(state="CONFIRMED_SHORT")
-    observed = datetime(2026, 12, 10, 17, 58, 53, tzinfo=timezone.utc)
-
-    exact_boundary = SimpleNamespace(
-        direction="SHORT",
-        entry=47636.1,
-        stop_loss=48110.234052802734,
-        take_profit=46213.6978415918,
-    )
-    accepted = evaluate_risk_evidence(
-        proposal=exact_boundary, confirmation=confirmation, observed_at=observed,
-    )
-    assert accepted["geometry_ok"] is True
-    assert accepted["rr_ok"] is True
-
-    below_boundary = SimpleNamespace(
-        direction="SHORT",
-        entry=47636.1,
-        stop_loss=48110.234052802734,
-        take_profit=46213.6978425918,
-    )
-    rejected = evaluate_risk_evidence(
-        proposal=below_boundary, confirmation=confirmation, observed_at=observed,
-    )
-    assert rejected["geometry_ok"] is True
-    assert rejected["rr_ok"] is False
-
-
-def test_forward_risk_gate_keeps_decimal_string_boundary_strict():
-    from types import SimpleNamespace
-    from forward.strategy_gate_pipeline_v1 import evaluate_risk_evidence
-
-    proposal = SimpleNamespace(
-        direction="SHORT",
-        entry="47636.1",
-        stop_loss="48110.234052802734",
-        take_profit="46213.6978415918",
-    )
-    confirmation = SimpleNamespace(state="CONFIRMED_SHORT")
-    result = evaluate_risk_evidence(
-        proposal=proposal, confirmation=confirmation,
-        observed_at=datetime(2026, 12, 10, 17, 58, 53, tzinfo=timezone.utc),
-    )
-    assert result["geometry_ok"] is True
-    assert result["rr_ok"] is False

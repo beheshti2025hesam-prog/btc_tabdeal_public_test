@@ -25,7 +25,6 @@ const server=http.createServer((req,res)=>{
  const send=(status,body,type="application/json")=>{res.writeHead(status,{"content-type":type,"cache-control":"no-store"});res.end(body);};
  if(u.pathname==="/"){return send(200,html,"text/html; charset=utf-8");}
  if(u.pathname==="/static/dashboard.css"){return send(200,fs.readFileSync(path.join(root,"web/static/dashboard.css")),"text/css");}
- if(u.pathname==="/static/dashboard-visual-first.css"){return send(200,fs.readFileSync(path.join(root,"web/static/dashboard-visual-first.css")),"text/css");}
  if(u.pathname==="/static/dashboard.js"){return send(200,fs.readFileSync(path.join(root,"web/static/dashboard.js")),"application/javascript");}
  if(u.pathname==="/static/documentation.js"){return send(200,fs.readFileSync(path.join(root,"web/static/documentation.js")),"application/javascript");}
  if(u.pathname==="/static/documentation.css"){return send(200,fs.readFileSync(path.join(root,"web/static/documentation.css")),"text/css");}

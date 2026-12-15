@@ -22,17 +22,15 @@ class SwingPoint:
     price: Decimal
     candle_time: object
     sequence: int
-    causally_confirmed_at: datetime | None = None
 
 @dataclass(frozen=True)
 class StructureEvent:
-    event: StructureLabel | Literal["BOS","CHOCH"] | None
+    event: StructureLabel | Literal["BOS","CHOCH"]
     direction: Literal["BULLISH","BEARISH","NONE"]
     observed_at: object
     reference_candle_time: object
     reference_price: Decimal
     reason: str
-    causally_confirmed_at: datetime | None = None
 
 @dataclass(frozen=True)
 class StructureSnapshot:
@@ -89,15 +87,9 @@ def build_snapshot(
 
     for swing in swings:
         _assert_not_future(observed_at, swing.candle_time, "swing.candle_time")
-        if swing.causally_confirmed_at is not None:
-            _assert_not_future(observed_at, swing.causally_confirmed_at, "swing.causally_confirmed_at")
-            _assert_not_future(swing.causally_confirmed_at, swing.candle_time, "swing.candle_time")
     for event in events:
         _assert_not_future(observed_at, event.observed_at, "event.observed_at")
         _assert_not_future(observed_at, event.reference_candle_time, "event.reference_candle_time")
-        if event.causally_confirmed_at is not None:
-            _assert_not_future(observed_at, event.causally_confirmed_at, "event.causally_confirmed_at")
-            _assert_not_future(event.causally_confirmed_at, event.reference_candle_time, "event.reference_candle_time")
 
     highs = [x for x in swings if x.kind == "SWING_HIGH"]
     lows = [x for x in swings if x.kind == "SWING_LOW"]

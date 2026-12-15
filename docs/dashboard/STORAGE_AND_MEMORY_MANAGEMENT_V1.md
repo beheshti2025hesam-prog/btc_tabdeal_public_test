@@ -123,16 +123,3 @@ The dashboard must separate:
 - REVIEW_STALE_TEMP / REVIEW_TEMP: generic temporary paths only; review status is not deletion authorization.
 
 Show counts and allocated bytes for each class. No automated deletion of Git workspaces, archives, recovery data, model/data snapshots or test evidence.
-
-
-## Blackbox experience-memory hot-tail sealing
-
-The canonical `blackbox_experience_memory_v1.jsonl` ledger supports the existing sealed-JSONL reader/writer contract. When the operator explicitly runs the memory builder with `--append`, the runner now seals the hot tail only when it reaches the configured threshold (default **8 MiB**, override with `HES_BLACKBOX_MEMORY_MAX_HOT_BYTES` or `--max-hot-bytes`).
-
-- Sealing uses the existing Zstandard level-9 segment format and the shared journal lock.
-- The segment manifest records source/compressed SHA-256, record count, first/last event IDs and timestamps.
-- Decompression is verified byte-for-byte before the manifest is committed; readers continue to return the same logical records across sealed segments and the hot tail.
-- Read-only preview does not seal or mutate anything. Hypothesis journals are deliberately excluded until their separate writer/reader contract supports sealed segments.
-- This is compression only: no retention expiry, pruning, deletion, relabeling, or training-eligibility changes.
-
-A temporary copy of the current 35,174-record experience ledger was tested on 2026-12-14: 31,723,572 logical bytes became a 3,443,095-byte Zstandard segment (**89.15% storage saving**); logical SHA-256 and all records were preserved, and an exact replay appended zero duplicate records. The production ledger was not changed.

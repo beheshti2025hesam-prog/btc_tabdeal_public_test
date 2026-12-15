@@ -4,20 +4,14 @@ import argparse, json, os, sys
 from pathlib import Path
 CODE_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(CODE_ROOT)) if str(CODE_ROOT) not in sys.path else None
-from forward.blackbox_experience_memory_v1 import (
-    collect_canonical_experiences, append_and_seal_experience_events,
+from forward.blackbox_experience_memory_v1 import (collect_canonical_experiences, append_experience_events,
     discover_canonical_shadow_hypotheses, append_hypothesis_events,
-    build_strategy_family_competition_readiness,
-    DEFAULT_EXPERIENCE_MEMORY_MAX_HOT_BYTES,
-)
+    build_strategy_family_competition_readiness)
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--data-root", type=Path, default=Path(os.environ.get("HES_DATA_ROOT", "/opt/hes-trade-agent")))
 ap.add_argument("--output", type=Path, default=None)
-ap.add_argument("--append", action="store_true", help="explicitly append to the reference-only memory ledger and seal oversized hot tails")
-ap.add_argument("--max-hot-bytes", type=int, default=int(os.environ.get(
-    "HES_BLACKBOX_MEMORY_MAX_HOT_BYTES", str(DEFAULT_EXPERIENCE_MEMORY_MAX_HOT_BYTES))),
-    help="maximum uncompressed memory hot-tail bytes before Zstandard sealing (default 8 MiB)")
+ap.add_argument("--append", action="store_true", help="explicitly append to the reference-only memory ledger")
 ap.add_argument("--append-hypotheses", action="store_true", help="explicitly append discovery-only hypothesis events")
 args = ap.parse_args()
 events, source_counts = collect_canonical_experiences(args.data_root)
@@ -42,10 +36,7 @@ report = {"family_competition":family_competition,"schema":"hes_blackbox_experie
           "production_approved":False,"risk_gate_bypass":False}
 if args.append:
     out = args.output or (args.data_root / "data" / "forward" / "blackbox_experience_memory_v1.jsonl")
-    memory_result = append_and_seal_experience_events(out, events, max_hot_bytes=args.max_hot_bytes)
-    report["append_result"] = memory_result["append"]
-    report["memory_seal_result"] = memory_result["seal"]
-    report["memory_hot_tail_limit_bytes"] = args.max_hot_bytes
+    report["append_result"] = append_experience_events(out, events)
     report["output"] = str(out)
 if args.append_hypotheses:
     hypothesis_path = args.data_root / "data" / "forward" / "blackbox_hypothesis_events_v1.jsonl"

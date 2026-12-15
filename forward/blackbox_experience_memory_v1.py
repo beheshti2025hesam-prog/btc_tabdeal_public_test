@@ -8,7 +8,7 @@ import fcntl, hashlib, json, math, os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
-from .sealed_jsonl_segments_v1 import _locked, _read_records_unlocked, read_jsonl_records, logical_sha256, has_sealed_segments, seal_if_over
+from .sealed_jsonl_segments_v1 import _locked, _read_records_unlocked, read_jsonl_records, logical_sha256, has_sealed_segments
 
 SCHEMA = "hes_blackbox_experience_event_v1"
 HYPOTHESIS_SCHEMA = "hes_blackbox_hypothesis_event_v1"
@@ -121,27 +121,6 @@ def append_experience_events(path: str | Path, events: Iterable[dict[str, Any]])
     return counts
 
 
-DEFAULT_EXPERIENCE_MEMORY_MAX_HOT_BYTES = 8 * 1024 * 1024
-
-
-def append_and_seal_experience_events(
-    path: str | Path,
-    events: Iterable[dict[str, Any]],
-    *,
-    max_hot_bytes: int = DEFAULT_EXPERIENCE_MEMORY_MAX_HOT_BYTES,
-) -> dict[str, Any]:
-    """Append idempotently, then seal only an oversized hot tail into verified Zstandard segments.
-
-    This is storage-only: the logical event stream, IDs, ordering and evidence
-    remain unchanged. The caller must explicitly choose the append path;
-    read-only preview never invokes this helper.
-    """
-    if type(max_hot_bytes) is not int or max_hot_bytes < 1:
-        raise ValueError("MAX_HOT_BYTES_INVALID")
-    append_result = append_experience_events(path, events)
-    seal_result = seal_if_over(path, max_hot_bytes=max_hot_bytes)
-    return {"append": append_result, "seal": seal_result}
-
 
 def _normalize_outcome_label(value: Any) -> str:
     aliases = {
@@ -226,67 +205,11 @@ def collect_canonical_experiences(data_root: str | Path) -> tuple[list[dict[str,
     events: list[dict[str, Any]] = []; counts: dict[str, int] = {}
     regime_map = {"UPTREND": "BULLISH", "BULLISH": "BULLISH", "DOWNTREND": "BEARISH",
                   "BEARISH": "BEARISH", "RANGE": "RANGE"}
-    family_journal_names = {
-        "strategy_family_trend_breakout_results_v1.jsonl",
-        "strategy_family_range_mean_reversion_results_v1.jsonl",
-    }
-    family_attribution_allowlist: dict[str, set[str]] = {
-        name: set() for name in family_journal_names
-    }
-    family_report_path = base / "strategy_family_results_report_v1.json"
-    if family_report_path.exists():
-        family_report = json.loads(family_report_path.read_text(encoding="utf-8"))
-        if (
-            family_report.get("schema") == "hes_strategy_family_results_report_v1"
-            and family_report.get("attribution_schema_version") == "hes-family-attribution-manifest-v2"
-        ):
-            for family in family_report.get("families", {}).values():
-                filename = family.get("journal_file")
-                candidate_ids = family.get("attributed_candidate_event_ids")
-                outcome_ids = family.get("attributed_outcome_event_ids")
-                if (
-                    filename not in family_journal_names
-                    or not isinstance(candidate_ids, list)
-                    or not isinstance(outcome_ids, list)
-                    or any(not isinstance(x, str) or not x for x in candidate_ids + outcome_ids)
-                    or len(set(candidate_ids)) != len(candidate_ids)
-                    or len(set(outcome_ids)) != len(outcome_ids)
-                ):
-                    continue
-                journal_path = base / filename
-                actual_journal_sha = logical_sha256(journal_path) if (
-                    journal_path.exists() or has_sealed_segments(journal_path)
-                ) else None
-                if not actual_journal_sha or actual_journal_sha != family.get("journal_sha256"):
-                    continue
-                journal_rows = read_jsonl_records(journal_path)
-                candidate_event_ids = {
-                    str(x.get("event_id")) for x in journal_rows
-                    if x.get("event_type") == "PAPER_CANDIDATE" and x.get("event_id")
-                }
-                outcome_event_ids = {
-                    str(x.get("event_id")) for x in journal_rows
-                    if x.get("event_type") == "PAPER_OUTCOME" and x.get("event_id")
-                }
-                if (
-                    not set(candidate_ids).issubset(candidate_event_ids)
-                    or not set(outcome_ids).issubset(outcome_event_ids)
-                    or len(candidate_event_ids) != int(family.get("journal_candidate_event_count", -1))
-                    or len(outcome_event_ids) != int(family.get("journal_outcome_event_count", -1))
-                    or len(candidate_ids) != int(family.get("candidate_count", -1))
-                    or len(outcome_ids) != int(family.get("outcome_count", -1))
-                ):
-                    continue
-                family_attribution_allowlist[filename] = set(candidate_ids + outcome_ids)
-
     for filename, kind in sources.items():
-        path = base / filename; count = 0; excluded_by_attribution = 0
+        path = base / filename; count = 0
         rows = read_jsonl_records(path) if path.exists() or has_sealed_segments(path) else []
         for line_no, row in enumerate(rows, 1):
             if not isinstance(row, dict): raise ValueError(f"SOURCE_ROW_NOT_OBJECT:{filename}:{line_no}")
-            if filename in family_journal_names and row.get("event_id") not in family_attribution_allowlist[filename]:
-                excluded_by_attribution += 1
-                continue
             if kind == "decision":
                 decision = row.get("decision")
                 if decision == "PAPER_OUTCOME":
@@ -382,8 +305,6 @@ def collect_canonical_experiences(data_root: str | Path) -> tuple[list[dict[str,
                 counterfactual=(kind == "neutral")))
             count += 1
         counts[filename] = count
-        if filename in family_journal_names:
-            counts[f"{filename}:excluded_legacy_attribution"] = excluded_by_attribution
     return events, counts
 
 
@@ -473,11 +394,6 @@ def build_strategy_family_competition_readiness(data_root: str | Path, *,
     blockers = []
     if report.get("execution_enabled") is True or report.get("orders_placed") is True:
         blockers.append("FAMILY_REPORT_CONTAINS_UNSAFE_EXECUTION_FLAGS")
-    attribution_manifest_ok = (
-        report.get("attribution_schema_version") == "hes-family-attribution-manifest-v2"
-    )
-    if not attribution_manifest_ok:
-        blockers.append("FAMILY_ATTRIBUTION_MANIFEST_MISSING")
     family_results = {}
     for family_id, family in sorted(report.get("families", {}).items()):
         filename = family.get("journal_file")
@@ -487,56 +403,30 @@ def build_strategy_family_competition_readiness(data_root: str | Path, *,
         actual_sha = logical_sha256(journal) if journal.exists() or has_sealed_segments(journal) else None
         sha_valid = bool(actual_sha and actual_sha == family.get("journal_sha256"))
         if not sha_valid: blockers.append(f"FAMILY_JOURNAL_HASH_MISMATCH:{family_id}")
-        journal_rows = []
+        outcomes = []; paired = 0; candidate_events = 0; journal_events = 0; actual_eligible = 0
         if journal.exists() or has_sealed_segments(journal):
             for line_no, event in enumerate(read_jsonl_records(journal), 1):
-                journal_rows.append(event)
+                journal_events += 1
                 if event.get("family_id") != family_id: raise ValueError(f"FAMILY_JOURNAL_IDENTITY_MISMATCH:{family_id}:{line_no}")
                 if event.get("execution_enabled") is True or event.get("orders_placed") is True:
                     blockers.append(f"UNSAFE_FAMILY_EVENT_FLAGS:{family_id}")
-        journal_candidate_rows = [e for e in journal_rows if e.get("event_type") == "PAPER_CANDIDATE"]
-        journal_outcome_rows = [e for e in journal_rows if e.get("event_type") == "PAPER_OUTCOME"]
-        raw_candidate_ids = family.get("attributed_candidate_event_ids")
-        raw_outcome_ids = family.get("attributed_outcome_event_ids")
-        if (
-            not attribution_manifest_ok
-            or not isinstance(raw_candidate_ids, list)
-            or not isinstance(raw_outcome_ids, list)
-            or any(not isinstance(x, str) or not x for x in raw_candidate_ids + raw_outcome_ids)
-            or len(set(raw_candidate_ids)) != len(raw_candidate_ids)
-            or len(set(raw_outcome_ids)) != len(raw_outcome_ids)
-        ):
-            blockers.append(f"FAMILY_ATTRIBUTION_EVENT_ID_MANIFEST_INVALID:{family_id}")
-            attributed_candidate_ids = set()
-            attributed_outcome_ids = set()
-        else:
-            attributed_candidate_ids = set(raw_candidate_ids)
-            attributed_outcome_ids = set(raw_outcome_ids)
-        candidate_rows = [e for e in journal_candidate_rows if e.get("event_id") in attributed_candidate_ids]
-        outcomes = [e for e in journal_outcome_rows if e.get("event_id") in attributed_outcome_ids]
-        journal_events = len(journal_rows)
-        candidate_events = len(candidate_rows)
-        paired = 0
-        actual_eligible = 0
-        for event in outcomes:
-            if event.get("performance_eligible") is True: actual_eligible += 1
-            if (event.get("performance_eligible") is True and event.get("costs_verified") is True
-                and isinstance(event.get("net_R"), (int,float))
-                and isinstance(event.get("baseline_net_R"), (int,float))):
-                paired += 1
+                if event.get("event_type") == "PAPER_CANDIDATE": candidate_events += 1
+                if event.get("event_type") == "PAPER_OUTCOME":
+                    outcomes.append(event)
+                    if event.get("performance_eligible") is True: actual_eligible += 1
+                    if (event.get("performance_eligible") is True and event.get("costs_verified") is True
+                        and isinstance(event.get("net_R"), (int,float))
+                        and isinstance(event.get("baseline_net_R"), (int,float))):
+                        paired += 1
         eligible = int(family.get("performance_eligible_resolved", 0) or 0)
         if family.get("execution_enabled") is True or family.get("orders_placed") is True:
             blockers.append(f"UNSAFE_FAMILY_REPORT_FLAGS:{family_id}")
         if journal_events != int(family.get("journal_event_count", journal_events) or 0):
             blockers.append(f"FAMILY_JOURNAL_EVENT_COUNT_MISMATCH:{family_id}")
-        if len(journal_candidate_rows) != int(family.get("journal_candidate_event_count", -1)):
-            blockers.append(f"FAMILY_JOURNAL_CANDIDATE_EVENT_COUNT_MISMATCH:{family_id}")
-        if len(journal_outcome_rows) != int(family.get("journal_outcome_event_count", -1)):
-            blockers.append(f"FAMILY_JOURNAL_OUTCOME_EVENT_COUNT_MISMATCH:{family_id}")
-        if candidate_events != int(family.get("candidate_count", -1)):
-            blockers.append(f"FAMILY_ATTRIBUTED_CANDIDATE_COUNT_MISMATCH:{family_id}")
-        if len(outcomes) != int(family.get("outcome_count", -1)):
-            blockers.append(f"FAMILY_ATTRIBUTED_OUTCOME_COUNT_MISMATCH:{family_id}")
+        if candidate_events != int(family.get("candidate_count", candidate_events) or 0):
+            blockers.append(f"FAMILY_CANDIDATE_COUNT_MISMATCH:{family_id}")
+        if len(outcomes) != int(family.get("outcome_count", len(outcomes)) or 0):
+            blockers.append(f"FAMILY_OUTCOME_COUNT_MISMATCH:{family_id}")
         if actual_eligible != eligible:
             blockers.append(f"FAMILY_ELIGIBLE_OUTCOME_COUNT_MISMATCH:{family_id}")
         if eligible < 100: blockers.append(f"INSUFFICIENT_GATE_APPROVED_FAMILY_OUTCOMES:{family_id}")
@@ -545,8 +435,6 @@ def build_strategy_family_competition_readiness(data_root: str | Path, *,
             "family_version":family.get("family_version"), "activation_state":family.get("activation_state"),
             "candidate_count":candidate_events,
             "outcome_count":len(outcomes),
-            "excluded_legacy_candidate_event_count":len(journal_candidate_rows) - candidate_events,
-            "excluded_legacy_outcome_event_count":len(journal_outcome_rows) - len(outcomes),
             "performance_eligible_resolved":eligible,
             "journal_performance_eligible_outcomes":actual_eligible,
             "preapproval_paper_eligible_outcomes":int(family.get("preapproval_paper_eligible_outcomes",0) or 0),

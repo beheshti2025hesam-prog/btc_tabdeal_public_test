@@ -133,17 +133,6 @@ class DashboardRouteTests(unittest.TestCase):
         self.assertNotIn("Yahoo",page)
         self.assertNotIn("<canvas id=\"chart\"",page)
 
-    def test_visual_first_stylesheet_is_served_as_css(self):
-        with urlopen(self.base+"/") as response:
-            page=response.read().decode()
-        self.assertIn('href="/static/dashboard-visual-first.css"',page)
-        with urlopen(self.base+"/static/dashboard-visual-first.css") as response:
-            css=response.read().decode()
-            self.assertEqual(response.status,200)
-            self.assertEqual(response.headers.get_content_type(),"text/css")
-        self.assertIn("grid-template-columns:repeat(4,minmax(0,1fr))",css)
-        self.assertIn("@media(max-width:600px)",css)
-
     def test_pinned_chart_asset_is_served_locally_with_license_notice(self):
         with urlopen(self.base+dashboard.CHART_ASSET_PATH) as response:
             payload=response.read()

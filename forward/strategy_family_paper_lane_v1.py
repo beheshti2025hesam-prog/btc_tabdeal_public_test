@@ -4,7 +4,6 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from hashlib import sha256
 import json
-import math
 from datetime import datetime, timezone
 from typing import Any, Mapping
 
@@ -13,9 +12,8 @@ from .universal_indicator_engine_v1 import build_snapshot
 from .indicator_strategy_family_v1 import evaluate_indicator_family, geometry
 from .strategy_gate_pipeline_v1 import evaluate_confirmation_evidence, evaluate_risk_evidence
 from .strategy_family_router_v1 import route_strategy_family
-from .range_research_observer_v1 import build_range_observation_id
 
-LANE_VERSION = "hes-strategy-family-paper-lane-v1.1.0"
+LANE_VERSION = "hes-strategy-family-paper-lane-v1.0.0"
 SOURCE = "gateio_public_spot"
 SYMBOL = "BTC_USDT"
 TIMEFRAMES = ("15m", "1h", "4h")
@@ -96,46 +94,9 @@ def _regime_consensus(indicator_regimes: Mapping[str, str], structure: Mapping[s
             "structure_regime": structure.get("regime"), "reason_codes": []}
 
 
-def _no_candidate_diagnostics(
-    indicator_regimes: Mapping[str, str], structure: Mapping[str, Any],
-) -> list[str]:
-    """Explain an empty Trend lane without inventing a direction or authority."""
-    regime_15m = indicator_regimes.get("15m", "UNKNOWN")
-    regime_1h = indicator_regimes.get("1h", "UNKNOWN")
-    regime_4h = indicator_regimes.get("4h", "UNKNOWN")
-    directional = {"BULLISH", "BEARISH"}
-    reasons: list[str] = []
-    if regime_15m == "RANGE":
-        reasons.append("RANGE_FAMILY_RESEARCH_ONLY_NOT_PROMOTED")
-    elif regime_15m not in directional:
-        reasons.append("15M_REGIME_NOT_DIRECTIONAL")
-    if regime_1h != regime_15m or regime_4h != regime_15m:
-        reasons.append("MULTI_TIMEFRAME_REGIME_DISAGREEMENT")
-    structure_regime = structure.get("regime")
-    if structure.get("status") != "OBSERVED":
-        reasons.append("MARKET_STRUCTURE_REGIME_UNAVAILABLE")
-    elif structure_regime in (None, "UNKNOWN"):
-        reasons.append("MARKET_STRUCTURE_REGIME_UNCLASSIFIED")
-        evidence = structure.get("regime_evidence")
-        policy_reasons = evidence.get("reason_codes", []) if isinstance(evidence, Mapping) else []
-        reasons.extend(code for code in policy_reasons if isinstance(code, str) and code)
-        if not policy_reasons:
-            reasons.append("MARKET_STRUCTURE_REGIME_UNKNOWN")
-    elif regime_15m in directional:
-        expected_structure = {"BULLISH": "UPTREND", "BEARISH": "DOWNTREND"}[regime_15m]
-        if structure_regime != expected_structure:
-            reasons.append("STRUCTURE_INDICATOR_REGIME_DISAGREEMENT")
-    elif regime_15m == "RANGE" and structure_regime != "RANGE":
-        reasons.append("STRUCTURE_INDICATOR_REGIME_DISAGREEMENT")
-    if not reasons:
-        reasons.append("NO_TREND_FAMILY_SETUP")
-    return list(dict.fromkeys(reasons))
-
-
 def evaluate_strategy_family_paper_lane(
     *, data: Mapping[str, Any], structure: Mapping[str, Any], observed_at: datetime,
     precision_entry_1m: Mapping[str, Any], news_context: Mapping[str, Any] | None = None,
-    range_research_observation: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Generate and independently gate shadow candidates from the canonical market snapshot."""
     if not isinstance(observed_at, datetime) or observed_at.tzinfo is None or observed_at.utcoffset() is None:
@@ -166,108 +127,12 @@ def evaluate_strategy_family_paper_lane(
     # The legacy indicator-family range variant is not the accepted Range v2
     # contract. Never promote it into the Mother candidate path.
     candidates = [c for c in indicator_candidates if c.variant_id in ("trend_confirmation", "momentum_breakout")]
-    observation = (
-        dict(range_research_observation)
-        if isinstance(range_research_observation, Mapping) else {}
-    )
-    observation_verified = False
-    try:
-        observation_time = datetime.fromisoformat(
-            str(observation.get("observed_at", "")).replace("Z", "+00:00")
-        )
-        expected_close = int(rows_by_tf["15m"][-1]["close_time"])
-        input_hashes = observation.get("input_window_sha256")
-        input_counts = observation.get("input_window_candles")
-        expected_observation_id = build_range_observation_id(
-            policy_version=str(observation.get("policy_version", "")),
-            observed_at=observation_time.astimezone(timezone.utc).isoformat(),
-            input_window_sha256=input_hashes,
-        ) if isinstance(input_hashes, Mapping) else None
-        observation_verified = (
-            observation.get("schema") == "hes_range_research_observation_v1"
-            and observation.get("observer_status") == "VERIFIED"
-            and observation.get("observation_id") == expected_observation_id
-            and observation.get("family_id") == "range_mean_reversion"
-            and observation.get("family_version") == "hes-range-mean-reversion-v2.0.0-research"
-            and observation.get("policy_id") == "HES_RANGE_BOUNDARY_SWEEP_RECLAIM_V2"
-            and observation.get("policy_version") == "2.0.0-research"
-            and observation.get("source") == SOURCE
-            and observation.get("symbol") == SYMBOL
-            and observation.get("timeframe") == "15m"
-            and observation_time.tzinfo is not None
-            and observation_time.utcoffset() is not None
-            and int(observation_time.timestamp()) == expected_close
-            and isinstance(input_hashes, Mapping)
-            and set(input_hashes) == {"15m", "1h", "4h"}
-            and all(
-                isinstance(input_hashes.get(tf), str)
-                and len(input_hashes[tf]) == 64
-                and all(char in "0123456789abcdef" for char in input_hashes[tf])
-                for tf in ("15m", "1h", "4h")
-            )
-            and observation.get("state") in ("NO_CANDIDATE", "RESEARCH_CANDIDATE")
-            and (
-                (observation.get("state") == "NO_CANDIDATE" and observation.get("direction") == "NONE")
-                or (observation.get("state") == "RESEARCH_CANDIDATE" and observation.get("direction") in ("LONG", "SHORT"))
-            )
-            and isinstance(observation.get("reason_codes"), list)
-            and bool(observation.get("reason_codes"))
-            and all(isinstance(code, str) and code for code in observation.get("reason_codes", []))
-            and isinstance(observation.get("feature_snapshot"), Mapping)
-            and all(
-                not isinstance(value, bool)
-                and isinstance(value, (str, int, float))
-                and (not isinstance(value, float) or math.isfinite(value))
-                for value in observation.get("feature_snapshot", {}).values()
-            )
-            and isinstance(input_counts, Mapping)
-            and all(
-                isinstance(input_counts.get(tf), int)
-                and not isinstance(input_counts.get(tf), bool)
-                and input_counts.get(tf) >= 220
-                for tf in ("15m", "1h", "4h")
-            )
-            and observation.get("research_only") is True
-            and observation.get("cost_model_verified") is False
-            and all(observation.get(key) is False for key in (
-                "candidate_generation_authorized", "confirmation_approved",
-                "risk_approved", "execution_enabled", "orders_placed",
-            ))
-        )
-    except (KeyError, TypeError, ValueError, OverflowError):
-        observation_verified = False
-    if observation_verified:
-        observation_state = observation.get("state")
-        range_status = (
-            "RESEARCH_CANDIDATE_OBSERVED"
-            if observation_state == "RESEARCH_CANDIDATE"
-            else "NO_SETUP_ON_LATEST_WINDOW"
-        )
-        range_reasons = list(observation.get("reason_codes", []))
-    else:
-        range_status = "OBSERVER_UNAVAILABLE"
-        range_reasons = list(observation.get("reason_codes", []))
-        if not range_reasons:
-            range_reasons = ["RANGE_RESEARCH_OBSERVER_UNAVAILABLE"]
     range_research = {
-        "status": range_status,
-        "reason_codes": range_reasons,
+        "status": "RESEARCH_ONLY_NOT_PROMOTED",
+        "reason_codes": ["DEDICATED_RANGE_ENGINE_V2_REQUIRED", "NO_MOTHER_CANDIDATE_AUTHORITY"],
         "legacy_indicator_variant_observed": any(c.variant_id == "range_mean_reversion" for c in indicator_candidates),
-        "observation": observation if observation_verified else {
-            "schema": "hes_range_research_observation_v1",
-            "observer_status": "BLOCKED",
-            "reason_codes": range_reasons,
-            "candidate_generation_authorized": False,
-            "confirmation_approved": False,
-            "risk_approved": False,
-            "execution_enabled": False,
-            "orders_placed": False,
-        },
         "candidate_generation_authorized": False,
-        "paper_candidate_generation_authorized": False,
         "decision_authority": False,
-        "confirmation_approved": False,
-        "risk_approved": False,
         "execution_enabled": False,
         "orders_placed": False,
     }
@@ -407,41 +272,21 @@ def evaluate_strategy_family_paper_lane(
     if not rows:
         blocked_reasons = sorted(set(consensus_blocks))
         router_reasons = sorted(set(router_blocks))
-        diagnostic_reasons = _no_candidate_diagnostics(indicator_regimes, structure) if not candidates else []
-        if candidates and not blocked_reasons and not router_reasons:
-            diagnostic_reasons = ["NO_VALID_TREND_FAMILY_GEOMETRY"]
-        regime_reasons = sorted(set((*blocked_reasons, *diagnostic_reasons)))
-        all_reasons = sorted(set((*regime_reasons, *router_reasons)))
-        regime_blockers = {
-            "15M_REGIME_NOT_DIRECTIONAL",
-            "MULTI_TIMEFRAME_REGIME_DISAGREEMENT",
-            "MARKET_STRUCTURE_REGIME_UNAVAILABLE",
-            "MARKET_STRUCTURE_REGIME_UNCLASSIFIED",
-            "STRUCTURE_INDICATOR_REGIME_DISAGREEMENT",
-        }
-        regime_blocked = bool(blocked_reasons or regime_blockers.intersection(diagnostic_reasons))
-        status = (
-            "BLOCKED_REGIME_CONSENSUS" if regime_blocked else
-            "BLOCKED_ROUTER_AUTHORITY" if router_reasons else "NO_CANDIDATE"
-        )
-        consensus_status = (
-            "CONFLICT" if regime_blocked else
-            "ALIGNED" if "NO_TREND_FAMILY_SETUP" in diagnostic_reasons else "NOT_EVALUATED"
-        )
-        reasons = list(dict.fromkeys((*all_reasons, "NO_TREND_FAMILY_CANDIDATE")))
+        blocked = bool(blocked_reasons or router_reasons)
         return {
             "schema": "hes_strategy_family_paper_lane_v1", "lane_version": LANE_VERSION,
-            "status": status,
+            "status": ("BLOCKED_REGIME_CONSENSUS" if blocked_reasons else
+                       "BLOCKED_ROUTER_AUTHORITY" if router_reasons else "NO_CANDIDATE"),
             "paper_lane_activation_state": "PAPER_SHADOW_ACTIVE",
-            "reason_codes": reasons,
+            "reason_codes": blocked_reasons or router_reasons or ["NO_TREND_FAMILY_CANDIDATE"],
             "candidate_count": 0, "eligible_candidate_count": 0,
             "candidates": [], "selected_candidate": None, "selected_candidate_id": None,
-            "selection_policy": "NONE", "selection_reason_codes": reasons,
+            "selection_policy": "NONE", "selection_reason_codes": blocked_reasons or router_reasons or ["NO_TREND_FAMILY_CANDIDATE"],
             "indicator_regimes": indicator_regimes,
-            "regime_consensus": {"status": consensus_status,
+            "regime_consensus": {"status": "CONFLICT" if blocked_reasons else "NOT_EVALUATED",
                                  "indicator_regimes": indicator_regimes,
                                  "structure_regime": structure.get("regime"),
-                                 "reason_codes": regime_reasons},
+                                 "reason_codes": blocked_reasons},
             "research_families": {"range_mean_reversion": range_research},
             "paper_candidate_generation_authorized": True, "decision_authority": False,
             "execution_enabled": False, "orders_placed": False,

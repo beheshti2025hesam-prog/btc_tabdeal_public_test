@@ -418,14 +418,6 @@ def _precision_ledger_metrics(root: str | Path) -> dict:
         if not isinstance(setup_row, dict):
             invalid_15m_setup_records += 1
             continue
-        # Mother family-paper projections are valid family observations, not
-        # canonical Strategy V2 15m setup records. Exclude only these projections
-        # from this precision setup index instead of misclassifying them as corrupt.
-        if (
-            setup_row.get("family_candidate_origin") == "MOTHER_STRATEGY_FAMILY_PAPER_LANE"
-            or str(setup_row.get("candidate_event_id") or "").startswith("family-paper:")
-        ):
-            continue
         if setup_row.get("preapproval_paper_eligible") is not True:
             continue
         context = setup_row.get("entry_context")
