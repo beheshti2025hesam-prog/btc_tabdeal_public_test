@@ -1,7 +1,9 @@
 name: HES cross-platform client
 
 on:
-  pull_request:
+  push:
+    branches:
+      - "feat/hes-cross-platform-client-v1-20261215"
     paths:
       - "apps/hes-client/**"
       - ".github/workflows/hes-client-build.yml"
