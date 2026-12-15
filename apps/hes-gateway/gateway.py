@@ -337,7 +337,8 @@ class Handler(BaseHTTPRequestHandler):
             content_type = next((v for n, v in response.getheaders()
                                  if n.casefold() == "content-type"), "application/octet-stream")
             self.send_body(response.status, payload, content_type, response_headers)
-        except Exception:
+        except Exception as exc:
+            sys.stderr.write("hes-gateway upstream failure: %s\\n" % type(exc).__name__)
             self.error(502, "upstream_unavailable")
         finally:
             conn.close()
