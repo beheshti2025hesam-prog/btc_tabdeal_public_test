@@ -56,9 +56,7 @@ pub fn is_local_bootstrap(url: &Url) -> bool {
 
 pub fn is_allowed_navigation(url: &Url, expected_origin: Option<&str>) -> bool {
     match expected_origin {
-        Some(expected) => {
-            url.scheme() == "https" && url.origin().ascii_serialization() == expected
-        }
+        Some(expected) => url.scheme() == "https" && url.origin().ascii_serialization() == expected,
         None => is_local_bootstrap(url),
     }
 }
