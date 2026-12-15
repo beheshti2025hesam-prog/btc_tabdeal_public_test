@@ -401,3 +401,13 @@ input:focus-visible,textarea:focus-visible,select:focus-visible,button:focus-vis
  #opportunityPerformancePanel .metrics{grid-template-columns:1fr}
  .evidence-rolebar{gap:8px;padding:9px}
 }
+
+
+/* Compact chart-led opportunity analytics; all charts have textual equivalents in the existing evidence tables. */
+.opportunity-analytics-charts{margin:18px 0;padding:16px;border:1px solid var(--vf-border);border-radius:16px;background:var(--vf-card)}
+.opportunity-chart-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px}
+.opportunity-chart-card{min-width:0;padding:12px;border:1px solid var(--vf-border);border-radius:12px;background:var(--vf-card-hi)}
+.opportunity-chart-card h4{margin:0 0 8px;font-size:.95rem}
+.opportunity-chart-card svg{display:block;width:100%;height:auto;max-height:250px;overflow:visible}
+.opportunity-chart-card svg text{font-family:inherit}
+.opportunity-chart-card .muted{font-size:.78rem}
