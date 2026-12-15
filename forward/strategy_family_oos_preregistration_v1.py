@@ -257,9 +257,15 @@ def validate_matched_baseline_event(event: Mapping[str, Any]) -> bool:
         digest = hashlib.sha256(
             json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode("utf-8")
         ).hexdigest()
+        candidate_time = float(event["candidate_time"])
+        created_at = _utc(event.get("created_at"))
+        expected_observed = datetime.fromtimestamp(candidate_time, tz=timezone.utc).isoformat()
         return (
             event.get("event_id") == rebuilt.get("event_id")
-            and _utc(event.get("created_at")) <= datetime.now(timezone.utc)
+            and event.get("baseline_match_id") == event.get("candidate_event_id")
+            and event.get("baseline_observed_at") == expected_observed
+            and created_at.timestamp() >= candidate_time
+            and created_at <= datetime.now(timezone.utc)
             and event.get("baseline_evidence_sha256") == digest
         )
     except (KeyError, TypeError, ValueError, OverflowError):
