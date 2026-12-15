@@ -44,6 +44,11 @@ jobs:
         run: node --test apps/hes-client/url-policy.test.mjs
       - name: Format check
         run: cargo fmt --manifest-path apps/hes-client/src-tauri/Cargo.toml -- --check
+      - name: Install Tauri CLI
+        run: npm install --global @tauri-apps/cli@^2.0.0
+      - name: Generate application icons
+        working-directory: apps/hes-client
+        run: tauri icon assets/hes-app-icon.svg
       - name: Pure URL validation tests
         run: cargo test --manifest-path apps/hes-client/src-tauri/Cargo.toml --lib
 
