@@ -79,6 +79,11 @@ class GatewayPolicyTests(unittest.TestCase):
         with patch.object(gateway.time, "monotonic", return_value=1601):
             self.assertTrue(gateway._login_rate_ok("203.0.113.1"))
 
+    def test_gateway_startup_fails_closed_without_proxy_protocol(self):
+        with patch.dict(os.environ, {}, clear=True), patch.object(gateway.sys, "argv", ["gateway.py"]):
+            with self.assertRaisesRegex(SystemExit, "HES_GATEWAY_PROXY_PROTOCOL=2 is required"):
+                gateway.main()
+
     def test_password_hash_verifies_and_is_salted(self):
         first = gateway.password_hash("correct horse battery staple 2026")
         second = gateway.password_hash("correct horse battery staple 2026")
