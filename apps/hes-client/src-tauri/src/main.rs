@@ -5,7 +5,8 @@ use tauri::WebviewWindow;
 use url::Url;
 
 fn validate_server_url(raw: &str) -> Result<Url, String> {
-    let parsed = Url::parse(raw.trim()).map_err(|_| "Enter a valid HTTPS server address.".to_string())?;
+    let parsed =
+        Url::parse(raw.trim()).map_err(|_| "Enter a valid HTTPS server address.".to_string())?;
 
     if parsed.scheme() != "https" {
         return Err("The HES server must use HTTPS.".to_string());
@@ -23,7 +24,9 @@ fn validate_server_url(raw: &str) -> Result<Url, String> {
         return Err("The HES server must use standard HTTPS port 443.".to_string());
     }
 
-    let host = parsed.host_str().ok_or_else(|| "The server address needs a hostname.".to_string())?;
+    let host = parsed
+        .host_str()
+        .ok_or_else(|| "The server address needs a hostname.".to_string())?;
     let host_lower = host.to_ascii_lowercase();
     if host.parse::<IpAddr>().is_ok()
         || host_lower == "localhost"
@@ -44,13 +47,19 @@ fn is_local_bootstrap(url: &Url) -> bool {
 
 #[tauri::command]
 fn connect_to_server(window: WebviewWindow, server_url: String) -> Result<(), String> {
-    let current = window.url().map_err(|_| "Could not verify the app origin.".to_string())?;
+    let current = window
+        .url()
+        .map_err(|_| "Could not verify the app origin.".to_string())?;
     if !is_local_bootstrap(&current) {
-        return Err("Native connection setup is available only on the local app screen.".to_string());
+        return Err(
+            "Native connection setup is available only on the local app screen.".to_string(),
+        );
     }
 
     let target = validate_server_url(&server_url)?;
-    window.navigate(target).map_err(|_| "The HES server page could not be opened.".to_string())
+    window
+        .navigate(target)
+        .map_err(|_| "The HES server page could not be opened.".to_string())
 }
 
 fn main() {
@@ -68,7 +77,9 @@ mod tests {
     #[test]
     fn accepts_https_public_domain_origin() {
         assert_eq!(
-            validate_server_url("https://app.example.com").unwrap().as_str(),
+            validate_server_url("https://app.example.com")
+                .unwrap()
+                .as_str(),
             "https://app.example.com/"
         );
     }
@@ -106,8 +117,14 @@ mod tests {
 
     #[test]
     fn native_setup_is_limited_to_local_bootstrap_origin() {
-        assert!(is_local_bootstrap(&Url::parse("tauri://localhost/index.html").unwrap()));
-        assert!(is_local_bootstrap(&Url::parse("https://tauri.localhost/index.html").unwrap()));
-        assert!(!is_local_bootstrap(&Url::parse("https://app.example.com").unwrap()));
+        assert!(is_local_bootstrap(
+            &Url::parse("tauri://localhost/index.html").unwrap()
+        ));
+        assert!(is_local_bootstrap(
+            &Url::parse("https://tauri.localhost/index.html").unwrap()
+        ));
+        assert!(!is_local_bootstrap(
+            &Url::parse("https://app.example.com").unwrap()
+        ));
     }
 }
