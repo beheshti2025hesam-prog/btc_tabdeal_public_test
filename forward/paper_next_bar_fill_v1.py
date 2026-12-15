@@ -359,11 +359,13 @@ class PaperNextBarFillEngineV1:
                     else "EXECUTION_CORE_RESULT_INVALID"
                 )
                 raise PaperLedgerError("EXECUTION_CORE_REJECTED:" + core_reason)
-            self.ledger.record_close(
+            appended = self.ledger.record_close(
                 event_id=close_id, position_id=position.position_id,
                 closed_at=closed_at, exit_price=exit_price,
                 exit_fee=exit_fee, reason=reason,
             )
+            if not appended:
+                raise PaperLedgerError("PAPER_CLOSE_EVENT_ALREADY_EXISTS")
             return PaperCloseResult("PAPER_POSITION_CLOSED", reason, position.position_id, closed_at, exit_price, exit_fee)
         except (PaperLedgerError, ValueError, TypeError, ArithmeticError, OverflowError) as exc:
             reason = str(exc) if isinstance(exc, PaperLedgerError) else "PAPER_CLOSE_INPUT_INVALID"
