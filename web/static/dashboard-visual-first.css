@@ -372,3 +372,32 @@ input:focus-visible,textarea:focus-visible,select:focus-visible,button:focus-vis
 @media(forced-colors:active){
   .section-nav a::before,.panel-title::before,.metric::before{forced-color-adjust:auto}
 }
+
+
+/* Opportunity → Performance section: compact evidence hierarchy, never hide cohorts. */
+.evidence-panel-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;min-width:0}
+.evidence-panel-heading>div{min-width:0}
+.evidence-panel-subtitle{margin:4px 0 0;color:var(--hes-muted);font-size:11px;line-height:1.55}
+.evidence-crosslink{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;padding:7px 10px;border:1px solid var(--hes-border);border-radius:10px;color:var(--hes-accent-blue);font-size:10px;font-weight:650;text-decoration:none}
+.evidence-crosslink:hover{border-color:rgba(102,215,197,.35);background:rgba(102,215,197,.07)}
+.evidence-rolebar{display:flex;align-items:flex-start;gap:11px;padding:11px 13px;margin:10px 0 12px;border:1px solid var(--hes-border);border-radius:13px;background:rgba(102,215,197,.045)}
+.evidence-rolebar p{margin:0;color:#b8c8d8;font-size:11px;line-height:1.7}
+.evidence-role-icon{display:grid;place-items:center;flex:0 0 28px;width:28px;height:28px;border-radius:9px;background:rgba(102,215,197,.12);color:var(--hes-accent);font-size:16px}
+.opportunity-section-title{display:flex;align-items:center;gap:9px;margin:18px 0 8px;color:var(--hes-text);font-size:12px;font-weight:720;letter-spacing:-.01em}
+.opportunity-section-title span{display:grid;place-items:center;min-width:24px;height:22px;padding:0 5px;border:1px solid var(--hes-border);border-radius:7px;color:var(--hes-accent);font-size:9px;font-variant-numeric:tabular-nums}
+.evidence-cohort-note{margin-top:12px;padding:12px 14px;border:1px solid var(--hes-border);border-radius:13px;background:rgba(131,184,255,.045)}
+.evidence-cohort-note>strong{font-size:12px;color:var(--hes-text)}
+.evidence-cohort-note p{margin:6px 0 0}
+#opportunityPerformancePanel .metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+#opportunityPerformancePanel .metric{min-width:0}
+#opportunityPerformancePanel .journal-scroll{margin:8px 0 12px}
+#opportunityPerformancePanel .journal-table{min-width:640px}
+@media(max-width:760px){
+ .evidence-panel-heading{flex-direction:column;align-items:stretch}
+ .evidence-crosslink{align-self:flex-start}
+ #opportunityPerformancePanel .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:420px){
+ #opportunityPerformancePanel .metrics{grid-template-columns:1fr}
+ .evidence-rolebar{gap:8px;padding:9px}
+}
