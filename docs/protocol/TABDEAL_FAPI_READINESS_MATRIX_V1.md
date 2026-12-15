@@ -35,8 +35,8 @@ Keep all live execution and order writes disabled. Do not start the private snap
 | Fees and commissions | SDK exposes signed GET `income`; repository parser reconciles observed trade commissions and income rows by asset without inventing missing conversions. | IMPLEMENTED / HISTORICAL ONLY | Current evidence is capped/incomplete; it cannot establish the exchange fee schedule or future maker/taker tier. |
 | Forced liquidation history | SDK exposes signed GET `forceOrders` with symbol filtering. Existing code treats time-filter coverage as unsupported/unreliable and the result as capped. | IMPLEMENTED / LIMITED | No complete historical coverage claim until the exchange proves reliable time filtering/pagination. |
 | Funding rate / funding settlement | No verified funding-rate or settlement endpoint/schema was established in the inspected SDK evidence. | UNKNOWN | Obtain official endpoint and sample response; verify interval, sign, units, timestamps and settlement history. |
-| SL/TP trigger semantics and persistence | SDK exposes a mutating POST method for position SL/TP. No safe, verified readback/persistence contract is established here. | BLOCKED | Prove trigger source, accepted precision, persistence across reconnect/restart, partial close behavior and failure handling using official evidence or a separately approved test environment. |
-| Close-position semantics | SDK exposes DELETE on the position endpoint. This is a mutating action and is intentionally absent from the repository read-only client. | BLOCKED | Establish reduce-only/side/quantity semantics, partial-close behavior, idempotency and reconciliation before any execution adapter is considered. |
+| SL/TP trigger semantics and persistence | Official docs expose a mutating POST `/fapi/v1/position` for position SL/TP; no safe, verified readback/persistence contract is established here. | BLOCKED | Prove trigger source, accepted precision, persistence across reconnect/restart, partial close behavior and failure handling using official evidence or a separately approved test environment. |
+| Close-position semantics | Official docs expose mutating `DELETE /fapi/v1/position`; the order API explicitly says `reduceOnly` is currently unsupported (default false). | BLOCKED | Obtain authoritative close/reduce-only semantics and prove side/quantity, partial-close behavior, idempotency and reconciliation before any execution adapter is considered. |
 | API-key permission scope | SDK labels private methods as signed `TRADE`; that label does not prove the actual API key is exchange-side read-only. | BLOCKED | Verify the key's permission screen/settings independently. Never infer permissions from the client implementation. |
 | Host snapshot service | Unit exists as a hardened `Type=oneshot` service. Host inspection on 2026-12-15: unit is **static/inactive**, no timer was listed, and the two expected encrypted credential files were absent. | BLOCKED / NOT DEPLOYED | Do not enable or start it. First obtain explicit approval, verify read-only key scope, provision credentials securely, and perform a controlled rollback/access preflight. |
 
@@ -68,6 +68,17 @@ Eight unauthenticated GET variants were executed from the enrolled VPS against t
 - `symbol=BTCUSDT` and `symbols=BTCUSDT` each returned `{"symbols":[]}` (14 bytes; SHA-256 `7fc593a12f45ccba66e9c066a76d538a49f932e767ebd08b33d3ddc63f965d44`).
 - Official docs section FAPI exchangeInfo (https://docs.tabdeal.org/, section “اطلاعات بازارهای اهرم حرفه ای”) describes `BTCUSDT` as its sample symbol and documents only precision fields in its example response; it does not specify `filters`, tick/step sizes, or minimum notional. The official Postman collection also uses `BTCUSDT` and claims filters, but has no saved response example. The current live endpoint rejects that alias in its filter and returns `BTC_USDT` as the market identifier.
 - The discrepancy is unresolved. No automatic symbol rewrite, order parameter mapping, tick/step inference, or order readiness is allowed.
+
+## Official FAPI order-contract constraints — documentation review
+
+The official FAPI documentation at https://docs.tabdeal.org/ (sections “ارسال سفارش اهرم حرفه ای” and “بستن پوزیشن”) was reviewed on 2026-12-16:
+
+- The documented new-order endpoint is `POST /fapi/v1/order`; only `LIMIT` and `MARKET` are listed as supported order types.
+- The docs explicitly state `reduceOnly` is **currently unsupported** and defaults to `false`. Therefore, an order cannot be treated as a safe reduce-only close merely by setting this parameter.
+- For `MARKET`, the docs say `quantity` may be calculated by the server if needed. HES must not rely on an undocumented server-selected quantity for risk sizing; the safe adapter must supply and verify an explicit bounded quantity if the endpoint permits it.
+- Order lookup and cancellation are documented by `orderId`; `origClientOrderId` is described as unsupported for lookup/cancel. The lifecycle therefore needs a tested exchange order-ID reconciliation path.
+- A separate `DELETE /fapi/v1/position` close-position endpoint is documented. The docs do not establish partial-close, idempotency, or reconnect semantics sufficient for HES release.
+- These are documentation-derived constraints, not live-tested behavior. No mutating endpoint was called.
 
 ## Existing repository safeguards
 
