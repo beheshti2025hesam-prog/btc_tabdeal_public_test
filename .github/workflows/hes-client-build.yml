@@ -79,7 +79,7 @@ jobs:
       - uses: android-actions/setup-android@v3
       - name: Install Android SDK and NDK
         run: |
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+          sdkmanager "platform-tools" "platforms;android-37" "build-tools;37.0.0" "ndk;27.2.12479018"
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
           echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
@@ -92,10 +92,10 @@ jobs:
         run: cargo tauri icon assets/hes-app-icon.svg
       - name: Initialize Android project
         working-directory: apps/hes-client
-        run: cargo tauri android init
+        run: cargo tauri android init --ci
       - name: Build debug APK
         working-directory: apps/hes-client
-        run: cargo tauri android build --apk --debug
+        run: cargo tauri android build --apk --debug --ci
       - uses: actions/upload-artifact@v4
         with:
           name: hes-client-android-debug-apk
