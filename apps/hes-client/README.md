@@ -5,12 +5,12 @@ This is the first shared Tauri 2 client shell for Windows, macOS and Android. It
 ## Current scope
 
 - A local bootstrap screen defaults to Persian (RTL) and supports English, German and French.
-- It accepts only a public HTTPS origin on standard port 443.
+- It accepts only the pinned HES hostname `hes-app.tail27d155.ts.net` on HTTPS port 443 or the dedicated Funnel port 8443.
 - The native command repeats URL validation and can be called only while the local bootstrap page is loaded.
 - The client stores only the non-secret server origin in local browser storage.
 - No password, API token, Tailscale key, SSH key or exchange key is collected or embedded.
 - The remote HES dashboard is not granted filesystem, shell, credential-store or trading permissions.
-- The secure public gateway is not deployed yet, so the prototype cannot connect to the live HES dashboard until that gateway and its public DNS origin pass the separate security gate.
+- The secure public gateway is not deployed yet, so the prototype cannot connect to the live HES dashboard until the gateway and free Funnel route pass the separate security gate.
 
 ## Local development
 
@@ -41,14 +41,14 @@ The repository CI builds Windows and macOS bundles and an unsigned/debug Android
 
 ## Free public access path
 
-The intended no-domain-cost public HTTPS option is Tailscale Funnel, which provides a stable `ts.net` hostname on the free Personal plan. Funnel is not enabled by this repository change. It must be staged on a separate local gateway port, with the current tailnet-only dashboard access preserved, and only after the gateway independently authenticates every dashboard/API route. Funnel has bandwidth limits and is currently beta. See the [official Funnel documentation](https://tailscale.com/docs/features/tailscale-funnel).
+The intended no-domain-cost public HTTPS option is Tailscale Funnel, which provides a stable `ts.net` hostname and is available on all Tailscale plans. Funnel is not enabled by this repository change. It must be staged on a separate local gateway port, with the current tailnet-only dashboard access preserved, and only after the gateway independently authenticates every dashboard/API route. Funnel has bandwidth limits and is currently beta. See the [official Funnel documentation](https://tailscale.com/docs/features/tailscale-funnel).
 
 ## Security notes
 
 - The server address is configuration, not a credential.
 - The bootstrap language preference and non-secret server origin are stored locally; no authentication token is stored.
-- The current URL validator is an initial safety filter, not a final domain allowlist. Production must pin the approved HES hostname and block navigation to every other origin.
-- Only HTTPS origin URLs are accepted; IP, local/private hostnames, credentials, paths, query strings, fragments and non-standard ports are rejected.
+- The URL validator pins the exact current HES Tailscale hostname. Any future hostname change requires a reviewed native-client update; arbitrary domains and DNS aliases are rejected.
+- Only the pinned HTTPS origin on port 443 or 8443 is accepted; IPs, local/private hosts, credentials, paths, query strings, fragments and every other port are rejected.
 - The native navigation command rejects calls from remote dashboard origins.
 - The server must authenticate the complete dashboard/API surface before it is exposed publicly. This client must never be used as a substitute for gateway authentication.
 
