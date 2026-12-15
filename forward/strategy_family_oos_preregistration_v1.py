@@ -580,6 +580,8 @@ def verify_family_oos_assignment(
     candidate: Mapping[str, Any],
     registrations: Mapping[str, Mapping[str, Any]],
     baseline_events: Mapping[str, Mapping[str, Any]] | None = None,
+    *,
+    observation_only: bool = False,
 ) -> dict[str, Any]:
     """Verify immutable candidate-time role binding and, separately, matured baseline evidence."""
     prereg_id = outcome.get("preregistration_id")
@@ -645,6 +647,11 @@ def verify_family_oos_assignment(
 
     baseline_event = None
     if role == "OOS":
+        # Trend/Range have no selected, immutable baseline implementation yet.
+        # A caller-supplied digest plus a self-hashed ledger row is not source authenticity.
+        # Keep their OOS evidence non-qualifying until a family-specific artifact resolver exists.
+        if registration.get("family_id") != "indicator_strategy" and not observation_only:
+            return {"valid": False, "reason": "OOS_BASELINE_SOURCE_NOT_VERIFIED"}
         if baseline_events is not None:
             baseline_event = baseline_events.get(candidate_id)
             if not isinstance(baseline_event, Mapping) or not validate_matched_baseline_event(baseline_event):

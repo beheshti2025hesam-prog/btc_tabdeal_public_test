@@ -203,7 +203,7 @@ def test_candidate_role_is_frozen_before_delayed_baseline_matures(tmp_path, monk
     }
     before_baseline = verify_family_oos_assignment(outcome, assigned, registrations, {})
     assert before_baseline["valid"] is False
-    assert before_baseline["reason"] == "OOS_MATCHED_BASELINE_EVENT_NOT_READY"
+    assert before_baseline["reason"] == "OOS_BASELINE_SOURCE_NOT_VERIFIED"
 
     real_datetime = oos_contract.datetime
     class MaturedDateTime(real_datetime):
@@ -231,9 +231,8 @@ def test_candidate_role_is_frozen_before_delayed_baseline_matures(tmp_path, monk
     verified = verify_family_oos_assignment(
         outcome, assigned, registrations, {"candidate-001": baseline}
     )
-    assert verified["valid"] is True
-    assert verified["sample_role"] == "OOS"
-    assert verified["baseline_evidence_sha256"] == baseline["baseline_evidence_sha256"]
+    assert verified["valid"] is False
+    assert verified["reason"] == "OOS_BASELINE_SOURCE_NOT_VERIFIED"
 
 def test_assignment_derives_oos_from_candidate_time_and_checks_matched_baseline(tmp_path, monkeypatch):
     protocol, _, oos_start = _protocol(tmp_path)
@@ -245,7 +244,7 @@ def test_assignment_derives_oos_from_candidate_time_and_checks_matched_baseline(
         outcome, candidate, {protocol["preregistration_id"]: protocol}
     )
     assert verified["valid"] is False
-    assert verified["reason"] == "OOS_MATCHED_BASELINE_LEDGER_REQUIRED"
+    assert verified["reason"] == "OOS_BASELINE_SOURCE_NOT_VERIFIED"
     import forward.strategy_family_oos_preregistration_v1 as oos_contract
     real_datetime = oos_contract.datetime
     class MaturedDateTime(real_datetime):
@@ -268,10 +267,8 @@ def test_assignment_derives_oos_from_candidate_time_and_checks_matched_baseline(
         outcome, candidate, {protocol["preregistration_id"]: protocol},
         {candidate["candidate_event_id"]: baseline},
     )
-    assert verified["valid"] is True
-    assert verified["sample_role"] == "OOS"
-    assert verified["independent_oos"] is True
-    assert verified["chronological_purged"] is True
+    assert verified["valid"] is False
+    assert verified["reason"] == "OOS_BASELINE_SOURCE_NOT_VERIFIED"
 
 
 def test_caller_cannot_relabel_train_timestamp_as_oos(tmp_path):
@@ -293,7 +290,7 @@ def test_oos_assignment_rejects_unmatched_baseline(tmp_path):
         outcome, candidate, {protocol["preregistration_id"]: protocol}
     )
     assert verified["valid"] is False
-    assert verified["reason"] == "OOS_MATCHED_BASELINE_LEDGER_REQUIRED"
+    assert verified["reason"] == "OOS_BASELINE_SOURCE_NOT_VERIFIED"
 
 
 def test_preregistration_append_is_idempotent_and_rejects_conflict(tmp_path):
