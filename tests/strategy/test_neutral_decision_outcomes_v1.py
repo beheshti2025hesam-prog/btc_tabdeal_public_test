@@ -1,4 +1,5 @@
 import importlib.util
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 MODULE = Path(__file__).resolve().parents[2] / "forward" / "neutral_decision_outcomes_v1.py"
 spec = importlib.util.spec_from_file_location("neutral_decision_outcomes_v1", MODULE)
@@ -159,3 +160,46 @@ def test_run_counts_only_missing_horizons_for_old_unscorable_decisions(tmp_path)
     assert summary["unscorable_no_baseline_horizons"] == 1
     assert len(summary["unscorable_no_baseline_event_ids_sha256"]) == 64
     assert len(summary["unscorable_no_baseline_missing_horizons_sha256"]) == 64
+
+
+def _write_minimal_neutral_fixture(tmp_path, event_id="durable-neutral"):
+    import json
+    data = tmp_path / "data" / "forward"
+    data.mkdir(parents=True, exist_ok=True)
+    decision = {
+        "event_id": event_id,
+        "observed_at": "1970-01-01T00:15:00+00:00",
+        "decision": "NO_TRADE",
+        "direction": "NONE",
+        "symbol": "BTC_USDT",
+        "timeframe": "15m",
+    }
+    candles = [candle(t, 100, 101, 99, 100 + t / 100000) for t in (0, 900, 1800, 2700, 3600)]
+    (data / "trade_journal_v2.jsonl").write_text(json.dumps(decision) + "\\n", encoding="utf-8")
+    (data / "global_market_candles_v1.jsonl").write_text(
+        "".join(json.dumps(row) + "\\n" for row in candles), encoding="utf-8"
+    )
+    return data
+
+
+def test_run_uses_deterministic_event_id_and_is_restart_idempotent(tmp_path):
+    import json
+    data = _write_minimal_neutral_fixture(tmp_path)
+    first = mod.run(tmp_path)
+    second = mod.run(tmp_path)
+    rows = mod._read_jsonl(data / "neutral_decision_outcomes_v1.jsonl")
+    assert first["new_records_added"] == 1
+    assert second["new_records_added"] == 0
+    assert len(rows) == 1
+    assert rows[0]["event_id"] == rows[0]["outcome_id"]
+    assert rows[0]["decision_event_id"] == "durable-neutral"
+
+
+def test_concurrent_runs_cannot_append_duplicate_outcomes(tmp_path):
+    data = _write_minimal_neutral_fixture(tmp_path, event_id="concurrent-neutral")
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        summaries = list(pool.map(lambda _: mod.run(tmp_path), range(2)))
+    rows = mod._read_jsonl(data / "neutral_decision_outcomes_v1.jsonl")
+    assert len(rows) == 1
+    assert rows[0]["event_id"] == rows[0]["outcome_id"]
+    assert sum(item["new_records_added"] for item in summaries) == 1
