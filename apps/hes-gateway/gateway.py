@@ -237,36 +237,6 @@ class BoundedHTTPServer(ThreadingHTTPServer):
         self._slots = BoundedSemaphore(32)
         super().__init__(*args, **kwargs)
 
-    def get_request(self):
-        request, peer = super().get_request()
-        if os.environ.get("HES_GATEWAY_PROXY_PROTOCOL") != "2":
-            return request, peer
-        try:
-            request.settimeout(3)
-            prefix = bytearray()
-            while len(prefix) < 16:
-                chunk = request.recv(16 - len(prefix))
-                if not chunk:
-                    raise ValueError("truncated PROXY v2 header")
-                prefix.extend(chunk)
-            if prefix[:12] != PROXY_V2_SIGNATURE:
-                raise ValueError("invalid PROXY v2 signature")
-            length = struct.unpack("!H", prefix[14:16])[0]
-            if length > 512:
-                raise ValueError("oversized PROXY v2 header")
-            payload = bytearray()
-            while len(payload) < length:
-                chunk = request.recv(length - len(payload))
-                if not chunk:
-                    raise ValueError("truncated PROXY v2 address")
-                payload.extend(chunk)
-            source, port = parse_proxy_v2(peer[0], bytes(prefix + payload))
-            request.settimeout(10)
-            return request, (source, port)
-        except Exception:
-            request.close()
-            raise OSError("untrusted or malformed PROXY v2 preamble")
-
     def process_request(self, request, client_address):
         if not self._slots.acquire(blocking=False):
             self.shutdown_request(request)
@@ -279,6 +249,32 @@ class BoundedHTTPServer(ThreadingHTTPServer):
 
     def process_request_thread(self, request, client_address):
         try:
+            if os.environ.get("HES_GATEWAY_PROXY_PROTOCOL") == "2":
+                try:
+                    request.settimeout(3)
+                    prefix = bytearray()
+                    while len(prefix) < 16:
+                        chunk = request.recv(16 - len(prefix))
+                        if not chunk:
+                            raise ValueError("truncated PROXY v2 header")
+                        prefix.extend(chunk)
+                    if prefix[:12] != PROXY_V2_SIGNATURE:
+                        raise ValueError("invalid PROXY v2 signature")
+                    length = struct.unpack("!H", prefix[14:16])[0]
+                    if length > 512:
+                        raise ValueError("oversized PROXY v2 header")
+                    payload = bytearray()
+                    while len(payload) < length:
+                        chunk = request.recv(length - len(payload))
+                        if not chunk:
+                            raise ValueError("truncated PROXY v2 address")
+                        payload.extend(chunk)
+                    source, port = parse_proxy_v2(client_address[0], bytes(prefix + payload))
+                    client_address = (source, port)
+                    request.settimeout(10)
+                except Exception:
+                    self.shutdown_request(request)
+                    return
             super().process_request_thread(request, client_address)
         finally:
             self._slots.release()
