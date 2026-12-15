@@ -188,3 +188,16 @@ The gateway test suite now includes 9 passing tests on the production VPS using 
 ## 13. Gateway concurrency and client-origin hardening — 2026-12-15
 
 The gateway now caps concurrent request handlers at 32, applies a 10-second client socket read timeout, rejects duplicate Host/Origin/Fetch-Site/Content-Type headers, and handles the existing bodyless Mother Chat logout contract. Its nine policy/HTTP integration tests passed again after these changes. The client now pins the exact current `ts.net` hostname and only allows HTTPS 443/8443; four Node URL-policy tests and ES-module syntax validation passed. The sandboxed systemd unit is a template only. Funnel remains disabled and the dashboard remains tailnet-only.
+
+
+## 14. Local PROXY v2 sender trust boundary — 2026-12-15
+
+The PROXY v2 parser validates that the TCP peer is loopback, but loopback address validation alone does **not** authenticate the connecting process as Tailscale. Any other local process that can connect to 127.0.0.1:8766 could send a forged PROXY v2 preamble and rotate the claimed source IP, weakening per-IP brute-force throttling. The gateway password remains required, but this is a real local-origin trust boundary.
+
+Before enabling Funnel:
+- Restrict local TCP access to port 8766 to the actual Tailscale ingress process using a verified host firewall/socket-owner or equivalent control; do not assume 127.0.0.1 means Tailscale-only.
+- Confirm the Tailscale process identity on the actual VPS before choosing the rule; do not hardcode an assumed UID.
+- Test that an unprivileged local process cannot connect or spoof a PROXY v2 source, while real Funnel ingress still works.
+- If the host cannot enforce this distinction safely, replace the trust design with an authenticated local ingress boundary before public exposure.
+
+No firewall or host configuration has been changed. Funnel remains disabled. This is an additional release blocker, not a reason to weaken the gateway password or publish the dashboard directly.
