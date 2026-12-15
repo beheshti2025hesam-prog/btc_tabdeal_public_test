@@ -92,3 +92,26 @@ def test_indicator_preregistration_binds_resolved_source_and_candidate_manifest(
     )
     assert assigned["oos_assignment_status"] == "BLOCKED"
     assert assigned["oos_assignment_reason"] == "OOS_CANDIDATE_SOURCE_MANIFEST_MISMATCH"
+
+
+def test_preregistration_is_invalidated_if_pinned_baseline_source_changes(tmp_path, monkeypatch):
+    artifact = _isolated_module_tree(tmp_path, monkeypatch)
+    now = datetime.now(timezone.utc)
+    registration = contract.build_family_oos_preregistration(
+        preregistration_id="HES-OOS-INDICATOR-SOURCE-IMMUTABLE-001",
+        family_id="indicator_strategy",
+        family_version="hes-indicator-strategy-family-v1.0.0",
+        strategy_variant_id="trend_confirmation",
+        train_start_at=(now + timedelta(days=1)).isoformat(),
+        train_end_at=(now + timedelta(days=2)).isoformat(),
+        oos_start_at=(now + timedelta(days=4)).isoformat(),
+        oos_end_at=(now + timedelta(days=30)).isoformat(),
+        purge_seconds=86400,
+        source_manifest_sha256="a" * 64,
+        baseline_source_sha256=contract._no_trade_baseline_source_sha256(),
+        hypothesis_id="HES-INDICATOR-SOURCE-IMMUTABLE-001",
+        multiple_testing_family="indicator-family-v1",
+    )
+    assert contract.validate_family_oos_preregistration(registration) is True
+    artifact.write_bytes(artifact.read_bytes() + b" ")
+    assert contract.validate_family_oos_preregistration(registration) is False
