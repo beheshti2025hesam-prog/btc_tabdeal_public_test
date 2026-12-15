@@ -18,6 +18,9 @@ class GatewayPolicyTests(unittest.TestCase):
             self.assertTrue(gateway.route_allowed("POST", path), path)
         self.assertFalse(gateway.route_allowed("POST", "/api/candles"))
         self.assertFalse(gateway.route_allowed("GET", "/api/mother-chat"))
+        self.assertTrue(gateway.route_allowed("GET", "/api/opportunity-performance"))
+        self.assertTrue(gateway.route_allowed("GET", "/static/hes-official-logo.png"))
+        self.assertTrue(gateway.route_allowed("GET", "/static/hes-official-emblem.png"))
 
     def test_private_and_retired_routes_are_denied(self):
         for path in ("/healthz", "/api/signal", "/admin", "/metrics",
