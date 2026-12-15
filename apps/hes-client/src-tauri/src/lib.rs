@@ -66,7 +66,7 @@ pub fn is_allowed_navigation(url: &Url, expected_origin: Option<&str>) -> bool {
                 && url.username().is_empty()
                 && url.password().is_none()
                 && url.origin().ascii_serialization() == expected
-        },
+        }
         None => is_local_bootstrap(url),
     }
 }
