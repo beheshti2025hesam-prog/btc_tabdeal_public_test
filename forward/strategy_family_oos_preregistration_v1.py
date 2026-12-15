@@ -309,6 +309,7 @@ def verify_family_oos_assignment(
             or candidate.get("hypothesis_id") != registration.get("hypothesis_id")
             or candidate.get("multiple_testing_family") != registration.get("multiple_testing_family")
             or candidate.get("sample_role") != "OOS"
+            or candidate.get("oos_assignment_status") != "ASSIGNED"
         ):
             return {"valid": False, "reason": "OOS_CANDIDATE_NOT_BOUND_AT_GENERATION"}
         if outcome.get("independent_oos") is not True:
@@ -317,6 +318,9 @@ def verify_family_oos_assignment(
             outcome.get("baseline_match_id") != candidate.get("candidate_event_id", candidate.get("event_id"))
             or _utc(outcome.get("baseline_observed_at")) != timestamp
             or outcome.get("baseline_source_sha256") != registration.get("baseline_source_sha256")
+            or outcome.get("baseline_match_id") != candidate.get("baseline_match_id")
+            or outcome.get("baseline_observed_at") != candidate.get("baseline_observed_at")
+            or outcome.get("baseline_net_R") != candidate.get("baseline_net_R")
             or not isinstance(outcome.get("baseline_net_R"), (int, float))
             or isinstance(outcome.get("baseline_net_R"), bool)
             or not math.isfinite(float(outcome.get("baseline_net_R")))
