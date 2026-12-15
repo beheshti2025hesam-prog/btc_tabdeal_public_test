@@ -514,7 +514,7 @@ function renderOpportunityCharts(payload){
  const safeCount=v=>Number.isSafeInteger(v)&&v>=0?v:null;
  const charts=[
   {title:'Opportunity funnel · records',items:[['Candidates',payload.funnel?.strategy_candidate_records],['Confirmed',payload.funnel?.confirmation_passed],['Risk approved',payload.funnel?.risk_approved],['Paper eligible',payload.funnel?.preapproval_paper_eligible],['Outcomes',payload.funnel?.outcome_records],['Performance eligible',payload.funnel?.performance_eligible_outcomes]]},
-  {title:'Strategy families · raw wins / losses',items:(Array.isArray(payload.families)?payload.families:[]).map(f=>({label:String(f.family_id||'Unknown family'),wins:safeCount(f.raw_outcome_counts?.wins),losses:safeCount(f.raw_outcome_counts?.losses)}))},
+  {title:'Strategy families · candidates / outcomes',items:(Array.isArray(payload.families)?payload.families:[]).map(f=>({label:String(f.family_id||'Unknown family'),candidates:safeCount(f.candidate_count),outcomes:safeCount(f.outcome_count)}))},
   {title:'Top rejection reasons · first-failure attribution',items:(Array.isArray(payload.top_rejection_reasons)?payload.top_rejection_reasons:[]).slice(0,8).map(x=>({label:String(x.stage||'stage')+' · '+String(x.reason_code||'UNKNOWN'),value:safeCount(x.count)}))}
  ];
  for(const chartData of charts){
@@ -524,7 +524,7 @@ function renderOpportunityCharts(payload){
   const add=(tag,attrs,textValue)=>{const el=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs||{}))el.setAttribute(k,String(v));if(textValue!==undefined)el.textContent=String(textValue);svg.appendChild(el);return el;};
   let rows=[];
   if(chartData.title.startsWith('Strategy families')){
-   rows=chartData.items.map(x=>({label:x.label,value:x.wins===null||x.losses===null?null:x.wins+x.losses,detail:x.wins===null||x.losses===null?'Unavailable':x.wins+' wins / '+x.losses+' losses',wins:x.wins,losses:x.losses}));
+   rows=chartData.items.map(x=>({label:x.label,value:x.candidates===null||x.outcomes===null?null:Math.max(x.candidates,x.outcomes),detail:x.candidates===null||x.outcomes===null?'Unavailable':x.candidates+' / '+x.outcomes,candidates:x.candidates,outcomes:x.outcomes}));
   }else if(chartData.title.startsWith('Top rejection')){
    rows=chartData.items.map(x=>({label:x.label,value:x.value,detail:x.value===null?'Unavailable':String(x.value)}));
   }else{
@@ -536,15 +536,15 @@ function renderOpportunityCharts(payload){
    const y=12+index*rowH,barX=240,barMax=300,barWidth=row.value===null?0:Math.max(0,barMax*row.value/max);
    add('text',{x:4,y:y+15,'font-size':12,fill:'currentColor'},row.label.slice(0,34));
    add('rect',{x:barX,y:y+3,width:barMax,height:13,rx:5,fill:'rgba(140,160,185,.12)'});
-   if(chartData.title.startsWith('Strategy families')&&row.wins!==null&&row.losses!==null){
-    const total=row.wins+row.losses,winWidth=total?barMax*row.wins/total:0;
-    add('rect',{x:barX,y:y+3,width:winWidth,height:13,rx:5,fill:'#42c9a1'});
-    add('rect',{x:barX+winWidth,y:y+3,width:barMax-winWidth,height:13,rx:5,fill:'#ef858d'});
+   if(chartData.title.startsWith('Strategy families')&&row.candidates!==null&&row.outcomes!==null){
+    const candidateWidth=barMax*row.candidates/max,outcomeWidth=barMax*row.outcomes/max;
+    add('rect',{x:barX,y:y+1,width:candidateWidth,height:6,rx:3,fill:'#49b8c5'});
+    add('rect',{x:barX,y:y+10,width:outcomeWidth,height:6,rx:3,fill:'#42c9a1'});
    }else if(row.value!==null)add('rect',{x:barX,y:y+3,width:barWidth,height:13,rx:5,fill:'#49b8c5'});
    add('text',{x:550,y:y+15,'font-size':11,fill:'currentColor'},row.detail);
   });
   card.appendChild(svg);
-  const caption=document.createElement('p');caption.className='muted';caption.textContent=chartData.title.startsWith('Strategy families')?'Raw resolved outcome counts only; no rate is implied.':chartData.title.startsWith('Top rejection')?'First failure only; reasons are not independent gate-failure totals.':'Absolute record counts; stages are not assumed to be a nested conversion cohort.';card.appendChild(caption);
+  const caption=document.createElement('p');caption.className='muted';caption.textContent=chartData.title.startsWith('Strategy families')?'Candidates and linked outcomes by family; bars share an absolute count scale and imply no performance rate.':chartData.title.startsWith('Top rejection')?'First failure only; reasons are not independent gate-failure totals.':'Absolute record counts; stages are not assumed to be a nested conversion cohort.';card.appendChild(caption);
   grid.appendChild(card);
  }
 }
