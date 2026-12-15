@@ -1,6 +1,6 @@
 # Tabdeal FAPI Readiness Matrix v1
 
-**Assessment date:** 2026-12-15  
+**Assessment date:** 2026-12-16  
 **Scope:** evidence/readiness only. This document does not authorize Paper production, private-data polling, exchange execution, or leverage changes.
 
 ## Decision
