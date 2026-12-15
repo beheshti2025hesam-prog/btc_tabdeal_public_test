@@ -257,12 +257,12 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
         preamble = signature + bytes([0x21, 0x11]) + len(address).to_bytes(2, "big") + address
         body = b"password=wrong"
         request = (
-            b"POST /_hes/login HTTP/1.1\\r\\n"
-            + ("Host: " + self.host + "\\r\\n").encode()
-            + ("Origin: https://" + self.host + "\\r\\n").encode()
-            + b"Content-Type: application/x-www-form-urlencoded\\r\\n"
-            + ("Content-Length: " + str(len(body)) + "\\r\\n").encode()
-            + b"Connection: close\\r\\n\\r\\n"
+            b"POST /_hes/login HTTP/1.1\r\n"
+            + ("Host: " + self.host + "\r\n").encode()
+            + ("Origin: https://" + self.host + "\r\n").encode()
+            + b"Content-Type: application/x-www-form-urlencoded\r\n"
+            + ("Content-Length: " + str(len(body)) + "\r\n").encode()
+            + b"Connection: close\r\n\r\n"
             + body
         )
         try:
@@ -270,14 +270,14 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
                 with socket.create_connection(server.server_address, timeout=5) as conn:
                     conn.sendall(preamble + request)
                     response = bytearray()
-                    while b"\\r\\n\\r\\n" not in response:
+                    while b"\r\n\r\n" not in response:
                         chunk = conn.recv(4096)
                         if not chunk:
                             break
                         response.extend(chunk)
-                    header_end = response.find(b"\\r\\n\\r\\n")
+                    header_end = response.find(b"\r\n\r\n")
                     self.assertGreaterEqual(header_end, 0, bytes(response[:120]))
-                    headers = response[:header_end].decode("latin-1").split("\\r\\n")
+                    headers = response[:header_end].decode("latin-1").split("\r\n")
                     content_length = next(int(line.split(":", 1)[1].strip()) for line in headers[1:]
                                            if line.casefold().startswith("content-length:"))
                     while len(response) - header_end - 4 < content_length:
@@ -297,7 +297,7 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
         try:
             with patch.dict(os.environ, {"HES_GATEWAY_PROXY_PROTOCOL": "2"}):
                 with socket.create_connection(server.server_address, timeout=5) as conn:
-                    conn.sendall(b"GET / HTTP/1.1\\r\\nHost: " + self.host.encode() + b"\\r\\n\\r\\n")
+                    conn.sendall(b"GET / HTTP/1.1\r\nHost: " + self.host.encode() + b"\r\n\r\n")
                     conn.settimeout(5)
                     self.assertEqual(conn.recv(4096), b"")
         finally:
