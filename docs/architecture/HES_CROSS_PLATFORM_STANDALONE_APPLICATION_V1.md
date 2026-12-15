@@ -145,3 +145,5 @@ Tauri security references:
 - https://v2.tauri.app/security/capabilities/
 - https://v2.tauri.app/security/runtime-authority/
 
+The navigation guard has also been added: before configuration it permits only the local Tauri bootstrap origin; after configuration it permits only the exact selected HTTPS origin and rejects cross-origin redirects and local/private-origin navigation. The pure policy has adversarial unit tests. If the eventual Access login flow requires an additional origin, add only a reviewed exact origin after platform tests; never use a wildcard.
+
