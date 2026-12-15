@@ -2,6 +2,19 @@ name: HES cross-platform client
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "apps/hes-client/src/**"
+      - "apps/hes-client/src-tauri/**"
+      - "apps/hes-client/assets/**"
+      - "apps/hes-client/url-policy.mjs"
+      - "apps/hes-client/url-policy.test.mjs"
+      - "apps/hes-gateway/gateway.py"
+      - "apps/hes-gateway/test_gateway.py"
+      - "deploy/systemd/hes-gateway.service"
+      - ".github/workflows/hes-client-build.yml"
   push:
     branches:
       - "feat/hes-cross-platform-client-v1-20261215"
