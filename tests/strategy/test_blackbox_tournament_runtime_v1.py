@@ -229,6 +229,11 @@ def test_paired_oos_tournament_accepts_only_preregistered_verified_evidence(tmp_
                     "hypothesis_id": protocol["hypothesis_id"],
                     "multiple_testing_family": protocol["multiple_testing_family"],
                     "sample_role": "OOS",
+                    "oos_assignment_status": "ASSIGNED",
+                    "baseline_match_id": cid,
+                    "baseline_observed_at": observed_at,
+                    "baseline_source_sha256": "e" * 64,
+                    "baseline_net_R": 0.2,
                 })
             row = {
                 "event_type": "PAPER_OUTCOME", "event_id": f"{role.lower()}-o{i}",
