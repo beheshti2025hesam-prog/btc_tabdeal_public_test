@@ -7,6 +7,7 @@ from forward.strategy_family_oos_preregistration_v1 import (
     append_matched_baseline_event,
     assign_family_oos_candidate,
     build_family_oos_preregistration,
+    build_matched_baseline_event,
     validate_matched_baseline_event,
     verify_family_oos_assignment,
 )
@@ -169,6 +170,7 @@ def test_candidate_assignment_waits_for_verified_matched_baseline(tmp_path):
         "baseline_observed_at": observed,
         "baseline_source_sha256": protocol["baseline_source_sha256"],
         "baseline_net_R": 0.15,
+        "baseline_evidence_sha256": "f" * 64,
     })
     assigned = assign_family_oos_candidate(candidate, registrations)
     assert assigned["oos_assignment_status"] == "ASSIGNED"
