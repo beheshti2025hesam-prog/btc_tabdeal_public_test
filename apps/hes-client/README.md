@@ -52,3 +52,7 @@ The repository CI builds Windows and macOS bundles and an unsigned/debug Android
 
 The only custom native command is connect_to_server. Its permission is granted only to the local bootstrap capability. No remote dashboard origin is granted Tauri IPC permissions. The remote dashboard is intended to remain a presentation-only web surface. This must be confirmed by adversarial tests on Windows, macOS and Android before release.
 
+## Navigation policy
+
+After the user selects the HES server origin, the native webview accepts navigation only to that exact HTTPS origin. The local bootstrap is accepted only before an origin has been selected. Cross-origin redirects, popups and local-network navigation must remain blocked unless a separately reviewed, exact login-origin exception is added after real Access-flow testing.
+
