@@ -14,9 +14,9 @@ from forward.strategy_family_oos_preregistration_v1 import (
 
 def _protocol(tmp_path):
     now = datetime.now(timezone.utc)
-    train_start = now - timedelta(days=30)
-    train_end = now - timedelta(days=3)
-    oos_start = now + timedelta(days=1)
+    train_start = now + timedelta(days=1)
+    train_end = now + timedelta(days=10)
+    oos_start = now + timedelta(days=12)
     oos_end = now + timedelta(days=30)
     event = build_family_oos_preregistration(
         preregistration_id="HES-OOS-TREND-20261215-001",
@@ -51,6 +51,10 @@ def _rows(protocol, candidate_time, *, role, baseline_ok=True):
         "hypothesis_id": protocol["hypothesis_id"],
         "multiple_testing_family": protocol["multiple_testing_family"],
         "sample_role": "OOS",
+        "preregistered": True,
+        "hypothesis_status": "PREREGISTERED",
+        "independent_oos": True,
+        "chronological_purged": True,
         "oos_assignment_status": "ASSIGNED",
         "baseline_match_id": candidate_id,
         "baseline_observed_at": observed,
@@ -85,7 +89,7 @@ def test_protocol_is_timestamped_now_and_requires_future_oos(tmp_path):
     assert protocol["preregistered_at"] < oos_start.isoformat()
     assert protocol["execution_enabled"] is False
     assert protocol["orders_placed"] is False
-    with pytest.raises(ValueError, match="OOS_PREREGISTRATION_MUST_PRECEDE_OOS"):
+    with pytest.raises(ValueError, match="OOS_PREREGISTRATION_MUST_PRECEDE_TRAIN_AND_OOS"):
         build_family_oos_preregistration(
             preregistration_id="retroactive",
             family_id="trend_breakout",
@@ -109,9 +113,9 @@ def test_protocol_rejects_insufficient_purge_gap():
             preregistration_id="short-purge",
             family_id="trend_breakout",
             family_version="family-v1",
-            train_start_at=(now-timedelta(days=20)).isoformat(),
-            train_end_at=(now-timedelta(days=2)).isoformat(),
-            oos_start_at=(now+timedelta(days=1)).isoformat(),
+            train_start_at=(now+timedelta(days=1)).isoformat(),
+            train_end_at=(now+timedelta(days=2)).isoformat(),
+            oos_start_at=(now+timedelta(days=3)).isoformat(),
             oos_end_at=(now+timedelta(days=10)).isoformat(),
             purge_seconds=86400*5,
             source_manifest_sha256="a"*64,
