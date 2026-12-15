@@ -368,7 +368,7 @@ def assign_family_oos_candidate(
             raise ValueError("OOS_MATCHED_BASELINE_BINDING_MISMATCH")
         candidate = dict(candidate)
         candidate.update({key: baseline[key] for key in (
-            "baseline_match_id", "baseline_observed_at", "baseline_net_R", "baseline_source_sha256"
+            "baseline_match_id", "baseline_observed_at", "baseline_net_R", "baseline_source_sha256", "baseline_evidence_sha256"
         )})
     if candidate.get("source_manifest_sha256") != registration.get("source_manifest_sha256"):
         result = dict(candidate)
@@ -414,6 +414,7 @@ def verify_family_oos_assignment(
     outcome: Mapping[str, Any],
     candidate: Mapping[str, Any],
     registrations: Mapping[str, Mapping[str, Any]],
+    baseline_events: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Derive and verify TRAIN/OOS role from frozen protocol and candidate time."""
     prereg_id = outcome.get("preregistration_id")
@@ -458,6 +459,17 @@ def verify_family_oos_assignment(
     if outcome.get("sample_role") != role:
         return {"valid": False, "reason": "OOS_CALLER_ROLE_DIFFERS_FROM_CHRONOLOGICAL_ASSIGNMENT"}
     if role == "OOS":
+        if baseline_events is not None:
+            baseline_event = baseline_events.get(str(candidate.get("candidate_event_id", candidate.get("event_id"))))
+            if (
+                not isinstance(baseline_event, Mapping)
+                or not validate_matched_baseline_event(baseline_event)
+                or baseline_event.get("baseline_evidence_sha256") != candidate.get("baseline_evidence_sha256")
+                or baseline_event.get("baseline_evidence_sha256") != outcome.get("baseline_evidence_sha256")
+                or baseline_event.get("baseline_net_R") != candidate.get("baseline_net_R")
+                or baseline_event.get("baseline_source_sha256") != registration.get("baseline_source_sha256")
+            ):
+                return {"valid": False, "reason": "OOS_MATCHED_BASELINE_LEDGER_BINDING_INVALID"}
         if (
             candidate.get("preregistration_id") != prereg_id
             or candidate.get("preregistration_sha256") != registration.get("preregistration_sha256")
@@ -476,6 +488,8 @@ def verify_family_oos_assignment(
             or outcome.get("baseline_match_id") != candidate.get("baseline_match_id")
             or outcome.get("baseline_observed_at") != candidate.get("baseline_observed_at")
             or outcome.get("baseline_net_R") != candidate.get("baseline_net_R")
+            or outcome.get("baseline_evidence_sha256") != candidate.get("baseline_evidence_sha256")
+            or not _sha(candidate.get("baseline_evidence_sha256"))
             or not isinstance(outcome.get("baseline_net_R"), (int, float))
             or isinstance(outcome.get("baseline_net_R"), bool)
             or not math.isfinite(float(outcome.get("baseline_net_R")))
