@@ -133,3 +133,15 @@ At any failure, remove/disable the staging route and retain the existing Tailsca
 ## 8. Acceptance
 
 The gateway is NOT ACCEPTED until the complete route/method allowlist, Access default-deny policy, public-edge tests, origin isolation, session behavior, logs/privacy, native app compatibility, rollback and independent review all pass. Until then the current dashboard remains tailnet-only and the app is a prototype.
+
+## 9. Minimal edge topology to validate
+
+Preferred low-operations topology for a staging proof:
+
+Internet → Cloudflare Access identity gate → Cloudflare Tunnel → loopback path-filter proxy (Caddy or Nginx on 127.0.0.1:8766) → existing dashboard (127.0.0.1:8765).
+
+This keeps the dashboard service unchanged and keeps local port 443/Tailscale Serve untouched. The tunnel should target the path-filter proxy, not the dashboard directly. The proxy must enforce the exact route and method allowlist, block /healthz and retired routes, reject unknown query keys and oversized bodies, and forward the original Host and correct HTTPS scheme needed by the existing same-origin Mother Chat handler.
+
+The proxy must not be trusted as the only identity gate: Cloudflare Access remains the outer authentication layer, default-deny for all identities except the approved user. The proxy origin is loopback-only and is reachable by cloudflared only. Any forwarded client IP is untrusted unless the proxy accepts it only from the local tunnel path; origin-side rate limits must not assume every request is a distinct source merely because a forwarded header exists.
+
+No package install or service creation is authorized by this design note. Before implementation, inspect installed reverse-proxy packages and the current Tailscale Serve ownership, then prepare a reversible config and preflight.
