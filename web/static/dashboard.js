@@ -108,6 +108,109 @@ refreshTechnicalIntelligence();setInterval(refreshTechnicalIntelligence,30000);
 async function refreshStrategyV2(){const status=$('v2Status');try{const r=await fetchWithTimeout('/api/strategy-v2',{cache:'no-store'});const j=await r.json();if(!r.ok)throw Error(j.reason||'Canonical V2 report unavailable');$('v2Decision').textContent=j.decision||'NO_TRADE';status.textContent=j.status||'BLOCKED';$('v2Regime').textContent=j.market_regime||'UNKNOWN';$('v2Version').textContent=j.agent_version||'—';$('v2Outcomes').textContent=String(j.wins??0)+' W / '+String(j.losses??0)+' L / '+String(j.timeouts??0)+' T';$('v2Journal').textContent=String(j.journal?.decision_count??0)+' decisions';const reasons=[...(j.latest_gate_evidence?.confirmation?.reason_codes||[]),...(j.latest_gate_evidence?.risk?.reason_codes||[])];$('v2Reasons').textContent=reasons.join(' · ')||'No gate reason codes supplied';$('v2Evidence').textContent='Gate.io public Spot BTC_USDT · market evidence age '+Number(j.market_evidence_age_seconds||0).toFixed(0)+'s · report age '+Number(j.report_age_seconds||0).toFixed(0)+'s · SHA-256 '+String(j.report_sha256||'').slice(0,16)+'… · execution OFF';}catch(e){$('v2Decision').textContent='NO_TRADE';status.textContent='BLOCKED';$('v2Regime').textContent='UNKNOWN';$('v2Version').textContent='—';$('v2Outcomes').textContent='—';$('v2Journal').textContent='—';$('v2Reasons').textContent='FAIL CLOSED · '+e.message;$('v2Evidence').textContent='Canonical V2 evidence is unavailable or invalid. No stale values or alternate strategy are substituted; execution remains disabled.'}}
 $('refresh').addEventListener('click',refreshStrategyV2);refreshStrategyV2();setInterval(refreshStrategyV2,15000);
 
+function opportunityCell(row,value){const td=document.createElement('td');td.textContent=String(value??'—');row.appendChild(td);return td;}
+function opportunityRow(target,values){const tr=document.createElement('tr');for(const value of values)opportunityCell(tr,value);target.appendChild(tr);}
+function opportunityNumber(value){return Number.isSafeInteger(value)&&value>=0?String(value):'—';}
+async function refreshOpportunityPerformance(){
+ const status=$('opportunityPerformanceStatus'),gateRows=$('opportunityGateRows'),familyRows=$('opportunityFamilyRows'),reasonRows=$('opportunityReasonRows');
+ try{
+  const response=await fetchWithTimeout('/api/opportunity-performance',{cache:'no-store'},20000),j=await response.json();
+  if(!response.ok||j.status!=='VERIFIED')throw Error(j.reason||'Opportunity evidence unavailable');
+  if(j.schema!=='hes.opportunity_performance_dashboard.v1'||j.source!=='gateio_public_spot'||j.symbol!=='BTC_USDT'||j.execution_enabled!==false||j.orders_placed!==false||j.policy_mutation_enabled!==false||j.outcomes_inferred!==false||j.read_only!==true)throw Error('Opportunity evidence identity or safety contract failed');
+  const f=j.funnel||{},runtime=j.latest_runtime||{},denom=opportunityNumber(j.funnel_denominator);
+  $('oppRegimeFamily').textContent=String(runtime.market_regime||'UNKNOWN')+' · '+String(runtime.family_id||'NO FAMILY')+' · '+String(runtime.family_activation_state||'UNKNOWN');
+  $('oppCandidates').textContent=opportunityNumber(f.strategy_candidate_records);
+  $('oppActiveCandidates').textContent=opportunityNumber(f.active_candidates_latest_run);
+  $('oppConfirmed').textContent=opportunityNumber(f.confirmation_passed)+' / '+denom;
+  $('oppRiskApproved').textContent=opportunityNumber(f.risk_approved)+' / '+denom;
+  $('oppPaperEligible').textContent=opportunityNumber(f.preapproval_paper_eligible)+' / '+denom;
+  $('oppOutcomes').textContent=opportunityNumber(f.outcome_records)+' · '+opportunityNumber(f.preapproval_paper_outcomes)+' preapproval';
+  $('oppPerformanceEligible').textContent=opportunityNumber(f.performance_eligible_outcomes);
+  const directions=j.direction_split||{};$('oppDirection').textContent=opportunityNumber(directions.LONG||0)+' / '+opportunityNumber(directions.SHORT||0);
+  const routeReasons=(runtime.route_reason_codes||[]).join(' · ');
+  $('oppRuntimeBlocker').textContent='Live route: '+String(runtime.family_route_state||'UNKNOWN')+' · candidate generation '+(runtime.candidate_generation_authorized?'AUTHORIZED':'NOT AUTHORIZED')+' · paper candidate generation '+(runtime.paper_candidate_generation_authorized?'AUTHORIZED':'NOT AUTHORIZED')+' · confirmation '+String(runtime.confirmation_state||'UNKNOWN')+' · risk '+String(runtime.risk_state||'UNKNOWN')+' · '+routeReasons;
+  gateRows.replaceChildren();
+  const checks=j.gates?.candidate_checks||{};
+  for(const [name,count] of Object.entries(checks))opportunityRow(gateRows,[name,count.passed,count.rejected,count.unknown]);
+  const stageRows=[
+   ['Confirmation stage',f.confirmation_passed,f.confirmation_rejected,Math.max(0,(f.strategy_candidate_records||0)-(f.confirmation_passed||0)-(f.confirmation_rejected||0))],
+   ['Risk stage',f.risk_approved,f.risk_rejected,Math.max(0,(f.strategy_candidate_records||0)-(f.risk_approved||0)-(f.risk_rejected||0))],
+   ['Paper preapproval',f.preapproval_paper_eligible,f.preapproval_paper_blocked,0],
+   ['Final policy gate',f.final_policy_approved,f.final_policy_no_trade,0]
+  ];
+  for(const values of stageRows)opportunityRow(gateRows,values);
+  familyRows.replaceChildren();
+  for(const family of (j.families||[])){
+   const raw=family.raw_outcome_counts||{};
+   opportunityRow(familyRows,[family.family_id+' · '+String(family.family_version||'—'),family.activation_state,family.candidate_count,family.outcome_count,String(raw.wins??0)+' / '+String(raw.losses??0),family.performance_eligible_resolved]);
+  }
+  const range=j.range_research||{},rangeRows=$('rangeFirstFailRows');
+  rangeRows.replaceChildren();
+  if(['VERIFIED_RESEARCH_ONLY','STALE_SETUP_SOURCE_MISMATCH'].includes(range.status)){
+   $('rangeEvaluated').textContent=opportunityNumber(range.evaluated_setup_windows);
+   $('rangeCandidates').textContent=opportunityNumber(range.research_candidate_setups);
+   $('rangeActivation').textContent=String(range.activation_state||'UNKNOWN')+' · PAPER OFF';
+   const mismatches=(range.source_hash_mismatch_timeframes||[]).join(', ');
+   const statusLabel=range.status==='STALE_SETUP_SOURCE_MISMATCH'?'STALE SETUP SOURCE SNAPSHOT':(range.precision_data_verified===false?'SETUP SOURCE VERIFIED · 1M PRECISION DATA CHANGED':'SOURCE VERIFIED');
+   $('rangeResearchStatus').textContent=statusLabel+' · report '+String(range.generated_at||'—')+' · age '+String(range.report_age_seconds??'—')+'s'+(mismatches?' · source hash mismatch: '+mismatches:'');
+   for(const item of (range.first_failure_reason_counts||[]).slice(0,8))opportunityRow(rangeRows,[item.reason_code,item.count,(item.share_pct??'—')+'%']);
+   const sourceNote=range.status==='STALE_SETUP_SOURCE_MISMATCH'?'Historical report only; setup source changed: '+String((range.setup_source_mismatch_timeframes||[]).join(', '))+'. ':((range.precision_data_verified===false?'15m/1h/4h setup sources verified; 1m precision source changed, so cost-window completeness is not current. ':'All source hashes verified. '));
+   $('rangeResearchNote').textContent='First-failure attribution only; counts are not independent gate failures. '+sourceNote+'No Paper authority, decision authority or execution.';
+  }else{
+   $('rangeEvaluated').textContent='—';$('rangeCandidates').textContent='—';$('rangeActivation').textContent='BLOCKED';
+   $('rangeResearchStatus').textContent='BLOCKED · '+String(range.reason||'Range research report unavailable');
+   $('rangeResearchNote').textContent='No stale or unverified Range replay metrics are presented.';
+   opportunityRow(rangeRows,['No verified replay','','']);
+  }
+  const indicator=j.indicator_research||{},indicatorRows=$('indicatorStatusRows'),indicatorReasons=$('indicatorReasonRows');
+  indicatorRows.replaceChildren();indicatorReasons.replaceChildren();
+  if(indicator.status==='VERIFIED_RESEARCH_ONLY'){
+   $('indicatorDecisionRecords').textContent=opportunityNumber(indicator.decision_records);
+   $('indicatorResearchOpens').textContent=opportunityNumber(indicator.research_only_open_records);
+   $('indicatorOutcomes').textContent=opportunityNumber(indicator.outcome_records);
+   $('indicatorActive').textContent=opportunityNumber(indicator.active_research_positions);
+   const rawOutcomes=indicator.outcome_counts||{};
+   $('indicatorRawResults').textContent=String(rawOutcomes.TAKE_PROFIT??0)+' TP / '+String(rawOutcomes.STOP_LOSS??0)+' SL · '+String(indicator.raw_research_win_rate_pct??'—')+'% raw';
+   $('indicatorEligible').textContent=opportunityNumber(indicator.performance_eligible_outcomes);
+   $('indicatorAuthorizedPaper').textContent=opportunityNumber(indicator.authorized_paper_trade_count);
+   const statuses=indicator.status_counts||{};
+   for(const [name,count] of Object.entries(statuses))opportunityRow(indicatorRows,[name,count]);
+   for(const item of (indicator.reason_counts||[]).slice(0,8)){
+    const li=document.createElement('li');li.textContent=String(item.reason_code)+' · '+String(item.count);indicatorReasons.appendChild(li);
+   }
+   $('indicatorResearchStatus').textContent='VERIFIED RESEARCH ONLY · '+String(indicator.daemon_status||'UNKNOWN')+' · updated '+String(indicator.generated_at||'—')+' · age '+String(indicator.report_age_seconds??'—')+'s';
+   $('indicatorResearchNote').textContent='Opened direction: '+String(indicator.research_only_open_direction_counts?.LONG||0)+' LONG / '+String(indicator.research_only_open_direction_counts?.SHORT||0)+' SHORT. All records have candidate generation and decision authority OFF; execution OFF; '+String(indicator.cost_assumption_round_trip_bps??'—')+' bps assumed costs; SHORT economics not validated from Spot; research labels are not training labels or performance-eligible outcomes.';
+   const authority=j.paper_authority||{};
+   const strategyPaperStatus=authority.strategy_v2_approved_paper_trade_count==null?'NOT REPORTED':String(authority.strategy_v2_approved_paper_trade_count);
+   $('oppPaperAuthority').textContent='Approved Paper trades: Strategy V2 count '+strategyPaperStatus+' · Indicator lane authorized Paper trades '+String(authority.indicator_authorized_paper_trade_count??'—')+' (research-only; no decision authority).';
+  }else{
+   ['indicatorDecisionRecords','indicatorResearchOpens','indicatorOutcomes','indicatorActive','indicatorRawResults','indicatorEligible','indicatorAuthorizedPaper'].forEach(id=>$(id).textContent='—');
+   $('indicatorResearchStatus').textContent='BLOCKED · '+String(indicator.reason||'Indicator research evidence unavailable');
+   $('indicatorResearchNote').textContent='No stale or unverified Indicator research metrics are presented.';
+   $('oppPaperAuthority').textContent='Approved Paper trade count is not available from verified authority evidence.';
+   opportunityRow(indicatorRows,['No verified Indicator report','']);
+   const li=document.createElement('li');li.textContent='No verified Indicator reason tags.';indicatorReasons.appendChild(li);
+  }
+  reasonRows.replaceChildren();
+  for(const item of (j.top_rejection_reasons||[]).slice(0,12)){
+   const li=document.createElement('li');li.textContent=String(item.stage)+' · '+String(item.reason_code)+' · '+String(item.count);reasonRows.appendChild(li);
+  }
+  if(!reasonRows.children.length){const li=document.createElement('li');li.textContent='No rejection reason counts were supplied.';reasonRows.appendChild(li);}
+  const o=j.outcomes||{};
+  const assumption=String(o.cost_basis||'COST_BASIS_UNKNOWN');
+  $('oppOutcomeDetails').textContent='Preapproval Paper cohort: '+String(o.preapproval_paper_wins??0)+' W / '+String(o.preapproval_paper_losses??0)+' L · cohort win rate '+String(o.preapproval_paper_win_rate_pct??'—')+'% · net R '+String(o.preapproval_paper_net_R_sum_assumption_based??'—')+'. Research-only cohort: '+String(o.research_only_wins??0)+' W / '+String(o.research_only_losses??0)+' L · cohort win rate '+String(o.research_only_win_rate_pct??'—')+'% · net R '+String(o.research_only_net_R_sum_assumption_based??'—')+'. Performance-eligible resolved Paper outcomes: '+String(o.performance_eligible_resolved??0)+' · eligible cohort win rate '+String(o.performance_eligible_win_rate_pct??'NOT ESTABLISHED')+' · '+assumption+'. These are not realized live-trading PnL or Journal decision-verification metrics.';
+  const quality=j.data_quality||{};
+  $('oppDataQuality').textContent='Data integrity: '+String(quality.candidate_records??0)+' candidates · '+String(quality.outcome_records??0)+' outcomes · '+String(quality.unmatched_outcome_records??0)+' unmatched outcomes · '+String(quality.unattributed_candidate_records??0)+' unattributed candidates · '+String(quality.unattributed_outcome_records??0)+' unattributed outcomes.';
+  status.textContent='VERIFIED · '+String(j.symbol)+' · '+String(j.report_updated_at||'')+' · report age '+String(j.report_age_seconds??'—')+'s · run '+String(j.run_id||'—')+' · SHA-256 '+String(j.report_sha256||'').slice(0,16)+'…';
+ }catch(error){
+  status.textContent='BLOCKED · '+error.message;
+  ['oppRegimeFamily','oppCandidates','oppActiveCandidates','oppConfirmed','oppRiskApproved','oppPaperEligible','oppOutcomes','oppPerformanceEligible','oppDirection','oppRuntimeBlocker','oppOutcomeDetails','oppDataQuality','rangeEvaluated','rangeCandidates','rangeActivation','rangeResearchStatus','rangeResearchNote','indicatorDecisionRecords','indicatorResearchOpens','indicatorOutcomes','indicatorActive','indicatorRawResults','indicatorEligible','indicatorAuthorizedPaper','indicatorResearchStatus','indicatorResearchNote','oppPaperAuthority'].forEach(id=>$(id).textContent='—');
+  gateRows.replaceChildren();familyRows.replaceChildren();reasonRows.replaceChildren();$('rangeFirstFailRows').replaceChildren();$('indicatorStatusRows').replaceChildren();$('indicatorReasonRows').replaceChildren();
+  const li=document.createElement('li');li.textContent='No unverified or stale rejection reasons are shown.';reasonRows.appendChild(li);
+ }
+}
+$('refresh').addEventListener('click',refreshOpportunityPerformance);refreshOpportunityPerformance();setInterval(refreshOpportunityPerformance,60000);
+
 async function refreshMother(){const status=$('motherStatus'),witness=$('motherWitness'),trace=$('motherTrace'),reasons=$('motherReasons'),stages=$('motherStages'),familyLane=$('motherFamilyLane');try{const r=await fetchWithTimeout('/api/mother',{cache:'no-store'}),j=await r.json();if(!r.ok)throw Error((j.reason_codes||[]).join(' · ')||j.status||'Mother live runtime unavailable');status.textContent=j.status||'UNKNOWN';witness.textContent=j.witness?.verified?'VERIFIED':'NOT VERIFIED';trace.textContent=String(j.trace_id||'—').slice(0,16)+'… / '+String(j.audit_sha256||'').slice(0,12)+'…';reasons.textContent=(j.reason_codes||[]).join(' · ')||'All observation stages completed; execution remains unauthorized.';const lane=j.strategy_family_paper_lane||{},familyCandidates=Array.isArray(lane.candidates)?lane.candidates:[];familyLane.textContent=familyCandidates.length?String(lane.paper_lane_activation_state||'PAPER_SHADOW_ACTIVE')+' · '+familyCandidates.slice(0,3).map(c=>String(c.variant_id||c.family_id||'family')+' '+String(c.direction||'NONE')+' '+String(c.market_regime||'UNKNOWN')+' · '+String(c.status||lane.status||'UNKNOWN')+' · '+String(c.rr??'—')+'R · confirmation '+String(c.confirmation?.state||'UNKNOWN')+' · risk '+String(c.risk?.state||'UNKNOWN')+' · news '+(c.news_veto_flags||[]).join(',' )+' · live '+String(c.live_activation_state||'LOCKED')).join(' | ')+' · range '+String(lane.research_families?.range_mean_reversion?.status||'RESEARCH_ONLY_NOT_PROMOTED')+' · execution OFF':String(lane.status||'BLOCKED')+' · range '+String(lane.research_families?.range_mean_reversion?.status||'RESEARCH_ONLY_NOT_PROMOTED')+' · '+(lane.reason_codes||['NO_FAMILY_CANDIDATE']).join(' · ')+' · live activation locked · execution OFF';stages.replaceChildren();const executed=new Map((j.stages||[]).map(s=>[s.agent,s]));for(const item of (j.registered_specialists||[])){const name=typeof item==='string'?item:item.name;const s=executed.get(name);const li=document.createElement('li');li.textContent=name+' · '+(s?(s.state+(s.reason_codes?.length?' · '+s.reason_codes.join(', '):'')):'WIRED · WAITING FOR UPSTREAM GATE');stages.appendChild(li)}if(!stages.children.length){const li=document.createElement('li');li.textContent='No verified runtime specialists.';stages.appendChild(li)}$('motherEvidence').textContent='Live snapshot '+String(j.snapshot_sha256||'').slice(0,16)+' · '+String(j.executed_count??(j.stages||[]).length)+' / '+String(j.registered_count??7)+' specialists executed · Gate.io Public Spot BTC_USDT · witness '+(j.witness?.verified?'verified':'not verified')+' · candle-time continuity only · trade.sequence unused · consensus '+String(j.consensus?.decision||'NO_TRADE')+'/'+String(j.consensus?.conflict_class||'UNVERIFIED')+' · consensus SHA '+String(j.consensus?.audit_sha256||'').slice(0,12)+'… · execution OFF · outcomes not inferred';const pg=j.paper_execution_gate||{};$('motherPaperGate').textContent='Paper simulation gate: '+String(pg.status||'BLOCKED')+' · '+(pg.reason_codes||[]).join(' · ');const paper=j.paper_lifecycle_runtime||{},ps=paper.snapshot||{},pc=paper.portfolio_check||{},positions=Array.isArray(ps.open_positions)?ps.open_positions:[],positionText=ps.status==='VERIFIED'&&Array.isArray(ps.open_positions)?(positions.length?positions.slice(0,3).map(p=>String(p.side||'—')+' '+String(p.symbol||'—')+' · qty '+String(p.quantity||'—')+' · entry '+String(p.entry_price||'—')+' · SL '+String(p.stop_price||'—')+' · TP '+String(p.take_profit||'—')).join(' | '):'No open Paper positions'):'Positions unavailable (not verified)',daily=paper.entries_today==null?'—':String(paper.entries_today)+' / '+String(paper.max_entries_per_utc_day??3),lastLifecycle=Array.isArray(paper.lifecycle_results)&&paper.lifecycle_results.length?paper.lifecycle_results.slice(-2).map(x=>String(x.status||'UNKNOWN')).join(', '):'—';$('motherPaperPortfolio').textContent='Paper '+String(paper.status||'UNKNOWN')+' · freshness '+String(paper.freshness_status||'UNVERIFIED')+' ('+String(paper.age_seconds??'—')+'s) · RiskGate '+String(pc.state||'UNKNOWN')+' · equity '+String(ps.equity??'—')+' · realized '+String(ps.realized_pnl??'—')+' · unrealized '+String(ps.unrealized_pnl??'—')+' · gross '+String(ps.gross_exposure??'—')+' · stop-risk '+String(ps.open_risk_to_stop??'—')+' · open '+String(ps.open_position_count??'—')+' · daily entries '+daily+' · '+positionText+' · latest '+lastLifecycle+' · execution OFF'+((paper.reason_codes||[]).length?' · '+paper.reason_codes.join(', '):'');}catch(e){status.textContent='BLOCKED';witness.textContent='NOT VERIFIED';trace.textContent='—';reasons.textContent='FAIL CLOSED · '+e.message;stages.replaceChildren();const li=document.createElement('li');li.textContent='No verified runtime stages; no stale values substituted.';stages.appendChild(li);$('motherEvidence').textContent='The live Mother runtime could not verify the current Gate.io data and specialist chain. Execution remains disabled.';$('motherPaperGate').textContent='Paper simulation gate: BLOCKED · live evidence unavailable.';$('motherPaperPortfolio').textContent='Paper portfolio: UNKNOWN · live runtime report unavailable · execution OFF';$('motherFamilyLane').textContent='BLOCKED · live family evidence unavailable · execution OFF'}}
 refreshMother();setInterval(refreshMother,15000);
 
