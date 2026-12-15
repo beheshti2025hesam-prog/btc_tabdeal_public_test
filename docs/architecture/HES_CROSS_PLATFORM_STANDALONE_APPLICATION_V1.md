@@ -171,3 +171,8 @@ The live `dashboard-current` symlink was inspected read-only and resolved to `re
 Nine gateway policy and HTTP integration tests passed on the VPS in an isolated temporary directory. They verify login/session cookie flags, password hashing, exact route policy, authenticated reverse proxying, preservation of Host/Origin and the dashboard CSP, Mother Chat cookie pass-through, logout/revocation and cross-origin POST rejection. The live production checkout, dashboard service, private Serve listener, firewall and trading runtime remain unchanged.
 
 The exact-head GitHub Actions run is queued; no native platform build is yet verified.
+
+
+## 13. Exact HES origin pin and client URL tests — 2026-12-15
+
+The native bootstrap and Rust validator now pin the first deployment to the existing Tailscale hostname `hes-app.tail27d155.ts.net`; arbitrary public domains and DNS aliases are rejected. Only HTTPS 443 and the dedicated Funnel candidate port 8443 are accepted. Changing the server hostname requires a reviewed client update. The bootstrap URL policy was extracted into a pure ES module and tested: 4/4 Node tests passed on the VPS, and the main ES-module syntax check passed. The exact-head GitHub Actions run #72 is queued; Rust compilation and platform builds remain unverified.
