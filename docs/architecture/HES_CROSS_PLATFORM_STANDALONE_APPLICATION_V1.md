@@ -111,3 +111,27 @@ Official references:
 - No merge, production deployment, service restart, public port exposure or trading permission change is implied by this prototype.
 
 **Completion rule:** product status remains ACCEPTED / ROADMAP — NOT YET IMPLEMENTED until all three installable clients and the secure gateway pass the acceptance criteria.
+
+## 7. Secure gateway design progress — 2026-12-15
+
+The active dashboard route surface was rechecked read-only against the running release. The exact baseline allowlist, threat model, edge candidate, authentication boundaries, deployment and rollback gates are documented in:
+
+**docs/architecture/HES_SECURE_ACCESS_GATEWAY_THREAT_MODEL_V1.md**
+
+Important confirmed details:
+- Public end-user requests must authenticate the complete HTML/static/API surface.
+- Mother Chat has its own existing application token and short-lived session. This token is not the Tailscale private key and must not be copied into the native client or gateway.
+- The gateway must preserve same-origin Host/Origin semantics for existing chat POST routes.
+- Internal /healthz and retired /api/signal are excluded from public ingress.
+- The route/method/query allowlist must be reconciled against the exact release before implementation.
+
+**Cloudflare Tunnel + Cloudflare Access** is the preferred low-operations candidate for evaluation because it can route a public hostname to a loopback service through outbound-only tunnel connections and apply an identity policy. It can coexist with the current Tailscale Serve listener because it does not need to bind the VPS's local port 443. This is not yet a deployment decision: no Cloudflare integration or user-owned domain is confirmed. No DNS, tunnel, firewall, service or public access change has been made.
+
+## 8. CI correction status
+
+The first CI attempt found two actionable setup defects:
+- Rust source formatting did not pass rustfmt.
+- The old Android setup action attempted to install the retired Android SDK package named tools.
+
+The Rust source has been formatted. Android setup was upgraded to android-actions/setup-android v4, and the workflow now uses current checkout/setup-java actions plus a pinned Android API 36 toolchain. Duplicate push-triggered CI was removed so an open PR does not build the same change twice. The corrected PR CI run is pending/in progress; no platform build is claimed as passing until the run completes.
+
