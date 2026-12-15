@@ -162,3 +162,12 @@ The user selected a no-cost path. Tailscale Funnel is now the chosen staging can
 A standard-library Python gateway prototype now exists at `apps/hes-gateway/gateway.py`, with policy tests at `apps/hes-gateway/test_gateway.py`. It binds to 127.0.0.1:8766 and proxies only to the existing 127.0.0.1:8765 dashboard. It requires a generated PBKDF2 password hash and a verified public Host setting; issues random Secure/HttpOnly/SameSite=Strict sessions; includes logout; limits routes, methods, query keys, request/response sizes and request rates; and preserves the dashboard CSP and original Host/Origin semantics. The separate Mother Chat application token is not stored or reused by the gateway.
 
 The Tauri origin validator now allows HTTPS port 443 or 8443 only. Seven gateway policy tests passed on the VPS in an isolated temporary directory. No production checkout was modified, no gateway service or package was installed, no credential was generated, and Funnel was not enabled. Remaining gates: add full HTTP integration tests, reconcile the allowlist against the exact active dashboard release, obtain a user-chosen gateway password through the secure setup flow, complete CI and verify WebView cookie/session behavior on all three platforms.
+
+
+## 12. Active-release verification and gateway tests — 2026-12-15
+
+The live `dashboard-current` symlink was inspected read-only and resolved to `releases/hes-dashboard-forward-20261213-visual-first-v1`. Its exact route table and HTML asset references were reconciled against the gateway allowlist. The allowlist now includes the observed `/api/opportunity-performance` route and the two logo/emblem PNG assets; `/healthz`, retired `/api/signal`, unknown routes, methods and query keys remain blocked.
+
+Nine gateway policy and HTTP integration tests passed on the VPS in an isolated temporary directory. They verify login/session cookie flags, password hashing, exact route policy, authenticated reverse proxying, preservation of Host/Origin and the dashboard CSP, Mother Chat cookie pass-through, logout/revocation and cross-origin POST rejection. The live production checkout, dashboard service, private Serve listener, firewall and trading runtime remain unchanged.
+
+The exact-head GitHub Actions run is queued; no native platform build is yet verified.
