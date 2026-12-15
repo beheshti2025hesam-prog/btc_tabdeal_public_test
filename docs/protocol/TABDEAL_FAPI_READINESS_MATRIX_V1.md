@@ -1,0 +1,75 @@
+# Tabdeal FAPI Readiness Matrix v1
+
+**Assessment date:** 2026-12-15  
+**Scope:** evidence/readiness only. This document does not authorize Paper production, private-data polling, exchange execution, or leverage changes.
+
+## Decision
+
+**FAPI readiness: BLOCKED / NOT VERIFIED.** The repository already contains a signed-GET-only client, a historical fee-observation parser, and a hardened one-shot snapshot service. These are implementation capabilities, not proof that the exchange account, symbol contract, current fee tier, or order lifecycle are ready.
+
+Keep all live execution and order writes disabled. Do not start the private snapshot service until exchange-side API-key permissions are independently confirmed read-only and the required encrypted credentials are provisioned through the approved host process.
+
+## Evidence labels
+
+- **DOC-VERIFIED:** endpoint or behavior is visible in the official Tabdeal Python SDK source inspected on 2026-12-15. The SDK is supporting evidence, not a substitute for a pinned formal API specification.
+- **IMPLEMENTED / NOT LIVE-VERIFIED:** the repository contains a bounded implementation or test, but no successful exchange response was captured in this assessment.
+- **UNKNOWN:** current response schema, exact values, or behavior is not established by evidence.
+- **BLOCKED:** must remain disabled until the listed evidence and approval exist.
+
+## Readiness matrix
+
+| Area | Evidence currently available | Status | What is still required |
+|---|---|---|---|
+| FAPI base/read routing | Official SDK uses `https://api1.tabdeal.org`, with separate `/fapi/` and `/r/fapi/` bases. | DOC-VERIFIED | Pin the SDK source revision used as evidence. |
+| Public symbol metadata | SDK exposes public `GET /r/fapi/v1/exchangeInfo` (SDK path `v1/exchangeInfo`, no API-key auth). | DOC-VERIFIED | Capture the exact current BTC contract response and hash it. |
+| Symbol identity / aliases | Existing snapshot runner probes `BTC_USDT` and `BTCUSDT` independently; automatic alias rewriting is disabled. No successful live result is present. | IMPLEMENTED / UNKNOWN | Confirm one exact tradable symbol from exchange metadata; do not merge alias results. |
+| Price tick, quantity step, min/max quantity, min notional, contract status | `exchangeInfo` endpoint exists in SDK; no exact current BTC response/filter values are stored in this evidence set. | UNKNOWN | Preserve raw public response, identify every applicable filter, validate decimal rounding and boundary cases. |
+| Leverage query | SDK exposes signed `GET /r/fapi/v1/leverage`; repository client implements a signed-GET allowlist. | IMPLEMENTED / NOT LIVE-VERIFIED | Confirm account access and returned symbol/value. This does not authorize changing leverage. |
+| Leverage brackets / notional tiers | No verified bracket endpoint or response was established in the inspected SDK evidence. | UNKNOWN | Obtain official endpoint/schema or explicit exchange confirmation; otherwise block risk sizing based on assumed brackets. |
+| Margin mode and position mode | No verified read endpoint/response for isolated/cross or one-way/hedge mode was established. | UNKNOWN | Obtain authoritative read evidence for both settings and their account/symbol scope. |
+| Account, balances, positions | SDK exposes signed GET methods for account, balance and position risk; repository client implements read-only calls. | IMPLEMENTED / NOT LIVE-VERIFIED | No authenticated snapshot was taken; exact fields and account state remain unknown. |
+| Mark price, liquidation price, maintenance margin | Position-risk endpoint exists, but the exact current response fields and semantics were not captured. | UNKNOWN | Capture and schema-validate actual response; establish units, update timing and nullability. |
+| Open orders / order history | SDK exposes signed GET methods for open orders, all orders and individual order lookup. | DOC-VERIFIED | Verify status transitions, pagination/limits, timestamps and order identity from read-only evidence. |
+| User trade history | SDK exposes signed GET `userTrades`; current repository parser enforces exact symbol and hashes payloads. The working implementation caps requests at 100; `fromId` pagination is not established as usable. | IMPLEMENTED / LIMITED | Prove complete time-window retrieval or retain explicit incomplete-coverage status. Never infer completeness from fewer than 100 rows. |
+| Fees and commissions | SDK exposes signed GET `income`; repository parser reconciles observed trade commissions and income rows by asset without inventing missing conversions. | IMPLEMENTED / HISTORICAL ONLY | Current evidence is capped/incomplete; it cannot establish the exchange fee schedule or future maker/taker tier. |
+| Forced liquidation history | SDK exposes signed GET `forceOrders` with symbol filtering. Existing code treats time-filter coverage as unsupported/unreliable and the result as capped. | IMPLEMENTED / LIMITED | No complete historical coverage claim until the exchange proves reliable time filtering/pagination. |
+| Funding rate / funding settlement | No verified funding-rate or settlement endpoint/schema was established in the inspected SDK evidence. | UNKNOWN | Obtain official endpoint and sample response; verify interval, sign, units, timestamps and settlement history. |
+| SL/TP trigger semantics and persistence | SDK exposes a mutating POST method for position SL/TP. No safe, verified readback/persistence contract is established here. | BLOCKED | Prove trigger source, accepted precision, persistence across reconnect/restart, partial close behavior and failure handling using official evidence or a separately approved test environment. |
+| Close-position semantics | SDK exposes DELETE on the position endpoint. This is a mutating action and is intentionally absent from the repository read-only client. | BLOCKED | Establish reduce-only/side/quantity semantics, partial-close behavior, idempotency and reconciliation before any execution adapter is considered. |
+| API-key permission scope | SDK labels private methods as signed `TRADE`; that label does not prove the actual API key is exchange-side read-only. | BLOCKED | Verify the key's permission screen/settings independently. Never infer permissions from the client implementation. |
+| Host snapshot service | Unit exists as a hardened `Type=oneshot` service. Host inspection on 2026-12-15: unit is **static/inactive**, no timer was listed, and the two expected encrypted credential files were absent. | BLOCKED / NOT DEPLOYED | Do not enable or start it. First obtain explicit approval, verify read-only key scope, provision credentials securely, and perform a controlled rollback/access preflight. |
+
+## Existing repository safeguards
+
+- `core/execution/tabdeal_fapi_readonly.py`: exact endpoint allowlist; signed GET only; rejects unknown endpoints/parameters; credential loading from systemd credential files; sanitized failures.
+- `core/paper/tabdeal_fapi_fee_reconciliation_v1.py`: offline historical observation only; preserves unpriced commission assets; hashes input payloads; does not verify future fee tiers.
+- `scripts/run_tabdeal_private_readonly_snapshot_v1.py`: one-shot summary capture; no raw user-trade, income or balance amounts persisted; exact symbol aliases remain independent.
+- `deploy/systemd/hes-tabdeal-private-readonly-snapshot.service`: hardened one-shot service; currently not enabled or active on the inspected host.
+- `tests/execution/test_tabdeal_fapi_readonly.py` and `tests/execution/test_tabdeal_private_readonly_snapshot_contract_v1.py`: enforce read-only endpoint and service boundaries.
+
+These safeguards do not establish exchange-side permissions or live endpoint correctness.
+
+## Release gates — ordered, no bypass
+
+1. **Independent API permission check:** confirm the key has read-only permissions at the exchange. If this cannot be proven, stop.
+2. **Public contract evidence:** capture and hash exact BTC `exchangeInfo` response; resolve canonical symbol and all quantity/price/notional filters.
+3. **Private read-only evidence:** only after gates 1–2 and explicit operational approval, run one controlled snapshot. Preserve only approved summaries/hashes; do not expose credentials or persist unnecessary personal/account data.
+4. **Account/risk contract:** verify leverage, margin/position mode, balances, position-risk fields, mark/liquidation semantics, funding and liquidation evidence.
+5. **Order lifecycle contract:** independently prove order status, SL/TP trigger/persistence, close/reduce-only and reconnect/reconciliation semantics in a non-live test environment.
+6. **Independent human review:** reviewer other than the author; unresolved findings block release.
+7. **Only then:** consider controlled Paper integration and prospective OOS collection. Market analysis remains Gate.io public Spot BTC_USDT; Tabdeal is not promoted to a market-data source.
+
+## Current safety state
+
+- `execution_enabled=false`
+- `orders_placed=false`
+- `live_execution_enabled=false`
+- No API credentials were read and no authenticated exchange request was made for this assessment.
+- No production service, timer, VPS runtime, or active release was changed.
+
+## Primary source
+
+Official Tabdeal Python SDK, `tabdeal/future.py` (inspected 2026-12-15):  
+https://github.com/Tabdeal-Exchange/tabdeal-python/blob/master/tabdeal/future.py
+
+The SDK's `master` URL is mutable. Before treating this matrix as a release artifact, pin the exact upstream commit and attach any applicable official API/Postman specification and response hashes.
