@@ -193,8 +193,9 @@ def test_indicator_forward_candidate_gets_variant_scoped_oos_and_zero_r_baseline
     row=next(x for x in decisions.rows if x["status"]=="OPENED")
     assert row["strategy_variant_id"]=="trend_confirmation"
     assert row["sample_role"]=="OOS"
-    assert row["baseline_evidence_status"]=="MATCHED"
-    assert row["baseline_net_R"]==0.0
+    assert row["baseline_evidence_status"]=="PENDING"
+    assert row.get("baseline_evidence_sha256") is None
+    assert not baseline_path.exists()
     assert row["run_id"]==provenance["run_id"]
     assert row["source_record_sha256"]==paper.record_sha256(row)
     assert row["max_hold_minutes"]==paper.MAX_HOLD_MINUTES
@@ -202,6 +203,14 @@ def test_indicator_forward_candidate_gets_variant_scoped_oos_and_zero_r_baseline
     paper._extend_1m_path(position,bar(signal_close+60,60,o=100.5,h=103.2,l=100.4,c=103.0))
     position["hold_minutes"]+=1
     outcome=paper._outcome(position,bar(signal_close+60,60,o=100.5,h=103.2,l=100.4,c=103.0),103.0,"TAKE_PROFIT")
+    outcome,baselines=paper._mature_oos_baseline(position,outcome,baselines,baseline_path)
+    assert outcome["baseline_evidence_status"]=="MATCHED"
+    assert outcome["baseline_net_R"]==0.0
+    assert outcome["baseline_evaluation_horizon_minutes"]==outcome["hold_minutes"]
+    assert outcome["baseline_evaluation_end_at"]==datetime.fromtimestamp(
+        outcome["exit_candle_close_time"],timezone.utc
+    ).isoformat()
+    assert len(baselines)==1
     assert outcome["outcome_semantics"]=="INDICATOR_1M_BAR_OHLC_RESEARCH_PROXY_NOT_PAPER_FILL"
     assert outcome["paper_fill_confirmed"] is False
     assert outcome["performance_eligible"] is False

@@ -784,6 +784,13 @@ def test_indicator_family_shadow_oos_is_variant_scoped_and_never_performance(tmp
         baseline_net_R=0.0,baseline_source_sha256=NO_TRADE_BASELINE_SOURCE_SHA256,
         baseline_observed_at=observed,
     )
+    baseline["evaluation_horizon_minutes"] = 0
+    baseline["evaluation_end_at"] = datetime.fromtimestamp(candidate_time+60,timezone.utc).isoformat()
+    baseline["baseline_observed_at"] = baseline["evaluation_end_at"]
+    baseline.pop("baseline_evidence_sha256", None)
+    baseline["baseline_evidence_sha256"] = hashlib.sha256(
+        json.dumps(baseline,sort_keys=True,separators=(",",":"),ensure_ascii=True,allow_nan=False).encode("utf-8")
+    ).hexdigest()
     candidate.update(assign_family_oos_candidate(
         candidate,{protocol["preregistration_id"]:protocol},{candidate_id:baseline}
     ))
@@ -794,6 +801,7 @@ def test_indicator_family_shadow_oos_is_variant_scoped_and_never_performance(tmp
         "family_id":"indicator_strategy","family_version":"hes-indicator-strategy-family-v1.0.0",
         "strategy_variant_id":"trend_confirmation","direction":"LONG",
         "candidate_time":candidate_time,"observed_candidate_at":observed,
+        "observed_at":baseline["evaluation_end_at"],
         "input_sha256_by_timeframe":candidate["input_sha256_by_timeframe"],
         "entry_candle_open_time":candidate_time,"exit_candle_close_time":candidate_time+60,
         "entry_1m_candle_sha256":entry_bar_sha,"exit_1m_candle_sha256":entry_bar_sha,

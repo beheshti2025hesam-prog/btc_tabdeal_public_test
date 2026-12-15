@@ -78,3 +78,13 @@ After implementation:
 - No merge, deployment, service restart, timer change, Paper/Live authority increase, or order placement.
 - No performance claim from OHLC shadow observations.
 - Do not count the new indicator shadow OOS observations toward the 100-outcome performance gate. A future variant-specific promotion gate must require at least 100 independent OOS outcomes per exact variant, verified costs, validated short economics, both-direction coverage, and independent review.
+
+
+## 2026-12-15 correctness hardening
+
+- OOS candidate-time assignment remains PENDING; it no longer appends a matched no-trade baseline at entry.
+- The zero-R baseline is appended only after the candidate outcome resolves. Its evidence records the same outcome resolution timestamp and hold horizon.
+- The indicator baseline constructor and validator require exactly baseline_net_R == 0.0; non-zero values are rejected even when the event digest is recomputed.
+- OOS qualification now requires a validated append-only baseline ledger event. A caller-supplied inline 64-character digest is not accepted as provenance.
+- Negative tests cover early/forged inline evidence, non-zero indicator baseline, and mismatched outcome horizon.
+- These changes remain shadow/research-only. They do not authorize Paper/Live execution, OOS collection activation, service restart, merge, or deployment.
