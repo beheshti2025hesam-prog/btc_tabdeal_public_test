@@ -2,13 +2,14 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 import pytest
+import shutil
 
 from forward.strategy_v2_run_provenance_v1 import (
     SOURCE_PATHS, append_run_manifest, create_run_manifest, validate_run_manifest,
 )
 
 def make_code_root(tmp_path):
-    root=tmp_path/"release-abc123"
+    root=tmp_path/("a"*40)
     for relative in SOURCE_PATHS.values():
         path=root/relative
         path.parent.mkdir(parents=True,exist_ok=True)
@@ -68,11 +69,17 @@ def test_evaluator_initializes_run_manifest_from_immutable_code_root(tmp_path,mo
     assert script.index("initialize_run_provenance()") < script.index("while True:")
 
 
-def test_source_map_matches_and_hashes_the_real_repository_layout():
+def test_source_map_matches_and_hashes_the_real_repository_layout(tmp_path):
     repository_root=Path(__file__).resolve().parents[2]
     missing=[relative for relative in SOURCE_PATHS.values() if not (repository_root/relative).is_file()]
     assert missing == []
-    manifest=create_run_manifest(root=repository_root,service_name="strategy_policy_v2_forward_evaluator",
+    release_root=tmp_path/("b"*40)
+    for relative in SOURCE_PATHS.values():
+        source=repository_root/relative
+        target=release_root/relative
+        target.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copy2(source,target)
+    manifest=create_run_manifest(root=release_root,service_name="strategy_policy_v2_forward_evaluator",
         policy_version="repository-layout-smoke",run_id="HESV2-repository-layout-0001")
     assert validate_run_manifest(manifest)
     assert len(manifest["source_hashes"])==len(SOURCE_PATHS)

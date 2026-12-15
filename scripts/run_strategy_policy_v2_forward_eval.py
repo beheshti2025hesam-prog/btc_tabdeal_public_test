@@ -29,7 +29,7 @@ JOURNAL=ForwardJournalV1(BASE/'trade_journal_v2.jsonl')
 RUN_MANIFEST=BASE/'strategy_policy_v2_run_manifests_v2.jsonl'
 RUN_PROVENANCE=None
 PAPER_OUTCOME_PROJECTION={"status":"NOT_RUN","projected_records":0,"new_records_appended":0,"execution_enabled":False,"orders_placed":False}
-PROVENANCE_FIELDS=('run_id','service_name','code_release_id','source_hashes','strategy_source_sha256','evaluator_source_sha256','gate_pipeline_source_sha256','entry_context_source_sha256','precision_engine_source_sha256','precision_journal_source_sha256','learning_loop_source_sha256','market_data_reader_source_sha256','acceptance_evaluator_source_sha256','provenance_module_sha256','run_manifest_sha256')
+PROVENANCE_FIELDS=('run_id','service_name','code_release_id','source_hashes','strategy_source_sha256','evaluator_source_sha256','gate_pipeline_source_sha256','entry_context_source_sha256','precision_engine_source_sha256','precision_journal_source_sha256','learning_loop_source_sha256','market_data_reader_source_sha256','acceptance_evaluator_source_sha256','provenance_module_sha256','source_manifest_sha256','run_manifest_sha256')
 def initialize_run_provenance():
  global RUN_PROVENANCE
  if RUN_PROVENANCE is None:
@@ -388,6 +388,21 @@ def sync_paper_ledger_outcomes_to_canonical():
    raise ValueError("PAPER_LEDGER_REPLAY_NOT_VERIFIED")
   candidates=read_jsonl_records(CAND) if CAND.exists() or has_sealed_segments(CAND) else []
   entries=read_jsonl_entries(ledger_path)
+  run_manifest_rows=read_jsonl_records(RUN_MANIFEST) if RUN_MANIFEST.exists() or has_sealed_segments(RUN_MANIFEST) else []
+  run_manifest_roots={}
+  release_base=CODE_ROOT.parent.resolve()
+  for row in run_manifest_rows:
+   if not isinstance(row,dict) or not isinstance(row.get('code_release_id'),str):
+    continue
+   release_id=row['code_release_id']
+   release_root=CODE_ROOT if CODE_ROOT.name==release_id else release_base/release_id
+   try:
+    resolved_root=release_root.resolve(strict=True)
+    if (not release_root.is_symlink() and resolved_root.is_dir()
+        and resolved_root.is_relative_to(release_base)):
+     run_manifest_roots[release_id]=resolved_root
+   except (OSError,RuntimeError):
+    continue
   records=project_closed_paper_positions(
    ledger_entries=entries,
    candidate_rows=candidates,
@@ -398,6 +413,8 @@ def sync_paper_ledger_outcomes_to_canonical():
    fee_fraction_per_side=config.get('fee_fraction_per_side'),
    slippage_fraction_per_side=config.get('slippage_fraction_per_side'),
    cost_model_evidence=config.get('cost_model_evidence'),
+   run_manifest_rows=run_manifest_rows,
+   run_manifest_roots=run_manifest_roots,
    expected_execution_venue=config.get('execution_venue'),
    expected_market_type=config.get('market_type'),
   )
