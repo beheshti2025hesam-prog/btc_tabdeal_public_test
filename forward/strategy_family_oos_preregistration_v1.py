@@ -1,8 +1,8 @@
 """Immutable prospective per-family TRAIN/OOS preregistration and assignment verifier.
 
 This module never labels historical outcomes after the fact. A protocol is frozen
-after TRAIN ends and before OOS begins; each outcome is assigned from its
-candidate timestamp, not from caller-supplied role flags.
+before TRAIN begins; each outcome is assigned from its candidate timestamp, not
+from caller-supplied role flags.
 """
 from __future__ import annotations
 
@@ -61,7 +61,7 @@ def build_family_oos_preregistration(
     multiple_testing_family: str,
     primary_metric: str = "paired_oos_net_R_minus_baseline",
 ) -> dict[str, Any]:
-    """Freeze a protocol only after TRAIN ends and before the prospective OOS window."""
+    """Freeze a protocol before TRAIN begins and the prospective OOS window."""
     if not isinstance(preregistration_id, str) or not preregistration_id.strip():
         raise ValueError("OOS_PREREGISTRATION_ID_REQUIRED")
     if family_id not in ("trend_breakout", "range_mean_reversion"):
