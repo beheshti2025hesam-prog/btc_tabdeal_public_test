@@ -6,7 +6,7 @@ from collections import defaultdict, deque
 from http.client import HTTPConnection
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-import base64, hashlib, hmac, json, os, secrets, sys, time
+import base64, hashlib, hmac, ipaddress, json, os, secrets, struct, sys, time
 from threading import BoundedSemaphore, RLock
 from urllib.parse import parse_qsl, urlsplit
 
@@ -37,6 +37,8 @@ LOCK = RLock()
 SESSIONS = {}
 REQUEST_EVENTS = defaultdict(deque)
 LOGIN_SEMAPHORE = BoundedSemaphore(1)
+LOGIN_EVENTS = defaultdict(deque)
+PROXY_V2_SIGNATURE = bytes.fromhex('0d0a0d0a000d0a515549540a')
 
 
 def validate_query(path: str, raw: str) -> bool:
@@ -176,6 +178,48 @@ def _rate_ok(key, limit):
         return True
 
 
+def _login_rate_ok(address):
+    now = time.monotonic()
+    with LOCK:
+        expired = [ip for ip, events in LOGIN_EVENTS.items()
+                   if not events or now - events[-1] >= 600]
+        for ip in expired:
+            LOGIN_EVENTS.pop(ip, None)
+        events = LOGIN_EVENTS[address]
+        while events and now - events[0] >= 600:
+            events.popleft()
+        if len(events) >= 10:
+            return False
+        events.append(now)
+        if len(LOGIN_EVENTS) > 4096:
+            oldest = min(LOGIN_EVENTS, key=lambda ip: LOGIN_EVENTS[ip][-1] if LOGIN_EVENTS[ip] else 0)
+            LOGIN_EVENTS.pop(oldest, None)
+        return True
+
+
+def parse_proxy_v2(peer_ip, packet):
+    try:
+        if not ipaddress.ip_address(peer_ip).is_loopback:
+            raise ValueError("untrusted proxy peer")
+    except ValueError as exc:
+        raise ValueError("untrusted proxy peer") from exc
+    if len(packet) < 16 or packet[:12] != PROXY_V2_SIGNATURE:
+        raise ValueError("invalid PROXY v2 signature")
+    version_command, family_protocol, length = struct.unpack("!BBH", packet[12:16])
+    if version_command != 0x21 or length > 512 or len(packet) != 16 + length:
+        raise ValueError("invalid PROXY v2 header")
+    payload = packet[16:]
+    if family_protocol == 0x11 and length >= 12:
+        source = str(ipaddress.ip_address(payload[:4]))
+        port = struct.unpack("!H", payload[8:10])[0]
+    elif family_protocol == 0x21 and length >= 36:
+        source = str(ipaddress.ip_address(payload[:16]))
+        port = struct.unpack("!H", payload[32:34])[0]
+    else:
+        raise ValueError("unsupported PROXY v2 address family")
+    return source, port
+
+
 LOGIN_HTML = """<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>ورود امن | HES</title>
 <style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b1220;color:#e5edf7;font-family:system-ui,sans-serif;padding:20px}main{width:min(100%,420px);padding:30px;border:1px solid #29384d;border-radius:20px;background:#111b2b}h1{font-size:22px}p,small{color:#a9b8cb;line-height:1.7}label{display:block;margin:22px 0 8px}input,button{width:100%;height:50px;border-radius:10px;font:inherit}input{padding:0 12px;border:1px solid #40516a;background:#0c1626;color:white}button{margin-top:14px;border:0;background:#38c8bd;color:#07151b;font-weight:800}</style>
@@ -192,6 +236,36 @@ class BoundedHTTPServer(ThreadingHTTPServer):
     def __init__(self, *args, **kwargs):
         self._slots = BoundedSemaphore(32)
         super().__init__(*args, **kwargs)
+
+    def get_request(self):
+        request, peer = super().get_request()
+        if os.environ.get("HES_GATEWAY_PROXY_PROTOCOL") != "2":
+            return request, peer
+        try:
+            request.settimeout(3)
+            prefix = bytearray()
+            while len(prefix) < 16:
+                chunk = request.recv(16 - len(prefix))
+                if not chunk:
+                    raise ValueError("truncated PROXY v2 header")
+                prefix.extend(chunk)
+            if prefix[:12] != PROXY_V2_SIGNATURE:
+                raise ValueError("invalid PROXY v2 signature")
+            length = struct.unpack("!H", prefix[14:16])[0]
+            if length > 512:
+                raise ValueError("oversized PROXY v2 header")
+            payload = bytearray()
+            while len(payload) < length:
+                chunk = request.recv(length - len(payload))
+                if not chunk:
+                    raise ValueError("truncated PROXY v2 address")
+                payload.extend(chunk)
+            source, port = parse_proxy_v2(peer[0], bytes(prefix + payload))
+            request.settimeout(10)
+            return request, (source, port)
+        except Exception:
+            request.close()
+            raise OSError("untrusted or malformed PROXY v2 preamble")
 
     def process_request(self, request, client_address):
         if not self._slots.acquire(blocking=False):
@@ -263,6 +337,12 @@ class Handler(BaseHTTPRequestHandler):
         token = _cookie(self.headers, SESSION_COOKIE)
         return token if _session_valid(token) else None
 
+    def server_login_rate_ok(self):
+        address = self.client_address[0]
+        if os.environ.get("HES_GATEWAY_PROXY_PROTOCOL") != "2":
+            address = "127.0.0.1"
+        return _login_rate_ok(address)
+
     def do_GET(self):
         expected = os.environ.get("HES_GATEWAY_PUBLIC_HOST", "").strip()
         if not expected or not _host_origin_ok(self, expected):
@@ -305,6 +385,8 @@ class Handler(BaseHTTPRequestHandler):
         self.proxy("POST", parsed.path, parsed.query, token)
 
     def login(self, expected):
+        if not self.server_login_rate_ok():
+            return self.error(429, "login_rate_limited")
         if not LOGIN_SEMAPHORE.acquire(blocking=False):
             return self.error(429, "login_temporarily_busy")
         try:
