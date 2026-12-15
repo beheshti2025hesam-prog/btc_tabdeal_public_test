@@ -63,6 +63,11 @@ class GatewayPolicyTests(unittest.TestCase):
             gateway.parse_proxy_v2("203.0.113.9", packet)
         with self.assertRaises(ValueError):
             gateway.parse_proxy_v2("127.0.0.1", b"invalid")
+        ipv6_source = bytes.fromhex("20010db8000000000000000000000007")
+        ipv6_dest = bytes.fromhex("20010db8000000000000000000000001")
+        ipv6_payload = ipv6_source + ipv6_dest + (443).to_bytes(2, "big") + (8766).to_bytes(2, "big")
+        ipv6_packet = signature + bytes([0x21, 0x21]) + len(ipv6_payload).to_bytes(2, "big") + ipv6_payload
+        self.assertEqual(gateway.parse_proxy_v2("::1", ipv6_packet), ("2001:db8::7", 443))
 
     def test_login_rate_limit_is_per_source_and_expires(self):
         with patch.object(gateway.time, "monotonic", return_value=1000):
