@@ -1,0 +1,36 @@
+[Unit]
+Description=HES single-user secure dashboard gateway
+After=network-online.target tailscaled.service hes-readonly-dashboard.service
+Wants=network-online.target
+Requires=hes-readonly-dashboard.service
+
+[Service]
+Type=simple
+DynamicUser=yes
+WorkingDirectory=/opt/hes-gateway
+EnvironmentFile=/etc/hes-gateway.env
+ExecStart=/usr/bin/python3 /opt/hes-gateway/gateway.py
+Restart=on-failure
+RestartSec=3
+UMask=0077
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectHostname=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=127.0.0.0/8
+
+[Install]
+WantedBy=multi-user.target
