@@ -111,9 +111,9 @@ mod tests {
 
     #[test]
     fn rejects_paths_queries_and_fragments() {
-        assert!(validate_server_url("https://app.example.com/dashboard").is_err());
-        assert!(validate_server_url("https://app.example.com/?token=abc").is_err());
-        assert!(validate_server_url("https://app.example.com/#home").is_err());
+        assert!(validate_server_url("https://hes-app.tail27d155.ts.net/dashboard").is_err());
+        assert!(validate_server_url("https://hes-app.tail27d155.ts.net/?token=abc").is_err());
+        assert!(validate_server_url("https://hes-app.tail27d155.ts.net/#home").is_err());
     }
 
     #[test]
