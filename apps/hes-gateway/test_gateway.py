@@ -111,7 +111,6 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
         with gateway.LOCK:
             gateway.SESSIONS.clear()
             gateway.REQUEST_EVENTS.clear()
-            gateway.LOGIN_FAILURES.clear()
 
     def tearDown(self):
         self.port_patch.stop()
@@ -141,6 +140,18 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
         status, _, page = self.request("GET", "/_hes/login")
         self.assertEqual(status, 200)
         self.assertIn("رمز عبور".encode("utf-8"), page)
+
+        bad_form = "password=wrong-password"
+        for _ in range(10):
+            status, _, _ = self.request(
+                "POST", "/_hes/login", body=bad_form,
+                headers={
+                    "Origin": "https://" + self.host,
+                    "Content-Type": "application/x-www-form-urlencoded",
+                    "Content-Length": str(len(bad_form)),
+                },
+            )
+            self.assertEqual(status, 401)
 
         form = "password=" + self.password.replace(" ", "+")
         status, headers, _ = self.request(
