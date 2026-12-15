@@ -20,7 +20,7 @@ import forward.blackbox_tournament_runtime_v1 as runtime
 
 
 
-def _oos_protocol(preregistration_id, source_manifest_sha256, baseline_source_sha256, hypothesis_id, multiple_testing_family):
+def _oos_protocol(preregistration_id, source_manifest_sha256, baseline_source_sha256, hypothesis_id, multiple_testing_family, family_id="trend_breakout"):
     real_datetime = oos_contract.datetime
     class FrozenDateTime(real_datetime):
         @classmethod
@@ -31,7 +31,7 @@ def _oos_protocol(preregistration_id, source_manifest_sha256, baseline_source_sh
     try:
         return build_family_oos_preregistration(
         preregistration_id=preregistration_id,
-        family_id="trend_breakout", family_version="family-v1",
+        family_id=family_id, family_version=("family-v1" if family_id == "trend_breakout" else "range-v1"),
         train_start_at=(now+timedelta(days=1)).isoformat(),
         train_end_at=(now+timedelta(days=2)).isoformat(),
         oos_start_at=(now+timedelta(days=4)).isoformat(),
@@ -317,6 +317,130 @@ def test_paired_oos_tournament_accepts_only_preregistered_verified_evidence(tmp_
     assert rows[-1]["source_manifest_sha256"] == manifest_sha
     assert report["safety"]["execution_enabled"] is False
     assert report["safety"]["policy_mutation_enabled"] is False
+
+
+def test_range_shadow_oos_is_observation_only_and_never_paper_performance(tmp_path):
+    base = tmp_path / "data" / "forward"
+    base.mkdir(parents=True)
+    source_sha = "a" * 64
+    baseline_sha = "b" * 64
+    protocol = _oos_protocol(
+        "range-prereg-001", source_sha, baseline_sha,
+        "HES-RANGE-SHADOW-OOS-001", "range-multiple-testing-v1",
+        family_id="range_mean_reversion",
+    )
+    candidate_time = (
+        datetime.fromisoformat(protocol["oos_start_at"]) + timedelta(minutes=5)
+    ).timestamp()
+    observed_at = datetime.fromtimestamp(candidate_time, tz=timezone.utc).isoformat()
+    candidate_id = "range-shadow-candidate-001"
+    baseline = build_matched_baseline_event(
+        candidate_event_id=candidate_id,
+        family_id="range_mean_reversion",
+        family_version="range-v1",
+        candidate_time=candidate_time,
+        baseline_net_R=0.1,
+        baseline_source_sha256=baseline_sha,
+    )
+    candidate = {
+        "event_type": "SHADOW_CANDIDATE",
+        "event_id": candidate_id,
+        "candidate_event_id": candidate_id,
+        "candidate_time": candidate_time,
+        "observed_at": observed_at,
+        "family_id": "range_mean_reversion",
+        "family_version": "range-v1",
+        "source_manifest_sha256": source_sha,
+        "source_record_sha256": "c" * 64,
+        "preapproval_paper_eligible": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+        "run_id": "range-run-001",
+    }
+    candidate.update(assign_family_oos_candidate(
+        candidate, {protocol["preregistration_id"]: protocol},
+        {candidate_id: baseline},
+    ))
+    outcome = {
+        "event_type": "SHADOW_OUTCOME",
+        "event_id": "range-shadow-outcome-001",
+        "family_id": "range_mean_reversion",
+        "family_version": "range-v1",
+        "run_id": "range-run-001",
+        "candidate_event_id": candidate_id,
+        "candidate_source_sha256": candidate["source_record_sha256"],
+        "source_record_sha256": "d" * 64,
+        "sample_role": "OOS",
+        "independent_oos": True,
+        "chronological_purged": True,
+        "preregistered": True,
+        "hypothesis_status": "PREREGISTERED",
+        "preregistration_id": protocol["preregistration_id"],
+        "preregistration_sha256": protocol["preregistration_sha256"],
+        "source_manifest_sha256": source_sha,
+        "hypothesis_id": protocol["hypothesis_id"],
+        "multiple_testing_family": protocol["multiple_testing_family"],
+        "baseline_match_id": candidate_id,
+        "baseline_observed_at": candidate["baseline_observed_at"],
+        "baseline_net_R": candidate["baseline_net_R"],
+        "baseline_source_sha256": baseline_sha,
+        "baseline_evidence_sha256": candidate["baseline_evidence_sha256"],
+        "source_hashes": {"source": source_sha},
+        "outcome": "wins",
+        "outcome_semantics": "SHADOW_OHLC_RESEARCH_PROXY_NOT_PAPER_FILL",
+        "paper_fill_confirmed": False,
+        "performance_eligible": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+    journal = base / "strategy_family_range_mean_reversion_results_v1.jsonl"
+    journal.write_text("".join(json.dumps(x, sort_keys=True) + "\n" for x in (candidate, outcome)))
+    (base / "strategy_family_oos_preregistrations_v1.jsonl").write_text(
+        json.dumps(protocol, sort_keys=True) + "\n"
+    )
+    (base / "strategy_family_matched_baseline_v1.jsonl").write_text(
+        json.dumps(baseline, sort_keys=True) + "\n"
+    )
+    report = {
+        "schema": "hes_strategy_family_results_report_v1",
+        "attribution_schema_version": "hes-family-attribution-manifest-v2",
+        "execution_enabled": False,
+        "orders_placed": False,
+        "families": {
+            "range_mean_reversion": {
+                "family_id": "range_mean_reversion",
+                "family_version": "range-v1",
+                "activation_state": "RESEARCH_ONLY_NOT_ACTIVE",
+                "journal_file": journal.name,
+                "journal_sha256": _sha(journal),
+                "journal_event_count": 2,
+                "journal_candidate_event_count": 0,
+                "journal_shadow_candidate_event_count": 1,
+                "journal_outcome_event_count": 0,
+                "journal_shadow_outcome_event_count": 1,
+                "attributed_candidate_event_ids": [],
+                "attributed_shadow_candidate_event_ids": [candidate_id],
+                "attributed_outcome_event_ids": [],
+                "attributed_shadow_outcome_event_ids": [outcome["event_id"]],
+                "candidate_count": 0,
+                "shadow_candidate_count": 1,
+                "outcome_count": 0,
+                "shadow_outcome_count": 1,
+                "performance_eligible_resolved": 0,
+            }
+        },
+    }
+    (base / "strategy_family_results_report_v1.json").write_text(json.dumps(report, sort_keys=True))
+    result = run_competition_cycle(tmp_path)
+    family = result["family_evidence_audit"]["families"]["range_mean_reversion"]
+    assert family["verified_shadow_oos_observation_count"] == 1
+    assert family["verified_shadow_oos_observation_ids"] == [outcome["event_id"]]
+    assert family["shadow_oos_status"] == "OBSERVATION_ONLY_NOT_PERFORMANCE_ELIGIBLE"
+    assert family["verified_eligible_outcome_count"] == 0
+    assert result["family_evidence_audit"]["eligible_outcomes"] == 0
+    assert result["hypotheses_tested"] == 0
+    assert result["safety"]["execution_enabled"] is False
+    assert result["safety"]["policy_mutation_enabled"] is False
 
 def test_shadow_candidates_and_outcomes_are_counted_but_never_qualified(tmp_path):
     candidates = [{
