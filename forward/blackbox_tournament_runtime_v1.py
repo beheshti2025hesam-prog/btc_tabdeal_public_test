@@ -11,7 +11,9 @@ from .blackbox_experience_memory_v1 import (
 )
 from .strategy_family_oos_preregistration_v1 import (
     LEDGER_NAME as OOS_PREREGISTRATION_LEDGER,
+    BASELINE_LEDGER_NAME as OOS_BASELINE_LEDGER,
     validate_family_oos_preregistration,
+    load_matched_baseline_events,
     verify_family_oos_assignment,
 )
 
@@ -83,6 +85,7 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
     report_sha = _sha(report_path)
     preregistration_path = base / OOS_PREREGISTRATION_LEDGER
     preregistrations: dict[str, dict[str, Any]] = {}
+    baseline_events = load_matched_baseline_events(base / OOS_BASELINE_LEDGER)
     for line_no, event in enumerate(_read_jsonl(preregistration_path), 1):
         if not validate_family_oos_preregistration(event):
             raise ValueError(f"OOS_PREREGISTRATION_LEDGER_INVALID:{line_no}")
@@ -221,7 +224,7 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
             if not _finite_number(outcome.get("net_R")):
                 reasons.append("NET_R_MISSING_OR_INVALID")
             assignment = (
-                verify_family_oos_assignment(outcome, candidate, preregistrations)
+                verify_family_oos_assignment(outcome, candidate, preregistrations, baseline_events)
                 if candidate is not None else
                 {"valid": False, "reason": "OOS_CANDIDATE_LINK_MISSING"}
             )
