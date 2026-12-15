@@ -145,3 +145,16 @@ This keeps the dashboard service unchanged and keeps local port 443/Tailscale Se
 The proxy must not be trusted as the only identity gate: Cloudflare Access remains the outer authentication layer, default-deny for all identities except the approved user. The proxy origin is loopback-only and is reachable by cloudflared only. Any forwarded client IP is untrusted unless the proxy accepts it only from the local tunnel path; origin-side rate limits must not assume every request is a distinct source merely because a forwarded header exists.
 
 No package install or service creation is authorized by this design note. Before implementation, inspect installed reverse-proxy packages and the current Tailscale Serve ownership, then prepare a reversible config and preflight.
+
+## 10. Host preflight — read-only result
+
+A second read-only check on the sole production VPS confirmed:
+- cloudflared is not installed;
+- Caddy is not installed;
+- Nginx is not installed;
+- the dashboard still listens only on 127.0.0.1:8765;
+- the wildcard local :443 listener is currently owned by Tailscale Serve, which remains tailnet-only and forwards to 127.0.0.1:8765;
+- UFW is not installed (this does not prove that no firewall policy exists; firewall policy must be inspected separately before any rollout).
+
+No package was installed, no service was created, no port was opened, and no existing listener was changed. Before selecting Caddy/Nginx, inspect existing nftables/iptables policy and choose the smallest maintainable route-filter proxy.
+
