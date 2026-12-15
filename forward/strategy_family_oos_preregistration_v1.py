@@ -131,7 +131,7 @@ def validate_family_oos_preregistration(event: Mapping[str, Any]) -> bool:
         if type(purge) is not int or purge < 0:
             return False
         gap = (oos_start - train_end).total_seconds()
-        if not (train_start < train_end <= prereg < oos_start < oos_end):
+        if not (prereg < train_start < train_end < oos_start < oos_end):
             return False
         if gap < purge or event.get("actual_purge_seconds") != int(gap):
             return False
@@ -347,63 +347,66 @@ def assign_family_oos_candidate(
             or registration.get("family_version") != family_version
         ):
             continue
-        if _utc(registration["oos_start_at"]) <= timestamp <= _utc(registration["oos_end_at"]):
-            active.append(registration)
+        in_train = _utc(registration["train_start_at"]) <= timestamp <= _utc(registration["train_end_at"])
+        in_oos = _utc(registration["oos_start_at"]) <= timestamp <= _utc(registration["oos_end_at"])
+        if in_train or in_oos:
+            active.append((registration, "TRAIN" if in_train else "OOS"))
     if not active:
         return dict(candidate)
     if len(active) != 1:
         raise ValueError("OOS_MULTIPLE_ACTIVE_PREREGISTRATIONS")
-    registration = active[0]
+    registration, role = active[0]
     candidate_id = candidate.get("candidate_event_id", candidate.get("event_id"))
-    baseline = (baseline_events or {}).get(candidate_id) if isinstance(candidate_id, str) else None
-    if baseline is not None:
-        if not validate_matched_baseline_event(baseline):
-            raise ValueError("OOS_MATCHED_BASELINE_EVENT_INVALID")
-        if (
-            baseline.get("family_id") != family_id
-            or baseline.get("family_version") != family_version
-            or baseline.get("baseline_source_sha256") != registration.get("baseline_source_sha256")
-            or float(baseline.get("candidate_time")) != float(candidate.get("candidate_time"))
-        ):
-            raise ValueError("OOS_MATCHED_BASELINE_BINDING_MISMATCH")
-        candidate = dict(candidate)
-        candidate.update({key: baseline[key] for key in (
-            "baseline_match_id", "baseline_observed_at", "baseline_net_R", "baseline_source_sha256", "baseline_evidence_sha256"
-        )})
     if candidate.get("source_manifest_sha256") != registration.get("source_manifest_sha256"):
         result = dict(candidate)
         result.update({"oos_assignment_status": "BLOCKED",
                        "oos_assignment_reason": "OOS_CANDIDATE_SOURCE_MANIFEST_MISMATCH"})
         return result
-    try:
-        baseline_time = _utc(candidate.get("baseline_observed_at"))
-        baseline_value = candidate.get("baseline_net_R")
-        baseline_ready = (
-            candidate.get("baseline_match_id") == candidate_id
-            and baseline_time == timestamp
-            and candidate.get("baseline_source_sha256") == registration.get("baseline_source_sha256")
-            and isinstance(baseline_value, (int, float))
-            and not isinstance(baseline_value, bool)
-            and math.isfinite(float(baseline_value))
-        )
-    except (TypeError, ValueError, OverflowError):
-        baseline_ready = False
-    if not baseline_ready:
-        result = dict(candidate)
-        result.update({"oos_assignment_status": "BLOCKED",
-                       "oos_assignment_reason": "OOS_MATCHED_BASELINE_NOT_READY"})
-        return result
     result = dict(candidate)
+    if role == "OOS":
+        baseline = (baseline_events or {}).get(candidate_id) if isinstance(candidate_id, str) else None
+        if baseline is not None:
+            if not validate_matched_baseline_event(baseline):
+                raise ValueError("OOS_MATCHED_BASELINE_EVENT_INVALID")
+            if (
+                baseline.get("family_id") != family_id
+                or baseline.get("family_version") != family_version
+                or baseline.get("baseline_source_sha256") != registration.get("baseline_source_sha256")
+                or float(baseline.get("candidate_time")) != float(candidate.get("candidate_time"))
+            ):
+                raise ValueError("OOS_MATCHED_BASELINE_BINDING_MISMATCH")
+            result.update({key: baseline[key] for key in (
+                "baseline_match_id", "baseline_observed_at", "baseline_net_R",
+                "baseline_source_sha256", "baseline_evidence_sha256"
+            )})
+        try:
+            baseline_time = _utc(result.get("baseline_observed_at"))
+            baseline_value = result.get("baseline_net_R")
+            baseline_ready = (
+                result.get("baseline_match_id") == candidate_id
+                and baseline_time == timestamp
+                and result.get("baseline_source_sha256") == registration.get("baseline_source_sha256")
+                and _sha(result.get("baseline_evidence_sha256"))
+                and isinstance(baseline_value, (int, float))
+                and not isinstance(baseline_value, bool)
+                and math.isfinite(float(baseline_value))
+            )
+        except (TypeError, ValueError, OverflowError):
+            baseline_ready = False
+        if not baseline_ready:
+            result.update({"oos_assignment_status": "BLOCKED",
+                           "oos_assignment_reason": "OOS_MATCHED_BASELINE_NOT_READY"})
+            return result
     result.update({
         "preregistration_id": registration["preregistration_id"],
         "preregistration_sha256": registration["preregistration_sha256"],
         "source_manifest_sha256": registration["source_manifest_sha256"],
         "hypothesis_id": registration["hypothesis_id"],
         "multiple_testing_family": registration["multiple_testing_family"],
-        "sample_role": "OOS",
+        "sample_role": role,
         "preregistered": True,
         "hypothesis_status": "PREREGISTERED",
-        "independent_oos": True,
+        "independent_oos": role == "OOS",
         "chronological_purged": True,
         "oos_assignment_status": "ASSIGNED",
         "oos_assignment_reason": None,
