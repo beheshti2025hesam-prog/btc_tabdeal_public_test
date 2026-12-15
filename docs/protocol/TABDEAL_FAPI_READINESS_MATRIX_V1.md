@@ -69,6 +69,14 @@ Eight unauthenticated GET variants were executed from the enrolled VPS against t
 - Official docs section FAPI exchangeInfo (https://docs.tabdeal.org/, section “اطلاعات بازارهای اهرم حرفه ای”) describes `BTCUSDT` as its sample symbol and documents only precision fields in its example response; it does not specify `filters`, tick/step sizes, or minimum notional. The official Postman collection also uses `BTCUSDT` and claims filters, but has no saved response example. The current live endpoint rejects that alias in its filter and returns `BTC_USDT` as the market identifier.
 - The discrepancy is unresolved. No automatic symbol rewrite, order parameter mapping, tick/step inference, or order readiness is allowed.
 
+## Public FAPI market-symbol probes — 2026-12-16
+
+Four additional unauthenticated public GETs were run against `/r/fapi/v1/depth` and `/r/fapi/v1/aggDepth`; metadata and response hashes are preserved in `evidence/TABDEAL_FAPI_MARKET_SYMBOL_PROBES_20261216.json`.
+
+- Both endpoints accepted `symbol=BTC_USDT` (HTTP 200). The aggregated-depth response explicitly identified `market_info.symbol=BTC_USDT` and returned the BTC precision fields.
+- Both endpoints rejected `symbol=BTCUSDT` with HTTP 400, code `1208`, message `Invalid symbol` (36-byte error body; SHA-256 `824713a733e7c149e2afdcf365f3375731cc0a5a80b6f4fe3198637107b85e50`).
+- This independently corroborates underscore-form identity for these **public market-read endpoints only**. It does not prove that private order/account routes accept the same symbol; that remains unresolved and blocked.
+
 ## Official FAPI order-contract constraints — documentation review
 
 The official FAPI documentation at https://docs.tabdeal.org/ (sections “ارسال سفارش اهرم حرفه ای” and “بستن پوزیشن”) was reviewed on 2026-12-16:
