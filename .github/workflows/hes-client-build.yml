@@ -34,6 +34,8 @@ jobs:
         run: python3 -B -m unittest discover -s apps/hes-gateway -p 'test_*.py'
       - name: JavaScript syntax check
         run: node --check apps/hes-client/src/main.js
+      - name: Client URL policy tests
+        run: node --test apps/hes-client/url-policy.test.mjs
       - name: Format check
         run: cargo fmt --manifest-path apps/hes-client/src-tauri/Cargo.toml -- --check
       - name: Pure URL validation tests
