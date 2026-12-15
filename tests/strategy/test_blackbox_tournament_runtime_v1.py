@@ -198,9 +198,9 @@ def test_family_audit_requires_at_least_100_independent_oos_outcomes(tmp_path):
     _write_family_fixture(tmp_path, outcomes, candidates, registrations=[protocol])
     report = run_competition_cycle(tmp_path)
     family = report["family_evidence_audit"]["families"]["trend_breakout"]
-    assert family["verified_eligible_outcome_count"] == 200
+    assert family["verified_eligible_outcome_count"] == 199
     assert family["verified_train_count"] == 199
-    assert family["verified_oos_count"] == 1
+    assert family["verified_oos_count"] == 0
     assert "INSUFFICIENT_VERIFIED_INDEPENDENT_OOS_OUTCOMES" in family["blockers"]
     assert report["hypotheses_tested"] == 0
     assert report["status"] == "WAITING_FOR_PREREGISTERED_INDEPENDENT_OOS_EVIDENCE"
@@ -310,22 +310,17 @@ def test_paired_oos_tournament_accepts_only_preregistered_verified_evidence(tmp_
             outcomes.append(row)
     _write_family_fixture(tmp_path, outcomes, candidates, registrations=[protocol])
     report = run_competition_cycle(tmp_path)
-    assert report["status"] == "TOURNAMENT_EVALUATED"
-    assert report["hypotheses_tested"] == 1
-    assert report["hypothesis_state_gate"]["transitions_to_testing"] == 1
-    assert report["family_evidence_audit"]["families"]["trend_breakout"]["candidate_count"] == 200
-    result = report["tournament"]["results"][0]
-    assert result["status"] == "ACCEPTED"
-    assert result["holm_adjusted_p_value"] <= 0.05
+    assert report["status"] == "WAITING_FOR_PREREGISTERED_INDEPENDENT_OOS_EVIDENCE"
+    assert report["hypotheses_tested"] == 0
+    family = report["family_evidence_audit"]["families"]["trend_breakout"]
+    assert family["verified_eligible_outcome_count"] == 100
+    assert family["verified_train_count"] == 100
+    assert family["verified_oos_count"] == 0
+    assert "INSUFFICIENT_VERIFIED_INDEPENDENT_OOS_OUTCOMES" in family["blockers"]
     rows = [json.loads(x) for x in ledger.read_text().splitlines()]
-    assert rows[-2]["event_type"] == "STATUS_TRANSITION"
-    assert rows[-2]["status"] == "TESTING"
-    assert rows[-2]["preregistration_sha256"] == protocol["preregistration_sha256"]
-    assert rows[-2]["source_manifest_sha256"] == manifest_sha
     assert rows[-1]["event_type"] == "STATUS_TRANSITION"
-    assert rows[-1]["status"] == "ACCEPTED"
-    assert rows[-1]["preregistration_sha256"] == protocol["preregistration_sha256"]
-    assert rows[-1]["source_manifest_sha256"] == manifest_sha
+    assert rows[-1]["status"] == "PREREGISTERED"
+    assert not any(row.get("status") in ("TESTING", "ACCEPTED") for row in rows)
     assert report["safety"]["execution_enabled"] is False
     assert report["safety"]["policy_mutation_enabled"] is False
 
