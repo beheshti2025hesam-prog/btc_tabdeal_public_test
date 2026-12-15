@@ -21,6 +21,11 @@ from forward.sealed_jsonl_segments_v1 import read_jsonl_records, read_jsonl_entr
 from forward.strategy_v2_run_provenance_v1 import create_run_manifest, append_run_manifest
 from forward.signal_quality_acceptance_v1 import evaluate_acceptance
 from forward.strategy_family_journal_v1 import sync_strategy_family_result_journals
+from forward.strategy_family_oos_preregistration_v1 import (
+    LEDGER_NAME as OOS_PREREGISTRATION_LEDGER,
+    validate_family_oos_preregistration,
+    assign_family_oos_candidate,
+)
 from forward.strategy_entry_context_v1 import build_entry_context
 BASE=ROOT/'data/forward'; STATE=BASE/'strategy_policy_v2_eval_state.json'
 CAND=BASE/'strategy_policy_v2_eval_candidates.jsonl'; OUT=BASE/'strategy_policy_v2_eval_outcomes.jsonl'; REPORT=BASE/'strategy_policy_v2_eval_report.json'
@@ -30,12 +35,26 @@ RUN_MANIFEST=BASE/'strategy_policy_v2_run_manifests_v2.jsonl'
 RUN_PROVENANCE=None
 PAPER_OUTCOME_PROJECTION={"status":"NOT_RUN","projected_records":0,"new_records_appended":0,"execution_enabled":False,"orders_placed":False}
 PROVENANCE_FIELDS=('run_id','service_name','code_release_id','source_hashes','strategy_source_sha256','evaluator_source_sha256','gate_pipeline_source_sha256','entry_context_source_sha256','precision_engine_source_sha256','precision_journal_source_sha256','learning_loop_source_sha256','market_data_reader_source_sha256','acceptance_evaluator_source_sha256','provenance_module_sha256','source_manifest_sha256','run_manifest_sha256')
+OOS_FIELDS=('preregistration_id','preregistration_sha256','hypothesis_id','multiple_testing_family','sample_role')
 def initialize_run_provenance():
  global RUN_PROVENANCE
  if RUN_PROVENANCE is None:
   RUN_PROVENANCE=create_run_manifest(root=CODE_ROOT, service_name='strategy_policy_v2_forward_evaluator', policy_version=POLICY_VERSION, run_id='HESV2-'+uuid.uuid4().hex)
   append_run_manifest(RUN_MANIFEST,RUN_PROVENANCE)
  return RUN_PROVENANCE
+
+def load_oos_preregistrations():
+ path=BASE/OOS_PREREGISTRATION_LEDGER
+ registrations={}
+ for line_no,event in enumerate(_read_jsonl(path),1):
+  if not validate_family_oos_preregistration(event):
+   raise ValueError(f'OOS_PREREGISTRATION_LEDGER_INVALID:{line_no}')
+  key=event['preregistration_id']; prior=registrations.get(key)
+  if prior is not None and prior.get('preregistration_sha256')!=event.get('preregistration_sha256'):
+   raise ValueError('OOS_PREREGISTRATION_ID_COLLISION')
+  registrations[key]=event
+ return registrations
+
 def provenance_fields():
  if RUN_PROVENANCE is None: raise RuntimeError('Strategy V2 run provenance not initialized')
  return {k:RUN_PROVENANCE[k] for k in PROVENANCE_FIELDS}
