@@ -88,17 +88,17 @@ No Funnel has been enabled and no public route exists yet. The exact hostname, a
 ## 4. Edge and origin requirements
 
 - Keep hes-readonly-dashboard.service on 127.0.0.1:8765; do not bind it to 0.0.0.0.
-- Run cloudflared as a separate least-privilege service, with its tunnel credential file root-owned and mode 0600; never commit or print its token.
-- Route only the chosen public hostname to the loopback dashboard origin.
-- Apply an Access self-hosted app policy with an explicit allowlist containing only the user's approved identity. Default deny; do not allow all emails or all visitors.
-- Preserve Tailscale for private operator administration and recovery.
+- Run Tailscale Funnel only on HTTPS port 8443, targeting 127.0.0.1:8766 (the HES gateway); never target 8765 directly.
+- Treat Funnel as transport/public reachability only. The gateway password and short-lived session are the authentication layer; Funnel does not supply user identity or an Access policy.
+- Keep existing Tailscale Serve on 443 tailnet-only and untouched for private operator administration and recovery.
+- Do not install cloudflared, Caddy or Nginx for the first implementation; the Python gateway already enforces the route/method/query allowlist. Add another proxy only if a verified acceptance gap requires it.
 - Do not change the existing port 443 listener, firewall, SSH, or service definitions as part of this design stage.
 - Keep the dashboard origin unreachable from the public interface; tunnel is the only public ingress.
 - Validate origin request headers and forwarded-protocol behavior through a staging hostname before production.
 
 ## 5. Authentication and request policy
 
-Cloudflare Access is the outer end-user identity gate. The dashboard's Mother Chat token remains a separate app-level authorization factor unless a separately reviewed migration removes it. Never reuse the Tailscale key as an app credential.
+Tailscale Funnel is the public transport edge only; it is not an identity provider. The gateway's single-user password hash and short-lived Secure/HttpOnly/SameSite session protect every dashboard route. The dashboard's Mother Chat token remains a separate app-level authorization factor; the gateway must not read or store it. Never reuse a Tailscale key as an app credential.
 
 - Every HTML, JS, CSS, image and API request must pass through Access.
 - Do not cache authenticated HTML, API projections, journal or chat responses at the edge; configure bypass/no-store for all dynamic and session-bearing paths.
@@ -106,8 +106,8 @@ Cloudflare Access is the outer end-user identity gate. The dashboard's Mother Ch
 - Restrict methods and exact routes to the allowlist above.
 - Reject duplicate or unknown query parameters; validate values and maximum lengths.
 - Bound request body size and read time; permit JSON only on the exact chat POST routes.
-- Apply rate limits to authentication and chat at the edge and origin.
-- Strip client-supplied identity headers and trust Access identity headers only when they originate from the verified tunnel path.
+- Apply authentication, request-size, concurrency and rate limits at the gateway; Funnel provides no identity policy or application rate limit.
+- Do not trust client-supplied identity headers or arbitrary X-Forwarded-* / CF-* headers. Use the fixed gateway public-host configuration and verified Funnel ingress path only.
 - Never trust arbitrary X-Forwarded-* or CF-* headers arriving directly from a client.
 - Use HTTPS at the public edge, secure cookies, HttpOnly, SameSite=Strict where compatible, short sessions and revocation.
 - Add privacy-minimal audit events: timestamp, route, outcome, coarse request ID; do not log cookies, PINs, chat token, message bodies, keys or market account secrets.
@@ -123,16 +123,16 @@ Cloudflare Access is the outer end-user identity gate. The dashboard's Mother Ch
 
 ## 7. Rollout and rollback gates
 
-1. Confirm user-owned domain and Cloudflare account.
-2. Create a staging hostname and Access policy; no production route yet.
-3. Deploy tunnel only after a recovery checkpoint; do not touch the existing Tailscale Serve listener.
-4. Verify Access default-deny behavior from an unauthenticated external network.
-5. Verify the approved identity can log in, and unapproved identities cannot.
-6. Verify all allowlisted routes, blocked routes, methods, headers, body limits, no-store behavior and chat token boundary.
-7. Verify app login/session/cookie behavior on all three platforms.
-8. Verify origin is still loopback-only and no public inbound ports were opened.
-9. Independent security review and exact-head CI.
-10. Controlled production cutover with a documented rollback to the current tailnet-only workflow.
+1. Confirm Tailscale admin policy explicitly permits Funnel and the exact ts.net hostname.
+2. Configure the gateway password hash and public-host value through a root-only environment file; never place the plaintext password in the repository or logs.
+3. Take a recovery checkpoint and verify rollback to the current tailnet-only path.
+4. Enable Funnel only on HTTPS 8443, targeting 127.0.0.1:8766; leave Serve 443 unchanged.
+5. Verify unauthenticated external requests receive only the login page; every API/static path requires a valid session.
+6. Verify the correct password succeeds, wrong passwords fail, sessions expire/revoke, logout clears cookies, and rate limits and CSRF/origin checks work.
+7. Verify allowlisted routes, blocked paths, methods, query keys, body/response limits, no-store behavior and the Mother Chat token boundary.
+8. Verify login/session/cookie behavior on Windows, macOS and Android WebViews.
+9. Confirm the dashboard remains loopback-only and no public inbound port is opened; verify rollback.
+10. Obtain independent security review and exact-head CI before production approval.
 
 At any failure, remove/disable the staging route and retain the existing Tailscale-only access. Never solve a failed test by publishing port 8765 or disabling authentication.
 
@@ -142,22 +142,20 @@ The gateway is NOT ACCEPTED until the complete route/method allowlist, Access de
 
 ## 9. Minimal edge topology to validate
 
-Preferred low-operations topology for a staging proof:
+Selected staging topology:
 
-Internet → Cloudflare Access identity gate → Cloudflare Tunnel → loopback path-filter proxy (Caddy or Nginx on 127.0.0.1:8766) → existing dashboard (127.0.0.1:8765).
+Internet → Tailscale Funnel HTTPS :8443 → HES Gateway 127.0.0.1:8766 → existing dashboard 127.0.0.1:8765.
 
-This keeps the dashboard service unchanged and keeps local port 443/Tailscale Serve untouched. The tunnel should target the path-filter proxy, not the dashboard directly. The proxy must enforce the exact route and method allowlist, block /healthz and retired routes, reject unknown query keys and oversized bodies, and forward the original Host and correct HTTPS scheme needed by the existing same-origin Mother Chat handler.
+No additional Caddy, Nginx or cloudflared proxy is required for the first implementation. The gateway is the only public application origin and must enforce exact routes/methods/query keys, block /healthz and retired routes, bound request/response sizes, and preserve original Host/Origin and HTTPS semantics for Mother Chat.
 
-The proxy must not be trusted as the only identity gate: Cloudflare Access remains the outer authentication layer, default-deny for all identities except the approved user. The proxy origin is loopback-only and is reachable by cloudflared only. Any forwarded client IP is untrusted unless the proxy accepts it only from the local tunnel path; origin-side rate limits must not assume every request is a distinct source merely because a forwarded header exists.
+Funnel is not an identity gate. The gateway password and session are mandatory on every protected route. The gateway listens only on 127.0.0.1:8766; the dashboard stays on 127.0.0.1:8765; the existing Tailscale Serve listener on 443 remains untouched. Do not trust arbitrary forwarded headers. Tailscale ingress and Host behavior must be verified before enabling Funnel.
 
-No package install or service creation is authorized by this design note. Before implementation, inspect installed reverse-proxy packages and the current Tailscale Serve ownership, then prepare a reversible config and preflight.
+No package install, service creation or public exposure is authorized by this design note. The gateway code and systemd template remain drafts until exact-head CI, independent review, a recovery checkpoint and explicit owner approval.
 
 ## 10. Host preflight — read-only result
 
 A second read-only check on the sole production VPS confirmed:
-- cloudflared is not installed;
-- Caddy is not installed;
-- Nginx is not installed;
+- Historical preflight found cloudflared, Caddy and Nginx absent; none is required for the selected Funnel-to-Python-gateway topology.
 - the dashboard still listens only on 127.0.0.1:8765;
 - the wildcard local :443 listener is currently owned by Tailscale Serve, which remains tailnet-only and forwards to 127.0.0.1:8765;
 - UFW is not installed (this does not prove that no firewall policy exists; firewall policy must be inspected separately before any rollout).
