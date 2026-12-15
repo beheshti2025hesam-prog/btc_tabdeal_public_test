@@ -30,9 +30,13 @@ fn connect_to_server(
         .lock()
         .map_err(|_| "The navigation policy is unavailable.".to_string())? = Some(origin);
 
-    window
-        .navigate(target)
-        .map_err(|_| "The HES server page could not be opened.".to_string())
+    if window.navigate(target).is_err() {
+        if let Ok(mut origin) = allowed_origin.0.lock() {
+            *origin = None;
+        }
+        return Err("The HES server page could not be opened.".to_string());
+    }
+    Ok(())
 }
 
 fn main() {
