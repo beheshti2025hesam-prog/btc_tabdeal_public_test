@@ -9,6 +9,11 @@ from .blackbox_experience_memory_v1 import (
     canonical_sha256, evaluate_hypothesis_tournament,
     build_hypothesis_transition_event, append_hypothesis_events,
 )
+from .strategy_family_oos_preregistration_v1 import (
+    LEDGER_NAME as OOS_PREREGISTRATION_LEDGER,
+    validate_family_oos_preregistration,
+    verify_family_oos_assignment,
+)
 
 AUDIT_SCHEMA = "hes_blackbox_family_evidence_audit_v1"
 
@@ -76,6 +81,16 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
     if report.get("schema") != "hes_strategy_family_results_report_v1":
         raise ValueError("CANONICAL_FAMILY_REPORT_SCHEMA_MISMATCH")
     report_sha = _sha(report_path)
+    preregistration_path = base / OOS_PREREGISTRATION_LEDGER
+    preregistrations: dict[str, dict[str, Any]] = {}
+    for line_no, event in enumerate(_read_jsonl(preregistration_path), 1):
+        if not validate_family_oos_preregistration(event):
+            raise ValueError(f"OOS_PREREGISTRATION_LEDGER_INVALID:{line_no}")
+        preregistration_id = event["preregistration_id"]
+        prior = preregistrations.get(preregistration_id)
+        if prior is not None and prior.get("preregistration_sha256") != event.get("preregistration_sha256"):
+            raise ValueError("OOS_PREREGISTRATION_ID_COLLISION")
+        preregistrations[preregistration_id] = event
     attribution_manifest_ok = (
         report.get("attribution_schema_version") == "hes-family-attribution-manifest-v2"
     )
@@ -205,13 +220,20 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
                 reasons.append("SLIPPAGE_PROVENANCE_INVALID")
             if not _finite_number(outcome.get("net_R")):
                 reasons.append("NET_R_MISSING_OR_INVALID")
+            assignment = (
+                verify_family_oos_assignment(outcome, candidate, preregistrations)
+                if candidate is not None else
+                {"valid": False, "reason": "OOS_CANDIDATE_LINK_MISSING"}
+            )
+            if not assignment.get("valid"):
+                reasons.append(str(assignment.get("reason", "OOS_ASSIGNMENT_INVALID")))
             if outcome.get("sample_role") == "OOS" and not _finite_number(outcome.get("baseline_net_R")):
                 reasons.append("MATCHED_BASELINE_NET_R_MISSING")
             if outcome.get("sample_role") == "OOS" and not _valid_sha(outcome.get("baseline_source_sha256")):
                 reasons.append("BASELINE_SOURCE_PROVENANCE_INVALID")
             if outcome.get("sample_role") == "OOS" and outcome.get("independent_oos") is not True:
                 reasons.append("OOS_NOT_INDEPENDENT")
-            if outcome.get("chronological_purged") is not True:
+            if not assignment.get("valid") or assignment.get("chronological_purged") is not True:
                 reasons.append("PURGED_CHRONOLOGY_NOT_PROVEN")
             if outcome.get("provenance_complete") is not True:
                 reasons.append("PROVENANCE_INCOMPLETE")
