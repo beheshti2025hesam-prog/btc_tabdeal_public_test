@@ -42,9 +42,19 @@ pub fn is_local_bootstrap(url: &Url) -> bool {
         && matches!(url.host_str(), Some("localhost" | "tauri.localhost"))
 }
 
+pub fn is_allowed_navigation(url: &Url, expected_origin: Option<&str>) -> bool {
+    if is_local_bootstrap(url) {
+        return true;
+    }
+
+    expected_origin.is_some_and(|expected| {
+        url.scheme() == "https" && url.origin().ascii_serialization() == expected
+    })
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{is_local_bootstrap, validate_server_url};
+    use super::{is_allowed_navigation, is_local_bootstrap, validate_server_url};
     use url::Url;
 
     #[test]
@@ -86,6 +96,27 @@ mod tests {
         assert!(validate_server_url("https://app.example.com/dashboard").is_err());
         assert!(validate_server_url("https://app.example.com/?token=abc").is_err());
         assert!(validate_server_url("https://app.example.com/#home").is_err());
+    }
+
+    #[test]
+    fn navigation_allows_only_the_configured_https_origin() {
+        let expected = Some("https://app.example.com");
+        assert!(is_allowed_navigation(
+            &Url::parse("https://app.example.com/dashboard").unwrap(),
+            expected
+        ));
+        assert!(!is_allowed_navigation(
+            &Url::parse("https://evil.example.net/").unwrap(),
+            expected
+        ));
+        assert!(!is_allowed_navigation(
+            &Url::parse("http://app.example.com/").unwrap(),
+            expected
+        ));
+        assert!(!is_allowed_navigation(
+            &Url::parse("https://evil.example.net/").unwrap(),
+            None
+        ));
     }
 
     #[test]
