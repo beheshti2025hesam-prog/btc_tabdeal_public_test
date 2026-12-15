@@ -13,7 +13,7 @@ from forward.blackbox_experience_memory_v1 import (
 from forward.blackbox_tournament_runtime_v1 import run_competition_cycle
 import forward.strategy_family_oos_preregistration_v1 as oos_contract
 from forward.strategy_family_oos_preregistration_v1 import (
-    build_family_oos_preregistration, build_matched_baseline_event,
+    assign_family_oos_candidate, build_family_oos_preregistration, build_matched_baseline_event,
 )
 import forward.blackbox_tournament_runtime_v1 as runtime
 
@@ -74,6 +74,10 @@ def _write_family_fixture(root, outcomes, candidates, *, attributed_candidates=N
         (base / "strategy_family_matched_baseline_v1.jsonl").write_text(
             "".join(json.dumps(x, sort_keys=True) + "\\n" for x in baseline_events)
         )
+        registration_map = {x["preregistration_id"]: x for x in registrations}
+        baseline_map = {x["candidate_event_id"]: x for x in baseline_events}
+        for candidate in candidates:
+            candidate.update(assign_family_oos_candidate(candidate, registration_map, baseline_map))
     for row in candidates:
         if row.get("event_type") == "PAPER_CANDIDATE":
             row.setdefault("preapproval_paper_eligible", True)
