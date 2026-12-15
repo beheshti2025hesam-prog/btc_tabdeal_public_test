@@ -326,6 +326,14 @@ def project_closed_paper_positions(
         outcome_id = "hes-v2-paper-ledger-outcome-" + hashlib.sha256(
             close_event_id.encode("utf-8")
         ).hexdigest()[:32]
+        provenance_complete = bool(
+            verified_run_manifest is not None
+            and _valid_sha(candidate_hash)
+            and _valid_sha(open_hash)
+            and _valid_sha(close_hash)
+            and _valid_sha(cost_assumption_sha)
+        )
+        performance_eligible = bool(provenance_complete and costs_verified)
         projected.append({
             "schema": "hes_strategy_policy_v2_paper_outcome",
             "event_id": outcome_id,
@@ -335,7 +343,12 @@ def project_closed_paper_positions(
             "candidate_time": candidate_time,
             "direction": side,
             "final_gate_decision": candidate.get("final_gate_decision"),
-            "performance_eligible": True,
+            "performance_eligible": performance_eligible,
+            "performance_eligibility_rejection_reason": (
+                None if performance_eligible
+                else "EXECUTION_COSTS_UNVERIFIED" if not costs_verified
+                else "PROVENANCE_INCOMPLETE"
+            ),
             "paper_fill_confirmed": True,
             "outcome_semantics": "PAPER_NEXT_BAR_LEDGER_FILL",
             "cost_model_status": cost_model_status,
@@ -400,13 +413,7 @@ def project_closed_paper_positions(
                 source_manifest_sha256(verified_run_manifest)
                 if verified_run_manifest is not None else None
             ),
-            "provenance_complete": bool(
-                verified_run_manifest is not None
-                and _valid_sha(candidate_hash)
-                and _valid_sha(open_hash)
-                and _valid_sha(close_hash)
-                and _valid_sha(cost_assumption_sha)
-            ),
+            "provenance_complete": provenance_complete,
             "provenance_rejection_reason": (
                 None if verified_run_manifest is not None else "RUN_MANIFEST_NOT_VERIFIED"
             ),
