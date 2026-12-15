@@ -43,13 +43,12 @@ pub fn is_local_bootstrap(url: &Url) -> bool {
 }
 
 pub fn is_allowed_navigation(url: &Url, expected_origin: Option<&str>) -> bool {
-    if is_local_bootstrap(url) {
-        return true;
+    match expected_origin {
+        Some(expected) => {
+            url.scheme() == "https" && url.origin().ascii_serialization() == expected
+        }
+        None => is_local_bootstrap(url),
     }
-
-    expected_origin.is_some_and(|expected| {
-        url.scheme() == "https" && url.origin().ascii_serialization() == expected
-    })
 }
 
 #[cfg(test)]
@@ -116,6 +115,10 @@ mod tests {
         assert!(!is_allowed_navigation(
             &Url::parse("https://evil.example.net/").unwrap(),
             None
+        ));
+        assert!(!is_allowed_navigation(
+            &Url::parse("https://localhost/").unwrap(),
+            expected
         ));
     }
 
