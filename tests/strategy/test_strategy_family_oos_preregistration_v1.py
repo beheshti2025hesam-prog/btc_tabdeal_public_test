@@ -4,8 +4,10 @@ import pytest
 
 from forward.strategy_family_oos_preregistration_v1 import (
     append_family_oos_preregistration,
+    append_matched_baseline_event,
     assign_family_oos_candidate,
     build_family_oos_preregistration,
+    validate_matched_baseline_event,
     verify_family_oos_assignment,
 )
 
@@ -119,6 +121,27 @@ def test_protocol_rejects_insufficient_purge_gap():
         )
 
 
+
+
+def test_matched_baseline_ledger_is_immutable_and_time_bound(tmp_path):
+    candidate_time = (datetime.now(timezone.utc) - timedelta(seconds=5)).timestamp()
+    event = build_matched_baseline_event(
+        candidate_event_id="candidate-baseline-001",
+        family_id="trend_breakout",
+        family_version="family-v1",
+        candidate_time=candidate_time,
+        baseline_net_R=0.2,
+        baseline_source_sha256="b" * 64,
+    )
+    assert validate_matched_baseline_event(event) is True
+    ledger = tmp_path / "strategy_family_matched_baseline_v1.jsonl"
+    append_matched_baseline_event(ledger, event)
+    append_matched_baseline_event(ledger, event)
+    assert len(ledger.read_text().splitlines()) == 1
+    tampered = dict(event)
+    tampered["baseline_net_R"] = 0.3
+    with pytest.raises(ValueError, match="OOS_MATCHED_BASELINE_EVENT_INVALID"):
+        append_matched_baseline_event(ledger, tampered)
 
 def test_candidate_assignment_waits_for_verified_matched_baseline(tmp_path):
     protocol, _, oos_start = _protocol(tmp_path)
