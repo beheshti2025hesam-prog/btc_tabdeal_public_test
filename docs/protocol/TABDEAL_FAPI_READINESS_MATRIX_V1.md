@@ -24,7 +24,7 @@ Keep all live execution and order writes disabled. Do not start the private snap
 | FAPI base/read routing | Official SDK uses `https://api1.tabdeal.org`, with separate `/fapi/` and `/r/fapi/` bases. | DOC-VERIFIED | Pin the SDK source revision used as evidence. |
 | Public symbol metadata | Official endpoint response captured from the VPS without credentials: 131 symbols; exact BTC entry is `BTC_USDT`, `TRADING`, BTC/USDT, `pricePrecision=1`, `quantityPrecision=5`, `quotePrecision=3`. Raw response is preserved in `evidence/TABDEAL_FAPI_EXCHANGEINFO_20261216.json`. | LIVE-CAPTURED | Re-capture periodically and confirm exchange's precision semantics; this endpoint does not expose all order filters. |
 | Symbol identity / aliases | Live `exchangeInfo` contains `BTC_USDT` (not `BTCUSDT`) with `status=TRADING`. Existing snapshot runner probes `BTC_USDT` and `BTCUSDT` independently; automatic alias rewriting remains disabled. | LIVE-CAPTURED / PARTIAL | Keep exact canonical `BTC_USDT`; do not merge aliases. Confirm private endpoints accept the same exact symbol before any account polling. |
-| Price tick, quantity step, min/max quantity, min notional, contract status | Live response confirms `pricePrecision=1`, `quantityPrecision=5`, `status=TRADING`; it contains no `filters`, tick-size, step-size, min/max quantity, or min-notional fields for BTC. | PARTIAL / UNKNOWN | Obtain authoritative order-filter rules and boundary semantics. Do not equate decimal precision with tick/step or minimum-notional constraints. |
+| Price tick, quantity step, min/max quantity, min notional, contract status | Two additional live public captures on 2026-12-16: filtered `exchangeInfo?symbol=BTC_USDT` returns the same BTC record and still no `filters`/tick/step/min/max/notional fields (152 bytes; SHA-256 `3c6263613d11f8ca498c44f4cef4b68fb49927e63404451b1b45883c17630d5c`); `exchangeInfo?symbol=BTCUSDT` returns `{"symbols":[]}` (14 bytes; SHA-256 `7fc593a12f45ccba66e9c066a76d538a49f932e767ebd08b33d3ddc63f965d44`). | PARTIAL / UNKNOWN | Obtain authoritative order-filter rules and boundary semantics. Do not equate decimal precision with tick/step or minimum-notional constraints. |
 | Leverage query | SDK exposes signed `GET /r/fapi/v1/leverage`; repository client implements a signed-GET allowlist. | IMPLEMENTED / NOT LIVE-VERIFIED | Confirm account access and returned symbol/value. This does not authorize changing leverage. |
 | Leverage brackets / notional tiers | No verified bracket endpoint or response was established in the inspected SDK evidence. | UNKNOWN | Obtain official endpoint/schema or explicit exchange confirmation; otherwise block risk sizing based on assumed brackets. |
 | Margin mode and position mode | No verified read endpoint/response for isolated/cross or one-way/hedge mode was established. | UNKNOWN | Obtain authoritative read evidence for both settings and their account/symbol scope. |
@@ -49,6 +49,15 @@ Keep all live execution and order writes disabled. Do not start the private snap
 - SHA-256: `1390d0059a00acfcae2923c32be22c30a66b518d5e15aecef8f51b71179d8c5a`.
 - Response contained 131 symbol records. The exact BTC record was `BTC_USDT`, `status=TRADING`, `baseAsset=BTC`, `quoteAsset=USDT`, `pricePrecision=1`, `quantityPrecision=5`, `quotePrecision=3`.
 - Important limitation: this response did **not** contain BTC `filters`, `tickSize`, `stepSize`, minimum/maximum quantity, or minimum notional. Precision fields alone are insufficient to construct safe order quantities or prices.
+
+## Targeted symbol-query captures — 2026-12-16
+
+Both requests were unauthenticated public GETs from the enrolled VPS; no private credentials or account endpoints were used.
+
+- `GET https://api1.tabdeal.org/r/fapi/v1/exchangeInfo?symbol=BTC_USDT` returned HTTP 200 and the exact BTC record only. Raw response: `docs/protocol/evidence/TABDEAL_FAPI_EXCHANGEINFO_BTC_USDT_FILTERED_20261216.json`; 152 bytes; SHA-256 `3c6263613d11f8ca498c44f4cef4b68fb49927e63404451b1b45883c17630d5c`.
+- `GET https://api1.tabdeal.org/r/fapi/v1/exchangeInfo?symbol=BTCUSDT` returned HTTP 200 with `{"symbols":[]}`. Raw response: `docs/protocol/evidence/TABDEAL_FAPI_EXCHANGEINFO_BTCUSDT_ALIAS_20261216.json`; 14 bytes; SHA-256 `7fc593a12f45ccba66e9c066a76d538a49f932e767ebd08b33d3ddc63f965d44`.
+- The pinned official Postman collection describes exchange info as returning active futures markets "with filters", but the current live all-symbol and symbol-filtered responses do not contain those filters. This is a documented-source/live-response discrepancy, not permission to infer missing rules. The canonical live symbol remains `BTC_USDT`; the `BTCUSDT` query alias is empty in this capture.
+- Result: the missing order filters are confirmed absent from both observed response shapes. Keep order-filter readiness **BLOCKED** until Tabdeal supplies authoritative filter data or written boundary rules.
 
 ## Existing repository safeguards
 
