@@ -54,6 +54,25 @@ class GatewayPolicyTests(unittest.TestCase):
         self.assertTrue(gateway.route_allowed("GET", "/api/technical-intelligence", "symbol=ETHUSDT"))
         self.assertFalse(gateway.route_allowed("GET", "/api/technical-intelligence", "symbol=ETHUSDT&debug=1"))
 
+    def test_proxy_v2_parses_only_loopback_trusted_peer(self):
+        signature = gateway.PROXY_V2_SIGNATURE
+        ipv4_payload = bytes([203, 0, 113, 7, 127, 0, 0, 1]) + (443).to_bytes(2, "big") + (8766).to_bytes(2, "big")
+        packet = signature + bytes([0x21, 0x11]) + len(ipv4_payload).to_bytes(2, "big") + ipv4_payload
+        self.assertEqual(gateway.parse_proxy_v2("127.0.0.1", packet), ("203.0.113.7", 443))
+        with self.assertRaises(ValueError):
+            gateway.parse_proxy_v2("203.0.113.9", packet)
+        with self.assertRaises(ValueError):
+            gateway.parse_proxy_v2("127.0.0.1", b"invalid")
+
+    def test_login_rate_limit_is_per_source_and_expires(self):
+        with patch.object(gateway.time, "monotonic", return_value=1000):
+            for _ in range(10):
+                self.assertTrue(gateway._login_rate_ok("203.0.113.1"))
+            self.assertFalse(gateway._login_rate_ok("203.0.113.1"))
+            self.assertTrue(gateway._login_rate_ok("203.0.113.2"))
+        with patch.object(gateway.time, "monotonic", return_value=1601):
+            self.assertTrue(gateway._login_rate_ok("203.0.113.1"))
+
     def test_password_hash_verifies_and_is_salted(self):
         first = gateway.password_hash("correct horse battery staple 2026")
         second = gateway.password_hash("correct horse battery staple 2026")
@@ -111,6 +130,7 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
         with gateway.LOCK:
             gateway.SESSIONS.clear()
             gateway.REQUEST_EVENTS.clear()
+            gateway.LOGIN_EVENTS.clear()
 
     def tearDown(self):
         self.port_patch.stop()
@@ -142,7 +162,7 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
         self.assertIn("رمز عبور".encode("utf-8"), page)
 
         bad_form = "password=wrong-password"
-        for _ in range(10):
+        for _ in range(9):
             status, _, _ = self.request(
                 "POST", "/_hes/login", body=bad_form,
                 headers={
