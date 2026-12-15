@@ -4,7 +4,7 @@ from forward.strategy_v2_run_provenance_v1 import SOURCE_PATHS, append_run_manif
 import scripts.run_strategy_learning_loop_v1 as learning
 
 def make_manifest(tmp_path):
-    code=tmp_path/"release-learning"
+    code=tmp_path/("c"*40)
     for relative in SOURCE_PATHS.values():
         path=code/relative; path.parent.mkdir(parents=True,exist_ok=True); path.write_text(relative)
     return create_run_manifest(root=code,service_name="strategy_policy_v2_forward_evaluator",
