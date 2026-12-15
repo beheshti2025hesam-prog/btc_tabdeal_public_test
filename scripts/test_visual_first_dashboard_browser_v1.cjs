@@ -48,7 +48,7 @@ const server=http.createServer((req,res)=>{
    const openTime=lastClosedMs-(120-i)*stepMs;
    const wave=Math.sin(i/5)*85+Math.sin(i/13)*42+i*0.35;
    const open=90000+wave,close=open+Math.sin(i/2.7)*24+Math.cos(i/7)*9;
-   return {open_time:Math.floor(openTime/1000),close_time:openTime+stepMs,open:open.toFixed(2),high:(Math.max(open,close)+18+Math.abs(Math.sin(i))*8).toFixed(2),low:(Math.min(open,close)-17-Math.abs(Math.cos(i))*7).toFixed(2),close:close.toFixed(2),volume:(8+Math.abs(Math.sin(i/3))*19).toFixed(4)};
+   return {open_time:openTime,close_time:openTime+stepMs,open:open.toFixed(2),high:(Math.max(open,close)+18+Math.abs(Math.sin(i))*8).toFixed(2),low:(Math.min(open,close)-17-Math.abs(Math.cos(i))*7).toFixed(2),close:close.toFixed(2),volume:(8+Math.abs(Math.sin(i/3))*19).toFixed(4)};
   });
   const latestAgeSeconds=Math.max(0,(Date.now()-lastClosedMs)/1000);
   return send(200,JSON.stringify({status:"ok",source:"gateio_public_spot",source_reader:symbol==="BTCUSDT"?"global_market_data_reader_v1":"native_ohlcv_gateio_v1",venue:"gateio",product:"spot",symbol,source_symbol:sourceMap[symbol],symbol_mapping_verified:!!sourceMap[symbol],execution_instrument_mapping_verified:false,volume_semantics_contract:"gateio_spot_candlestick_volume_v1",trade_count_available:false,taker_buy_flow_available:false,execution_enabled:false,orders_placed:false,interval,gaps:[],latest_age_seconds:latestAgeSeconds,feature_ready:true,stream_status:"disabled",stream_reason:null,input_batch_sha256:"b".repeat(64),candles}));
