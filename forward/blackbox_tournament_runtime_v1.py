@@ -84,8 +84,11 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
         raise ValueError("CANONICAL_FAMILY_REPORT_SCHEMA_MISMATCH")
     report_sha = _sha(report_path)
     preregistration_path = base / OOS_PREREGISTRATION_LEDGER
+    preregistration_ledger_sha = _sha(preregistration_path)
     preregistrations: dict[str, dict[str, Any]] = {}
-    baseline_events = load_matched_baseline_events(base / OOS_BASELINE_LEDGER)
+    baseline_ledger_path = base / OOS_BASELINE_LEDGER
+    baseline_ledger_sha = _sha(baseline_ledger_path)
+    baseline_events = load_matched_baseline_events(baseline_ledger_path)
     for line_no, event in enumerate(_read_jsonl(preregistration_path), 1):
         if not validate_family_oos_preregistration(event):
             raise ValueError(f"OOS_PREREGISTRATION_LEDGER_INVALID:{line_no}")
@@ -259,6 +262,13 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
                 eligible.append(outcome)
         total_eligible += len(eligible)
         family_blockers = list(report_count_blockers)
+        family_protocols = [
+            event for event in preregistrations.values()
+            if event.get("family_id") == family_id
+            and event.get("family_version") == family.get("family_version")
+        ]
+        if not family_protocols:
+            family_blockers.append("FAMILY_OOS_PREREGISTRATION_MISSING")
         if not sha_ok:
             family_blockers.append("FAMILY_JOURNAL_HASH_MISMATCH")
         if len(eligible) < 200:
@@ -277,9 +287,16 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
             "event_id": "HES-FAM-AUDIT-" + canonical_sha256({
                 "family_id": family_id, "family_version": family.get("family_version"),
                 "report_sha256": report_sha, "journal_sha256": journal_sha,
+                "preregistration_ledger_sha256": preregistration_ledger_sha,
+                "baseline_ledger_sha256": baseline_ledger_sha,
             })[:24],
             "family_id": family_id, "family_version": family.get("family_version"),
             "report_sha256": report_sha, "journal_sha256": journal_sha,
+            "preregistration_ledger_sha256": preregistration_ledger_sha,
+            "preregistration_count": len(family_protocols),
+            "preregistration_ids": sorted(x["preregistration_id"] for x in family_protocols),
+            "baseline_ledger_sha256": baseline_ledger_sha,
+            "baseline_ledger_event_count": len(baseline_events),
             "journal_sha256_verified": sha_ok, "candidate_count": len(candidate_rows),
             "outcome_count": len(outcomes),
             "shadow_candidate_count": len(shadow_candidates),
