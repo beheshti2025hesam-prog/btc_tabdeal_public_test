@@ -48,7 +48,6 @@ def build_family_oos_preregistration(
     preregistration_id: str,
     family_id: str,
     family_version: str,
-    preregistered_at: str,
     train_start_at: str,
     train_end_at: str,
     oos_start_at: str,
@@ -74,7 +73,7 @@ def build_family_oos_preregistration(
     if not all(isinstance(x, str) and x.strip() for x in
                (hypothesis_id, multiple_testing_family, primary_metric)):
         raise ValueError("OOS_HYPOTHESIS_IDENTITY_REQUIRED")
-    prereg = _utc(preregistered_at)
+    prereg = datetime.now(timezone.utc)
     train_start, train_end = _utc(train_start_at), _utc(train_end_at)
     oos_start, oos_end = _utc(oos_start_at), _utc(oos_end_at)
     if not train_start < train_end:
@@ -123,23 +122,22 @@ def validate_family_oos_preregistration(event: Mapping[str, Any]) -> bool:
             return False
         if not _sha(event.get("preregistration_sha256")):
             return False
-        expected = build_family_oos_preregistration(
-            preregistration_id=event["preregistration_id"],
-            family_id=event["family_id"],
-            family_version=event["family_version"],
-            preregistered_at=event["preregistered_at"],
-            train_start_at=event["train_start_at"],
-            train_end_at=event["train_end_at"],
-            oos_start_at=event["oos_start_at"],
-            oos_end_at=event["oos_end_at"],
-            purge_seconds=event["purge_seconds"],
-            source_manifest_sha256=event["source_manifest_sha256"],
-            baseline_source_sha256=event["baseline_source_sha256"],
-            hypothesis_id=event["hypothesis_id"],
-            multiple_testing_family=event["multiple_testing_family"],
-            primary_metric=event["primary_metric"],
-        )
-        return expected == dict(event)
+        prereg = _utc(event["preregistered_at"])
+        train_start, train_end = _utc(event["train_start_at"]), _utc(event["train_end_at"])
+        oos_start, oos_end = _utc(event["oos_start_at"]), _utc(event["oos_end_at"])
+        purge = event["purge_seconds"]
+        if type(purge) is not int or purge < 0:
+            return False
+        gap = (oos_start - train_end).total_seconds()
+        if not (train_start < train_end <= prereg < oos_start < oos_end):
+            return False
+        if gap < purge or event.get("actual_purge_seconds") != int(gap):
+            return False
+        if not all(isinstance(event.get(key), str) and event[key].strip() for key in
+                   ("preregistration_id", "family_version", "hypothesis_id",
+                    "multiple_testing_family", "primary_metric")):
+            return False
+        return canonical_sha256(event) == event.get("preregistration_sha256")
     except (KeyError, TypeError, ValueError, OverflowError):
         return False
 
