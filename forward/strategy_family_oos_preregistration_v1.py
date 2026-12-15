@@ -252,6 +252,8 @@ def assign_family_oos_candidate(
         "sample_role": "OOS",
         "preregistered": True,
         "hypothesis_status": "PREREGISTERED",
+        "independent_oos": True,
+        "chronological_purged": True,
         "oos_assignment_status": "ASSIGNED",
         "oos_assignment_reason": None,
     })
