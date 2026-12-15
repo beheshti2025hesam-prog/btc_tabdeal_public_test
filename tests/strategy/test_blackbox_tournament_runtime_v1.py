@@ -352,6 +352,10 @@ def test_range_shadow_oos_is_observation_only_and_never_paper_performance(tmp_pa
         "family_version": "range-v1",
         "source_manifest_sha256": source_sha,
         "source_record_sha256": "c" * 64,
+        "source_hashes": {"source": source_sha},
+        "run_manifest_sha256": "f" * 64,
+        "service_name": "strategy_policy_v2_forward_evaluator",
+        "policy_version": "test-policy-v1",
         "preapproval_paper_eligible": False,
         "execution_enabled": False,
         "orders_placed": False,
@@ -370,6 +374,9 @@ def test_range_shadow_oos_is_observation_only_and_never_paper_performance(tmp_pa
         "candidate_event_id": candidate_id,
         "candidate_source_sha256": candidate["source_record_sha256"],
         "source_record_sha256": "d" * 64,
+        "run_manifest_sha256": candidate["run_manifest_sha256"],
+        "service_name": candidate["service_name"],
+        "policy_version": candidate["policy_version"],
         "sample_role": "OOS",
         "independent_oos": True,
         "chronological_purged": True,
@@ -433,8 +440,8 @@ def test_range_shadow_oos_is_observation_only_and_never_paper_performance(tmp_pa
     (base / "strategy_family_results_report_v1.json").write_text(json.dumps(report, sort_keys=True))
     result = run_competition_cycle(tmp_path)
     family = result["family_evidence_audit"]["families"]["range_mean_reversion"]
-    assert family["verified_shadow_oos_observation_count"] == 1
-    assert family["verified_shadow_oos_observation_ids"] == [outcome["event_id"]]
+    assert family["validated_shadow_oos_observation_count"] == 1
+    assert family["validated_shadow_oos_observation_ids"] == [outcome["event_id"]]
     assert family["shadow_oos_status"] == "OBSERVATION_ONLY_NOT_PERFORMANCE_ELIGIBLE"
     assert family["verified_eligible_outcome_count"] == 0
     assert result["family_evidence_audit"]["eligible_outcomes"] == 0
