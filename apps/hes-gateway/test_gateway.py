@@ -76,6 +76,18 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
             self.end_headers()
             self.wfile.write(body)
 
+        def do_POST(self):
+            self.server.post_host = self.headers.get("Host")
+            self.server.post_origin = self.headers.get("Origin")
+            self.server.post_cookie = self.headers.get("Cookie")
+            body = b'{"status":"OK"}'
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Set-Cookie", "hes_mother_session=chat-session; Path=/api/mother-chat; HttpOnly; Secure; SameSite=Strict")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
         def log_message(self, *_):
             pass
 
@@ -153,6 +165,19 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
         self.assertEqual(headers.get("Content-Security-Policy"), "default-src 'self'; script-src 'self'")
         self.assertEqual(self.upstream.seen_host, self.host)
         self.assertEqual(self.upstream.seen_origin, "https://" + self.host)
+
+        chat_body = '{"token":"not-a-real-chat-token"}'
+        status, chat_headers, chat_payload = self.request(
+            "POST", "/api/mother-chat/session", body=chat_body,
+            headers={"Cookie": token, "Origin": "https://" + self.host,
+                     "Content-Type": "application/json", "Content-Length": str(len(chat_body))},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(chat_payload, b'{"status":"OK"}')
+        self.assertEqual(self.upstream.post_host, self.host)
+        self.assertEqual(self.upstream.post_origin, "https://" + self.host)
+        self.assertIn(gateway.SESSION_COOKIE, self.upstream.post_cookie)
+        self.assertIn("hes_mother_session=chat-session", chat_headers.get("Set-Cookie", ""))
 
         status, headers, _ = self.request(
             "POST", "/_hes/logout",
