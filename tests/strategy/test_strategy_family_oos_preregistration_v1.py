@@ -54,6 +54,7 @@ def _rows(protocol, candidate_time, *, role, baseline_ok=True):
         "baseline_observed_at": observed,
         "baseline_source_sha256": protocol["baseline_source_sha256"],
         "baseline_net_R": 0.1,
+        "baseline_evidence_sha256": "f" * 64,
         "run_id": "run-001",
     }
     outcome = {
@@ -72,6 +73,7 @@ def _rows(protocol, candidate_time, *, role, baseline_ok=True):
         "baseline_observed_at": observed,
         "baseline_source_sha256": protocol["baseline_source_sha256"],
         "baseline_net_R": 0.1,
+        "baseline_evidence_sha256": "f" * 64,
     }
     return outcome, candidate
 
