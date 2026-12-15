@@ -297,7 +297,7 @@ def append_matched_baseline_event(path: str | Path, event: Mapping[str, Any]) ->
                 raise ValueError("OOS_MATCHED_BASELINE_CONTENT_CONFLICT")
             return
         stream.seek(0, os.SEEK_END)
-        stream.write(json.dumps(dict(event), sort_keys=True, ensure_ascii=True) + "\\n")
+        stream.write(json.dumps(dict(event), sort_keys=True, ensure_ascii=True) + "\n")
         stream.flush()
         os.fsync(stream.fileno())
 
