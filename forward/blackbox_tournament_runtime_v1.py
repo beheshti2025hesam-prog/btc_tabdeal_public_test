@@ -3,7 +3,7 @@ from __future__ import annotations
 import fcntl, hashlib, json, math
 from collections import defaultdict
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 from .sealed_jsonl_segments_v1 import read_jsonl_records, logical_sha256, has_sealed_segments
 from .blackbox_experience_memory_v1 import (
     canonical_sha256, evaluate_hypothesis_tournament,
