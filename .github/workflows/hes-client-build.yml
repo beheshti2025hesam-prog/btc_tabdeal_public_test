@@ -15,25 +15,12 @@ on:
       - "apps/hes-gateway/test_gateway.py"
       - "deploy/systemd/hes-gateway.service"
       - ".github/workflows/hes-client-build.yml"
-  push:
-    branches:
-      - "feat/hes-cross-platform-client-v1-20261215"
-    paths:
-      - "apps/hes-client/src/**"
-      - "apps/hes-client/src-tauri/**"
-      - "apps/hes-client/assets/**"
-      - "apps/hes-client/url-policy.mjs"
-      - "apps/hes-client/url-policy.test.mjs"
-      - "apps/hes-gateway/gateway.py"
-      - "apps/hes-gateway/test_gateway.py"
-      - "deploy/systemd/hes-gateway.service"
-      - ".github/workflows/hes-client-build.yml"
 
 permissions:
   contents: read
 
 concurrency:
-  group: hes-client-${{ github.ref }}
+  group: hes-client-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
