@@ -7,7 +7,7 @@ from http.client import HTTPConnection
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import base64, hashlib, hmac, json, os, secrets, sys, time
-from threading import RLock
+from threading import BoundedSemaphore, RLock
 from urllib.parse import parse_qsl, urlsplit
 
 BIND_HOST, BIND_PORT = "127.0.0.1", 8766
@@ -180,9 +180,38 @@ LOGIN_HTML = """<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8">
 <button type="submit">ورود امن</button></form><small>اتصال رمزگذاری‌شده · دسترسی فقط‌خواندنی · بدون امکان ثبت سفارش</small></main></html>""".encode("utf-8")
 
 
+class BoundedHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = 32
+
+    def __init__(self, *args, **kwargs):
+        self._slots = BoundedSemaphore(32)
+        super().__init__(*args, **kwargs)
+
+    def process_request(self, request, client_address):
+        if not self._slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self._slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._slots.release()
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "HES-Secure-Gateway"
     sys_version = ""
+
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(10)
 
     def log_message(self, fmt, *args):
         # Do not log request paths, query strings, headers, cookies or bodies.
@@ -382,7 +411,7 @@ def main():
         raise SystemExit("Usage: gateway.py [--hash-password]")
     if not os.environ.get("HES_GATEWAY_PUBLIC_HOST") or not os.environ.get("HES_GATEWAY_PASSWORD_HASH"):
         raise SystemExit("HES_GATEWAY_PUBLIC_HOST and HES_GATEWAY_PASSWORD_HASH are required.")
-    ThreadingHTTPServer((BIND_HOST, BIND_PORT), Handler).serve_forever()
+    BoundedHTTPServer((BIND_HOST, BIND_PORT), Handler).serve_forever()
 
 
 if __name__ == "__main__":
