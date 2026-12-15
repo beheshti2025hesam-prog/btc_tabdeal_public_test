@@ -23,7 +23,9 @@ from forward.signal_quality_acceptance_v1 import evaluate_acceptance
 from forward.strategy_family_journal_v1 import sync_strategy_family_result_journals
 from forward.strategy_family_oos_preregistration_v1 import (
     LEDGER_NAME as OOS_PREREGISTRATION_LEDGER,
+    BASELINE_LEDGER_NAME as OOS_BASELINE_LEDGER,
     validate_family_oos_preregistration,
+    load_matched_baseline_events,
     assign_family_oos_candidate,
 )
 from forward.strategy_entry_context_v1 import build_entry_context
@@ -592,7 +594,7 @@ def main():
      t={'candidate_time':now,'candidate_event_id':candidate_event_id,'strategy_family_id':family_route.get('family_id'),'strategy_family_version':family_route.get('family_version'),'strategy_family_activation_state':family_route.get('activation_state'),'direction':proposal.direction,'entry':proposal.entry,'stop_loss':proposal.stop_loss,'take_profit':proposal.take_profit,'rr':proposal.rr,'final_gate_decision':d.decision,'final_gate_reasons':list(d.reasons),'preapproval_paper_eligible':preapproval['eligible'],'preapproval_paper_status':preapproval['status'],'preapproval_paper_reasons':preapproval['reasons'],**provenance_fields()}
      candidate_observed_at=datetime.now(timezone.utc).isoformat()
      candidate_record={'schema':'hes_strategy_policy_v2_paper_candidate','candidate_event_id':candidate_event_id,'event_id':candidate_event_id,'evaluation_mode':'PREAPPROVAL_PAPER_ONLY','preapproval_paper_eligible':preapproval['eligible'],'preapproval_paper_status':preapproval['status'],'preapproval_paper_reasons':preapproval['reasons'],'strategy_family_id':t.get('strategy_family_id'),'strategy_family_version':t.get('strategy_family_version'),'strategy_family_activation_state':t.get('strategy_family_activation_state'),'entry_context':entry_context,'gate_evidence':gate_evidence,'final_gate_decision':d.decision,'final_gate_reasons':list(d.reasons),**t,'policy_version':POLICY_VERSION,'observed_at':candidate_observed_at,'source':src['source'],'symbol':src['symbol'],**provenance_fields(),'execution_enabled':False,'orders_placed':False}
-     candidate_record=assign_family_oos_candidate(candidate_record,load_oos_preregistrations())
+     candidate_record=assign_family_oos_candidate(candidate_record,load_oos_preregistrations(),load_matched_baseline_events(BASE/OOS_BASELINE_LEDGER))
      for key in OOS_FIELDS:
       if key in candidate_record:t[key]=candidate_record[key]
      st['active'].append(t);append(CAND,candidate_record)
