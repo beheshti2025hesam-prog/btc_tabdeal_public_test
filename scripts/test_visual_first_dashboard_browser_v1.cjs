@@ -68,6 +68,24 @@ const server=http.createServer((req,res)=>{
   const visualDesktop=await page.evaluate(()=>({nav: getComputedStyle(document.querySelector(".section-nav a")).paddingLeft, metricColumns:getComputedStyle(document.querySelector("#marketPanel .metrics")).gridTemplateColumns, metricFont:getComputedStyle(document.querySelector("#price")).fontSize, chartHeight:document.querySelector("#chart").getBoundingClientRect().height}));
   assert.ok(parseFloat(visualDesktop.metricFont)>=20,JSON.stringify(visualDesktop));
   assert.ok(visualDesktop.chartHeight>=300,JSON.stringify(visualDesktop));
+  // Global identity v2: all existing product sections remain visible and reachable.
+  const navigationAudit=await page.evaluate(()=>{
+    const nav=[...document.querySelectorAll(".section-nav a[href^='#']")].filter(a=>!a.classList.contains("sr-only"));
+    const panels=[...document.querySelectorAll("main > section.panel")];
+    const expected=["marketPanel","precisionEntryPanel","technicalIntelligencePanel","strategyV2Panel","opportunityPerformancePanel","motherPanel","motherChatPanel","newsRadarPanel","safetyPanel","documentationPanel","journalPanel"];
+    return {
+      visibleNav:nav.filter(a=>a.getBoundingClientRect().width>0&&getComputedStyle(a).display!=="none").length,
+      navTargets:nav.map(a=>a.getAttribute("href").slice(1)),
+      panelIds:panels.map(p=>p.id),
+      navIconMask:getComputedStyle(nav.find(a=>a.getAttribute("href")==="#marketPanel"),"::before").maskImage,
+      titleIconMask:getComputedStyle(document.querySelector("#marketTitle"),"::before").maskImage,
+      expected
+    };
+  });
+  assert.equal(navigationAudit.visibleNav,11,JSON.stringify(navigationAudit));
+  assert.deepEqual([...navigationAudit.panelIds].sort(),[...navigationAudit.expected].sort());
+  assert.ok(navigationAudit.navIconMask!=="none"&&navigationAudit.titleIconMask!=="none",JSON.stringify(navigationAudit));
+
   assert.equal(await page.locator("#technicalSafety").textContent(),"READ ONLY · NO ORDERS");
   assert.equal(await page.locator("#technicalIndicatorRows tr").count(),39);
   await page.locator("#technicalIntelligencePanel .panel-disclosure-summary").click();
