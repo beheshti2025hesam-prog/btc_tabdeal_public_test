@@ -163,13 +163,13 @@ def _login_allowed():
         return len(LOGIN_FAILURES) < 10
 
 
-LOGIN_HTML = b"""<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8">
+LOGIN_HTML = """<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>ورود امن | HES</title>
 <style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b1220;color:#e5edf7;font-family:system-ui,sans-serif;padding:20px}main{width:min(100%,420px);padding:30px;border:1px solid #29384d;border-radius:20px;background:#111b2b}h1{font-size:22px}p,small{color:#a9b8cb;line-height:1.7}label{display:block;margin:22px 0 8px}input,button{width:100%;height:50px;border-radius:10px;font:inherit}input{padding:0 12px;border:1px solid #40516a;background:#0c1626;color:white}button{margin-top:14px;border:0;background:#38c8bd;color:#07151b;font-weight:800}</style>
 <main><h1>HES Trade Agent</h1><p>برای دسترسی به داشبورد، رمز عبور اختصاصی HES را وارد کنید.</p>
 <form method="post" action="/_hes/login"><label for="password">رمز عبور</label>
 <input id="password" name="password" type="password" minlength="20" maxlength="256" autocomplete="current-password" required autofocus>
-<button type="submit">ورود امن</button></form><small>اتصال رمزگذاری‌شده · دسترسی فقط‌خواندنی · بدون امکان ثبت سفارش</small></main></html>"""
+<button type="submit">ورود امن</button></form><small>اتصال رمزگذاری‌شده · دسترسی فقط‌خواندنی · بدون امکان ثبت سفارش</small></main></html>""".encode("utf-8")
 
 
 class Handler(BaseHTTPRequestHandler):
