@@ -224,7 +224,7 @@ def test_continuous_cycle_collects_unverified_family_rows_but_never_promotes(tmp
     assert first["safety"]["policy_mutation_enabled"] is False
 
 
-def test_paired_oos_tournament_accepts_only_preregistered_verified_evidence(tmp_path):
+def test_paired_oos_tournament_blocks_unverified_baseline_sources(tmp_path):
     base = tmp_path / "data" / "forward"
     base.mkdir(parents=True)
     sha = "a" * 64
