@@ -296,6 +296,16 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
                     reasons.append("RANGE_SHADOW_OUTCOME_AUTHORITY_INVALID")
                 if candidate is not None and outcome.get("run_id") != candidate.get("run_id"):
                     reasons.append("RANGE_SHADOW_RUN_ID_MISMATCH")
+                if candidate is not None and (
+                    not _valid_sha(candidate.get("run_manifest_sha256"))
+                    or outcome.get("run_manifest_sha256") != candidate.get("run_manifest_sha256")
+                    or outcome.get("service_name") != candidate.get("service_name")
+                    or outcome.get("policy_version") != candidate.get("policy_version")
+                ):
+                    reasons.append("RANGE_SHADOW_RUN_MANIFEST_IDENTITY_INVALID")
+                candidate_hashes = candidate.get("source_hashes") if candidate is not None else None
+                if not isinstance(candidate_hashes, dict) or not candidate_hashes or not all(_valid_sha(v) for v in candidate_hashes.values()):
+                    reasons.append("RANGE_SHADOW_CANDIDATE_SOURCE_HASH_SET_INVALID")
                 assignment = (
                     verify_family_oos_assignment(outcome, candidate, preregistrations, baseline_events)
                     if candidate is not None else
@@ -352,8 +362,8 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
             "baseline_ledger_sha256": baseline_ledger_sha,
             "baseline_ledger_event_count": len(baseline_events),
             "shadow_oos_status": ("OBSERVATION_ONLY_NOT_PERFORMANCE_ELIGIBLE" if family_id == "range_mean_reversion" else "NOT_APPLICABLE"),
-            "verified_shadow_oos_observation_count": len(shadow_oos_eligible),
-            "verified_shadow_oos_observation_ids": sorted(str(r.get("event_id")) for r in shadow_oos_eligible if r.get("event_id")),
+            "validated_shadow_oos_observation_count": len(shadow_oos_eligible),
+            "validated_shadow_oos_observation_ids": sorted(str(r.get("event_id")) for r in shadow_oos_eligible if r.get("event_id")),
             "shadow_oos_rejection_reason_counts": shadow_oos_reason_counts,
             "journal_sha256_verified": sha_ok, "candidate_count": len(candidate_rows),
             "outcome_count": len(outcomes),
