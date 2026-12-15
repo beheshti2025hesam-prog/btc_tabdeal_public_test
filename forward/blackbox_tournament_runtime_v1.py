@@ -170,6 +170,15 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
                     if key in candidates and canonical_sha256(candidates[key]) != canonical_sha256(candidate_row):
                         raise ValueError("FAMILY_CANDIDATE_ID_COLLISION")
                     candidates[key] = candidate_row
+        shadow_candidate_index = {}
+        for candidate_row in shadow_candidates:
+            for candidate_key in (candidate_row.get("event_id"), candidate_row.get("candidate_event_id"),
+                                  candidate_row.get("source_event_id")):
+                if candidate_key:
+                    key = str(candidate_key)
+                    if key in shadow_candidate_index and canonical_sha256(shadow_candidate_index[key]) != canonical_sha256(candidate_row):
+                        raise ValueError("FAMILY_SHADOW_CANDIDATE_ID_COLLISION")
+                    shadow_candidate_index[key] = candidate_row
         if len(rows) != int(family.get("journal_event_count", len(rows)) or 0):
             report_count_blockers.append("JOURNAL_EVENT_COUNT_MISMATCH")
         if len(journal_candidate_rows) != int(family.get("journal_candidate_event_count", -1)):
@@ -260,6 +269,51 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
                 reason_counts[reason] = reason_counts.get(reason, 0) + 1
             if not reasons:
                 eligible.append(outcome)
+        shadow_oos_eligible = []
+        shadow_oos_reason_counts: dict[str, int] = {}
+        if family_id == "range_mean_reversion":
+            for outcome in shadow_outcomes:
+                reasons = []
+                candidate_id = str(outcome.get("candidate_event_id") or "")
+                candidate = shadow_candidate_index.get(candidate_id)
+                if candidate is None:
+                    reasons.append("SHADOW_CANDIDATE_LINK_MISSING")
+                elif candidate.get("preapproval_paper_eligible") is not False:
+                    reasons.append("RANGE_SHADOW_CANDIDATE_NOT_RESEARCH_ONLY")
+                elif candidate.get("execution_enabled") is not False or candidate.get("orders_placed") is not False:
+                    reasons.append("RANGE_SHADOW_CANDIDATE_AUTHORITY_INVALID")
+                elif not _valid_sha(candidate.get("source_record_sha256")) or outcome.get("candidate_source_sha256") != candidate.get("source_record_sha256"):
+                    reasons.append("RANGE_SHADOW_CANDIDATE_SOURCE_HASH_INVALID")
+                if not _valid_sha(outcome.get("source_record_sha256")):
+                    reasons.append("RANGE_SHADOW_OUTCOME_SOURCE_HASH_INVALID")
+                if outcome.get("family_id") != family_id or outcome.get("family_version") != family.get("family_version"):
+                    reasons.append("RANGE_SHADOW_FAMILY_IDENTITY_MISMATCH")
+                if outcome.get("paper_fill_confirmed") is not False or outcome.get("performance_eligible") is not False:
+                    reasons.append("RANGE_SHADOW_OUTCOME_MUST_NOT_BE_PAPER_PERFORMANCE")
+                if outcome.get("outcome_semantics") != "SHADOW_OHLC_RESEARCH_PROXY_NOT_PAPER_FILL":
+                    reasons.append("RANGE_SHADOW_OUTCOME_SEMANTICS_INVALID")
+                if outcome.get("execution_enabled") is not False or outcome.get("orders_placed") is not False:
+                    reasons.append("RANGE_SHADOW_OUTCOME_AUTHORITY_INVALID")
+                if candidate is not None and outcome.get("run_id") != candidate.get("run_id"):
+                    reasons.append("RANGE_SHADOW_RUN_ID_MISMATCH")
+                assignment = (
+                    verify_family_oos_assignment(outcome, candidate, preregistrations, baseline_events)
+                    if candidate is not None else
+                    {"valid": False, "reason": "OOS_CANDIDATE_LINK_MISSING"}
+                )
+                if not assignment.get("valid"):
+                    reasons.append(str(assignment.get("reason", "RANGE_SHADOW_OOS_ASSIGNMENT_INVALID")))
+                if outcome.get("sample_role") != "OOS" or outcome.get("independent_oos") is not True:
+                    reasons.append("RANGE_SHADOW_NOT_INDEPENDENT_OOS")
+                if outcome.get("preregistered") is not True or outcome.get("hypothesis_status") not in ("PREREGISTERED", "TESTING"):
+                    reasons.append("RANGE_SHADOW_HYPOTHESIS_NOT_PREREGISTERED")
+                hashes = outcome.get("source_hashes")
+                if not isinstance(hashes, dict) or not hashes or not all(_valid_sha(v) for v in hashes.values()):
+                    reasons.append("RANGE_SHADOW_SOURCE_HASH_SET_INVALID")
+                for reason in reasons:
+                    shadow_oos_reason_counts[reason] = shadow_oos_reason_counts.get(reason, 0) + 1
+                if not reasons:
+                    shadow_oos_eligible.append(outcome)
         total_eligible += len(eligible)
         family_blockers = list(report_count_blockers)
         family_protocols = [
@@ -297,6 +351,10 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
             "preregistration_ids": sorted(x["preregistration_id"] for x in family_protocols),
             "baseline_ledger_sha256": baseline_ledger_sha,
             "baseline_ledger_event_count": len(baseline_events),
+            "shadow_oos_status": ("OBSERVATION_ONLY_NOT_PERFORMANCE_ELIGIBLE" if family_id == "range_mean_reversion" else "NOT_APPLICABLE"),
+            "verified_shadow_oos_observation_count": len(shadow_oos_eligible),
+            "verified_shadow_oos_observation_ids": sorted(str(r.get("event_id")) for r in shadow_oos_eligible if r.get("event_id")),
+            "shadow_oos_rejection_reason_counts": shadow_oos_reason_counts,
             "journal_sha256_verified": sha_ok, "candidate_count": len(candidate_rows),
             "outcome_count": len(outcomes),
             "shadow_candidate_count": len(shadow_candidates),
