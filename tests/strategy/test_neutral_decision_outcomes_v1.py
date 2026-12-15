@@ -175,9 +175,9 @@ def _write_minimal_neutral_fixture(tmp_path, event_id="durable-neutral"):
         "timeframe": "15m",
     }
     candles = [candle(t, 100, 101, 99, 100 + t / 100000) for t in (0, 900, 1800, 2700, 3600)]
-    (data / "trade_journal_v2.jsonl").write_text(json.dumps(decision) + "\\n", encoding="utf-8")
+    (data / "trade_journal_v2.jsonl").write_text(json.dumps(decision) + "\n", encoding="utf-8")
     (data / "global_market_candles_v1.jsonl").write_text(
-        "".join(json.dumps(row) + "\\n" for row in candles), encoding="utf-8"
+        "".join(json.dumps(row) + "\n" for row in candles), encoding="utf-8"
     )
     return data
 
