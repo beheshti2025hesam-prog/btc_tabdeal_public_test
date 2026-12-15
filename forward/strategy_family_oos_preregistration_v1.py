@@ -219,7 +219,29 @@ def assign_family_oos_candidate(
         raise ValueError("OOS_MULTIPLE_ACTIVE_PREREGISTRATIONS")
     registration = active[0]
     if candidate.get("source_manifest_sha256") != registration.get("source_manifest_sha256"):
-        raise ValueError("OOS_CANDIDATE_SOURCE_MANIFEST_MISMATCH")
+        result = dict(candidate)
+        result.update({"oos_assignment_status": "BLOCKED",
+                       "oos_assignment_reason": "OOS_CANDIDATE_SOURCE_MANIFEST_MISMATCH"})
+        return result
+    candidate_id = candidate.get("candidate_event_id", candidate.get("event_id"))
+    try:
+        baseline_time = _utc(candidate.get("baseline_observed_at"))
+        baseline_value = candidate.get("baseline_net_R")
+        baseline_ready = (
+            candidate.get("baseline_match_id") == candidate_id
+            and baseline_time == timestamp
+            and candidate.get("baseline_source_sha256") == registration.get("baseline_source_sha256")
+            and isinstance(baseline_value, (int, float))
+            and not isinstance(baseline_value, bool)
+            and math.isfinite(float(baseline_value))
+        )
+    except (TypeError, ValueError, OverflowError):
+        baseline_ready = False
+    if not baseline_ready:
+        result = dict(candidate)
+        result.update({"oos_assignment_status": "BLOCKED",
+                       "oos_assignment_reason": "OOS_MATCHED_BASELINE_NOT_READY"})
+        return result
     result = dict(candidate)
     result.update({
         "preregistration_id": registration["preregistration_id"],
@@ -228,6 +250,8 @@ def assign_family_oos_candidate(
         "hypothesis_id": registration["hypothesis_id"],
         "multiple_testing_family": registration["multiple_testing_family"],
         "sample_role": "OOS",
+        "oos_assignment_status": "ASSIGNED",
+        "oos_assignment_reason": None,
     })
     return result
 
