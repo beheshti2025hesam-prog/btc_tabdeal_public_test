@@ -186,6 +186,50 @@ def _candidate_timestamp(candidate: Mapping[str, Any]) -> datetime:
     raise ValueError("OOS_CANDIDATE_TIME_INVALID")
 
 
+
+def assign_family_oos_candidate(
+    candidate: Mapping[str, Any],
+    registrations: Mapping[str, Mapping[str, Any]],
+) -> dict[str, Any]:
+    """Bind a newly generated candidate to exactly one frozen, active OOS protocol."""
+    family_id = candidate.get("strategy_family_id", candidate.get("family_id"))
+    family_version = candidate.get("strategy_family_version", candidate.get("family_version"))
+    try:
+        timestamp = _candidate_timestamp(candidate)
+        observed_at = _utc(candidate.get("observed_at"))
+    except (TypeError, ValueError, OverflowError, OSError):
+        raise ValueError("OOS_CANDIDATE_TIMESTAMP_INVALID")
+    if abs((observed_at - timestamp).total_seconds()) > 1:
+        raise ValueError("OOS_CANDIDATE_TIMESTAMP_FIELDS_DISAGREE")
+    active = []
+    for registration in registrations.values():
+        if not validate_family_oos_preregistration(registration):
+            raise ValueError("OOS_PREREGISTRATION_INVALID")
+        if (
+            registration.get("family_id") != family_id
+            or registration.get("family_version") != family_version
+        ):
+            continue
+        if _utc(registration["oos_start_at"]) <= timestamp <= _utc(registration["oos_end_at"]):
+            active.append(registration)
+    if not active:
+        return dict(candidate)
+    if len(active) != 1:
+        raise ValueError("OOS_MULTIPLE_ACTIVE_PREREGISTRATIONS")
+    registration = active[0]
+    if candidate.get("source_manifest_sha256") != registration.get("source_manifest_sha256"):
+        raise ValueError("OOS_CANDIDATE_SOURCE_MANIFEST_MISMATCH")
+    result = dict(candidate)
+    result.update({
+        "preregistration_id": registration["preregistration_id"],
+        "preregistration_sha256": registration["preregistration_sha256"],
+        "source_manifest_sha256": registration["source_manifest_sha256"],
+        "hypothesis_id": registration["hypothesis_id"],
+        "multiple_testing_family": registration["multiple_testing_family"],
+        "sample_role": "OOS",
+    })
+    return result
+
 def verify_family_oos_assignment(
     outcome: Mapping[str, Any],
     candidate: Mapping[str, Any],
