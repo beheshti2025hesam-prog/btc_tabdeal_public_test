@@ -5,6 +5,7 @@ const button = document.querySelector("#connect-button");
 const languagePicker = document.querySelector("#language");
 const STORAGE_KEY = "hes.client.server-origin";
 const LANGUAGE_KEY = "hes.client.language";
+const APPROVED_HES_HOST = "hes-app.tail27d155.ts.net";
 
 const messages = {
   fa: {
@@ -15,11 +16,11 @@ const messages = {
     initialStatus: "هنوز آدرسی ذخیره نشده است.",
     savedStatus: "آدرس سرویس روی این دستگاه ذخیره شده است. هر زمان آماده بودید متصل شوید.",
     security: "فقط آدرس را وارد کنید. رمز عبور، توکن، کلید Tailscale، کلید SSH یا کلید صرافی را اینجا وارد نکنید.",
-    boundary: "آدرس سرویس باید HTTPS عمومی روی پورت استاندارد ۴۴۳ باشد. آدرس‌های خصوصی، محلی و IP پذیرفته نمی‌شوند.",
+    boundary: "آدرس باید میزبان رسمی HES و HTTPS روی پورت ۴۴۳ یا ۸۴۴۳ باشد. آدرس‌های دیگر پذیرفته نمی‌شوند.",
     footer1: "یک هسته HES · ویندوز · مک · اندروید",
     footer2: "اجرای معامله همچنان تحت کنترل Risk Gate سمت سرور است.",
     bridgeError: "پل ارتباطی برنامه در دسترس نیست. نسخه نصب‌شده HES را اجرا کنید.",
-    urlError: "فقط آدرس HTTPS بدون اطلاعات ورود، مسیر، پارامتر یا پورت سفارشی مجاز است.",
+    urlError: "فقط میزبان رسمی HES روی HTTPS با پورت ۴۴۳ یا ۸۴۴۳ مجاز است؛ بدون مسیر، پارامتر یا اطلاعات ورود.",
     connectionError: "شروع اتصال ممکن نشد."
   },
   en: {
@@ -30,11 +31,11 @@ const messages = {
     initialStatus: "No server address configured.",
     savedStatus: "A server address is saved on this device. Connect when ready.",
     security: "Enter an address only. Never enter a password, access token, Tailscale key, SSH key or exchange key here.",
-    boundary: "The service address must use public HTTPS on standard port 443. Private, local and IP addresses are rejected.",
+    boundary: "Use only the approved HES hostname over HTTPS on port 443 or 8443. Other hosts and ports are rejected.",
     footer1: "One HES core · Windows · macOS · Android",
     footer2: "Trading execution remains governed by the server-side Risk Gate.",
     bridgeError: "Native app bridge is unavailable. Open the installed HES application.",
-    urlError: "Use an HTTPS origin only, without credentials, path, query or a custom port.",
+    urlError: "Use only the approved HES HTTPS origin on port 443 or 8443, without credentials, path or query.",
     connectionError: "Connection could not be started."
   },
   de: {
@@ -45,11 +46,11 @@ const messages = {
     initialStatus: "Keine Serveradresse gespeichert.",
     savedStatus: "Eine Serveradresse ist auf diesem Gerät gespeichert. Sie können sich jederzeit verbinden.",
     security: "Geben Sie nur eine Adresse ein. Niemals Passwort, Zugriffstoken, Tailscale-, SSH- oder Börsenschlüssel eingeben.",
-    boundary: "Die Dienstadresse muss öffentliches HTTPS über Standardport 443 verwenden. Private, lokale und IP-Adressen werden abgelehnt.",
+    boundary: "Verwenden Sie nur den freigegebenen HES-Host über HTTPS auf Port 443 oder 8443. Andere Hosts und Ports werden abgelehnt.",
     footer1: "Ein HES-Kern · Windows · macOS · Android",
     footer2: "Die Handelsausführung bleibt durch das serverseitige Risk Gate geschützt.",
     bridgeError: "Die native App-Schnittstelle ist nicht verfügbar. Öffnen Sie die installierte HES-App.",
-    urlError: "Nur ein HTTPS-Ursprung ohne Zugangsdaten, Pfad, Abfrage oder benutzerdefinierten Port ist zulässig.",
+    urlError: "Nur der freigegebene HES-HTTPS-Ursprung auf Port 443 oder 8443 ohne Zugangsdaten, Pfad oder Abfrage ist zulässig.",
     connectionError: "Die Verbindung konnte nicht gestartet werden."
   },
   fr: {
@@ -60,11 +61,11 @@ const messages = {
     initialStatus: "Aucune adresse serveur configurée.",
     savedStatus: "Une adresse serveur est enregistrée sur cet appareil. Connectez-vous lorsque vous êtes prêt.",
     security: "Saisissez uniquement une adresse. Ne saisissez jamais de mot de passe, jeton, clé Tailscale, SSH ou de plateforme d’échange ici.",
-    boundary: "L’adresse du service doit utiliser HTTPS public sur le port standard 443. Les adresses privées, locales et IP sont refusées.",
+    boundary: "Utilisez uniquement l’hôte HES approuvé en HTTPS sur le port 443 ou 8443. Les autres hôtes et ports sont refusés.",
     footer1: "Un cœur HES · Windows · macOS · Android",
     footer2: "L’exécution des transactions reste contrôlée par le Risk Gate côté serveur.",
     bridgeError: "Le pont natif de l’application est indisponible. Ouvrez l’application HES installée.",
-    urlError: "Utilisez uniquement une origine HTTPS, sans identifiants, chemin, requête ni port personnalisé.",
+    urlError: "Utilisez uniquement l’origine HTTPS HES approuvée sur le port 443 ou 8443, sans identifiants, chemin ni requête.",
     connectionError: "La connexion n’a pas pu démarrer."
   }
 };
@@ -110,9 +111,10 @@ form.addEventListener("submit", async (event) => {
 
   try {
     const parsed = new URL(input.value.trim());
-    if (parsed.protocol !== "https:" || parsed.username || parsed.password ||
-        parsed.search || parsed.hash || (parsed.pathname !== "/" && parsed.pathname !== "") ||
-        (parsed.port && parsed.port !== "443")) {
+    if (parsed.protocol !== "https:" || parsed.hostname.toLowerCase() !== APPROVED_HES_HOST ||
+        parsed.username || parsed.password || parsed.search || parsed.hash ||
+        (parsed.pathname !== "/" && parsed.pathname !== "") ||
+        (parsed.port && parsed.port !== "8443")) {
       throw new Error(messages[language].urlError);
     }
 
