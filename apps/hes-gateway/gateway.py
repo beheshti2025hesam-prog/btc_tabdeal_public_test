@@ -18,12 +18,12 @@ MAX_BODY, MAX_RESPONSE = 64 * 1024, 12 * 1024 * 1024
 STATIC_GET = {
     "/", "/static/dashboard.css", "/static/dashboard-visual-first.css",
     "/static/dashboard.js", "/static/documentation.js", "/static/documentation.css",
-    "/static/hes-mark.svg",
+    "/static/hes-mark.svg", "/static/hes-official-logo.png", "/static/hes-official-emblem.png",
     "/static/third_party/lightweight-charts/5.0.8/lightweight-charts.standalone.production.js",
 }
 API_GET = {
     "/api/candles", "/api/precision-entry", "/api/journal", "/api/strategy-v2",
-    "/api/mother", "/api/news", "/api/technical-intelligence",
+    "/api/mother", "/api/news", "/api/opportunity-performance", "/api/technical-intelligence",
     "/api/documentation", "/api/mother-chat/history",
 }
 API_POST = {
