@@ -33,7 +33,7 @@ jobs:
       - name: Gateway security policy tests
         run: python3 -B -m unittest discover -s apps/hes-gateway -p 'test_*.py'
       - name: JavaScript syntax check
-        run: node --check apps/hes-client/src/main.js
+        run: node --check --input-type=module < apps/hes-client/src/main.js
       - name: Client URL policy tests
         run: node --test apps/hes-client/url-policy.test.mjs
       - name: Format check
