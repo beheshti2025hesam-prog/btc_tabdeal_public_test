@@ -48,6 +48,11 @@ def _rows(protocol, candidate_time, *, role, baseline_ok=True):
         "hypothesis_id": protocol["hypothesis_id"],
         "multiple_testing_family": protocol["multiple_testing_family"],
         "sample_role": "OOS",
+        "oos_assignment_status": "ASSIGNED",
+        "baseline_match_id": candidate_id,
+        "baseline_observed_at": observed,
+        "baseline_source_sha256": protocol["baseline_source_sha256"],
+        "baseline_net_R": 0.1,
         "run_id": "run-001",
     }
     outcome = {
