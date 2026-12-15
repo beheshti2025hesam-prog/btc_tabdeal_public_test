@@ -66,6 +66,7 @@ def _write_family_fixture(root, outcomes, candidates, *, attributed_candidates=N
                 candidate_time=candidate["candidate_time"],
                 baseline_net_R=candidate["baseline_net_R"],
                 baseline_source_sha256=candidate["baseline_source_sha256"],
+                baseline_observed_at=datetime.now(timezone.utc).isoformat(),
             )
             baseline_events.append(baseline)
         (base / "strategy_family_matched_baseline_v1.jsonl").write_text(
@@ -361,6 +362,7 @@ def test_range_shadow_oos_is_observation_only_and_never_paper_performance(tmp_pa
         candidate_time=candidate_time,
         baseline_net_R=0.1,
         baseline_source_sha256=baseline_sha,
+        baseline_observed_at=datetime.now(timezone.utc).isoformat(),
     )
     candidate = {
         "event_type": "SHADOW_CANDIDATE",
