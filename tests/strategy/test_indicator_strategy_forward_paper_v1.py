@@ -203,7 +203,15 @@ def test_indicator_forward_candidate_gets_variant_scoped_oos_and_zero_r_baseline
     paper._extend_1m_path(position,bar(signal_close+60,60,o=100.5,h=103.2,l=100.4,c=103.0))
     position["hold_minutes"]+=1
     outcome=paper._outcome(position,bar(signal_close+60,60,o=100.5,h=103.2,l=100.4,c=103.0),103.0,"TAKE_PROFIT")
+    # Advance only the contract clock past the simulated market close. This keeps
+    # candidate observation latency realistic while ensuring the baseline has matured.
+    class AfterExitDateTime(real_datetime):
+        @classmethod
+        def now(cls,tz=None):
+            return real_datetime.now(tz)+timedelta(minutes=2)
+    monkeypatch.setattr(contract,"datetime",AfterExitDateTime)
     outcome,baselines=paper._mature_oos_baseline(position,outcome,baselines,baseline_path)
+    monkeypatch.setattr(contract,"datetime",real_datetime)
     assert outcome["baseline_evidence_status"]=="MATCHED"
     assert outcome["baseline_net_R"]==0.0
     assert outcome["baseline_evaluation_horizon_minutes"]==outcome["hold_minutes"]
