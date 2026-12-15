@@ -1,3 +1,5 @@
+import { normalizeApprovedServerOrigin } from "./url-policy.mjs";
+
 const form = document.querySelector("#connect-form");
 const input = document.querySelector("#server-url");
 const status = document.querySelector("#status");
@@ -5,7 +7,6 @@ const button = document.querySelector("#connect-button");
 const languagePicker = document.querySelector("#language");
 const STORAGE_KEY = "hes.client.server-origin";
 const LANGUAGE_KEY = "hes.client.language";
-const APPROVED_HES_HOST = "hes-app.tail27d155.ts.net";
 
 const messages = {
   fa: {
@@ -110,15 +111,7 @@ form.addEventListener("submit", async (event) => {
   button.disabled = true;
 
   try {
-    const parsed = new URL(input.value.trim());
-    if (parsed.protocol !== "https:" || parsed.hostname.toLowerCase() !== APPROVED_HES_HOST ||
-        parsed.username || parsed.password || parsed.search || parsed.hash ||
-        (parsed.pathname !== "/" && parsed.pathname !== "") ||
-        (parsed.port && parsed.port !== "8443")) {
-      throw new Error(messages[language].urlError);
-    }
-
-    const serverUrl = parsed.origin;
+    const serverUrl = normalizeApprovedServerOrigin(input.value);
     const invoke = window.__TAURI__?.core?.invoke;
     if (typeof invoke !== "function") {
       throw new Error(messages[language].bridgeError);
