@@ -39,3 +39,13 @@ This layer changes presentation only. It must not change market-data source, can
 - Chromium visual checks cover desktop and mobile, RTL and LTR, no horizontal overflow, icon rendering and navigation discoverability.
 - Data/decision behavior and read-only safety controls remain unchanged.
 - The protected live baseline is never edited in place. A candidate must pass exact-head CI, independent review, screenshot comparison and the protected forward-release guard before any controlled deployment.
+
+
+## Chart-led analytics — first slice
+
+- Opportunity panel charts are generated only from the verified /api/opportunity-performance projection after its schema, source, read-only and no-execution contract passes.
+- First slice: absolute opportunity-stage counts, raw strategy-family wins/losses, and top first-failure reasons.
+- Stage counts are not presented as a nested conversion funnel; family raw counts are not converted into win rates; first-failure reasons are not represented as independent gate failures.
+- Existing evidence tables remain the accessible textual equivalent. Charts are blocked and cleared when the API is stale, unavailable, or fails validation.
+- No time-series chart is fabricated from snapshots. Time-series performance charts require a verified timestamped OOS/outcome series with cohort identity, source hash, and comparable observation windows.
+- These visualizations are descriptive only and have no strategy, Risk Gate, decision, paper authorization, or execution authority.
