@@ -1,5 +1,6 @@
 import hashlib
 import json
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -9,6 +10,7 @@ from forward.blackbox_experience_memory_v1 import (
     canonical_sha256,
 )
 from forward.blackbox_tournament_runtime_v1 import run_competition_cycle
+from forward.strategy_family_oos_preregistration_v1 import build_family_oos_preregistration
 import forward.blackbox_tournament_runtime_v1 as runtime
 
 
@@ -16,7 +18,7 @@ def _sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def _write_family_fixture(root, outcomes, candidates, *, attributed_candidates=None, attributed_outcomes=None):
+def _write_family_fixture(root, outcomes, candidates, *, attributed_candidates=None, attributed_outcomes=None, registrations=None):
     base = root / "data" / "forward"
     base.mkdir(parents=True, exist_ok=True)
     for row in candidates:
@@ -62,6 +64,10 @@ def _write_family_fixture(root, outcomes, candidates, *, attributed_candidates=N
         },
     }
     (base / "strategy_family_results_report_v1.json").write_text(json.dumps(report, sort_keys=True))
+    if registrations:
+        (base / "strategy_family_oos_preregistrations_v1.jsonl").write_text(
+            "".join(json.dumps(x, sort_keys=True) + "\n" for x in registrations)
+        )
     return base, journal
 
 
@@ -69,12 +75,18 @@ def test_family_audit_requires_at_least_100_independent_oos_outcomes(tmp_path):
     sha = "a" * 64
     manifest_sha = "b" * 64
     candidates, outcomes = [], []
+    protocol = _oos_protocol("prereg-floor-001", manifest_sha, "e"*64,
+                             "HES-BBX-OOS-FLOOR-001", "family-v1")
     # 199 TRAIN + 1 OOS = 200 total: total count alone must not pass.
     for role, count in (("TRAIN", 199), ("OOS", 1)):
         for i in range(count):
             cid = f"{role.lower()}-c{i}"
+            window_start = datetime.fromisoformat(protocol["train_start_at"] if role == "TRAIN" else protocol["oos_start_at"])
+            candidate_time = (window_start + timedelta(minutes=i)).timestamp()
+            observed_at = datetime.fromtimestamp(candidate_time, tz=timezone.utc).isoformat()
             candidates.append({
-                "event_type": "PAPER_CANDIDATE", "event_id": cid,
+                "event_type": "PAPER_CANDIDATE", "event_id": cid, "candidate_event_id": cid,
+                "candidate_time": candidate_time, "observed_at": observed_at,
                 "family_id": "trend_breakout", "family_version": "family-v1",
                 "preapproval_paper_eligible": True, "execution_enabled": False,
                 "orders_placed": False, "run_id": "run-1", "source_record_sha256": "c" * 64,
@@ -89,15 +101,19 @@ def test_family_audit_requires_at_least_100_independent_oos_outcomes(tmp_path):
                 "fee_schedule_sha256": sha, "slippage_evidence_sha256": manifest_sha,
                 "net_R": 1.0, "baseline_net_R": 0.2 if role == "OOS" else None,
                 "baseline_source_sha256": "e" * 64 if role == "OOS" else None,
+                "baseline_match_id": cid if role == "OOS" else None,
+                "baseline_observed_at": observed_at if role == "OOS" else None,
                 "independent_oos": role == "OOS", "chronological_purged": True,
                 "provenance_complete": True, "sample_role": role,
                 "preregistered": True, "hypothesis_status": "TESTING",
-                "preregistration_sha256": sha, "source_manifest_sha256": manifest_sha,
-                "source_hashes": {"source": sha}, "hypothesis_id": "HES-BBX-OOS-FLOOR-001",
-                "multiple_testing_family": "family-v1", "direction": "LONG",
+                "preregistration_id": protocol["preregistration_id"],
+                "preregistration_sha256": protocol["preregistration_sha256"],
+                "source_manifest_sha256": protocol["source_manifest_sha256"],
+                "source_hashes": {"source": sha}, "hypothesis_id": protocol["hypothesis_id"],
+                "multiple_testing_family": protocol["multiple_testing_family"], "direction": "LONG",
                 "regime": "BULLISH", "unmatched": 0, "unscorable": 0,
             })
-    _write_family_fixture(tmp_path, outcomes, candidates)
+    _write_family_fixture(tmp_path, outcomes, candidates, registrations=[protocol])
     report = run_competition_cycle(tmp_path)
     family = report["family_evidence_audit"]["families"]["trend_breakout"]
     assert family["verified_eligible_outcome_count"] == 200
@@ -157,10 +173,16 @@ def test_paired_oos_tournament_accepts_only_preregistered_verified_evidence(tmp_
         ),
     ])
     candidates, outcomes = [], []
+    protocol = _oos_protocol("prereg-tournament-001", manifest_sha, "e"*64,
+                             hypothesis_id, "family-v1")
     for role, count in (("TRAIN", 100), ("OOS", 100)):
         for i in range(count):
             cid = f"{role.lower()}-c{i}"
+            window_start = datetime.fromisoformat(protocol["train_start_at"] if role == "TRAIN" else protocol["oos_start_at"])
+            candidate_time = (window_start + timedelta(minutes=i)).timestamp()
+            observed_at = datetime.fromtimestamp(candidate_time, tz=timezone.utc).isoformat()
             candidates.append({"event_type": "PAPER_CANDIDATE", "event_id": cid,
+                               "candidate_event_id": cid, "candidate_time": candidate_time, "observed_at": observed_at,
                                "family_id": "trend_breakout", "family_version": "family-v1",
                                "final_gate_decision": "NO_TRADE", "preapproval_paper_eligible": True,
                                "execution_enabled": False, "orders_placed": False,
@@ -174,19 +196,23 @@ def test_paired_oos_tournament_accepts_only_preregistered_verified_evidence(tmp_
                 "cost_model_status": "VERIFIED", "fee_schedule_sha256": sha,
                 "slippage_evidence_sha256": manifest_sha,
                 "baseline_source_sha256": "e" * 64 if role == "OOS" else None,
+                "baseline_match_id": cid if role == "OOS" else None,
+                "baseline_observed_at": observed_at if role == "OOS" else None,
                 "net_R": 1.0 if role == "TRAIN" else 1.2,
                 "baseline_net_R": 0.2 if role == "OOS" else None,
                 "independent_oos": role == "OOS", "chronological_purged": True,
                 "provenance_complete": True, "sample_role": role,
                 "preregistered": True, "hypothesis_status": "TESTING",
-                "preregistration_sha256": sha, "source_manifest_sha256": manifest_sha,
+                "preregistration_id": protocol["preregistration_id"],
+                "preregistration_sha256": protocol["preregistration_sha256"],
+                "source_manifest_sha256": protocol["source_manifest_sha256"],
                 "source_hashes": {"source": sha}, "hypothesis_id": hypothesis_id,
-                "multiple_testing_family": "family-v1", "direction": "LONG",
+                "multiple_testing_family": protocol["multiple_testing_family"], "direction": "LONG",
                 "regime": ("BULLISH" if i % 2 else "BEARISH") if role == "OOS" else "BULLISH",
                 "unmatched": 0, "unscorable": 0,
             }
             outcomes.append(row)
-    _write_family_fixture(tmp_path, outcomes, candidates)
+    _write_family_fixture(tmp_path, outcomes, candidates, registrations=[protocol])
     report = run_competition_cycle(tmp_path)
     assert report["status"] == "TOURNAMENT_EVALUATED"
     assert report["hypotheses_tested"] == 1
