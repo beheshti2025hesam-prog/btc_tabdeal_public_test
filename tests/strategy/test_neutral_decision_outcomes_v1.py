@@ -203,3 +203,30 @@ def test_concurrent_runs_cannot_append_duplicate_outcomes(tmp_path):
     assert len(rows) == 1
     assert rows[0]["event_id"] == rows[0]["outcome_id"]
     assert sum(item["new_records_added"] for item in summaries) == 1
+
+
+def test_outcome_is_bound_to_immutable_decision_and_candle_evidence():
+    candles = [
+        candle(0, 100, 101, 99, 100),
+        candle(900, 100, 102, 99, 101),
+        candle(1800, 101, 103, 100, 102),
+        candle(2700, 102, 104, 101, 103),
+    ]
+    decision = {
+        "event_id": "provenance-event",
+        "observed_at": "1970-01-01T00:15:00+00:00",
+        "decision": "NO_TRADE",
+        "direction": "NONE",
+        "symbol": "BTC_USDT",
+        "timeframe": "15m",
+        "evidence_source": "gateio_public_spot",
+        "policy_version": "test-policy-v1",
+    }
+    outcome = mod.evaluate_no_trade(decision, candles, horizons={"30m": 1800})[0]
+    assert len(outcome["decision_record_sha256"]) == 64
+    assert len(outcome["candle_evidence_sha256"]) == 64
+    assert outcome["decision_evidence_source"] == "gateio_public_spot"
+    changed = dict(decision, policy_version="test-policy-v2")
+    changed_outcome = mod.evaluate_no_trade(changed, candles, horizons={"30m": 1800})[0]
+    assert changed_outcome["decision_record_sha256"] != outcome["decision_record_sha256"]
+    assert changed_outcome["candle_evidence_sha256"] == outcome["candle_evidence_sha256"]
