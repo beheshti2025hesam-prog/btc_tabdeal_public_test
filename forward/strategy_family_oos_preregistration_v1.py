@@ -259,9 +259,18 @@ def validate_matched_baseline_event(event: Mapping[str, Any]) -> bool:
             return False
         if not _sha(event.get("baseline_source_sha256")) or not _sha(event.get("baseline_evidence_sha256")):
             return False
-        candidate_time = float(event["candidate_time"])
-        if not math.isfinite(candidate_time):
+        raw_candidate_time = event.get("candidate_time")
+        raw_baseline_net_r = event.get("baseline_net_R")
+        if (
+            isinstance(raw_candidate_time, bool)
+            or not isinstance(raw_candidate_time, (int, float))
+            or not math.isfinite(float(raw_candidate_time))
+            or isinstance(raw_baseline_net_r, bool)
+            or not isinstance(raw_baseline_net_r, (int, float))
+            or not math.isfinite(float(raw_baseline_net_r))
+        ):
             return False
+        candidate_time = float(raw_candidate_time)
         candidate_dt = datetime.fromtimestamp(candidate_time, tz=timezone.utc)
         observed_dt = _utc(event.get("baseline_observed_at"))
         created_dt = _utc(event.get("created_at"))
