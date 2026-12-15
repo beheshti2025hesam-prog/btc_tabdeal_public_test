@@ -47,3 +47,8 @@ The repository CI builds Windows and macOS bundles and an unsigned/debug Android
 - Only HTTPS origin URLs are accepted; IP, local/private hostnames, credentials, paths, query strings, fragments and non-standard ports are rejected.
 - The native navigation command rejects calls from remote dashboard origins.
 - The server must authenticate the complete dashboard/API surface before it is exposed publicly. This client must never be used as a substitute for gateway authentication.
+
+## Native IPC boundary
+
+The only custom native command is connect_to_server. Its permission is granted only to the local bootstrap capability. No remote dashboard origin is granted Tauri IPC permissions. The remote dashboard is intended to remain a presentation-only web surface. This must be confirmed by adversarial tests on Windows, macOS and Android before release.
+
