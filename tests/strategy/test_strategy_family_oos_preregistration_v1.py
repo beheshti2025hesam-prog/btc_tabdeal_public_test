@@ -5,6 +5,8 @@ import json
 import pytest
 
 from forward.strategy_family_oos_preregistration_v1 import (
+    NO_TRADE_BASELINE_POLICY_ID,
+    NO_TRADE_BASELINE_SOURCE_SHA256,
     append_family_oos_preregistration,
     append_matched_baseline_event,
     assign_family_oos_candidate,
@@ -578,6 +580,22 @@ def test_trend_breakout_subvariants_are_preregistered_and_assigned_independently
         )
         assert protocol["strategy_variant_id"] == variant
         assert "baseline_policy_id" not in protocol
+        no_trade_protocol = build_family_oos_preregistration(
+            preregistration_id=f"HES-OOS-TREND-{variant.upper()}-NO-TRADE-001",
+            family_id="trend_breakout",
+            family_version="family-v1",
+            train_start_at=(datetime.now(timezone.utc) + timedelta(days=1)).isoformat(),
+            train_end_at=(datetime.now(timezone.utc) + timedelta(days=10)).isoformat(),
+            oos_start_at=(datetime.now(timezone.utc) + timedelta(days=12)).isoformat(),
+            oos_end_at=(datetime.now(timezone.utc) + timedelta(days=30)).isoformat(),
+            purge_seconds=86400,
+            source_manifest_sha256="a" * 64,
+            baseline_source_sha256=NO_TRADE_BASELINE_SOURCE_SHA256,
+            hypothesis_id="HES-HYPOTHESIS-TREND-NO-TRADE-001",
+            multiple_testing_family="trend-breakout-no-trade-v1",
+            strategy_variant_id=variant,
+        )
+        assert no_trade_protocol["baseline_policy_id"] == NO_TRADE_BASELINE_POLICY_ID
         candidate_time = datetime.fromisoformat(protocol["train_start_at"]).timestamp() + 1
         observed_at = datetime.fromtimestamp(candidate_time, tz=timezone.utc).isoformat()
         candidate = {
