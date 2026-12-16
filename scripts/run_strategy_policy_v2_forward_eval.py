@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Forward-only paper evaluator. No live orders."""
-import hashlib,json,math,sys,time,uuid
+import hashlib,json,math,os,sys,time,uuid
 from pathlib import Path
 from datetime import datetime,timezone
 from decimal import Decimal
@@ -15,6 +15,20 @@ from forward.strategy_policy_v2 import evaluate,POLICY_VERSION
 from forward.strategy_policy_gate_v1 import enforce_final_gates
 from forward.strategy_gate_pipeline_v1 import PIPELINE_VERSION, evaluate_gate_evidence
 from forward.paper_lifecycle_runtime_v1 import run_paper_lifecycle_runtime
+
+def paper_lifecycle_config_path():
+ """Resolve an operator-owned mutable Paper config without editing an immutable release."""
+ raw = os.environ.get("HES_PAPER_RISK_CONTEXT_PATH")
+ if not raw:
+  return CODE_ROOT/'forward/paper_risk_context_v1.json'
+ candidate = Path(raw).expanduser()
+ if not candidate.is_absolute():
+  raise ValueError('PAPER_CONFIG_OVERRIDE_MUST_BE_ABSOLUTE')
+ try:
+  candidate.resolve(strict=False).relative_to(DATA_ROOT)
+ except ValueError as exc:
+  raise ValueError('PAPER_CONFIG_OVERRIDE_OUTSIDE_DATA_ROOT') from exc
+ return candidate
 from forward.paper_position_ledger_v1 import PaperPositionLedgerV1
 from forward.paper_ledger_outcome_projection_v1 import project_closed_paper_positions
 from forward.forward_journal_v1 import ForwardJournalV1
@@ -531,7 +545,7 @@ def run_active_paper_lifecycle_runtime(*, bars, observed_at):
  result=run_paper_lifecycle_runtime(
   candidates_path=CAND,
   ledger_path=BASE/'paper_positions.jsonl',
-  config_path=CODE_ROOT/'forward/paper_risk_context_v1.json',
+  config_path=paper_lifecycle_config_path(),
   bars=bars,
   observed_at=observed_at,
   freshness_reference_at=datetime.now(timezone.utc),
