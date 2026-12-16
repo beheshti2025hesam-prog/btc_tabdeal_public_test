@@ -278,6 +278,14 @@ def evaluate(root):
 def test_contract_uses_precision_entry_cohort_and_fixed_acceptance_rules():
     contract, digest = load_contract(__import__("pathlib").Path(__file__).resolve().parents[2])
     gate = contract["paper_performance_gate"]
+    semantics = contract["precision_entry_semantics"]
+    assert contract["version"] == "1.1.0"
+    assert semantics["entry_model"] == "NEXT_1M_OPEN_AFTER_READY_CLOSE"
+    assert semantics["entry_price_source"] == "ENTRY_CANDLE_OPEN"
+    assert semantics["require_ready_event_digest"] is True
+    assert semantics["require_entry_candle_digest"] is True
+    assert semantics["require_verified_short_economics"] is True
+    assert semantics["spot_only_short_economics_eligible"] is False
     assert gate["performance_cohort"] == "PRECISION_ENTRY_PAPER_ELIGIBLE"
     assert gate["win_rate_operator"] == ">"
     assert gate["win_rate_pct"] == 90
