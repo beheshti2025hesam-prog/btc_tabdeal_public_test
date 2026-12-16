@@ -25,9 +25,14 @@ def paper_lifecycle_config_path():
  if not candidate.is_absolute():
   raise ValueError('PAPER_CONFIG_OVERRIDE_MUST_BE_ABSOLUTE')
  try:
-  candidate.resolve(strict=False).relative_to(DATA_ROOT)
+  candidate.resolve(strict=False).relative_to(DATA_ROOT.resolve(strict=False))
  except ValueError as exc:
   raise ValueError('PAPER_CONFIG_OVERRIDE_OUTSIDE_DATA_ROOT') from exc
+ for component in (candidate, *candidate.parents):
+  if component.is_symlink():
+   raise ValueError('PAPER_CONFIG_OVERRIDE_SYMLINK_FORBIDDEN')
+ if candidate.exists() and not candidate.is_file():
+  raise ValueError('PAPER_CONFIG_OVERRIDE_NOT_REGULAR_FILE')
  return candidate
 
 def paper_cost_assumptions():

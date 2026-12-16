@@ -166,3 +166,29 @@ def test_outcome_projection_fails_closed_when_external_config_is_missing(tmp_pat
     assert result["new_records_appended"] == 0
     assert result["execution_enabled"] is False
     assert result["orders_placed"] is False
+
+
+def test_paper_config_path_rejects_symlink_even_when_target_is_inside_data_root(tmp_path, monkeypatch):
+    data_root = tmp_path / "data"
+    forward = data_root / "forward"
+    forward.mkdir(parents=True)
+    target = forward / "trusted.json"
+    target.write_text("{}", encoding="utf-8")
+    configured = forward / "paper.json"
+    configured.symlink_to(target)
+    monkeypatch.setattr(evaluator, "DATA_ROOT", data_root)
+    monkeypatch.setenv("HES_PAPER_RISK_CONTEXT_PATH", str(configured))
+
+    with pytest.raises(ValueError, match="PAPER_CONFIG_OVERRIDE_SYMLINK_FORBIDDEN"):
+        evaluator.paper_lifecycle_config_path()
+
+
+def test_paper_config_path_rejects_existing_non_regular_override(tmp_path, monkeypatch):
+    data_root = tmp_path / "data"
+    configured = data_root / "forward"
+    configured.mkdir(parents=True)
+    monkeypatch.setattr(evaluator, "DATA_ROOT", data_root)
+    monkeypatch.setenv("HES_PAPER_RISK_CONTEXT_PATH", str(configured))
+
+    with pytest.raises(ValueError, match="PAPER_CONFIG_OVERRIDE_NOT_REGULAR_FILE"):
+        evaluator.paper_lifecycle_config_path()
