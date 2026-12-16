@@ -166,3 +166,15 @@ Captured at `2026-12-16T21:17:04.982412+00:00` UTC from the enrolled VPS. All re
 The live result reproduces the underscore-form requirement for **public market-read endpoints only**. It does not resolve private order/account symbol identity; no automatic aliasing is permitted. Precision fields are not order filters. The FAPI fee rate remains unverified: the documented signed read endpoints provide a route to reconcile actual commissions later, but no authenticated request or account data was used here.
 
 **Readiness remains BLOCKED.** Do not activate Paper or private snapshot polling. Next safe path: obtain exchange-confirmed order filters and current fee/tier evidence; only after separate owner approval and verified read-only key permissions may the private `userTrades`/`income` snapshot be considered.
+
+
+## Official public fee schedule capture — 2026-12-17
+
+The official Tabdeal commission page was fetched directly from the enrolled VPS using an unauthenticated HTTPS GET: https://tabdeal.org/commissions. Raw HTML byte count: 223,278; SHA-256: `47cdcda1fff6305060308ed92b59f3b53f0461de563f41e0143835ba7bbb12f6`. Evidence: `evidence/TABDEAL_FAPI_PUBLIC_FEE_SCHEDULE_20261217.json`.
+
+- The page identifies the product as **اهرم حرفه‌ای** (Professional Leverage) and publishes **current fee = 0.001**, i.e. **0.1%** of traded value.
+- The visible fee table labels Taker and Maker columns; all four displayed levels show `0.001` in both columns.
+- The page explicitly says all users temporarily receive a trading-fee discount for this product. Treat this as a published, time-sensitive fee schedule, not a permanent guarantee.
+- This improves the fee-rate evidence from UNKNOWN to **DOC/LIVE-WEB-CAPTURED published rate = 0.001** for Tabdeal Professional Leverage. It is not an authenticated account-specific fill reconciliation.
+
+**Cost gate remains PARTIAL / BLOCKED:** do not mark total costs verified. Actual commission on fills, maker/taker classification, account-specific effective rate, slippage/market impact, and funding costs remain to be verified separately. A fee-only input must never be presented as complete execution cost evidence.
