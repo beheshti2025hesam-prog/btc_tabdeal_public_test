@@ -21,6 +21,8 @@ def _hashes():
 def _mother_event():
     candidate = {
         "event_id": "family-paper:test-001", "candidate_observed_at": 1_700_000_000,
+        "family_id": "indicator_strategy", "family_version": "hes-indicator-strategy-family-v1.0.0",
+        "variant_id": "trend_confirmation",
         "status": "CONFIRMED_RISK_APPROVED_PAPER_ONLY", "direction": "SHORT",
         "reference_price": 100.0, "stop_loss": 110.0, "take_profit": 70.0, "rr": 3.0,
         "entry_semantics": "CLOSED_15M_REFERENCE_NOT_EXECUTION_FILL",
@@ -51,9 +53,18 @@ def _mother_event():
     }
 
 
-def test_mother_candidate_projects_once_into_existing_preapproval_paper_ledger(tmp_path):
+def test_mother_candidate_projects_once_into_existing_preapproval_paper_ledger(tmp_path, monkeypatch):
     journal = tmp_path / "trade_journal_v2.jsonl"
     candidates = tmp_path / "strategy_policy_v2_eval_candidates.jsonl"
+    code_hashes = {"strategy_source_sha256": "1" * 64, "evaluator_source_sha256": "2" * 64}
+    monkeypatch.setattr(mod, "provenance_fields", lambda: {
+        "run_id": "run-mother-projector-001",
+        "service_name": "strategy_policy_v2_forward_evaluator",
+        "code_release_id": "a" * 40,
+        "source_hashes": code_hashes,
+        "source_manifest_sha256": "3" * 64,
+        "run_manifest_sha256": "4" * 64,
+    })
     journal.write_text(json.dumps(_mother_event()) + "\n")
     first = mod.project_mother_family_candidates(
         journal_path=journal, candidates_path=candidates, now=1_700_000_100,
@@ -65,6 +76,13 @@ def test_mother_candidate_projects_once_into_existing_preapproval_paper_ledger(t
     row = first[0]
     assert row["candidate_event_id"] == "family-paper:test-001"
     assert row["strategy_family_id"] == "trend_breakout"
+    assert row["strategy_variant_id"] == "trend_confirmation"
+    assert row["mother_event_id"] == "hes-mother:test-001"
+    assert len(row["mother_event_sha256"]) == 64
+    assert row["mother_source_hashes"] == _hashes()
+    assert row["run_id"] == "run-mother-projector-001"
+    assert row["source_hashes"] == code_hashes
+    assert row["source_manifest_sha256"] == "3" * 64
     assert row["preapproval_paper_eligible"] is True
     assert row["final_gate_decision"] == "NO_TRADE"
     assert row["entry_semantics"] == "CLOSED_15M_REFERENCE_NOT_EXECUTION_FILL"
