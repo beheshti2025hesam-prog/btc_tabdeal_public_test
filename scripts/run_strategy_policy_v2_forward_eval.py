@@ -651,7 +651,7 @@ def main():
      'decision':d.decision,'entry':proposal.entry if d.decision in ('LONG','SHORT') else None,
      'stop_loss':proposal.stop_loss if d.decision in ('LONG','SHORT') else None,
      'take_profit':proposal.take_profit if d.decision in ('LONG','SHORT') else None,
-     'rr':proposal.rr if d.decision in ('LONG','SHORT') else None,
+     'rr':proposal.rr if d.decision in ('LONG','SHORT') else None,'net_rr_after_assumed_costs':proposal.net_rr_after_assumed_costs if d.decision in ('LONG','SHORT') else None,
      'quality_score':proposal.quality_score,
      'no_trade_reason':'|'.join(d.reasons) if d.decision=='NO_TRADE' else None,
      'outcome':None,'closed_at':None,'evidence_source':src['source'],
@@ -664,7 +664,7 @@ def main():
      'proposal_decision':proposal.decision,
      'proposal_direction':proposal.direction,'proposal_entry':proposal.entry,
      'proposal_stop_loss':proposal.stop_loss,'proposal_take_profit':proposal.take_profit,
-     'proposal_rr':proposal.rr,'proposal_reasons':list(proposal.reasons),
+     'proposal_rr':proposal.rr,'net_rr_after_assumed_costs':proposal.net_rr_after_assumed_costs,'proposal_reasons':list(proposal.reasons),
      'gate_reasons':list(d.reasons),'gate_evidence':gate_evidence,**provenance_fields(),'market_structure_state':gate_evidence['structure']['regime'],'confirmation_state':gate_evidence['confirmation']['state'],'risk_state':gate_evidence['risk']['state'],'execution_enabled':False,'orders_placed':False
     }
     try: JOURNAL.append_decision(record)
@@ -675,7 +675,7 @@ def main():
     if proposal.decision in ('LONG','SHORT') and proposal.entry is not None:
      candidate_event_id=f"hes-v2-candidate-{src['symbol']}-15m-{now}"
      family_route=gate_evidence.get('strategy_family_route') or {}
-     t={'candidate_time':now,'candidate_event_id':candidate_event_id,'strategy_variant_id':'strategy_v2_core' if family_route.get('family_id')=='trend_breakout' else None,'strategy_family_id':family_route.get('family_id'),'strategy_family_version':family_route.get('family_version'),'strategy_family_activation_state':family_route.get('activation_state'),'direction':proposal.direction,'entry':proposal.entry,'stop_loss':proposal.stop_loss,'take_profit':proposal.take_profit,'rr':proposal.rr,'final_gate_decision':d.decision,'final_gate_reasons':list(d.reasons),'preapproval_paper_eligible':preapproval['eligible'],'preapproval_paper_status':preapproval['status'],'preapproval_paper_reasons':preapproval['reasons'],**provenance_fields()}
+     t={'candidate_time':now,'candidate_event_id':candidate_event_id,'strategy_variant_id':'strategy_v2_cost_adjusted' if family_route.get('family_id')=='trend_breakout' else None,'strategy_family_id':family_route.get('family_id'),'strategy_family_version':family_route.get('family_version'),'strategy_family_activation_state':family_route.get('activation_state'),'direction':proposal.direction,'entry':proposal.entry,'stop_loss':proposal.stop_loss,'take_profit':proposal.take_profit,'rr':proposal.rr,'net_rr_after_assumed_costs':proposal.net_rr_after_assumed_costs,'final_gate_decision':d.decision,'final_gate_reasons':list(d.reasons),'preapproval_paper_eligible':preapproval['eligible'],'preapproval_paper_status':preapproval['status'],'preapproval_paper_reasons':preapproval['reasons'],**provenance_fields()}
      candidate_observed_at=datetime.now(timezone.utc).isoformat()
      candidate_record={'schema':'hes_strategy_policy_v2_paper_candidate','candidate_event_id':candidate_event_id,'event_id':candidate_event_id,'evaluation_mode':'PREAPPROVAL_PAPER_ONLY','preapproval_paper_eligible':preapproval['eligible'],'preapproval_paper_status':preapproval['status'],'preapproval_paper_reasons':preapproval['reasons'],'strategy_family_id':t.get('strategy_family_id'),'strategy_family_version':t.get('strategy_family_version'),'strategy_family_activation_state':t.get('strategy_family_activation_state'),'entry_context':entry_context,'gate_evidence':gate_evidence,'final_gate_decision':d.decision,'final_gate_reasons':list(d.reasons),**t,'policy_version':POLICY_VERSION,'observed_at':candidate_observed_at,'source':src['source'],'symbol':src['symbol'],**provenance_fields(),'execution_enabled':False,'orders_placed':False}
      candidate_record=assign_family_oos_candidate(candidate_record,load_oos_preregistrations(),load_matched_baseline_events(BASE/OOS_BASELINE_LEDGER))
