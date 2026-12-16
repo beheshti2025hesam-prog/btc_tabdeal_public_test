@@ -867,3 +867,34 @@ def test_indicator_family_shadow_oos_is_variant_scoped_and_never_performance(tmp
     assert source_family["validated_shadow_oos_observation_count"]==0
     assert source_family["rejection_reason_counts"]["INDICATOR_1M_RAW_PATH_HASH_MISMATCH"]==1
     assert source_family["rejection_reason_counts"]["INDICATOR_1M_REPLAY_DID_NOT_RESOLVE"]==1
+
+
+def test_mother_family_projection_requires_exact_witnessed_source_event():
+    mother_event = {
+        "schema": "hes_mother_decision_journal_event_v1",
+        "event_id": "hes-mother:source-proof-001",
+        "witness_verified": True,
+        "execution_enabled": False,
+        "orders_placed": False,
+        "outcomes_inferred": False,
+        "source_hashes": {
+            "mother_audit_sha256": "a" * 64,
+            "mother_snapshot_sha256": "b" * 64,
+            "mother_trace_id": "c" * 64,
+        },
+    }
+    candidate = {
+        "attribution_source": "MOTHER_FAMILY_PAPER_SHADOW",
+        "mother_event_id": mother_event["event_id"],
+        "mother_event_sha256": canonical_sha256(mother_event),
+        "mother_source_hashes": mother_event["source_hashes"],
+    }
+    assert runtime._mother_projection_source_error(
+        candidate, {mother_event["event_id"]: mother_event},
+    ) is None
+    tampered = dict(mother_event)
+    tampered["decision"] = "LONG"
+    assert runtime._mother_projection_source_error(
+        candidate, {mother_event["event_id"]: tampered},
+    ) == "MOTHER_SOURCE_EVENT_PROVENANCE_INVALID"
+    assert runtime._mother_projection_source_error(candidate, {}) == "MOTHER_SOURCE_EVENT_MISSING"
