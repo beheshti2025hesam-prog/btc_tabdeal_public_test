@@ -3,6 +3,8 @@ import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from forward.strategy_family_oos_preregistration_v1 import build_family_oos_preregistration
+
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "run_strategy_policy_v2_forward_eval.py"
 spec = importlib.util.spec_from_file_location("strategy_policy_v2_forward_eval_projection", SCRIPT)
 mod = importlib.util.module_from_spec(spec)
@@ -43,7 +45,7 @@ def _mother_event():
     }
     return {
         "schema": "hes_mother_decision_journal_event_v1", "event_id": "hes-mother:test-001",
-        "observed_at": "2026-11-22T15:00:00+00:00", "source": "gateio_public_spot",
+        "observed_at": "2023-11-14T22:13:20+00:00", "source": "gateio_public_spot",
         "symbol": "BTC_USDT", "timeframe": "15m", "decision": "NO_TRADE",
         "reason_codes": ["FINAL_POLICY_APPROVAL_REQUIRED"], "witness_verified": True,
         "execution_enabled": False, "orders_placed": False, "outcomes_inferred": False,
@@ -151,7 +153,7 @@ def test_mother_candidate_gets_frozen_variant_oos_assignment(tmp_path, monkeypat
     train_end = candidate_time + timedelta(days=1)
     oos_start = train_end + timedelta(days=1)
     oos_end = oos_start + timedelta(days=20)
-    protocol = mod.build_family_oos_preregistration(
+    protocol = build_family_oos_preregistration(
         preregistration_id="mother-trend-momentum-prereg-001",
         family_id="trend_breakout",
         family_version="trend-breakout-v2",
@@ -181,7 +183,7 @@ def test_mother_candidate_gets_frozen_variant_oos_assignment(tmp_path, monkeypat
 
     journal = tmp_path / "trade_journal_v2.jsonl"
     candidates = tmp_path / "strategy_policy_v2_eval_candidates.jsonl"
-    journal.write_text(json.dumps(mother) + "\\n")
+    journal.write_text(json.dumps(mother) + "\n")
     projected = mod.project_mother_family_candidates(
         journal_path=journal,
         candidates_path=candidates,
