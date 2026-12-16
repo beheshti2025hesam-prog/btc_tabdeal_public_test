@@ -1,18 +1,19 @@
 # Tabdeal FAPI Readiness Matrix v1
 
-**Assessment date:** 2026-12-16  
+**Assessment date:** 2026-12-17
 **Scope:** evidence/readiness only. This document does not authorize Paper production, private-data polling, exchange execution, or leverage changes.
 
 ## Decision
 
 **FAPI readiness: BLOCKED / NOT VERIFIED.** The repository already contains a signed-GET-only client, a historical fee-observation parser, and a hardened one-shot snapshot service. These are implementation capabilities, not proof that the exchange account, symbol contract, current fee tier, or order lifecycle are ready.
 
-Keep all live execution and order writes disabled. Do not start the private snapshot service until exchange-side API-key permissions are independently confirmed read-only and the required encrypted credentials are provisioned through the approved host process.
+Keep all live execution and order writes disabled. A single owner-approved signed-GET diagnostic snapshot was captured on 2026-12-16 UTC; the exchange-side API-key permission scope was not independently verified. Treat that capture as diagnostic evidence only. Do not repeat or schedule private polling until the key is independently confirmed read-only through the exchange.
 
 ## Evidence labels
 
 - **DOC-VERIFIED:** endpoint or behavior is visible in a pinned official Tabdeal source. The SDK/Postman collection is supporting evidence, not a substitute for a pinned formal API specification.
-- **LIVE-CAPTURED:** raw unauthenticated response captured from the official endpoint and preserved with byte count and SHA-256. This proves only the returned fields at capture time, not undocumented exchange semantics.
+- **LIVE-CAPTURED:** raw unauthenticated public response captured from the official endpoint and preserved with byte count and SHA-256. This proves only the returned fields at capture time, not undocumented exchange semantics.
+- **PRIVATE-LIVE-CAPTURED:** a one-time signed-GET diagnostic summary with source hash; it does not prove exchange-side API-key permission scope or authorize repeat polling.
 - **IMPLEMENTED / NOT LIVE-VERIFIED:** the repository contains a bounded implementation or test, but no successful exchange response was captured in this assessment.
 - **UNKNOWN:** current response schema, exact values, or behavior is not established by evidence.
 - **BLOCKED:** must remain disabled until the listed evidence and approval exist.
@@ -38,7 +39,7 @@ Keep all live execution and order writes disabled. Do not start the private snap
 | SL/TP trigger semantics and persistence | Official docs expose a mutating POST `/fapi/v1/position` for position SL/TP; no safe, verified readback/persistence contract is established here. | BLOCKED | Prove trigger source, accepted precision, persistence across reconnect/restart, partial close behavior and failure handling using official evidence or a separately approved test environment. |
 | Close-position semantics | Official docs expose mutating `DELETE /fapi/v1/position`; the order API explicitly says `reduceOnly` is currently unsupported (default false). | BLOCKED | Obtain authoritative close/reduce-only semantics and prove side/quantity, partial-close behavior, idempotency and reconciliation before any execution adapter is considered. |
 | API-key permission scope | SDK labels private methods as signed `TRADE`; that label does not prove the actual API key is exchange-side read-only. | BLOCKED | Verify the key's permission screen/settings independently. Never infer permissions from the client implementation. |
-| Host snapshot service | Unit exists as a hardened `Type=oneshot` service. Host inspection on 2026-12-15: unit is **static/inactive**, no timer was listed, and the two expected encrypted credential files were absent. | BLOCKED / NOT DEPLOYED | Do not enable or start it. First obtain explicit approval, verify read-only key scope, provision credentials securely, and perform a controlled rollback/access preflight. |
+| Host snapshot service | A single owner-approved diagnostic run completed on 2026-12-16 UTC using the signed-GET-only client and encrypted systemd credentials. Summary evidence: `evidence/TABDEAL_FAPI_PRIVATE_READONLY_SNAPSHOT_20261217.json`. The unit is **static/inactive** after the run; no timer or recurring polling is configured. | ONE-SHOT COMPLETED / REPEAT BLOCKED | The exchange-side API-key permission scope remains UNKNOWN. Do not repeat, schedule, or broaden private polling until read-only scope is independently confirmed at Tabdeal. The diagnostic run is not an execution-readiness gate pass. |
 
 ## Live public FAPI response — captured evidence
 
@@ -102,7 +103,7 @@ These safeguards do not establish exchange-side permissions or live endpoint cor
 
 1. **Independent API permission check:** confirm the key has read-only permissions at the exchange. If this cannot be proven, stop.
 2. **Public contract evidence:** capture and hash exact BTC `exchangeInfo` response; resolve canonical symbol and all quantity/price/notional filters.
-3. **Private read-only evidence:** only after gates 1–2 and explicit operational approval, run one controlled snapshot. Preserve only approved summaries/hashes; do not expose credentials or persist unnecessary personal/account data.
+3. **Private read-only evidence:** one owner-approved signed-GET diagnostic snapshot has already been captured before independent key-scope confirmation; it is recorded for transparency but does NOT satisfy gate 1 or authorize repeat polling. Any future snapshot requires gates 1–2, explicit operational approval, and independently confirmed exchange-side read-only key scope.
 4. **Account/risk contract:** verify leverage, margin/position mode, balances, position-risk fields, mark/liquidation semantics, funding and liquidation evidence.
 5. **Order lifecycle contract:** independently prove order status, SL/TP trigger/persistence, close/reduce-only and reconnect/reconciliation semantics in a non-live test environment.
 6. **Owner + ChatGPT adversarial review:** the project operating model is owner + ChatGPT; no third-party human reviewer is assumed. ChatGPT performs adversarial review, and the owner retains final merge/deploy/product-acceptance authority. Any unresolved safety finding blocks release.
@@ -113,8 +114,10 @@ These safeguards do not establish exchange-side permissions or live endpoint cor
 - `execution_enabled=false`
 - `orders_placed=false`
 - `live_execution_enabled=false`
-- No API credentials were read and no authenticated exchange request was made for this assessment.
-- No production service, timer, VPS runtime, or active release was changed.
+- One signed-GET diagnostic snapshot was captured on 2026-12-16 UTC; source hash and sanitized result statuses are recorded in `evidence/TABDEAL_FAPI_PRIVATE_READONLY_SNAPSHOT_20261217.json`.
+- No write endpoint was called; no order was placed; execution remained disabled.
+- Exchange-side API-key permission scope remains UNKNOWN; no recurring private polling is enabled.
+- No persistent service, timer, configuration, or active release was changed; the one-shot diagnostic service was started for this capture and returned to inactive.
 
 ## Additional official source — Postman collection
 
@@ -228,7 +231,7 @@ A focused re-review of the current official documentation at https://docs.tabdea
 - **Position safety:** the close-position endpoint is documented as closing all open positions for a symbol via a market order. No partial-close or idempotency guarantee is documented. SL/TP uses `positionId` and `workingType` (`MARK_PRICE` or `CONTRACT_PRICE`), but the reviewed docs do not establish readback/persistence across reconnect/restart.
 - **Still undocumented:** no FAPI funding-rate/settlement endpoint, leverage-bracket endpoint, or margin/position-mode setting endpoint was identified in the reviewed docs. The `TRADE` security label means API key + signature; it does not prove that a particular key is exchange-side read-only.
 
-**Release consequence:** FAPI execution remains BLOCKED. No order adapter, risk sizing, fee verification, or funding model may infer missing exchange behavior. The next safe work is public-only evidence and contract clarification; any private read-only snapshot still requires separate explicit owner authorization and independent confirmation of the API key's read-only permissions. Paper and Live remain OFF.
+**Release consequence:** FAPI execution remains BLOCKED. No order adapter, risk sizing, fee verification, or funding model may infer missing exchange behavior. The next safe work is public-only evidence and contract clarification; the existing one-shot diagnostic does not establish exchange-side key permissions; any repeat private snapshot still requires separate explicit owner authorization and independent confirmation of the API key's read-only permissions. Paper and Live remain OFF.
 
 
 ### Additional WebSocket and safety constraints — 2026-12-17
@@ -242,3 +245,13 @@ The same official documentation review also establishes:
 - Generic API error 1213 reports an already-used clientOrderId. This supports enforcing unique client IDs at submission, but does not establish idempotent retry behavior or lookup by client ID.
 
 Evidence details are in `evidence/TABDEAL_FAPI_ORDER_RISK_CONTRACT_REVIEW_20261217.json`.
+
+
+## One-time private signed-GET diagnostic snapshot — 2026-12-16 UTC
+
+A single owner-approved diagnostic snapshot was executed through the existing signed-GET-only client. It is recorded in `evidence/TABDEAL_FAPI_PRIVATE_READONLY_SNAPSHOT_20261217.json`; source snapshot SHA-256: `9ba4d96c5ced357d1ad708ba7bde4acd38bd7d483aae845ce68d9516bcb1fdd5` (7,550 bytes).
+
+- Account, all-symbol position-risk, balance, and the `BTC_USDT` leverage read returned `OK`; the compact `BTCUSDT` leverage query failed.
+- Historical fee observation for `BTC_USDT` is only an observation, not a verified fee tier; the `BTCUSDT` observation was not run because input was unavailable.
+- No write endpoint was called, no order was placed, and no raw balance, income, or user-trade payload was persisted. The one-shot service is inactive after completion.
+- **Critical limitation:** the exchange-side API-key permission scope was not independently verified. This is diagnostic evidence only; do not repeat or schedule private polling until Tabdeal confirms the key is read-only. It does not resolve private order symbol identity or any order filters/lifecycle gaps.
