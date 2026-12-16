@@ -11,7 +11,7 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation, localcontext
 from typing import Sequence
 
-from core.risk.decimal_math import as_finite_decimal, ratio_meets_minimum
+from core.risk.decimal_math import as_finite_decimal, ratio_meets_minimum_with_tolerance
 from .confirmation_engine_v1 import ConfirmationCheck, ConfirmationEngineV1
 from .confirmation_policy_v1 import ConfirmationPolicyV1
 from .decision_engine_v1 import DecisionEngineV1, DecisionResult
@@ -123,7 +123,15 @@ class SignalAgentV1:
                     return ("RISK_GEOMETRY_DIRECTION_UNKNOWN",)
                 if risk <= 0 or reward <= 0:
                     return ("RISK_GEOMETRY_NON_POSITIVE_DISTANCE",)
-                if not ratio_meets_minimum(reward, risk, cls.MIN_REWARD_RISK):
+                raw_geometry = (geometry.entry, geometry.stop_loss, geometry.take_profit)
+                representation_tolerance = (
+                    Decimal("1e-12")
+                    if all(isinstance(value, float) and not isinstance(value, bool) for value in raw_geometry)
+                    else Decimal("0")
+                )
+                if not ratio_meets_minimum_with_tolerance(
+                    reward, risk, cls.MIN_REWARD_RISK, representation_tolerance
+                ):
                     return ("RISK_REWARD_BELOW_MINIMUM_3_TO_1",)
         except (InvalidOperation, TypeError, ValueError, OverflowError):
             return ("RISK_GEOMETRY_INVALID_NUMBER",)
