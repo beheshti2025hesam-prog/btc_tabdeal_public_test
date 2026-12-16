@@ -133,12 +133,18 @@ def _digest(token):
 
 def _host_origin_ok(handler, expected):
     host_headers = handler.headers.get_all("Host", [])
+    forwarded_host_headers = handler.headers.get_all("X-Forwarded-Host", [])
     origin_headers = handler.headers.get_all("Origin", [])
     fetch_headers = handler.headers.get_all("Sec-Fetch-Site", [])
-    if len(host_headers) != 1 or len(origin_headers) > 1 or len(fetch_headers) > 1:
+    if (len(host_headers) != 1 or len(forwarded_host_headers) != 1
+            or len(origin_headers) > 1 or len(fetch_headers) > 1):
         return False
-    host = host_headers[0]
-    if not host or not hmac.compare_digest(host.casefold(), expected.casefold()):
+    # Tailscale's Unix-socket reverse proxy sets backend Host=localhost and
+    # overwrites X-Forwarded-Host with the original public Host.
+    if not hmac.compare_digest(host_headers[0].casefold(), "localhost"):
+        return False
+    forwarded_host = forwarded_host_headers[0]
+    if not forwarded_host or not hmac.compare_digest(forwarded_host.casefold(), expected.casefold()):
         return False
     origin = origin_headers[0] if origin_headers else None
     if origin:

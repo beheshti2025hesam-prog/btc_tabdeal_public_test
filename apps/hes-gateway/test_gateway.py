@@ -197,7 +197,11 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
 
     def request(self, method, path, body=None, headers=None):
         conn = HTTPConnection("127.0.0.1", self.gateway.server_port, timeout=5)
-        merged = {"Host": self.host}
+        merged = {
+            "Host": "localhost",
+            "X-Forwarded-Host": self.host,
+            "X-Forwarded-For": "203.0.113.10",
+        }
         if headers:
             merged.update(headers)
         conn.request(method, path, body=body, headers=merged)
@@ -296,6 +300,11 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
         )
         self.assertEqual(status, 403)
 
+    def test_public_host_must_come_from_tailscale_forwarded_host(self):
+        status, _, _ = self.request("GET", "/", headers={"X-Forwarded-Host": "evil.example"})
+        self.assertEqual(status, 403)
+        status, _, _ = self.request("GET", "/", headers={"Host": "evil.example"})
+        self.assertEqual(status, 403)
 
     def test_bounded_unix_server_rejects_untrusted_local_process(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -311,7 +320,9 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
                     conn.connect(socket_path)
                     conn.sendall(
                         b"GET / HTTP/1.1\r\n"
-                        b"Host: hes-test.example.ts.net:8443\r\n"
+                        b"Host: localhost\r\n"
+                        b"X-Forwarded-Host: hes-test.example.ts.net:8443\r\n"
+                        b"X-Forwarded-For: 203.0.113.10\r\n"
                         b"Connection: close\r\n\r\n"
                     )
                     conn.settimeout(5)
@@ -343,7 +354,9 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
                         conn.connect(socket_path)
                         conn.sendall(
                             b"GET / HTTP/1.1\r\n"
-                            b"Host: hes-test.example.ts.net:8443\r\n"
+                            b"Host: localhost\r\n"
+                        b"X-Forwarded-Host: hes-test.example.ts.net:8443\r\n"
+                        b"X-Forwarded-For: 203.0.113.10\r\n"
                             b"Connection: close\r\n\r\n"
                         )
                         conn.settimeout(5)

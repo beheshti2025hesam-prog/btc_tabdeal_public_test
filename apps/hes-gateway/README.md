@@ -14,7 +14,7 @@ A small, single-user, standard-library Python gateway for the existing read-only
 - Sessions are random, in-memory, eight-hour cookies with Secure, HttpOnly and SameSite=Strict. Restarting the process revokes all sessions.
 - Strict exact-path/method/query allowlist; no health, retired signal, admin, execution or unknown routes.
 - Request body and response limits; bounded concurrency and timeouts.
-- Forwards the original Host and Origin so the existing Mother Chat same-origin checks continue to work. It does not read or store the separate Mother Chat application token.
+- Tailscale's Unix-socket proxy sets backend Host to localhost and overwrites X-Forwarded-Host with the original public Host. The gateway requires exactly Host=localhost and X-Forwarded-Host=HES_GATEWAY_PUBLIC_HOST, validates Origin, then restores the public Host when forwarding to the dashboard. It does not read or store the separate Mother Chat application token.
 - Preserves the dashboard Content-Security-Policy and Set-Cookie headers.
 - No CORS, WebSocket, uploads, arbitrary proxy targets or order routes.
 
