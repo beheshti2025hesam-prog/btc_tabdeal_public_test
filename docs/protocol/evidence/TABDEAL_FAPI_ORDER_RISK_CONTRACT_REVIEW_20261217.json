@@ -1,0 +1,172 @@
+{
+  "assessment_date": "2026-12-17",
+  "source": "https://docs.tabdeal.org/",
+  "scope": "Official public documentation review only; no private API calls, credentials, account access, or mutations.",
+  "sections": {
+    "exchangeInfo": {
+      "endpoint": "GET /r/fapi/v1/exchangeInfo [NONE]",
+      "sample_symbol": "BTCUSDT",
+      "sample_fields": [
+        "symbol",
+        "status",
+        "baseAsset",
+        "quoteAsset",
+        "pricePrecision",
+        "quantityPrecision",
+        "quotePrecision"
+      ],
+      "filters_documented_in_FAPI_sample": false
+    },
+    "order": {
+      "endpoint": "POST /r/fapi/v1/order [TRADE]",
+      "documented_types": [
+        "LIMIT",
+        "MARKET"
+      ],
+      "timeInForce": [
+        "GTC",
+        "IOC",
+        "FOK"
+      ],
+      "reduceOnly": "explicitly unsupported; default false",
+      "newClientOrderId": "documented as a user-generated unique order ID",
+      "market_quantity": "docs state server may calculate quantity if needed; HES must always size and supply explicit quantity and must not rely on server inference"
+    },
+    "order_lookup_cancel": {
+      "lookup": "GET /r/fapi/v1/order supports orderId only; origClientOrderId unsupported",
+      "cancel": "DELETE /r/fapi/v1/order supports orderId only; origClientOrderId unsupported"
+    },
+    "positionRisk": {
+      "endpoint": "GET /r/fapi/v3/positionRisk [TRADE]",
+      "sample_fields": [
+        "symbol",
+        "positionAmt",
+        "entryPrice",
+        "markPrice",
+        "unRealizedProfit",
+        "liquidationPrice",
+        "leverage",
+        "marginType",
+        "positionSide"
+      ],
+      "sample_values": {
+        "marginType": "cross",
+        "positionSide": "BOTH"
+      }
+    },
+    "leverage": {
+      "read": "GET /r/fapi/v1/leverage [TRADE]",
+      "write": "POST /r/fapi/v1/leverage [TRADE]; mutation, excluded from read-only client"
+    },
+    "account": {
+      "endpoint": "GET /r/fapi/v3/account [TRADE]",
+      "sample_fields": [
+        "canTrade",
+        "canDeposit",
+        "canWithdraw",
+        "assets",
+        "positions"
+      ]
+    },
+    "userTrades": {
+      "endpoint": "GET /r/fapi/v1/userTrades [TRADE]",
+      "fields": [
+        "id",
+        "orderId",
+        "price",
+        "qty",
+        "quoteQty",
+        "commission",
+        "commissionAsset",
+        "time",
+        "buyer",
+        "maker"
+      ],
+      "fromId": "documented as currently unused",
+      "limit": "max 100"
+    },
+    "income": {
+      "endpoint": "GET /r/fapi/v1/income [TRADE]",
+      "types": [
+        "Transfer",
+        "TakerCommission",
+        "MakerCommission",
+        "TradePNL",
+        "AdlPNL",
+        "Liquidation",
+        "InsuranceFund"
+      ],
+      "limit": "max 100"
+    },
+    "forceOrders": {
+      "endpoint": "GET /r/fapi/v1/forceOrders [TRADE]",
+      "max_records": 100,
+      "startTime_endTime": "documented as currently unused"
+    },
+    "positionHistory": {
+      "endpoint": "GET /r/fapi/v1/position [TRADE]",
+      "filters": [
+        "symbol",
+        "side",
+        "state",
+        "isActive",
+        "startTime",
+        "endTime",
+        "limit"
+      ],
+      "sample_fields": [
+        "id",
+        "symbol",
+        "side",
+        "positionAmt",
+        "entryPrice",
+        "avgExitPrice",
+        "realizedPnl",
+        "status",
+        "createdTime",
+        "updateTime"
+      ]
+    },
+    "closePosition": {
+      "endpoint": "DELETE /fapi/v1/position [TRADE]",
+      "semantics": "docs say closes all open positions for a symbol using a market order",
+      "partial_close": "not documented"
+    },
+    "positionSlTp": {
+      "endpoint": "POST /fapi/v1/positionSlTp [TRADE]",
+      "required": "positionId",
+      "fields": [
+        "slPrice",
+        "tpPrice",
+        "workingType"
+      ],
+      "workingType": [
+        "MARK_PRICE",
+        "CONTRACT_PRICE"
+      ],
+      "readback_persistence": "no readback/persistence guarantee identified in reviewed docs"
+    },
+    "missing_contracts": {
+      "funding_rate_and_settlement": "no FAPI funding-rate or funding-settlement endpoint identified in reviewed documentation navigation/sections",
+      "leverage_brackets": "no endpoint identified",
+      "margin_position_mode_setting": "no setting/read endpoint identified; sample positionSide values are observations, not proof of configurable modes",
+      "api_key_permission_scope": "TRADE means API key + signature; docs do not prove a specific key is exchange-side read-only"
+    }
+  },
+  "critical_interpretations": [
+    "Do not import Spot API filters into FAPI. The FAPI exchangeInfo example contains precision fields only and no tick/step/min/max/notional filters.",
+    "The public FAPI BTC symbol discrepancy remains unresolved: live public reads accepted BTC_USDT, while official docs' FAPI samples use BTCUSDT. Do not normalize aliases or assume private order-route symbol acceptance.",
+    "newClientOrderId is accepted at order submission, but lookup/cancel docs only support orderId; preserve a durable client-side mapping and reconcile using returned orderId.",
+    "reduceOnly is explicitly unsupported, while the close-position endpoint closes all open positions for a symbol. Until side/partial-close/idempotency/reconnect semantics are proven, no execution adapter may use these as safe close guarantees.",
+    "The order submission endpoint's LIMIT/MARKET list is FAPI-specific. Do not mix generic Spot STOP_LOSS_LIMIT examples with FAPI order support.",
+    "The docs' TRADE security label is authentication, not proof of API key permission scope."
+  ],
+  "sources": {
+    "exchangeInfo": "https://docs.tabdeal.org/ (FAPI > اطلاعات بازارهای اهرم حرفه ای)",
+    "order": "https://docs.tabdeal.org/ (FAPI > ارسال سفارش اهرم حرفه ای)",
+    "risk": "https://docs.tabdeal.org/ (FAPI > ریسک پوزیشن، اهرم، حساب)",
+    "trades": "https://docs.tabdeal.org/ (FAPI > معاملات کاربر، سوابق درآمد، سفارشات اجباری)",
+    "position": "https://docs.tabdeal.org/ (FAPI > تاریخچه پوزیشن، بستن پوزیشن، تنظیم حدضرر/حدسود پوزیشن)"
+  },
+  "safety": "Documentation review only. No private requests, credentials, account information, order writes, leverage changes, Paper activation, or deployment."
+}
