@@ -255,3 +255,20 @@ A single owner-approved diagnostic snapshot was executed through the existing si
 - Historical fee observation for `BTC_USDT` is only an observation, not a verified fee tier; the `BTCUSDT` observation was not run because input was unavailable.
 - No write endpoint was called, no order was placed, and no raw balance, income, or user-trade payload was persisted. The one-shot service is inactive after completion.
 - **Critical limitation:** the exchange-side API-key permission scope was not independently verified. This is diagnostic evidence only; do not repeat or schedule private polling until Tabdeal confirms the key is read-only. It does not resolve private order symbol identity or any order filters/lifecycle gaps.
+
+
+## Credential-free public contract re-probe + API-key scope review — 2026-12-17
+
+A fresh public-only probe was run from the enrolled VPS at 2026-12-16T22:10:25.159372+00:00 UTC. It used five unauthenticated GET requests and no account credentials. Full sanitized metadata, response byte counts, SHA-256 hashes, and interpretation are preserved in evidence/TABDEAL_FAPI_PUBLIC_CONTRACT_REPROBE_20261217.json.
+
+- exchangeInfo returned HTTP 200 with 131 symbols. BTC remained BTC_USDT, TRADING, BTC/USDT, with pricePrecision=1, quantityPrecision=5, and quotePrecision=3.
+- exchangeInfo?symbol=BTC_USDT returned the one BTC record; exchangeInfo?symbol=BTCUSDT returned an empty symbol list.
+- depth?symbol=BTC_USDT&limit=5 returned HTTP 200 with order-book keys E, asks, bids, and lastUpdateId.
+- depth?symbol=BTCUSDT&limit=5 returned HTTP 400, code 1208, Invalid symbol.
+- No filters, tick/step sizes, minimum/maximum quantity, or minimum notional appeared in either exchangeInfo response. The depth response is an order-book snapshot, not an order-filter contract.
+
+### API-key permission scope
+
+The official API documentation links API-key creation to https://tabdeal.org/panel/settings/api and defines authentication classes (TRADE, USER, NONE). The public documentation does not specify exchange-side read-only permission controls or a verifiable permission-scope API. The linked settings page did not expose readable content to an unauthenticated public page inspection. Therefore the exchange-side permission scope remains UNKNOWN / NOT INDEPENDENTLY VERIFIED.
+
+Decision unchanged: do not repeat or schedule private API polling; do not infer read-only scope from successful signed GETs or from the local GET-only client allowlist. No private requests, writes, orders, credential access, or active-release changes were part of this re-probe. Public symbol evidence still does not resolve private order/account symbol identity. FAPI execution remains BLOCKED; Paper and Live remain OFF.
