@@ -1,5 +1,6 @@
 import importlib.util
 import json
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "run_strategy_policy_v2_forward_eval.py"
@@ -131,3 +132,62 @@ def test_outcome_event_ids_are_unique_for_multiple_family_candidates_on_same_can
     assert a != b
     assert a == mod._outcome_event_id("family-paper:a", "outcome")
     assert mod._outcome_event_id("family-paper:a", "timeout") != a
+
+
+def test_mother_candidate_gets_frozen_variant_oos_assignment(tmp_path, monkeypatch):
+    mother = _mother_event()
+    candidate = mother["gate_evidence"]["strategy_family_paper_lane"]["selected_candidate"]
+    candidate_time = datetime.now(timezone.utc) + timedelta(days=2)
+    mother["observed_at"] = candidate_time.isoformat()
+    candidate["candidate_observed_at"] = int(candidate_time.timestamp())
+    candidate["variant_id"] = "momentum_breakout"
+    candidate["strategy_family_route"]["family_version"] = "trend-breakout-v2"
+
+    train_start = candidate_time - timedelta(minutes=5)
+    train_end = candidate_time + timedelta(days=1)
+    oos_start = train_end + timedelta(days=1)
+    oos_end = oos_start + timedelta(days=20)
+    protocol = mod.build_family_oos_preregistration(
+        preregistration_id="mother-trend-momentum-prereg-001",
+        family_id="trend_breakout",
+        family_version="trend-breakout-v2",
+        strategy_variant_id="momentum_breakout",
+        train_start_at=train_start.isoformat(),
+        train_end_at=train_end.isoformat(),
+        oos_start_at=oos_start.isoformat(),
+        oos_end_at=oos_end.isoformat(),
+        purge_seconds=86400,
+        source_manifest_sha256="3" * 64,
+        baseline_source_sha256="4" * 64,
+        hypothesis_id="HES-MOTHER-TREND-MOMENTUM-001",
+        multiple_testing_family="trend-breakout-mother-variants-v1",
+    )
+    monkeypatch.setattr(mod, "provenance_fields", lambda: {
+        "run_id": "run-mother-projector-002",
+        "service_name": "strategy_policy_v2_forward_evaluator",
+        "code_release_id": "a" * 40,
+        "source_hashes": {"strategy_source_sha256": "1" * 64},
+        "source_manifest_sha256": "3" * 64,
+        "run_manifest_sha256": "5" * 64,
+    })
+    monkeypatch.setattr(mod, "load_oos_preregistrations", lambda: {
+        protocol["preregistration_id"]: protocol,
+    })
+    monkeypatch.setattr(mod, "load_matched_baseline_events", lambda path: {})
+
+    journal = tmp_path / "trade_journal_v2.jsonl"
+    candidates = tmp_path / "strategy_policy_v2_eval_candidates.jsonl"
+    journal.write_text(json.dumps(mother) + "\\n")
+    projected = mod.project_mother_family_candidates(
+        journal_path=journal,
+        candidates_path=candidates,
+        now=int(candidate_time.timestamp()) + 1,
+    )
+
+    assert len(projected) == 1
+    row = projected[0]
+    assert row["strategy_variant_id"] == "momentum_breakout"
+    assert row["preregistration_id"] == protocol["preregistration_id"]
+    assert row["oos_assignment_status"] == "ASSIGNED"
+    assert row["sample_role"] == "TRAIN"
+    assert row["chronological_purged"] is True
