@@ -98,7 +98,7 @@ def test_outcome_projection_uses_external_operator_config_for_closed_paper_fill(
         "orders_placed": False,
         "source_hashes": {},
     }
-    evaluator.CAND.write_text(json.dumps(candidate) + "\\n", encoding="utf-8")
+    evaluator.CAND.write_text(json.dumps(candidate) + "\n", encoding="utf-8")
 
     ledger_path = forward / "paper_positions.jsonl"
     ledger = evaluator.PaperPositionLedgerV1(ledger_path)
