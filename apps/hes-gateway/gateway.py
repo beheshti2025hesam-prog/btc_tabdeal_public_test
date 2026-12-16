@@ -6,7 +6,7 @@ from collections import defaultdict, deque
 from http.client import HTTPConnection
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler
-import base64, hashlib, hmac, json, os, secrets, socket, socketserver, stat, struct, sys, time
+import base64, hashlib, hmac, ipaddress, json, os, secrets, socket, socketserver, stat, struct, sys, time
 from pathlib import Path
 from threading import BoundedSemaphore, RLock
 from urllib.parse import parse_qsl, urlsplit
@@ -222,6 +222,15 @@ def _peer_cgroup(pid, proc_root="/proc"):
     return None
 
 
+def _trusted_client_ip(value):
+    # This is called only after the AF_UNIX peer has been authenticated as tailscaled.
+    # Tailscale's reverse proxy overwrites inbound X-Forwarded-For with its observed source IP.
+    try:
+        return str(ipaddress.ip_address(value.strip()))
+    except (AttributeError, ValueError):
+        return "tailscale-funnel-global"
+
+
 def is_trusted_tailscale_peer(conn, expected_cgroup=None, proc_root="/proc"):
     expected_cgroup = (expected_cgroup or os.environ.get("HES_GATEWAY_TRUSTED_PEER_CGROUP", "")).strip()
     if not expected_cgroup.startswith("/") or expected_cgroup == "/" or ".." in expected_cgroup.split("/"):
@@ -358,8 +367,8 @@ class Handler(BaseHTTPRequestHandler):
         return token if _session_valid(token) else None
 
     def server_login_rate_ok(self):
-        # Funnel-to-Unix-socket mode intentionally does not trust or receive client IP headers.
-        return _login_rate_ok("tailscale-funnel")
+        # Safe only because BoundedUnixHTTPServer authenticated tailscaled before HTTP parsing.
+        return _login_rate_ok(_trusted_client_ip(self.headers.get("X-Forwarded-For", "")))
 
     def do_GET(self):
         expected = os.environ.get("HES_GATEWAY_PUBLIC_HOST", "").strip()

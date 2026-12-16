@@ -9,7 +9,7 @@ A small, single-user, standard-library Python gateway for the existing read-only
 - Every accepted connection is authenticated before HTTP parsing using Linux SO_PEERCRED (peer PID/UID/GID) plus the peer's exact unified-cgroup-v2 path. The default deployment expects root:root in /system.slice/tailscaled.service. Missing credentials, unreadable /proc metadata, a different UID/GID or any other cgroup is rejected and closed.
 - The public edge is Tailscale Funnel HTTPS port 8443 targeting the Unix socket. The existing tailnet-only Tailscale Serve listener on 443 remains untouched.
 - **PROXY protocol v2 is removed.** A loopback TCP address is not process identity, and a local process must never be allowed to invent a client IP.
-- Tailscale's HTTP-over-Unix-socket proxy does not provide the original client IP to the gateway. Login throttling is therefore global: 10 attempts per 10 minutes across the gateway, not per source IP. Per-session request limits remain.
+- After SO_PEERCRED/cgroup verification, the gateway trusts only the single canonical X-Forwarded-For value set by Tailscale's reverse proxy. Tailscale overwrites client-supplied XFF with its observed source address. Missing, invalid or multi-value headers use a global fallback bucket. Login throttling is 10 attempts per 10 minutes per source IP, with the global fallback for invalid/missing values. Per-session request limits remain.
 - Every dashboard request requires a separate HES gateway password session. The password is stored as a PBKDF2-HMAC-SHA256 hash, not plaintext.
 - Sessions are random, in-memory, eight-hour cookies with Secure, HttpOnly and SameSite=Strict. Restarting the process revokes all sessions.
 - Strict exact-path/method/query allowlist; no health, retired signal, admin, execution or unknown routes.
@@ -62,14 +62,14 @@ sudo tailscale funnel --https=8443 off
 
 The installed Tailscale 1.106.6 CLI confirms Unix-domain-socket targets are supported. PROXY protocol is a TCP-forwarding feature and is not used with Unix socket targets. Funnel makes the configured service reachable from the public Internet; port 443 remains assigned to private Tailscale Serve. Never point Funnel directly at dashboard port 8765.
 
-The gateway intentionally does not receive a client IP. Do not restore IP-based throttling by trusting X-Forwarded-For, arbitrary headers or a PROXY preamble. The global login limit is the safe fallback for this transport.
+The gateway trusts X-Forwarded-For only after SO_PEERCRED and cgroup authentication, because the Tailscale reverse proxy overwrites it with the observed source address. The gateway accepts exactly one canonical IP value; missing, invalid or chained values fall back to a global bucket. It never trusts a direct client-supplied forwarded header or a PROXY preamble.
 
 ## Required staging acceptance
 
 1. Obtain explicit owner approval before enabling any public Funnel route.
 2. Confirm tailscaled ControlGroup, UID and GID; confirm the gateway socket directory is 0700 and socket is 0600.
 3. Prove an ordinary local process cannot connect or forge an ingress identity; prove a peer outside the tailscaled cgroup is rejected.
-4. Through a real staging Funnel on HTTPS 8443, verify Host/Origin, login/session cookies, logout, route allowlist and global login throttling.
+4. Through a real staging Funnel on HTTPS 8443, verify Host/Origin, login/session cookies, logout, route allowlist and per-source-IP throttling (plus global fallback for invalid/missing XFF).
 5. Verify the existing tailnet-only Serve path on 443 remains unchanged.
 6. Disable Funnel immediately if any check fails. Do not expose dashboard port 8765.
 

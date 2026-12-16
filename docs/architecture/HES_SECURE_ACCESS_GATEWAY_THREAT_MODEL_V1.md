@@ -226,8 +226,8 @@ Internet → Tailscale Funnel HTTPS :8443 → unix:/run/hes-gateway/ingress.sock
 - Before parsing HTTP, the gateway reads SO_PEERCRED and requires the expected peer PID/UID/GID. It then reads /proc/<pid>/cgroup and requires the exact unified cgroup path configured for tailscaled.service.
 - On the current VPS, read-only checks confirmed tailscaled runs as root:root in /system.slice/tailscaled.service, and the DynamicUser-like SentinelX account can read /proc/<pid>/cgroup. The peer check fails closed if SO_PEERCRED, /proc metadata or cgroup-v2 identity is unavailable.
 - A different local process, even if it can reach the socket path, is rejected unless it has the trusted root identity and exact tailscaled systemd cgroup. Root compromise is outside this host-local threat model.
-- PROXY v2 is removed. No X-Forwarded-For, CF-* or client-supplied identity header is trusted.
-- Tailscale's HTTP-over-Unix-socket target does not supply the original client IP. Login throttling is therefore one global bucket of 10 attempts per 10 minutes, plus the existing per-session limits. Do not pretend this is per-IP throttling.
+- PROXY v2 is removed. The gateway trusts only the single canonical X-Forwarded-For value overwritten by the authenticated Tailscale reverse proxy; no client-supplied or arbitrary forwarded identity header is trusted.
+- After the Unix peer is authenticated, Tailscale's reverse proxy overwrites X-Forwarded-For with the observed source IP. The gateway parses exactly one canonical IP and applies 10 attempts per 10 minutes per source. Missing, invalid or multi-value input uses a global fallback bucket, plus the existing per-session limits.
 - The dashboard remains at 127.0.0.1:8765. The existing private Serve path on 443 remains unchanged. No firewall or SSH change is required by this design.
 
 ### Compatibility evidence
@@ -237,6 +237,7 @@ The installed HES VPS Tailscale CLI is 1.106.6. Its read-only help explicitly su
 References:
 - https://tailscale.com/docs/reference/tailscale-cli/funnel
 - https://github.com/tailscale/tailscale/blob/main/cmd/tailscale/cli/serve_v2.go
+- https://github.com/tailscale/tailscale/blob/main/ipn/ipnlocal/serve.go (addProxyForwardedHeaders overwrites X-Forwarded-For from the authenticated Serve/Funnel source address)
 - https://man7.org/linux/man-pages/man7/unix.7.html
 
 ### Required negative and staging tests

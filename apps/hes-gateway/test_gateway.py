@@ -91,13 +91,23 @@ class GatewayPolicyTests(unittest.TestCase):
                 "2:cpu,cpuacct:/system.slice/tailscaled.service\n", encoding="ascii"
             )
             self.assertIsNone(gateway._peer_cgroup(123, proc_root))
-    def test_login_rate_limit_is_global_for_funnel_and_expires(self):
+    def test_trusted_forwarded_ip_requires_one_canonical_address(self):
+        self.assertEqual(gateway._trusted_client_ip("203.0.113.7"), "203.0.113.7")
+        self.assertEqual(gateway._trusted_client_ip("2001:db8::7"), "2001:db8::7")
+        self.assertEqual(gateway._trusted_client_ip("203.0.113.7, 198.51.100.9"), "tailscale-funnel-global")
+        self.assertEqual(gateway._trusted_client_ip(""), "tailscale-funnel-global")
+        self.assertEqual(gateway._trusted_client_ip("not-an-ip"), "tailscale-funnel-global")
+
+    def test_login_rate_limit_uses_source_ip_and_expires(self):
+        source_a = gateway._trusted_client_ip("203.0.113.1")
+        source_b = gateway._trusted_client_ip("203.0.113.2")
         with patch.object(gateway.time, "monotonic", return_value=1000):
             for _ in range(10):
-                self.assertTrue(gateway._login_rate_ok("tailscale-funnel"))
-            self.assertFalse(gateway._login_rate_ok("tailscale-funnel"))
+                self.assertTrue(gateway._login_rate_ok(source_a))
+            self.assertFalse(gateway._login_rate_ok(source_a))
+            self.assertTrue(gateway._login_rate_ok(source_b))
         with patch.object(gateway.time, "monotonic", return_value=1601):
-            self.assertTrue(gateway._login_rate_ok("tailscale-funnel"))
+            self.assertTrue(gateway._login_rate_ok(source_a))
     def test_gateway_startup_fails_closed_without_unix_transport(self):
         env = {
             "HES_GATEWAY_PUBLIC_HOST": "hes-test.example:8443",
