@@ -182,9 +182,20 @@ def _precision_candidate_valid(row: dict) -> bool:
         or entry_candle.get("closed") is not True
         or entry_candle.get("open_time") != entry_time
         or entry_candle.get("close_time") != entry_time + 60
-        or not _finite_number(entry_candle.get("open"))
-        or not math.isclose(float(entry_candle["open"]), float(row.get("entry_price")), rel_tol=1e-12, abs_tol=1e-10)
     ):
+        return False
+    try:
+        entry_open, entry_high, entry_low, entry_close = (
+            float(entry_candle[key]) for key in ("open", "high", "low", "close")
+        )
+        if (
+            not all(math.isfinite(value) for value in (entry_open, entry_high, entry_low, entry_close))
+            or entry_high < max(entry_open, entry_low, entry_close)
+            or entry_low > min(entry_open, entry_high, entry_close)
+            or not math.isclose(entry_open, float(row.get("entry_price")), rel_tol=1e-12, abs_tol=1e-10)
+        ):
+            return False
+    except (KeyError, TypeError, ValueError, OverflowError):
         return False
     if type(row.get("max_hold_seconds")) is not int or row.get("max_hold_seconds") != 86400:
         return False
