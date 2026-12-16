@@ -45,3 +45,15 @@ The requirement is now explicitly documented in:
 ## Safety boundary
 
 No production dashboard deployment, service activation, market-data change, strategy/risk mutation, Paper activation, credential change or live execution is authorized by this checkpoint. Execution remains disabled and no orders are placed.
+
+## Exact local regression result — 2026-12-16
+
+Code/documentation candidate commit tested: 7e4321531c07453d83ed60a9a713c80b49934774.
+
+- Bytecode / syntax compilation: PASS.
+- Workflow supply-chain policy: PASS; immutable 40-character action SHAs.
+- Full repository pytest with warnings treated as errors: 2,018 passed, 106 subtests passed.
+- Total regression gate: PASS (41.98 seconds).
+- Live execution remained OFF; no trading services were started and no orders were placed.
+
+The final PR branch push and GitHub Actions run on the resulting remote head are still pending. Local browser smoke remains unavailable on this VPS because Playwright/Chromium is not installed; the CI browser workflow must provide that evidence.
