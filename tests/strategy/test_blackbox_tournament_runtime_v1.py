@@ -870,6 +870,19 @@ def test_indicator_family_shadow_oos_is_variant_scoped_and_never_performance(tmp
 
 
 def test_mother_family_projection_requires_exact_witnessed_source_event():
+    selected = {
+        "event_id": "family-paper:source-proof-001",
+        "candidate_observed_at": 1_700_000_000,
+        "parent_family_id": "trend_breakout",
+        "variant_id": "trend_confirmation",
+        "direction": "SHORT",
+        "reference_price": 100.0,
+        "stop_loss": 110.0,
+        "take_profit": 70.0,
+        "rr": 3.0,
+        "entry_semantics": "CLOSED_15M_REFERENCE_NOT_EXECUTION_FILL",
+        "strategy_family_route": {"family_version": "trend-breakout-v2"},
+    }
     mother_event = {
         "schema": "hes_mother_decision_journal_event_v1",
         "event_id": "hes-mother:source-proof-001",
@@ -882,12 +895,24 @@ def test_mother_family_projection_requires_exact_witnessed_source_event():
             "mother_snapshot_sha256": "b" * 64,
             "mother_trace_id": "c" * 64,
         },
+        "gate_evidence": {"strategy_family_paper_lane": {"selected_candidate": selected}},
     }
     candidate = {
         "attribution_source": "MOTHER_FAMILY_PAPER_SHADOW",
         "mother_event_id": mother_event["event_id"],
         "mother_event_sha256": canonical_sha256(mother_event),
         "mother_source_hashes": mother_event["source_hashes"],
+        "candidate_event_id": selected["event_id"],
+        "candidate_time": selected["candidate_observed_at"],
+        "strategy_family_id": selected["parent_family_id"],
+        "strategy_family_version": selected["strategy_family_route"]["family_version"],
+        "strategy_variant_id": selected["variant_id"],
+        "direction": selected["direction"],
+        "entry": selected["reference_price"],
+        "stop_loss": selected["stop_loss"],
+        "take_profit": selected["take_profit"],
+        "rr": selected["rr"],
+        "entry_semantics": selected["entry_semantics"],
     }
     assert runtime._mother_projection_source_error(
         candidate, {mother_event["event_id"]: mother_event},
@@ -896,5 +921,10 @@ def test_mother_family_projection_requires_exact_witnessed_source_event():
     tampered["decision"] = "LONG"
     assert runtime._mother_projection_source_error(
         candidate, {mother_event["event_id"]: tampered},
+    ) == "MOTHER_SOURCE_EVENT_PROVENANCE_INVALID"
+    wrong_variant = dict(candidate)
+    wrong_variant["strategy_variant_id"] = "momentum_breakout"
+    assert runtime._mother_projection_source_error(
+        wrong_variant, {mother_event["event_id"]: mother_event},
     ) == "MOTHER_SOURCE_EVENT_PROVENANCE_INVALID"
     assert runtime._mother_projection_source_error(candidate, {}) == "MOTHER_SOURCE_EVENT_MISSING"
