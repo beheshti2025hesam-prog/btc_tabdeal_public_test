@@ -49,3 +49,30 @@ This layer changes presentation only. It must not change market-data source, can
 - Existing evidence tables remain the accessible textual equivalent. Charts are blocked and cleared when the API is stale, unavailable, or fails validation.
 - No time-series chart is fabricated from snapshots. Time-series performance charts require a verified timestamped OOS/outcome series with cohort identity, source hash, and comparable observation windows.
 - These visualizations are descriptive only and have no strategy, Risk Gate, decision, paper authorization, or execution authority.
+
+## Chart selection catalog
+
+Choose chart form by the data shape and the decision question. The following chart types are supported design options; this is not a requirement to use all of them on every screen.
+
+| Chart type | Appropriate use |
+|---|---|
+| Column | Compare a small number of discrete stages or categories. |
+| Bar | Rank categories or reason codes, especially with longer labels. |
+| Pie | Show a small set of mutually exclusive parts of a verified whole. |
+| Doughnut | Show composition when a compact center label adds useful context; the parts must still sum to a verified whole. |
+| Line | Show a genuinely timestamped chronological series, such as verified price or performance observations. |
+| Area | Show magnitude or cumulative change over time when the area encoding is meaningful and not misleading. |
+| Scatter | Examine relationships between two numeric variables; do not imply causation. |
+| Radar / spider | Compare a small number of entities across normalized, comparable dimensions with clearly disclosed scales. |
+| Gauge | Show one bounded metric against explicit, meaningful thresholds; never use an arbitrary decorative score. |
+| Comparison | Compare strategy families or variants only with canonical, comparable fields and disclosed sample sizes/cohorts. |
+
+### Chart integrity rules
+
+- Use the existing pinned Lightweight Charts renderer for its established candle/time-series role. Do not add a parallel chart engine or external CDN as part of this visual layer.
+- Other chart forms must remain lightweight, self-contained and accessible, with a text/table equivalent.
+- A chart must disclose its source, scope, units, sample size and freshness where relevant.
+- Absolute stage counts are not a nested conversion funnel. Raw candidate/outcome counts are not win rates. Aggregated reason-code counts are not first-failure attribution. Do not relabel or visually imply otherwise.
+- Time-series charts require verified timestamps, cohort identity and provenance. Never manufacture a timeline from snapshots or aggregate totals.
+- Stale, unavailable, mismatched or invalid evidence blocks and clears the chart; do not preserve a stale visual as if it were current.
+- Charts are descriptive unless a separately approved contract says otherwise. They never gain strategy, Risk Gate, decision, paper authorization or execution authority.
