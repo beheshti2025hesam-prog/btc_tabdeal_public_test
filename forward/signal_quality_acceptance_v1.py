@@ -73,6 +73,16 @@ def load_contract(root: str | Path) -> tuple[dict, str]:
         raise ValueError("contract must preserve 100-trade minimum")
     if int(constraints.get("max_actionable_signals_per_utc_day", 0)) != 3:
         raise ValueError("contract must preserve three-signals-per-day cap")
+    semantics = contract.get("precision_entry_semantics", {})
+    if (
+        semantics.get("entry_model") != "NEXT_1M_OPEN_AFTER_READY_CLOSE"
+        or semantics.get("entry_price_source") != "ENTRY_CANDLE_OPEN"
+        or semantics.get("require_ready_event_digest") is not True
+        or semantics.get("require_entry_candle_digest") is not True
+        or semantics.get("require_verified_short_economics") is not True
+        or semantics.get("spot_only_short_economics_eligible") is not False
+    ):
+        raise ValueError("contract must preserve next-open provenance and verified short-economics requirements")
     if constraints.get("no_signal_quota") is not True or constraints.get("no_trade_is_valid_output") is not True:
         raise ValueError("contract must preserve no-quota / NO_TRADE semantics")
     if gate.get("performance_cohort") not in (
