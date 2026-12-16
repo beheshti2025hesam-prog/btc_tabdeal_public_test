@@ -1,11 +1,13 @@
 const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const http = require("node:http");
 const { chromium } = require("../validation-tools/node_modules/playwright");
 const root = path.resolve(__dirname, "..");
 const py = fs.readFileSync(path.join(root, "web/dashboard.py"), "utf8");
-const html = py.match(/HTML = r'''([\s\S]*?)'''/)[1].replace(/ integrity="[^"]*" crossorigin="anonymous"/, "");
+const html = py.match(/HTML = r'''([\s\S]*?)'''/)[1];
+assert.ok(!html.includes('src="/static/third_party/lightweight-charts/5.0.8/lightweight-charts.standalone.production.js"'), "chart library must be lazy-loaded, not parser-blocking");
 const keys = ["ema_20","ema_50","ema_200","ema_fast_slope_pct","adx_14","plus_di_14","minus_di_14","supertrend_direction","aroon_up_25","aroon_down_25","rsi_14","macd_line","macd_signal","macd_histogram","stochastic_k","stochastic_d","williams_r_14","roc_10_pct","cci_20","atr_14","atr_pct","bollinger_mid","bollinger_upper","bollinger_lower","bollinger_width_pct","bollinger_percent_b","keltner_mid","keltner_upper","keltner_lower","donchian_upper_prior","donchian_lower_prior","vwap_20","relative_volume_20","obv","obv_change_20","mfi_14","cmf_20","choppiness_14","efficiency_ratio_20"];
 const regimes = {"4h":"TRANSITION","1h":"RANGE","15m":"BULLISH","1m":"BEARISH"};
 const purposes = {BULLISH:"trend continuation and pullback context",BEARISH:"downtrend continuation and rally-fade context",RANGE:"range boundaries and mean-reversion context",TRANSITION:"conflict and regime-transition diagnostics"};
@@ -20,13 +22,14 @@ const technical={status:"VERIFIED",source:"gateio_public_spot",source_reader:"gl
  timeframes,setup_authority_timeframe:"15m",precision_refinement_timeframe:"1m",failure_codes:[]};
 let failTechnical=false;
 const chartStub = "window.LightweightCharts={CandlestickSeries:{},LineSeries:{},createChart:function(el){return {addSeries:function(){return {setData:function(){},applyOptions:function(){}}},timeScale:function(){return {fitContent:function(){}}},resize:function(){},applyOptions:function(){}}}};";
+const chartStubIntegrity = "sha384-" + crypto.createHash("sha384").update(chartStub).digest("base64");
 const server=http.createServer((req,res)=>{
  const u=new URL(req.url,"http://127.0.0.1");
  const send=(status,body,type="application/json")=>{res.writeHead(status,{"content-type":type,"cache-control":"no-store"});res.end(body);};
  if(u.pathname==="/"){return send(200,html,"text/html; charset=utf-8");}
  if(u.pathname==="/static/dashboard.css"){return send(200,fs.readFileSync(path.join(root,"web/static/dashboard.css")),"text/css");}
  if(u.pathname==="/static/dashboard-visual-first.css"){return send(200,fs.readFileSync(path.join(root,"web/static/dashboard-visual-first.css")),"text/css");}
- if(u.pathname==="/static/dashboard.js"){return send(200,fs.readFileSync(path.join(root,"web/static/dashboard.js")),"application/javascript");}
+ if(u.pathname==="/static/dashboard.js"){const source=fs.readFileSync(path.join(root,"web/static/dashboard.js"),"utf8");assert.match(source,/const CHART_LIBRARY_INTEGRITY="sha384-[^"]+"/);const fixture=source.replace(/const CHART_LIBRARY_INTEGRITY="[^"]+"/,"const CHART_LIBRARY_INTEGRITY=\""+chartStubIntegrity+"\"");return send(200,fixture,"application/javascript");}
  if(u.pathname==="/static/documentation.js"){return send(200,fs.readFileSync(path.join(root,"web/static/documentation.js")),"application/javascript");}
  if(u.pathname==="/static/documentation.css"){return send(200,fs.readFileSync(path.join(root,"web/static/documentation.css")),"text/css");}
  if(u.pathname==="/static/hes-mark.svg"){return send(200,fs.readFileSync(path.join(root,"web/static/hes-mark.svg")),"image/svg+xml");}
@@ -60,6 +63,8 @@ const server=http.createServer((req,res)=>{
   page.on("pageerror",e=>errors.push(String(e)));
   page.on("console",m=>{if(m.type()==="error")errors.push(m.text())});
   await page.goto("http://127.0.0.1:"+port+"/",{waitUntil:"domcontentloaded"});
+   await page.waitForFunction(()=>document.querySelector("#chart")?.dataset.chartState==="ready");
+   assert.equal(await page.evaluate(()=>typeof window.LightweightCharts?.createChart),"function");
   await page.waitForFunction(()=>document.querySelector("#technicalStatus")?.textContent==="VERIFIED");
   await page.waitForFunction(()=>document.querySelector("#message")?.textContent.startsWith("VALIDATED"));
   assert.equal(await page.locator("#technicalConsensus").textContent(),"MIXED");
