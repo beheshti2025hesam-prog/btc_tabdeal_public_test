@@ -58,6 +58,8 @@ def test_mother_candidate_projects_once_into_existing_preapproval_paper_ledger(t
     journal = tmp_path / "trade_journal_v2.jsonl"
     candidates = tmp_path / "strategy_policy_v2_eval_candidates.jsonl"
     code_hashes = {"strategy_source_sha256": "1" * 64, "evaluator_source_sha256": "2" * 64}
+    monkeypatch.setattr(mod, "load_oos_preregistrations", lambda: {})
+    monkeypatch.setattr(mod, "load_matched_baseline_events", lambda path: {})
     monkeypatch.setattr(mod, "provenance_fields", lambda: {
         "run_id": "run-mother-projector-001",
         "service_name": "strategy_policy_v2_forward_evaluator",
@@ -91,7 +93,9 @@ def test_mother_candidate_projects_once_into_existing_preapproval_paper_ledger(t
     assert len(candidates.read_text().splitlines()) == 1
 
 
-def test_mother_candidate_projection_rejects_live_authority_or_unwitnessed_rows(tmp_path):
+def test_mother_candidate_projection_rejects_live_authority_or_unwitnessed_rows(tmp_path, monkeypatch):
+    monkeypatch.setattr(mod, "load_oos_preregistrations", lambda: {})
+    monkeypatch.setattr(mod, "load_matched_baseline_events", lambda path: {})
     journal = tmp_path / "trade_journal_v2.jsonl"
     candidates = tmp_path / "strategy_policy_v2_eval_candidates.jsonl"
     row = _mother_event()
