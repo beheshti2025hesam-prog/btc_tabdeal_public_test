@@ -577,6 +577,7 @@ def test_trend_breakout_subvariants_are_preregistered_and_assigned_independently
             tmp_path, family_id="trend_breakout", strategy_variant_id=variant,
         )
         assert protocol["strategy_variant_id"] == variant
+        assert "baseline_policy_id" not in protocol
         candidate_time = datetime.fromisoformat(protocol["train_start_at"]).timestamp() + 1
         observed_at = datetime.fromtimestamp(candidate_time, tz=timezone.utc).isoformat()
         candidate = {
