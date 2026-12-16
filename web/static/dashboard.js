@@ -513,9 +513,9 @@ function renderOpportunityCharts(payload){
  note.textContent='Verified report · '+String(payload.symbol)+' · '+String(payload.report_updated_at||payload.generated_at||'')+' · SHA-256 '+String(payload.report_sha256||'').slice(0,16)+'… · read-only research; counts are not live PnL or predictive probabilities.';
  const safeCount=v=>Number.isSafeInteger(v)&&v>=0?v:null;
  const charts=[
-  {title:'Opportunity funnel · records',items:[['Candidates',payload.funnel?.strategy_candidate_records],['Confirmed',payload.funnel?.confirmation_passed],['Risk approved',payload.funnel?.risk_approved],['Paper eligible',payload.funnel?.preapproval_paper_eligible],['Outcomes',payload.funnel?.outcome_records],['Performance eligible',payload.funnel?.performance_eligible_outcomes]]},
+  {title:'Opportunity stage counts (not a conversion funnel)',items:[['Candidates',payload.funnel?.strategy_candidate_records],['Confirmed',payload.funnel?.confirmation_passed],['Risk approved',payload.funnel?.risk_approved],['Paper eligible',payload.funnel?.preapproval_paper_eligible],['Outcomes',payload.funnel?.outcome_records],['Performance eligible',payload.funnel?.performance_eligible_outcomes]]},
   {title:'Strategy families · candidates / outcomes',items:(Array.isArray(payload.families)?payload.families:[]).map(f=>({label:String(f.family_id||'Unknown family'),candidates:safeCount(f.candidate_count),outcomes:safeCount(f.outcome_count)}))},
-  {title:'Top rejection reasons · first-failure attribution',items:(Array.isArray(payload.top_rejection_reasons)?payload.top_rejection_reasons:[]).slice(0,8).map(x=>({label:String(x.stage||'stage')+' · '+String(x.reason_code||'UNKNOWN'),value:safeCount(x.count)}))}
+  {title:'Aggregated reason-code counts by stage',items:(Array.isArray(payload.top_rejection_reasons)?payload.top_rejection_reasons:[]).slice(0,8).map(x=>({label:String(x.stage||'stage')+' · '+String(x.reason_code||'UNKNOWN'),value:safeCount(x.count)}))}
  ];
  for(const chartData of charts){
   const card=document.createElement('article');card.className='opportunity-chart-card';
