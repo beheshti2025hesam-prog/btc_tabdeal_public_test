@@ -328,7 +328,40 @@ def _precision_event_valid(row: dict) -> bool:
         or not isinstance(row.get("decision"), str)
     ):
         return False
-    return True
+    candle = row.get("candle_evidence")
+    engine_evidence = row.get("engine_evidence")
+    reason_codes = row.get("reason_codes")
+    if (
+        not isinstance(candle, dict)
+        or candle.get("schema") != "hes_global_candle_v1"
+        or candle.get("source") != "gateio_public_spot"
+        or candle.get("symbol") != "BTC_USDT"
+        or candle.get("timeframe") != "1m"
+        or candle.get("closed") is not True
+        or type(candle.get("open_time")) is not int
+        or type(candle.get("close_time")) is not int
+        or candle.get("close_time") != row.get("candle_close_time")
+        or candle.get("close_time") - candle.get("open_time") != 60
+        or not isinstance(engine_evidence, dict)
+        or not isinstance(reason_codes, list)
+        or not all(isinstance(item, str) for item in reason_codes)
+    ):
+        return False
+    stable_engine_evidence = dict(engine_evidence)
+    stable_engine_evidence.pop("age_seconds", None)
+    stable_engine_result = {
+        "schema": "hes_precision_entry_v1",
+        "state": row.get("decision"),
+        "direction": row.get("direction"),
+        "reason_codes": reason_codes,
+        "evidence": stable_engine_evidence,
+    }
+    expected_digest = _canonical_hash({
+        "setup_context_sha256": row.get("setup_context_sha256"),
+        "candle": candle,
+        "engine_result": stable_engine_result,
+    })
+    return row.get("evidence_sha256") == expected_digest
 
 
 def _precision_event_matches_candidate(event: dict, candidate: dict) -> bool:
