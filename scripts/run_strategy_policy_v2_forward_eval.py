@@ -24,8 +24,11 @@ from forward.strategy_family_journal_v1 import sync_strategy_family_result_journ
 from forward.strategy_family_oos_preregistration_v1 import (
     LEDGER_NAME as OOS_PREREGISTRATION_LEDGER,
     BASELINE_LEDGER_NAME as OOS_BASELINE_LEDGER,
+    NO_TRADE_BASELINE_SOURCE_SHA256,
     validate_family_oos_preregistration,
     load_matched_baseline_events,
+    build_matched_baseline_event,
+    append_matched_baseline_event,
     assign_family_oos_candidate,
 )
 from forward.strategy_entry_context_v1 import build_entry_context
@@ -154,7 +157,7 @@ def _read_jsonl(path):
  if not source.exists() and not has_sealed_segments(source): return []
  return read_jsonl_records(source)
 
-def project_mother_family_candidates(*, journal_path=None, candidates_path=None, now=None):
+def project_mother_family_candidates(*, journal_path=None, candidates_path=None, baseline_path=None, now=None):
  """Project witnessed Mother family candidates into the existing 15m Paper evaluator ledger.
 
  This is a research-only projection. It creates no second journal, never changes live
@@ -165,7 +168,8 @@ def project_mother_family_candidates(*, journal_path=None, candidates_path=None,
  now=int(now if now is not None else datetime.now(timezone.utc).timestamp())
  existing={_candidate_event_id(row) for row in _read_jsonl(candidates_path) if _candidate_event_id(row)}
  registrations=load_oos_preregistrations()
- baseline_events=load_matched_baseline_events(BASE/OOS_BASELINE_LEDGER)
+ baseline_path=Path(baseline_path or BASE/OOS_BASELINE_LEDGER)
+ baseline_events=load_matched_baseline_events(baseline_path)
  projected=[]
  for mother in _read_jsonl(journal_path):
   if mother.get('schema')!='hes_mother_decision_journal_event_v1': continue
@@ -189,7 +193,7 @@ def project_mother_family_candidates(*, journal_path=None, candidates_path=None,
   candidate_id=candidate.get('event_id')
   if not isinstance(candidate_id,str) or not candidate_id or candidate_id in existing: continue
   candidate_time=_epoch_seconds(candidate.get('candidate_observed_at') or candidate.get('observed_at'))
-  if candidate_time is None or candidate_time<=0 or candidate_time>now+60: continue
+  if candidate_time is None or candidate_time<=0 or candidate_time>now: continue
   direction=candidate.get('direction')
   if direction not in ('LONG','SHORT'): continue
   entry=candidate.get('reference_price') or candidate.get('entry')
@@ -240,6 +244,21 @@ def project_mother_family_candidates(*, journal_path=None, candidates_path=None,
           'source':mother.get('source','gateio_public_spot'),'symbol':mother.get('symbol','BTC_USDT'),
           'policy_version':route.get('family_version'),**provenance_fields(),
           'execution_enabled':False,'orders_placed':False,'decision_authority':False,'risk_gate_bypass':False}
+  # The release-pinned no-trade baseline is recorded at candidate time.
+  # This is counterfactual evidence only; it grants no trade authority.
+  if family_id == 'trend_breakout' and candidate_id not in baseline_events:
+   baseline_event=build_matched_baseline_event(
+    candidate_event_id=candidate_id,
+    family_id=family_id,
+    family_version=route.get('family_version'),
+    candidate_time=candidate_time,
+    baseline_net_R=0.0,
+    baseline_source_sha256=NO_TRADE_BASELINE_SOURCE_SHA256,
+    baseline_observed_at=datetime.fromtimestamp(candidate_time,tz=timezone.utc).isoformat(),
+    strategy_variant_id=candidate.get('variant_id'),
+   )
+   append_matched_baseline_event(baseline_path,baseline_event)
+   baseline_events[candidate_id]=baseline_event
   record=assign_family_oos_candidate(record,registrations,baseline_events)
   if append(candidates_path,record):
    projected.append(record); existing.add(candidate_id)
