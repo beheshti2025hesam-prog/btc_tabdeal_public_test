@@ -701,7 +701,7 @@ def test_legacy_precision_events_without_candle_provenance_are_quarantined(tmp_p
     legacy["event_id"] = "hes-precision-event:legacy-without-candle"
     legacy["setup_id"] = "legacy-setup-without-candle"
     rows.append(legacy)
-    ledger.write_text("".join(json.dumps(row, sort_keys=True) + "\\n" for row in rows), encoding="utf-8")
+    ledger.write_text("".join(json.dumps(row, sort_keys=True) + "\n" for row in rows), encoding="utf-8")
     result = evaluate(tmp_path)
     assert result["precision_entry_ledger"]["legacy_event_records"] == 1
     assert result["precision_entry_ledger"]["invalid_event_records"] == 0
