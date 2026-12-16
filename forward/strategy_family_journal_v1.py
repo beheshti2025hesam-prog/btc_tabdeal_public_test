@@ -297,7 +297,16 @@ def _no_trade_counterfactual_result(
     baseline_policy = outcome.get("baseline_policy_id", candidate.get("baseline_policy_id"))
     baseline_source = outcome.get("baseline_source_sha256", candidate.get("baseline_source_sha256"))
     baseline_net_r = outcome.get("baseline_net_R", candidate.get("baseline_net_R"))
-    if baseline_status != "MATCHED":
+    baseline_match_id = outcome.get("baseline_match_id", candidate.get("baseline_match_id"))
+    baseline_evidence_sha256 = outcome.get("baseline_evidence_sha256", candidate.get("baseline_evidence_sha256"))
+    if (
+        baseline_status != "MATCHED"
+        or not isinstance(baseline_match_id, str)
+        or not baseline_match_id
+        or not isinstance(baseline_evidence_sha256, str)
+        or len(baseline_evidence_sha256) != 64
+        or any(ch not in "0123456789abcdef" for ch in baseline_evidence_sha256.lower())
+    ):
         return {"status": "BASELINE_NOT_MATCHED", "delta_R": None}
     if (
         baseline_policy != NO_TRADE_BASELINE_POLICY_ID
