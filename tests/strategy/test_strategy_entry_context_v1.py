@@ -156,7 +156,7 @@ def test_float_exact_three_r_geometry_survives_context_build_and_verify():
         entry=47636.1, stop=48110.234052802734, target=46213.6978415918,
         gate_evidence=gate,
     )
-    assert ctx["planned_rr"] >= 3.0
+    assert ctx["planned_rr"] >= 3.0 - 1e-12
     assert verify_entry_context(
         ctx, gate_evidence=gate, now_s=NOW, expected_direction="SHORT"
     ) == (True, None)
