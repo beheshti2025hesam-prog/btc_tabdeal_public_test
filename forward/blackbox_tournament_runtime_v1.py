@@ -51,6 +51,10 @@ def _mother_projection_source_error(
     if not isinstance(event, Mapping):
         return "MOTHER_SOURCE_EVENT_MISSING"
     source_hashes = event.get("source_hashes")
+    gate = event.get("gate_evidence")
+    lane = gate.get("strategy_family_paper_lane") if isinstance(gate, Mapping) else None
+    selected = lane.get("selected_candidate") if isinstance(lane, Mapping) else None
+    route = selected.get("strategy_family_route") if isinstance(selected, Mapping) else None
     if (
         event.get("schema") != "hes_mother_decision_journal_event_v1"
         or event.get("event_id") != event_id
@@ -62,6 +66,19 @@ def _mother_projection_source_error(
         or candidate.get("mother_source_hashes") != source_hashes
         or not _valid_sha(candidate.get("mother_event_sha256"))
         or canonical_sha256(event) != candidate.get("mother_event_sha256")
+        or not isinstance(selected, Mapping)
+        or not isinstance(route, Mapping)
+        or candidate.get("candidate_event_id") != selected.get("event_id")
+        or candidate.get("strategy_variant_id") != selected.get("variant_id")
+        or candidate.get("strategy_family_id") != selected.get("parent_family_id")
+        or candidate.get("strategy_family_version") != route.get("family_version")
+        or candidate.get("direction") != selected.get("direction")
+        or candidate.get("entry_semantics") != selected.get("entry_semantics")
+        or candidate.get("candidate_time") != selected.get("candidate_observed_at")
+        or candidate.get("entry") != (selected.get("reference_price") or selected.get("entry"))
+        or candidate.get("stop_loss") != selected.get("stop_loss")
+        or candidate.get("take_profit") != selected.get("take_profit")
+        or candidate.get("rr") != selected.get("rr")
     ):
         return "MOTHER_SOURCE_EVENT_PROVENANCE_INVALID"
     return None
