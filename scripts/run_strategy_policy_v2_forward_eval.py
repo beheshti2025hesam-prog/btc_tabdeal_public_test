@@ -40,7 +40,7 @@ RUN_MANIFEST=BASE/'strategy_policy_v2_run_manifests_v2.jsonl'
 RUN_PROVENANCE=None
 PAPER_OUTCOME_PROJECTION={"status":"NOT_RUN","projected_records":0,"new_records_appended":0,"execution_enabled":False,"orders_placed":False}
 PROVENANCE_FIELDS=('run_id','service_name','code_release_id','source_hashes','strategy_source_sha256','evaluator_source_sha256','gate_pipeline_source_sha256','entry_context_source_sha256','precision_engine_source_sha256','precision_journal_source_sha256','learning_loop_source_sha256','market_data_reader_source_sha256','acceptance_evaluator_source_sha256','provenance_module_sha256','source_manifest_sha256','run_manifest_sha256')
-OOS_FIELDS=('preregistration_id','preregistration_sha256','hypothesis_id','multiple_testing_family','sample_role','preregistered','hypothesis_status','oos_assignment_status','oos_assignment_reason','independent_oos','chronological_purged','baseline_match_id','baseline_observed_at','baseline_net_R','baseline_source_sha256','baseline_evidence_sha256','baseline_policy_id')
+OOS_FIELDS=('preregistration_id','preregistration_sha256','hypothesis_id','multiple_testing_family','sample_role','preregistered','hypothesis_status','oos_assignment_status','oos_assignment_reason','independent_oos','chronological_purged','baseline_match_id','baseline_observed_at','baseline_net_R','baseline_source_sha256','baseline_evidence_sha256','baseline_policy_id','baseline_evidence_status')
 def initialize_run_provenance():
  global RUN_PROVENANCE
  if RUN_PROVENANCE is None:
