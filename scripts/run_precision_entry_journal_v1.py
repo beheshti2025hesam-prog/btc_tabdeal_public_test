@@ -113,17 +113,23 @@ def build_paper_candidate(*, setup_context: Mapping[str, Any], candle: Mapping[s
         or candle.get("timeframe") != "1m"
         or candle.get("closed") is not True
         or type(entry_time) is not int
+        or entry_time <= 0
+        or entry_time % 60 != 0
         or candle.get("close_time") != entry_time + 60
+        or not type(setup_context.get("observed_at")) is int
+        or not type(setup_context.get("valid_until")) is int
+        or not setup_context["observed_at"] <= entry_time <= setup_context["valid_until"]
         or ready_event.get("decision") != "READY"
         or ready_event.get("setup_id") != setup_id
+        or ready_event.get("event_id") != f"hes-precision-event:{setup_id}:{entry_time}"
         or ready_event.get("candle_close_time") != entry_time
         or ready_event.get("direction") != direction
         or ready_event.get("market_regime") != market_regime
         or ready_event.get("setup_context") != dict(setup_context)
         or ready_event.get("setup_context_sha256") != setup_context.get("evidence_sha256")
-        or not isinstance(ready_event.get("event_id"), str)
         or not isinstance(ready_event.get("evidence_sha256"), str)
         or len(ready_event.get("evidence_sha256", "")) != 64
+        or any(ch not in "0123456789abcdef" for ch in ready_event.get("evidence_sha256", "").lower())
     ):
         raise ValueError("PRECISION_ENTRY_NEXT_OPEN_READY_EVENT_LINK_INVALID")
     entry = float(candle["open"])
