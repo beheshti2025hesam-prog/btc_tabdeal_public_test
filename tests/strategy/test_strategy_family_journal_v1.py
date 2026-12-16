@@ -5,7 +5,12 @@ import pytest
 
 from forward.strategy_family_journal_v1 import (
     FAMILY_FILES,
+    _no_trade_counterfactual_result,
     sync_strategy_family_result_journals,
+)
+from forward.strategy_family_oos_preregistration_v1 import (
+    NO_TRADE_BASELINE_POLICY_ID,
+    NO_TRADE_BASELINE_SOURCE_SHA256,
 )
 from forward.strategy_family_router_v1 import route_strategy_family
 from forward.strategy_family_context_v1 import build_strategy_family_context
@@ -94,6 +99,72 @@ def _write(path, rows):
 def _read(path):
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
+
+
+
+def test_no_trade_counterfactual_distinguishes_avoided_losses_and_missed_profits():
+    candidate = {
+        "baseline_evidence_status": "MATCHED",
+        "baseline_match_id": "candidate-no-trade-baseline",
+        "baseline_policy_id": NO_TRADE_BASELINE_POLICY_ID,
+        "baseline_source_sha256": NO_TRADE_BASELINE_SOURCE_SHA256,
+        "baseline_net_R": 0.0,
+        "baseline_evidence_sha256": "a" * 64,
+    }
+    loss = {
+        "paper_fill_confirmed": True,
+        "performance_eligible": True,
+        "costs_verified": True,
+        "net_R": -1.25,
+    }
+    profit = {**loss, "net_R": 2.0}
+    assert _no_trade_counterfactual_result(loss, candidate) == {
+        "status": "LOSS_AVOIDED_BY_NO_TRADE", "delta_R": -1.25,
+    }
+    assert _no_trade_counterfactual_result(profit, candidate) == {
+        "status": "PROFIT_MISSED_BY_NO_TRADE", "delta_R": 2.0,
+    }
+    assert _no_trade_counterfactual_result(
+        {**loss, "costs_verified": False}, candidate,
+    )["status"] == "NOT_ECONOMICALLY_VERIFIED"
+    assert _no_trade_counterfactual_result(
+        loss, {**candidate, "baseline_evidence_sha256": "invalid"},
+    )["status"] == "BASELINE_NOT_MATCHED"
+
+
+def test_family_journal_reports_no_trade_counterfactual_counts(tmp_path):
+    candidates = tmp_path / "candidates.jsonl"
+    outcomes = tmp_path / "outcomes.jsonl"
+    trend = _candidate("trend-no-trade-loss", "UPTREND")
+    range_candidate = _candidate("range-no-trade-profit", "RANGE")
+    _write(candidates, [trend, range_candidate])
+    loss = _outcome("trend-loss-outcome", "trend-no-trade-loss", "losses")
+    profit = _outcome("range-profit-outcome", "range-no-trade-profit", "wins")
+    for row, net_r in ((loss, -1.0), (profit, 1.5)):
+        row.update({
+            "performance_eligible": True,
+            "paper_fill_confirmed": True,
+            "costs_verified": True,
+            "net_R": net_r,
+            "baseline_evidence_status": "MATCHED",
+            "baseline_match_id": row["candidate_event_id"],
+            "baseline_policy_id": NO_TRADE_BASELINE_POLICY_ID,
+            "baseline_source_sha256": NO_TRADE_BASELINE_SOURCE_SHA256,
+            "baseline_net_R": 0.0,
+            "baseline_evidence_sha256": "b" * 64,
+        })
+    _write(outcomes, [loss, profit])
+    report = sync_strategy_family_result_journals(
+        candidates_path=candidates,
+        outcomes_path=outcomes,
+        output_dir=tmp_path / "family-results",
+    )
+    trend_summary = report["families"]["trend_breakout"]
+    range_summary = report["families"]["range_mean_reversion"]
+    assert trend_summary["losses_avoided_by_no_trade"] == 1
+    assert trend_summary["profits_missed_by_no_trade"] == 0
+    assert range_summary["losses_avoided_by_no_trade"] == 0
+    assert range_summary["profits_missed_by_no_trade"] == 1
 
 def test_trend_and_range_results_are_projected_to_separate_idempotent_journals(tmp_path):
     candidates = tmp_path / "candidates.jsonl"
