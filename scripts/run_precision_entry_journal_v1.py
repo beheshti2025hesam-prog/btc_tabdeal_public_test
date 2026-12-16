@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import hashlib
+import math
 import json
 import os
 from pathlib import Path
@@ -132,7 +133,7 @@ def build_paper_candidate(*, setup_context: Mapping[str, Any], candle: Mapping[s
     high = float(setup_context["entry_zone_high"])
     risk = abs(entry - stop)
     if (
-        not all(map(lambda value: value > 0, (entry, stop, target, low, high)))
+        not all(math.isfinite(value) and value > 0 for value in (entry, stop, target, low, high))
         or not low <= entry <= high
         or risk <= 0
         or not ratio_meets_minimum_with_tolerance(abs(target - entry), risk, 3.0, 1e-12)
@@ -347,6 +348,7 @@ def run_cycle(*, now: datetime | None = None) -> dict:
     engine = None
     appended_event = False
     appended_candidate = False
+    candidate_generation_status = "NO_VALIDATED_SETUP"
     if paper_setup.get("validated") is True:
         context = paper_setup.get("context")
         direction = paper_setup.get("direction")
@@ -358,21 +360,60 @@ def run_cycle(*, now: datetime | None = None) -> dict:
             now_s=now_s,
             setup_context=context,
         )
-        setup_seen = any(row.get("setup_id") == context.get("setup_id") for row in candidate_rows)
-        day_count = sum(_utc_day(int(row["entry_time"])) == _utc_day(int(bars[-1]["close_time"])) for row in candidate_rows)
-        if engine.get("state") == "READY" and setup_seen:
-            engine = {**engine, "state":"BLOCKED", "reason_codes":list(engine.get("reason_codes",[]))+["DUPLICATE_SETUP_SUPPRESSED"]}
-        elif engine.get("state") == "READY" and day_count >= DAILY_SIGNAL_CAP:
-            engine = {**engine, "state":"BLOCKED", "reason_codes":list(engine.get("reason_codes",[]))+["DAILY_SIGNAL_CAP_REACHED"]}
         event = build_precision_event(
             setup_context=context, candle=bars[-1], engine_result=engine, observed_at=current
         )
         appended_event = append_immutable_event(EVENTS, event)
-        if engine.get("state") == "READY":
-            candidate = build_paper_candidate(setup_context=context, candle=bars[-1], observed_at=current)
-            appended_candidate = append_immutable_event(CANDIDATES, candidate)
-            if appended_candidate:
-                candidate_rows.append(candidate)
+        event_rows = _read_jsonl(EVENTS.path)
+        setup_seen = any(row.get("setup_id") == context.get("setup_id") for row in candidate_rows)
+        if setup_seen:
+            candidate_generation_status = "DUPLICATE_SETUP_SUPPRESSED"
+        else:
+            entry_bars_by_open = {int(row["open_time"]): row for row in bars}
+            ready_events = sorted(
+                (
+                    row for row in event_rows
+                    if row.get("decision") == "READY"
+                    and row.get("setup_id") == context.get("setup_id")
+                    and row.get("setup_context_sha256") == context.get("evidence_sha256")
+                ),
+                key=lambda row: int(row.get("candle_close_time", 0)),
+            )
+            candidate_generation_status = (
+                "WAITING_FOR_NEXT_1M_OPEN" if engine.get("state") == "READY"
+                else "NO_READY_EVENT"
+            )
+            for ready_event in ready_events:
+                entry_bar = entry_bars_by_open.get(int(ready_event.get("candle_close_time", 0)))
+                if entry_bar is None:
+                    continue
+                entry_bar_close = int(entry_bar["close_time"])
+                age_after_entry_bar = now_s - entry_bar_close
+                if age_after_entry_bar < 0 or age_after_entry_bar > 120:
+                    continue
+                day_count = sum(
+                    _utc_day(int(row["entry_time"])) == _utc_day(int(entry_bar["open_time"]))
+                    for row in candidate_rows
+                )
+                if day_count >= DAILY_SIGNAL_CAP:
+                    candidate_generation_status = "DAILY_SIGNAL_CAP_REACHED"
+                    break
+                candidate = build_paper_candidate(
+                    setup_context=context,
+                    candle=entry_bar,
+                    ready_event=ready_event,
+                    observed_at=current,
+                )
+                if candidate is None:
+                    candidate_generation_status = "NEXT_1M_OPEN_OUTSIDE_ZONE_OR_RR"
+                    continue
+                appended_candidate = append_immutable_event(CANDIDATES, candidate)
+                if appended_candidate:
+                    candidate_rows.append(candidate)
+                    candidate_generation_status = "NEXT_1M_OPEN_CANDIDATE_CREATED"
+                else:
+                    candidate_generation_status = "CANDIDATE_EVENT_REPLAY"
+                break
 
     oldest_available_open = int(bars[0]["open_time"]) if bars else None
     outside_retention = sum(
@@ -408,6 +449,7 @@ def run_cycle(*, now: datetime | None = None) -> dict:
         "daily_signal_cap_is_quota": False,
         "latest_event_appended": appended_event,
         "latest_candidate_appended": appended_candidate,
+        "candidate_generation_status": candidate_generation_status,
         "cost_model_status": "ASSUMPTION_BASED_NOT_VERIFIED",
         "execution_enabled": False,
         "orders_placed": False,
