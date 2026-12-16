@@ -16,6 +16,8 @@ CONTEXT={
     "planned_entry_price":100.0,
     "entry_zone_low":99.75,
     "entry_zone_high":100.0,
+    "observed_at":1800000000,
+    "valid_until":1800000900,
 }
 
 def bar(open_time,high,low,close,open_price=None):
