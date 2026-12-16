@@ -3,7 +3,11 @@ import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from forward.strategy_family_oos_preregistration_v1 import build_family_oos_preregistration
+from forward.strategy_family_oos_preregistration_v1 import (
+    NO_TRADE_BASELINE_POLICY_ID,
+    build_family_oos_preregistration,
+    validate_matched_baseline_event,
+)
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "run_strategy_policy_v2_forward_eval.py"
 spec = importlib.util.spec_from_file_location("strategy_policy_v2_forward_eval_projection", SCRIPT)
@@ -72,7 +76,9 @@ def test_mother_candidate_projects_once_into_existing_preapproval_paper_ledger(t
     })
     journal.write_text(json.dumps(_mother_event()) + "\n")
     first = mod.project_mother_family_candidates(
-        journal_path=journal, candidates_path=candidates, now=1_700_000_100,
+        journal_path=journal, candidates_path=candidates,
+        baseline_path=tmp_path / "strategy_family_matched_baseline_v1.jsonl",
+        now=1_700_000_100,
     )
     second = mod.project_mother_family_candidates(
         journal_path=journal, candidates_path=candidates, now=1_700_000_100,
@@ -93,6 +99,13 @@ def test_mother_candidate_projects_once_into_existing_preapproval_paper_ledger(t
     assert row["entry_semantics"] == "CLOSED_15M_REFERENCE_NOT_EXECUTION_FILL"
     assert row["execution_enabled"] is False and row["orders_placed"] is False
     assert len(candidates.read_text().splitlines()) == 1
+    baseline_path = tmp_path / "strategy_family_matched_baseline_v1.jsonl"
+    baseline_rows = [json.loads(line) for line in baseline_path.read_text().splitlines() if line]
+    assert len(baseline_rows) == 1
+    assert validate_matched_baseline_event(baseline_rows[0])
+    assert baseline_rows[0]["baseline_policy_id"] == NO_TRADE_BASELINE_POLICY_ID
+    assert baseline_rows[0]["baseline_net_R"] == 0.0
+    assert row["baseline_match_id"] == baseline_rows[0]["baseline_match_id"]
 
 
 def test_mother_candidate_projection_rejects_live_authority_or_unwitnessed_rows(tmp_path, monkeypatch):
@@ -187,6 +200,7 @@ def test_mother_candidate_gets_frozen_variant_oos_assignment(tmp_path, monkeypat
     projected = mod.project_mother_family_candidates(
         journal_path=journal,
         candidates_path=candidates,
+        baseline_path=tmp_path / "strategy_family_matched_baseline_v1.jsonl",
         now=int(candidate_time.timestamp()) + 1,
     )
 
