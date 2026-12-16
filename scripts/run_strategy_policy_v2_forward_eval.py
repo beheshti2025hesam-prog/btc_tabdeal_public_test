@@ -213,13 +213,20 @@ def project_mother_family_candidates(*, journal_path=None, candidates_path=None,
   if candidate.get('precision_entry_1m_ready') is not True:
    eligibility={**eligibility,'eligible':False,'status':'BLOCKED',
                 'reasons':list(dict.fromkeys((*eligibility.get('reasons',[]),'PRECISION_ENTRY_1M_FEED_NOT_READY')))}
-  source_hashes=mother.get('source_hashes') if isinstance(mother.get('source_hashes'),dict) else {}
-  if len(source_hashes)<3 or any(not isinstance(v,str) or len(v)!=64 for v in source_hashes.values()): continue
+  mother_source_hashes=mother.get('source_hashes') if isinstance(mother.get('source_hashes'),dict) else {}
+  if len(mother_source_hashes)<3 or any(not isinstance(v,str) or len(v)!=64 for v in mother_source_hashes.values()): continue
+  mother_event_id=mother.get('event_id')
+  if not isinstance(mother_event_id,str) or not mother_event_id: continue
+  mother_event_payload=json.dumps(mother,sort_keys=True,separators=(',',':'),ensure_ascii=False,allow_nan=False)
+  mother_event_sha256=hashlib.sha256(mother_event_payload.encode('utf-8')).hexdigest()
   record={'schema':'hes_strategy_policy_v2_paper_candidate','candidate_event_id':candidate_id,'event_id':candidate_id,
           'candidate_time':candidate_time,'direction':direction,'entry':entry,'stop_loss':stop,'take_profit':target,'rr':rr,
           'strategy_family_id':family_id,'strategy_family_version':route.get('family_version'),
           'strategy_family_activation_state':route.get('activation_state'),
+          'strategy_variant_id':candidate.get('variant_id'),
           'family_candidate_origin':'MOTHER_STRATEGY_FAMILY_PAPER_LANE',
+          'mother_event_id':mother_event_id,'mother_event_sha256':mother_event_sha256,
+          'mother_source_hashes':mother_source_hashes,
           'evaluation_mode':'PREAPPROVAL_PAPER_ONLY' if eligibility['eligible'] else 'RESEARCH_ONLY_PAPER',
           'preapproval_paper_eligible':eligibility['eligible'],'preapproval_paper_status':eligibility['status'],
           'preapproval_paper_reasons':eligibility['reasons'],'final_gate_decision':mother.get('decision','NO_TRADE'),
@@ -227,9 +234,9 @@ def project_mother_family_candidates(*, journal_path=None, candidates_path=None,
           'entry_context':{'entry_semantics':candidate.get('entry_semantics'),
                            'precision_entry_1m_feed_ready':candidate.get('precision_entry_1m_ready') is True,
                            'fill_model':'15M_CLOSED_REFERENCE_NOT_EXECUTION_FILL'},
-          'gate_evidence':gate_evidence,'source_hashes':source_hashes,
-          'observed_at':mother.get('observed_at'),'source':mother.get('source','gateio_public_spot'),
-          'symbol':mother.get('symbol','BTC_USDT'),'policy_version':route.get('family_version'),
+          'gate_evidence':gate_evidence,'observed_at':mother.get('observed_at'),
+          'source':mother.get('source','gateio_public_spot'),'symbol':mother.get('symbol','BTC_USDT'),
+          'policy_version':route.get('family_version'),**provenance_fields(),
           'execution_enabled':False,'orders_placed':False,'decision_authority':False,'risk_gate_bypass':False}
   if append(candidates_path,record):
    projected.append(record); existing.add(candidate_id)
