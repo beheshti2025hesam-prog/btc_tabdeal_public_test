@@ -219,7 +219,7 @@ def project_mother_family_candidates(*, journal_path=None, candidates_path=None,
   if len(mother_source_hashes)<3 or any(not isinstance(v,str) or len(v)!=64 for v in mother_source_hashes.values()): continue
   mother_event_id=mother.get('event_id')
   if not isinstance(mother_event_id,str) or not mother_event_id: continue
-  mother_event_payload=json.dumps(mother,sort_keys=True,separators=(',',':'),ensure_ascii=False,allow_nan=False)
+  mother_event_payload=json.dumps(mother,sort_keys=True,separators=(',',':'),ensure_ascii=True,allow_nan=False)
   mother_event_sha256=hashlib.sha256(mother_event_payload.encode('utf-8')).hexdigest()
   record={'schema':'hes_strategy_policy_v2_paper_candidate','candidate_event_id':candidate_id,'event_id':candidate_id,
           'candidate_time':candidate_time,'direction':direction,'entry':entry,'stop_loss':stop,'take_profit':target,'rr':rr,
