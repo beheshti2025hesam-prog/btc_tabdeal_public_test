@@ -347,6 +347,15 @@ def test_explicit_mother_family_paper_projection_is_attributed_without_precision
     candidate = _candidate("family-paper:mother-trend-001", "UPTREND")
     candidate.pop("strategy_family_context")
     candidate["family_candidate_origin"] = "MOTHER_STRATEGY_FAMILY_PAPER_LANE"
+    candidate["strategy_variant_id"] = "trend_confirmation"
+    candidate["mother_event_id"] = "hes-mother:variant-test"
+    candidate["mother_event_sha256"] = "a" * 64
+    candidate["mother_source_hashes"] = {"mother_audit_sha256": "b" * 64}
+    candidate["run_id"] = "run-mother-projector-test"
+    candidate["code_release_id"] = "c" * 40
+    candidate["run_manifest_sha256"] = "d" * 64
+    candidate["source_manifest_sha256"] = "e" * 64
+    candidate["source_hashes"] = {"strategy_source_sha256": "f" * 64}
     candidate["gate_evidence"]["strategy_family_route"]["paper_candidate_generation_authorized"] = True
     _write(candidates, [candidate])
     _write(outcomes, [_outcome("mother-trend-outcome", candidate["candidate_event_id"], "losses")])
@@ -361,6 +370,12 @@ def test_explicit_mother_family_paper_projection_is_attributed_without_precision
     assert family["outcome_count"] == 1
     rows = _read(tmp_path / "family-results" / FAMILY_FILES["trend_breakout"])
     assert rows[0]["attribution_source"] == "MOTHER_FAMILY_PAPER_SHADOW"
+    assert rows[0]["strategy_variant_id"] == "trend_confirmation"
+    assert rows[0]["mother_event_id"] == "hes-mother:variant-test"
+    assert rows[0]["mother_event_sha256"] == "a" * 64
+    assert rows[0]["mother_source_hashes"] == {"mother_audit_sha256": "b" * 64}
+    assert rows[0]["run_id"] == "run-mother-projector-test"
+    assert rows[0]["run_manifest_sha256"] == "d" * 64
 
 
 def test_canonical_preapproval_setup_requires_immutable_15m_context(tmp_path):
