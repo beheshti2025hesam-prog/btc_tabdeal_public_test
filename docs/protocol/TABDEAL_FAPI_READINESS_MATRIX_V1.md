@@ -229,3 +229,16 @@ A focused re-review of the current official documentation at https://docs.tabdea
 - **Still undocumented:** no FAPI funding-rate/settlement endpoint, leverage-bracket endpoint, or margin/position-mode setting endpoint was identified in the reviewed docs. The `TRADE` security label means API key + signature; it does not prove that a particular key is exchange-side read-only.
 
 **Release consequence:** FAPI execution remains BLOCKED. No order adapter, risk sizing, fee verification, or funding model may infer missing exchange behavior. The next safe work is public-only evidence and contract clarification; any private read-only snapshot still requires separate explicit owner authorization and independent confirmation of the API key's read-only permissions. Paper and Live remain OFF.
+
+
+### Additional WebSocket and safety constraints — 2026-12-17
+
+The same official documentation review also establishes:
+
+- FAPI depth WebSocket topics use underscore-form symbols (e.g. `BTC_USDT`), while the sample payload's `data.s` field uses the compact form (e.g. `BTCUSDT`). Preserve topic and payload symbol fields separately; do not silently normalize them or treat this as proof of private order-route symbol acceptance.
+- The documentation says FAPI WebSocket connections may close about hourly and instructs clients to close and reopen. This is not a replay or sequence-continuity guarantee. The saved support response remains the authoritative conservative rule for `trade.sequence`.
+- FAPI error code 1209 describes invalid credit/order quantity or price and includes min/max boundaries, but publishes no numerical BTC filter values. Error codes cannot replace tick/step/min/max/notional metadata.
+- FAPI error codes 5017/5018 state that only one active stop-loss may exist per position. HES must not assume multiple simultaneous stop-loss layers.
+- Generic API error 1213 reports an already-used clientOrderId. This supports enforcing unique client IDs at submission, but does not establish idempotent retry behavior or lookup by client ID.
+
+Evidence details are in `evidence/TABDEAL_FAPI_ORDER_RISK_CONTRACT_REVIEW_20261217.json`.
