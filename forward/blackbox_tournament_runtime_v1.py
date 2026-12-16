@@ -40,6 +40,33 @@ def _valid_sha(value: Any) -> bool:
     return isinstance(value, str) and len(value) == 64 and all(c in "0123456789abcdef" for c in value.lower())
 
 
+def _mother_projection_source_error(
+    candidate: Mapping[str, Any], mother_events: Mapping[str, Mapping[str, Any]],
+) -> str | None:
+    """Verify a Mother-family projection against its original witnessed journal event."""
+    if candidate.get("attribution_source") != "MOTHER_FAMILY_PAPER_SHADOW":
+        return None
+    event_id = candidate.get("mother_event_id")
+    event = mother_events.get(event_id) if isinstance(event_id, str) else None
+    if not isinstance(event, Mapping):
+        return "MOTHER_SOURCE_EVENT_MISSING"
+    source_hashes = event.get("source_hashes")
+    if (
+        event.get("schema") != "hes_mother_decision_journal_event_v1"
+        or event.get("event_id") != event_id
+        or event.get("witness_verified") is not True
+        or any(event.get(key) is not False for key in ("execution_enabled", "orders_placed", "outcomes_inferred"))
+        or not isinstance(source_hashes, Mapping)
+        or not source_hashes
+        or not all(_valid_sha(value) for value in source_hashes.values())
+        or candidate.get("mother_source_hashes") != source_hashes
+        or not _valid_sha(candidate.get("mother_event_sha256"))
+        or canonical_sha256(event) != candidate.get("mother_event_sha256")
+    ):
+        return "MOTHER_SOURCE_EVENT_PROVENANCE_INVALID"
+    return None
+
+
 def _finite_number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(float(value))
 
@@ -678,6 +705,12 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
         if prior is not None and prior.get("run_manifest_sha256") != manifest.get("run_manifest_sha256"):
             raise ValueError("STRATEGY_V2_RUN_MANIFEST_RUN_ID_COLLISION")
         run_manifests[run_id] = manifest
+    mother_events = {
+        str(row["event_id"]): row
+        for row in _read_jsonl(base / "trade_journal_v2.jsonl")
+        if row.get("schema") == "hes_mother_decision_journal_event_v1"
+        and isinstance(row.get("event_id"), str)
+    }
     for line_no, event in enumerate(_read_jsonl(preregistration_path), 1):
         if not validate_family_oos_preregistration(event):
             raise ValueError(f"OOS_PREREGISTRATION_LEDGER_INVALID:{line_no}")
@@ -798,7 +831,11 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
             candidate = candidates.get(candidate_id)
             if candidate is None:
                 reasons.append("CANDIDATE_LINK_MISSING")
-            elif candidate.get("preapproval_paper_eligible") is not True:
+            else:
+                mother_source_error = _mother_projection_source_error(candidate, mother_events)
+                if mother_source_error:
+                    reasons.append(mother_source_error)
+            if candidate is not None and candidate.get("preapproval_paper_eligible") is not True:
                 reasons.append("CANDIDATE_NOT_PAPER_ELIGIBLE")
             elif candidate.get("execution_enabled") is not False or candidate.get("orders_placed") is not False:
                 reasons.append("CANDIDATE_PAPER_SAFETY_FLAGS_INVALID")
