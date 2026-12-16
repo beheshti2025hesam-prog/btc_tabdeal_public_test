@@ -53,7 +53,7 @@ class StrategyFamilyRoute:
         return result
 
 
-ROUTER_VERSION = "hes-strategy-family-router-v1.1.0"
+ROUTER_VERSION = "hes-strategy-family-router-v1.2.0"
 CANONICAL_SOURCE = "gateio_public_spot"
 CANONICAL_SYMBOL = "BTC_USDT"
 SETUP_TIMEFRAME = "15m"
@@ -61,7 +61,7 @@ PRECISION_TIMEFRAME = "1m"
 
 TREND_BREAKOUT_V2 = StrategyFamilyProfile(
     family_id="trend_breakout",
-    version="hes-btcusdt-mtf-confirmed-breakout-v2.0.0",
+    version="hes-btcusdt-mtf-confirmed-breakout-v2.1.0-cost-adjusted",
     regimes=("UPTREND", "DOWNTREND"),
     setup_timeframe=SETUP_TIMEFRAME,
     precision_timeframe=PRECISION_TIMEFRAME,
