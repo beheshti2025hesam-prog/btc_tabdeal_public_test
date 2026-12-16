@@ -207,8 +207,8 @@ def build_family_oos_preregistration(
     }
     if strategy_variant_id is not None:
         event["strategy_variant_id"] = strategy_variant_id
-        if no_trade_baseline:
-            event["baseline_policy_id"] = NO_TRADE_BASELINE_POLICY_ID
+    if no_trade_baseline:
+        event["baseline_policy_id"] = NO_TRADE_BASELINE_POLICY_ID
     event["preregistration_sha256"] = canonical_sha256(event)
     return event
 
@@ -373,8 +373,8 @@ def build_matched_baseline_event(
     }
     if strategy_variant_id is not None:
         payload["strategy_variant_id"] = strategy_variant_id
-        if no_trade_baseline:
-            payload["baseline_policy_id"] = NO_TRADE_BASELINE_POLICY_ID
+    if no_trade_baseline:
+        payload["baseline_policy_id"] = NO_TRADE_BASELINE_POLICY_ID
     payload["baseline_evidence_sha256"] = hashlib.sha256(
         json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode("utf-8")
     ).hexdigest()
