@@ -17,7 +17,7 @@ from forward.strategy_family_oos_preregistration_v1 import (
 )
 
 
-def _protocol(tmp_path, *, family_id="trend_breakout", strategy_variant_id=None):
+def _protocol(tmp_path, *, family_id="trend_breakout", strategy_variant_id=None, baseline_source_sha256="b" * 64):
     now = datetime.now(timezone.utc)
     train_start = now + timedelta(days=1)
     train_end = now + timedelta(days=10)
@@ -33,7 +33,7 @@ def _protocol(tmp_path, *, family_id="trend_breakout", strategy_variant_id=None)
         oos_end_at=oos_end.isoformat(),
         purge_seconds=86400,
         source_manifest_sha256="a" * 64,
-        baseline_source_sha256="b" * 64,
+        baseline_source_sha256=baseline_source_sha256,
         hypothesis_id="HES-HYPOTHESIS-001",
         multiple_testing_family=f"{family_id}-v1",
         strategy_variant_id=strategy_variant_id,
@@ -51,6 +51,7 @@ def _rows(protocol, candidate_time, *, role, baseline_ok=True):
         "observed_at": observed,
         "strategy_family_id": protocol["family_id"],
         "strategy_family_version": protocol["family_version"],
+        "strategy_variant_id": protocol.get("strategy_variant_id"),
         "source_manifest_sha256": protocol["source_manifest_sha256"],
         "preregistration_id": protocol["preregistration_id"],
         "preregistration_sha256": protocol["preregistration_sha256"],
@@ -615,6 +616,66 @@ def test_trend_breakout_subvariants_are_preregistered_and_assigned_independently
         assert assigned["strategy_variant_id"] == variant
         assert assigned["sample_role"] == "TRAIN"
 
+
+
+
+def test_trend_oos_accepts_only_release_pinned_no_trade_baseline(tmp_path, monkeypatch):
+    protocol, _, oos_start = _protocol(
+        tmp_path,
+        family_id="trend_breakout",
+        strategy_variant_id="trend_confirmation",
+        baseline_source_sha256=NO_TRADE_BASELINE_SOURCE_SHA256,
+    )
+    candidate_time = (oos_start + timedelta(seconds=5)).timestamp()
+    candidate_id = "trend-no-trade-oos-candidate"
+    candidate = {
+        "event_id": candidate_id,
+        "candidate_event_id": candidate_id,
+        "candidate_time": candidate_time,
+        "observed_at": datetime.fromtimestamp(candidate_time, tz=timezone.utc).isoformat(),
+        "strategy_family_id": "trend_breakout",
+        "strategy_family_version": protocol["family_version"],
+        "strategy_variant_id": "trend_confirmation",
+        "source_manifest_sha256": protocol["source_manifest_sha256"],
+        "preapproval_paper_eligible": True,
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+    import forward.strategy_family_oos_preregistration_v1 as oos_contract
+    real_datetime = oos_contract.datetime
+
+    class MaturedDateTime(real_datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return real_datetime.fromtimestamp(candidate_time + 120, tz=timezone.utc)
+
+    monkeypatch.setattr(oos_contract, "datetime", MaturedDateTime)
+    baseline = build_matched_baseline_event(
+        candidate_event_id=candidate_id,
+        family_id="trend_breakout",
+        family_version=protocol["family_version"],
+        candidate_time=candidate_time,
+        baseline_net_R=0.0,
+        baseline_source_sha256=NO_TRADE_BASELINE_SOURCE_SHA256,
+        baseline_observed_at=datetime.fromtimestamp(candidate_time + 60, tz=timezone.utc).isoformat(),
+        strategy_variant_id="trend_confirmation",
+    )
+    assigned = assign_family_oos_candidate(
+        candidate,
+        {protocol["preregistration_id"]: protocol},
+        {candidate_id: baseline},
+    )
+    assert assigned["sample_role"] == "OOS"
+    assert assigned["baseline_policy_id"] == NO_TRADE_BASELINE_POLICY_ID
+    outcome = dict(assigned)
+    verified = verify_family_oos_assignment(
+        outcome,
+        assigned,
+        {protocol["preregistration_id"]: protocol},
+        {candidate_id: baseline},
+    )
+    assert verified["valid"] is True
+    assert verified["sample_role"] == "OOS"
 
 def test_trend_breakout_rejects_unknown_subvariant(tmp_path):
     with pytest.raises(ValueError, match="OOS_TREND_BREAKOUT_VARIANT_INVALID"):
