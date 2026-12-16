@@ -74,7 +74,7 @@ Verified official constraints:
 - Funnel is a transport/public edge, not an identity provider. Anyone who knows the URL can reach the gateway login page; the gateway must authenticate every dashboard route independently.
 
 Chosen staging topology:
-Internet → Tailscale Funnel HTTPS :8443 → loopback gateway 127.0.0.1:8766 → existing dashboard 127.0.0.1:8765.
+Internet → Tailscale Funnel HTTPS :8443 → authenticated Unix socket /run/hes-gateway/ingress.sock → HES Gateway → existing dashboard 127.0.0.1:8765.
 
 Never point Funnel directly at port 8765. Do not expose the dashboard until the gateway's password/session layer, route allowlist, rate limits, CSRF/origin checks and platform cookie behavior pass review. Tailscale Serve on 443 remains tailnet-only for operator recovery.
 
@@ -88,7 +88,7 @@ No Funnel has been enabled and no public route exists yet. The exact hostname, a
 ## 4. Edge and origin requirements
 
 - Keep hes-readonly-dashboard.service on 127.0.0.1:8765; do not bind it to 0.0.0.0.
-- Run Tailscale Funnel only on HTTPS port 8443, targeting 127.0.0.1:8766 (the HES gateway); never target 8765 directly.
+- Run Tailscale Funnel only on HTTPS port 8443, targeting unix:/run/hes-gateway/ingress.sock; never target 8765 directly.
 - Treat Funnel as transport/public reachability only. The gateway password and short-lived session are the authentication layer; Funnel does not supply user identity or an Access policy.
 - Keep existing Tailscale Serve on 443 tailnet-only and untouched for private operator administration and recovery.
 - Do not install cloudflared, Caddy or Nginx for the first implementation; the Python gateway already enforces the route/method/query allowlist. Add another proxy only if a verified acceptance gap requires it.
@@ -126,7 +126,7 @@ Tailscale Funnel is the public transport edge only; it is not an identity provid
 1. Confirm Tailscale admin policy explicitly permits Funnel and the exact ts.net hostname.
 2. Configure the gateway password hash and public-host value through a root-only environment file; never place the plaintext password in the repository or logs.
 3. Take a recovery checkpoint and verify rollback to the current tailnet-only path.
-4. Enable Funnel only on HTTPS 8443, targeting 127.0.0.1:8766; leave Serve 443 unchanged.
+4. After explicit owner approval, enable Funnel only on HTTPS 8443, targeting unix:/run/hes-gateway/ingress.sock; leave Serve 443 unchanged.
 5. Verify unauthenticated external requests receive only the login page; every API/static path requires a valid session.
 6. Verify the correct password succeeds, wrong passwords fail, sessions expire/revoke, logout clears cookies, and rate limits and CSRF/origin checks work.
 7. Verify allowlisted routes, blocked paths, methods, query keys, body/response limits, no-store behavior and the Mother Chat token boundary.
@@ -148,7 +148,7 @@ Internet → Tailscale Funnel HTTPS :8443 → HES Gateway 127.0.0.1:8766 → exi
 
 No additional Caddy, Nginx or cloudflared proxy is required for the first implementation. The gateway is the only public application origin and must enforce exact routes/methods/query keys, block /healthz and retired routes, bound request/response sizes, and preserve original Host/Origin and HTTPS semantics for Mother Chat.
 
-Funnel is not an identity gate. The gateway password and session are mandatory on every protected route. The gateway listens only on 127.0.0.1:8766; the dashboard stays on 127.0.0.1:8765; the existing Tailscale Serve listener on 443 remains untouched. Do not trust arbitrary forwarded headers. Tailscale ingress and Host behavior must be verified before enabling Funnel.
+Funnel is not an identity gate. The gateway password and session are mandatory on every protected route. The gateway listens only on the authenticated AF_UNIX socket /run/hes-gateway/ingress.sock; the dashboard stays on 127.0.0.1:8765; the existing Tailscale Serve listener on 443 remains untouched. Do not trust arbitrary forwarded headers. Tailscale ingress and Host behavior must be verified before enabling Funnel.
 
 No package install, service creation or public exposure is authorized by this design note. The gateway code and systemd template remain drafts until exact-head CI, independent review, a recovery checkpoint and explicit owner approval.
 
@@ -211,3 +211,37 @@ The sole HES VPS was inspected without changing host configuration:
 - Port 8766 is currently not listening and the Gateway is not installed.
 
 This confirms the local-origin concern is applicable to the actual host, not merely theoretical. Before deployment, add and validate a narrowly scoped local-output/socket-owner restriction so only the verified Tailscale daemon identity can connect to TCP 8766, or implement an equivalent authenticated local ingress boundary. Preserve the existing 443 Serve path and all current firewall rules except a separately reviewed minimal rule. Test both an allowed Tailscale connection and a denied unprivileged local connection. No firewall rule was added or changed.
+
+
+## 15. Authenticated Unix-socket ingress — 2026-12-16 (supersedes TCP/PROXY v2 design)
+
+The previous TCP 127.0.0.1:8766 + PROXY v2 design is rejected and must not be deployed. Loopback identifies an address, not the process that connected; a local process could forge a PROXY v2 source address. No firewall exception or trust-on-loopback workaround is accepted.
+
+### Selected boundary
+
+Internet → Tailscale Funnel HTTPS :8443 → unix:/run/hes-gateway/ingress.sock → HES Gateway → dashboard 127.0.0.1:8765.
+
+- The gateway has no TCP listener and accepts only AF_UNIX stream connections.
+- systemd creates /run/hes-gateway as a DynamicUser-owned 0700 RuntimeDirectory; the socket is 0600. An ordinary local user cannot traverse the directory or connect.
+- Before parsing HTTP, the gateway reads SO_PEERCRED and requires the expected peer PID/UID/GID. It then reads /proc/<pid>/cgroup and requires the exact unified cgroup path configured for tailscaled.service.
+- On the current VPS, read-only checks confirmed tailscaled runs as root:root in /system.slice/tailscaled.service, and the DynamicUser-like SentinelX account can read /proc/<pid>/cgroup. The peer check fails closed if SO_PEERCRED, /proc metadata or cgroup-v2 identity is unavailable.
+- A different local process, even if it can reach the socket path, is rejected unless it has the trusted root identity and exact tailscaled systemd cgroup. Root compromise is outside this host-local threat model.
+- PROXY v2 is removed. No X-Forwarded-For, CF-* or client-supplied identity header is trusted.
+- Tailscale's HTTP-over-Unix-socket target does not supply the original client IP. Login throttling is therefore one global bucket of 10 attempts per 10 minutes, plus the existing per-session limits. Do not pretend this is per-IP throttling.
+- The dashboard remains at 127.0.0.1:8765. The existing private Serve path on 443 remains unchanged. No firewall or SSH change is required by this design.
+
+### Compatibility evidence
+
+The installed HES VPS Tailscale CLI is 1.106.6. Its read-only help explicitly supports Unix domain socket targets for Funnel. Tailscale documents PROXY protocol for TCP forwarding; current Tailscale source rejects PROXY protocol when the backend is a Unix socket. The selected HTTP reverse-proxy mode therefore uses the Unix socket without PROXY v2.
+
+References:
+- https://tailscale.com/docs/reference/tailscale-cli/funnel
+- https://github.com/tailscale/tailscale/blob/main/cmd/tailscale/cli/serve_v2.go
+- https://man7.org/linux/man-pages/man7/unix.7.html
+
+### Required negative and staging tests
+
+1. Unit/integration tests prove an ordinary local process is rejected before HTTP parsing; a mocked peer with the exact root UID/GID and tailscaled cgroup is accepted by the predicate.
+2. A real local negative test must attempt a connection from outside tailscaled.service and confirm immediate close.
+3. After explicit owner approval only, a real Funnel staging test must verify the Unix-socket route, public Host/Origin, login/session/logout, global throttling, exact route allowlist, and that Serve 443 remains unchanged.
+4. Funnel remains disabled until the real staging test and independent human review pass. No public endpoint, password, service or host firewall change is authorized by this source update.

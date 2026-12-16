@@ -1,20 +1,24 @@
 # HES Secure Gateway (staging candidate)
 
-This is a small, single-user, standard-library Python reverse proxy for the existing read-only HES dashboard.
+A small, single-user, standard-library Python gateway for the existing read-only HES dashboard.
 
 ## Security boundary
 
-- Binds only to `127.0.0.1:8766`; upstream remains `127.0.0.1:8765`.
-- Intended public edge: Tailscale Funnel on HTTPS port 8443. The current Tailscale Serve listener on 443 remains private and untouched.
-- Every dashboard request requires a separate HES gateway password session.
-- The gateway password is stored as a PBKDF2-HMAC-SHA256 hash, not plaintext.
+- The gateway has **no TCP listener**. It binds only to AF_UNIX at /run/hes-gateway/ingress.sock.
+- The socket directory is created by systemd as mode 0700; the socket is mode 0600. The DynamicUser gateway owns both. Tailscale runs as root and can connect; ordinary local users cannot traverse the directory.
+- Every accepted connection is authenticated before HTTP parsing using Linux SO_PEERCRED (peer PID/UID/GID) plus the peer's exact unified-cgroup-v2 path. The default deployment expects root:root in /system.slice/tailscaled.service. Missing credentials, unreadable /proc metadata, a different UID/GID or any other cgroup is rejected and closed.
+- The public edge is Tailscale Funnel HTTPS port 8443 targeting the Unix socket. The existing tailnet-only Tailscale Serve listener on 443 remains untouched.
+- **PROXY protocol v2 is removed.** A loopback TCP address is not process identity, and a local process must never be allowed to invent a client IP.
+- Tailscale's HTTP-over-Unix-socket proxy does not provide the original client IP to the gateway. Login throttling is therefore global: 10 attempts per 10 minutes across the gateway, not per source IP. Per-session request limits remain.
+- Every dashboard request requires a separate HES gateway password session. The password is stored as a PBKDF2-HMAC-SHA256 hash, not plaintext.
 - Sessions are random, in-memory, eight-hour cookies with Secure, HttpOnly and SameSite=Strict. Restarting the process revokes all sessions.
 - Strict exact-path/method/query allowlist; no health, retired signal, admin, execution or unknown routes.
-- Request body and response limits; per-source-IP login throttling (10 attempts per 10 minutes); per-session rate limits.
-- Requires Tailscale Funnel PROXY protocol v2. The gateway trusts source-IP metadata only from a loopback peer and rejects direct HTTP startup without this mode.
+- Request body and response limits; bounded concurrency and timeouts.
 - Forwards the original Host and Origin so the existing Mother Chat same-origin checks continue to work. It does not read or store the separate Mother Chat application token.
-- Preserves the dashboard's Content-Security-Policy and Set-Cookie headers.
+- Preserves the dashboard Content-Security-Policy and Set-Cookie headers.
 - No CORS, WebSocket, uploads, arbitrary proxy targets or order routes.
+
+The trust boundary assumes the host root account and the Tailscale daemon's systemd cgroup are trusted. A root-compromised host is outside this local-process threat model. The real Funnel staging test remains a separate release gate.
 
 ## Local validation
 
@@ -30,33 +34,45 @@ Generate a password hash interactively:
 python3 apps/hes-gateway/gateway.py --hash-password
 ```
 
-Place the hash and the exact public Host header in a root-owned environment file with mode 0600:
+Place the hash and exact public Host header in a root-owned environment file with mode 0600:
 
 ```ini
 HES_GATEWAY_PASSWORD_HASH=<generated-pbkdf2-hash>
 HES_GATEWAY_PUBLIC_HOST=<device-name>.<tailnet-name>.ts.net:8443
-HES_GATEWAY_PROXY_PROTOCOL=2
 ```
 
-Start only after the environment file, dedicated least-privilege service account, systemd unit, rollback and independent route reconciliation have been reviewed. Do not put the password/hash in Git, chat, shell history, logs or the native client.
+The systemd unit supplies the transport, socket path, trusted Tailscale cgroup and peer UID/GID. On the current HES VPS, read-only inspection confirmed tailscaled runs as root in /system.slice/tailscaled.service. If the service's ControlGroup differs on another host, update the unit only after verifying the exact value with systemctl show tailscaled.service -p ControlGroup.
+
+Do not put the password/hash in Git, chat, shell history, logs or the native client.
 
 ## Funnel staging (not enabled by this repository)
 
-After gateway authentication and tests are accepted, the separate public edge can use:
+After gateway authentication, negative local-process tests, exact-head CI and independent review are accepted — and only after explicit owner approval — the separate public edge can use:
 
 ```bash
-sudo tailscale funnel --bg --proxy-protocol=2 --tls-terminated-tcp=8443 tcp://127.0.0.1:8766
+sudo tailscale funnel --bg --https=8443 unix:/run/hes-gateway/ingress.sock
 sudo tailscale funnel status
 ```
 
-Funnel is available on all Tailscale plans but is currently beta, has non-configurable bandwidth limits, and makes the configured service reachable from the public Internet. PROXY protocol v2 is used so the gateway can rate-limit login attempts by the actual client IP instead of trusting an HTTP header. Never point it directly at dashboard port 8765. The gateway must be running and independently tested first. Port 443 remains assigned to private Tailscale Serve.
+Rollback:
 
-Official documentation: https://tailscale.com/docs/reference/tailscale-cli/funnel
+```bash
+sudo tailscale funnel --https=8443 off
+```
 
-## Important deployment blockers
+The installed Tailscale 1.106.6 CLI confirms Unix-domain-socket targets are supported. PROXY protocol is a TCP-forwarding feature and is not used with Unix socket targets. Funnel makes the configured service reachable from the public Internet; port 443 remains assigned to private Tailscale Serve. Never point Funnel directly at dashboard port 8765.
 
-- The active dashboard release route surface must be rechecked immediately before rollout; this allowlist is intentionally conservative.
-- The exact Funnel public hostname/port and PROXY v2 source-address path must be verified before setting the native app origin. The CLI currently installed on the HES VPS is Tailscale 1.106.6; read-only status confirms the existing HTTPS 443 endpoint is tailnet-only and Funnel has not been enabled.
-- Tailscale admin policy may require explicit approval to enable Funnel.
-- Native app login, cookie persistence, sign-out and chat session behavior must pass on Windows WebView2, macOS WKWebView and Android System WebView.
-- This candidate is not deployed. No service, package, firewall, Tailscale Serve or public route is changed by these source files.
+The gateway intentionally does not receive a client IP. Do not restore IP-based throttling by trusting X-Forwarded-For, arbitrary headers or a PROXY preamble. The global login limit is the safe fallback for this transport.
+
+## Required staging acceptance
+
+1. Obtain explicit owner approval before enabling any public Funnel route.
+2. Confirm tailscaled ControlGroup, UID and GID; confirm the gateway socket directory is 0700 and socket is 0600.
+3. Prove an ordinary local process cannot connect or forge an ingress identity; prove a peer outside the tailscaled cgroup is rejected.
+4. Through a real staging Funnel on HTTPS 8443, verify Host/Origin, login/session cookies, logout, route allowlist and global login throttling.
+5. Verify the existing tailnet-only Serve path on 443 remains unchanged.
+6. Disable Funnel immediately if any check fails. Do not expose dashboard port 8765.
+
+## Deployment boundary
+
+This repository change does not install the gateway, create a password hash, change the firewall, modify Tailscale Serve, enable Funnel, open a public port or change trading services. The gateway and native client remain prototypes until all security, platform and rollback gates pass.

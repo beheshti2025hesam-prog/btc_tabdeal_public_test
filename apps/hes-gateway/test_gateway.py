@@ -3,6 +3,7 @@ from pathlib import Path
 import unittest
 import os
 import socket
+import tempfile
 import threading
 from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -55,35 +56,68 @@ class GatewayPolicyTests(unittest.TestCase):
         self.assertTrue(gateway.route_allowed("GET", "/api/technical-intelligence", "symbol=ETHUSDT"))
         self.assertFalse(gateway.route_allowed("GET", "/api/technical-intelligence", "symbol=ETHUSDT&debug=1"))
 
-    def test_proxy_v2_parses_only_loopback_trusted_peer(self):
-        signature = gateway.PROXY_V2_SIGNATURE
-        ipv4_payload = bytes([203, 0, 113, 7, 127, 0, 0, 1]) + (443).to_bytes(2, "big") + (8766).to_bytes(2, "big")
-        packet = signature + bytes([0x21, 0x11]) + len(ipv4_payload).to_bytes(2, "big") + ipv4_payload
-        self.assertEqual(gateway.parse_proxy_v2("127.0.0.1", packet), ("203.0.113.7", 443))
-        with self.assertRaises(ValueError):
-            gateway.parse_proxy_v2("203.0.113.9", packet)
-        with self.assertRaises(ValueError):
-            gateway.parse_proxy_v2("127.0.0.1", b"invalid")
-        ipv6_source = bytes.fromhex("20010db8000000000000000000000007")
-        ipv6_dest = bytes.fromhex("20010db8000000000000000000000001")
-        ipv6_payload = ipv6_source + ipv6_dest + (443).to_bytes(2, "big") + (8766).to_bytes(2, "big")
-        ipv6_packet = signature + bytes([0x21, 0x21]) + len(ipv6_payload).to_bytes(2, "big") + ipv6_payload
-        self.assertEqual(gateway.parse_proxy_v2("::1", ipv6_packet), ("2001:db8::7", 443))
+    def test_tailscale_peer_requires_root_credentials_and_exact_cgroup(self):
+        left, right = socket.socketpair()
+        expected = "/system.slice/tailscaled.service"
+        try:
+            # A real local process is not trusted merely because it uses AF_UNIX.
+            self.assertFalse(gateway.is_trusted_tailscale_peer(left, expected))
+            with patch.dict(os.environ, {
+                "HES_GATEWAY_TRUSTED_PEER_UID": "0",
+                "HES_GATEWAY_TRUSTED_PEER_GID": "0",
+            }):
+                with patch.object(gateway, "_peer_credentials", return_value=(123, 0, 0)), \
+                     patch.object(gateway, "_peer_cgroup", return_value=expected):
+                    self.assertTrue(gateway.is_trusted_tailscale_peer(left, expected))
+                with patch.object(gateway, "_peer_credentials", return_value=(123, 1000, 1000)), \
+                     patch.object(gateway, "_peer_cgroup", return_value=expected):
+                    self.assertFalse(gateway.is_trusted_tailscale_peer(left, expected))
+                with patch.object(gateway, "_peer_credentials", return_value=(123, 0, 0)), \
+                     patch.object(gateway, "_peer_cgroup", return_value="/system.slice/other.service"):
+                    self.assertFalse(gateway.is_trusted_tailscale_peer(left, expected))
+        finally:
+            left.close()
+            right.close()
 
-    def test_login_rate_limit_is_per_source_and_expires(self):
+    def test_peer_cgroup_parser_reads_only_unified_cgroup_v2(self):
+        with tempfile.TemporaryDirectory() as proc_root:
+            process_dir = Path(proc_root) / "123"
+            process_dir.mkdir()
+            (process_dir / "cgroup").write_text(
+                "0::/system.slice/tailscaled.service\n", encoding="ascii"
+            )
+            self.assertEqual(gateway._peer_cgroup(123, proc_root), "/system.slice/tailscaled.service")
+            (process_dir / "cgroup").write_text(
+                "2:cpu,cpuacct:/system.slice/tailscaled.service\n", encoding="ascii"
+            )
+            self.assertIsNone(gateway._peer_cgroup(123, proc_root))
+    def test_login_rate_limit_is_global_for_funnel_and_expires(self):
         with patch.object(gateway.time, "monotonic", return_value=1000):
             for _ in range(10):
-                self.assertTrue(gateway._login_rate_ok("203.0.113.1"))
-            self.assertFalse(gateway._login_rate_ok("203.0.113.1"))
-            self.assertTrue(gateway._login_rate_ok("203.0.113.2"))
+                self.assertTrue(gateway._login_rate_ok("tailscale-funnel"))
+            self.assertFalse(gateway._login_rate_ok("tailscale-funnel"))
         with patch.object(gateway.time, "monotonic", return_value=1601):
-            self.assertTrue(gateway._login_rate_ok("203.0.113.1"))
-
-    def test_gateway_startup_fails_closed_without_proxy_protocol(self):
-        with patch.dict(os.environ, {"HES_GATEWAY_PUBLIC_HOST": "hes-test.example:8443", "HES_GATEWAY_PASSWORD_HASH": "test"}, clear=True), patch.object(gateway.sys, "argv", ["gateway.py"]):
-            with self.assertRaisesRegex(SystemExit, "HES_GATEWAY_PROXY_PROTOCOL=2 is required"):
+            self.assertTrue(gateway._login_rate_ok("tailscale-funnel"))
+    def test_gateway_startup_fails_closed_without_unix_transport(self):
+        env = {
+            "HES_GATEWAY_PUBLIC_HOST": "hes-test.example:8443",
+            "HES_GATEWAY_PASSWORD_HASH": "test",
+            "HES_GATEWAY_TRANSPORT": "tcp",
+        }
+        with patch.dict(os.environ, env, clear=True), patch.object(gateway.sys, "argv", ["gateway.py"]):
+            with self.assertRaisesRegex(SystemExit, "HES_GATEWAY_TRANSPORT=unix is required"):
                 gateway.main()
 
+    def test_gateway_startup_fails_closed_without_trusted_cgroup(self):
+        env = {
+            "HES_GATEWAY_PUBLIC_HOST": "hes-test.example:8443",
+            "HES_GATEWAY_PASSWORD_HASH": "test",
+            "HES_GATEWAY_TRANSPORT": "unix",
+            "HES_GATEWAY_SOCKET_PATH": gateway.DEFAULT_SOCKET_PATH,
+        }
+        with patch.dict(os.environ, env, clear=True), patch.object(gateway.sys, "argv", ["gateway.py"]):
+            with self.assertRaisesRegex(SystemExit, "HES_GATEWAY_TRUSTED_PEER_CGROUP is required"):
+                gateway.main()
     def test_password_hash_verifies_and_is_salted(self):
         first = gateway.password_hash("correct horse battery staple 2026")
         second = gateway.password_hash("correct horse battery staple 2026")
@@ -253,57 +287,58 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
         self.assertEqual(status, 403)
 
 
-    def test_bounded_server_consumes_proxy_v2_and_enforces_per_ip_limit(self):
-        server = gateway.BoundedHTTPServer(("127.0.0.1", 0), gateway.Handler)
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        signature = gateway.PROXY_V2_SIGNATURE
-        address = bytes([203, 0, 113, 7, 127, 0, 0, 1]) + (443).to_bytes(2, "big") + (8766).to_bytes(2, "big")
-        preamble = signature + bytes([0x21, 0x11]) + len(address).to_bytes(2, "big") + address
-        body = b"password=wrong"
-        request = (
-            b"POST /_hes/login HTTP/1.1\r\n"
-            + ("Host: " + self.host + "\r\n").encode()
-            + ("Origin: https://" + self.host + "\r\n").encode()
-            + b"Content-Type: application/x-www-form-urlencoded\r\n"
-            + ("Content-Length: " + str(len(body)) + "\r\n").encode()
-            + b"Connection: close\r\n\r\n"
-            + body
-        )
-        try:
-            with patch.dict(os.environ, {"HES_GATEWAY_PROXY_PROTOCOL": "2"}):
-                statuses = []
-                for _ in range(11):
-                    with socket.create_connection(server.server_address, timeout=5) as conn:
-                        conn.sendall(preamble + request)
-                        conn.settimeout(5)
-                        response = conn.recv(512)
-                        self.assertTrue(response.startswith(b"HTTP/1.0 "), bytes(response[:100]))
-                        statuses.append(int(response.split(b" ", 2)[1]))
-            self.assertEqual(statuses[:10], [401] * 10)
-            self.assertEqual(statuses[10], 429)
-            self.assertEqual(len(gateway.LOGIN_EVENTS["203.0.113.7"]), 10)
-            self.assertNotIn("127.0.0.1", gateway.LOGIN_EVENTS)
-        finally:
-            server.shutdown()
-            server.server_close()
-            thread.join(timeout=2)
-
-    def test_bounded_server_rejects_missing_proxy_preamble(self):
-        server = gateway.BoundedHTTPServer(("127.0.0.1", 0), gateway.Handler)
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
-            with patch.dict(os.environ, {"HES_GATEWAY_PROXY_PROTOCOL": "2"}):
-                with socket.create_connection(server.server_address, timeout=5) as conn:
-                    conn.sendall(b"GET / HTTP/1.1\r\nHost: " + self.host.encode() + b"\r\n\r\n")
+    def test_bounded_unix_server_rejects_untrusted_local_process(self):
+        with tempfile.TemporaryDirectory() as directory:
+            socket_path = str(Path(directory) / "ingress.sock")
+            server = gateway.BoundedUnixHTTPServer(
+                socket_path, gateway.Handler,
+                expected_cgroup="/system.slice/tailscaled.service",
+            )
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+                    conn.connect(socket_path)
+                    conn.sendall(
+                        b"GET / HTTP/1.1\r\n"
+                        b"Host: hes-test.example.ts.net:8443\r\n"
+                        b"Connection: close\r\n\r\n"
+                    )
                     conn.settimeout(5)
                     self.assertEqual(conn.recv(4096), b"")
-        finally:
-            server.shutdown()
-            server.server_close()
-            thread.join(timeout=2)
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=2)
 
+    def test_bounded_unix_server_processes_only_authenticated_peer(self):
+        with tempfile.TemporaryDirectory() as directory:
+            socket_path = str(Path(directory) / "ingress.sock")
+            server = gateway.BoundedUnixHTTPServer(
+                socket_path, gateway.Handler,
+                expected_cgroup="/system.slice/tailscaled.service",
+            )
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                with patch.dict(os.environ, {
+                    "HES_GATEWAY_PUBLIC_HOST": "hes-test.example.ts.net:8443",
+                    "HES_GATEWAY_PASSWORD_HASH": "test",
+                }), patch.object(gateway, "is_trusted_tailscale_peer", return_value=True):
+                    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+                        conn.connect(socket_path)
+                        conn.sendall(
+                            b"GET / HTTP/1.1\r\n"
+                            b"Host: hes-test.example.ts.net:8443\r\n"
+                            b"Connection: close\r\n\r\n"
+                        )
+                        conn.settimeout(5)
+                        response = conn.recv(4096)
+                        self.assertIn(b"303", response)
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=2)
 
 if __name__ == "__main__":
     unittest.main()

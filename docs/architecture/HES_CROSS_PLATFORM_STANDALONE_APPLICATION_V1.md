@@ -181,3 +181,12 @@ The exact-head client CI at source SHA 4563a343f9bd1ec525a9b58f2d9914eefad75a91 
 ## 13. Exact HES origin pin and client URL tests — 2026-12-15
 
 The native bootstrap and Rust validator pin the first deployment to the existing Tailscale hostname `hes-app.tail27d155.ts.net`; arbitrary public domains and DNS aliases are rejected. Only HTTPS 443 and the dedicated Funnel candidate port 8443 are accepted. Changing the server hostname requires a reviewed client update. The pure ES-module URL policy passed 4/4 Node tests and the main JavaScript syntax check passed. The Rust client now uses the documented Tauri 2 mobile entry point in `lib.rs`, with desktop `main.rs` delegating to the same shared library. Cross-platform CI passed at source SHA 4563a343f9bd1ec525a9b58f2d9914eefad75a91; the documentation-only commit after that run still needs a fresh exact-head check.
+
+
+## 12. Gateway ingress trust-boundary update — 2026-12-16
+
+The original loopback TCP port 8766 plus PROXY v2 proposal is superseded. The gateway now uses only the AF_UNIX socket /run/hes-gateway/ingress.sock. systemd creates a 0700 DynamicUser-owned runtime directory and the socket is 0600. The gateway authenticates each connecting peer using SO_PEERCRED plus the exact root UID/GID and unified cgroup-v2 path of tailscaled.service before parsing HTTP.
+
+The current VPS read-only preflight confirms tailscaled runs as root in /system.slice/tailscaled.service and the installed Tailscale 1.106.6 CLI supports Unix socket Funnel targets. PROXY v2 is not used with Unix sockets. Since the original client IP is not propagated, login throttling is global (10 attempts per 10 minutes), not per IP. No forwarded client-IP header is trusted.
+
+The public staging command, not executed by this change, is: sudo tailscale funnel --bg --https=8443 unix:/run/hes-gateway/ingress.sock. Existing tailnet-only Serve on 443 remains unchanged. Funnel stays disabled until explicit owner approval, real staging verification, negative local-process testing, exact-head CI and independent human review.

@@ -5,12 +5,13 @@ from __future__ import annotations
 from collections import defaultdict, deque
 from http.client import HTTPConnection
 from http.cookies import SimpleCookie
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-import base64, hashlib, hmac, ipaddress, json, os, secrets, struct, sys, time
+from http.server import BaseHTTPRequestHandler
+import base64, hashlib, hmac, json, os, secrets, socket, socketserver, stat, struct, sys, time
+from pathlib import Path
 from threading import BoundedSemaphore, RLock
 from urllib.parse import parse_qsl, urlsplit
 
-BIND_HOST, BIND_PORT = "127.0.0.1", 8766
+DEFAULT_SOCKET_PATH = "/run/hes-gateway/ingress.sock"
 UPSTREAM_HOST, UPSTREAM_PORT = "127.0.0.1", 8765
 SESSION_COOKIE = "hes_gateway_session"
 SESSION_TTL = 8 * 60 * 60
@@ -38,7 +39,6 @@ SESSIONS = {}
 REQUEST_EVENTS = defaultdict(deque)
 LOGIN_SEMAPHORE = BoundedSemaphore(1)
 LOGIN_EVENTS = defaultdict(deque)
-PROXY_V2_SIGNATURE = bytes.fromhex('0d0a0d0a000d0a515549540a')
 
 
 def validate_query(path: str, raw: str) -> bool:
@@ -197,28 +197,47 @@ def _login_rate_ok(address):
         return True
 
 
-def parse_proxy_v2(peer_ip, packet):
+def _peer_credentials(conn):
+    if not hasattr(socket, "SO_PEERCRED"):
+        return None
+    size = struct.calcsize("3i")
     try:
-        if not ipaddress.ip_address(peer_ip).is_loopback:
-            raise ValueError("untrusted proxy peer")
-    except ValueError as exc:
-        raise ValueError("untrusted proxy peer") from exc
-    if len(packet) < 16 or packet[:12] != PROXY_V2_SIGNATURE:
-        raise ValueError("invalid PROXY v2 signature")
-    version_command, family_protocol, length = struct.unpack("!BBH", packet[12:16])
-    if version_command != 0x21 or length > 512 or len(packet) != 16 + length:
-        raise ValueError("invalid PROXY v2 header")
-    payload = packet[16:]
-    if family_protocol == 0x11 and length >= 12:
-        source = str(ipaddress.ip_address(payload[:4]))
-        port = struct.unpack("!H", payload[8:10])[0]
-    elif family_protocol == 0x21 and length >= 36:
-        source = str(ipaddress.ip_address(payload[:16]))
-        port = struct.unpack("!H", payload[32:34])[0]
-    else:
-        raise ValueError("unsupported PROXY v2 address family")
-    return source, port
+        raw = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, size)
+        if len(raw) != size:
+            return None
+        return struct.unpack("3i", raw)
+    except (OSError, AttributeError, struct.error):
+        return None
 
+
+def _peer_cgroup(pid, proc_root="/proc"):
+    try:
+        lines = Path(proc_root, str(pid), "cgroup").read_text(encoding="ascii").splitlines()
+    except (OSError, UnicodeError):
+        return None
+    for line in lines:
+        parts = line.split(":", 2)
+        if len(parts) == 3 and parts[0] == "0" and parts[1] == "":
+            return parts[2]
+    return None
+
+
+def is_trusted_tailscale_peer(conn, expected_cgroup=None, proc_root="/proc"):
+    expected_cgroup = (expected_cgroup or os.environ.get("HES_GATEWAY_TRUSTED_PEER_CGROUP", "")).strip()
+    if not expected_cgroup.startswith("/") or expected_cgroup == "/" or ".." in expected_cgroup.split("/"):
+        return False
+    try:
+        expected_uid = int(os.environ.get("HES_GATEWAY_TRUSTED_PEER_UID", "0"))
+        expected_gid = int(os.environ.get("HES_GATEWAY_TRUSTED_PEER_GID", "0"))
+    except ValueError:
+        return False
+    credentials = _peer_credentials(conn)
+    if credentials is None:
+        return False
+    pid, uid, gid = credentials
+    if pid <= 1 or uid != expected_uid or gid != expected_gid:
+        return False
+    return _peer_cgroup(pid, proc_root) == expected_cgroup
 
 LOGIN_HTML = """<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>ورود امن | HES</title>
@@ -229,13 +248,38 @@ LOGIN_HTML = """<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8">
 <button type="submit">ورود امن</button></form><small>اتصال رمزگذاری‌شده · دسترسی فقط‌خواندنی · بدون امکان ثبت سفارش</small></main></html>""".encode("utf-8")
 
 
-class BoundedHTTPServer(ThreadingHTTPServer):
+class BoundedUnixHTTPServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
     daemon_threads = True
+    block_on_close = False
     request_queue_size = 32
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, socket_path, RequestHandlerClass, expected_cgroup=None):
         self._slots = BoundedSemaphore(32)
-        super().__init__(*args, **kwargs)
+        self._socket_path = os.path.abspath(socket_path)
+        self.expected_cgroup = (expected_cgroup or os.environ.get("HES_GATEWAY_TRUSTED_PEER_CGROUP", "")).strip()
+        if not self.expected_cgroup.startswith("/") or self.expected_cgroup == "/":
+            raise ValueError("trusted Tailscale systemd cgroup is required")
+        parent = os.path.dirname(self._socket_path)
+        parent_stat = os.stat(parent, follow_symlinks=False)
+        if (not stat.S_ISDIR(parent_stat.st_mode)
+                or parent_stat.st_uid != os.geteuid()
+                or stat.S_IMODE(parent_stat.st_mode) & 0o077):
+            raise PermissionError("gateway socket directory must be owned by the gateway user and mode 0700")
+        if os.path.lexists(self._socket_path):
+            raise FileExistsError("gateway socket path already exists")
+        super().__init__(self._socket_path, RequestHandlerClass)
+        os.chmod(self._socket_path, 0o600)
+
+    def server_close(self):
+        path = getattr(self, "_socket_path", None)
+        super().server_close()
+        if path:
+            try:
+                info = os.lstat(path)
+                if stat.S_ISSOCK(info.st_mode) and info.st_uid == os.geteuid():
+                    os.unlink(path)
+            except FileNotFoundError:
+                pass
 
     def process_request(self, request, client_address):
         if not self._slots.acquire(blocking=False):
@@ -249,36 +293,16 @@ class BoundedHTTPServer(ThreadingHTTPServer):
 
     def process_request_thread(self, request, client_address):
         try:
-            if os.environ.get("HES_GATEWAY_PROXY_PROTOCOL") == "2":
-                try:
-                    request.settimeout(3)
-                    prefix = bytearray()
-                    while len(prefix) < 16:
-                        chunk = request.recv(16 - len(prefix))
-                        if not chunk:
-                            raise ValueError("truncated PROXY v2 header")
-                        prefix.extend(chunk)
-                    if prefix[:12] != PROXY_V2_SIGNATURE:
-                        raise ValueError("invalid PROXY v2 signature")
-                    length = struct.unpack("!H", prefix[14:16])[0]
-                    if length > 512:
-                        raise ValueError("oversized PROXY v2 header")
-                    payload = bytearray()
-                    while len(payload) < length:
-                        chunk = request.recv(length - len(payload))
-                        if not chunk:
-                            raise ValueError("truncated PROXY v2 address")
-                        payload.extend(chunk)
-                    source, port = parse_proxy_v2(client_address[0], bytes(prefix + payload))
-                    client_address = (source, port)
-                    request.settimeout(10)
-                except Exception:
-                    self.shutdown_request(request)
-                    return
+            request.settimeout(3)
+            if not is_trusted_tailscale_peer(request, self.expected_cgroup):
+                self.shutdown_request(request)
+                return
+            request.settimeout(10)
             super().process_request_thread(request, client_address)
+        except Exception:
+            self.shutdown_request(request)
         finally:
             self._slots.release()
-
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "HES-Secure-Gateway"
@@ -334,10 +358,8 @@ class Handler(BaseHTTPRequestHandler):
         return token if _session_valid(token) else None
 
     def server_login_rate_ok(self):
-        address = self.client_address[0]
-        if os.environ.get("HES_GATEWAY_PROXY_PROTOCOL") != "2":
-            address = "127.0.0.1"
-        return _login_rate_ok(address)
+        # Funnel-to-Unix-socket mode intentionally does not trust or receive client IP headers.
+        return _login_rate_ok("tailscale-funnel")
 
     def do_GET(self):
         expected = os.environ.get("HES_GATEWAY_PUBLIC_HOST", "").strip()
@@ -504,10 +526,19 @@ def main():
         raise SystemExit("Usage: gateway.py [--hash-password]")
     if not os.environ.get("HES_GATEWAY_PUBLIC_HOST") or not os.environ.get("HES_GATEWAY_PASSWORD_HASH"):
         raise SystemExit("HES_GATEWAY_PUBLIC_HOST and HES_GATEWAY_PASSWORD_HASH are required.")
-    if os.environ.get("HES_GATEWAY_PROXY_PROTOCOL") != "2":
-        raise SystemExit("HES_GATEWAY_PROXY_PROTOCOL=2 is required; direct public HTTP mode is disabled.")
-    BoundedHTTPServer((BIND_HOST, BIND_PORT), Handler).serve_forever()
-
+    if os.environ.get("HES_GATEWAY_TRANSPORT") != "unix":
+        raise SystemExit("HES_GATEWAY_TRANSPORT=unix is required; TCP and PROXY protocol ingress are disabled.")
+    socket_path = os.environ.get("HES_GATEWAY_SOCKET_PATH", "").strip()
+    if socket_path != DEFAULT_SOCKET_PATH:
+        raise SystemExit("HES_GATEWAY_SOCKET_PATH must be " + DEFAULT_SOCKET_PATH + ".")
+    trusted_cgroup = os.environ.get("HES_GATEWAY_TRUSTED_PEER_CGROUP", "").strip()
+    if not trusted_cgroup:
+        raise SystemExit("HES_GATEWAY_TRUSTED_PEER_CGROUP is required.")
+    server = BoundedUnixHTTPServer(socket_path, Handler, expected_cgroup=trusted_cgroup)
+    try:
+        server.serve_forever()
+    finally:
+        server.server_close()
 
 if __name__ == "__main__":
     main()
