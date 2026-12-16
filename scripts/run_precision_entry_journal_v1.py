@@ -17,6 +17,7 @@ from forward.forward_journal_v1 import ForwardJournalV1
 from forward.sealed_jsonl_segments_v1 import read_jsonl_records
 from forward.global_market_data_reader_v1 import read_closed_candles
 from forward.precision_entry_engine_v1 import evaluate_precision_entry
+from core.risk.decimal_math import ratio_meets_minimum_with_tolerance
 from forward.precision_entry_setup_link_v1 import resolve_precision_setup_context
 from web.strategy_v2_dashboard_view import read_strategy_v2_dashboard
 
@@ -96,13 +97,47 @@ def build_precision_event(*, setup_context: Mapping[str, Any], candle: Mapping[s
 
 
 def build_paper_candidate(*, setup_context: Mapping[str, Any], candle: Mapping[str, Any],
-                          observed_at: datetime) -> dict:
+                          ready_event: Mapping[str, Any], observed_at: datetime) -> dict | None:
+    """Bind the paper entry to the next 1m open after a witnessed READY close."""
     setup_id = setup_context["setup_id"]
     direction = setup_context.get("direction")
     market_regime = setup_context.get("market_regime")
     if market_regime not in ("UPTREND", "DOWNTREND") or (direction == "LONG" and market_regime != "UPTREND") or (direction == "SHORT" and market_regime != "DOWNTREND"):
         raise ValueError("PRECISION_ENTRY_MARKET_REGIME_INVALID")
-    entry_time = int(candle["close_time"])
+    entry_time = candle.get("open_time")
+    if (
+        candle.get("schema") != "hes_global_candle_v1"
+        or candle.get("source") != "gateio_public_spot"
+        or candle.get("symbol") != "BTC_USDT"
+        or candle.get("timeframe") != "1m"
+        or candle.get("closed") is not True
+        or type(entry_time) is not int
+        or candle.get("close_time") != entry_time + 60
+        or ready_event.get("decision") != "READY"
+        or ready_event.get("setup_id") != setup_id
+        or ready_event.get("candle_close_time") != entry_time
+        or ready_event.get("direction") != direction
+        or ready_event.get("market_regime") != market_regime
+        or ready_event.get("setup_context") != dict(setup_context)
+        or ready_event.get("setup_context_sha256") != setup_context.get("evidence_sha256")
+        or not isinstance(ready_event.get("event_id"), str)
+        or not isinstance(ready_event.get("evidence_sha256"), str)
+        or len(ready_event.get("evidence_sha256", "")) != 64
+    ):
+        raise ValueError("PRECISION_ENTRY_NEXT_OPEN_READY_EVENT_LINK_INVALID")
+    entry = float(candle["open"])
+    stop = float(setup_context["stop_price"])
+    target = float(setup_context["target_price"])
+    low = float(setup_context["entry_zone_low"])
+    high = float(setup_context["entry_zone_high"])
+    risk = abs(entry - stop)
+    if (
+        not all(map(lambda value: value > 0, (entry, stop, target, low, high)))
+        or not low <= entry <= high
+        or risk <= 0
+        or not ratio_meets_minimum_with_tolerance(abs(target - entry), risk, 3.0, 1e-12)
+    ):
+        return None
     event_id = "hes-precision-paper:" + hashlib.sha256(f"{setup_id}|{entry_time}".encode()).hexdigest()[:32]
     return {
         "schema": "hes_precision_entry_paper_candidate_v1",
@@ -118,9 +153,16 @@ def build_paper_candidate(*, setup_context: Mapping[str, Any], candle: Mapping[s
         "direction": direction,
         "market_regime": market_regime,
         "entry_time": entry_time,
-        "entry_price": float(candle["close"]),
-        "stop_price": float(setup_context["stop_price"]),
-        "target_price": float(setup_context["target_price"]),
+        "entry_price": entry,
+        "entry_semantics": "NEXT_1M_OPEN_AFTER_READY_CLOSE",
+        "decision_event_id": ready_event["event_id"],
+        "decision_event_sha256": ready_event["evidence_sha256"],
+        "entry_candle": dict(candle),
+        "entry_candle_sha256": _hash(dict(candle)),
+        "short_economics_validated": False if direction == "SHORT" else None,
+        "short_economics_evidence_sha256": None,
+        "stop_price": stop,
+        "target_price": target,
         "max_hold_seconds": MAX_HOLD_SECONDS,
         "paper_only": True,
         "preapproval_paper_eligible": True,
@@ -139,13 +181,23 @@ def resolve_candidate(candidate: Mapping[str, Any], candles: list[dict]) -> dict
     entry = float(candidate["entry_price"])
     stop = float(candidate["stop_price"])
     target = float(candidate["target_price"])
+    entry_candle = candidate.get("entry_candle")
+    if (
+        candidate.get("entry_semantics") != "NEXT_1M_OPEN_AFTER_READY_CLOSE"
+        or not isinstance(entry_candle, Mapping)
+        or candidate.get("entry_candle_sha256") != _hash(dict(entry_candle))
+        or entry_candle.get("open_time") != entry_time
+        or entry_candle.get("close_time") != entry_time + 60
+        or not math.isclose(float(entry_candle.get("open", 0)), entry, rel_tol=1e-12, abs_tol=1e-10)
+    ):
+        return None
     deadline = entry_time + int(candidate.get("max_hold_seconds", MAX_HOLD_SECONDS))
     future = [bar for bar in candles if int(bar["close_time"]) > entry_time]
     if not future:
         return None
     expected_open = entry_time
     risk = abs(entry - stop)
-    if risk <= 0:
+    if risk <= 0 or _hash(dict(future[0])) != candidate.get("entry_candle_sha256"):
         return None
     for bar in future:
         open_time = int(bar["open_time"])
@@ -188,6 +240,12 @@ def resolve_candidate(candidate: Mapping[str, Any], candles: list[dict]) -> dict
             "reason": reason,
             "entry_time": entry_time,
             "entry_price": entry,
+            "entry_semantics": candidate.get("entry_semantics"),
+            "decision_event_id": candidate.get("decision_event_id"),
+            "decision_event_sha256": candidate.get("decision_event_sha256"),
+            "entry_candle_sha256": candidate.get("entry_candle_sha256"),
+            "short_economics_validated": candidate.get("short_economics_validated"),
+            "short_economics_evidence_sha256": candidate.get("short_economics_evidence_sha256"),
             "exit_close_time": close_time,
             "exit_price": exit_price,
             "gross_r": round(gross_r, 8),
