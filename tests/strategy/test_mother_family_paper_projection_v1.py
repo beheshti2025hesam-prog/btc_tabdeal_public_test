@@ -108,6 +108,7 @@ def test_mother_candidate_projects_once_into_existing_preapproval_paper_ledger(t
     assert baseline_rows[0]["baseline_policy_id"] == NO_TRADE_BASELINE_POLICY_ID
     assert baseline_rows[0]["baseline_net_R"] == 0.0
     assert row["baseline_match_id"] == baseline_rows[0]["baseline_match_id"]
+    assert row["baseline_evidence_status"] == "MATCHED"
 
 
 def test_mother_candidate_projection_rejects_live_authority_or_unwitnessed_rows(tmp_path, monkeypatch):
