@@ -668,6 +668,29 @@ def test_unprovenanced_family_paper_projection_is_excluded_from_precision_setup_
     assert result["resolved_closed_trade_count"] == 100
 
 
+
+
+def test_precision_event_digest_binds_the_exact_closed_signal_candle(tmp_path):
+    base, _, _ = write_artifacts(tmp_path)
+    ledger = base / "precision_entry_events_v1.jsonl"
+    rows = [json.loads(line) for line in ledger.read_text().splitlines() if line.strip()]
+    rows[0]["candle_evidence"]["close"] = "99.9"
+    ledger.write_text("".join(json.dumps(row, sort_keys=True) + "\\n" for row in rows), encoding="utf-8")
+    result = evaluate(tmp_path)
+    assert result["precision_entry_ledger"]["invalid_event_records"] == 1
+    assert "INVALID_PRECISION_EVENT_RECORDS" in result["reasons"]
+
+
+def test_precision_candidate_digest_binds_the_next_open_entry_candle(tmp_path):
+    base, _, _ = write_artifacts(tmp_path)
+    ledger = base / "precision_entry_candidates_v1.jsonl"
+    rows = [json.loads(line) for line in ledger.read_text().splitlines() if line.strip()]
+    rows[0]["entry_candle"]["open"] = "100.1"
+    ledger.write_text("".join(json.dumps(row, sort_keys=True) + "\\n" for row in rows), encoding="utf-8")
+    result = evaluate(tmp_path)
+    assert result["precision_entry_ledger"]["invalid_candidate_records"] == 1
+    assert "INVALID_PRECISION_CANDIDATE_RECORDS" in result["reasons"]
+
 def test_short_three_r_geometry_survives_binary_float_boundary_in_all_ledgers():
     observed = START
     setup_id = "hes-setup-BTC_USDT-15m-float-boundary-SHORT"
