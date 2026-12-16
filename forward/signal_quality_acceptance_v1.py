@@ -63,7 +63,7 @@ def load_contract(root: str | Path) -> tuple[dict, str]:
     contract = json.loads(raw.decode("utf-8"))
     if contract.get("schema") != "hes_signal_quality_acceptance_v1":
         raise ValueError("unsupported signal-quality contract schema")
-    if contract.get("version") != "1.0.0":
+    if contract.get("version") != "1.1.0":
         raise ValueError("unsupported signal-quality contract version")
     gate = contract.get("paper_performance_gate", {})
     constraints = contract.get("signal_constraints", {})
