@@ -65,3 +65,11 @@ def test_snapshot_accepts_only_observed_or_earlier_structure():
     assert snapshot.last_high == high
     assert snapshot.last_low == low
     assert snapshot.regime == "UPTREND"
+
+
+def test_snapshot_rejects_future_causal_confirmation_timestamp():
+    future_confirmed = SwingPoint(
+        "SWING_HIGH", Decimal("110"), T0, 3, T2
+    )
+    with pytest.raises(ValueError, match="causally_confirmed_at is after observed_at"):
+        build_snapshot(T1, [future_confirmed], ["HH"], [])

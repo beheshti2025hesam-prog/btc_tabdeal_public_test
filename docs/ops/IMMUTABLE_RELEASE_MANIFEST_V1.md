@@ -39,3 +39,13 @@ The tests cover exact Git-tree membership, ignored runtime cache files, idempote
 ## Recovery boundary
 
 A missing or invalid manifest is an operational integrity failure. The healthcheck must not bypass this gate or restart workers to work around it. Restore the missing deployment artifact only after proving that every tracked release file exactly matches the recorded Git commit; otherwise deploy a separately verified release.
+
+
+## Independent application and dashboard release pointers
+
+The production topology may intentionally keep `current` and `precision-current` on an application release while `dashboard-current` remains pinned to a separately accepted visual-first dashboard release.
+
+- Application promotion must use `switch_application_release_pointers` (or `switch_release_pointers`, which now updates only `current` and `precision-current`). It must never change `dashboard-current`.
+- The dashboard release is promoted separately through the dashboard security/release runbook after its own exact-head desktop/mobile, RTL/LTR, asset, API, and security acceptance.
+- Capture `snapshot_pointers` before either transaction. For rollback to a mixed pointer topology, use `restore_pointer_snapshot`; do not use a single-release rollback that would unify the dashboard and application pointers.
+- The application transaction rejects `dashboard-current` as a target. This is intentional fail-closed protection against silently replacing the approved visual baseline with an older dashboard bundled in a general application release.

@@ -4,13 +4,13 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 from decimal import Decimal, localcontext
 from typing import Any
-from .market_structure_v1 import SwingPoint, infer_regime
+from .market_structure_regime_policy_v2 import assess_structure_regime_v2, VERSION as REGIME_POLICY_VERSION
 from .candle_normalizer_v1 import Candle15m
-from .structure_policy_v1 import confirm_swings_v1, label_confirmed_swings_v1, build_structure_events_v1
+from .structure_policy_v1 import confirm_swings_v1, label_confirmed_swings_v1, build_structure_events_v1, PROVENANCE_CONTRACT_VERSION
 from .opportunity_policy_v1 import OpportunityPolicyV1
 from .opportunity_detector_v1 import OpportunityDetectorV1
 from core.risk.position_sizing import PositionSizingInput, size_position
-from core.risk.decimal_math import as_finite_decimal, ratio_meets_minimum
+from core.risk.decimal_math import as_finite_decimal, ratio_meets_minimum_with_tolerance
 import json
 from pathlib import Path
 from .opportunity_detector_v1 import OpportunityCandidate
@@ -21,43 +21,111 @@ from .risk_policy_v1 import RiskPolicyV1
 from .strategy_family_router_v1 import route_strategy_family
 from .strategy_family_context_v1 import build_strategy_family_context, verify_strategy_family_context
 
-PIPELINE_VERSION = "hes-strategy-gate-pipeline-v1.0.2"
+PIPELINE_VERSION = "hes-strategy-gate-pipeline-v1.2.0"
 
 def _dt(value: Any) -> datetime:
-    if isinstance(value, datetime): return value.astimezone(timezone.utc)
-    if isinstance(value, (int,float)): return datetime.fromtimestamp(value, timezone.utc)
-    return datetime.fromisoformat(str(value).replace("Z","+00:00")).astimezone(timezone.utc)
+    """Normalize supported timestamps to UTC without guessing naive local time."""
+    if isinstance(value, datetime):
+        parsed = value
+    elif isinstance(value, (int, float)) and not isinstance(value, bool):
+        return datetime.fromtimestamp(value, timezone.utc)
+    elif isinstance(value, str):
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    else:
+        raise TypeError("timestamp must be an aware datetime, ISO-8601 string, or Unix timestamp")
+
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise ValueError("timestamp must be timezone-aware")
+    return parsed.astimezone(timezone.utc)
+
+
+def _valid_event_provenance(item: dict[str, Any], observed_at: datetime) -> bool:
+    """Require ordered, timezone-aware reference, causal and observation times."""
+    try:
+        values = []
+        for key in ("reference_candle_time", "causally_confirmed_at", "observed_at"):
+            raw = item.get(key)
+            if isinstance(raw, datetime):
+                parsed = raw
+            else:
+                parsed = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+            if parsed.tzinfo is None or parsed.utcoffset() is None:
+                return False
+            values.append(parsed.astimezone(timezone.utc))
+        reference_time, causal_time, event_observed_at = values
+        return reference_time <= causal_time <= event_observed_at <= observed_at
+    except (AttributeError, TypeError, ValueError):
+        return False
 
 def inspect_structure(rows, observed_at):
-    """Use the versioned causal swing policy; only contiguous, closed 15m candles count."""
-    obs=_dt(observed_at)
-    candles=[]
-    for i,row in enumerate(rows):
-        close_time=_dt(row["close_time"]); open_time=_dt(row["open_time"])
+    """Use causal pivots plus versioned directional-event regime policy v2."""
+    obs = _dt(observed_at)
+    candles = []
+    for i, row in enumerate(rows):
+        close_time = _dt(row["close_time"])
+        open_time = _dt(row["open_time"])
         if close_time > obs or row.get("closed") is False:
             continue
-        candles.append(Candle15m("BTC_USDT","15m",open_time,close_time,
-            Decimal(str(row["open"])),Decimal(str(row["high"])),Decimal(str(row["low"])),
-            Decimal(str(row["close"])),Decimal(str(row.get("volume",0))),0,i,i,open_time,close_time))
-    swings=confirm_swings_v1(candles,observed_at=obs)
-    labeled=label_confirmed_swings_v1(swings)
-    labels=[label for _,label in labeled if label != "UNCLASSIFIED"]
-    regime=infer_regime(labels)
-    events=build_structure_events_v1(swings,observed_at=obs)
-    # Expose only concrete directional BOS/CHOCH events; ambiguous None events stay diagnostic.
-    directional=[]
-    for e in events:
-        if e.event in ("BOS","CHOCH") and e.direction in ("BULLISH","BEARISH"):
-            directional.append((e.event,e.direction))
-    last_high=next((x for x in reversed(swings) if x.kind=="SWING_HIGH"),None)
-    last_low=next((x for x in reversed(swings) if x.kind=="SWING_LOW"),None)
-    event_names=[f"{kind}_{direction}" for kind,direction in directional]
-    return {"observed_at":obs.isoformat(),"status":"OBSERVED" if swings else "UNKNOWN",
-            "regime":regime,"labels":labels[-8:],"swing_count":len(swings),
-            "last_swing_high":str(last_high.price) if last_high else None,
-            "last_swing_low":str(last_low.price) if last_low else None,
-            "events":event_names,"policy_note":"Versioned causal swing policy; pivot requires two right-side closed contiguous candles."}
+        candles.append(
+            Candle15m(
+                "BTC_USDT", "15m", open_time, close_time,
+                Decimal(str(row["open"])), Decimal(str(row["high"])),
+                Decimal(str(row["low"])), Decimal(str(row["close"])),
+                Decimal(str(row.get("volume", 0))), 0, i, i, open_time, close_time,
+            )
+        )
+    swings = confirm_swings_v1(candles, observed_at=obs)
+    labeled = label_confirmed_swings_v1(swings)
+    labels = [label for _, label in labeled if label != "UNCLASSIFIED"]
+    events = build_structure_events_v1(swings, observed_at=obs)
 
+    # Expose only concrete directional BOS/CHOCH events; ambiguous None events stay diagnostic.
+    directional = []
+    for event in events:
+        if event.event in ("BOS", "CHOCH") and event.direction in ("BULLISH", "BEARISH"):
+            directional.append((event.event, event.direction))
+    event_names = [f"{kind}_{direction}" for kind, direction in directional]
+    event_evidence = [
+        {
+            "event": event.event,
+            "direction": event.direction,
+            "reference_candle_time": event.reference_candle_time.isoformat(),
+            "causally_confirmed_at": (
+                event.causally_confirmed_at.isoformat()
+                if event.causally_confirmed_at is not None else None
+            ),
+            "observed_at": event.observed_at.isoformat(),
+            "reference_price": str(event.reference_price),
+            "reason": event.reason,
+        }
+        for event in events
+        if event.event in ("BOS", "CHOCH") and event.direction in ("BULLISH", "BEARISH")
+    ]
+    regime_evidence = assess_structure_regime_v2(labels, event_names)
+    regime = regime_evidence["regime"]
+
+    last_high = next((x for x in reversed(swings) if x.kind == "SWING_HIGH"), None)
+    last_low = next((x for x in reversed(swings) if x.kind == "SWING_LOW"), None)
+    return {
+        "observed_at": obs.isoformat(),
+        "status": "OBSERVED" if swings else "UNKNOWN",
+        "regime": regime,
+        "regime_policy_version": REGIME_POLICY_VERSION,
+        "regime_evidence": regime_evidence,
+        "labels": labels[-8:],
+        "swing_count": len(swings),
+        "last_swing_high": str(last_high.price) if last_high else None,
+        "last_swing_low": str(last_low.price) if last_low else None,
+        "events": event_names,
+        "event_evidence": event_evidence,
+        "event_provenance_contract_version": PROVENANCE_CONTRACT_VERSION,
+        "event_freshness_policy_status": "NOT_APPROVED_PENDING_DATA_VALIDATION",
+        "policy_note": (
+            "Versioned causal swing policy v2: pivots require two right-side closed contiguous candles; "
+            "regime uses the latest same-kind swing pair; BOS/CHOCH remains separate confirmation evidence. "
+            "Mixed/expanding structure is UNKNOWN, not RANGE."
+        ),
+    }
 def evaluate_confirmation_evidence(*, proposal, structure, source, symbol, observed_at):
     """Run the independent opportunity and confirmation specialists only."""
     obs = _dt(observed_at)
@@ -78,16 +146,43 @@ def evaluate_confirmation_evidence(*, proposal, structure, source, symbol, obser
     )
     aligned = direction == expected_direction and direction != "NONE"
     event_direction = expected_direction
-    event_ok = (
-        ("BOS_BULLISH" in structure["events"] or "CHOCH_BULLISH" in structure["events"])
+    expected_events = (
+        {"BOS": "BOS_BULLISH", "CHOCH": "CHOCH_BULLISH"}
         if event_direction == "LONG"
-        else ("BOS_BEARISH" in structure["events"] or "CHOCH_BEARISH" in structure["events"])
+        else {"BOS": "BOS_BEARISH", "CHOCH": "CHOCH_BEARISH"}
         if event_direction == "SHORT"
-        else False
+        else {}
+    )
+    raw_event_evidence = structure.get("event_evidence", [])
+    if not isinstance(raw_event_evidence, (list, tuple)):
+        raw_event_evidence = []
+    matching_event_evidence = [
+        item for item in raw_event_evidence
+        if isinstance(item, dict)
+        and item.get("event") in expected_events
+        and item.get("direction") == ("BULLISH" if event_direction == "LONG" else "BEARISH")
+    ]
+    legacy_events = structure.get("events", [])
+    if not isinstance(legacy_events, (list, tuple)):
+        legacy_events = []
+    event_ok = bool(matching_event_evidence) or any(
+        name in legacy_events for name in expected_events.values()
+    )
+    causal_event_evidence = [
+        item for item in matching_event_evidence
+        if _valid_event_provenance(item, obs)
+    ]
+    freshness_policy_pending = (
+        structure.get("event_freshness_policy_status")
+        != "APPROVED_AND_VALIDATED"
     )
     candidate_ref = f"proposal_decision:{getattr(proposal, 'decision', 'UNKNOWN')};candidate:{candidate.state}"
     alignment_ref = f"proposal_direction:{direction};candidate_direction:{expected_direction};regime:{regime}"
-    event_ref = f"candidate_direction:{expected_direction};matching_event_present:{event_ok}"
+    event_ref = (
+        f"candidate_direction:{expected_direction};matching_event_present:{event_ok};"
+        f"causal_timestamp_present:{bool(causal_event_evidence)};"
+        f"freshness_policy:{'NOT_APPROVED' if freshness_policy_pending else 'APPROVED'}"
+    )
     checks = (
         ConfirmationCheck(
             "candidate_valid",
@@ -103,7 +198,8 @@ def evaluate_confirmation_evidence(*, proposal, structure, source, symbol, obser
         ),
         ConfirmationCheck(
             "structural_event_present",
-            "PASS" if event_ok else "FAIL" if structure["status"] == "OBSERVED" else "UNKNOWN",
+            "UNKNOWN" if event_ok and (not causal_event_evidence or freshness_policy_pending)
+            else "PASS" if event_ok else "FAIL" if structure["status"] == "OBSERVED" else "UNKNOWN",
             event_ref,
             obs,
         ),
@@ -142,7 +238,17 @@ def evaluate_risk_evidence(*, proposal, confirmation, observed_at, paper_portfol
                 if geometry_ok:
                     reward = abs(target_decimal - entry_decimal)
                     risk_distance = abs(entry_decimal - stop_decimal)
-                    rr_ok = ratio_meets_minimum(reward, risk_distance, Decimal("3.0"))
+                    representation_tolerance = (
+                        Decimal("1e-12")
+                        if all(
+                            isinstance(value, float) and not isinstance(value, bool)
+                            for value in (entry_value, stop_value, target_value)
+                        )
+                        else Decimal("0")
+                    )
+                    rr_ok = ratio_meets_minimum_with_tolerance(
+                        reward, risk_distance, Decimal("3.0"), representation_tolerance
+                    )
     except (ArithmeticError, TypeError, ValueError):
         geometry_ok = False
         rr_ok = False

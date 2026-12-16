@@ -64,28 +64,67 @@ def _atomic_set(pointer: Path, target: Path) -> None:
             pass
 
 
-def switch_release_pointers(root: Path, release_id: str) -> dict[str, str]:
-    """Validate all pointers and target first, then atomically replace each pointer."""
+APPLICATION_POINTER_NAMES = ("current", "precision-current")
+
+
+def switch_application_release_pointers(
+    root: Path,
+    targets: Mapping[str, str],
+) -> dict[str, str]:
+    """Atomically switch selected application pointers without touching dashboard-current.
+
+    The dashboard is an independently pinned visual release. Application promotion
+    must preserve that pointer unless a separate dashboard release is explicitly
+    reviewed and promoted through its own runbook.
+    """
     root = Path(root).resolve(strict=True)
-    target = _release(root, release_id)
+    if not isinstance(targets, Mapping) or not targets:
+        raise DeploymentTransactionError("POINTER_TARGETS_EMPTY")
+    unknown = set(targets) - set(APPLICATION_POINTER_NAMES)
+    if unknown:
+        raise DeploymentTransactionError("POINTER_NAME_NOT_ALLOWED")
+    if any(not isinstance(release_id, str) or not release_id.strip() for release_id in targets.values()):
+        raise DeploymentTransactionError("RELEASE_ID_INVALID")
+
+    resolved_targets = {
+        name: _release(root, release_id)
+        for name, release_id in targets.items()
+    }
     snapshot = snapshot_pointers(root)
     changed: list[str] = []
     try:
-        for name in POINTER_NAMES:
-            _atomic_set(root / name, target)
+        for name in APPLICATION_POINTER_NAMES:
+            if name not in resolved_targets:
+                continue
+            _atomic_set(root / name, resolved_targets[name])
             changed.append(name)
     except Exception:
-        # Best-effort restoration to the exact pre-switch pointer set.
+        # Restore every pointer already changed to its exact pre-transaction target.
         for name in reversed(changed):
-            old = (root / snapshot[name]).resolve(strict=True) if not Path(snapshot[name]).is_absolute() else Path(snapshot[name]).resolve(strict=True)
+            old = Path(snapshot[name])
+            if not old.is_absolute():
+                old = (root / old).resolve(strict=True)
+            else:
+                old = old.resolve(strict=True)
             _atomic_set(root / name, old)
         raise
     return snapshot
 
 
+def switch_release_pointers(root: Path, release_id: str) -> dict[str, str]:
+    """Switch current and precision-current together; preserve dashboard-current."""
+    return switch_application_release_pointers(
+        root,
+        {name: release_id for name in APPLICATION_POINTER_NAMES},
+    )
+
+
 def rollback_release_pointers(root: Path, rollback_release_id: str) -> dict[str, str]:
-    """Rollback all application pointers to one verified immutable fallback release."""
-    return switch_release_pointers(root, rollback_release_id)
+    """Rollback application pointers only; use restore_pointer_snapshot for exact mixed rollback."""
+    return switch_application_release_pointers(
+        root,
+        {name: rollback_release_id for name in APPLICATION_POINTER_NAMES},
+    )
 
 
 def restore_pointer_snapshot(root: Path, snapshot: Mapping[str, str]) -> None:

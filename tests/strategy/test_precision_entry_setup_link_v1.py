@@ -123,3 +123,49 @@ def test_final_policy_gate_must_remain_closed_for_preapproval_context():
     )
     assert result is None
     assert reason == "FINAL_POLICY_GATE_NOT_CLOSED"
+
+
+
+def test_family_paper_projection_at_same_candle_is_not_an_ambiguous_precision_setup():
+    row, view, context = fixture()
+    family_projection = {
+        "schema": "hes_strategy_policy_v2_paper_candidate",
+        "candidate_event_id": "family-paper:mother-lane-001",
+        "candidate_time": NOW,
+        "source": "gateio_public_spot",
+        "symbol": "BTC_USDT",
+        "preapproval_paper_eligible": True,
+        "final_gate_decision": "NO_TRADE",
+        "family_candidate_origin": "MOTHER_STRATEGY_FAMILY_PAPER_LANE",
+        "entry_context": {
+            "entry_semantics": "CLOSED_15M_REFERENCE_NOT_EXECUTION_FILL",
+            "fill_model": "15M_CLOSED_REFERENCE_NOT_EXECUTION_FILL",
+        },
+        "gate_evidence": {"confirmation": {"state": "CONFIRMED_LONG"}},
+    }
+    result, reason = resolve_precision_setup_context(
+        setup_rows=[family_projection, row], strategy_view=view, now_s=NOW + 60
+    )
+    assert result == context
+    assert reason == "EXACT_IMMUTABLE_15M_SETUP_LINKED"
+
+
+def test_family_paper_projection_alone_cannot_authorize_precision_setup():
+    _, view, _ = fixture()
+    family_projection = {
+        "schema": "hes_strategy_policy_v2_paper_candidate",
+        "candidate_event_id": "family-paper:mother-lane-002",
+        "candidate_time": NOW,
+        "source": "gateio_public_spot",
+        "symbol": "BTC_USDT",
+        "preapproval_paper_eligible": True,
+        "final_gate_decision": "NO_TRADE",
+        "family_candidate_origin": "MOTHER_STRATEGY_FAMILY_PAPER_LANE",
+        "entry_context": {"entry_semantics": "CLOSED_15M_REFERENCE_NOT_EXECUTION_FILL"},
+        "gate_evidence": {"confirmation": {"state": "CONFIRMED_LONG"}},
+    }
+    result, reason = resolve_precision_setup_context(
+        setup_rows=[family_projection], strategy_view=view, now_s=NOW + 60
+    )
+    assert result is None
+    assert reason == "IMMUTABLE_15M_SETUP_NOT_FOUND"

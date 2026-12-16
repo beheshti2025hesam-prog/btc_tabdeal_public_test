@@ -18,6 +18,7 @@ def test_pivot_waits_for_two_right_closed_candles():
     assert len(swings)==1
     assert swings[0].kind=="SWING_HIGH"
     assert swings[0].price==Decimal("110")
+    assert swings[0].causally_confirmed_at == candles[4].close_time
 
 def test_gap_blocks_confirmation():
     candles=[c(0,101,99),c(1,102,98),c(2,110,97),c(4,104,95),c(5,105,94)]
@@ -38,3 +39,24 @@ def test_bearish_choch_after_uptrend_structure():
     s=(SwingPoint('SWING_HIGH',Decimal('100'),BASE,1),SwingPoint('SWING_LOW',Decimal('90'),BASE+timedelta(minutes=15),2),SwingPoint('SWING_HIGH',Decimal('110'),BASE+timedelta(minutes=30),3),SwingPoint('SWING_LOW',Decimal('95'),BASE+timedelta(minutes=45),4),SwingPoint('SWING_LOW',Decimal('85'),BASE+timedelta(minutes=60),5))
     events=build_structure_events_v1(s,observed_at=BASE+timedelta(minutes=75))
     assert any(e.event=='CHOCH' and e.direction=='BEARISH' for e in events)
+
+
+def test_structure_event_keeps_causal_confirmation_separate_from_snapshot_observation():
+    from forward.structure_policy_v1 import build_structure_events_v1
+    from forward.market_structure_v1 import SwingPoint
+
+    swings = (
+        SwingPoint("SWING_HIGH", Decimal("100"), BASE, 1, BASE + timedelta(minutes=30)),
+        SwingPoint("SWING_LOW", Decimal("90"), BASE + timedelta(minutes=15), 2, BASE + timedelta(minutes=45)),
+        SwingPoint("SWING_HIGH", Decimal("110"), BASE + timedelta(minutes=30), 3, BASE + timedelta(minutes=60)),
+        SwingPoint("SWING_LOW", Decimal("95"), BASE + timedelta(minutes=45), 4, BASE + timedelta(minutes=75)),
+        SwingPoint("SWING_HIGH", Decimal("120"), BASE + timedelta(minutes=60), 5, BASE + timedelta(minutes=90)),
+    )
+    snapshot_time = BASE + timedelta(minutes=150)
+    events = build_structure_events_v1(swings, observed_at=snapshot_time)
+    bullish_break = next(e for e in events if e.event == "BOS" and e.direction == "BULLISH")
+
+    assert bullish_break.reference_candle_time == BASE + timedelta(minutes=60)
+    assert bullish_break.causally_confirmed_at == BASE + timedelta(minutes=90)
+    assert bullish_break.observed_at == snapshot_time
+    assert bullish_break.causally_confirmed_at != bullish_break.observed_at

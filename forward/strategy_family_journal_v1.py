@@ -25,6 +25,9 @@ from .strategy_family_router_v1 import (
     SETUP_TIMEFRAME,
     TREND_BREAKOUT_V2,
 )
+from .signal_quality_acceptance_v1 import _valid_setup_context
+from .strategy_entry_context_v1 import verify_entry_context
+from .strategy_family_context_v1 import verify_strategy_family_context
 
 SCHEMA = "hes_strategy_family_result_event_v1"
 REPORT_SCHEMA = "hes_strategy_family_results_report_v1"
@@ -64,6 +67,76 @@ def _sha256(value: Mapping[str, Any]) -> str:
 def _candidate_id(candidate: Mapping[str, Any]) -> str:
     value = candidate.get("candidate_event_id") or candidate.get("event_id")
     return value.strip() if isinstance(value, str) else ""
+
+
+def _family_candidate_attribution_source(
+    candidate: Mapping[str, Any], route: Mapping[str, Any], family_id: str, route_version: str
+) -> str | None:
+    """Require a real family candidate, not merely a regime-to-family route."""
+    candidate_id = _candidate_id(candidate)
+
+    # Mother family-paper projections are explicit candidate-generation events.
+    if (
+        candidate.get("family_candidate_origin") == "MOTHER_STRATEGY_FAMILY_PAPER_LANE"
+        and candidate_id.startswith("family-paper:")
+        and route.get("paper_candidate_generation_authorized") is True
+    ):
+        return "MOTHER_FAMILY_PAPER_SHADOW"
+
+    # Canonical Strategy V2 preapproval setups require a complete immutable 15m
+    # context. Route-only NO_TRADE rows without this context are not candidates.
+    context = candidate.get("entry_context")
+    gate = candidate.get("gate_evidence")
+    if (
+        candidate.get("schema") == "hes_strategy_policy_v2_paper_candidate"
+        and candidate.get("evaluation_mode") == "PREAPPROVAL_PAPER_ONLY"
+        and candidate.get("preapproval_paper_eligible") is True
+        and candidate_id.startswith("hes-v2-candidate-BTC_USDT-15m-")
+        and isinstance(context, dict)
+        and isinstance(gate, Mapping)
+        and gate.get("entry_context") == context
+    ):
+        gate_valid, _ = verify_entry_context(
+            context,
+            gate_evidence=gate,
+            now_s=context.get("observed_at"),
+            expected_direction=candidate.get("direction"),
+        )
+        if gate_valid and _valid_setup_context(
+            context,
+            setup_id=context.get("setup_id"),
+            digest=context.get("evidence_sha256"),
+            direction=context.get("direction"),
+            market_regime=context.get("market_regime"),
+            timestamp=context.get("observed_at"),
+            entry_price=candidate.get("entry"),
+            stop_price=candidate.get("stop_loss"),
+            target_price=candidate.get("take_profit"),
+        ):
+            return "CANONICAL_PREAPPROVAL_15M_SETUP"
+
+    # Dedicated family engines may provide a separately versioned, digest-bound
+    # family context. Validate it at its own observation time, not at replay time.
+    family_context = candidate.get("strategy_family_context")
+    observed_at = candidate.get("observed_at")
+    if isinstance(family_context, dict) and isinstance(observed_at, str):
+        try:
+            observed = datetime.fromisoformat(observed_at.replace("Z", "+00:00"))
+            if observed.tzinfo is not None and observed.utcoffset() is not None:
+                valid, _ = verify_strategy_family_context(
+                    family_context, now=observed, max_age_seconds=900
+                )
+                if (
+                    valid
+                    and family_context.get("family_id") == family_id
+                    and family_context.get("family_version") == route_version
+                    and family_context.get("direction") == candidate.get("direction")
+                    and family_context.get("observed_at") == observed_at
+                ):
+                    return "VERIFIED_FAMILY_CONTEXT"
+        except (TypeError, ValueError):
+            pass
+    return None
 
 
 def _family_identity(candidate: Mapping[str, Any]) -> dict[str, str] | None:
@@ -124,7 +197,14 @@ def _family_identity(candidate: Mapping[str, Any]) -> dict[str, str] | None:
     if candidate.get("strategy_family_version") not in (None, route_version):
         raise ValueError("FAMILY_JOURNAL_CANDIDATE_FAMILY_VERSION_MISMATCH")
 
+    attribution_source = _family_candidate_attribution_source(
+        candidate, route, family_id, str(route_version)
+    )
+    if attribution_source is None:
+        return None
+
     return {
+        "attribution_source": attribution_source,
         "family_id": family_id,
         "family_version": profile.version,
         "source_family_version": str(route_version),
@@ -168,6 +248,7 @@ def _candidate_event(candidate: Mapping[str, Any], identity: Mapping[str, str]) 
         "code_release_id": candidate.get("code_release_id"),
         "run_id": candidate.get("run_id"),
         "source_hashes": candidate.get("source_hashes"),
+        "attribution_source": identity.get("attribution_source"),
         "execution_enabled": False,
         "orders_placed": False,
     }
@@ -239,7 +320,14 @@ def _outcome_event(
     }
 
 
-def _journal_summary(path: Path, family_id: str, profile: Any) -> dict[str, Any]:
+def _journal_summary(
+    path: Path,
+    family_id: str,
+    profile: Any,
+    *,
+    attributed_candidate_event_ids: set[str],
+    attributed_outcome_event_ids: set[str],
+) -> dict[str, Any]:
     rows = _load_jsonl(path)
     seen: set[str] = set()
     for row in rows:
@@ -283,9 +371,21 @@ def _journal_summary(path: Path, family_id: str, profile: Any) -> dict[str, Any]
         ):
             raise ValueError(f"FAMILY_JOURNAL_UNSAFE_RECORD:{family_id}")
 
-    candidates = [row for row in rows if row.get("event_type") == "PAPER_CANDIDATE"]
-    outcomes = [row for row in rows if row.get("event_type") == "PAPER_OUTCOME"]
+    journal_candidates = [row for row in rows if row.get("event_type") == "PAPER_CANDIDATE"]
+    journal_outcomes = [row for row in rows if row.get("event_type") == "PAPER_OUTCOME"]
+    journal_candidate_ids = {str(row.get("event_id")) for row in journal_candidates}
+    journal_outcome_ids = {str(row.get("event_id")) for row in journal_outcomes}
+    if not attributed_candidate_event_ids.issubset(journal_candidate_ids):
+        raise ValueError(f"FAMILY_JOURNAL_ATTRIBUTED_CANDIDATE_MISSING:{family_id}")
+    if not attributed_outcome_event_ids.issubset(journal_outcome_ids):
+        raise ValueError(f"FAMILY_JOURNAL_ATTRIBUTED_OUTCOME_MISSING:{family_id}")
+    candidates = [row for row in journal_candidates if row.get("event_id") in attributed_candidate_event_ids]
+    outcomes = [row for row in journal_outcomes if row.get("event_id") in attributed_outcome_event_ids]
     raw = Counter(str(row.get("outcome", "UNKNOWN")) for row in outcomes)
+    excluded_raw = Counter(
+        str(row.get("outcome", "UNKNOWN")) for row in journal_outcomes
+        if row.get("event_id") not in attributed_outcome_event_ids
+    )
     eligible = [
         row for row in outcomes
         if row.get("performance_eligible") is True
@@ -309,6 +409,13 @@ def _journal_summary(path: Path, family_id: str, profile: Any) -> dict[str, Any]
         "preapproval_paper_eligible_outcomes": sum(
             row.get("preapproval_paper_eligible") is True for row in outcomes
         ),
+        "attributed_candidate_event_ids": sorted(attributed_candidate_event_ids),
+        "attributed_outcome_event_ids": sorted(attributed_outcome_event_ids),
+        "journal_candidate_event_count": len(journal_candidates),
+        "journal_outcome_event_count": len(journal_outcomes),
+        "excluded_legacy_candidate_event_count": len(journal_candidates) - len(candidates),
+        "excluded_legacy_outcome_event_count": len(journal_outcomes) - len(outcomes),
+        "excluded_legacy_raw_outcome_counts": dict(excluded_raw),
         "journal_event_count": len(rows),
         "journal_sha256": logical_sha256(path) if path.exists() or has_sealed_segments(path) else None,
         "journal_file": path.name,
@@ -374,12 +481,20 @@ def sync_strategy_family_result_journals(
     projected: dict[str, list[dict[str, Any]]] = {
         family_id: [] for family_id in FAMILY_PROFILES
     }
+    attributed_candidate_event_ids: dict[str, set[str]] = {
+        family_id: set() for family_id in FAMILY_PROFILES
+    }
+    attributed_outcome_event_ids: dict[str, set[str]] = {
+        family_id: set() for family_id in FAMILY_PROFILES
+    }
 
     for candidate_id, candidate in candidate_index.items():
         identity = identities[candidate_id]
         if identity is None:
             continue
-        projected[identity["family_id"]].append(_candidate_event(candidate, identity))
+        event = _candidate_event(candidate, identity)
+        projected[identity["family_id"]].append(event)
+        attributed_candidate_event_ids[identity["family_id"]].add(event["event_id"])
 
     for outcome in outcomes:
         candidate_id = outcome.get("candidate_event_id")
@@ -391,7 +506,9 @@ def sync_strategy_family_result_journals(
         if identity is None:
             unattributed_outcomes += 1
             continue
-        projected[identity["family_id"]].append(_outcome_event(outcome, candidate, identity))
+        event = _outcome_event(outcome, candidate, identity)
+        projected[identity["family_id"]].append(event)
+        attributed_outcome_event_ids[identity["family_id"]].add(event["event_id"])
 
     appended: dict[str, int] = {}
     for family_id, profile in FAMILY_PROFILES.items():
@@ -414,11 +531,19 @@ def sync_strategy_family_result_journals(
             if writer.append_event(event):
                 appended[family_id] += 1
                 existing_by_id[event["event_id"]] = event
-        # Validate the entire family journal after append/replay.
-        _journal_summary(path, family_id, profile)
+        # Validate the physical append-only journal and its current attribution manifest.
+        _journal_summary(
+            path, family_id, profile,
+            attributed_candidate_event_ids=attributed_candidate_event_ids[family_id],
+            attributed_outcome_event_ids=attributed_outcome_event_ids[family_id],
+        )
 
     families = {
-        family_id: _journal_summary(destination / FAMILY_FILES[family_id], family_id, profile)
+        family_id: _journal_summary(
+            destination / FAMILY_FILES[family_id], family_id, profile,
+            attributed_candidate_event_ids=attributed_candidate_event_ids[family_id],
+            attributed_outcome_event_ids=attributed_outcome_event_ids[family_id],
+        )
         for family_id, profile in FAMILY_PROFILES.items()
     }
     report = {
@@ -427,7 +552,11 @@ def sync_strategy_family_result_journals(
         "updated_at": datetime.now(timezone.utc).isoformat(),
         "canonical_candidates_file": candidates_file.name,
         "canonical_outcomes_file": outcomes_file.name,
-        "attribution_policy": "EXPLICIT_VERSIONED_FAMILY_ROUTE_AND_EXACT_CANDIDATE_EVENT_ID_ONLY",
+        "attribution_schema_version": "hes-family-attribution-manifest-v2",
+        "attribution_policy": (
+            "MOTHER_FAMILY_PAPER_PROJECTION_OR_VALID_IMMUTABLE_15M_PREAPPROVAL_SETUP"
+            "_OR_VERIFIED_FAMILY_CONTEXT; ROUTE_ONLY_IS_NOT_A_CANDIDATE"
+        ),
         "unattributed_candidate_count": unattributed_candidates,
         "unattributed_outcome_count": unattributed_outcomes,
         "unmatched_outcome_count": unmatched_outcomes,
