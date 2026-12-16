@@ -95,6 +95,27 @@ def write_artifacts(
             "execution_enabled": False,
             "orders_placed": False,
         })
+        if index < wins:
+            outcome, exit_price, gross_r = "WIN", 103.0, 3.0
+            exit_close_time = entry_time + 60
+            exit_bar = {"schema":"hes_global_candle_v1","source":"gateio_public_spot","symbol":"BTC_USDT","timeframe":"1m","closed":True,"open_time":entry_time,"close_time":exit_close_time,"open":"100.0","high":"103.5","low":"99.5","close":"103.0","volume":"1.0"}
+            reason = "TAKE_PROFIT_HIT"
+        elif index < wins + losses:
+            outcome, exit_price, gross_r = "LOSS", 99.0, -1.0
+            exit_close_time = entry_time + 60
+            exit_bar = {"schema":"hes_global_candle_v1","source":"gateio_public_spot","symbol":"BTC_USDT","timeframe":"1m","closed":True,"open_time":entry_time,"close_time":exit_close_time,"open":"100.0","high":"101.0","low":"98.5","close":"99.0","volume":"1.0"}
+            reason = "STOP_LOSS_HIT"
+        else:
+            outcome, exit_price, gross_r = "TIMEOUT", 100.2, 0.2
+            exit_close_time = entry_time + 86400
+            exit_bar = {"schema":"hes_global_candle_v1","source":"gateio_public_spot","symbol":"BTC_USDT","timeframe":"1m","closed":True,"open_time":exit_close_time-60,"close_time":exit_close_time,"open":"100.0","high":"100.5","low":"99.5","close":"100.2","volume":"1.0"}
+            reason = "MAX_HOLD_24H_REACHED"
+        entry_bar = exit_bar if exit_close_time == entry_time + 60 else {
+            "schema":"hes_global_candle_v1","source":"gateio_public_spot","symbol":"BTC_USDT","timeframe":"1m","closed":True,
+            "open_time":entry_time,"close_time":entry_time+60,"open":"100.0","high":"100.5","low":"99.5","close":"100.0","volume":"1.0"
+        }
+        decision_event_id = f"hes-precision-event:{setup_id}:{entry_time}"
+        decision_event_sha256 = "f" * 64
         candidate_row = {
             "schema": "hes_precision_entry_paper_candidate_v1",
             "event_id": candidate_id,
@@ -109,6 +130,13 @@ def write_artifacts(
             "market_regime": "UPTREND",
             "entry_time": entry_time,
             "entry_price": 100.0,
+            "entry_semantics": "NEXT_1M_OPEN_AFTER_READY_CLOSE",
+            "decision_event_id": decision_event_id,
+            "decision_event_sha256": decision_event_sha256,
+            "entry_candle": entry_bar,
+            "entry_candle_sha256": canonical(entry_bar),
+            "short_economics_validated": None,
+            "short_economics_evidence_sha256": None,
             "stop_price": 99.0,
             "target_price": 103.0,
             "max_hold_seconds": 86400,
@@ -120,7 +148,7 @@ def write_artifacts(
         candidates.append(candidate_row)
         events.append({
             "schema": "hes_precision_entry_event_v1",
-            "event_id": f"hes-precision-event:{setup_id}:{entry_time}",
+            "event_id": decision_event_id,
             "observed_at": "2026-10-01T00:00:00+00:00",
             "setup_id": setup_id,
             "setup_context": context,
@@ -134,26 +162,10 @@ def write_artifacts(
             "market_regime": "UPTREND",
             "reason_codes": [],
             "engine_evidence": {},
-            "evidence_sha256": "f" * 64,
+            "evidence_sha256": decision_event_sha256,
             "execution_enabled": False,
             "orders_placed": False,
         })
-
-        if index < wins:
-            outcome, exit_price, gross_r = "WIN", 103.0, 3.0
-            exit_close_time = entry_time + 60
-            exit_bar = {"schema":"hes_global_candle_v1","source":"gateio_public_spot","symbol":"BTC_USDT","timeframe":"1m","closed":True,"open_time":exit_close_time-60,"close_time":exit_close_time,"open":"100.0","high":"103.5","low":"99.5","close":"103.0","volume":"1.0"}
-            reason = "TAKE_PROFIT_HIT"
-        elif index < wins + losses:
-            outcome, exit_price, gross_r = "LOSS", 99.0, -1.0
-            exit_close_time = entry_time + 60
-            exit_bar = {"schema":"hes_global_candle_v1","source":"gateio_public_spot","symbol":"BTC_USDT","timeframe":"1m","closed":True,"open_time":exit_close_time-60,"close_time":exit_close_time,"open":"100.0","high":"101.0","low":"98.5","close":"99.0","volume":"1.0"}
-            reason = "STOP_LOSS_HIT"
-        else:
-            outcome, exit_price, gross_r = "TIMEOUT", 100.2, 0.2
-            exit_close_time = entry_time + 86400
-            exit_bar = {"schema":"hes_global_candle_v1","source":"gateio_public_spot","symbol":"BTC_USDT","timeframe":"1m","closed":True,"open_time":exit_close_time-60,"close_time":exit_close_time,"open":"100.0","high":"100.5","low":"99.5","close":"100.2","volume":"1.0"}
-            reason = "MAX_HOLD_24H_REACHED"
         outcomes.append({
             "schema": "hes_precision_entry_paper_outcome_v1",
             "event_id": f"precision-outcome-{index:04d}",
@@ -166,6 +178,12 @@ def write_artifacts(
             "market_regime": "UPTREND",
             "entry_time": entry_time,
             "entry_price": 100.0,
+            "entry_semantics": candidate_row["entry_semantics"],
+            "decision_event_id": decision_event_id,
+            "decision_event_sha256": decision_event_sha256,
+            "entry_candle_sha256": candidate_row["entry_candle_sha256"],
+            "short_economics_validated": None,
+            "short_economics_evidence_sha256": None,
             "exit_close_time": exit_close_time,
             "exit_price": exit_price,
             "gross_r": gross_r,
