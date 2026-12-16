@@ -32,6 +32,8 @@ from .strategy_family_context_v1 import verify_strategy_family_context
 from .strategy_family_oos_preregistration_v1 import (
     NO_TRADE_BASELINE_POLICY_ID,
     NO_TRADE_BASELINE_SOURCE_SHA256,
+    load_matched_baseline_events,
+    validate_matched_baseline_event,
 )
 
 SCHEMA = "hes_strategy_family_result_event_v1"
@@ -290,24 +292,50 @@ def _candidate_event(candidate: Mapping[str, Any], identity: Mapping[str, str]) 
 
 
 def _no_trade_counterfactual_result(
-    outcome: Mapping[str, Any], candidate: Mapping[str, Any],
+    outcome: Mapping[str, Any],
+    candidate: Mapping[str, Any],
+    baseline_event: Mapping[str, Any] | None,
 ) -> dict[str, Any]:
-    """Classify a verified outcome against the immutable zero-R no-trade baseline."""
-    baseline_status = outcome.get("baseline_evidence_status", candidate.get("baseline_evidence_status"))
-    baseline_policy = outcome.get("baseline_policy_id", candidate.get("baseline_policy_id"))
-    baseline_source = outcome.get("baseline_source_sha256", candidate.get("baseline_source_sha256"))
-    baseline_net_r = outcome.get("baseline_net_R", candidate.get("baseline_net_R"))
-    baseline_match_id = outcome.get("baseline_match_id", candidate.get("baseline_match_id"))
-    baseline_evidence_sha256 = outcome.get("baseline_evidence_sha256", candidate.get("baseline_evidence_sha256"))
+    """Classify a verified outcome only against its validated append-only baseline event."""
+    if not isinstance(baseline_event, Mapping) or not validate_matched_baseline_event(baseline_event):
+        return {"status": "BASELINE_NOT_MATCHED", "delta_R": None}
+    route_evidence = candidate.get("gate_evidence")
+    route = route_evidence.get("strategy_family_route") if isinstance(route_evidence, Mapping) else None
+    family_id = candidate.get("strategy_family_id") or (
+        route.get("family_id") if isinstance(route, Mapping) else None
+    )
+    family_version = candidate.get("strategy_family_version") or (
+        route.get("family_version") if isinstance(route, Mapping) else None
+    )
+    candidate_id = _candidate_id(candidate)
+    try:
+        same_candidate_time = float(baseline_event.get("candidate_time")) == float(candidate.get("candidate_time"))
+    except (TypeError, ValueError, OverflowError):
+        same_candidate_time = False
     if (
-        baseline_status != "MATCHED"
-        or not isinstance(baseline_match_id, str)
-        or not baseline_match_id
-        or not isinstance(baseline_evidence_sha256, str)
-        or len(baseline_evidence_sha256) != 64
-        or any(ch not in "0123456789abcdef" for ch in baseline_evidence_sha256.lower())
+        baseline_event.get("candidate_event_id") != candidate_id
+        or baseline_event.get("family_id") != family_id
+        or baseline_event.get("family_version") != family_version
+        or baseline_event.get("strategy_variant_id") != candidate.get("strategy_variant_id")
+        or not same_candidate_time
     ):
         return {"status": "BASELINE_NOT_MATCHED", "delta_R": None}
+    baseline_fields = (
+        "baseline_match_id", "baseline_observed_at", "baseline_net_R",
+        "baseline_source_sha256", "baseline_evidence_sha256", "baseline_policy_id",
+    )
+    for source in (candidate, outcome):
+        for key in baseline_fields:
+            if source.get(key) is not None and source.get(key) != baseline_event.get(key):
+                return {"status": "BASELINE_NOT_MATCHED", "delta_R": None}
+    if (
+        candidate.get("baseline_evidence_status") != "MATCHED"
+        or outcome.get("baseline_evidence_status", candidate.get("baseline_evidence_status")) != "MATCHED"
+    ):
+        return {"status": "BASELINE_NOT_MATCHED", "delta_R": None}
+    baseline_policy = baseline_event.get("baseline_policy_id")
+    baseline_source = baseline_event.get("baseline_source_sha256")
+    baseline_net_r = baseline_event.get("baseline_net_R")
     if (
         baseline_policy != NO_TRADE_BASELINE_POLICY_ID
         or baseline_source != NO_TRADE_BASELINE_SOURCE_SHA256
@@ -336,11 +364,11 @@ def _no_trade_counterfactual_result(
         status = "NEUTRAL"
     return {"status": status, "delta_R": delta}
 
-
 def _outcome_event(
     outcome: Mapping[str, Any],
     candidate: Mapping[str, Any],
     identity: Mapping[str, str],
+    baseline_event: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     source_id = outcome.get("event_id")
     candidate_id = _candidate_id(candidate)
@@ -366,7 +394,7 @@ def _outcome_event(
     resolved_at = outcome.get("resolved_at") or outcome.get("observed_at")
     if not isinstance(resolved_at, str) or not resolved_at:
         raise ValueError("FAMILY_JOURNAL_OUTCOME_TIMESTAMP_MISSING")
-    no_trade = _no_trade_counterfactual_result(outcome, candidate)
+    no_trade = _no_trade_counterfactual_result(outcome, candidate, baseline_event)
     return {
         "schema": SCHEMA,
         "projection_version": PROJECTION_VERSION,
@@ -633,6 +661,7 @@ def sync_strategy_family_result_journals(
     outcomes_path: str | Path,
     output_dir: str | Path,
     report_path: str | Path | None = None,
+    baseline_events_path: str | Path | None = None,
 ) -> dict[str, Any]:
     """Idempotently project explicitly attributed candidates/outcomes into two journals."""
     candidates_file = Path(candidates_path)
@@ -643,6 +672,8 @@ def sync_strategy_family_result_journals(
 
     candidates = _load_jsonl(candidates_file)
     outcomes = _load_jsonl(outcomes_file)
+    baseline_file = Path(baseline_events_path) if baseline_events_path is not None else None
+    baseline_events = load_matched_baseline_events(baseline_file) if baseline_file is not None else {}
     candidate_index: dict[str, dict[str, Any]] = {}
     identities: dict[str, dict[str, str] | None] = {}
     unattributed_candidates = 0
@@ -695,7 +726,7 @@ def sync_strategy_family_result_journals(
         if identity is None:
             unattributed_outcomes += 1
             continue
-        event = _outcome_event(outcome, candidate, identity)
+        event = _outcome_event(outcome, candidate, identity, baseline_events.get(candidate_id))
         projected[identity["family_id"]].append(event)
 
     appended: dict[str, int] = {}
@@ -756,6 +787,11 @@ def sync_strategy_family_result_journals(
         "updated_at": datetime.now(timezone.utc).isoformat(),
         "canonical_candidates_file": candidates_file.name,
         "canonical_outcomes_file": outcomes_file.name,
+        "baseline_events_file": baseline_file.name if baseline_file is not None else None,
+        "baseline_events_sha256": (
+            logical_sha256(baseline_file) if baseline_file is not None
+            and (baseline_file.exists() or has_sealed_segments(baseline_file)) else None
+        ),
         "attribution_schema_version": "hes-family-attribution-manifest-v2",
         "attribution_policy": (
             "MOTHER_FAMILY_PAPER_PROJECTION_OR_VALID_IMMUTABLE_15M_PREAPPROVAL_SETUP"
