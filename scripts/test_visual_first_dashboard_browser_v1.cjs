@@ -81,6 +81,7 @@ const server=http.createServer((req,res)=>{
   const opportunityChartTitles=await page.locator("#opportunityChartGrid h4").allTextContents();
   assert.ok(opportunityChartTitles.includes("Opportunity stage counts (not a conversion funnel)"),JSON.stringify(opportunityChartTitles));
   assert.ok(opportunityChartTitles.includes("Aggregated reason-code counts by stage"),JSON.stringify(opportunityChartTitles));
+  assert.ok((await page.locator("#opportunityChartGrid .opportunity-chart-card").nth(2).textContent()).includes("not first-failure attribution"),"reason chart must not imply first-failure semantics");
   assert.ok((await page.locator("#opportunityChartGrid").textContent()).includes("5 / 3"));
 
   const visualDesktop=await page.evaluate(()=>({nav: getComputedStyle(document.querySelector(".section-nav a")).paddingLeft, metricColumns:getComputedStyle(document.querySelector("#marketPanel .metrics")).gridTemplateColumns, metricFont:getComputedStyle(document.querySelector("#price")).fontSize, chartHeight:document.querySelector("#chart").getBoundingClientRect().height}));
