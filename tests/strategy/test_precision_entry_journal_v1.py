@@ -155,7 +155,7 @@ def test_append_only_writer_deduplicates_precision_events(tmp_path):
     assert journal.append_event(row) is False
 
 def test_long_take_profit_resolves_win():
-    entry_bar=bar(1800000000,103.5,100.1,103.0)
+    entry_bar=bar(1800000000,103.5,100.1,103.0,open_price=100.0)
     c=candidate(entry_bar)
     outcome=resolve_candidate(c,[entry_bar])
     assert outcome["outcome"]=="WIN"
@@ -165,14 +165,14 @@ def test_long_take_profit_resolves_win():
     assert len(outcome["exit_candle_sha256"]) == 64
 
 def test_long_stop_loss_resolves_loss():
-    entry_bar=bar(1800000000,101.0,98.5,99.0)
+    entry_bar=bar(1800000000,101.0,98.5,99.0,open_price=100.0)
     c=candidate(entry_bar)
     outcome=resolve_candidate(c,[entry_bar])
     assert outcome["outcome"]=="LOSS"
     assert outcome["gross_r"]==-1.0
 
 def test_same_candle_stop_and_target_is_conservatively_a_loss():
-    entry_bar=bar(1800000000,104.0,98.0,101.0)
+    entry_bar=bar(1800000000,104.0,98.0,101.0,open_price=100.0)
     c=candidate(entry_bar)
     outcome=resolve_candidate(c,[entry_bar])
     assert outcome["outcome"]=="LOSS"
