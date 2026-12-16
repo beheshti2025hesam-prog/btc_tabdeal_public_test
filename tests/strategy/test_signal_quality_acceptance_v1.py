@@ -690,6 +690,22 @@ def test_contract_rejects_spot_only_short_economics_and_close_fill_semantics(tmp
     with pytest.raises(ValueError, match="next-open provenance"):
         load_contract(tmp_path)
 
+
+
+def test_legacy_precision_events_without_candle_provenance_are_quarantined(tmp_path):
+    base, _, _ = write_artifacts(tmp_path)
+    ledger = base / "precision_entry_events_v1.jsonl"
+    rows = [json.loads(line) for line in ledger.read_text().splitlines() if line.strip()]
+    legacy = dict(rows[0])
+    legacy.pop("candle_evidence", None)
+    legacy["event_id"] = "hes-precision-event:legacy-without-candle"
+    legacy["setup_id"] = "legacy-setup-without-candle"
+    rows.append(legacy)
+    ledger.write_text("".join(json.dumps(row, sort_keys=True) + "\\n" for row in rows), encoding="utf-8")
+    result = evaluate(tmp_path)
+    assert result["precision_entry_ledger"]["legacy_event_records"] == 1
+    assert result["precision_entry_ledger"]["invalid_event_records"] == 0
+
 def test_precision_event_digest_binds_the_exact_closed_signal_candle(tmp_path):
     base, _, _ = write_artifacts(tmp_path)
     ledger = base / "precision_entry_events_v1.jsonl"
