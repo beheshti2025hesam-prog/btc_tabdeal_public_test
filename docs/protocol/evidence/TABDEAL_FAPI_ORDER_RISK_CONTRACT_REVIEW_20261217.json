@@ -159,7 +159,11 @@
     "newClientOrderId is accepted at order submission, but lookup/cancel docs only support orderId; preserve a durable client-side mapping and reconcile using returned orderId.",
     "reduceOnly is explicitly unsupported, while the close-position endpoint closes all open positions for a symbol. Until side/partial-close/idempotency/reconnect semantics are proven, no execution adapter may use these as safe close guarantees.",
     "The order submission endpoint's LIMIT/MARKET list is FAPI-specific. Do not mix generic Spot STOP_LOSS_LIMIT examples with FAPI order support.",
-    "The docs' TRADE security label is authentication, not proof of API key permission scope."
+    "The docs' TRADE security label is authentication, not proof of API key permission scope.",
+    "FAPI WebSocket docs use underscore symbols in depth topics but show data.s without underscore. Keep topic_symbol and payload_symbol as separate raw fields until an explicit, tested mapping exists.",
+    "The docs say the connection may be closed about hourly and require reconnect; this does not establish replay or sequence continuity.",
+    "FAPI error 1209 mentions min/max quantity/price constraints but does not publish numeric boundaries; error codes are not a substitute for authoritative filters.",
+    "The docs state only one active stop-loss may be set per position; HES must not assume multiple simultaneous stop-loss layers or a second stop can coexist."
   ],
   "sources": {
     "exchangeInfo": "https://docs.tabdeal.org/ (FAPI > اطلاعات بازارهای اهرم حرفه ای)",
@@ -168,5 +172,27 @@
     "trades": "https://docs.tabdeal.org/ (FAPI > معاملات کاربر، سوابق درآمد، سفارشات اجباری)",
     "position": "https://docs.tabdeal.org/ (FAPI > تاریخچه پوزیشن، بستن پوزیشن، تنظیم حدضرر/حدسود پوزیشن)"
   },
-  "safety": "Documentation review only. No private requests, credentials, account information, order writes, leverage changes, Paper activation, or deployment."
+  "safety": "Documentation review only. No private requests, credentials, account information, order writes, leverage changes, Paper activation, or deployment.",
+  "additional_documented_constraints": {
+    "websocket_stream": {
+      "topic_symbol_format": "underscore, e.g. BTC_USDT",
+      "payload_symbol_field": "data.s example is BTCUSDT without underscore",
+      "documented_depth_fields": [
+        "e",
+        "E",
+        "s",
+        "b",
+        "a"
+      ],
+      "max_markets_per_connection": 50,
+      "interpretation": "Topic and payload symbol representations differ in the docs; preserve raw values and do not silently normalize without an explicit mapping contract."
+    },
+    "websocket_reconnect": "Docs state `connection closed ok` usually occurs about once per hour and instruct clients to close and reopen the connection; no continuity/replay guarantee is documented.",
+    "error_codes": {
+      "fapi_1209": "invalid credit/order quantity or price, including insufficient balance and min/max amount constraints; exact numerical filters are not published in the exchangeInfo sample",
+      "fapi_5017": "only one active stop-loss per position",
+      "fapi_5018": "docs repeat the one-active-stop-loss-per-position constraint"
+    },
+    "duplicate_client_order_id": "generic API error 1213 indicates an order has already been registered with the supplied clientOrderId; supports uniqueness enforcement at submission, not idempotent retry semantics or lookup by client ID."
+  }
 }
