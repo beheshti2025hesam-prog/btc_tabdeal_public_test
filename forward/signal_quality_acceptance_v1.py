@@ -170,8 +170,12 @@ def _precision_candidate_valid(row: dict) -> bool:
         or not _valid_sha256(row.get("decision_event_sha256"))
         or not isinstance(row.get("entry_candle"), dict)
         or not _valid_sha256(row.get("entry_candle_sha256"))
-        or row.get("entry_candle_sha256") != _canonical_hash(row["entry_candle"])
     ):
+        return False
+    try:
+        if row.get("entry_candle_sha256") != _canonical_hash(row["entry_candle"]):
+            return False
+    except (TypeError, ValueError, OverflowError):
         return False
     if row["direction"] == "SHORT" and not _short_economics_evidence_valid(row):
         return False
@@ -239,8 +243,10 @@ def _short_economics_evidence_valid(row: dict) -> bool:
     if row.get("direction") != "SHORT":
         return True
     evidence = row.get("short_economics_evidence")
+    entry_time = row.get("entry_time")
     if (
         row.get("short_economics_validated") is not True
+        or type(entry_time) is not int
         or not isinstance(evidence, dict)
         or evidence.get("schema") != "hes_short_economics_evidence_v1"
         or evidence.get("status") != "VERIFIED"
@@ -250,30 +256,30 @@ def _short_economics_evidence_valid(row: dict) -> bool:
         or evidence.get("instrument_type") not in ("PERPETUAL_FUTURES", "MARGIN_SPOT")
         or type(evidence.get("observed_at")) is not int
         or type(evidence.get("valid_until")) is not int
-        or not evidence["observed_at"] <= row.get("entry_time", 0) <= evidence["valid_until"]
-    ):
-        return False
-    for field in ("fee_schedule", "slippage_evidence", "margin_model"):
-        payload = evidence.get(field)
-        digest = evidence.get(field + "_sha256")
-        if not isinstance(payload, dict) or not payload or digest != _canonical_hash(payload):
-            return False
-    instrument_field = (
-        "funding_evidence" if evidence.get("instrument_type") == "PERPETUAL_FUTURES"
-        else "borrow_rate_evidence"
-    )
-    instrument_payload = evidence.get(instrument_field)
-    if (
-        not isinstance(instrument_payload, dict)
-        or not instrument_payload
-        or evidence.get(instrument_field + "_sha256") != _canonical_hash(instrument_payload)
+        or not evidence["observed_at"] <= entry_time <= evidence["valid_until"]
     ):
         return False
     try:
+        for field in ("fee_schedule", "slippage_evidence", "margin_model"):
+            payload = evidence.get(field)
+            digest = evidence.get(field + "_sha256")
+            if not isinstance(payload, dict) or not payload or digest != _canonical_hash(payload):
+                return False
+        instrument_field = (
+            "funding_evidence" if evidence.get("instrument_type") == "PERPETUAL_FUTURES"
+            else "borrow_rate_evidence"
+        )
+        instrument_payload = evidence.get(instrument_field)
+        if (
+            not isinstance(instrument_payload, dict)
+            or not instrument_payload
+            or evidence.get(instrument_field + "_sha256") != _canonical_hash(instrument_payload)
+        ):
+            return False
         return _valid_sha256(row.get("short_economics_evidence_sha256")) and (
             row.get("short_economics_evidence_sha256") == _canonical_hash(evidence)
         )
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return False
 
 
@@ -428,11 +434,14 @@ def _precision_event_valid(row: dict) -> bool:
         "reason_codes": reason_codes,
         "evidence": stable_engine_evidence,
     }
-    expected_digest = _canonical_hash({
-        "setup_context_sha256": row.get("setup_context_sha256"),
-        "candle": candle,
-        "engine_result": stable_engine_result,
-    })
+    try:
+        expected_digest = _canonical_hash({
+            "setup_context_sha256": row.get("setup_context_sha256"),
+            "candle": candle,
+            "engine_result": stable_engine_result,
+        })
+    except (TypeError, ValueError, OverflowError):
+        return False
     return row.get("evidence_sha256") == expected_digest
 
 
@@ -454,6 +463,15 @@ def _outcome_exit_evidence_valid(row: dict, candidate: dict) -> bool:
     bar = row.get("exit_candle")
     if not isinstance(bar, dict):
         return False
+    try:
+        exit_candle_digest = _canonical_hash(bar)
+        outcome_digest = _canonical_hash({
+            "candidate": dict(candidate),
+            "exit_bar": bar,
+            "outcome": row.get("outcome"),
+        })
+    except (TypeError, ValueError, OverflowError):
+        return False
     if (
         bar.get("schema") != "hes_global_candle_v1"
         or bar.get("source") != "gateio_public_spot"
@@ -465,7 +483,7 @@ def _outcome_exit_evidence_valid(row: dict, candidate: dict) -> bool:
         or bar.get("close_time") != row.get("exit_close_time")
         or bar.get("close_time") - bar.get("open_time") != 60
         or bar.get("open_time") < candidate.get("entry_time", 0)
-        or row.get("exit_candle_sha256") != _canonical_hash(bar)
+        or row.get("exit_candle_sha256") != exit_candle_digest
         or row.get("entry_semantics") != candidate.get("entry_semantics")
         or row.get("decision_event_id") != candidate.get("decision_event_id")
         or row.get("decision_event_sha256") != candidate.get("decision_event_sha256")
@@ -473,11 +491,7 @@ def _outcome_exit_evidence_valid(row: dict, candidate: dict) -> bool:
         or row.get("short_economics_validated") != candidate.get("short_economics_validated")
         or row.get("short_economics_evidence") != candidate.get("short_economics_evidence")
         or row.get("short_economics_evidence_sha256") != candidate.get("short_economics_evidence_sha256")
-        or row.get("evidence_sha256") != _canonical_hash({
-            "candidate": dict(candidate),
-            "exit_bar": bar,
-            "outcome": row.get("outcome"),
-        })
+        or row.get("evidence_sha256") != outcome_digest
     ):
         return False
     try:
