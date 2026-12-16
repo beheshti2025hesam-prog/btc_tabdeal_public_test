@@ -672,9 +672,9 @@ def verify_family_oos_assignment(
 
     baseline_event = None
     if role == "OOS":
-        # Trend/Range have no selected, immutable baseline implementation yet.
-        # A caller-supplied digest plus a self-hashed ledger row is not source authenticity.
-        # Keep their OOS evidence non-qualifying until a family-specific artifact resolver exists.
+        # Trend OOS is permitted only against the release-pinned no-trade policy.
+        # A caller-supplied digest plus a self-hashed row is not source authenticity.
+        # Range remains observation-only until its own baseline artifact is pinned.
         if observation_only:
             # This exception is only for the isolated Range shadow-research audit.
             # It must never qualify a Paper/performance outcome or another family.
