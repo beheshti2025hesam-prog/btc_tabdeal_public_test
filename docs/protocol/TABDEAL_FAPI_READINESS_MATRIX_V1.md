@@ -208,8 +208,8 @@ This matches HES's conservative sequence registry rule: unknown stays unknown; e
 
 - Endpoint: `GET /r/fapi/v1/depth?symbol=BTC_USDT&limit=100`.
 - Capture window: `2026-12-16T21:20:01.916Z` to `2026-12-16T21:21:04.289Z` UTC; 30 successful unauthenticated responses over 62.57 seconds.
-- Full best-bid/ask spread: min **0.0457 bps**, median **0.1941 bps**, p95 **0.3881 bps**, max **1.0952 bps**.
-- Static order-book walk for 100/500/1,000 USDT quote notional: every sample was fully covered by the top price level alone. For the 1,000 USDT scenario, modeled cost versus mid had median **0.0970 bps** and max **0.5476 bps** on each side.
+- Full best-bid/ask spread: min **0.0457 bps**, median **0.1941 bps**, p95 **1.0049 bps** (nearest-rank empirical quantile), max **1.0952 bps**.
+- Static order-book walk for 100/500/1,000 USDT quote notional: every sample was fully covered by the top price level alone. For the 1,000 USDT scenario, modeled cost versus mid had median **0.0970 bps**, p95 **0.5024 bps** (nearest-rank), and max **0.5476 bps** on each side.
 - Per-sample timestamps, top-of-book values, response SHA-256, and modeled sweep results are preserved in `evidence/TABDEAL_FAPI_DEPTH_30SAMPLE_20261217.json`.
 
 **Strict limitation:** this is a short point-in-time book snapshot and static book-walk, not realized execution slippage. The modeled values are just the observed crossing to the top quote because the first level covered all tested sizes. It excludes latency, queue position, adverse selection, moving liquidity, dynamic market impact, funding, and commissions. It cannot verify a production slippage model or the current Gate.io Spot Paper proxy. Extend sampling across sessions/volatility regimes and validate against approved Paper fill observations before promoting any cost parameter.
