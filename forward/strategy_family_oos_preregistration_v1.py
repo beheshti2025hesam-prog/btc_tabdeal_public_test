@@ -164,7 +164,8 @@ def build_family_oos_preregistration(
     if not isinstance(preregistration_id, str) or not preregistration_id.strip():
         raise ValueError("OOS_PREREGISTRATION_ID_REQUIRED")
     strategy_variant_id = _validate_family_variant(family_id, strategy_variant_id)
-    if family_id == "indicator_strategy" and baseline_source_sha256 != _no_trade_baseline_source_sha256():
+    no_trade_baseline = baseline_source_sha256 == _no_trade_baseline_source_sha256()
+    if family_id == "indicator_strategy" and not no_trade_baseline:
         raise ValueError("OOS_INDICATOR_BASELINE_MUST_BE_NO_TRADE_ZERO_R")
     if not isinstance(family_version, str) or not family_version.strip():
         raise ValueError("OOS_FAMILY_VERSION_REQUIRED")
@@ -206,7 +207,7 @@ def build_family_oos_preregistration(
     }
     if strategy_variant_id is not None:
         event["strategy_variant_id"] = strategy_variant_id
-        if family_id == "indicator_strategy":
+        if no_trade_baseline:
             event["baseline_policy_id"] = NO_TRADE_BASELINE_POLICY_ID
     event["preregistration_sha256"] = canonical_sha256(event)
     return event
@@ -221,9 +222,15 @@ def validate_family_oos_preregistration(event: Mapping[str, Any]) -> bool:
         if event.get("execution_enabled") is not False or event.get("orders_placed") is not False:
             return False
         _validate_family_variant(event.get("family_id"), event.get("strategy_variant_id"))
+        no_trade_source_sha256 = _no_trade_baseline_source_sha256()
         if event.get("family_id") == "indicator_strategy" and (
             event.get("baseline_policy_id") != NO_TRADE_BASELINE_POLICY_ID
-            or event.get("baseline_source_sha256") != _no_trade_baseline_source_sha256()
+            or event.get("baseline_source_sha256") != no_trade_source_sha256
+        ):
+            return False
+        if event.get("baseline_policy_id") is not None and (
+            event.get("baseline_policy_id") != NO_TRADE_BASELINE_POLICY_ID
+            or event.get("baseline_source_sha256") != no_trade_source_sha256
         ):
             return False
         if not _sha(event.get("source_manifest_sha256")) or not _sha(event.get("baseline_source_sha256")):
@@ -330,7 +337,8 @@ def build_matched_baseline_event(
     if not isinstance(candidate_event_id, str) or not candidate_event_id.strip():
         raise ValueError("OOS_BASELINE_CANDIDATE_ID_REQUIRED")
     strategy_variant_id = _validate_family_variant(family_id, strategy_variant_id)
-    if family_id == "indicator_strategy" and baseline_source_sha256 != _no_trade_baseline_source_sha256():
+    no_trade_baseline = baseline_source_sha256 == _no_trade_baseline_source_sha256()
+    if family_id == "indicator_strategy" and not no_trade_baseline:
         raise ValueError("OOS_INDICATOR_BASELINE_MUST_BE_NO_TRADE_ZERO_R")
     if not isinstance(family_version, str) or not family_version.strip():
         raise ValueError("OOS_BASELINE_FAMILY_VERSION_REQUIRED")
@@ -338,8 +346,8 @@ def build_matched_baseline_event(
         raise ValueError("OOS_BASELINE_CANDIDATE_TIME_INVALID")
     if isinstance(baseline_net_R, bool) or not isinstance(baseline_net_R, (int, float)) or not math.isfinite(float(baseline_net_R)):
         raise ValueError("OOS_BASELINE_NET_R_INVALID")
-    if family_id == "indicator_strategy" and float(baseline_net_R) != 0.0:
-        raise ValueError("OOS_INDICATOR_BASELINE_MUST_BE_NO_TRADE_ZERO_R")
+    if (family_id == "indicator_strategy" or no_trade_baseline) and float(baseline_net_R) != 0.0:
+        raise ValueError("OOS_NO_TRADE_BASELINE_MUST_BE_ZERO_R")
     if not _sha(baseline_source_sha256):
         raise ValueError("OOS_BASELINE_SOURCE_HASH_INVALID")
     candidate_dt = datetime.fromtimestamp(float(candidate_time), tz=timezone.utc)
@@ -365,7 +373,7 @@ def build_matched_baseline_event(
     }
     if strategy_variant_id is not None:
         payload["strategy_variant_id"] = strategy_variant_id
-        if family_id == "indicator_strategy":
+        if no_trade_baseline:
             payload["baseline_policy_id"] = NO_TRADE_BASELINE_POLICY_ID
     payload["baseline_evidence_sha256"] = hashlib.sha256(
         json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode("utf-8")
@@ -389,9 +397,15 @@ def validate_matched_baseline_event(event: Mapping[str, Any]) -> bool:
         if event.get("baseline_match_id") != candidate_id:
             return False
         _validate_family_variant(event.get("family_id"), event.get("strategy_variant_id"))
+        no_trade_source_sha256 = _no_trade_baseline_source_sha256()
         if event.get("family_id") == "indicator_strategy" and (
             event.get("baseline_policy_id") != NO_TRADE_BASELINE_POLICY_ID
-            or event.get("baseline_source_sha256") != _no_trade_baseline_source_sha256()
+            or event.get("baseline_source_sha256") != no_trade_source_sha256
+        ):
+            return False
+        if event.get("baseline_policy_id") is not None and (
+            event.get("baseline_policy_id") != NO_TRADE_BASELINE_POLICY_ID
+            or event.get("baseline_source_sha256") != no_trade_source_sha256
         ):
             return False
         if not isinstance(event.get("family_version"), str) or not event["family_version"].strip():
@@ -409,7 +423,7 @@ def validate_matched_baseline_event(event: Mapping[str, Any]) -> bool:
             or not math.isfinite(float(raw_baseline_net_r))
         ):
             return False
-        if event.get("family_id") == "indicator_strategy" and float(raw_baseline_net_r) != 0.0:
+        if (event.get("family_id") == "indicator_strategy" or event.get("baseline_source_sha256") == no_trade_source_sha256) and float(raw_baseline_net_r) != 0.0:
             return False
         if event.get("family_id") == "indicator_strategy":
             horizon = event.get("evaluation_horizon_minutes")
