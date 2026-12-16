@@ -626,7 +626,11 @@ def _precision_ledger_metrics(root: str | Path) -> dict:
     events_by_setup_time = {}
     seen_event_ids = set()
     invalid_events = 0
+    legacy_events = 0
     for event in raw_events:
+        if isinstance(event, dict) and not isinstance(event.get("candle_evidence"), dict):
+            legacy_events += 1
+            continue
         event_id = event.get("event_id") if isinstance(event, dict) else None
         if not _precision_event_valid(event) or event_id in seen_event_ids:
             invalid_events += 1
@@ -779,6 +783,7 @@ def _precision_ledger_metrics(root: str | Path) -> dict:
         "ambiguous_15m_setup_links": ambiguous_15m_setup_links,
         "event_count": len(raw_events),
         "invalid_event_records": invalid_events,
+        "legacy_event_records": legacy_events,
         "candidate_event_link_missing": candidate_event_link_missing,
         "ambiguous_candidate_event_links": ambiguous_candidate_event_links,
         "candidate_count": len(raw_candidates),
@@ -1000,6 +1005,7 @@ def evaluate_acceptance(
             "ambiguous_15m_setup_links": precision["ambiguous_15m_setup_links"],
             "event_records": precision["event_count"],
             "invalid_event_records": precision["invalid_event_records"],
+            "legacy_event_records": precision["legacy_event_records"],
             "candidate_event_link_missing": precision["candidate_event_link_missing"],
             "ambiguous_candidate_event_links": precision["ambiguous_candidate_event_links"],
             "candidate_records": precision["candidate_count"],
