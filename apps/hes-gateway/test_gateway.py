@@ -315,7 +315,11 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
                         b"Connection: close\r\n\r\n"
                     )
                     conn.settimeout(5)
-                    self.assertEqual(conn.recv(4096), b"")
+                    try:
+                        response = conn.recv(4096)
+                    except ConnectionResetError:
+                        response = b""
+                    self.assertEqual(response, b"")
             finally:
                 server.shutdown()
                 server.server_close()
