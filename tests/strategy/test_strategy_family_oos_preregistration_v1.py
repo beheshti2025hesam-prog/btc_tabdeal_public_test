@@ -680,3 +680,12 @@ def test_trend_oos_accepts_only_release_pinned_no_trade_baseline(tmp_path, monke
 def test_trend_breakout_rejects_unknown_subvariant(tmp_path):
     with pytest.raises(ValueError, match="OOS_TREND_BREAKOUT_VARIANT_INVALID"):
         _protocol(tmp_path, family_id="trend_breakout", strategy_variant_id="unknown")
+
+
+def test_cost_adjusted_trend_variant_requires_its_own_preregistration(tmp_path):
+    protocol, _, _ = _protocol(
+        tmp_path, strategy_variant_id="strategy_v2_cost_adjusted"
+    )
+    assert protocol["strategy_variant_id"] == "strategy_v2_cost_adjusted"
+    assert protocol["execution_enabled"] is False
+    assert protocol["orders_placed"] is False
