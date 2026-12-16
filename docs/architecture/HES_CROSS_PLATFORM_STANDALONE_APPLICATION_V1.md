@@ -123,9 +123,9 @@ Important confirmed details:
 - Mother Chat has its own existing application token and short-lived session. This token is not the Tailscale private key and must not be copied into the native client or gateway.
 - The gateway must preserve same-origin Host/Origin semantics for existing chat POST routes.
 - Internal /healthz and retired /api/signal are excluded from public ingress.
-- The route/method/query allowlist must be reconciled against the exact release before implementation.
+- The route/method/query allowlist must be reconciled against the exact active dashboard release before implementation.
 
-**Tailscale Funnel** is the selected no-cost public-edge candidate. It provides the public HTTPS path on the existing tailnet-owned `.ts.net` hostname without requiring end users to install Tailscale. Funnel is transport only, not an identity provider; the single-user gateway password/session authenticates all routes. Use HTTPS 8443 so the current tailnet-only Tailscale Serve listener on 443 remains untouched. Funnel is not enabled; explicit owner approval and the gateway security gate are still required.
+**Tailscale Funnel** is the selected no-cost public-edge candidate. It provides the public HTTPS path on the existing tailnet-owned `.ts.net` hostname without requiring end users to install Tailscale. Funnel is transport only, not an identity provider; the single-user gateway password/session authenticates all routes. Use HTTPS 8443 so the current tailnet-only Tailscale Serve listener on 443 remains untouched.
 
 ## 8. CI correction status
 
@@ -156,37 +156,31 @@ The navigation guard has also been added: before configuration it permits only t
 - CI jobs have explicit time limits, a PR-scoped concurrency group, and a single pull_request trigger to avoid duplicate builds.
 - All external GitHub Actions in the client workflow are pinned to immutable full commit SHAs, as required by the repository's workflow-action policy.
 - The exact-origin navigation guard and local-only IPC capability are included in the branch.
-- The client build matrix passed at source SHA 4563a343f9bd1ec525a9b58f2d9914eefad75a91. The subsequent gateway/application documentation alignment commit requires a new exact-head CI run before merge.
+- The client build matrix passed at source SHA 4563a343f9bd1ec525a9b58f2d9914eefad75a91. The subsequent gateway/application documentation alignment commit requires a fresh exact-head check before merge.
 
+## 11. Gateway ingress trust-boundary update — 2026-12-16
 
+The original loopback TCP + PROXY v2 ingress design is superseded. The deployed gateway uses only the AF_UNIX socket `/run/hes-gateway/ingress.sock`. systemd creates a 0700 runtime directory and the socket is 0600. The gateway authenticates each connecting peer using SO_PEERCRED plus the exact root UID/GID and unified cgroup-v2 path of `tailscaled.service` before parsing HTTP.
 
-## 11. Free public edge and gateway prototype — 2026-12-15
+The current VPS read-only preflight confirms Tailscale 1.106.6, and the gateway validates Tailscale's backend Host/X-Forwarded-Host behavior before restoring the public Host to the dashboard. After peer authentication, it trusts only the canonical X-Forwarded-For value overwritten by Tailscale's reverse proxy; malformed or missing values use a global fallback rate-limit bucket.
 
-The user selected a no-cost path. Tailscale Funnel is now the chosen staging candidate instead of a paid-domain-dependent Cloudflare setup. It can provide a stable `.ts.net` HTTPS hostname on all Tailscale plans without requiring end users to install Tailscale. Funnel is beta and has non-configurable bandwidth limits. Since the current private Tailscale Serve listener owns port 443, the candidate public edge uses Funnel port 8443; the existing Serve configuration must not be changed.
+## 12. Superseding operational status — 2026-12-16
 
-A standard-library Python gateway prototype now exists at `apps/hes-gateway/gateway.py`, with policy tests at `apps/hes-gateway/test_gateway.py`. It binds to 127.0.0.1:8766 and proxies only to the existing 127.0.0.1:8765 dashboard. It requires a generated PBKDF2 password hash and a verified public Host setting; issues random Secure/HttpOnly/SameSite=Strict sessions; includes logout; limits routes, methods, query keys, request/response sizes and request rates; and preserves the dashboard CSP and original Host/Origin semantics. The separate Mother Chat application token is not stored or reused by the gateway.
+This section supersedes earlier status statements in this document that describe the gateway as undeployed or Funnel as disabled. Those statements are retained as historical design snapshots, not the current operational state.
 
-The Tauri origin validator now allows HTTPS port 443 or 8443 only. Seven gateway policy tests passed on the VPS in an isolated temporary directory. No production checkout was modified, no gateway service or package was installed, no credential was generated, and Funnel was not enabled. Remaining gates: add full HTTP integration tests, reconcile the allowlist against the exact active dashboard release, obtain a user-chosen gateway password through the secure setup flow, complete CI and verify WebView cookie/session behavior on all three platforms.
+- **Gateway deployment:** `hes-gateway.service` is installed and active on the existing VPS. It accepts only the protected AF_UNIX ingress socket; no gateway TCP listener exists. The read-only dashboard remains loopback-only on `127.0.0.1:8765`.
+- **Public staging:** the owner-authorized, temporary Tailscale Funnel route on HTTPS 8443 is active for bounded acceptance. Existing Tailscale Serve on 443 remains tailnet-only and was not changed. This is staging, not a production release.
+- **Latest server-side smoke:** browser-like top-level GET `/_hes/login` returned 200; unauthenticated GET `/` returned 303 to login; evil Origin and same hostname with the wrong port returned 403; missing Fetch Metadata returned 403; OPTIONS returned 405. A plain curl without browser Fetch Metadata is expected to receive 403 and is not an availability failure.
+- **Not yet proven:** valid-password login, cookie/session persistence and expiry, logout, full dashboard navigation and Android/desktop WebView behavior on real devices; external tailnet-client access to private Serve 443; signed production installers; backup/rollback and final resource-footprint acceptance.
+- **Client CI baseline:** PR #663 exact head `3f924ba2a0e9fc0e065db744d06ea1ea5678b123` completed 33/33 GitHub Actions runs successfully. Windows and macOS bundles and an Android debug APK were produced. These are unsigned/debug CI artifacts, not production release packages. Any source change requires checking the new exact head; do not rerun successful builds without a source change.
+- **Review and ownership:** the project is operated by the owner and ChatGPT. An adversarial model self-review is not represented as an independent human approval. Keep the PR Draft/unmerged until owner acceptance and all release gates are satisfied.
+- **VPS resource snapshot:** the HES repository directory measured approximately 9.7 GB, close to the project target of less than 10 GB. The read-only breakdown found 48 worktrees (about 3.7 GB), staging (about 1.6 GB), releases (about 1.5 GB), Git objects (about 1.3 GB), archive (about 534 MB), forward (about 645 MB) and data (about 215 MB). The primary checkout has a heavily modified/untracked working tree. No worktree, release, staging, archive or Git object was deleted or pruned during this audit; any cleanup requires per-worktree dirty/branch/evidence checks and a recovery point first.
+- **Safety:** no trading logic, Risk Gate, live execution, SSH, firewall, private 443, or production dashboard pointer was changed by this status reconciliation.
 
+## 13. Delivery acceptance gates
 
-## 12. Active-release verification and gateway tests — 2026-12-15
-
-The live `dashboard-current` symlink was inspected read-only and resolved to `releases/hes-dashboard-forward-20261213-visual-first-v1`. Its exact route table and HTML asset references were reconciled against the gateway allowlist. The allowlist now includes the observed `/api/opportunity-performance` route and the two logo/emblem PNG assets; `/healthz`, retired `/api/signal`, unknown routes, methods and query keys remain blocked.
-
-Nine gateway policy and HTTP integration tests passed on the VPS in an isolated temporary directory. They verify login/session cookie flags, password hashing, exact route policy, authenticated reverse proxying, preservation of Host/Origin and the dashboard CSP, Mother Chat cookie pass-through, logout/revocation and cross-origin POST rejection. The live production checkout, dashboard service, private Serve listener, firewall and trading runtime remain unchanged.
-
-The exact-head client CI at source SHA 4563a343f9bd1ec525a9b58f2d9914eefad75a91 passed all four jobs: Rust/security/URL tests, Windows bundle, macOS bundle and Android debug APK. Full repository regression and the execution canary also passed after action refs were pinned. The subsequent documentation-only alignment commit requires a fresh exact-head CI run before merge.
-
-
-## 13. Exact HES origin pin and client URL tests — 2026-12-15
-
-The native bootstrap and Rust validator pin the first deployment to the existing Tailscale hostname `hes-app.tail27d155.ts.net`; arbitrary public domains and DNS aliases are rejected. Only HTTPS 443 and the dedicated Funnel candidate port 8443 are accepted. Changing the server hostname requires a reviewed client update. The pure ES-module URL policy passed 4/4 Node tests and the main JavaScript syntax check passed. The Rust client now uses the documented Tauri 2 mobile entry point in `lib.rs`, with desktop `main.rs` delegating to the same shared library. Cross-platform CI passed at source SHA 4563a343f9bd1ec525a9b58f2d9914eefad75a91; the documentation-only commit after that run still needs a fresh exact-head check.
-
-
-## 12. Gateway ingress trust-boundary update — 2026-12-16
-
-The original loopback TCP port 8766 plus PROXY v2 proposal is superseded. The gateway now uses only the AF_UNIX socket /run/hes-gateway/ingress.sock. systemd creates a 0700 DynamicUser-owned runtime directory and the socket is 0600. The gateway authenticates each connecting peer using SO_PEERCRED plus the exact root UID/GID and unified cgroup-v2 path of tailscaled.service before parsing HTTP.
-
-The current VPS read-only preflight confirms tailscaled runs as root in /system.slice/tailscaled.service and the installed Tailscale 1.106.6 CLI supports Unix socket Funnel targets. PROXY v2 is not used with Unix sockets. Tailscale sets backend Host=localhost and overwrites X-Forwarded-Host with the original public Host; the gateway validates both and restores the public Host to the dashboard. After peer authentication, the gateway trusts the single canonical X-Forwarded-For value overwritten by Tailscale's reverse proxy; per-IP login throttling remains 10 attempts per 10 minutes, with a global fallback for missing/invalid values.
-
-The public staging command, not executed by this change, is: sudo tailscale funnel --bg --https=8443 unix:/run/hes-gateway/ingress.sock. Existing tailnet-only Serve on 443 remains unchanged. Funnel stays disabled until explicit owner approval, real staging verification, negative local-process testing, exact-head CI and independent human review.
+1. Owner performs a real-device browser acceptance pass against the temporary staging route: login, session persistence across reload/reopen, expiry behavior, logout, full dashboard navigation, charts and static assets.
+2. Owner verifies the existing private tailnet-only Serve path on 443 from a separate tailnet-connected device.
+3. Windows and macOS production signing/notarization and Android release signing are configured; signed release packages are generated and verified.
+4. Backup/rollback and resource-footprint acceptance pass without deleting unverified project evidence.
+5. The final release commit passes exact-head CI and the owner explicitly accepts the release. Only then can the PR be considered for merge and production release.
