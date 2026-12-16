@@ -15,7 +15,7 @@ from forward.strategy_family_oos_preregistration_v1 import (
 )
 
 
-def _protocol(tmp_path, *, family_id="trend_breakout"):
+def _protocol(tmp_path, *, family_id="trend_breakout", strategy_variant_id=None):
     now = datetime.now(timezone.utc)
     train_start = now + timedelta(days=1)
     train_end = now + timedelta(days=10)
@@ -34,6 +34,7 @@ def _protocol(tmp_path, *, family_id="trend_breakout"):
         baseline_source_sha256="b" * 64,
         hypothesis_id="HES-HYPOTHESIS-001",
         multiple_testing_family=f"{family_id}-v1",
+        strategy_variant_id=strategy_variant_id,
     )
     return event, train_end, oos_start
 
@@ -568,3 +569,34 @@ def test_indicator_zero_r_baseline_rejects_nonzero_values():
             baseline_source_sha256=contract.NO_TRADE_BASELINE_SOURCE_SHA256,
             baseline_observed_at=now.isoformat(),
         )
+
+
+def test_trend_breakout_subvariants_are_preregistered_and_assigned_independently(tmp_path):
+    for variant in ("trend_confirmation", "momentum_breakout"):
+        protocol, _, _ = _protocol(
+            tmp_path, family_id="trend_breakout", strategy_variant_id=variant,
+        )
+        assert protocol["strategy_variant_id"] == variant
+        candidate_time = datetime.fromisoformat(protocol["train_start_at"]).timestamp() + 1
+        observed_at = datetime.fromtimestamp(candidate_time, tz=timezone.utc).isoformat()
+        candidate = {
+            "event_id": f"candidate-{variant}",
+            "candidate_event_id": f"candidate-{variant}",
+            "candidate_time": candidate_time,
+            "observed_at": observed_at,
+            "strategy_family_id": "trend_breakout",
+            "strategy_family_version": "family-v1",
+            "strategy_variant_id": variant,
+            "source_manifest_sha256": protocol["source_manifest_sha256"],
+        }
+        assigned = assign_family_oos_candidate(
+            candidate, {protocol["preregistration_id"]: protocol},
+        )
+        assert assigned["oos_assignment_status"] == "ASSIGNED"
+        assert assigned["strategy_variant_id"] == variant
+        assert assigned["sample_role"] == "TRAIN"
+
+
+def test_trend_breakout_rejects_unknown_subvariant(tmp_path):
+    with pytest.raises(ValueError, match="OOS_TREND_BREAKOUT_VARIANT_INVALID"):
+        _protocol(tmp_path, family_id="trend_breakout", strategy_variant_id="unknown")
