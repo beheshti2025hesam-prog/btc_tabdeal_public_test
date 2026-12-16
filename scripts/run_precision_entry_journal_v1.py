@@ -455,6 +455,9 @@ def run_cycle(*, now: datetime | None = None) -> dict:
         "orders_placed": False,
         "limitations": [
             "Precision READY is a paper-entry observation, never an exchange order.",
+            "The paper entry uses the first 1m open after the READY candle closes; the READY candle close is not treated as a fill.",
+            "A next-open outside the immutable entry zone or below the 3R floor produces no candidate.",
+            "SHORT outcomes remain research-only until a verified borrow/funding, fee and slippage evidence model is supplied.",
             "A same-1m-candle stop and target touch is conservatively scored as a loss.",
             "Outcome resolution requires contiguous future 1m candles; gaps remain unresolved.",
             "Gross R is reported before verified exchange fees/slippage.",
