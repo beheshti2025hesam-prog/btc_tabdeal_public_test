@@ -246,7 +246,11 @@ def project_mother_family_candidates(*, journal_path=None, candidates_path=None,
           'execution_enabled':False,'orders_placed':False,'decision_authority':False,'risk_gate_bypass':False}
   # The release-pinned no-trade baseline is recorded at candidate time.
   # This is counterfactual evidence only; it grants no trade authority.
-  if family_id == 'trend_breakout' and candidate_id not in baseline_events:
+  baseline_event=baseline_events.get(candidate_id)
+  if (
+   family_id == 'trend_breakout' and baseline_event is None
+   and candidate_time <= datetime.now(timezone.utc).timestamp()
+  ):
    baseline_event=build_matched_baseline_event(
     candidate_event_id=candidate_id,
     family_id=family_id,
@@ -259,6 +263,16 @@ def project_mother_family_candidates(*, journal_path=None, candidates_path=None,
    )
    append_matched_baseline_event(baseline_path,baseline_event)
    baseline_events[candidate_id]=baseline_event
+  if baseline_event is not None:
+   record.update({
+    'baseline_match_id':baseline_event.get('baseline_match_id'),
+    'baseline_observed_at':baseline_event.get('baseline_observed_at'),
+    'baseline_net_R':baseline_event.get('baseline_net_R'),
+    'baseline_source_sha256':baseline_event.get('baseline_source_sha256'),
+    'baseline_policy_id':baseline_event.get('baseline_policy_id'),
+    'baseline_evidence_sha256':baseline_event.get('baseline_evidence_sha256'),
+    'baseline_evidence_status':'MATCHED',
+   })
   record=assign_family_oos_candidate(record,registrations,baseline_events)
   if append(candidates_path,record):
    projected.append(record); existing.add(candidate_id)
