@@ -326,7 +326,7 @@ def _no_trade_counterfactual_result(
     )
     for source in (candidate, outcome):
         for key in baseline_fields:
-            if source.get(key) is not None and source.get(key) != baseline_event.get(key):
+            if source.get(key) != baseline_event.get(key):
                 return {"status": "BASELINE_NOT_MATCHED", "delta_R": None}
     if (
         candidate.get("baseline_evidence_status") != "MATCHED"
