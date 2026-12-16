@@ -528,6 +528,22 @@ def _journal_summary(
     shadow_outcomes = [row for row in journal_shadow_outcomes if row.get("event_id") in attributed_shadow_outcome_event_ids]
     raw = Counter(str(row.get("outcome", "UNKNOWN")) for row in outcomes)
     shadow_raw = Counter(str(row.get("outcome", "UNKNOWN")) for row in shadow_outcomes)
+    no_trade_counterfactual = Counter(
+        str(row.get("no_trade_counterfactual_status", "UNKNOWN")) for row in outcomes
+    )
+    shadow_no_trade_counterfactual = Counter(
+        str(row.get("no_trade_counterfactual_status", "UNKNOWN")) for row in shadow_outcomes
+    )
+    verified_counterfactual_deltas = [
+        float(row["no_trade_counterfactual_delta_R"])
+        for row in outcomes
+        if row.get("no_trade_counterfactual_status") in (
+            "LOSS_AVOIDED_BY_NO_TRADE", "PROFIT_MISSED_BY_NO_TRADE", "NEUTRAL"
+        )
+        and isinstance(row.get("no_trade_counterfactual_delta_R"), (int, float))
+        and not isinstance(row.get("no_trade_counterfactual_delta_R"), bool)
+        and math.isfinite(float(row["no_trade_counterfactual_delta_R"]))
+    ]
     excluded_raw = Counter(
         str(row.get("outcome", "UNKNOWN")) for row in journal_outcomes
         if row.get("event_id") not in attributed_outcome_event_ids
@@ -550,6 +566,12 @@ def _journal_summary(
         "shadow_outcome_count": len(shadow_outcomes),
         "raw_outcome_counts": dict(raw),
         "shadow_raw_outcome_counts": dict(shadow_raw),
+        "no_trade_counterfactual_counts": dict(no_trade_counterfactual),
+        "shadow_no_trade_counterfactual_counts": dict(shadow_no_trade_counterfactual),
+        "losses_avoided_by_no_trade": no_trade_counterfactual.get("LOSS_AVOIDED_BY_NO_TRADE", 0),
+        "profits_missed_by_no_trade": no_trade_counterfactual.get("PROFIT_MISSED_BY_NO_TRADE", 0),
+        "verified_no_trade_counterfactual_count": len(verified_counterfactual_deltas),
+        "verified_no_trade_counterfactual_delta_R_sum": round(sum(verified_counterfactual_deltas), 8),
         "performance_eligible_resolved": resolved,
         "performance_eligible_wins": wins,
         "performance_eligible_win_rate_pct": (
