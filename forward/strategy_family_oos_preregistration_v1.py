@@ -347,7 +347,11 @@ def build_matched_baseline_event(
     if isinstance(baseline_net_R, bool) or not isinstance(baseline_net_R, (int, float)) or not math.isfinite(float(baseline_net_R)):
         raise ValueError("OOS_BASELINE_NET_R_INVALID")
     if (family_id == "indicator_strategy" or no_trade_baseline) and float(baseline_net_R) != 0.0:
-        raise ValueError("OOS_NO_TRADE_BASELINE_MUST_BE_ZERO_R")
+        raise ValueError(
+            "OOS_INDICATOR_BASELINE_MUST_BE_NO_TRADE_ZERO_R"
+            if family_id == "indicator_strategy"
+            else "OOS_NO_TRADE_BASELINE_MUST_BE_ZERO_R"
+        )
     if not _sha(baseline_source_sha256):
         raise ValueError("OOS_BASELINE_SOURCE_HASH_INVALID")
     candidate_dt = datetime.fromtimestamp(float(candidate_time), tz=timezone.utc)
@@ -582,6 +586,8 @@ def assign_family_oos_candidate(
         baseline_status = "MATCHED"
 
     result.update({
+        "family_id": family_id,
+        "family_version": family_version,
         "preregistration_id": registration["preregistration_id"],
         "preregistration_sha256": registration["preregistration_sha256"],
         "source_manifest_sha256": registration["source_manifest_sha256"],
