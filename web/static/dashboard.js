@@ -544,7 +544,7 @@ function renderOpportunityCharts(payload){
    add('text',{x:550,y:y+15,'font-size':11,fill:'currentColor'},row.detail);
   });
   card.appendChild(svg);
-  const caption=document.createElement('p');caption.className='muted';caption.textContent=chartData.title.startsWith('Strategy families')?'Candidates and linked outcomes by family; bars share an absolute count scale and imply no performance rate.':chartData.title.startsWith('Top rejection')?'Aggregated reason-code counts by stage; they are not first-failure attribution or independent gate-failure totals.':'Absolute record counts; stages are not assumed to be a nested conversion cohort.';card.appendChild(caption);
+  const caption=document.createElement('p');caption.className='muted';caption.textContent=chartData.title.startsWith('Strategy families')?'Candidates and linked outcomes by family; bars share an absolute count scale and imply no performance rate.':chartData.title.startsWith('Aggregated reason-code counts')?'Aggregated reason-code counts by stage; they are not first-failure attribution or independent gate-failure totals.':'Absolute record counts; stages are not assumed to be a nested conversion cohort.';card.appendChild(caption);
   grid.appendChild(card);
  }
 }
