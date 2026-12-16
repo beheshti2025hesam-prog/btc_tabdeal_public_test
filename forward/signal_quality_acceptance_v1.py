@@ -358,6 +358,18 @@ def _precision_event_valid(row: dict) -> bool:
         or not all(isinstance(item, str) for item in reason_codes)
     ):
         return False
+    try:
+        candle_open, candle_high, candle_low, candle_close = (
+            float(candle[key]) for key in ("open", "high", "low", "close")
+        )
+        if (
+            not all(math.isfinite(value) for value in (candle_open, candle_high, candle_low, candle_close))
+            or candle_high < max(candle_open, candle_low, candle_close)
+            or candle_low > min(candle_open, candle_high, candle_close)
+        ):
+            return False
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return False
     stable_engine_evidence = dict(engine_evidence)
     stable_engine_evidence.pop("age_seconds", None)
     stable_engine_result = {
