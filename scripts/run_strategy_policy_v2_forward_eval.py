@@ -164,6 +164,8 @@ def project_mother_family_candidates(*, journal_path=None, candidates_path=None,
  candidates_path=Path(candidates_path or CAND)
  now=int(now if now is not None else datetime.now(timezone.utc).timestamp())
  existing={_candidate_event_id(row) for row in _read_jsonl(candidates_path) if _candidate_event_id(row)}
+ registrations=load_oos_preregistrations()
+ baseline_events=load_matched_baseline_events(BASE/OOS_BASELINE_LEDGER)
  projected=[]
  for mother in _read_jsonl(journal_path):
   if mother.get('schema')!='hes_mother_decision_journal_event_v1': continue
@@ -238,6 +240,7 @@ def project_mother_family_candidates(*, journal_path=None, candidates_path=None,
           'source':mother.get('source','gateio_public_spot'),'symbol':mother.get('symbol','BTC_USDT'),
           'policy_version':route.get('family_version'),**provenance_fields(),
           'execution_enabled':False,'orders_placed':False,'decision_authority':False,'risk_gate_bypass':False}
+  record=assign_family_oos_candidate(record,registrations,baseline_events)
   if append(candidates_path,record):
    projected.append(record); existing.add(candidate_id)
  return projected
