@@ -693,7 +693,13 @@ def verify_family_oos_assignment(
             ):
                 return {"valid": False, "reason": "OOS_OBSERVATION_ONLY_SCOPE_INVALID"}
         elif registration.get("family_id") != "indicator_strategy":
-            return {"valid": False, "reason": "OOS_BASELINE_SOURCE_NOT_VERIFIED"}
+            trend_no_trade_baseline = (
+                registration.get("family_id") == "trend_breakout"
+                and registration.get("baseline_source_sha256") == _no_trade_baseline_source_sha256()
+                and registration.get("baseline_policy_id") == NO_TRADE_BASELINE_POLICY_ID
+            )
+            if not trend_no_trade_baseline:
+                return {"valid": False, "reason": "OOS_BASELINE_SOURCE_NOT_VERIFIED"}
         if baseline_events is not None:
             baseline_event = baseline_events.get(candidate_id)
             if not isinstance(baseline_event, Mapping) or not validate_matched_baseline_event(baseline_event):
