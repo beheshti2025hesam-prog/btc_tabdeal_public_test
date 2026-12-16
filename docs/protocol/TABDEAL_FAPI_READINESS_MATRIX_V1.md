@@ -190,3 +190,15 @@ A read-only inspection of the active VPS Paper risk context at `/opt/hes-trade-a
 - PR #662's PaperExecutionAdapter is explicitly local-only and has no venue transport, API credentials, or exchange order method. It is not a Tabdeal execution adapter.
 
 Therefore, the published Tabdeal Professional Leverage rate `0.001` is **separate future-venue evidence** and must NOT be used to claim that the current Gate.io Spot Paper proxy costs are verified. The current Paper cost gate remains open until Gate.io Spot fee-tier and realistic slippage evidence are independently captured and reconciled. The Tabdeal fee capture only becomes relevant if/when the intended execution venue is explicitly switched to Tabdeal Professional Leverage under a separately reviewed contract.
+
+
+## Sequence-semantics revalidation from official FAPI docs — 2026-12-17
+
+The official docs HTML was fetched directly from the enrolled VPS: HTTP 200, 426,660 bytes, SHA-256 `c84ff7715cfefe568f1541f2e42dc07b8595f9b3ae6961d1b6680e6873943d8d`. Detailed extraction is recorded in `evidence/TABDEAL_FAPI_DOCS_AND_PUBLIC_REPROBE_20261217.json`.
+
+- FAPI REST `aggDepth` shows a field named `sequence` in its sample response, but the docs do not define its scope, uniqueness, monotonicity, contiguity, gap-detection capability, or cross-request/reconnect comparability. Treat it as **opaque metadata**.
+- FAPI WebSocket Stream depth messages document `e`, `E`, `s`, `b`, and `a`; no sequence or update-range field is documented. Do not infer depth gaps from timestamps or other numeric fields.
+- FAPI Broadcast documents a `{"trade": {...}}` envelope but does not define inner trade fields, including any `trade.sequence`, nor trade identity, uniqueness, ordering, or replay semantics. No deduplication or gap detection may rely on that inner field without new authoritative evidence.
+- The docs say that on a `connection closed ok` message, clients should close and reopen the FAPI WebSocket. This is a reconnect instruction, not a guarantee of sequence continuity across sessions.
+
+This matches HES's conservative sequence registry rule: unknown stays unknown; exact raw-payload replay handling is separate from semantic ID deduplication; new sessions require a new scope. No sequence capability was promoted.
