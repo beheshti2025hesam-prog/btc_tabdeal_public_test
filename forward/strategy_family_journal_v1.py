@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections import Counter
 from datetime import datetime, timezone
 import hashlib
+import math
 import json
 import os
 from pathlib import Path
@@ -28,6 +29,10 @@ from .strategy_family_router_v1 import (
 from .signal_quality_acceptance_v1 import _valid_setup_context
 from .strategy_entry_context_v1 import verify_entry_context
 from .strategy_family_context_v1 import verify_strategy_family_context
+from .strategy_family_oos_preregistration_v1 import (
+    NO_TRADE_BASELINE_POLICY_ID,
+    NO_TRADE_BASELINE_SOURCE_SHA256,
+)
 
 SCHEMA = "hes_strategy_family_result_event_v1"
 REPORT_SCHEMA = "hes_strategy_family_results_report_v1"
@@ -284,6 +289,45 @@ def _candidate_event(candidate: Mapping[str, Any], identity: Mapping[str, str]) 
     }
 
 
+def _no_trade_counterfactual_result(
+    outcome: Mapping[str, Any], candidate: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Classify a verified outcome against the immutable zero-R no-trade baseline."""
+    baseline_status = outcome.get("baseline_evidence_status", candidate.get("baseline_evidence_status"))
+    baseline_policy = outcome.get("baseline_policy_id", candidate.get("baseline_policy_id"))
+    baseline_source = outcome.get("baseline_source_sha256", candidate.get("baseline_source_sha256"))
+    baseline_net_r = outcome.get("baseline_net_R", candidate.get("baseline_net_R"))
+    if baseline_status != "MATCHED":
+        return {"status": "BASELINE_NOT_MATCHED", "delta_R": None}
+    if (
+        baseline_policy != NO_TRADE_BASELINE_POLICY_ID
+        or baseline_source != NO_TRADE_BASELINE_SOURCE_SHA256
+        or isinstance(baseline_net_r, bool)
+        or not isinstance(baseline_net_r, (int, float))
+        or not math.isfinite(float(baseline_net_r))
+        or float(baseline_net_r) != 0.0
+    ):
+        return {"status": "BASELINE_POLICY_NOT_NO_TRADE", "delta_R": None}
+    net_r = outcome.get("net_R")
+    if (
+        outcome.get("paper_fill_confirmed") is not True
+        or outcome.get("performance_eligible") is not True
+        or outcome.get("costs_verified") is not True
+        or isinstance(net_r, bool)
+        or not isinstance(net_r, (int, float))
+        or not math.isfinite(float(net_r))
+    ):
+        return {"status": "NOT_ECONOMICALLY_VERIFIED", "delta_R": None}
+    delta = float(net_r) - float(baseline_net_r)
+    if delta < 0:
+        status = "LOSS_AVOIDED_BY_NO_TRADE"
+    elif delta > 0:
+        status = "PROFIT_MISSED_BY_NO_TRADE"
+    else:
+        status = "NEUTRAL"
+    return {"status": status, "delta_R": delta}
+
+
 def _outcome_event(
     outcome: Mapping[str, Any],
     candidate: Mapping[str, Any],
@@ -313,6 +357,7 @@ def _outcome_event(
     resolved_at = outcome.get("resolved_at") or outcome.get("observed_at")
     if not isinstance(resolved_at, str) or not resolved_at:
         raise ValueError("FAMILY_JOURNAL_OUTCOME_TIMESTAMP_MISSING")
+    no_trade = _no_trade_counterfactual_result(outcome, candidate)
     return {
         "schema": SCHEMA,
         "projection_version": PROJECTION_VERSION,
@@ -380,6 +425,9 @@ def _outcome_event(
         "baseline_evidence_sha256": outcome.get("baseline_evidence_sha256"),
         "baseline_policy_id": outcome.get("baseline_policy_id", candidate.get("baseline_policy_id")),
         "baseline_evidence_status": outcome.get("baseline_evidence_status", candidate.get("baseline_evidence_status")),
+        "no_trade_counterfactual_status": no_trade["status"],
+        "no_trade_counterfactual_delta_R": no_trade["delta_R"],
+        "no_trade_counterfactual_baseline_policy_id": outcome.get("baseline_policy_id", candidate.get("baseline_policy_id")),
         "multiple_testing_family": outcome.get("multiple_testing_family"),
         "short_economics_validated": outcome.get("short_economics_validated"),
         "provenance_complete": outcome.get("provenance_complete"),
