@@ -299,3 +299,37 @@ if __name__ == "__main__":
                 result = run(ctx=context(**changes))
                 self.assertEqual(result["state"], "BLOCKED")
                 self.assertIn("ENTRY_CONTEXT_ZONE_POLICY_INVALID", result["reason_codes"])
+
+    def test_float_exact_three_r_live_geometry_is_not_rejected(self):
+        entry = 47636.1
+        stop = 48110.234052802734
+        target = 46213.6978415918
+        risk = stop - entry
+        ctx = context(
+            direction="SHORT",
+            planned_entry_price=entry,
+            entry_zone_low=entry,
+            entry_zone_high=entry + risk * 0.25,
+            stop_price=stop,
+            target_price=target,
+        )
+        result = run(direction="SHORT", ctx=ctx)
+        self.assertNotIn("RISK_REWARD_BELOW_MINIMUM", result["reason_codes"])
+        self.assertNotEqual(result["state"], "BLOCKED")
+
+    def test_float_geometry_materially_below_three_r_is_still_rejected(self):
+        entry = 47636.1
+        stop = 48110.234052802734
+        target = 46213.6988415918
+        risk = stop - entry
+        ctx = context(
+            direction="SHORT",
+            planned_entry_price=entry,
+            entry_zone_low=entry,
+            entry_zone_high=entry + risk * 0.25,
+            stop_price=stop,
+            target_price=target,
+        )
+        result = run(direction="SHORT", ctx=ctx)
+        self.assertEqual(result["state"], "BLOCKED")
+        self.assertIn("RISK_REWARD_BELOW_MINIMUM", result["reason_codes"])
