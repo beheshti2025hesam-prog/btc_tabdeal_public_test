@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib, json, math
 from typing import Any, Mapping
 from decimal import Decimal, localcontext
-from core.risk.decimal_math import as_finite_decimal, decimal_ratio, ratio_meets_minimum
+from core.risk.decimal_math import as_finite_decimal, decimal_ratio, ratio_meets_minimum_with_tolerance
 
 SCHEMA = "hes_strategy_entry_context_v1"
 ENTRY_ZONE_POLICY = "FAVORABLE_SIDE_RISK_FRACTION_V1"
@@ -46,7 +46,14 @@ def build_entry_context(*, source: str, symbol: str, candidate_time: int, policy
                 raise ValueError("ENTRY_CONTEXT_GEOMETRY_INVALID")
             risk_distance = abs(entry_d-stop_d)
             rr_d = decimal_ratio(abs(target_d-entry_d), risk_distance)
-            rr_meets_minimum = ratio_meets_minimum(abs(target_d-entry_d), risk_distance, Decimal("3.0"))
+            representation_tolerance = (
+                Decimal("1e-12")
+                if all(isinstance(value, float) and not isinstance(value, bool) for value in (entry, stop, target))
+                else Decimal("0")
+            )
+            rr_meets_minimum = ratio_meets_minimum_with_tolerance(
+                abs(target_d-entry_d), risk_distance, Decimal("3.0"), representation_tolerance
+            )
             zone_width = risk_distance * Decimal("0.25")
             if direction=="LONG":
                 low_d, high_d = entry_d-zone_width, entry_d
@@ -145,7 +152,17 @@ def verify_entry_context(context: Any, *, gate_evidence: Mapping[str, Any] | Non
                 raise ValueError()
             if direction=="LONG" and not stop<low<=entry==high<target: raise ValueError()
             if direction=="SHORT" and not target<low==entry<=high<stop: raise ValueError()
-            if not ratio_meets_minimum(abs(target-entry), abs(entry-stop), Decimal("3.0")):
+            raw_geometry = (
+                context["planned_entry_price"], context["stop_price"], context["target_price"]
+            )
+            representation_tolerance = (
+                Decimal("1e-12")
+                if all(isinstance(value, float) and not isinstance(value, bool) for value in raw_geometry)
+                else Decimal("0")
+            )
+            if not ratio_meets_minimum_with_tolerance(
+                abs(target-entry), abs(entry-stop), Decimal("3.0"), representation_tolerance
+            ):
                 raise ValueError()
     except (KeyError,TypeError,ValueError,ZeroDivisionError,OverflowError):
         return False,"ENTRY_CONTEXT_GEOMETRY_INVALID"
