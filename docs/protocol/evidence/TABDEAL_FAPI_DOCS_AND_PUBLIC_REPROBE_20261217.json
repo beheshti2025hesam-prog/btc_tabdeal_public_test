@@ -84,7 +84,20 @@
       "FAPI userTrades is a signed TRADE GET and its sample includes commission, commissionAsset, and maker.",
       "FAPI income is a signed TRADE GET and documents MakerCommission and TakerCommission income types.",
       "The docs do not publish a current numeric FAPI maker/taker fee rate or account-specific tier in these sections."
-    ]
+    ],
+    "capture": {
+      "captured_at_utc": "2026-12-16T21:21:01.964106+00:00",
+      "http_status": 200,
+      "bytes": 426660,
+      "sha256": "c84ff7715cfefe568f1541f2e42dc07b8595f9b3ae6961d1b6680e6873943d8d"
+    },
+    "sequence_semantics": [
+      "FAPI aggDepth REST example contains a field named sequence, but the documentation does not define its scope, uniqueness, monotonicity, contiguity, gap-detection capability, or cross-request/reconnect comparability; treat it as opaque metadata.",
+      "FAPI WebSocket Stream depth sample contains e, E, s, b, and a, with no sequence or update-range fields; no numeric gap detection is documented for this depth channel.",
+      "FAPI Broadcast documents a {trade: {...}} envelope but does not define inner trade fields such as trade.sequence, trade ID uniqueness, replay, or ordering semantics.",
+      "The docs instruct clients receiving connection closed ok to close and reopen the FAPI WebSocket; this reconnect instruction does not establish sequence continuity across sessions."
+    ],
+    "retrieval_note": "Official documentation HTML fetched directly from the enrolled VPS; extracted claims are corroborated against the official documentation page and section-level web citations."
   },
   "safety": "No API credentials, private endpoints, account data, order writes, leverage changes, service changes, or production config changes."
 }
