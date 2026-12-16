@@ -356,6 +356,7 @@ def test_explicit_mother_family_paper_projection_is_attributed_without_precision
     candidate["run_manifest_sha256"] = "d" * 64
     candidate["source_manifest_sha256"] = "e" * 64
     candidate["source_hashes"] = {"strategy_source_sha256": "f" * 64}
+    candidate["baseline_policy_id"] = "HES_NO_TRADE_ZERO_R_V1"
     candidate["gate_evidence"]["strategy_family_route"]["paper_candidate_generation_authorized"] = True
     _write(candidates, [candidate])
     _write(outcomes, [_outcome("mother-trend-outcome", candidate["candidate_event_id"], "losses")])
@@ -376,6 +377,8 @@ def test_explicit_mother_family_paper_projection_is_attributed_without_precision
     assert rows[0]["mother_source_hashes"] == {"mother_audit_sha256": "b" * 64}
     assert rows[0]["run_id"] == "run-mother-projector-test"
     assert rows[0]["run_manifest_sha256"] == "d" * 64
+    assert rows[0]["baseline_policy_id"] == "HES_NO_TRADE_ZERO_R_V1"
+    assert rows[1]["baseline_policy_id"] == "HES_NO_TRADE_ZERO_R_V1"
 
 
 def test_canonical_preapproval_setup_requires_immutable_15m_context(tmp_path):
