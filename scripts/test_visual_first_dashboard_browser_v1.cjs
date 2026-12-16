@@ -78,6 +78,9 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>document.querySelectorAll("#opportunityChartGrid .opportunity-chart-card").length===3);
   assert.ok((await page.locator("#opportunityAnalyticsCharts").textContent()).includes("Verified report"));
   assert.equal(await page.locator("#opportunityChartGrid svg").count(),3);
+  const opportunityChartTitles=await page.locator("#opportunityChartGrid h4").allTextContents();
+  assert.ok(opportunityChartTitles.includes("Opportunity stage counts (not a conversion funnel)"),JSON.stringify(opportunityChartTitles));
+  assert.ok(opportunityChartTitles.includes("Aggregated reason-code counts by stage"),JSON.stringify(opportunityChartTitles));
   assert.ok((await page.locator("#opportunityChartGrid").textContent()).includes("5 / 3"));
 
   const visualDesktop=await page.evaluate(()=>({nav: getComputedStyle(document.querySelector(".section-nav a")).paddingLeft, metricColumns:getComputedStyle(document.querySelector("#marketPanel .metrics")).gridTemplateColumns, metricFont:getComputedStyle(document.querySelector("#price")).fontSize, chartHeight:document.querySelector("#chart").getBoundingClientRect().height}));
