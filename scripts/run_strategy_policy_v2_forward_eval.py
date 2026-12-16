@@ -467,7 +467,7 @@ def performance_metrics():
 def sync_paper_ledger_outcomes_to_canonical():
  global PAPER_OUTCOME_PROJECTION
  try:
-  config_path=CODE_ROOT/'forward/paper_risk_context_v1.json'
+  config_path=paper_lifecycle_config_path()
   config=json.loads(config_path.read_text(encoding='utf-8'))
   bridge=config.get('paper_lifecycle_bridge',{})
   if not isinstance(bridge,dict) or bridge.get('enabled') is not True:
