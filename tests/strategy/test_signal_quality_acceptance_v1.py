@@ -670,6 +670,24 @@ def test_unprovenanced_family_paper_projection_is_excluded_from_precision_setup_
 
 
 
+
+
+def test_contract_rejects_spot_only_short_economics_and_close_fill_semantics(tmp_path):
+    source = Path(__file__).resolve().parents[2] / "docs" / "execution" / "SIGNAL_QUALITY_ACCEPTANCE_CONTRACT_V1.json"
+    contract = json.loads(source.read_text(encoding="utf-8"))
+    contract["precision_entry_semantics"]["spot_only_short_economics_eligible"] = True
+    target = tmp_path / "docs" / "execution" / source.name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(contract), encoding="utf-8")
+    with pytest.raises(ValueError, match="next-open provenance"):
+        load_contract(tmp_path)
+
+    contract["precision_entry_semantics"]["spot_only_short_economics_eligible"] = False
+    contract["precision_entry_semantics"]["entry_model"] = "READY_CANDLE_CLOSE"
+    target.write_text(json.dumps(contract), encoding="utf-8")
+    with pytest.raises(ValueError, match="next-open provenance"):
+        load_contract(tmp_path)
+
 def test_precision_event_digest_binds_the_exact_closed_signal_candle(tmp_path):
     base, _, _ = write_artifacts(tmp_path)
     ledger = base / "precision_entry_events_v1.jsonl"
