@@ -3,6 +3,7 @@
 import hashlib,json,math,sys,time,uuid
 from pathlib import Path
 from datetime import datetime,timezone
+from decimal import Decimal
 from types import SimpleNamespace
 CODE_ROOT=Path(__file__).resolve().parents[1]
 if str(CODE_ROOT) not in sys.path: sys.path.insert(0,str(CODE_ROOT))
@@ -32,6 +33,7 @@ from forward.strategy_family_oos_preregistration_v1 import (
     assign_family_oos_candidate,
 )
 from forward.strategy_entry_context_v1 import build_entry_context
+from core.risk.decimal_math import as_finite_decimal, ratio_meets_minimum_with_tolerance
 BASE=ROOT/'data/forward'; STATE=BASE/'strategy_policy_v2_eval_state.json'
 CAND=BASE/'strategy_policy_v2_eval_candidates.jsonl'; OUT=BASE/'strategy_policy_v2_eval_outcomes.jsonl'; REPORT=BASE/'strategy_policy_v2_eval_report.json'
 MAX_SECONDS=86400
@@ -130,10 +132,21 @@ def preapproval_paper_eligibility(proposal, gate_evidence):
  if risk.get('state')!='RISK_APPROVED':
   reasons.append('RISK_NOT_APPROVED')
  try:
-  entry=float(proposal.entry); stop=float(proposal.stop_loss); target=float(proposal.take_profit); rr=float(proposal.rr)
-  geometry=(entry>0 and stop>0 and target>0 and rr>=3.0 and
-            ((stop<entry<target) if direction=='LONG' else (target<entry<stop) if direction=='SHORT' else False))
- except (TypeError,ValueError):
+  raw_geometry=(proposal.entry,proposal.stop_loss,proposal.take_profit)
+  entry=as_finite_decimal(proposal.entry,allow_string=True)
+  stop=as_finite_decimal(proposal.stop_loss,allow_string=True)
+  target=as_finite_decimal(proposal.take_profit,allow_string=True)
+  if direction=='LONG' and 0<stop<entry<target:
+   risk,reward=entry-stop,target-entry
+  elif direction=='SHORT' and 0<target<entry<stop:
+   risk,reward=stop-entry,entry-target
+  else:
+   risk,reward=Decimal("0"),Decimal("0")
+  representation_tolerance=(Decimal("1e-12") if all(isinstance(value,float) and not isinstance(value,bool) for value in raw_geometry) else Decimal("0"))
+  geometry=(risk>0 and reward>0 and ratio_meets_minimum_with_tolerance(
+   reward,risk,Decimal("3.0"),representation_tolerance
+  ))
+ except (TypeError,ValueError,ArithmeticError,OverflowError):
   geometry=False
  if not geometry: reasons.append('RISK_GEOMETRY_INVALID')
  if not isinstance(gate_evidence,dict) or gate_evidence.get('execution_enabled') is not False or gate_evidence.get('orders_placed') is not False:
