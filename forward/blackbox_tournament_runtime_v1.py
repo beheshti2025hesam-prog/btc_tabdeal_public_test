@@ -835,12 +835,12 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
                 mother_source_error = _mother_projection_source_error(candidate, mother_events)
                 if mother_source_error:
                     reasons.append(mother_source_error)
-            if candidate is not None and candidate.get("preapproval_paper_eligible") is not True:
-                reasons.append("CANDIDATE_NOT_PAPER_ELIGIBLE")
-            elif candidate.get("execution_enabled") is not False or candidate.get("orders_placed") is not False:
-                reasons.append("CANDIDATE_PAPER_SAFETY_FLAGS_INVALID")
-            elif not _valid_sha(candidate.get("source_record_sha256")) or outcome.get("candidate_source_sha256") != candidate.get("source_record_sha256"):
-                reasons.append("CANDIDATE_SOURCE_HASH_LINK_INVALID")
+                if candidate.get("preapproval_paper_eligible") is not True:
+                    reasons.append("CANDIDATE_NOT_PAPER_ELIGIBLE")
+                elif candidate.get("execution_enabled") is not False or candidate.get("orders_placed") is not False:
+                    reasons.append("CANDIDATE_PAPER_SAFETY_FLAGS_INVALID")
+                elif not _valid_sha(candidate.get("source_record_sha256")) or outcome.get("candidate_source_sha256") != candidate.get("source_record_sha256"):
+                    reasons.append("CANDIDATE_SOURCE_HASH_LINK_INVALID")
             if not _valid_sha(outcome.get("source_record_sha256")):
                 reasons.append("OUTCOME_SOURCE_RECORD_HASH_INVALID")
             if outcome.get("family_version") != family.get("family_version"):
