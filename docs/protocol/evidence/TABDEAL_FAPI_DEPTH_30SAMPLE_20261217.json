@@ -25,7 +25,8 @@
       "median": 0.097,
       "p95": 0.5024,
       "max": 0.5476
-    }
+    },
+    "quantile_method": "nearest-rank empirical quantile: sorted[ceil(0.95*n)-1]"
   },
   "scenarios_quote_usdt": [
     100,
