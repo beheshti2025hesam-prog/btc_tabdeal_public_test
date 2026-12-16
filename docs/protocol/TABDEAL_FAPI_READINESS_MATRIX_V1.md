@@ -178,3 +178,15 @@ The official Tabdeal commission page was fetched directly from the enrolled VPS 
 - This improves the fee-rate evidence from UNKNOWN to **DOC/LIVE-WEB-CAPTURED published rate = 0.001** for Tabdeal Professional Leverage. It is not an authenticated account-specific fill reconciliation.
 
 **Cost gate remains PARTIAL / BLOCKED:** do not mark total costs verified. Actual commission on fills, maker/taker classification, account-specific effective rate, slippage/market impact, and funding costs remain to be verified separately. A fee-only input must never be presented as complete execution cost evidence.
+
+
+## Scope guard — do not apply FAPI fees to the current Paper proxy
+
+A read-only inspection of the active VPS Paper risk context at `/opt/hes-trade-agent/data/forward/paper_risk_context_v1.json` confirms:
+
+- Paper simulation scope is `source=gateio_public_spot`, `symbol=BTC_USDT`, `timeframe=15m`.
+- `leverage=1`; `funding_cost_model=NOT_APPLICABLE_TO_SPOT_PROXY`.
+- Current `fee_fraction_per_side=0.001` and `slippage_fraction_per_side=0.0005` are explicitly marked as test assumptions, not verified Gate.io fees or slippage.
+- PR #662's PaperExecutionAdapter is explicitly local-only and has no venue transport, API credentials, or exchange order method. It is not a Tabdeal execution adapter.
+
+Therefore, the published Tabdeal Professional Leverage rate `0.001` is **separate future-venue evidence** and must NOT be used to claim that the current Gate.io Spot Paper proxy costs are verified. The current Paper cost gate remains open until Gate.io Spot fee-tier and realistic slippage evidence are independently captured and reconciled. The Tabdeal fee capture only becomes relevant if/when the intended execution venue is explicitly switched to Tabdeal Professional Leverage under a separately reviewed contract.
