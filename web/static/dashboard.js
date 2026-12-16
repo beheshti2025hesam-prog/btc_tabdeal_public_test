@@ -525,7 +525,7 @@ function renderOpportunityCharts(payload){
   let rows=[];
   if(chartData.title.startsWith('Strategy families')){
    rows=chartData.items.map(x=>({label:x.label,value:x.candidates===null||x.outcomes===null?null:Math.max(x.candidates,x.outcomes),detail:x.candidates===null||x.outcomes===null?'Unavailable':x.candidates+' / '+x.outcomes,candidates:x.candidates,outcomes:x.outcomes}));
-  }else if(chartData.title.startsWith('Top rejection')){
+  }else if(chartData.title.startsWith('Aggregated reason-code counts')){
    rows=chartData.items.map(x=>({label:x.label,value:x.value,detail:x.value===null?'Unavailable':String(x.value)}));
   }else{
    rows=chartData.items.map(x=>({label:x[0],value:safeCount(x[1]),detail:x[1]===undefined?'Unavailable':String(x[1])}));
@@ -544,7 +544,7 @@ function renderOpportunityCharts(payload){
    add('text',{x:550,y:y+15,'font-size':11,fill:'currentColor'},row.detail);
   });
   card.appendChild(svg);
-  const caption=document.createElement('p');caption.className='muted';caption.textContent=chartData.title.startsWith('Strategy families')?'Candidates and linked outcomes by family; bars share an absolute count scale and imply no performance rate.':chartData.title.startsWith('Top rejection')?'First failure only; reasons are not independent gate-failure totals.':'Absolute record counts; stages are not assumed to be a nested conversion cohort.';card.appendChild(caption);
+  const caption=document.createElement('p');caption.className='muted';caption.textContent=chartData.title.startsWith('Strategy families')?'Candidates and linked outcomes by family; bars share an absolute count scale and imply no performance rate.':chartData.title.startsWith('Top rejection')?'Aggregated reason-code counts by stage; they are not first-failure attribution or independent gate-failure totals.':'Absolute record counts; stages are not assumed to be a nested conversion cohort.';card.appendChild(caption);
   grid.appendChild(card);
  }
 }
