@@ -249,6 +249,7 @@ def project_mother_family_candidates(*, journal_path=None, candidates_path=None,
   baseline_event=baseline_events.get(candidate_id)
   if (
    family_id in ('trend_breakout','range_mean_reversion') and baseline_event is None
+   and (family_id == 'trend_breakout' or candidate.get('variant_id') is None)
    and candidate_time <= datetime.now(timezone.utc).timestamp()
   ):
    baseline_event=build_matched_baseline_event(
