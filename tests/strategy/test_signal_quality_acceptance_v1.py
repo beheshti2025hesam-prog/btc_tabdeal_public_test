@@ -709,6 +709,47 @@ def test_short_three_r_geometry_survives_binary_float_boundary_in_all_ledgers():
         timestamp=candidate_time,
     )
 
+    signal_candle = {
+        "schema":"hes_global_candle_v1","source":"gateio_public_spot","symbol":"BTC_USDT",
+        "timeframe":"1m","closed":True,"open_time":candidate_time-60,"close_time":candidate_time,
+        "open":"44980.0","high":"45020.0","low":"44960.0","close":"44971.2","volume":"1.0",
+    }
+    entry_candle = {
+        "schema":"hes_global_candle_v1","source":"gateio_public_spot","symbol":"BTC_USDT",
+        "timeframe":"1m","closed":True,"open_time":candidate_time,"close_time":candidate_time+60,
+        "open":"44971.2","high":"45020.0","low":"44960.0","close":"44980.0","volume":"1.0",
+    }
+    event_id = "precision-event-float-boundary-short"
+    engine_result = {
+        "schema":"hes_precision_entry_v1","state":"READY","direction":"SHORT",
+        "reason_codes":[],"evidence":{},
+    }
+    event_sha = _canonical_hash({
+        "setup_context_sha256": context["evidence_sha256"],
+        "candle": signal_candle,
+        "engine_result": engine_result,
+    })
+    fee_schedule = {"taker_fee_bps": 5, "source_record": "verified-fee-schedule"}
+    slippage_evidence = {"round_trip_slippage_bps": 4, "method": "verified-orderbook-replay"}
+    margin_model = {"initial_margin_fraction": 0.1, "maintenance_margin_fraction": 0.05}
+    funding_evidence = {"funding_rate_bps": 1, "source_record": "verified-funding-history"}
+    short_economics = {
+        "schema": "hes_short_economics_evidence_v1",
+        "status": "VERIFIED",
+        "venue": "test-venue",
+        "instrument_type": "PERPETUAL_FUTURES",
+        "symbol": "BTC_USDT",
+        "observed_at": observed,
+        "valid_until": observed + 86400,
+        "fee_schedule": fee_schedule,
+        "fee_schedule_sha256": _canonical_hash(fee_schedule),
+        "slippage_evidence": slippage_evidence,
+        "slippage_evidence_sha256": _canonical_hash(slippage_evidence),
+        "margin_model": margin_model,
+        "margin_model_sha256": _canonical_hash(margin_model),
+        "funding_evidence": funding_evidence,
+        "funding_evidence_sha256": _canonical_hash(funding_evidence),
+    }
     candidate = {
         "schema": "hes_precision_entry_paper_candidate_v1",
         "event_id": "precision-float-boundary-short",
@@ -723,6 +764,14 @@ def test_short_three_r_geometry_survives_binary_float_boundary_in_all_ledgers():
         "market_regime": "DOWNTREND",
         "entry_time": candidate_time,
         "entry_price": 44971.2,
+        "entry_semantics": "NEXT_1M_OPEN_AFTER_READY_CLOSE",
+        "decision_event_id": event_id,
+        "decision_event_sha256": event_sha,
+        "entry_candle": entry_candle,
+        "entry_candle_sha256": _canonical_hash(entry_candle),
+        "short_economics_validated": True,
+        "short_economics_evidence": short_economics,
+        "short_economics_evidence_sha256": _canonical_hash(short_economics),
         "stop_price": 45292.89645,
         "target_price": 44006.110649999995,
         "max_hold_seconds": 86400,
@@ -732,9 +781,10 @@ def test_short_three_r_geometry_survives_binary_float_boundary_in_all_ledgers():
         "orders_placed": False,
     }
     assert _precision_candidate_valid(candidate)
+    assert not _precision_candidate_valid({**candidate, "short_economics_validated": False})
     event = {
         "schema": "hes_precision_entry_event_v1",
-        "event_id": "precision-event-float-boundary-short",
+        "event_id": event_id,
         "setup_id": setup_id,
         "setup_context": context,
         "setup_context_sha256": context["evidence_sha256"],
@@ -745,7 +795,10 @@ def test_short_three_r_geometry_survives_binary_float_boundary_in_all_ledgers():
         "decision": "READY",
         "direction": "SHORT",
         "market_regime": "DOWNTREND",
-        "evidence_sha256": "e" * 64,
+        "reason_codes": [],
+        "engine_evidence": {},
+        "candle_evidence": signal_candle,
+        "evidence_sha256": event_sha,
         "execution_enabled": False,
         "orders_placed": False,
     }
