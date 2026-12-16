@@ -163,10 +163,7 @@ def _precision_candidate_valid(row: dict) -> bool:
         or row.get("entry_candle_sha256") != _canonical_hash(row["entry_candle"])
     ):
         return False
-    if row["direction"] == "SHORT" and (
-        row.get("short_economics_validated") is not True
-        or not _valid_sha256(row.get("short_economics_evidence_sha256"))
-    ):
+    if row["direction"] == "SHORT" and not _short_economics_evidence_valid(row):
         return False
     if not _valid_sha256(row.get("setup_context_sha256")):
         return False
@@ -226,6 +223,48 @@ def _precision_candidate_valid(row: dict) -> bool:
 def _canonical_hash(value: dict) -> str:
     raw = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode()
     return hashlib.sha256(raw).hexdigest()
+
+
+def _short_economics_evidence_valid(row: dict) -> bool:
+    if row.get("direction") != "SHORT":
+        return True
+    evidence = row.get("short_economics_evidence")
+    if (
+        row.get("short_economics_validated") is not True
+        or not isinstance(evidence, dict)
+        or evidence.get("schema") != "hes_short_economics_evidence_v1"
+        or evidence.get("status") != "VERIFIED"
+        or evidence.get("symbol") != "BTC_USDT"
+        or not isinstance(evidence.get("venue"), str)
+        or not evidence.get("venue")
+        or evidence.get("instrument_type") not in ("PERPETUAL_FUTURES", "MARGIN_SPOT")
+        or type(evidence.get("observed_at")) is not int
+        or type(evidence.get("valid_until")) is not int
+        or not evidence["observed_at"] <= row.get("entry_time", 0) <= evidence["valid_until"]
+    ):
+        return False
+    for field in ("fee_schedule", "slippage_evidence", "margin_model"):
+        payload = evidence.get(field)
+        digest = evidence.get(field + "_sha256")
+        if not isinstance(payload, dict) or not payload or digest != _canonical_hash(payload):
+            return False
+    instrument_field = (
+        "funding_evidence" if evidence.get("instrument_type") == "PERPETUAL_FUTURES"
+        else "borrow_rate_evidence"
+    )
+    instrument_payload = evidence.get(instrument_field)
+    if (
+        not isinstance(instrument_payload, dict)
+        or not instrument_payload
+        or evidence.get(instrument_field + "_sha256") != _canonical_hash(instrument_payload)
+    ):
+        return False
+    try:
+        return _valid_sha256(row.get("short_economics_evidence_sha256")) and (
+            row.get("short_economics_evidence_sha256") == _canonical_hash(evidence)
+        )
+    except (TypeError, ValueError):
+        return False
 
 
 def _valid_setup_context(
@@ -422,6 +461,7 @@ def _outcome_exit_evidence_valid(row: dict, candidate: dict) -> bool:
         or row.get("decision_event_sha256") != candidate.get("decision_event_sha256")
         or row.get("entry_candle_sha256") != candidate.get("entry_candle_sha256")
         or row.get("short_economics_validated") != candidate.get("short_economics_validated")
+        or row.get("short_economics_evidence") != candidate.get("short_economics_evidence")
         or row.get("short_economics_evidence_sha256") != candidate.get("short_economics_evidence_sha256")
         or row.get("evidence_sha256") != _canonical_hash({
             "candidate": dict(candidate),
@@ -496,10 +536,7 @@ def _precision_ledger_metrics(root: str | Path) -> dict:
         if row.get("entry_semantics") != "NEXT_1M_OPEN_AFTER_READY_CLOSE":
             legacy_entry_semantics_candidates += 1
             continue
-        if row.get("direction") == "SHORT" and (
-            row.get("short_economics_validated") is not True
-            or not _valid_sha256(row.get("short_economics_evidence_sha256"))
-        ):
+        if row.get("direction") == "SHORT" and not _short_economics_evidence_valid(row):
             unvalidated_short_candidates += 1
             continue
         if not _precision_candidate_valid(row):
@@ -609,10 +646,7 @@ def _precision_ledger_metrics(root: str | Path) -> dict:
         if row.get("entry_semantics") != "NEXT_1M_OPEN_AFTER_READY_CLOSE":
             legacy_entry_semantics_outcomes += 1
             continue
-        if row.get("direction") == "SHORT" and (
-            row.get("short_economics_validated") is not True
-            or not _valid_sha256(row.get("short_economics_evidence_sha256"))
-        ):
+        if row.get("direction") == "SHORT" and not _short_economics_evidence_valid(row):
             unvalidated_short_outcomes += 1
             continue
         event_id = row.get("event_id")
