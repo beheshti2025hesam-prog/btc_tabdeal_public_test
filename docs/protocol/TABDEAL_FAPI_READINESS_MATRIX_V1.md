@@ -135,3 +135,34 @@ https://github.com/Tabdeal-Exchange/tabdeal-python/blob/5d414c3997143b32b9333666
 - Upstream commit: `5d414c3997143b32b933366678a67a72698320c1` (2026-05-10; message: `[fix] base_read_url for read apis`).
 - The GitHub commit API reports this commit's signature as **unsigned**. The revision is pinned for reproducibility, not asserted as cryptographically verified.
 - This SDK is supporting evidence only. Attach the formal API/Postman specification and exact response hashes before using this matrix as a release artifact.
+
+
+## Official docs.tabdeal.org review + repeat public probe — 2026-12-17
+
+The official documentation was read directly at https://docs.tabdeal.org/ (FAPI sections: exchangeInfo, depth, userTrades, income, and WebSocket). A fresh unauthenticated VPS probe was captured and hashed in `evidence/TABDEAL_FAPI_DOCS_AND_PUBLIC_REPROBE_20261217.json`.
+
+### Documentation findings
+
+- FAPI `exchangeInfo` is documented as `GET /r/fapi/v1/exchangeInfo`; `symbol` and `symbols` are optional. The docs' sample uses `BTCUSDT`, but the sample response contains only symbol/status/assets/precision fields and does not define filters, tick size, step size, min/max quantity, or minimum notional.
+- The FAPI WebSocket depth topic explicitly uses underscore form, e.g. `special_margin@BTC_USDT@depth@1000ms`.
+- FAPI `userTrades` is a signed `TRADE` GET. Its sample includes `commission`, `commissionAsset`, and `maker`.
+- FAPI `income` is a signed `TRADE` GET. The documented `incomeType` values include `MakerCommission` and `TakerCommission`.
+- These sections do not publish a current numeric FAPI maker/taker rate or the account's effective fee tier. Therefore documentation alone cannot set the Paper cost model.
+
+### Fresh live public re-probe
+
+Captured at `2026-12-16T21:17:04.982412+00:00` UTC from the enrolled VPS. All requests were public GETs with no credentials.
+
+| Request | Result |
+|---|---|
+| `exchangeInfo` all symbols | HTTP 200; 131 symbols; BTC canonical value `BTC_USDT`; body SHA-256 unchanged from prior capture |
+| `exchangeInfo?symbol=BTC_USDT` | HTTP 200; one BTC record; SHA-256 `3c6263613d11f8ca498c44f4cef4b68fb49927e63404451b1b45883c17630d5c` |
+| `exchangeInfo?symbol=BTCUSDT` | HTTP 200; empty symbols; SHA-256 `7fc593a12f45ccba66e9c066a76d538a49f932e767ebd08b33d3ddc63f965d44` |
+| `depth?symbol=BTC_USDT&limit=5` | HTTP 200; valid order book; SHA-256 `47a148ed7745d14b435c34a4bd77b0c461204237dbbc653eaf01f9acc8d45564` |
+| `depth?symbol=BTCUSDT&limit=5` | HTTP 400; code `1208`, `Invalid symbol`; SHA-256 `824713a733e7c149e2afdcf365f3375731cc0a5a80b6f4fe3198637107b85e50` |
+
+### Updated interpretation
+
+The live result reproduces the underscore-form requirement for **public market-read endpoints only**. It does not resolve private order/account symbol identity; no automatic aliasing is permitted. Precision fields are not order filters. The FAPI fee rate remains unverified: the documented signed read endpoints provide a route to reconcile actual commissions later, but no authenticated request or account data was used here.
+
+**Readiness remains BLOCKED.** Do not activate Paper or private snapshot polling. Next safe path: obtain exchange-confirmed order filters and current fee/tier evidence; only after separate owner approval and verified read-only key permissions may the private `userTrades`/`income` snapshot be considered.
