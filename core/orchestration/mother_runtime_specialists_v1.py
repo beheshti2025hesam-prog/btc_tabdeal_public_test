@@ -8,6 +8,8 @@ orders or writes the decision journal.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import math
+import os
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -227,6 +229,29 @@ class LiveMarketContextV1:
             self.family_paper_lane_news_hash = cache_key
         return self.family_paper_lane
 
+    def _paper_cost_assumptions(self) -> tuple[float, float]:
+        raw = os.environ.get("HES_PAPER_RISK_CONTEXT_PATH")
+        if raw:
+            config_path = Path(raw).expanduser()
+            if not config_path.is_absolute():
+                raise ValueError("PAPER_CONFIG_OVERRIDE_MUST_BE_ABSOLUTE")
+            try:
+                config_path.resolve(strict=False).relative_to(self.root)
+            except ValueError as exc:
+                raise ValueError("PAPER_CONFIG_OVERRIDE_OUTSIDE_DATA_ROOT") from exc
+        else:
+            config_path = Path(__file__).resolve().parents[2] / "forward/paper_risk_context_v1.json"
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+        fee = config.get("fee_fraction_per_side")
+        slippage = config.get("slippage_fraction_per_side")
+        if (
+            isinstance(fee, bool) or not isinstance(fee, (int, float)) or not math.isfinite(fee)
+            or isinstance(slippage, bool) or not isinstance(slippage, (int, float)) or not math.isfinite(slippage)
+            or fee < 0 or slippage < 0 or fee > 0.02 or slippage > 0.02
+        ):
+            raise ValueError("PAPER_COST_MODEL_INVALID")
+        return float(fee), float(slippage)
+
     def ensure_proposal(self):
         data = self.load()
         if self.proposal is None:
@@ -234,7 +259,15 @@ class LiveMarketContextV1:
                 timeframe: snapshot(timeframe, rows)
                 for timeframe, rows in data["timeframes"].items()
             }
-            self.proposal = evaluate_strategy(self.frames)
+            try:
+                paper_fee, paper_slippage = self._paper_cost_assumptions()
+            except (OSError, ValueError, KeyError, TypeError):
+                paper_fee, paper_slippage = math.nan, 0.0
+            self.proposal = evaluate_strategy(
+                self.frames,
+                fee_fraction_per_side=paper_fee,
+                slippage_fraction_per_side=paper_slippage,
+            )
         return self.proposal
 
     def ensure_confirmation(self) -> dict[str, Any]:
