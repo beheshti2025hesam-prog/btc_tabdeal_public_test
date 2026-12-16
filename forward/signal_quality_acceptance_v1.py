@@ -7,6 +7,7 @@ import math
 from datetime import datetime, timezone
 from pathlib import Path
 from .sealed_jsonl_segments_v1 import read_jsonl_records, logical_sha256, has_sealed_segments
+from core.risk.decimal_math import ratio_meets_minimum_with_tolerance
 
 CONTRACT_RELATIVE_PATH = Path("docs/execution/SIGNAL_QUALITY_ACCEPTANCE_CONTRACT_V1.json")
 PRECISION_15M_SETUP_CANDIDATES = Path("data/forward/strategy_policy_v2_eval_candidates.jsonl")
@@ -168,7 +169,7 @@ def _precision_candidate_valid(row: dict) -> bool:
     elif not target < entry < stop:
         return False
     risk = abs(entry - stop)
-    if risk <= 0 or abs(target - entry) / risk < 3.0:
+    if risk <= 0 or not ratio_meets_minimum_with_tolerance(abs(target - entry), risk, 3.0, 1e-12):
         return False
     return _valid_setup_context(
         row.get("setup_context"),
@@ -249,7 +250,7 @@ def _valid_setup_context(
             return False
         if direction == "SHORT" and not target < low == planned <= high < stop:
             return False
-        if abs(target - planned) / risk < 3.0:
+        if not ratio_meets_minimum_with_tolerance(abs(target - planned), risk, 3.0, 1e-12):
             return False
         if not _finite_number(context.get("planned_rr")) or not math.isclose(float(context["planned_rr"]), abs(target - planned) / risk, rel_tol=1e-9, abs_tol=1e-9):
             return False
@@ -260,7 +261,7 @@ def _valid_setup_context(
             if not low <= entry <= high or not math.isclose(stop_value, stop, rel_tol=1e-10, abs_tol=1e-9) or not math.isclose(target_value, target, rel_tol=1e-10, abs_tol=1e-9):
                 return False
             entry_risk = abs(entry - stop)
-            if entry_risk <= 0 or abs(target - entry) / entry_risk < 3.0:
+            if entry_risk <= 0 or not ratio_meets_minimum_with_tolerance(abs(target - entry), entry_risk, 3.0, 1e-12):
                 return False
         return True
     except (KeyError, TypeError, ValueError, OverflowError, ZeroDivisionError):
@@ -424,6 +425,7 @@ def _precision_ledger_metrics(root: str | Path) -> dict:
         if (
             setup_row.get("family_candidate_origin") == "MOTHER_STRATEGY_FAMILY_PAPER_LANE"
             or str(setup_row.get("candidate_event_id") or "").startswith("family-paper:")
+            or str(setup_row.get("event_id") or "").startswith("family-paper:")
         ):
             continue
         if setup_row.get("preapproval_paper_eligible") is not True:
