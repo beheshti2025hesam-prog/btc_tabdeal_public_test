@@ -81,7 +81,9 @@ def test_mother_candidate_projects_once_into_existing_preapproval_paper_ledger(t
         now=1_700_000_100,
     )
     second = mod.project_mother_family_candidates(
-        journal_path=journal, candidates_path=candidates, now=1_700_000_100,
+        journal_path=journal, candidates_path=candidates,
+        baseline_path=tmp_path / "strategy_family_matched_baseline_v1.jsonl",
+        now=1_700_000_100,
     )
     assert len(first) == 1 and second == []
     row = first[0]
