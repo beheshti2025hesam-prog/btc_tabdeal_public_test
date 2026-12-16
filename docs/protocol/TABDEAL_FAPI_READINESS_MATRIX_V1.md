@@ -105,7 +105,7 @@ These safeguards do not establish exchange-side permissions or live endpoint cor
 3. **Private read-only evidence:** only after gates 1–2 and explicit operational approval, run one controlled snapshot. Preserve only approved summaries/hashes; do not expose credentials or persist unnecessary personal/account data.
 4. **Account/risk contract:** verify leverage, margin/position mode, balances, position-risk fields, mark/liquidation semantics, funding and liquidation evidence.
 5. **Order lifecycle contract:** independently prove order status, SL/TP trigger/persistence, close/reduce-only and reconnect/reconciliation semantics in a non-live test environment.
-6. **Independent human review:** reviewer other than the author; unresolved findings block release.
+6. **Owner + ChatGPT adversarial review:** the project operating model is owner + ChatGPT; no third-party human reviewer is assumed. ChatGPT performs adversarial review, and the owner retains final merge/deploy/product-acceptance authority. Any unresolved safety finding blocks release.
 7. **Only then:** consider controlled Paper integration and prospective OOS collection. Market analysis remains Gate.io public Spot BTC_USDT; Tabdeal is not promoted to a market-data source.
 
 ## Current safety state
@@ -213,3 +213,19 @@ This matches HES's conservative sequence registry rule: unknown stays unknown; e
 - Per-sample timestamps, top-of-book values, response SHA-256, and modeled sweep results are preserved in `evidence/TABDEAL_FAPI_DEPTH_30SAMPLE_20261217.json`.
 
 **Strict limitation:** this is a short point-in-time book snapshot and static book-walk, not realized execution slippage. The modeled values are just the observed crossing to the top quote because the first level covered all tested sizes. It excludes latency, queue position, adverse selection, moving liquidity, dynamic market impact, funding, and commissions. It cannot verify a production slippage model or the current Gate.io Spot Paper proxy. Extend sampling across sessions/volatility regimes and validate against approved Paper fill observations before promoting any cost parameter.
+
+
+## Owner venue decision + FAPI order/risk contract review — 2026-12-17
+
+The owner selected **Tabdeal FAPI / Professional Leverage** as the intended future execution venue. This is a venue decision only; it does not authorize private API access, credential use, configuration changes, Paper/Live activation, leverage changes, or order placement. Gate.io Public Spot remains the independent market-data source and the current Paper proxy.
+
+A focused re-review of the current official documentation at https://docs.tabdeal.org/ was recorded in `evidence/TABDEAL_FAPI_ORDER_RISK_CONTRACT_REVIEW_20261217.json`. Key findings:
+
+- **FAPI exchangeInfo:** official sample uses `BTCUSDT` and returns symbol/status/assets/precision only. It does not define FAPI tick/step/min/max/notional filters. Do not import filters from the separate Spot API documentation. The observed live public symbol discrepancy (`BTC_USDT` accepted, `BTCUSDT` rejected by public market reads) remains unresolved for private order routes.
+- **Order submission:** FAPI explicitly lists only `LIMIT` and `MARKET`; supported `timeInForce` values are `GTC`, `IOC`, and `FOK`. `reduceOnly` is explicitly unsupported. The docs describe `newClientOrderId` as a user-generated unique order ID, but order lookup and cancellation currently support only `orderId`. HES must persist the client-ID-to-exchange-order-ID mapping and reconcile using returned `orderId`.
+- **Risk snapshot:** Position Risk examples expose `markPrice`, `liquidationPrice`, `leverage`, `marginType`, and `positionSide`; the sample values are not proof of account settings or mode-switch behavior. Leverage has a signed GET read endpoint and a separate POST mutation; only the GET belongs in any read-only snapshot.
+- **Trade/cost evidence:** `userTrades` exposes per-fill `commission`, `commissionAsset`, and `maker`; however `fromId` is explicitly unused and result limit is at most 100. `income` includes Maker/Taker Commission categories but is also capped at 100. Completeness must remain unproven unless a reliable time-window/pagination method is demonstrated. `forceOrders` is capped at 100 and its documented `startTime/endTime` filters are currently unused.
+- **Position safety:** the close-position endpoint is documented as closing all open positions for a symbol via a market order. No partial-close or idempotency guarantee is documented. SL/TP uses `positionId` and `workingType` (`MARK_PRICE` or `CONTRACT_PRICE`), but the reviewed docs do not establish readback/persistence across reconnect/restart.
+- **Still undocumented:** no FAPI funding-rate/settlement endpoint, leverage-bracket endpoint, or margin/position-mode setting endpoint was identified in the reviewed docs. The `TRADE` security label means API key + signature; it does not prove that a particular key is exchange-side read-only.
+
+**Release consequence:** FAPI execution remains BLOCKED. No order adapter, risk sizing, fee verification, or funding model may infer missing exchange behavior. The next safe work is public-only evidence and contract clarification; any private read-only snapshot still requires separate explicit owner authorization and independent confirmation of the API key's read-only permissions. Paper and Live remain OFF.
