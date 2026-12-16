@@ -53,7 +53,7 @@ class StrategyFamilyRoute:
         return result
 
 
-ROUTER_VERSION = "hes-strategy-family-router-v1.2.0"
+ROUTER_VERSION = "hes-strategy-family-router-v1.1.0"
 CANONICAL_SOURCE = "gateio_public_spot"
 CANONICAL_SYMBOL = "BTC_USDT"
 SETUP_TIMEFRAME = "15m"
