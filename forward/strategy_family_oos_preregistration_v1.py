@@ -22,6 +22,7 @@ BASELINE_SCHEMA = "hes_strategy_family_matched_baseline_v1"
 INDICATOR_STRATEGY_VARIANTS = frozenset({
     "trend_confirmation", "momentum_breakout", "range_mean_reversion",
 })
+TREND_BREAKOUT_VARIANTS = frozenset({"trend_confirmation", "momentum_breakout"})
 NO_TRADE_BASELINE_POLICY_ID = "HES_NO_TRADE_ZERO_R_V1"
 # Release-pinned SHA-256 of forward/baselines/no_trade_zero_r_v1.json (exact 199 bytes).
 NO_TRADE_BASELINE_SOURCE_EXPECTED_SHA256 = "3ee9f02ba6c8eb4755e03f4a2397e3821c9c063d44ce08ead229e65a59b7708b"
@@ -101,7 +102,13 @@ NO_TRADE_BASELINE_SOURCE_SHA256 = _no_trade_baseline_source_sha256()
 
 
 def _validate_family_variant(family_id: Any, strategy_variant_id: Any) -> str | None:
-    if family_id in ("trend_breakout", "range_mean_reversion"):
+    if family_id == "trend_breakout":
+        if strategy_variant_id in (None, ""):
+            return None  # legacy family-level preregistration; new variant runs must name their variant
+        if strategy_variant_id not in TREND_BREAKOUT_VARIANTS:
+            raise ValueError("OOS_TREND_BREAKOUT_VARIANT_INVALID")
+        return str(strategy_variant_id)
+    if family_id == "range_mean_reversion":
         if strategy_variant_id not in (None, ""):
             raise ValueError("OOS_STRATEGY_VARIANT_NOT_ALLOWED")
         return None
