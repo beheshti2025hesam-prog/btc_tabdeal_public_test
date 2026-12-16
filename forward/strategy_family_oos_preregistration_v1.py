@@ -553,31 +553,33 @@ def assign_family_oos_candidate(
         })
         return result
 
-    baseline_status = "NOT_REQUIRED" if role == "TRAIN" else "PENDING"
-    if role == "OOS":
-        baseline = (baseline_events or {}).get(candidate_id)
-        if baseline is not None:
-            if not validate_matched_baseline_event(baseline):
-                raise ValueError("OOS_MATCHED_BASELINE_EVENT_INVALID")
-            if (
-                baseline.get("candidate_event_id") != candidate_id
-                or baseline.get("family_id") != family_id
-                or baseline.get("family_version") != family_version
-                or baseline.get("strategy_variant_id") != strategy_variant_id
-                or baseline.get("baseline_source_sha256") != registration.get("baseline_source_sha256")
-                or baseline.get("baseline_policy_id") != registration.get("baseline_policy_id")
-                or float(baseline.get("candidate_time")) != float(candidate.get("candidate_time"))
-            ):
-                raise ValueError("OOS_MATCHED_BASELINE_BINDING_MISMATCH")
-            result.update({
-                "baseline_match_id": baseline["baseline_match_id"],
-                "baseline_observed_at": baseline["baseline_observed_at"],
-                "baseline_net_R": baseline["baseline_net_R"],
-                "baseline_source_sha256": baseline["baseline_source_sha256"],
-                "baseline_policy_id": baseline.get("baseline_policy_id"),
-                "baseline_evidence_sha256": baseline["baseline_evidence_sha256"],
-            })
-            baseline_status = "MATCHED"
+    baseline = (baseline_events or {}).get(candidate_id)
+    baseline_status = "PENDING" if role == "OOS" else "NOT_REQUIRED"
+    if baseline is not None:
+        if not validate_matched_baseline_event(baseline):
+            raise ValueError("OOS_MATCHED_BASELINE_EVENT_INVALID")
+        if (
+            baseline.get("candidate_event_id") != candidate_id
+            or baseline.get("family_id") != family_id
+            or baseline.get("family_version") != family_version
+            or baseline.get("strategy_variant_id") != strategy_variant_id
+            or float(baseline.get("candidate_time")) != float(candidate.get("candidate_time"))
+        ):
+            raise ValueError("OOS_MATCHED_BASELINE_BINDING_MISMATCH")
+        if role == "OOS" and (
+            baseline.get("baseline_source_sha256") != registration.get("baseline_source_sha256")
+            or baseline.get("baseline_policy_id") != registration.get("baseline_policy_id")
+        ):
+            raise ValueError("OOS_MATCHED_BASELINE_BINDING_MISMATCH")
+        result.update({
+            "baseline_match_id": baseline["baseline_match_id"],
+            "baseline_observed_at": baseline["baseline_observed_at"],
+            "baseline_net_R": baseline["baseline_net_R"],
+            "baseline_source_sha256": baseline["baseline_source_sha256"],
+            "baseline_policy_id": baseline.get("baseline_policy_id"),
+            "baseline_evidence_sha256": baseline["baseline_evidence_sha256"],
+        })
+        baseline_status = "MATCHED"
 
     result.update({
         "preregistration_id": registration["preregistration_id"],
