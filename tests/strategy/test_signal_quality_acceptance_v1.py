@@ -825,6 +825,9 @@ def test_short_three_r_geometry_survives_binary_float_boundary_in_all_ledgers():
     }
     assert _precision_candidate_valid(candidate)
     assert not _precision_candidate_valid({**candidate, "short_economics_validated": False})
+    tampered_economics = json.loads(json.dumps(candidate))
+    tampered_economics["short_economics_evidence"]["funding_evidence"]["funding_rate_bps"] = 2
+    assert not _precision_candidate_valid(tampered_economics)
     event = {
         "schema": "hes_precision_entry_event_v1",
         "event_id": event_id,
