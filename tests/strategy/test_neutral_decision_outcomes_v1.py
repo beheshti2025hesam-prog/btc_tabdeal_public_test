@@ -1,4 +1,5 @@
 import importlib.util
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 MODULE = Path(__file__).resolve().parents[2] / "forward" / "neutral_decision_outcomes_v1.py"
 spec = importlib.util.spec_from_file_location("neutral_decision_outcomes_v1", MODULE)
@@ -159,3 +160,116 @@ def test_run_counts_only_missing_horizons_for_old_unscorable_decisions(tmp_path)
     assert summary["unscorable_no_baseline_horizons"] == 1
     assert len(summary["unscorable_no_baseline_event_ids_sha256"]) == 64
     assert len(summary["unscorable_no_baseline_missing_horizons_sha256"]) == 64
+
+
+def _write_minimal_neutral_fixture(tmp_path, event_id="durable-neutral"):
+    import json
+    data = tmp_path / "data" / "forward"
+    data.mkdir(parents=True, exist_ok=True)
+    decision = {
+        "event_id": event_id,
+        "observed_at": "1970-01-01T00:15:00+00:00",
+        "decision": "NO_TRADE",
+        "direction": "NONE",
+        "symbol": "BTC_USDT",
+        "timeframe": "15m",
+    }
+    candles = [candle(t, 100, 101, 99, 100 + t / 100000) for t in (0, 900, 1800, 2700, 3600)]
+    (data / "trade_journal_v2.jsonl").write_text(json.dumps(decision) + "\n", encoding="utf-8")
+    (data / "global_market_candles_v1.jsonl").write_text(
+        "".join(json.dumps(row) + "\n" for row in candles), encoding="utf-8"
+    )
+    return data
+
+
+def test_run_uses_deterministic_event_id_and_is_restart_idempotent(tmp_path):
+    import json
+    data = _write_minimal_neutral_fixture(tmp_path)
+    first = mod.run(tmp_path)
+    second = mod.run(tmp_path)
+    rows = mod._read_jsonl(data / "neutral_decision_outcomes_v1.jsonl")
+    assert first["new_records_added"] == 1
+    assert second["new_records_added"] == 0
+    assert len(rows) == 1
+    assert rows[0]["event_id"] == rows[0]["outcome_id"]
+    assert rows[0]["decision_event_id"] == "durable-neutral"
+
+
+def test_concurrent_runs_cannot_append_duplicate_outcomes(tmp_path):
+    data = _write_minimal_neutral_fixture(tmp_path, event_id="concurrent-neutral")
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        summaries = list(pool.map(lambda _: mod.run(tmp_path), range(2)))
+    rows = mod._read_jsonl(data / "neutral_decision_outcomes_v1.jsonl")
+    assert len(rows) == 1
+    assert rows[0]["event_id"] == rows[0]["outcome_id"]
+    assert sum(item["new_records_added"] for item in summaries) == 1
+
+
+def test_outcome_is_bound_to_immutable_decision_and_candle_evidence():
+    candles = [
+        candle(0, 100, 101, 99, 100),
+        candle(900, 100, 102, 99, 101),
+        candle(1800, 101, 103, 100, 102),
+        candle(2700, 102, 104, 101, 103),
+    ]
+    decision = {
+        "event_id": "provenance-event",
+        "observed_at": "1970-01-01T00:15:00+00:00",
+        "decision": "NO_TRADE",
+        "direction": "NONE",
+        "symbol": "BTC_USDT",
+        "timeframe": "15m",
+        "evidence_source": "gateio_public_spot",
+        "policy_version": "test-policy-v1",
+    }
+    outcome = mod.evaluate_no_trade(decision, candles, horizons={"30m": 1800})[0]
+    assert len(outcome["decision_record_sha256"]) == 64
+    assert len(outcome["candle_evidence_sha256"]) == 64
+    assert outcome["decision_evidence_source"] == "gateio_public_spot"
+    changed = dict(decision, policy_version="test-policy-v2")
+    changed_outcome = mod.evaluate_no_trade(changed, candles, horizons={"30m": 1800})[0]
+    assert changed_outcome["decision_record_sha256"] != outcome["decision_record_sha256"]
+    assert changed_outcome["candle_evidence_sha256"] == outcome["candle_evidence_sha256"]
+
+
+def test_restart_after_sealing_outcome_ledger_does_not_duplicate(tmp_path):
+    data = _write_minimal_neutral_fixture(tmp_path, event_id="sealed-neutral")
+    first = mod.run(tmp_path)
+    outcome_path = data / "neutral_decision_outcomes_v1.jsonl"
+    assert first["new_records_added"] == 1
+    sealed = mod.ForwardJournalV1(outcome_path).seal()
+    assert sealed is not None
+    second = mod.run(tmp_path)
+    rows = mod._read_jsonl(outcome_path)
+    assert second["new_records_added"] == 0
+    assert len(rows) == 1
+    assert rows[0]["event_id"] == rows[0]["outcome_id"]
+
+
+def test_blocked_directional_no_trade_is_not_plain_no_trade():
+    candles = [
+        candle(0, 100, 101, 99, 100),
+        candle(900, 100, 102, 99, 101),
+        candle(1800, 101, 103, 100, 102),
+        candle(2700, 102, 104, 101, 103),
+    ]
+    blocked = {
+        "event_id": "blocked-directional",
+        "observed_at": "1970-01-01T00:15:00+00:00",
+        "decision": "NO_TRADE",
+        "decision_class": "BLOCKED",
+        "proposal_direction": "LONG",
+        "symbol": "BTC_USDT",
+    }
+    plain = {
+        "event_id": "plain-no-trade",
+        "observed_at": "1970-01-01T00:15:00+00:00",
+        "decision": "NO_TRADE",
+        "decision_class": "NO_TRADE",
+        "proposal_direction": "NONE",
+        "symbol": "BTC_USDT",
+    }
+    blocked_out = mod.evaluate_no_trade(blocked, candles, horizons={"30m": 1800})[0]
+    plain_out = mod.evaluate_no_trade(plain, candles, horizons={"30m": 1800})[0]
+    assert blocked_out["decision_class"] == "BLOCKED"
+    assert plain_out["decision_class"] == "NO_TRADE"
