@@ -881,7 +881,7 @@ def test_mother_family_projection_requires_exact_witnessed_source_event():
         "take_profit": 70.0,
         "rr": 3.0,
         "entry_semantics": "CLOSED_15M_REFERENCE_NOT_EXECUTION_FILL",
-        "strategy_family_route": {"family_version": "trend-breakout-v2"},
+        "strategy_family_route": {"family_id": "trend_breakout", "family_version": "hes-btcusdt-mtf-confirmed-breakout-v2.0.0"},
     }
     mother_event = {
         "schema": "hes_mother_decision_journal_event_v1",
@@ -905,7 +905,8 @@ def test_mother_family_projection_requires_exact_witnessed_source_event():
         "candidate_event_id": selected["event_id"],
         "candidate_time": selected["candidate_observed_at"],
         "strategy_family_id": selected["parent_family_id"],
-        "strategy_family_version": selected["strategy_family_route"]["family_version"],
+        "family_id": selected["parent_family_id"],
+        "family_version": selected["strategy_family_route"]["family_version"],
         "strategy_variant_id": selected["variant_id"],
         "direction": selected["direction"],
         "entry": selected["reference_price"],
