@@ -11,6 +11,8 @@ from forward.strategy_family_journal_v1 import (
 from forward.strategy_family_oos_preregistration_v1 import (
     NO_TRADE_BASELINE_POLICY_ID,
     NO_TRADE_BASELINE_SOURCE_SHA256,
+    append_matched_baseline_event,
+    build_matched_baseline_event,
 )
 from forward.strategy_family_router_v1 import route_strategy_family
 from forward.strategy_family_context_v1 import build_strategy_family_context
@@ -103,61 +105,120 @@ def _read(path):
 
 
 def test_no_trade_counterfactual_distinguishes_avoided_losses_and_missed_profits():
+    candidate_id = "candidate-no-trade-baseline"
+    candidate_time = 1_794_123_600
+    baseline = build_matched_baseline_event(
+        candidate_event_id=candidate_id,
+        family_id="trend_breakout",
+        family_version="trend-breakout-v2",
+        candidate_time=candidate_time,
+        baseline_net_R=0.0,
+        baseline_source_sha256=NO_TRADE_BASELINE_SOURCE_SHA256,
+        baseline_observed_at=datetime.fromtimestamp(candidate_time, tz=timezone.utc).isoformat(),
+        strategy_variant_id="trend_confirmation",
+    )
     candidate = {
+        "event_id": candidate_id,
+        "candidate_event_id": candidate_id,
+        "candidate_time": candidate_time,
+        "strategy_family_id": "trend_breakout",
+        "strategy_family_version": "trend-breakout-v2",
+        "strategy_variant_id": "trend_confirmation",
         "baseline_evidence_status": "MATCHED",
-        "baseline_match_id": "candidate-no-trade-baseline",
+        "baseline_match_id": baseline["baseline_match_id"],
         "baseline_policy_id": NO_TRADE_BASELINE_POLICY_ID,
         "baseline_source_sha256": NO_TRADE_BASELINE_SOURCE_SHA256,
         "baseline_net_R": 0.0,
-        "baseline_evidence_sha256": "a" * 64,
+        "baseline_evidence_sha256": baseline["baseline_evidence_sha256"],
     }
     loss = {
         "paper_fill_confirmed": True,
         "performance_eligible": True,
         "costs_verified": True,
         "net_R": -1.25,
+        "baseline_evidence_status": "MATCHED",
+        "baseline_match_id": baseline["baseline_match_id"],
+        "baseline_policy_id": NO_TRADE_BASELINE_POLICY_ID,
+        "baseline_source_sha256": NO_TRADE_BASELINE_SOURCE_SHA256,
+        "baseline_net_R": 0.0,
+        "baseline_evidence_sha256": baseline["baseline_evidence_sha256"],
     }
     profit = {**loss, "net_R": 2.0}
-    assert _no_trade_counterfactual_result(loss, candidate) == {
+    assert _no_trade_counterfactual_result(loss, candidate, baseline) == {
         "status": "LOSS_AVOIDED_BY_NO_TRADE", "delta_R": -1.25,
     }
-    assert _no_trade_counterfactual_result(profit, candidate) == {
+    assert _no_trade_counterfactual_result(profit, candidate, baseline) == {
         "status": "PROFIT_MISSED_BY_NO_TRADE", "delta_R": 2.0,
     }
     assert _no_trade_counterfactual_result(
-        {**loss, "costs_verified": False}, candidate,
+        {**loss, "costs_verified": False}, candidate, baseline,
     )["status"] == "NOT_ECONOMICALLY_VERIFIED"
     assert _no_trade_counterfactual_result(
-        loss, {**candidate, "baseline_evidence_sha256": "invalid"},
+        loss, {**candidate, "baseline_evidence_sha256": "invalid"}, baseline,
     )["status"] == "BASELINE_NOT_MATCHED"
 
 
 def test_family_journal_reports_no_trade_counterfactual_counts(tmp_path):
     candidates = tmp_path / "candidates.jsonl"
     outcomes = tmp_path / "outcomes.jsonl"
+    baseline_path = tmp_path / "strategy_family_matched_baseline_v1.jsonl"
     trend = _candidate("trend-no-trade-loss", "UPTREND")
+    trend["strategy_variant_id"] = "trend_confirmation"
     range_candidate = _candidate("range-no-trade-profit", "RANGE")
+    baseline_events = []
+    for candidate in (trend, range_candidate):
+        family_id = candidate["strategy_family_id"]
+        family_version = candidate["strategy_family_version"]
+        baseline = build_matched_baseline_event(
+            candidate_event_id=candidate["candidate_event_id"],
+            family_id=family_id,
+            family_version=family_version,
+            candidate_time=candidate["candidate_time"],
+            baseline_net_R=0.0,
+            baseline_source_sha256=NO_TRADE_BASELINE_SOURCE_SHA256,
+            baseline_observed_at=datetime.fromtimestamp(
+                candidate["candidate_time"], tz=timezone.utc
+            ).isoformat(),
+            strategy_variant_id=candidate.get("strategy_variant_id"),
+        )
+        baseline_events.append(baseline)
+        candidate.update({
+            "baseline_evidence_status": "MATCHED",
+            "baseline_match_id": baseline["baseline_match_id"],
+            "baseline_observed_at": baseline["baseline_observed_at"],
+            "baseline_net_R": baseline["baseline_net_R"],
+            "baseline_source_sha256": baseline["baseline_source_sha256"],
+            "baseline_policy_id": baseline["baseline_policy_id"],
+            "baseline_evidence_sha256": baseline["baseline_evidence_sha256"],
+        })
     _write(candidates, [trend, range_candidate])
     loss = _outcome("trend-loss-outcome", "trend-no-trade-loss", "losses")
     profit = _outcome("range-profit-outcome", "range-no-trade-profit", "wins")
-    for row, net_r in ((loss, -1.0), (profit, 1.5)):
+    for row, net_r, baseline in (
+        (loss, -1.0, baseline_events[0]),
+        (profit, 1.5, baseline_events[1]),
+    ):
         row.update({
             "performance_eligible": True,
             "paper_fill_confirmed": True,
             "costs_verified": True,
             "net_R": net_r,
             "baseline_evidence_status": "MATCHED",
-            "baseline_match_id": row["candidate_event_id"],
-            "baseline_policy_id": NO_TRADE_BASELINE_POLICY_ID,
-            "baseline_source_sha256": NO_TRADE_BASELINE_SOURCE_SHA256,
-            "baseline_net_R": 0.0,
-            "baseline_evidence_sha256": "b" * 64,
+            "baseline_match_id": baseline["baseline_match_id"],
+            "baseline_observed_at": baseline["baseline_observed_at"],
+            "baseline_policy_id": baseline["baseline_policy_id"],
+            "baseline_source_sha256": baseline["baseline_source_sha256"],
+            "baseline_net_R": baseline["baseline_net_R"],
+            "baseline_evidence_sha256": baseline["baseline_evidence_sha256"],
         })
     _write(outcomes, [loss, profit])
+    for baseline in baseline_events:
+        append_matched_baseline_event(baseline_path, baseline)
     report = sync_strategy_family_result_journals(
         candidates_path=candidates,
         outcomes_path=outcomes,
         output_dir=tmp_path / "family-results",
+        baseline_events_path=baseline_path,
     )
     trend_summary = report["families"]["trend_breakout"]
     range_summary = report["families"]["range_mean_reversion"]
@@ -165,6 +226,7 @@ def test_family_journal_reports_no_trade_counterfactual_counts(tmp_path):
     assert trend_summary["profits_missed_by_no_trade"] == 0
     assert range_summary["losses_avoided_by_no_trade"] == 0
     assert range_summary["profits_missed_by_no_trade"] == 1
+
 
 def test_trend_and_range_results_are_projected_to_separate_idempotent_journals(tmp_path):
     candidates = tmp_path / "candidates.jsonl"
