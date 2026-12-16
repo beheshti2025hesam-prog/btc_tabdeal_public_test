@@ -115,7 +115,19 @@ def write_artifacts(
             "open_time":entry_time,"close_time":entry_time+60,"open":"100.0","high":"100.5","low":"99.5","close":"100.0","volume":"1.0"
         }
         decision_event_id = f"hes-precision-event:{setup_id}:{entry_time}"
-        decision_event_sha256 = "f" * 64
+        signal_candle = {
+            "schema":"hes_global_candle_v1","source":"gateio_public_spot","symbol":"BTC_USDT",
+            "timeframe":"1m","closed":True,"open_time":entry_time-60,"close_time":entry_time,
+            "open":"100.0","high":"100.5","low":"99.5","close":"100.0","volume":"1.0",
+        }
+        decision_event_sha256 = canonical({
+            "setup_context_sha256": context["evidence_sha256"],
+            "candle": signal_candle,
+            "engine_result": {
+                "schema":"hes_precision_entry_v1","state":"READY","direction":"LONG",
+                "reason_codes":[],"evidence":{},
+            },
+        })
         candidate_row = {
             "schema": "hes_precision_entry_paper_candidate_v1",
             "event_id": candidate_id,
@@ -162,6 +174,7 @@ def write_artifacts(
             "market_regime": "UPTREND",
             "reason_codes": [],
             "engine_evidence": {},
+            "candle_evidence": signal_candle,
             "evidence_sha256": decision_event_sha256,
             "execution_enabled": False,
             "orders_placed": False,
