@@ -29,6 +29,17 @@ def paper_lifecycle_config_path():
  except ValueError as exc:
   raise ValueError('PAPER_CONFIG_OVERRIDE_OUTSIDE_DATA_ROOT') from exc
  return candidate
+
+def paper_cost_assumptions():
+ """Load the same explicit per-side costs used by the Paper fill engine."""
+ cfg = json.loads(paper_lifecycle_config_path().read_text(encoding='utf-8'))
+ fee = cfg.get('fee_fraction_per_side')
+ slippage = cfg.get('slippage_fraction_per_side')
+ if (isinstance(fee,bool) or not isinstance(fee,(int,float)) or not math.isfinite(fee)
+     or isinstance(slippage,bool) or not isinstance(slippage,(int,float)) or not math.isfinite(slippage)
+     or fee < 0 or slippage < 0 or fee > 0.02 or slippage > 0.02):
+  raise ValueError('PAPER_COST_MODEL_INVALID')
+ return float(fee), float(slippage)
 from forward.paper_position_ledger_v1 import PaperPositionLedgerV1
 from forward.paper_ledger_outcome_projection_v1 import project_closed_paper_positions
 from forward.forward_journal_v1 import ForwardJournalV1
@@ -364,8 +375,7 @@ def performance_metrics():
            and r.get('paper_fill_confirmed') is not True]
  fee=slip=0.0
  try:
-  cfg=json.loads((ROOT/'forward/paper_risk_context_v1.json').read_text())
-  fee=float(cfg['fee_fraction_per_side']); slip=float(cfg['slippage_fraction_per_side'])
+  fee,slip=paper_cost_assumptions()
  except (OSError,ValueError,KeyError,TypeError):
   fee=slip=0.0
  cost_side=fee+slip
@@ -606,7 +616,10 @@ def main():
     try: gate_evidence=json.loads(REPORT.read_text()).get('latest_gate_evidence')
     except Exception: gate_evidence=None
    new_candle = now != st.get('last_seen')
-   feats={tf:snapshot(tf,rows) for tf,rows in frames.items()};proposal=evaluate(feats)
+   feats={tf:snapshot(tf,rows) for tf,rows in frames.items()}
+   try: paper_fee,paper_slippage=paper_cost_assumptions()
+   except (OSError,ValueError,KeyError,TypeError): paper_fee,paper_slippage=math.nan,0.0
+   proposal=evaluate(feats,fee_fraction_per_side=paper_fee,slippage_fraction_per_side=paper_slippage)
    gate_evidence=evaluate_gate_evidence(
     proposal=proposal,rows_15m=frames['15m'],frames=frames,
     source=src['source'],symbol=src['symbol'],observed_at=now,
