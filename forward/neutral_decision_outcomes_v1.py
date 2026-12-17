@@ -8,6 +8,10 @@ try:
     from .sealed_jsonl_segments_v1 import read_jsonl_records, has_sealed_segments
 except ImportError:  # direct-file test loading has no package parent
     from forward.sealed_jsonl_segments_v1 import read_jsonl_records, has_sealed_segments
+try:
+    from .forward_journal_v1 import ForwardJournalV1
+except ImportError:  # direct-file test loading has no package parent
+    from forward.forward_journal_v1 import ForwardJournalV1
 
 SCHEMA = "hes_neutral_decision_outcome_v1"
 DEFAULT_HORIZONS = {"1h": 3600, "4h": 14400, "24h": 86400}
@@ -62,6 +66,10 @@ def evaluate_no_trade(decision: dict[str, Any], candles: list[dict[str, Any]], *
     baseline = next((r for r in reversed(candles) if _dt(r["close_time"]) <= observed), None)
     if baseline is None: raise ValueError("NO_CLOSED_CANDLE_AT_DECISION_TIME")
     base_close = _price(baseline, "close")
+    decision_record_payload = json.dumps(
+        decision, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+    )
+    decision_record_sha256 = hashlib.sha256(decision_record_payload.encode("utf-8")).hexdigest()
     direction = decision.get("proposal_direction") or decision.get("direction") or "NONE"
     if direction not in ("LONG", "SHORT"): direction = "NONE"
     vals = [decision.get("proposal_entry", decision.get("entry")),
@@ -81,8 +89,17 @@ def evaluate_no_trade(decision: dict[str, Any], candles: list[dict[str, Any]], *
             window.append(candle)
             if _dt(candle["close_time"]).timestamp() >= cutoff: break
         horizon_complete = bool(window and _dt(window[-1]["close_time"]).timestamp() >= cutoff)
+        candle_evidence_payload = json.dumps(
+            [baseline, *window], sort_keys=True, separators=(",", ":"),
+            ensure_ascii=False, allow_nan=False,
+        )
+        candle_evidence_sha256 = hashlib.sha256(candle_evidence_payload.encode("utf-8")).hexdigest()
         rec = {"schema": SCHEMA, "outcome_id": _stable_id(event_id, horizon),
                "decision_event_id": event_id, "observed_at": observed.isoformat(),
+               "decision_class": decision.get("decision_class") or ("BLOCKED" if direction in ("LONG", "SHORT") else "NO_TRADE"),
+               "decision_record_sha256": decision_record_sha256,
+               "decision_evidence_source": decision.get("evidence_source") or decision.get("source"),
+               "candle_evidence_sha256": candle_evidence_sha256,
                "horizon": horizon, "horizon_seconds": seconds, "horizon_complete": horizon_complete,
                "source": "gateio_public_spot", "symbol": decision.get("symbol", "BTC_USDT"),
                "timeframe": decision.get("timeframe", "15m"), "decision": "NO_TRADE",
@@ -172,11 +189,21 @@ def run(root: str | Path = "/opt/hes-trade-agent") -> dict[str, Any]:
                 pending += 1
             elif record["outcome_id"] not in done:
                 new.append(record); done.add(record["outcome_id"])
-    if new:
-        with output_path.open("a", encoding="utf-8") as handle:
-            for row in new: handle.write(json.dumps(row, sort_keys=True, separators=(",", ":")) + "\n")
-            handle.flush()
-    all_rows = existing + new
+    # Use the canonical journal lock + fsync path. event_id is the deterministic
+    # outcome_id, so concurrent workers and process restarts converge on one row.
+    writer = ForwardJournalV1(output_path)
+    appended_records = 0
+    duplicate_records_suppressed = 0
+    for row in new:
+        payload = dict(row)
+        payload["event_id"] = payload["outcome_id"]
+        if writer.append_event(payload):
+            appended_records += 1
+        else:
+            duplicate_records_suppressed += 1
+    # Re-read the canonical logical stream (sealed segments + hot tail), including
+    # any exact outcome another worker appended while this run was evaluating.
+    all_rows = _read_jsonl(output_path)
     unscorable_digest = (
         hashlib.sha256("\n".join(sorted(unscorable_no_baseline_event_ids)).encode()).hexdigest()
         if unscorable_no_baseline_event_ids else None
@@ -189,7 +216,7 @@ def run(root: str | Path = "/opt/hes-trade-agent") -> dict[str, Any]:
                "status": "PARTIAL_UNSCORABLE" if unscorable_no_baseline_event_ids else "OK",
                "updated_at": datetime.now(timezone.utc).isoformat(), "decision_count": len(decisions),
                "validated_candle_count": len(candles), "outcome_records_total": len(all_rows),
-               "new_records_added": len(new), "complete_records": sum(r.get("horizon_complete") is True for r in all_rows),
+               "new_records_added": appended_records, "duplicate_records_suppressed": duplicate_records_suppressed, "complete_records": sum(r.get("horizon_complete") is True for r in all_rows),
                "pending_horizons_current_run": pending,
                "unscorable_no_baseline_decisions": len(unscorable_no_baseline_event_ids),
                "unscorable_no_baseline_horizons": len(unscorable_no_baseline_missing_horizons),
