@@ -285,8 +285,7 @@ def test_family_oos_maturity_cannot_be_pooled_across_strategy_variants(tmp_path)
                     "unmatched": 0,
                     "unscorable": 0,
                 }
-                if role == "OOS":
-                    outcome["baseline_policy_id"] = "HES_NO_TRADE_ZERO_R_V1"
+                outcome["baseline_policy_id"] = "HES_NO_TRADE_ZERO_R_V1"
                 outcomes.append(outcome)
     _write_family_fixture(tmp_path, outcomes, candidates, registrations=protocols)
     report = run_competition_cycle(tmp_path)
