@@ -114,6 +114,12 @@ class LiveMarketContextV1:
         self.family_paper_lane: dict[str, Any] | None = None
         self.family_paper_lane_news_hash: str | None = None
         self.range_research_observation: dict[str, Any] | None = None
+        self.paper_cost_model: dict[str, Any] = {
+            "status": "NOT_EVALUATED",
+            "costs_verified": False,
+            "execution_venue": None,
+            "market_type": None,
+        }
 
     def load(self) -> dict[str, Any]:
         if self._loaded:
@@ -244,7 +250,31 @@ class LiveMarketContextV1:
             or isinstance(slippage, bool) or not isinstance(slippage, (int, float)) or not math.isfinite(slippage)
             or fee < 0 or slippage < 0 or fee > 0.02 or slippage > 0.02
         ):
+            self.paper_cost_model = {
+                "status": "BLOCKED_INVALID_ASSUMPTIONS",
+                "costs_verified": False,
+                "execution_enabled": False,
+                "orders_placed": False,
+            }
             raise ValueError("PAPER_COST_MODEL_INVALID")
+        evidence = config.get("cost_model_evidence")
+        evidence = evidence if isinstance(evidence, Mapping) else {}
+        # The Mother runtime deliberately does not trust config booleans or hashes
+        # as independent venue-cost verification. The independent verifier is not
+        # yet available, so net-RR remains an assumption-based diagnostic.
+        self.paper_cost_model = {
+            "status": "CONSERVATIVE_STRESS_NOT_VERIFIED",
+            "costs_verified": False,
+            "fee_bps_per_side": round(float(fee) * 10000, 6),
+            "slippage_bps_per_side": round(float(slippage) * 10000, 6),
+            "execution_venue": config.get("execution_venue"),
+            "market_type": config.get("market_type"),
+            "symbol_scope": evidence.get("symbol"),
+            "assumption_only": True,
+            "net_rr_is_verified": False,
+            "execution_enabled": False,
+            "orders_placed": False,
+        }
         return float(fee), float(slippage)
 
     def ensure_proposal(self):
@@ -419,6 +449,7 @@ class LiveMarketContextV1:
             "precision_entry": dict(self.precision_1m),
             "recovery_evidence": dict(self.recovery_evidence),
             "paper_execution_gate": self.paper_execution_gate(),
+            "paper_cost_model": dict(self.paper_cost_model),
             "sequence_validation": {
                 "status": "PASS" if self.market_input is not None and self.precision_1m.get("status") == "READY" else "BLOCKED",
                 "basis": "CANDLE_OPEN_TIME_CONTINUITY",
