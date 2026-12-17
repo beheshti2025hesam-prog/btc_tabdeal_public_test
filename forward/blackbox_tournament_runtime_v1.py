@@ -1022,6 +1022,49 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
             family_blockers.append("INSUFFICIENT_VERIFIED_INDEPENDENT_OOS_OUTCOMES")
         if not any(r.get("sample_role") == "OOS" for r in eligible):
             family_blockers.append("NO_VERIFIED_INDEPENDENT_OOS_OUTCOMES")
+        # A family-level total must never let sibling variants pool their OOS samples.
+        # Every explicitly preregistered variant earns its own independent OOS maturity.
+        variant_snapshots = {}
+        registered_variant_ids = sorted({
+            event.get("strategy_variant_id")
+            for event in family_protocols
+            if isinstance(event.get("strategy_variant_id"), str)
+            and event.get("strategy_variant_id").strip()
+        })
+        for variant_id in registered_variant_ids:
+            variant_rows = [
+                row for row in eligible
+                if row.get("strategy_variant_id") == variant_id
+            ]
+            variant_train_count = sum(row.get("sample_role") == "TRAIN" for row in variant_rows)
+            variant_oos_count = sum(row.get("sample_role") == "OOS" for row in variant_rows)
+            variant_blockers = []
+            if variant_train_count == 0:
+                variant_blockers.append("NO_VERIFIED_TRAIN_OUTCOMES")
+            if variant_oos_count < 100:
+                variant_blockers.append("INSUFFICIENT_VERIFIED_INDEPENDENT_OOS_OUTCOMES")
+            variant_snapshots[variant_id] = {
+                "preregistration_count": sum(
+                    event.get("strategy_variant_id") == variant_id
+                    for event in family_protocols
+                ),
+                "preregistration_ids": sorted(
+                    event["preregistration_id"] for event in family_protocols
+                    if event.get("strategy_variant_id") == variant_id
+                ),
+                "verified_eligible_outcome_count": len(variant_rows),
+                "verified_train_count": variant_train_count,
+                "verified_oos_count": variant_oos_count,
+                "verified_oos_outcome_ids": sorted(
+                    str(row.get("event_id")) for row in variant_rows
+                    if row.get("sample_role") == "OOS" and row.get("event_id")
+                ),
+                "blockers": variant_blockers,
+            }
+            family_blockers.extend(
+                f"STRATEGY_VARIANT:{variant_id}:{reason}"
+                for reason in variant_blockers
+            )
         blockers.extend(family_blockers)
         snapshot = {
             "schema": AUDIT_SCHEMA,
@@ -1054,6 +1097,7 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
             "verified_eligible_outcome_count": len(eligible),
             "verified_train_count": sum(r.get("sample_role") == "TRAIN" for r in eligible),
             "verified_oos_count": sum(r.get("sample_role") == "OOS" for r in eligible),
+            "variants": variant_snapshots,
             "verified_eligible_outcome_ids": sorted(str(r.get("event_id")) for r in eligible if r.get("event_id")),
             "rejection_reason_counts": reason_counts, "blockers": family_blockers,
             "execution_enabled": False, "orders_placed": False,
@@ -1061,7 +1105,7 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
         }
         snapshots.append(snapshot)
         families[family_id] = snapshot
-        all_blockers.extend(f"{family_id}:{x}" for x in blockers)
+        all_blockers.extend(f"{family_id}:{x}" for x in family_blockers)
     indicator_snapshot = _collect_indicator_shadow_oos_snapshot(
         base, preregistrations=preregistrations,
         baseline_events=baseline_events, run_manifests=run_manifests,
