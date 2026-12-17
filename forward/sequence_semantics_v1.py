@@ -10,6 +10,8 @@ from datetime import date, datetime, timezone
 import hashlib
 import json
 from pathlib import Path
+from types import MappingProxyType
+from collections.abc import Mapping
 from typing import Any
 
 
@@ -26,6 +28,24 @@ def _sha256(value: object) -> bool:
         and len(value) == 64
         and all(ch in "0123456789abcdef" for ch in value.lower())
     )
+
+
+def _freeze_registry_value(value: Any) -> Any:
+    """Recursively freeze registry data so in-memory edits cannot grant rights."""
+    if isinstance(value, dict):
+        return MappingProxyType({key: _freeze_registry_value(item) for key, item in value.items()})
+    if isinstance(value, list):
+        return tuple(_freeze_registry_value(item) for item in value)
+    return value
+
+
+def _thaw_registry_value(value: Any) -> Any:
+    """Return a detached JSON-compatible copy for read-only inspection."""
+    if isinstance(value, Mapping):
+        return {key: _thaw_registry_value(item) for key, item in value.items()}
+    if isinstance(value, tuple):
+        return [_thaw_registry_value(item) for item in value]
+    return value
 
 
 @dataclass(frozen=True)
@@ -201,6 +221,11 @@ TABDEAL_TRADE_SEQUENCE_KEY = {
 class SequenceSemanticsRegistryV1:
     SCHEMA = "hes_sequence_semantics_registry_v1"
 
+    def __setattr__(self, name: str, value: Any) -> None:
+        if getattr(self, "_sealed", False):
+            raise AttributeError("SEQUENCE_REGISTRY_INSTANCE_IMMUTABLE")
+        object.__setattr__(self, name, value)
+
     def __init__(self, payload: dict[str, Any], *, raw_sha256: str, raw_bytes: bytes | None = None):
         # A digest string alone is not provenance. Bind the supplied payload to
         # the exact bytes whose digest is being asserted before parsing records.
@@ -295,7 +320,11 @@ class SequenceSemanticsRegistryV1:
                     raise SequenceSemanticsError("GAP_DETECTION_REQUIRES_CONTIGUITY_CLAIM")
                 if capabilities.get("book_update_range") is True and record.get("semantic_class") != "BOOK_UPDATE_RANGE":
                     raise SequenceSemanticsError("BOOK_RANGE_CAPABILITY_SCOPE_INVALID")
-            self._records[record_id] = record
+            self._records[record_id] = _freeze_registry_value(record)
+        # Freeze the index too: neither nested claims/capabilities nor record
+        # replacement may mutate the loaded, hash-pinned contract in memory.
+        self._records = MappingProxyType(self._records)
+        self._sealed = True
 
     @classmethod
     def load(cls, path: str | Path, *, expected_sha256: str) -> "SequenceSemanticsRegistryV1":
@@ -324,7 +353,7 @@ class SequenceSemanticsRegistryV1:
 
     def inspect(self, record_id: str) -> dict[str, Any]:
         try:
-            return json.loads(json.dumps(self._records[record_id]))
+            return _thaw_registry_value(self._records[record_id])
         except KeyError as exc:
             raise SequenceSemanticsError("SEQUENCE_REGISTRY_RECORD_NOT_FOUND") from exc
 
