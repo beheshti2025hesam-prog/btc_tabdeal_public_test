@@ -130,6 +130,15 @@ jobs:
       - name: Initialize Android project
         working-directory: apps/hes-client
         run: tauri android init --ci
+      - name: Verify branded Android launcher icons
+        working-directory: apps/hes-client
+        shell: bash
+        run: |
+          RES="src-tauri/gen/android/app/src/main/res"
+          test -s assets/hes-app-icon.svg
+          test -n "$(find "$RES" -type f -name 'ic_launcher.png' -print -quit)"
+          test -n "$(find "$RES" -type f -name 'ic_launcher_round.png' -print -quit)"
+          echo "HES launcher and round launcher icons are present."
       - name: Build debug APK
         working-directory: apps/hes-client
         run: tauri android build --apk --debug --ci
