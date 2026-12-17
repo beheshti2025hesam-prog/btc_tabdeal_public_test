@@ -61,7 +61,7 @@ PRECISION_TIMEFRAME = "1m"
 
 TREND_BREAKOUT_V2 = StrategyFamilyProfile(
     family_id="trend_breakout",
-    version="hes-btcusdt-mtf-confirmed-breakout-v2.0.0",
+    version="hes-btcusdt-mtf-confirmed-breakout-v2.1.0-cost-adjusted",
     regimes=("UPTREND", "DOWNTREND"),
     setup_timeframe=SETUP_TIMEFRAME,
     precision_timeframe=PRECISION_TIMEFRAME,

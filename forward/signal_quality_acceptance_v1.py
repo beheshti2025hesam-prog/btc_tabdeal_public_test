@@ -7,6 +7,7 @@ import math
 from datetime import datetime, timezone
 from pathlib import Path
 from .sealed_jsonl_segments_v1 import read_jsonl_records, logical_sha256, has_sealed_segments
+from core.risk.decimal_math import ratio_meets_minimum_with_tolerance
 
 CONTRACT_RELATIVE_PATH = Path("docs/execution/SIGNAL_QUALITY_ACCEPTANCE_CONTRACT_V1.json")
 PRECISION_15M_SETUP_CANDIDATES = Path("data/forward/strategy_policy_v2_eval_candidates.jsonl")
@@ -62,7 +63,7 @@ def load_contract(root: str | Path) -> tuple[dict, str]:
     contract = json.loads(raw.decode("utf-8"))
     if contract.get("schema") != "hes_signal_quality_acceptance_v1":
         raise ValueError("unsupported signal-quality contract schema")
-    if contract.get("version") != "1.0.0":
+    if contract.get("version") != "1.1.0":
         raise ValueError("unsupported signal-quality contract version")
     gate = contract.get("paper_performance_gate", {})
     constraints = contract.get("signal_constraints", {})
@@ -72,6 +73,16 @@ def load_contract(root: str | Path) -> tuple[dict, str]:
         raise ValueError("contract must preserve 100-trade minimum")
     if int(constraints.get("max_actionable_signals_per_utc_day", 0)) != 3:
         raise ValueError("contract must preserve three-signals-per-day cap")
+    semantics = contract.get("precision_entry_semantics", {})
+    if (
+        semantics.get("entry_model") != "NEXT_1M_OPEN_AFTER_READY_CLOSE"
+        or semantics.get("entry_price_source") != "ENTRY_CANDLE_OPEN"
+        or semantics.get("require_ready_event_digest") is not True
+        or semantics.get("require_entry_candle_digest") is not True
+        or semantics.get("require_verified_short_economics") is not True
+        or semantics.get("spot_only_short_economics_eligible") is not False
+    ):
+        raise ValueError("contract must preserve next-open provenance and verified short-economics requirements")
     if constraints.get("no_signal_quota") is not True or constraints.get("no_trade_is_valid_output") is not True:
         raise ValueError("contract must preserve no-quota / NO_TRADE semantics")
     if gate.get("performance_cohort") not in (
@@ -152,10 +163,50 @@ def _precision_candidate_valid(row: dict) -> bool:
         return False
     if not isinstance(row.get("setup_id"), str) or not row["setup_id"].strip():
         return False
+    if (
+        row.get("entry_semantics") != "NEXT_1M_OPEN_AFTER_READY_CLOSE"
+        or not isinstance(row.get("decision_event_id"), str)
+        or not row.get("decision_event_id")
+        or not _valid_sha256(row.get("decision_event_sha256"))
+        or not isinstance(row.get("entry_candle"), dict)
+        or not _valid_sha256(row.get("entry_candle_sha256"))
+    ):
+        return False
+    try:
+        if row.get("entry_candle_sha256") != _canonical_hash(row["entry_candle"]):
+            return False
+    except (TypeError, ValueError, OverflowError):
+        return False
+    if row["direction"] == "SHORT" and not _short_economics_evidence_valid(row):
+        return False
     if not _valid_sha256(row.get("setup_context_sha256")):
         return False
     entry_time = row.get("entry_time")
     if type(entry_time) is not int or entry_time <= 0 or entry_time % 60 != 0:
+        return False
+    entry_candle = row["entry_candle"]
+    if (
+        entry_candle.get("schema") != "hes_global_candle_v1"
+        or entry_candle.get("source") != "gateio_public_spot"
+        or entry_candle.get("symbol") != "BTC_USDT"
+        or entry_candle.get("timeframe") != "1m"
+        or entry_candle.get("closed") is not True
+        or entry_candle.get("open_time") != entry_time
+        or entry_candle.get("close_time") != entry_time + 60
+    ):
+        return False
+    try:
+        entry_open, entry_high, entry_low, entry_close = (
+            float(entry_candle[key]) for key in ("open", "high", "low", "close")
+        )
+        if (
+            not all(math.isfinite(value) for value in (entry_open, entry_high, entry_low, entry_close))
+            or entry_high < max(entry_open, entry_low, entry_close)
+            or entry_low > min(entry_open, entry_high, entry_close)
+            or not math.isclose(entry_open, float(row.get("entry_price")), rel_tol=1e-12, abs_tol=1e-10)
+        ):
+            return False
+    except (KeyError, TypeError, ValueError, OverflowError):
         return False
     if type(row.get("max_hold_seconds")) is not int or row.get("max_hold_seconds") != 86400:
         return False
@@ -168,7 +219,7 @@ def _precision_candidate_valid(row: dict) -> bool:
     elif not target < entry < stop:
         return False
     risk = abs(entry - stop)
-    if risk <= 0 or abs(target - entry) / risk < 3.0:
+    if risk <= 0 or not ratio_meets_minimum_with_tolerance(abs(target - entry), risk, 3.0, 1e-12):
         return False
     return _valid_setup_context(
         row.get("setup_context"),
@@ -186,6 +237,50 @@ def _precision_candidate_valid(row: dict) -> bool:
 def _canonical_hash(value: dict) -> str:
     raw = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode()
     return hashlib.sha256(raw).hexdigest()
+
+
+def _short_economics_evidence_valid(row: dict) -> bool:
+    if row.get("direction") != "SHORT":
+        return True
+    evidence = row.get("short_economics_evidence")
+    entry_time = row.get("entry_time")
+    if (
+        row.get("short_economics_validated") is not True
+        or type(entry_time) is not int
+        or not isinstance(evidence, dict)
+        or evidence.get("schema") != "hes_short_economics_evidence_v1"
+        or evidence.get("status") != "VERIFIED"
+        or evidence.get("symbol") != "BTC_USDT"
+        or not isinstance(evidence.get("venue"), str)
+        or not evidence.get("venue")
+        or evidence.get("instrument_type") not in ("PERPETUAL_FUTURES", "MARGIN_SPOT")
+        or type(evidence.get("observed_at")) is not int
+        or type(evidence.get("valid_until")) is not int
+        or not evidence["observed_at"] <= entry_time <= evidence["valid_until"]
+    ):
+        return False
+    try:
+        for field in ("fee_schedule", "slippage_evidence", "margin_model"):
+            payload = evidence.get(field)
+            digest = evidence.get(field + "_sha256")
+            if not isinstance(payload, dict) or not payload or digest != _canonical_hash(payload):
+                return False
+        instrument_field = (
+            "funding_evidence" if evidence.get("instrument_type") == "PERPETUAL_FUTURES"
+            else "borrow_rate_evidence"
+        )
+        instrument_payload = evidence.get(instrument_field)
+        if (
+            not isinstance(instrument_payload, dict)
+            or not instrument_payload
+            or evidence.get(instrument_field + "_sha256") != _canonical_hash(instrument_payload)
+        ):
+            return False
+        return _valid_sha256(row.get("short_economics_evidence_sha256")) and (
+            row.get("short_economics_evidence_sha256") == _canonical_hash(evidence)
+        )
+    except (TypeError, ValueError, OverflowError):
+        return False
 
 
 def _valid_setup_context(
@@ -249,7 +344,7 @@ def _valid_setup_context(
             return False
         if direction == "SHORT" and not target < low == planned <= high < stop:
             return False
-        if abs(target - planned) / risk < 3.0:
+        if not ratio_meets_minimum_with_tolerance(abs(target - planned), risk, 3.0, 1e-12):
             return False
         if not _finite_number(context.get("planned_rr")) or not math.isclose(float(context["planned_rr"]), abs(target - planned) / risk, rel_tol=1e-9, abs_tol=1e-9):
             return False
@@ -260,7 +355,7 @@ def _valid_setup_context(
             if not low <= entry <= high or not math.isclose(stop_value, stop, rel_tol=1e-10, abs_tol=1e-9) or not math.isclose(target_value, target, rel_tol=1e-10, abs_tol=1e-9):
                 return False
             entry_risk = abs(entry - stop)
-            if entry_risk <= 0 or abs(target - entry) / entry_risk < 3.0:
+            if entry_risk <= 0 or not ratio_meets_minimum_with_tolerance(abs(target - entry), entry_risk, 3.0, 1e-12):
                 return False
         return True
     except (KeyError, TypeError, ValueError, OverflowError, ZeroDivisionError):
@@ -299,7 +394,55 @@ def _precision_event_valid(row: dict) -> bool:
         or not isinstance(row.get("decision"), str)
     ):
         return False
-    return True
+    candle = row.get("candle_evidence")
+    engine_evidence = row.get("engine_evidence")
+    reason_codes = row.get("reason_codes")
+    if (
+        not isinstance(candle, dict)
+        or candle.get("schema") != "hes_global_candle_v1"
+        or candle.get("source") != "gateio_public_spot"
+        or candle.get("symbol") != "BTC_USDT"
+        or candle.get("timeframe") != "1m"
+        or candle.get("closed") is not True
+        or type(candle.get("open_time")) is not int
+        or type(candle.get("close_time")) is not int
+        or candle.get("close_time") != row.get("candle_close_time")
+        or candle.get("close_time") - candle.get("open_time") != 60
+        or not isinstance(engine_evidence, dict)
+        or not isinstance(reason_codes, list)
+        or not all(isinstance(item, str) for item in reason_codes)
+    ):
+        return False
+    try:
+        candle_open, candle_high, candle_low, candle_close = (
+            float(candle[key]) for key in ("open", "high", "low", "close")
+        )
+        if (
+            not all(math.isfinite(value) for value in (candle_open, candle_high, candle_low, candle_close))
+            or candle_high < max(candle_open, candle_low, candle_close)
+            or candle_low > min(candle_open, candle_high, candle_close)
+        ):
+            return False
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return False
+    stable_engine_evidence = dict(engine_evidence)
+    stable_engine_evidence.pop("age_seconds", None)
+    stable_engine_result = {
+        "schema": "hes_precision_entry_v1",
+        "state": row.get("decision"),
+        "direction": row.get("direction"),
+        "reason_codes": reason_codes,
+        "evidence": stable_engine_evidence,
+    }
+    try:
+        expected_digest = _canonical_hash({
+            "setup_context_sha256": row.get("setup_context_sha256"),
+            "candle": candle,
+            "engine_result": stable_engine_result,
+        })
+    except (TypeError, ValueError, OverflowError):
+        return False
+    return row.get("evidence_sha256") == expected_digest
 
 
 def _precision_event_matches_candidate(event: dict, candidate: dict) -> bool:
@@ -311,12 +454,23 @@ def _precision_event_matches_candidate(event: dict, candidate: dict) -> bool:
         and event.get("market_regime") == candidate.get("market_regime")
         and event.get("setup_context_sha256") == candidate.get("setup_context_sha256")
         and event.get("setup_context") == candidate.get("setup_context")
+        and event.get("event_id") == candidate.get("decision_event_id")
+        and event.get("evidence_sha256") == candidate.get("decision_event_sha256")
     )
 
 
 def _outcome_exit_evidence_valid(row: dict, candidate: dict) -> bool:
     bar = row.get("exit_candle")
     if not isinstance(bar, dict):
+        return False
+    try:
+        exit_candle_digest = _canonical_hash(bar)
+        outcome_digest = _canonical_hash({
+            "candidate": dict(candidate),
+            "exit_bar": bar,
+            "outcome": row.get("outcome"),
+        })
+    except (TypeError, ValueError, OverflowError):
         return False
     if (
         bar.get("schema") != "hes_global_candle_v1"
@@ -329,12 +483,15 @@ def _outcome_exit_evidence_valid(row: dict, candidate: dict) -> bool:
         or bar.get("close_time") != row.get("exit_close_time")
         or bar.get("close_time") - bar.get("open_time") != 60
         or bar.get("open_time") < candidate.get("entry_time", 0)
-        or row.get("exit_candle_sha256") != _canonical_hash(bar)
-        or row.get("evidence_sha256") != _canonical_hash({
-            "candidate": dict(candidate),
-            "exit_bar": bar,
-            "outcome": row.get("outcome"),
-        })
+        or row.get("exit_candle_sha256") != exit_candle_digest
+        or row.get("entry_semantics") != candidate.get("entry_semantics")
+        or row.get("decision_event_id") != candidate.get("decision_event_id")
+        or row.get("decision_event_sha256") != candidate.get("decision_event_sha256")
+        or row.get("entry_candle_sha256") != candidate.get("entry_candle_sha256")
+        or row.get("short_economics_validated") != candidate.get("short_economics_validated")
+        or row.get("short_economics_evidence") != candidate.get("short_economics_evidence")
+        or row.get("short_economics_evidence_sha256") != candidate.get("short_economics_evidence_sha256")
+        or row.get("evidence_sha256") != outcome_digest
     ):
         return False
     try:
@@ -395,9 +552,17 @@ def _precision_ledger_metrics(root: str | Path) -> dict:
     candidate_by_id = {}
     seen_setup_ids = set()
     invalid_candidates = 0
+    legacy_entry_semantics_candidates = 0
+    unvalidated_short_candidates = 0
     duplicate_candidate_ids = 0
     duplicate_setup_ids = 0
     for row in raw_candidates:
+        if row.get("entry_semantics") != "NEXT_1M_OPEN_AFTER_READY_CLOSE":
+            legacy_entry_semantics_candidates += 1
+            continue
+        if row.get("direction") == "SHORT" and not _short_economics_evidence_valid(row):
+            unvalidated_short_candidates += 1
+            continue
         if not _precision_candidate_valid(row):
             invalid_candidates += 1
             continue
@@ -424,6 +589,7 @@ def _precision_ledger_metrics(root: str | Path) -> dict:
         if (
             setup_row.get("family_candidate_origin") == "MOTHER_STRATEGY_FAMILY_PAPER_LANE"
             or str(setup_row.get("candidate_event_id") or "").startswith("family-paper:")
+            or str(setup_row.get("event_id") or "").startswith("family-paper:")
         ):
             continue
         if setup_row.get("preapproval_paper_eligible") is not True:
@@ -460,7 +626,11 @@ def _precision_ledger_metrics(root: str | Path) -> dict:
     events_by_setup_time = {}
     seen_event_ids = set()
     invalid_events = 0
+    legacy_events = 0
     for event in raw_events:
+        if isinstance(event, dict) and not isinstance(event.get("candle_evidence"), dict):
+            legacy_events += 1
+            continue
         event_id = event.get("event_id") if isinstance(event, dict) else None
         if not _precision_event_valid(event) or event_id in seen_event_ids:
             invalid_events += 1
@@ -498,7 +668,15 @@ def _precision_ledger_metrics(root: str | Path) -> dict:
     regime_split = {}
     seen_outcome_ids = set()
     seen_candidate_outcomes = set()
+    legacy_entry_semantics_outcomes = 0
+    unvalidated_short_outcomes = 0
     for row in raw_outcomes:
+        if row.get("entry_semantics") != "NEXT_1M_OPEN_AFTER_READY_CLOSE":
+            legacy_entry_semantics_outcomes += 1
+            continue
+        if row.get("direction") == "SHORT" and not _short_economics_evidence_valid(row):
+            unvalidated_short_outcomes += 1
+            continue
         event_id = row.get("event_id")
         candidate_id = row.get("candidate_event_id")
         if not isinstance(event_id, str) or not event_id.strip() or event_id in seen_outcome_ids:
@@ -605,6 +783,7 @@ def _precision_ledger_metrics(root: str | Path) -> dict:
         "ambiguous_15m_setup_links": ambiguous_15m_setup_links,
         "event_count": len(raw_events),
         "invalid_event_records": invalid_events,
+        "legacy_event_records": legacy_events,
         "candidate_event_link_missing": candidate_event_link_missing,
         "ambiguous_candidate_event_links": ambiguous_candidate_event_links,
         "candidate_count": len(raw_candidates),
@@ -626,6 +805,10 @@ def _precision_ledger_metrics(root: str | Path) -> dict:
         "regime_split": regime_split,
         "unresolved_candidates": max(0, len(candidates) - len(seen_candidate_outcomes)),
         "invalid_candidate_records": invalid_candidates,
+        "legacy_entry_semantics_candidate_records": legacy_entry_semantics_candidates,
+        "unvalidated_short_candidate_records": unvalidated_short_candidates,
+        "legacy_entry_semantics_outcome_records": legacy_entry_semantics_outcomes,
+        "unvalidated_short_outcome_records": unvalidated_short_outcomes,
         "duplicate_candidate_ids": duplicate_candidate_ids,
         "duplicate_setup_ids": duplicate_setup_ids,
         "unmatched_outcome_records": unmatched,
@@ -791,6 +974,10 @@ def evaluate_acceptance(
             reasons.append("PRECISION_ENTRY_LEDGER_MISSING")
         if precision["invalid_candidate_records"]:
             reasons.append("INVALID_PRECISION_CANDIDATE_RECORDS")
+        if precision["legacy_entry_semantics_candidate_records"] or precision["legacy_entry_semantics_outcome_records"]:
+            reasons.append("LEGACY_PRECISION_ENTRY_SEMANTICS_NOT_PERFORMANCE_ELIGIBLE")
+        if precision["unvalidated_short_candidate_records"] or precision["unvalidated_short_outcome_records"]:
+            reasons.append("SHORT_ECONOMICS_NOT_VALIDATED")
         if precision["invalid_15m_setup_records"]:
             reasons.append("INVALID_15M_SETUP_CONTEXT_RECORDS")
         if precision["candidate_setup_link_missing"]:
@@ -818,6 +1005,7 @@ def evaluate_acceptance(
             "ambiguous_15m_setup_links": precision["ambiguous_15m_setup_links"],
             "event_records": precision["event_count"],
             "invalid_event_records": precision["invalid_event_records"],
+            "legacy_event_records": precision["legacy_event_records"],
             "candidate_event_link_missing": precision["candidate_event_link_missing"],
             "ambiguous_candidate_event_links": precision["ambiguous_candidate_event_links"],
             "candidate_records": precision["candidate_count"],
@@ -839,6 +1027,10 @@ def evaluate_acceptance(
             "regime_split": precision["regime_split"],
             "unresolved_candidates": precision["unresolved_candidates"],
             "invalid_candidate_records": precision["invalid_candidate_records"],
+            "legacy_entry_semantics_candidate_records": precision["legacy_entry_semantics_candidate_records"],
+            "unvalidated_short_candidate_records": precision["unvalidated_short_candidate_records"],
+            "legacy_entry_semantics_outcome_records": precision["legacy_entry_semantics_outcome_records"],
+            "unvalidated_short_outcome_records": precision["unvalidated_short_outcome_records"],
             "unmatched_outcome_records": unmatched,
             "ambiguous_outcome_links": ambiguous,
             "duplicate_setup_ids": precision["duplicate_setup_ids"],

@@ -380,3 +380,46 @@ def test_short_paper_outcome_is_not_marked_as_short_economics_validated():
     assert row["direction"] == "SHORT"
     assert row["short_economics_validated"] is False
     assert row["paper_fill_confirmed"] is True
+
+def test_confirmed_paper_outcome_preserves_exact_oos_preregistration_bindings():
+    candidate = _candidate()
+    candidate.update({
+        "family_id": "trend_breakout",
+        "family_version": "family-v1",
+        "strategy_variant_id": "momentum_breakout",
+        "preregistration_id": "prereg-trend-001",
+        "preregistration_sha256": "1" * 64,
+        "hypothesis_id": "hypothesis-trend-001",
+        "multiple_testing_family": "trend-breakout-family",
+        "sample_role": "OOS",
+        "preregistered": True,
+        "hypothesis_status": "PREREGISTERED",
+        "independent_oos": True,
+        "chronological_purged": True,
+        "baseline_match_id": "baseline-match-001",
+        "baseline_policy_id": "no-trade-baseline-v1",
+        "baseline_evidence_status": "MATCHED",
+        "baseline_net_R": 0.0,
+        "baseline_source_sha256": "2" * 64,
+        "baseline_evidence_sha256": "3" * 64,
+        "oos_assignment_status": "ASSIGNED",
+    })
+
+    row = _project(candidate=candidate)[0]
+
+    assert row["family_id"] == "trend_breakout"
+    assert row["family_version"] == "family-v1"
+    assert row["strategy_variant_id"] == "momentum_breakout"
+    assert row["preregistration_id"] == "prereg-trend-001"
+    assert row["preregistration_sha256"] == "1" * 64
+    assert row["hypothesis_id"] == "hypothesis-trend-001"
+    assert row["multiple_testing_family"] == "trend-breakout-family"
+    assert row["sample_role"] == "OOS"
+    assert row["independent_oos"] is True
+    assert row["chronological_purged"] is True
+    assert row["baseline_match_id"] == "baseline-match-001"
+    assert row["baseline_policy_id"] == "no-trade-baseline-v1"
+    assert row["baseline_evidence_status"] == "MATCHED"
+    assert row["execution_enabled"] is False
+    assert row["orders_placed"] is False
+

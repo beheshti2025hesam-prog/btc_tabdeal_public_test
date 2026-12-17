@@ -8,6 +8,8 @@ orders or writes the decision journal.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import math
+import os
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -30,6 +32,7 @@ from forward.strategy_gate_pipeline_v1 import (
 )
 from forward.strategy_policy_v2 import POLICY_VERSION, evaluate as evaluate_strategy
 from forward.strategy_policy_gate_v1 import GATE_VERSION, enforce_final_gates
+from forward.paper_config_path_v1 import resolve_paper_config_path
 from forward.strategy_family_paper_lane_v1 import LANE_VERSION, evaluate_strategy_family_paper_lane
 from forward.range_research_observer_v1 import (
     build_range_input_window_provenance,
@@ -111,6 +114,12 @@ class LiveMarketContextV1:
         self.family_paper_lane: dict[str, Any] | None = None
         self.family_paper_lane_news_hash: str | None = None
         self.range_research_observation: dict[str, Any] | None = None
+        self.paper_cost_model: dict[str, Any] = {
+            "status": "NOT_EVALUATED",
+            "costs_verified": False,
+            "execution_venue": None,
+            "market_type": None,
+        }
 
     def load(self) -> dict[str, Any]:
         if self._loaded:
@@ -227,6 +236,47 @@ class LiveMarketContextV1:
             self.family_paper_lane_news_hash = cache_key
         return self.family_paper_lane
 
+    def _paper_cost_assumptions(self) -> tuple[float, float]:
+        config_path = resolve_paper_config_path(
+            os.environ.get("HES_PAPER_RISK_CONTEXT_PATH"),
+            data_root=self.root,
+            code_root=Path(__file__).resolve().parents[2],
+        )
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+        fee = config.get("fee_fraction_per_side")
+        slippage = config.get("slippage_fraction_per_side")
+        if (
+            isinstance(fee, bool) or not isinstance(fee, (int, float)) or not math.isfinite(fee)
+            or isinstance(slippage, bool) or not isinstance(slippage, (int, float)) or not math.isfinite(slippage)
+            or fee < 0 or slippage < 0 or fee > 0.02 or slippage > 0.02
+        ):
+            self.paper_cost_model = {
+                "status": "BLOCKED_INVALID_ASSUMPTIONS",
+                "costs_verified": False,
+                "execution_enabled": False,
+                "orders_placed": False,
+            }
+            raise ValueError("PAPER_COST_MODEL_INVALID")
+        evidence = config.get("cost_model_evidence")
+        evidence = evidence if isinstance(evidence, Mapping) else {}
+        # The Mother runtime deliberately does not trust config booleans or hashes
+        # as independent venue-cost verification. The independent verifier is not
+        # yet available, so net-RR remains an assumption-based diagnostic.
+        self.paper_cost_model = {
+            "status": "CONSERVATIVE_STRESS_NOT_VERIFIED",
+            "costs_verified": False,
+            "fee_bps_per_side": round(float(fee) * 10000, 6),
+            "slippage_bps_per_side": round(float(slippage) * 10000, 6),
+            "execution_venue": config.get("execution_venue"),
+            "market_type": config.get("market_type"),
+            "symbol_scope": evidence.get("symbol"),
+            "assumption_only": True,
+            "net_rr_is_verified": False,
+            "execution_enabled": False,
+            "orders_placed": False,
+        }
+        return float(fee), float(slippage)
+
     def ensure_proposal(self):
         data = self.load()
         if self.proposal is None:
@@ -234,7 +284,15 @@ class LiveMarketContextV1:
                 timeframe: snapshot(timeframe, rows)
                 for timeframe, rows in data["timeframes"].items()
             }
-            self.proposal = evaluate_strategy(self.frames)
+            try:
+                paper_fee, paper_slippage = self._paper_cost_assumptions()
+            except (OSError, ValueError, KeyError, TypeError):
+                paper_fee, paper_slippage = math.nan, 0.0
+            self.proposal = evaluate_strategy(
+                self.frames,
+                fee_fraction_per_side=paper_fee,
+                slippage_fraction_per_side=paper_slippage,
+            )
         return self.proposal
 
     def ensure_confirmation(self) -> dict[str, Any]:
@@ -391,6 +449,7 @@ class LiveMarketContextV1:
             "precision_entry": dict(self.precision_1m),
             "recovery_evidence": dict(self.recovery_evidence),
             "paper_execution_gate": self.paper_execution_gate(),
+            "paper_cost_model": dict(self.paper_cost_model),
             "sequence_validation": {
                 "status": "PASS" if self.market_input is not None and self.precision_1m.get("status") == "READY" else "BLOCKED",
                 "basis": "CANDLE_OPEN_TIME_CONTINUITY",

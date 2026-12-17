@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Forward-only paper evaluator. No live orders."""
-import hashlib,json,math,sys,time,uuid
+import hashlib,json,math,os,sys,time,uuid
 from pathlib import Path
 from datetime import datetime,timezone
+from decimal import Decimal
 from types import SimpleNamespace
 CODE_ROOT=Path(__file__).resolve().parents[1]
 if str(CODE_ROOT) not in sys.path: sys.path.insert(0,str(CODE_ROOT))
@@ -14,6 +15,26 @@ from forward.strategy_policy_v2 import evaluate,POLICY_VERSION
 from forward.strategy_policy_gate_v1 import enforce_final_gates
 from forward.strategy_gate_pipeline_v1 import PIPELINE_VERSION, evaluate_gate_evidence
 from forward.paper_lifecycle_runtime_v1 import run_paper_lifecycle_runtime
+from forward.paper_config_path_v1 import resolve_paper_config_path
+
+def paper_lifecycle_config_path():
+ """Resolve the shared operator-owned Paper config under the common trust boundary."""
+ return resolve_paper_config_path(
+  os.environ.get("HES_PAPER_RISK_CONTEXT_PATH"),
+  data_root=DATA_ROOT,
+  code_root=CODE_ROOT,
+)
+
+def paper_cost_assumptions():
+ """Load the same explicit per-side costs used by the Paper fill engine."""
+ cfg = json.loads(paper_lifecycle_config_path().read_text(encoding='utf-8'))
+ fee = cfg.get('fee_fraction_per_side')
+ slippage = cfg.get('slippage_fraction_per_side')
+ if (isinstance(fee,bool) or not isinstance(fee,(int,float)) or not math.isfinite(fee)
+     or isinstance(slippage,bool) or not isinstance(slippage,(int,float)) or not math.isfinite(slippage)
+     or fee < 0 or slippage < 0 or fee > 0.02 or slippage > 0.02):
+  raise ValueError('PAPER_COST_MODEL_INVALID')
+ return float(fee), float(slippage)
 from forward.paper_position_ledger_v1 import PaperPositionLedgerV1
 from forward.paper_ledger_outcome_projection_v1 import project_closed_paper_positions
 from forward.forward_journal_v1 import ForwardJournalV1
@@ -24,11 +45,15 @@ from forward.strategy_family_journal_v1 import sync_strategy_family_result_journ
 from forward.strategy_family_oos_preregistration_v1 import (
     LEDGER_NAME as OOS_PREREGISTRATION_LEDGER,
     BASELINE_LEDGER_NAME as OOS_BASELINE_LEDGER,
+    NO_TRADE_BASELINE_SOURCE_SHA256,
     validate_family_oos_preregistration,
     load_matched_baseline_events,
+    build_matched_baseline_event,
+    append_matched_baseline_event,
     assign_family_oos_candidate,
 )
 from forward.strategy_entry_context_v1 import build_entry_context
+from core.risk.decimal_math import as_finite_decimal, ratio_meets_minimum_with_tolerance
 BASE=ROOT/'data/forward'; STATE=BASE/'strategy_policy_v2_eval_state.json'
 CAND=BASE/'strategy_policy_v2_eval_candidates.jsonl'; OUT=BASE/'strategy_policy_v2_eval_outcomes.jsonl'; REPORT=BASE/'strategy_policy_v2_eval_report.json'
 MAX_SECONDS=86400
@@ -37,7 +62,7 @@ RUN_MANIFEST=BASE/'strategy_policy_v2_run_manifests_v2.jsonl'
 RUN_PROVENANCE=None
 PAPER_OUTCOME_PROJECTION={"status":"NOT_RUN","projected_records":0,"new_records_appended":0,"execution_enabled":False,"orders_placed":False}
 PROVENANCE_FIELDS=('run_id','service_name','code_release_id','source_hashes','strategy_source_sha256','evaluator_source_sha256','gate_pipeline_source_sha256','entry_context_source_sha256','precision_engine_source_sha256','precision_journal_source_sha256','learning_loop_source_sha256','market_data_reader_source_sha256','acceptance_evaluator_source_sha256','provenance_module_sha256','source_manifest_sha256','run_manifest_sha256')
-OOS_FIELDS=('preregistration_id','preregistration_sha256','hypothesis_id','multiple_testing_family','sample_role','preregistered','hypothesis_status','oos_assignment_status','oos_assignment_reason','independent_oos','chronological_purged','baseline_match_id','baseline_observed_at','baseline_net_R','baseline_source_sha256','baseline_evidence_sha256')
+OOS_FIELDS=('family_id','family_version','preregistration_id','preregistration_sha256','hypothesis_id','multiple_testing_family','sample_role','preregistered','hypothesis_status','oos_assignment_status','oos_assignment_reason','independent_oos','chronological_purged','baseline_match_id','baseline_observed_at','baseline_net_R','baseline_source_sha256','baseline_evidence_sha256','baseline_policy_id','baseline_evidence_status')
 def initialize_run_provenance():
  global RUN_PROVENANCE
  if RUN_PROVENANCE is None:
@@ -142,10 +167,21 @@ def preapproval_paper_eligibility(proposal, gate_evidence):
  if risk.get('state')!='RISK_APPROVED':
   reasons.append('RISK_NOT_APPROVED')
  try:
-  entry=float(proposal.entry); stop=float(proposal.stop_loss); target=float(proposal.take_profit); rr=float(proposal.rr)
-  geometry=(entry>0 and stop>0 and target>0 and rr>=3.0 and
-            ((stop<entry<target) if direction=='LONG' else (target<entry<stop) if direction=='SHORT' else False))
- except (TypeError,ValueError):
+  raw_geometry=(proposal.entry,proposal.stop_loss,proposal.take_profit)
+  entry=as_finite_decimal(proposal.entry,allow_string=True)
+  stop=as_finite_decimal(proposal.stop_loss,allow_string=True)
+  target=as_finite_decimal(proposal.take_profit,allow_string=True)
+  if direction=='LONG' and 0<stop<entry<target:
+   risk,reward=entry-stop,target-entry
+  elif direction=='SHORT' and 0<target<entry<stop:
+   risk,reward=stop-entry,entry-target
+  else:
+   risk,reward=Decimal("0"),Decimal("0")
+  representation_tolerance=(Decimal("1e-12") if all(isinstance(value,float) and not isinstance(value,bool) for value in raw_geometry) else Decimal("0"))
+  geometry=(risk>0 and reward>0 and ratio_meets_minimum_with_tolerance(
+   reward,risk,Decimal("3.0"),representation_tolerance
+  ))
+ except (TypeError,ValueError,ArithmeticError,OverflowError):
   geometry=False
  if not geometry: reasons.append('RISK_GEOMETRY_INVALID')
  if not isinstance(gate_evidence,dict) or gate_evidence.get('execution_enabled') is not False or gate_evidence.get('orders_placed') is not False:
@@ -169,7 +205,7 @@ def _read_jsonl(path):
  if not source.exists() and not has_sealed_segments(source): return []
  return read_jsonl_records(source)
 
-def project_mother_family_candidates(*, journal_path=None, candidates_path=None, now=None):
+def project_mother_family_candidates(*, journal_path=None, candidates_path=None, baseline_path=None, now=None):
  """Project witnessed Mother family candidates into the existing 15m Paper evaluator ledger.
 
  This is a research-only projection. It creates no second journal, never changes live
@@ -179,6 +215,9 @@ def project_mother_family_candidates(*, journal_path=None, candidates_path=None,
  candidates_path=Path(candidates_path or CAND)
  now=int(now if now is not None else datetime.now(timezone.utc).timestamp())
  existing={_candidate_event_id(row) for row in _read_jsonl(candidates_path) if _candidate_event_id(row)}
+ registrations=load_oos_preregistrations()
+ baseline_path=Path(baseline_path or BASE/OOS_BASELINE_LEDGER)
+ baseline_events=load_matched_baseline_events(baseline_path)
  projected=[]
  for mother in _read_jsonl(journal_path):
   if mother.get('schema')!='hes_mother_decision_journal_event_v1': continue
@@ -202,7 +241,7 @@ def project_mother_family_candidates(*, journal_path=None, candidates_path=None,
   candidate_id=candidate.get('event_id')
   if not isinstance(candidate_id,str) or not candidate_id or candidate_id in existing: continue
   candidate_time=_epoch_seconds(candidate.get('candidate_observed_at') or candidate.get('observed_at'))
-  if candidate_time is None or candidate_time<=0 or candidate_time>now+60: continue
+  if candidate_time is None or candidate_time<=0 or candidate_time>now: continue
   direction=candidate.get('direction')
   if direction not in ('LONG','SHORT'): continue
   entry=candidate.get('reference_price') or candidate.get('entry')
@@ -228,13 +267,20 @@ def project_mother_family_candidates(*, journal_path=None, candidates_path=None,
   if candidate.get('precision_entry_1m_ready') is not True:
    eligibility={**eligibility,'eligible':False,'status':'BLOCKED',
                 'reasons':list(dict.fromkeys((*eligibility.get('reasons',[]),'PRECISION_ENTRY_1M_FEED_NOT_READY')))}
-  source_hashes=mother.get('source_hashes') if isinstance(mother.get('source_hashes'),dict) else {}
-  if len(source_hashes)<3 or any(not isinstance(v,str) or len(v)!=64 for v in source_hashes.values()): continue
+  mother_source_hashes=mother.get('source_hashes') if isinstance(mother.get('source_hashes'),dict) else {}
+  if len(mother_source_hashes)<3 or any(not isinstance(v,str) or len(v)!=64 for v in mother_source_hashes.values()): continue
+  mother_event_id=mother.get('event_id')
+  if not isinstance(mother_event_id,str) or not mother_event_id: continue
+  mother_event_payload=json.dumps(mother,sort_keys=True,separators=(',',':'),ensure_ascii=True,allow_nan=False)
+  mother_event_sha256=hashlib.sha256(mother_event_payload.encode('utf-8')).hexdigest()
   record={'schema':'hes_strategy_policy_v2_paper_candidate','candidate_event_id':candidate_id,'event_id':candidate_id,
           'candidate_time':candidate_time,'direction':direction,'entry':entry,'stop_loss':stop,'take_profit':target,'rr':rr,
           'strategy_family_id':family_id,'strategy_family_version':route.get('family_version'),
           'strategy_family_activation_state':route.get('activation_state'),
+          'strategy_variant_id':candidate.get('variant_id'),
           'family_candidate_origin':'MOTHER_STRATEGY_FAMILY_PAPER_LANE',
+          'mother_event_id':mother_event_id,'mother_event_sha256':mother_event_sha256,
+          'mother_source_hashes':mother_source_hashes,
           'evaluation_mode':'PREAPPROVAL_PAPER_ONLY' if eligibility['eligible'] else 'RESEARCH_ONLY_PAPER',
           'preapproval_paper_eligible':eligibility['eligible'],'preapproval_paper_status':eligibility['status'],
           'preapproval_paper_reasons':eligibility['reasons'],'final_gate_decision':mother.get('decision','NO_TRADE'),
@@ -242,10 +288,41 @@ def project_mother_family_candidates(*, journal_path=None, candidates_path=None,
           'entry_context':{'entry_semantics':candidate.get('entry_semantics'),
                            'precision_entry_1m_feed_ready':candidate.get('precision_entry_1m_ready') is True,
                            'fill_model':'15M_CLOSED_REFERENCE_NOT_EXECUTION_FILL'},
-          'gate_evidence':gate_evidence,'source_hashes':source_hashes,
-          'observed_at':mother.get('observed_at'),'source':mother.get('source','gateio_public_spot'),
-          'symbol':mother.get('symbol','BTC_USDT'),'policy_version':route.get('family_version'),
+          'gate_evidence':gate_evidence,'observed_at':mother.get('observed_at'),
+          'source':mother.get('source','gateio_public_spot'),'symbol':mother.get('symbol','BTC_USDT'),
+          'policy_version':route.get('family_version'),**provenance_fields(),
           'execution_enabled':False,'orders_placed':False,'decision_authority':False,'risk_gate_bypass':False}
+  # The release-pinned no-trade baseline is recorded at candidate time.
+  # This is counterfactual evidence only; it grants no trade authority.
+  baseline_event=baseline_events.get(candidate_id)
+  if (
+   family_id in ('trend_breakout','range_mean_reversion') and baseline_event is None
+   and (family_id == 'trend_breakout' or candidate.get('variant_id') is None)
+   and candidate_time <= datetime.now(timezone.utc).timestamp()
+  ):
+   baseline_event=build_matched_baseline_event(
+    candidate_event_id=candidate_id,
+    family_id=family_id,
+    family_version=route.get('family_version'),
+    candidate_time=candidate_time,
+    baseline_net_R=0.0,
+    baseline_source_sha256=NO_TRADE_BASELINE_SOURCE_SHA256,
+    baseline_observed_at=datetime.fromtimestamp(candidate_time,tz=timezone.utc).isoformat(),
+    strategy_variant_id=candidate.get('variant_id'),
+   )
+   append_matched_baseline_event(baseline_path,baseline_event)
+   baseline_events[candidate_id]=baseline_event
+  if baseline_event is not None:
+   record.update({
+    'baseline_match_id':baseline_event.get('baseline_match_id'),
+    'baseline_observed_at':baseline_event.get('baseline_observed_at'),
+    'baseline_net_R':baseline_event.get('baseline_net_R'),
+    'baseline_source_sha256':baseline_event.get('baseline_source_sha256'),
+    'baseline_policy_id':baseline_event.get('baseline_policy_id'),
+    'baseline_evidence_sha256':baseline_event.get('baseline_evidence_sha256'),
+    'baseline_evidence_status':'MATCHED',
+   })
+  record=assign_family_oos_candidate(record,registrations,baseline_events)
   if append(candidates_path,record):
    projected.append(record); existing.add(candidate_id)
  return projected
@@ -308,8 +385,7 @@ def performance_metrics():
            and r.get('paper_fill_confirmed') is not True]
  fee=slip=0.0
  try:
-  cfg=json.loads((ROOT/'forward/paper_risk_context_v1.json').read_text())
-  fee=float(cfg['fee_fraction_per_side']); slip=float(cfg['slippage_fraction_per_side'])
+  fee,slip=paper_cost_assumptions()
  except (OSError,ValueError,KeyError,TypeError):
   fee=slip=0.0
  cost_side=fee+slip
@@ -401,7 +477,7 @@ def performance_metrics():
 def sync_paper_ledger_outcomes_to_canonical():
  global PAPER_OUTCOME_PROJECTION
  try:
-  config_path=CODE_ROOT/'forward/paper_risk_context_v1.json'
+  config_path=paper_lifecycle_config_path()
   config=json.loads(config_path.read_text(encoding='utf-8'))
   bridge=config.get('paper_lifecycle_bridge',{})
   if not isinstance(bridge,dict) or bridge.get('enabled') is not True:
@@ -489,7 +565,7 @@ def run_active_paper_lifecycle_runtime(*, bars, observed_at):
  result=run_paper_lifecycle_runtime(
   candidates_path=CAND,
   ledger_path=BASE/'paper_positions.jsonl',
-  config_path=CODE_ROOT/'forward/paper_risk_context_v1.json',
+  config_path=paper_lifecycle_config_path(),
   bars=bars,
   observed_at=observed_at,
   freshness_reference_at=datetime.now(timezone.utc),
@@ -550,7 +626,10 @@ def main():
     try: gate_evidence=json.loads(REPORT.read_text()).get('latest_gate_evidence')
     except Exception: gate_evidence=None
    new_candle = now != st.get('last_seen')
-   feats={tf:snapshot(tf,rows) for tf,rows in frames.items()};proposal=evaluate(feats)
+   feats={tf:snapshot(tf,rows) for tf,rows in frames.items()}
+   try: paper_fee,paper_slippage=paper_cost_assumptions()
+   except (OSError,ValueError,KeyError,TypeError): paper_fee,paper_slippage=math.nan,0.0
+   proposal=evaluate(feats,fee_fraction_per_side=paper_fee,slippage_fraction_per_side=paper_slippage)
    gate_evidence=evaluate_gate_evidence(
     proposal=proposal,rows_15m=frames['15m'],frames=frames,
     source=src['source'],symbol=src['symbol'],observed_at=now,
@@ -582,7 +661,7 @@ def main():
      'decision':d.decision,'decision_class':classify_decision_class(proposal.decision,d.decision),'entry':proposal.entry if d.decision in ('LONG','SHORT') else None,
      'stop_loss':proposal.stop_loss if d.decision in ('LONG','SHORT') else None,
      'take_profit':proposal.take_profit if d.decision in ('LONG','SHORT') else None,
-     'rr':proposal.rr if d.decision in ('LONG','SHORT') else None,
+     'rr':proposal.rr if d.decision in ('LONG','SHORT') else None,'net_rr_after_assumed_costs':proposal.net_rr_after_assumed_costs if d.decision in ('LONG','SHORT') else None,
      'quality_score':proposal.quality_score,
      'no_trade_reason':'|'.join(d.reasons) if d.decision=='NO_TRADE' else None,
      'outcome':None,'closed_at':None,'evidence_source':src['source'],
@@ -595,7 +674,7 @@ def main():
      'proposal_decision':proposal.decision,
      'proposal_direction':proposal.direction,'proposal_entry':proposal.entry,
      'proposal_stop_loss':proposal.stop_loss,'proposal_take_profit':proposal.take_profit,
-     'proposal_rr':proposal.rr,'proposal_reasons':list(proposal.reasons),
+     'proposal_rr':proposal.rr,'net_rr_after_assumed_costs':proposal.net_rr_after_assumed_costs,'proposal_reasons':list(proposal.reasons),
      'gate_reasons':list(d.reasons),'gate_evidence':gate_evidence,**provenance_fields(),'market_structure_state':gate_evidence['structure']['regime'],'confirmation_state':gate_evidence['confirmation']['state'],'risk_state':gate_evidence['risk']['state'],'execution_enabled':False,'orders_placed':False
     }
     try: JOURNAL.append_decision(record)
@@ -606,7 +685,7 @@ def main():
     if proposal.decision in ('LONG','SHORT') and proposal.entry is not None:
      candidate_event_id=f"hes-v2-candidate-{src['symbol']}-15m-{now}"
      family_route=gate_evidence.get('strategy_family_route') or {}
-     t={'candidate_time':now,'candidate_event_id':candidate_event_id,'strategy_family_id':family_route.get('family_id'),'strategy_family_version':family_route.get('family_version'),'strategy_family_activation_state':family_route.get('activation_state'),'direction':proposal.direction,'entry':proposal.entry,'stop_loss':proposal.stop_loss,'take_profit':proposal.take_profit,'rr':proposal.rr,'final_gate_decision':d.decision,'final_gate_reasons':list(d.reasons),'candidate_class':classify_decision_class(proposal.decision,d.decision),'block_reason_class':classify_block_reason(d.decision,preapproval['eligible']),'preapproval_paper_eligible':preapproval['eligible'],'preapproval_paper_status':preapproval['status'],'preapproval_paper_reasons':preapproval['reasons'],**provenance_fields()}
+     t={'candidate_time':now,'candidate_event_id':candidate_event_id,'strategy_variant_id':'strategy_v2_cost_adjusted' if family_route.get('family_id')=='trend_breakout' else None,'strategy_family_id':family_route.get('family_id'),'strategy_family_version':family_route.get('family_version'),'strategy_family_activation_state':family_route.get('activation_state'),'direction':proposal.direction,'entry':proposal.entry,'stop_loss':proposal.stop_loss,'take_profit':proposal.take_profit,'rr':proposal.rr,'net_rr_after_assumed_costs':proposal.net_rr_after_assumed_costs,'final_gate_decision':d.decision,'final_gate_reasons':list(d.reasons),'candidate_class':classify_decision_class(proposal.decision,d.decision),'block_reason_class':classify_block_reason(d.decision,preapproval['eligible']),'preapproval_paper_eligible':preapproval['eligible'],'preapproval_paper_status':preapproval['status'],'preapproval_paper_reasons':preapproval['reasons'],**provenance_fields()}
      candidate_observed_at=datetime.now(timezone.utc).isoformat()
      candidate_record={'schema':'hes_strategy_policy_v2_paper_candidate','candidate_event_id':candidate_event_id,'event_id':candidate_event_id,'evaluation_mode':'PREAPPROVAL_PAPER_ONLY','preapproval_paper_eligible':preapproval['eligible'],'preapproval_paper_status':preapproval['status'],'preapproval_paper_reasons':preapproval['reasons'],'strategy_family_id':t.get('strategy_family_id'),'strategy_family_version':t.get('strategy_family_version'),'strategy_family_activation_state':t.get('strategy_family_activation_state'),'entry_context':entry_context,'gate_evidence':gate_evidence,'final_gate_decision':d.decision,'final_gate_reasons':list(d.reasons),**t,'policy_version':POLICY_VERSION,'observed_at':candidate_observed_at,'source':src['source'],'symbol':src['symbol'],**provenance_fields(),'execution_enabled':False,'orders_placed':False}
      candidate_record=assign_family_oos_candidate(candidate_record,load_oos_preregistrations(),load_matched_baseline_events(BASE/OOS_BASELINE_LEDGER))
@@ -620,7 +699,7 @@ def main():
    # Official performance is derived only from the append-only 1m precision ledger.
    # The 15m preapproval journal remains a separate diagnostic cohort.
    acceptance=evaluate_acceptance(root=CODE_ROOT,data_root=DATA_ROOT,metrics=pm,candidates=[],independent_oos=None)
-   family_results=sync_strategy_family_result_journals(candidates_path=CAND,outcomes_path=OUT,output_dir=BASE,report_path=BASE/'strategy_family_results_report_v1.json')
+   family_results=sync_strategy_family_result_journals(candidates_path=CAND,outcomes_path=OUT,output_dir=BASE,report_path=BASE/'strategy_family_results_report_v1.json',baseline_events_path=BASE/OOS_BASELINE_LEDGER)
    report={'schema':'hes_strategy_policy_v2_forward_evaluation','policy_version':POLICY_VERSION,**provenance_fields(),'updated_at':datetime.now(timezone.utc).isoformat(),'source':src['source'],'symbol':src['symbol'],'closed_15m_candle_time':now,'active_candidates':len(st['active']),'wins':pm['eligible_wins'],'losses':pm['eligible_losses'],'timeouts':pm['eligible_timeouts'],'ambiguous_losses':st['ambiguous_losses'],'resolved_win_rate_pct':pm['eligible_win_rate_pct'],'performance_metrics':pm,'strategy_family_results':family_results,'research_only_raw_wins':st['wins'],'research_only_raw_losses':st['losses'],'final_gate_version':'hes-strategy-policy-final-gate-v1.0.0','gate_pipeline_version':PIPELINE_VERSION,'market_data_provenance':market_data_provenance,'latest_gate_evidence':gate_evidence,'paper_lifecycle_runtime':paper_runtime.as_dict(),'directional_candidates_blocked_until_gates_approved':True,'target_win_rate_pct':acceptance['target_win_rate_pct'],'target_met':acceptance['status']=='PASS','precision_entry_paper_target_met':acceptance['status']=='PASS','minimum_resolved_trades_for_target_claim':acceptance['minimum_resolved_closed_trades'],'target_policy_status':acceptance['status'],'paper_performance_scope':acceptance['performance_cohort'],'signal_quality_acceptance':acceptance,'execution_enabled':False,'orders_placed':False,'caveat':'Acceptance contract is enforced fail-closed. Official paper acceptance uses only the append-only 1m precision-entry READY ledger: strictly >90% over at least 100 resolved closed trades, <=3 actionable entries per UTC day (cap, never quota), clean event/candidate/outcome linkage, verified fees/slippage, and independent out-of-sample evidence. 15m preapproval and research-only cohorts are baseline diagnostics only. Official final-gate approval remains separate; no live trading.'}
    STATE.write_text(json.dumps(st,indent=2)+'\n');REPORT.write_text(json.dumps(report,indent=2)+'\n')
    print(json.dumps({'candle':now,'active':len(st['active']),'wins':st['wins'],'losses':st['losses'],'timeouts':st['timeouts'],'win_rate_pct':wr,'decision':d.decision if new_candle else 'TRACKING','gate_version':d.gate_version} if new_candle else {'candle':now,'active':len(st['active']),'wins':st['wins'],'losses':st['losses'],'timeouts':st['timeouts'],'win_rate_pct':wr,'decision':'TRACKING'}),flush=True)

@@ -13,20 +13,49 @@ CONTEXT={
     "market_regime":"UPTREND",
     "stop_price":99.0,
     "target_price":103.0,
+    "planned_entry_price":100.0,
+    "entry_zone_low":99.75,
+    "entry_zone_high":100.0,
+    "observed_at":1800000000,
+    "valid_until":1800000900,
 }
 
-def candidate():
-    return build_paper_candidate(setup_context=CONTEXT,
-        candle={"close_time":1800000000,"close":"100.0"},observed_at=NOW)
-
-def bar(open_time,high,low,close):
+def bar(open_time,high,low,close,open_price=None):
     return {
         "schema":"hes_global_candle_v1","source":"gateio_public_spot",
         "symbol":"BTC_USDT","timeframe":"1m","closed":True,
         "open_time":open_time,"close_time":open_time+60,
-        "open":str(close),"high":str(high),"low":str(low),
+        "open":str(close if open_price is None else open_price),"high":str(high),"low":str(low),
         "close":str(close),"volume":"1.0",
     }
+
+def ready_event(entry_candle):
+    signal_candle = bar(
+        entry_candle["open_time"] - 60, 100.5, 99.5, 100.0, open_price=100.0
+    )
+    engine_result = {
+        "schema": "hes_precision_entry_v1",
+        "state": "READY",
+        "direction": CONTEXT["direction"],
+        "reason_codes": (),
+        "evidence": {"setup_id": CONTEXT["setup_id"], "age_seconds": 5},
+        "authority": "ADVISORY_ONLY_RISK_GATE_UNCHANGED",
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+    return build_precision_event(
+        setup_context=CONTEXT, candle=signal_candle,
+        engine_result=engine_result, observed_at=NOW,
+    )
+
+def candidate(entry_candle=None):
+    entry_candle = entry_candle or bar(1800000000,101.0,99.5,100.0)
+    return build_paper_candidate(
+        setup_context=CONTEXT,
+        candle=entry_candle,
+        ready_event=ready_event(entry_candle),
+        observed_at=NOW,
+    )
 
 def test_event_id_is_stable_per_setup_and_closed_candle():
     engine={"state":"WAIT","reason_codes":["MICROSTRUCTURE_TRIGGER_NOT_CONFIRMED"],"evidence":{"close":100.0}}
@@ -89,14 +118,54 @@ def test_paper_candidate_is_bound_to_setup_and_never_an_order():
     assert row["preapproval_paper_eligible"] is True
     assert row["paper_only"] is True
     assert row["execution_enabled"] is False and row["orders_placed"] is False
+    assert row["entry_semantics"] == "NEXT_1M_OPEN_AFTER_READY_CLOSE"
+    assert row["entry_time"] == row["entry_candle"]["open_time"]
+    assert row["entry_price"] == float(row["entry_candle"]["open"])
+    assert row["decision_event_id"] == ready_event(row["entry_candle"])["event_id"]
 
 def test_market_regime_is_required_and_direction_aligned():
     with pytest.raises(ValueError, match="PRECISION_ENTRY_MARKET_REGIME_INVALID"):
-        build_paper_candidate(setup_context={**CONTEXT, "market_regime": "DOWNTREND"}, candle={"close_time": 1800000000, "close": "100.0"}, observed_at=NOW)
+        build_paper_candidate(setup_context={**CONTEXT, "market_regime": "DOWNTREND"}, candle=bar(1800000000,101,99.5,100), ready_event=ready_event(bar(1800000000,101,99.5,100)), observed_at=NOW)
     c = candidate()
     c.pop("market_regime")
     assert resolve_candidate(c, [bar(c["entry_time"], 103.5, 100.1, 103.0)]) is None
 
+
+
+
+def test_next_open_outside_entry_zone_does_not_create_candidate():
+    candle = bar(1800000000, 101.5, 100.5, 101.0)
+    assert build_paper_candidate(
+        setup_context=CONTEXT, candle=candle,
+        ready_event=ready_event(candle), observed_at=NOW,
+    ) is None
+
+
+def test_candidate_requires_exact_ready_close_to_next_open_link():
+    candle = bar(1800000000, 101.0, 99.5, 100.0)
+    event = dict(ready_event(candle), candle_close_time=1800000060)
+    with pytest.raises(ValueError, match="PRECISION_ENTRY_NEXT_OPEN_READY_EVENT_LINK_INVALID"):
+        build_paper_candidate(
+            setup_context=CONTEXT, candle=candle,
+            ready_event=event, observed_at=NOW,
+        )
+
+
+def test_candidate_rejects_tampered_ready_event_evidence_digest():
+    candle = bar(1800000000, 101.0, 99.5, 100.0)
+    event = ready_event(candle)
+    event["candle_evidence"]["close"] = "99.9"
+    with pytest.raises(ValueError, match="PRECISION_ENTRY_NEXT_OPEN_READY_EVENT_LINK_INVALID"):
+        build_paper_candidate(
+            setup_context=CONTEXT, candle=candle,
+            ready_event=event, observed_at=NOW,
+        )
+
+
+def test_resolver_rejects_entry_bar_changed_after_candidate_creation():
+    c = candidate()
+    changed = bar(c["entry_time"], 102.0, 99.5, 100.0)
+    assert resolve_candidate(c, [changed]) is None
 
 def test_append_only_writer_deduplicates_precision_events(tmp_path):
     journal=ForwardJournalV1(tmp_path/"precision.jsonl")
@@ -105,8 +174,9 @@ def test_append_only_writer_deduplicates_precision_events(tmp_path):
     assert journal.append_event(row) is False
 
 def test_long_take_profit_resolves_win():
-    c=candidate()
-    outcome=resolve_candidate(c,[bar(c["entry_time"],103.5,100.1,103.0)])
+    entry_bar=bar(1800000000,103.5,100.1,103.0,open_price=100.0)
+    c=candidate(entry_bar)
+    outcome=resolve_candidate(c,[entry_bar])
     assert outcome["outcome"]=="WIN"
     assert outcome["market_regime"] == "UPTREND"
     assert outcome["gross_r"]==3.0
@@ -114,14 +184,16 @@ def test_long_take_profit_resolves_win():
     assert len(outcome["exit_candle_sha256"]) == 64
 
 def test_long_stop_loss_resolves_loss():
-    c=candidate()
-    outcome=resolve_candidate(c,[bar(c["entry_time"],101.0,98.5,99.0)])
+    entry_bar=bar(1800000000,101.0,98.5,99.0,open_price=100.0)
+    c=candidate(entry_bar)
+    outcome=resolve_candidate(c,[entry_bar])
     assert outcome["outcome"]=="LOSS"
     assert outcome["gross_r"]==-1.0
 
 def test_same_candle_stop_and_target_is_conservatively_a_loss():
-    c=candidate()
-    outcome=resolve_candidate(c,[bar(c["entry_time"],104.0,98.0,101.0)])
+    entry_bar=bar(1800000000,104.0,98.0,101.0,open_price=100.0)
+    c=candidate(entry_bar)
+    outcome=resolve_candidate(c,[entry_bar])
     assert outcome["outcome"]=="LOSS"
     assert outcome["reason"]=="STOP_AND_TARGET_SAME_CANDLE_CONSERVATIVE_LOSS"
 
@@ -131,15 +203,16 @@ def test_future_gap_remains_unresolved():
     assert outcome is None
 
 def test_short_direction_uses_inverse_stop_target_geometry():
-    c=candidate()
+    entry_bar=bar(1800000000,101.5,96.5,98.0,open_price=100.0)
+    c=candidate(entry_bar)
     c.update({"direction":"SHORT","market_regime":"DOWNTREND","entry_price":100.0,"stop_price":101.0,"target_price":97.0})
-    outcome=resolve_candidate(c,[bar(c["entry_time"],101.5,96.5,98.0)])
+    outcome=resolve_candidate(c,[entry_bar])
     assert outcome["outcome"]=="LOSS"
     assert outcome["gross_r"]==-1.0
 
 def test_24_hour_timeout_requires_contiguous_one_minute_candles():
-    c=candidate()
-    rows=[bar(c["entry_time"]+i*60,100.5,99.5,100.0) for i in range(1440)]
+    rows=[bar(1800000000+i*60,100.5,99.5,100.0) for i in range(1440)]
+    c=candidate(rows[0])
     outcome=resolve_candidate(c,rows)
     assert outcome["outcome"]=="TIMEOUT"
     assert outcome["reason"]=="MAX_HOLD_24H_REACHED"

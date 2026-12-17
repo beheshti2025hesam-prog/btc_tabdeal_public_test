@@ -451,6 +451,7 @@ def read_mother_runtime_dashboard(
         "precision_entry": summary.get("precision_entry"),
         "recovery_evidence": summary.get("recovery_evidence"),
         "paper_execution_gate": summary.get("paper_execution_gate"),
+        "paper_cost_model": summary.get("paper_cost_model"),
         "paper_lifecycle_runtime": _read_paper_lifecycle_runtime_summary(
             data_root=data_root, observed_at=observed,
         ),

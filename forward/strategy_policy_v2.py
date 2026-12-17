@@ -1,14 +1,16 @@
 """HES experimental, fail-closed, forward-only BTC_USDT strategy policy v2.
 
 Read-only policy: creates candidates only; does not place orders.
-Thresholds are preregistered for evaluation, not claimed profitable.
+The cost-adjusted variant targets at least 3R net of configured Paper costs.
 """
 from __future__ import annotations
+
 import math
 from dataclasses import dataclass, asdict
+from decimal import Decimal, localcontext
 from typing import Any, Mapping
 
-POLICY_VERSION = "hes-btcusdt-mtf-confirmed-breakout-v2.0.0"
+POLICY_VERSION = "hes-btcusdt-mtf-confirmed-breakout-v2.1.0-cost-adjusted"
 REQUIRED_TIMEFRAMES = ("15m", "1h", "4h")
 NUMERIC_FEATURES = ("close", "ema50", "ema200", "atr14", "rsi14", "mfi14", "vwap20")
 
@@ -27,6 +29,7 @@ class PolicyDecision:
     checks: Mapping[str, str]
     execution_enabled: bool = False
     orders_placed: bool = False
+    net_rr_after_assumed_costs: float | None = None
 
     def as_dict(self) -> dict[str, Any]:
         d = asdict(self)
@@ -44,16 +47,69 @@ def _is_finite_number(value: Any) -> bool:
         return False
 
 
+def _cost_adjusted_target(
+    *, entry: float, stop: float, direction: str, min_rr: float,
+    fee_fraction_per_side: float, slippage_fraction_per_side: float,
+) -> tuple[float, float]:
+    """Solve target geometry for min_rr NET after the Paper fill engine's costs.
+
+    Expected fill is the signal close adjusted by adverse entry slippage. The
+    actual next-bar fill is still rechecked independently by PaperNextBarFillEngine.
+    """
+    values = (entry, stop, min_rr, fee_fraction_per_side, slippage_fraction_per_side)
+    if not all(_is_finite_number(value) for value in values):
+        raise ValueError("PAPER_COST_MODEL_INVALID")
+    if (
+        fee_fraction_per_side < 0 or slippage_fraction_per_side < 0
+        or fee_fraction_per_side > 0.02 or slippage_fraction_per_side > 0.02
+        or fee_fraction_per_side + slippage_fraction_per_side >= 1
+    ):
+        raise ValueError("PAPER_COST_MODEL_OUT_OF_RANGE")
+    with localcontext() as ctx:
+        ctx.prec = 80
+        e = Decimal(str(entry))
+        s = Decimal(str(stop))
+        rr_floor = Decimal(str(min_rr))
+        fee = Decimal(str(fee_fraction_per_side))
+        slip = Decimal(str(slippage_fraction_per_side))
+        fill = e * (Decimal(1) + slip if direction == "LONG" else Decimal(1) - slip)
+        if direction == "LONG":
+            if not s < fill:
+                raise ValueError("PAPER_EXPECTED_FILL_CROSSES_STOP")
+            net_risk = fill - s + fee * (fill + s) + slip * s
+            denominator = Decimal(1) - fee - slip
+            target = (rr_floor * net_risk + fill * (Decimal(1) + fee)) / denominator
+            net_reward = target - fill - fee * (fill + target) - slip * target
+        elif direction == "SHORT":
+            if not fill < s:
+                raise ValueError("PAPER_EXPECTED_FILL_CROSSES_STOP")
+            net_risk = s - fill + fee * (fill + s) + slip * s
+            denominator = Decimal(1) + fee + slip
+            target = (fill * (Decimal(1) - fee) - rr_floor * net_risk) / denominator
+            net_reward = fill - target - fee * (fill + target) - slip * target
+        else:
+            raise ValueError("PAPER_DIRECTION_INVALID")
+        if net_risk <= 0 or net_reward <= 0 or target <= 0:
+            raise ValueError("PAPER_NET_RR_GEOMETRY_UNAVAILABLE")
+        net_rr = net_reward / net_risk
+        if net_rr < rr_floor:
+            raise ValueError("PAPER_NET_RR_BELOW_POLICY")
+        return float(target), float(net_rr)
+
+
 def evaluate(
     features: Mapping[str, Mapping[str, Any]],
     *,
     risk_fraction: float = 0.005,
     min_rr: float = 3.0,
+    fee_fraction_per_side: float = 0.0,
+    slippage_fraction_per_side: float = 0.0,
 ) -> PolicyDecision:
     """Require aligned HTF trend, 15m close-confirmed breakout and independent flow/momentum.
 
-    Missing/invalid values fail closed. Stops use 1.5x ATR; target is >=3R.
-    risk_fraction is documented for later sizing, not used to submit orders.
+    Missing/invalid values fail closed. Stops use 1.5x ATR. The target is solved
+    so the expected next-bar fill achieves min_rr NET of the supplied per-side
+    fee/slippage assumptions. The Paper fill engine rechecks the actual fill.
     """
     if not isinstance(features, Mapping) or set(REQUIRED_TIMEFRAMES) - set(features):
         return PolicyDecision(
@@ -85,6 +141,14 @@ def evaluate(
             raise ValueError("RISK_FRACTION_OUT_OF_RANGE")
         if not _is_finite_number(min_rr) or min_rr < 3.0:
             raise ValueError("RR_BELOW_POLICY_FLOOR_OR_INVALID")
+        if not _is_finite_number(fee_fraction_per_side) or not _is_finite_number(slippage_fraction_per_side):
+            raise ValueError("PAPER_COST_MODEL_INVALID")
+        if (
+            fee_fraction_per_side < 0 or slippage_fraction_per_side < 0
+            or fee_fraction_per_side > 0.02 or slippage_fraction_per_side > 0.02
+            or fee_fraction_per_side + slippage_fraction_per_side >= 1
+        ):
+            raise ValueError("PAPER_COST_MODEL_OUT_OF_RANGE")
     except (TypeError, ValueError, KeyError) as e:
         return PolicyDecision(
             POLICY_VERSION, "NO_TRADE", "NONE", 0, None, None, None, None,
@@ -142,11 +206,19 @@ def evaluate(
     entry = float(f15["close"])
     atr = float(f15["atr14"])
     stop_dist = 1.5 * atr
-    if direction == "LONG":
-        stop, target = entry - stop_dist, entry + min_rr * stop_dist
-    else:
-        stop, target = entry + stop_dist, entry - min_rr * stop_dist
-    if not all(_is_finite_number(x) for x in (entry, stop, target, min_rr)):
+    stop = entry - stop_dist if direction == "LONG" else entry + stop_dist
+    try:
+        target, net_rr = _cost_adjusted_target(
+            entry=entry, stop=stop, direction=direction, min_rr=min_rr,
+            fee_fraction_per_side=fee_fraction_per_side,
+            slippage_fraction_per_side=slippage_fraction_per_side,
+        )
+    except (ArithmeticError, OverflowError, TypeError, ValueError) as exc:
+        return PolicyDecision(
+            POLICY_VERSION, "NO_TRADE", "NONE", quality, None, None, None, None,
+            (str(exc) if isinstance(exc, ValueError) else "PAPER_COST_GEOMETRY_INVALID",), checks,
+        )
+    if not all(_is_finite_number(x) for x in (entry, stop, target, min_rr, net_rr)):
         return PolicyDecision(
             POLICY_VERSION, "NO_TRADE", "NONE", quality, None, None, None, None,
             ("NON_FINITE_RISK_GEOMETRY",), checks,
@@ -160,7 +232,9 @@ def evaluate(
             POLICY_VERSION, "NO_TRADE", "NONE", quality, None, None, None, None,
             ("INVALID_RISK_GEOMETRY",), checks,
         )
+    gross_rr = abs(target - entry) / abs(entry - stop)
     return PolicyDecision(
-        POLICY_VERSION, direction, direction, quality, entry, stop, target, min_rr,
+        POLICY_VERSION, direction, direction, quality, entry, stop, target, gross_rr,
         ("ALL_POLICY_GATES_PASSED",), checks,
+        net_rr_after_assumed_costs=net_rr,
     )

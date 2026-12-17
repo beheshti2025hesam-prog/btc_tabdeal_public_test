@@ -70,6 +70,7 @@ def _write_family_fixture(root, outcomes, candidates, *, attributed_candidates=N
                 baseline_net_R=candidate["baseline_net_R"],
                 baseline_source_sha256=candidate["baseline_source_sha256"],
                 baseline_observed_at=datetime.now(timezone.utc).isoformat(),
+                strategy_variant_id=candidate.get("strategy_variant_id"),
             )
             baseline_events.append(baseline)
         (base / "strategy_family_matched_baseline_v1.jsonl").write_text(
@@ -202,6 +203,101 @@ def test_family_audit_requires_at_least_100_independent_oos_outcomes(tmp_path):
     assert family["verified_train_count"] == 199
     assert family["verified_oos_count"] == 0
     assert "INSUFFICIENT_VERIFIED_INDEPENDENT_OOS_OUTCOMES" in family["blockers"]
+    assert report["hypotheses_tested"] == 0
+    assert report["status"] == "WAITING_FOR_PREREGISTERED_INDEPENDENT_OOS_EVIDENCE"
+
+
+def test_family_oos_maturity_cannot_be_pooled_across_strategy_variants(tmp_path):
+    sha = "a" * 64
+    manifest_sha = "b" * 64
+    protocols = [
+        _oos_protocol(
+            "prereg-variant-trend", manifest_sha, NO_TRADE_BASELINE_SOURCE_SHA256,
+            "HES-TREND-VARIANT-001", "trend-variants-v1",
+            strategy_variant_id="trend_confirmation",
+        ),
+        _oos_protocol(
+            "prereg-variant-momentum", manifest_sha, NO_TRADE_BASELINE_SOURCE_SHA256,
+            "HES-MOMENTUM-VARIANT-001", "trend-variants-v1",
+            strategy_variant_id="momentum_breakout",
+        ),
+    ]
+    candidates, outcomes = [], []
+    for protocol in protocols:
+        variant = protocol["strategy_variant_id"]
+        for role, count in (("TRAIN", 50), ("OOS", 50)):
+            window_start = datetime.fromisoformat(
+                protocol["train_start_at"] if role == "TRAIN" else protocol["oos_start_at"]
+            )
+            for index in range(count):
+                candidate_id = f"{variant}-{role.lower()}-{index}"
+                candidate_time = (window_start + timedelta(minutes=index)).timestamp()
+                observed_at = datetime.fromtimestamp(candidate_time, tz=timezone.utc).isoformat()
+                candidates.append({
+                    "event_type": "PAPER_CANDIDATE",
+                    "event_id": candidate_id,
+                    "candidate_event_id": candidate_id,
+                    "candidate_time": candidate_time,
+                    "observed_at": observed_at,
+                    "family_id": "trend_breakout",
+                    "family_version": "family-v1",
+                    "strategy_variant_id": variant,
+                    "sample_role": role,
+                    "preapproval_paper_eligible": True,
+                    "execution_enabled": False,
+                    "orders_placed": False,
+                    "run_id": "run-1",
+                    "source_record_sha256": "c" * 64,
+                    "source_manifest_sha256": protocol["source_manifest_sha256"],
+                    "baseline_net_R": 0.0 if role == "OOS" else None,
+                    "baseline_source_sha256": NO_TRADE_BASELINE_SOURCE_SHA256 if role == "OOS" else None,
+                })
+                outcome = {
+                    "event_type": "PAPER_OUTCOME",
+                    "event_id": f"{candidate_id}-outcome",
+                    "family_id": "trend_breakout",
+                    "family_version": "family-v1",
+                    "strategy_variant_id": variant,
+                    "run_id": "run-1",
+                    "candidate_event_id": candidate_id,
+                    "candidate_source_sha256": "c" * 64,
+                    "source_record_sha256": "d" * 64,
+                    "performance_eligible": True,
+                    "paper_fill_confirmed": True,
+                    "costs_verified": True,
+                    "cost_model_status": "VERIFIED",
+                    "fee_schedule_sha256": sha,
+                    "slippage_evidence_sha256": manifest_sha,
+                    "net_R": 1.0,
+                    "independent_oos": role == "OOS",
+                    "chronological_purged": True,
+                    "provenance_complete": True,
+                    "sample_role": role,
+                    "preregistered": True,
+                    "hypothesis_status": "TESTING",
+                    "preregistration_id": protocol["preregistration_id"],
+                    "preregistration_sha256": protocol["preregistration_sha256"],
+                    "source_manifest_sha256": protocol["source_manifest_sha256"],
+                    "source_hashes": {"source": sha},
+                    "hypothesis_id": protocol["hypothesis_id"],
+                    "multiple_testing_family": protocol["multiple_testing_family"],
+                    "direction": "LONG",
+                    "regime": "BULLISH",
+                    "unmatched": 0,
+                    "unscorable": 0,
+                }
+                outcome["baseline_policy_id"] = "HES_NO_TRADE_ZERO_R_V1"
+                outcomes.append(outcome)
+    _write_family_fixture(tmp_path, outcomes, candidates, registrations=protocols)
+    report = run_competition_cycle(tmp_path)
+    family = report["family_evidence_audit"]["families"]["trend_breakout"]
+    assert family["verified_train_count"] == 100
+    assert family["verified_oos_count"] == 100
+    assert family["variants"]["trend_confirmation"]["verified_oos_count"] == 50
+    assert family["variants"]["momentum_breakout"]["verified_oos_count"] == 50
+    assert "STRATEGY_VARIANT:trend_confirmation:INSUFFICIENT_VERIFIED_INDEPENDENT_OOS_OUTCOMES" in family["blockers"]
+    assert "STRATEGY_VARIANT:momentum_breakout:INSUFFICIENT_VERIFIED_INDEPENDENT_OOS_OUTCOMES" in family["blockers"]
+    assert any("STRATEGY_VARIANT:trend_confirmation:" in item for item in report["family_evidence_audit"]["blockers"])
     assert report["hypotheses_tested"] == 0
     assert report["status"] == "WAITING_FOR_PREREGISTERED_INDEPENDENT_OOS_EVIDENCE"
 
@@ -808,7 +904,7 @@ def test_indicator_family_shadow_oos_is_variant_scoped_and_never_performance(tmp
         "economics_status":"ASSUMPTION_BASED_SPOT_REFERENCE",
         "outcome":"TAKE_PROFIT","outcome_semantics":"INDICATOR_1M_BAR_OHLC_RESEARCH_PROXY_NOT_PAPER_FILL",
         "research_only":True,"performance_eligible":False,"paper_fill_confirmed":False,
-        "training_label_eligible":False,"costs_verified":False,"short_economics_validated":False,
+        "training_label_eligible":False,"costs_verified":True,"short_economics_validated":False,
         "decision_authority":False,"execution_enabled":False,"orders_placed":False,
         "run_id":manifest["run_id"],"service_name":manifest["service_name"],
         "policy_version":manifest["policy_version"],"code_release_id":manifest["code_release_id"],
@@ -836,6 +932,9 @@ def test_indicator_family_shadow_oos_is_variant_scoped_and_never_performance(tmp
     family=result["family_evidence_audit"]["families"]["indicator_strategy"]
     assert family["validated_shadow_oos_observation_count"]==1
     assert family["variants"]["trend_confirmation"]["validated_shadow_oos_observation_count"]==1
+    assert family["economics_ready_oos_observation_count"] == 0
+    assert family["cost_verification_status"] == "NOT_AVAILABLE"
+    assert "INDICATOR_COST_MODEL_OR_SHORT_ECONOMICS_NOT_VERIFIED" in family["blockers"]
     assert family["performance_eligible_outcome_count"]==0
     assert family["shadow_oos_status"]=="OBSERVATION_ONLY_NOT_PERFORMANCE_ELIGIBLE"
     assert "INDICATOR_SHADOW_LANE_CANNOT_SATISFY_PAPER_PERFORMANCE_GATE" in family["blockers"]
@@ -867,3 +966,65 @@ def test_indicator_family_shadow_oos_is_variant_scoped_and_never_performance(tmp
     assert source_family["validated_shadow_oos_observation_count"]==0
     assert source_family["rejection_reason_counts"]["INDICATOR_1M_RAW_PATH_HASH_MISMATCH"]==1
     assert source_family["rejection_reason_counts"]["INDICATOR_1M_REPLAY_DID_NOT_RESOLVE"]==1
+
+
+def test_mother_family_projection_requires_exact_witnessed_source_event():
+    selected = {
+        "event_id": "family-paper:source-proof-001",
+        "candidate_observed_at": 1_700_000_000,
+        "parent_family_id": "trend_breakout",
+        "variant_id": "trend_confirmation",
+        "direction": "SHORT",
+        "reference_price": 100.0,
+        "stop_loss": 110.0,
+        "take_profit": 70.0,
+        "rr": 3.0,
+        "entry_semantics": "CLOSED_15M_REFERENCE_NOT_EXECUTION_FILL",
+        "strategy_family_route": {"family_id": "trend_breakout", "family_version": "hes-btcusdt-mtf-confirmed-breakout-v2.0.0"},
+    }
+    mother_event = {
+        "schema": "hes_mother_decision_journal_event_v1",
+        "event_id": "hes-mother:source-proof-001",
+        "witness_verified": True,
+        "execution_enabled": False,
+        "orders_placed": False,
+        "outcomes_inferred": False,
+        "source_hashes": {
+            "mother_audit_sha256": "a" * 64,
+            "mother_snapshot_sha256": "b" * 64,
+            "mother_trace_id": "c" * 64,
+        },
+        "gate_evidence": {"strategy_family_paper_lane": {"selected_candidate": selected}},
+    }
+    candidate = {
+        "attribution_source": "MOTHER_FAMILY_PAPER_SHADOW",
+        "mother_event_id": mother_event["event_id"],
+        "mother_event_sha256": canonical_sha256(mother_event),
+        "mother_source_hashes": mother_event["source_hashes"],
+        "candidate_event_id": selected["event_id"],
+        "candidate_time": selected["candidate_observed_at"],
+        "strategy_family_id": selected["parent_family_id"],
+        "family_id": selected["parent_family_id"],
+        "family_version": selected["strategy_family_route"]["family_version"],
+        "strategy_variant_id": selected["variant_id"],
+        "direction": selected["direction"],
+        "entry": selected["reference_price"],
+        "stop_loss": selected["stop_loss"],
+        "take_profit": selected["take_profit"],
+        "rr": selected["rr"],
+        "entry_semantics": selected["entry_semantics"],
+    }
+    assert runtime._mother_projection_source_error(
+        candidate, {mother_event["event_id"]: mother_event},
+    ) is None
+    tampered = dict(mother_event)
+    tampered["decision"] = "LONG"
+    assert runtime._mother_projection_source_error(
+        candidate, {mother_event["event_id"]: tampered},
+    ) == "MOTHER_SOURCE_EVENT_PROVENANCE_INVALID"
+    wrong_variant = dict(candidate)
+    wrong_variant["strategy_variant_id"] = "momentum_breakout"
+    assert runtime._mother_projection_source_error(
+        wrong_variant, {mother_event["event_id"]: mother_event},
+    ) == "MOTHER_SOURCE_EVENT_PROVENANCE_INVALID"
+    assert runtime._mother_projection_source_error(candidate, {}) == "MOTHER_SOURCE_EVENT_MISSING"

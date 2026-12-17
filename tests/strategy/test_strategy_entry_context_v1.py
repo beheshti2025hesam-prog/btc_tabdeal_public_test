@@ -147,3 +147,31 @@ def test_decimal_exact_three_r_context_rejects_bool_and_non_finite_values():
             assert str(exc) == "ENTRY_CONTEXT_GEOMETRY_INVALID"
         else:
             raise AssertionError("invalid geometry must be rejected")
+
+def test_float_exact_three_r_geometry_survives_context_build_and_verify():
+    gate = evidence("SHORT")
+    ctx = build_entry_context(
+        source="gateio_public_spot", symbol="BTC_USDT", candidate_time=NOW,
+        policy_version="float-boundary-test", direction="SHORT",
+        entry=47636.1, stop=48110.234052802734, target=46213.6978415918,
+        gate_evidence=gate,
+    )
+    assert ctx["planned_rr"] >= 3.0 - 1e-12
+    assert verify_entry_context(
+        ctx, gate_evidence=gate, now_s=NOW, expected_direction="SHORT"
+    ) == (True, None)
+
+
+def test_float_geometry_materially_below_three_r_stays_rejected():
+    gate = evidence("SHORT")
+    try:
+        build_entry_context(
+            source="gateio_public_spot", symbol="BTC_USDT", candidate_time=NOW,
+            policy_version="float-boundary-test", direction="SHORT",
+            entry=47636.1, stop=48110.234052802734,
+            target=46213.6988415918, gate_evidence=gate,
+        )
+    except ValueError as exc:
+        assert str(exc) == "ENTRY_CONTEXT_RR_BELOW_MINIMUM"
+    else:
+        raise AssertionError("materially sub-3R float geometry must remain rejected")

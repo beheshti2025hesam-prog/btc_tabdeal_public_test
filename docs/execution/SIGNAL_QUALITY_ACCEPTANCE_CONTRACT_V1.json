@@ -27,7 +27,9 @@
     "Official paper performance is measured only from the append-only 1m precision-entry candidate/outcome ledger. A candidate counts only after a provenance-bound 15m setup passes its data, structure, confirmation, risk and geometry gates and the advisory 1m engine returns READY. The 15m preapproval and research-only cohorts are baseline diagnostics and never count toward acceptance.",
     "Never force up to three signals; the daily limit is a cap, not a quota.",
     "Do not mix 1m precision-entry paper outcomes, 15m preapproval baselines, official final-gate-approved outcomes, or research-only outcomes. Unresolved, ambiguous, malformed, or unlinked records never count toward the resolved sample.",
-    "No live order route is enabled by this contract."
+    "No live order route is enabled by this contract.",
+    "A READY decision is produced from a closed 1m candle; paper entry is the first 1m open after that close. The READY candle close is not an entry fill.",
+    "SHORT outcomes derived from Spot price movement alone are research-only and do not count toward official win rate until verified borrow/funding, fee, slippage and margin economics are attached."
   ],
   "paper_performance_gate": {
     "exclude_unresolved_and_ambiguous_from_win_rate": true,
@@ -69,5 +71,19 @@
     "no_trade_is_valid_output": true
   },
   "status": "RESEARCH_ACCEPTANCE_CONTRACT_NOT_MET",
-  "version": "1.0.0"
+  "version": "1.1.0",
+  "precision_entry_semantics": {
+    "entry_model": "NEXT_1M_OPEN_AFTER_READY_CLOSE",
+    "entry_price_source": "ENTRY_CANDLE_OPEN",
+    "require_ready_event_digest": true,
+    "require_entry_candle_digest": true,
+    "require_contiguous_entry_and_exit_candles": true,
+    "require_verified_short_economics": true,
+    "short_economics_evidence_required": [
+      "verified_fee_schedule",
+      "verified_slippage",
+      "verified_borrow_or_funding_and_margin_model"
+    ],
+    "spot_only_short_economics_eligible": false
+  }
 }

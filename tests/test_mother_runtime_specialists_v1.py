@@ -245,6 +245,14 @@ class MotherRuntimeSpecialistsTests(TestCase):
         self.assertEqual(result["sequence_validation"]["trade_sequence_semantics"], "UNKNOWN_NOT_USED")
         self.assertEqual(result["paper_execution_gate"]["status"], "BLOCKED")
         self.assertIn("POLICY_NOT_ACTIVE", result["paper_execution_gate"]["reason_codes"])
+        self.assertEqual(result["paper_cost_model"]["status"], "CONSERVATIVE_STRESS_NOT_VERIFIED")
+        self.assertFalse(result["paper_cost_model"]["costs_verified"])
+        self.assertEqual(result["paper_cost_model"]["fee_bps_per_side"], 11)
+        self.assertEqual(result["paper_cost_model"]["slippage_bps_per_side"], 5)
+        self.assertTrue(result["paper_cost_model"]["assumption_only"])
+        self.assertFalse(result["paper_cost_model"]["net_rr_is_verified"])
+        self.assertFalse(result["paper_cost_model"]["execution_enabled"])
+        self.assertFalse(result["paper_cost_model"]["orders_placed"])
         self.assertIn("INTEGRATION_GATE_BLOCKED:RECOVERY_UNSAFE", result["paper_execution_gate"]["reason_codes"])
 
     def test_missing_journal_is_structured_gate_block_not_agent_exception(self):

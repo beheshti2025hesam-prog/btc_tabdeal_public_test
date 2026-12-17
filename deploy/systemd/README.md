@@ -51,6 +51,15 @@ The existing entrypoint is `web.dashboard`; this service template does not intro
 - Do not leave either unit pointed at /opt/hes-trade-agent/scripts in the mutable working tree.
 
 
+## Operator-owned Paper config override (staged; not installed)
+
+- The Strategy V2 evaluator, Paper runtime, and canonical Paper outcome projector use the same `HES_PAPER_RISK_CONTEXT_PATH` resolver.
+- `hes-strategy-paper-evaluator.service.d/20-paper-config-path.conf.example` points that variable to the operator-owned config under `/opt/hes-trade-agent/data/forward`. The environment override alone does not enable Paper.
+- Keep `paper_lifecycle_bridge.enabled=false` and `activation_watermark_epoch=null` until the owner-approved release checklist passes: verified fee/slippage evidence for the intended venue and market type, safe preinitialized ledger, independent review, and explicit release approval.
+- This example is not installed by CI or by the release workflow. Do not copy it into `/etc/systemd/system`, run `daemon-reload`, or start/enable the Paper evaluator as part of review.
+- At an approved release, verify the external config is a regular non-symlink file under `HES_DATA_ROOT`, readable by the service user, and hash-recorded before installing the drop-in. Missing or unsafe overrides fail closed.
+
+
 ## Gate.io public market-data collector (versioned service templates)
 
 The existing Gate.io collector is a separate market-data service; it does not change the read-only dashboard unit or enable a browser WebSocket stream.

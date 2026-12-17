@@ -1,0 +1,3 @@
+[Service]
+# Staged only. Install only after the owner-approved Paper release gates pass.
+Environment=HES_PAPER_RISK_CONTEXT_PATH=/opt/hes-trade-agent/data/forward/paper_risk_context_v1.json

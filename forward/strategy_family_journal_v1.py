@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections import Counter
 from datetime import datetime, timezone
 import hashlib
+import math
 import json
 import os
 from pathlib import Path
@@ -28,6 +29,12 @@ from .strategy_family_router_v1 import (
 from .signal_quality_acceptance_v1 import _valid_setup_context
 from .strategy_entry_context_v1 import verify_entry_context
 from .strategy_family_context_v1 import verify_strategy_family_context
+from .strategy_family_oos_preregistration_v1 import (
+    NO_TRADE_BASELINE_POLICY_ID,
+    NO_TRADE_BASELINE_SOURCE_SHA256,
+    load_matched_baseline_events,
+    validate_matched_baseline_event,
+)
 
 SCHEMA = "hes_strategy_family_result_event_v1"
 REPORT_SCHEMA = "hes_strategy_family_results_report_v1"
@@ -255,6 +262,10 @@ def _candidate_event(candidate: Mapping[str, Any], identity: Mapping[str, str]) 
         "service_name": candidate.get("service_name"),
         "policy_version": candidate.get("policy_version"),
         "source_hashes": candidate.get("source_hashes"),
+        "strategy_variant_id": candidate.get("strategy_variant_id"),
+        "mother_event_id": candidate.get("mother_event_id"),
+        "mother_event_sha256": candidate.get("mother_event_sha256"),
+        "mother_source_hashes": candidate.get("mother_source_hashes"),
         "preregistration_id": candidate.get("preregistration_id"),
         "preregistration_sha256": candidate.get("preregistration_sha256"),
         "source_manifest_sha256": candidate.get("source_manifest_sha256"),
@@ -272,16 +283,80 @@ def _candidate_event(candidate: Mapping[str, Any], identity: Mapping[str, str]) 
         "baseline_net_R": candidate.get("baseline_net_R"),
         "baseline_source_sha256": candidate.get("baseline_source_sha256"),
         "baseline_evidence_sha256": candidate.get("baseline_evidence_sha256"),
+        "baseline_policy_id": candidate.get("baseline_policy_id"),
+        "baseline_evidence_status": candidate.get("baseline_evidence_status"),
         "attribution_source": identity.get("attribution_source"),
         "execution_enabled": False,
         "orders_placed": False,
     }
 
 
+def _no_trade_counterfactual_result(
+    outcome: Mapping[str, Any],
+    candidate: Mapping[str, Any],
+    baseline_event: Mapping[str, Any] | None,
+) -> dict[str, Any]:
+    """Classify a verified outcome only against its validated append-only baseline event."""
+    if not isinstance(baseline_event, Mapping) or not validate_matched_baseline_event(baseline_event):
+        return {"status": "BASELINE_NOT_MATCHED", "delta_R": None}
+    route_evidence = candidate.get("gate_evidence")
+    route = route_evidence.get("strategy_family_route") if isinstance(route_evidence, Mapping) else None
+    family_id = candidate.get("strategy_family_id") or (
+        route.get("family_id") if isinstance(route, Mapping) else None
+    )
+    family_version = candidate.get("strategy_family_version") or (
+        route.get("family_version") if isinstance(route, Mapping) else None
+    )
+    candidate_id = _candidate_id(candidate)
+    try:
+        same_candidate_time = float(baseline_event.get("candidate_time")) == float(candidate.get("candidate_time"))
+    except (TypeError, ValueError, OverflowError):
+        same_candidate_time = False
+    if (
+        baseline_event.get("candidate_event_id") != candidate_id
+        or baseline_event.get("family_id") != family_id
+        or baseline_event.get("family_version") != family_version
+        or baseline_event.get("strategy_variant_id") != candidate.get("strategy_variant_id")
+        or not same_candidate_time
+    ):
+        return {"status": "BASELINE_NOT_MATCHED", "delta_R": None}
+    baseline_fields = (
+        "baseline_match_id", "baseline_observed_at", "baseline_net_R",
+        "baseline_source_sha256", "baseline_evidence_sha256", "baseline_policy_id",
+    )
+    for source in (candidate, outcome):
+        for key in baseline_fields:
+            if source.get(key) != baseline_event.get(key):
+                return {"status": "BASELINE_NOT_MATCHED", "delta_R": None}
+    if (
+        candidate.get("baseline_evidence_status") != "MATCHED"
+        or outcome.get("baseline_evidence_status", candidate.get("baseline_evidence_status")) != "MATCHED"
+    ):
+        return {"status": "BASELINE_NOT_MATCHED", "delta_R": None}
+    baseline_policy = baseline_event.get("baseline_policy_id")
+    baseline_source = baseline_event.get("baseline_source_sha256")
+    baseline_net_r = baseline_event.get("baseline_net_R")
+    if (
+        baseline_policy != NO_TRADE_BASELINE_POLICY_ID
+        or baseline_source != NO_TRADE_BASELINE_SOURCE_SHA256
+        or isinstance(baseline_net_r, bool)
+        or not isinstance(baseline_net_r, (int, float))
+        or not math.isfinite(float(baseline_net_r))
+        or float(baseline_net_r) != 0.0
+    ):
+        return {"status": "BASELINE_POLICY_NOT_NO_TRADE", "delta_R": None}
+    # Paper cost verification is currently NOT_AVAILABLE. Do not let caller-
+    # supplied performance_eligible/costs_verified booleans or arbitrary hashes
+    # turn a diagnostic outcome into a verified NO-TRADE economic result.
+    # Re-enable classification only when this journal consumes the independent,
+    # immutable venue-cost verifier used by the canonical Paper outcome projector.
+    return {"status": "NOT_ECONOMICALLY_VERIFIED", "delta_R": None}
+
 def _outcome_event(
     outcome: Mapping[str, Any],
     candidate: Mapping[str, Any],
     identity: Mapping[str, str],
+    baseline_event: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     source_id = outcome.get("event_id")
     candidate_id = _candidate_id(candidate)
@@ -307,6 +382,7 @@ def _outcome_event(
     resolved_at = outcome.get("resolved_at") or outcome.get("observed_at")
     if not isinstance(resolved_at, str) or not resolved_at:
         raise ValueError("FAMILY_JOURNAL_OUTCOME_TIMESTAMP_MISSING")
+    no_trade = _no_trade_counterfactual_result(outcome, candidate, baseline_event)
     return {
         "schema": SCHEMA,
         "projection_version": PROJECTION_VERSION,
@@ -372,6 +448,11 @@ def _outcome_event(
         "baseline_net_R": outcome.get("baseline_net_R"),
         "baseline_source_sha256": outcome.get("baseline_source_sha256"),
         "baseline_evidence_sha256": outcome.get("baseline_evidence_sha256"),
+        "baseline_policy_id": outcome.get("baseline_policy_id", candidate.get("baseline_policy_id")),
+        "baseline_evidence_status": outcome.get("baseline_evidence_status", candidate.get("baseline_evidence_status")),
+        "no_trade_counterfactual_status": no_trade["status"],
+        "no_trade_counterfactual_delta_R": no_trade["delta_R"],
+        "no_trade_counterfactual_baseline_policy_id": outcome.get("baseline_policy_id", candidate.get("baseline_policy_id")),
         "multiple_testing_family": outcome.get("multiple_testing_family"),
         "short_economics_validated": outcome.get("short_economics_validated"),
         "provenance_complete": outcome.get("provenance_complete"),
@@ -386,6 +467,10 @@ def _outcome_event(
         "service_name": outcome.get("service_name", candidate.get("service_name")),
         "policy_version": outcome.get("policy_version", candidate.get("policy_version")),
         "source_hashes": outcome.get("source_hashes", candidate.get("source_hashes")),
+        "strategy_variant_id": outcome.get("strategy_variant_id", candidate.get("strategy_variant_id")),
+        "mother_event_id": outcome.get("mother_event_id", candidate.get("mother_event_id")),
+        "mother_event_sha256": outcome.get("mother_event_sha256", candidate.get("mother_event_sha256")),
+        "mother_source_hashes": outcome.get("mother_source_hashes", candidate.get("mother_source_hashes")),
         "execution_enabled": False,
         "orders_placed": False,
     }
@@ -468,6 +553,22 @@ def _journal_summary(
     shadow_outcomes = [row for row in journal_shadow_outcomes if row.get("event_id") in attributed_shadow_outcome_event_ids]
     raw = Counter(str(row.get("outcome", "UNKNOWN")) for row in outcomes)
     shadow_raw = Counter(str(row.get("outcome", "UNKNOWN")) for row in shadow_outcomes)
+    no_trade_counterfactual = Counter(
+        str(row.get("no_trade_counterfactual_status", "UNKNOWN")) for row in outcomes
+    )
+    shadow_no_trade_counterfactual = Counter(
+        str(row.get("no_trade_counterfactual_status", "UNKNOWN")) for row in shadow_outcomes
+    )
+    verified_counterfactual_deltas = [
+        float(row["no_trade_counterfactual_delta_R"])
+        for row in outcomes
+        if row.get("no_trade_counterfactual_status") in (
+            "LOSS_AVOIDED_BY_NO_TRADE", "PROFIT_MISSED_BY_NO_TRADE", "NEUTRAL"
+        )
+        and isinstance(row.get("no_trade_counterfactual_delta_R"), (int, float))
+        and not isinstance(row.get("no_trade_counterfactual_delta_R"), bool)
+        and math.isfinite(float(row["no_trade_counterfactual_delta_R"]))
+    ]
     excluded_raw = Counter(
         str(row.get("outcome", "UNKNOWN")) for row in journal_outcomes
         if row.get("event_id") not in attributed_outcome_event_ids
@@ -490,6 +591,12 @@ def _journal_summary(
         "shadow_outcome_count": len(shadow_outcomes),
         "raw_outcome_counts": dict(raw),
         "shadow_raw_outcome_counts": dict(shadow_raw),
+        "no_trade_counterfactual_counts": dict(no_trade_counterfactual),
+        "shadow_no_trade_counterfactual_counts": dict(shadow_no_trade_counterfactual),
+        "losses_avoided_by_no_trade": no_trade_counterfactual.get("LOSS_AVOIDED_BY_NO_TRADE", 0),
+        "profits_missed_by_no_trade": no_trade_counterfactual.get("PROFIT_MISSED_BY_NO_TRADE", 0),
+        "verified_no_trade_counterfactual_count": len(verified_counterfactual_deltas),
+        "verified_no_trade_counterfactual_delta_R_sum": round(sum(verified_counterfactual_deltas), 8),
         "performance_eligible_resolved": resolved,
         "performance_eligible_wins": wins,
         "performance_eligible_win_rate_pct": (
@@ -542,6 +649,7 @@ def sync_strategy_family_result_journals(
     outcomes_path: str | Path,
     output_dir: str | Path,
     report_path: str | Path | None = None,
+    baseline_events_path: str | Path | None = None,
 ) -> dict[str, Any]:
     """Idempotently project explicitly attributed candidates/outcomes into two journals."""
     candidates_file = Path(candidates_path)
@@ -552,6 +660,8 @@ def sync_strategy_family_result_journals(
 
     candidates = _load_jsonl(candidates_file)
     outcomes = _load_jsonl(outcomes_file)
+    baseline_file = Path(baseline_events_path) if baseline_events_path is not None else None
+    baseline_events = load_matched_baseline_events(baseline_file) if baseline_file is not None else {}
     candidate_index: dict[str, dict[str, Any]] = {}
     identities: dict[str, dict[str, str] | None] = {}
     unattributed_candidates = 0
@@ -604,7 +714,7 @@ def sync_strategy_family_result_journals(
         if identity is None:
             unattributed_outcomes += 1
             continue
-        event = _outcome_event(outcome, candidate, identity)
+        event = _outcome_event(outcome, candidate, identity, baseline_events.get(candidate_id))
         projected[identity["family_id"]].append(event)
 
     appended: dict[str, int] = {}
@@ -665,6 +775,11 @@ def sync_strategy_family_result_journals(
         "updated_at": datetime.now(timezone.utc).isoformat(),
         "canonical_candidates_file": candidates_file.name,
         "canonical_outcomes_file": outcomes_file.name,
+        "baseline_events_file": baseline_file.name if baseline_file is not None else None,
+        "baseline_events_sha256": (
+            logical_sha256(baseline_file) if baseline_file is not None
+            and (baseline_file.exists() or has_sealed_segments(baseline_file)) else None
+        ),
         "attribution_schema_version": "hes-family-attribution-manifest-v2",
         "attribution_policy": (
             "MOTHER_FAMILY_PAPER_PROJECTION_OR_VALID_IMMUTABLE_15M_PREAPPROVAL_SETUP"

@@ -12,7 +12,7 @@ from typing import Any, Mapping
 import math
 import re
 
-from core.risk.decimal_math import decimal_ratio, ratio_meets_minimum
+from core.risk.decimal_math import decimal_ratio, ratio_meets_minimum_with_tolerance
 
 
 CONTEXT_SCHEMA = "hes_strategy_entry_context_v1"
@@ -135,7 +135,17 @@ def _valid_context(
                 worst_entry = low
                 risk, reward = stop - worst_entry, worst_entry - target
 
-            if risk <= 0 or not ratio_meets_minimum(reward, risk, min_rr):
+            raw_geometry = (
+                raw_numeric["planned_entry_price"], raw_numeric["stop_price"], raw_numeric["target_price"]
+            )
+            representation_tolerance = (
+                Decimal("1e-12")
+                if all(isinstance(value, float) and not isinstance(value, bool) for value in raw_geometry)
+                else Decimal("0")
+            )
+            if risk <= 0 or not ratio_meets_minimum_with_tolerance(
+                reward, risk, min_rr, representation_tolerance
+            ):
                 return None, "RISK_REWARD_BELOW_MINIMUM"
             rr_decimal = decimal_ratio(reward, risk)
             if not rr_decimal.is_finite():
