@@ -411,3 +411,9 @@ input:focus-visible,textarea:focus-visible,select:focus-visible,button:focus-vis
 .opportunity-chart-card svg{display:block;width:100%;height:auto;max-height:250px;overflow:visible}
 .opportunity-chart-card svg text{font-family:inherit}
 .opportunity-chart-card .muted{font-size:.78rem}
+
+/* Official HES lockup: keep the full owner notice while showing the supplied logo. */
+.brand-mark{object-fit:contain;background:transparent}
+.hes-footer-brand{display:flex;align-items:center;justify-content:center;margin:6px auto 14px}
+.hes-footer-brand img{display:block;width:230px;height:auto;max-height:none;object-fit:contain;border-radius:8px}
+@media(max-width:600px){.hes-footer-brand img{width:184px}}

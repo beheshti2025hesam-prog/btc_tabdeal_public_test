@@ -860,5 +860,18 @@ class DashboardRouteTests(unittest.TestCase):
         self.assertIn("},60000)", source)  # chat requests are not cut off by the polling timeout
         self.assertIn("},5000)", source)   # logout remains bounded
 
+    def test_official_hes_brand_assets_are_served_with_correct_mime_types(self):
+        assets = {
+            "/static/hes-official-logo.png": "image/png",
+            "/static/hes-official-logo.webp": "image/webp",
+            "/static/hes-official-emblem.png": "image/png",
+            "/static/hes-official-emblem.webp": "image/webp",
+        }
+        for path, expected_type in assets.items():
+            with self.subTest(path=path), urlopen(self.base + path) as response:
+                self.assertEqual(response.status, 200)
+                self.assertEqual(response.headers.get_content_type(), expected_type)
+                self.assertGreater(len(response.read()), 1000)
+
 if __name__=="__main__":
     unittest.main()

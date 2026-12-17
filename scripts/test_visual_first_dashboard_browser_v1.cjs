@@ -30,7 +30,11 @@ const server=http.createServer((req,res)=>{
  if(u.pathname==="/static/documentation.js"){return send(200,fs.readFileSync(path.join(root,"web/static/documentation.js")),"application/javascript");}
  if(u.pathname==="/static/documentation.css"){return send(200,fs.readFileSync(path.join(root,"web/static/documentation.css")),"text/css");}
  if(u.pathname==="/static/hes-mark.svg"){return send(200,fs.readFileSync(path.join(root,"web/static/hes-mark.svg")),"image/svg+xml");}
- if(u.pathname.startsWith("/static/")){const asset=path.join(root,"web",u.pathname.replace(/^\//,""));if(asset.startsWith(path.join(root,"web","static")+path.sep)&&fs.existsSync(asset)){const ext=path.extname(asset);const type=({".png":"image/png",".svg":"image/svg+xml",".woff2":"font/woff2",".woff":"font/woff"})[ext]||"application/octet-stream";return send(200,fs.readFileSync(asset),type);}}
+ if(u.pathname==="/static/hes-official-logo.png"){return send(200,fs.readFileSync(path.join(root,"web/static/hes-official-logo.png")),"image/png");}
+ if(u.pathname==="/static/hes-official-logo.webp"){return send(200,fs.readFileSync(path.join(root,"web/static/hes-official-logo.webp")),"image/webp");}
+ if(u.pathname==="/static/hes-official-emblem.png"){return send(200,fs.readFileSync(path.join(root,"web/static/hes-official-emblem.png")),"image/png");}
+ if(u.pathname==="/static/hes-official-emblem.webp"){return send(200,fs.readFileSync(path.join(root,"web/static/hes-official-emblem.webp")),"image/webp");}
+ if(u.pathname.startsWith("/static/")){const asset=path.join(root,"web",u.pathname.replace(/^\//,""));if(asset.startsWith(path.join(root,"web","static")+path.sep)&&fs.existsSync(asset)){const ext=path.extname(asset);const type=({".png":"image/png",".webp":"image/webp",".svg":"image/svg+xml",".woff2":"font/woff2",".woff":"font/woff"})[ext]||"application/octet-stream";return send(200,fs.readFileSync(asset),type);}}
  if(u.pathname.includes("lightweight-charts.standalone.production.js")){return send(200,chartStub,"application/javascript");}
  if(u.pathname==="/api/documentation"){
   const language=u.searchParams.get("lang")||"en";
@@ -75,6 +79,11 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>document.querySelector("#technicalStatus")?.textContent==="VERIFIED");
   await page.waitForFunction(()=>document.querySelector("#message")?.textContent.startsWith("VALIDATED"));
   assert.equal(await page.locator("#technicalConsensus").textContent(),"MIXED");
+  await page.waitForFunction(()=>{const img=document.querySelector(".hes-footer-brand img");return img&&img.complete&&img.naturalWidth>0;});
+  assert.ok((await page.locator(".copyright").textContent()).includes("SEYED HESAMEDDIN BEHESHTI SHIRAZI"));
+  assert.ok((await page.locator(".copyright").textContent()).includes("Copyright © HES Trade Agent"));
+  const officialLogo=await page.locator(".hes-footer-brand img").evaluate(img=>({width:img.getBoundingClientRect().width,naturalWidth:img.naturalWidth}));
+  assert.ok(officialLogo.width>=220&&officialLogo.naturalWidth>0,JSON.stringify(officialLogo));
   await page.waitForFunction(()=>document.querySelectorAll("#opportunityChartGrid .opportunity-chart-card").length===3);
   assert.ok((await page.locator("#opportunityAnalyticsCharts").textContent()).includes("Verified report"));
   assert.equal(await page.locator("#opportunityChartGrid svg").count(),3);
