@@ -84,18 +84,25 @@ class DashboardLocalizationTests(unittest.TestCase):
         self.assertIn('class="copyright" lang="en" dir="ltr" data-no-translate', dashboard.HTML)
 
 
-    def test_original_hes_mark_is_integrated_as_header_brand_and_favicon(self):
+    def test_official_hes_logo_is_integrated_without_losing_owner_notice(self):
         root = Path(dashboard.__file__).resolve().parents[1]
-        asset = root / "web" / "static" / "hes-mark.svg"
-        self.assertTrue(asset.is_file())
-        svg = asset.read_text(encoding="utf-8")
-        self.assertIn('viewBox="0 0 340 340"', svg)
-        self.assertIn('original interwoven HES monogram supplied by the owner', svg)
-        self.assertIn('href="/static/hes-mark.svg" type="image/svg+xml"', dashboard.HTML)
-        self.assertIn('class="brand-mark" src="/static/hes-mark.svg"', dashboard.HTML)
+        static = root / "web" / "static"
+        for filename in ("hes-official-logo.png", "hes-official-logo.webp", "hes-official-emblem.png", "hes-official-emblem.webp"):
+            self.assertTrue((static / filename).is_file(), filename)
+        self.assertIn('href="/static/hes-official-logo.png" type="image/png"', dashboard.HTML)
+        self.assertIn('href="/static/hes-official-logo.webp" type="image/webp"', dashboard.HTML)
+        self.assertIn('srcset="/static/hes-official-emblem.webp" type="image/webp"', dashboard.HTML)
+        self.assertIn('src="/static/hes-official-emblem.png"', dashboard.HTML)
+        self.assertIn('class="hes-footer-brand"><img src="/static/hes-official-logo.webp"', dashboard.HTML)
+        self.assertIn('class="copyright-notice">Copyright © HES Trade Agent. All rights reserved.', dashboard.HTML)
+        self.assertIn('class="owner-name">SEYED HESAMEDDIN BEHESHTI SHIRAZI</span>', dashboard.HTML)
+        self.assertIn('class="owner-role">Designer &amp; Owner</span>', dashboard.HTML)
         dashboard_source = (root / "web" / "dashboard.py").read_text(encoding="utf-8")
-        self.assertIn('"/static/hes-mark.svg": ("hes-mark.svg", "image/svg+xml; charset=utf-8")', dashboard_source)
-        self.assertIn(".brand-lockup", (root / "web" / "static" / "dashboard.css").read_text(encoding="utf-8"))
+        for asset in ("hes-official-logo.png", "hes-official-logo.webp", "hes-official-emblem.png", "hes-official-emblem.webp"):
+            self.assertIn(f'"/static/{asset}":', dashboard_source)
+        css = (root / "web" / "static" / "dashboard-visual-first.css").read_text(encoding="utf-8")
+        self.assertIn(".hes-footer-brand img{display:block;width:230px", css)
+        self.assertIn(".hes-footer-brand img{width:184px}", css)
 
 if __name__ == "__main__":
     unittest.main()

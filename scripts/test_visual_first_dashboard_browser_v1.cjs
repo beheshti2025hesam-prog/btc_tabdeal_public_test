@@ -30,7 +30,11 @@ const server=http.createServer((req,res)=>{
  if(u.pathname==="/static/documentation.js"){return send(200,fs.readFileSync(path.join(root,"web/static/documentation.js")),"application/javascript");}
  if(u.pathname==="/static/documentation.css"){return send(200,fs.readFileSync(path.join(root,"web/static/documentation.css")),"text/css");}
  if(u.pathname==="/static/hes-mark.svg"){return send(200,fs.readFileSync(path.join(root,"web/static/hes-mark.svg")),"image/svg+xml");}
- if(u.pathname.startsWith("/static/")){const asset=path.join(root,"web",u.pathname.replace(/^\//,""));if(asset.startsWith(path.join(root,"web","static")+path.sep)&&fs.existsSync(asset)){const ext=path.extname(asset);const type=({".png":"image/png",".svg":"image/svg+xml",".woff2":"font/woff2",".woff":"font/woff"})[ext]||"application/octet-stream";return send(200,fs.readFileSync(asset),type);}}
+ if(u.pathname==="/static/hes-official-logo.png"){return send(200,fs.readFileSync(path.join(root,"web/static/hes-official-logo.png")),"image/png");}
+ if(u.pathname==="/static/hes-official-logo.webp"){return send(200,fs.readFileSync(path.join(root,"web/static/hes-official-logo.webp")),"image/webp");}
+ if(u.pathname==="/static/hes-official-emblem.png"){return send(200,fs.readFileSync(path.join(root,"web/static/hes-official-emblem.png")),"image/png");}
+ if(u.pathname==="/static/hes-official-emblem.webp"){return send(200,fs.readFileSync(path.join(root,"web/static/hes-official-emblem.webp")),"image/webp");}
+ if(u.pathname.startsWith("/static/")){const asset=path.join(root,"web",u.pathname.replace(/^\//,""));if(asset.startsWith(path.join(root,"web","static")+path.sep)&&fs.existsSync(asset)){const ext=path.extname(asset);const type=({".png":"image/png",".webp":"image/webp",".svg":"image/svg+xml",".woff2":"font/woff2",".woff":"font/woff"})[ext]||"application/octet-stream";return send(200,fs.readFileSync(asset),type);}}
  if(u.pathname.includes("lightweight-charts.standalone.production.js")){return send(200,chartStub,"application/javascript");}
  if(u.pathname==="/api/documentation"){
   const language=u.searchParams.get("lang")||"en";
@@ -38,10 +42,20 @@ const server=http.createServer((req,res)=>{
   if(!catalog.locales[language])return send(400,JSON.stringify({error:"unsupported_documentation_language"}));
   return send(200,JSON.stringify({schema:"hes.documentation_response.v1",version:catalog.version,updated_at:catalog.updated_at,language,pages:catalog.locales[language],ui:catalog.ui[language],source_register:catalog.source_register,editorial_review:catalog.editorial_review,safety:catalog.safety}));
  }
+ if(u.pathname==="/api/opportunity-performance"){return send(200,JSON.stringify({schema:"hes.opportunity_performance_dashboard.v1",status:"VERIFIED",source:"gateio_public_spot",symbol:"BTC_USDT",read_only:true,execution_enabled:false,orders_placed:false,outcomes_inferred:false,policy_mutation_enabled:false,report_updated_at:"2026-12-15T12:00:00Z",report_sha256:"c".repeat(64),funnel:{strategy_candidate_records:100,confirmation_passed:60,risk_approved:30,preapproval_paper_eligible:12,outcome_records:8,performance_eligible_outcomes:4},families:[{family_id:"trend",candidate_count:5,outcome_count:3},{family_id:"range",candidate_count:4,outcome_count:2}],top_rejection_reasons:[{stage:"risk",reason_code:"STOP_DISTANCE_INVALID",count:14},{stage:"confirmation",reason_code:"HTF_CONFLICT",count:9}]}));}
  if(u.pathname==="/api/technical-intelligence"){const symbol=u.searchParams.get("symbol")||"BTCUSDT",sourceMap={BTCUSDT:"BTC_USDT",ETHUSDT:"ETH_USDT",SOLUSDT:"SOL_USDT"};if(!sourceMap[symbol])return send(400,JSON.stringify({error:"unsupported_symbol"}));if(failTechnical)return send(200,JSON.stringify({status:"BLOCKED",source:"unavailable",source_reader:"unavailable",symbol:sourceMap[symbol],canonical_symbol:symbol,controls:{decision_authority:false,execution_enabled:false,orders_placed:false}}));const btc=symbol==="BTCUSDT";return send(200,JSON.stringify({...technical,symbol:sourceMap[symbol],canonical_symbol:symbol,source_reader:btc?"global_market_data_reader_v1":"native_ohlcv_gateio_v1",timeframe_roles:btc?technical.timeframe_roles:{},timeframe_roles_status:btc?"INITIAL_BTC_PROFILE":"DESCRIPTIVE_ONLY_NOT_YET_VALIDATED_FOR_SYMBOL"}));}
  if(u.pathname==="/api/candles"){
   const interval=u.searchParams.get("interval")||"15m",symbol=u.searchParams.get("symbol")||"BTCUSDT",sourceMap={BTCUSDT:"BTC_USDT",ETHUSDT:"ETH_USDT",SOLUSDT:"SOL_USDT"};
-  return send(200,JSON.stringify({status:"ok",source:"gateio_public_spot",source_reader:symbol==="BTCUSDT"?"global_market_data_reader_v1":"native_ohlcv_gateio_v1",venue:"gateio",product:"spot",symbol,source_symbol:sourceMap[symbol],symbol_mapping_verified:!!sourceMap[symbol],execution_instrument_mapping_verified:false,volume_semantics_contract:"gateio_spot_candlestick_volume_v1",trade_count_available:false,taker_buy_flow_available:false,execution_enabled:false,orders_placed:false,interval,gaps:[],latest_age_seconds:8,feature_ready:true,stream_status:"disabled",stream_reason:null,input_batch_sha256:"b".repeat(64),candles:[{open_time:1794927000,close_time:1794927900000,open:"90000",high:"90100",low:"89900",close:"90050",volume:"12"}]}));
+  const stepMs=({"1m":60_000,"15m":900_000,"1h":3_600_000,"4h":14_400_000})[interval]||900_000;
+  const lastClosedMs=Math.floor(Date.now()/stepMs)*stepMs;
+  const candles=Array.from({length:120},(_,i)=>{
+   const openTime=lastClosedMs-(120-i)*stepMs;
+   const wave=Math.sin(i/5)*85+Math.sin(i/13)*42+i*0.35;
+   const open=90000+wave,close=open+Math.sin(i/2.7)*24+Math.cos(i/7)*9;
+   return {open_time:openTime,close_time:openTime+stepMs,open:open.toFixed(2),high:(Math.max(open,close)+18+Math.abs(Math.sin(i))*8).toFixed(2),low:(Math.min(open,close)-17-Math.abs(Math.cos(i))*7).toFixed(2),close:close.toFixed(2),volume:(8+Math.abs(Math.sin(i/3))*19).toFixed(4)};
+  });
+  const latestAgeSeconds=Math.max(0,(Date.now()-lastClosedMs)/1000);
+  return send(200,JSON.stringify({status:"ok",source:"gateio_public_spot",source_reader:symbol==="BTCUSDT"?"global_market_data_reader_v1":"native_ohlcv_gateio_v1",venue:"gateio",product:"spot",symbol,source_symbol:sourceMap[symbol],symbol_mapping_verified:!!sourceMap[symbol],execution_instrument_mapping_verified:false,volume_semantics_contract:"gateio_spot_candlestick_volume_v1",trade_count_available:false,taker_buy_flow_available:false,execution_enabled:false,orders_placed:false,interval,gaps:[],latest_age_seconds:latestAgeSeconds,feature_ready:true,stream_status:"disabled",stream_reason:null,input_batch_sha256:"b".repeat(64),candles}));
  }
  if(u.pathname.startsWith("/api/"))return send(200,JSON.stringify({status:"BLOCKED",error:"fixture_not_configured",decision:"NO_TRADE",market_regime:"UNKNOWN",execution_enabled:false,orders_placed:false,events:[],items:[],sources:[],stages:[],reason_codes:[]}));
  return send(404,"not found","text/plain");
@@ -65,9 +79,45 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>document.querySelector("#technicalStatus")?.textContent==="VERIFIED");
   await page.waitForFunction(()=>document.querySelector("#message")?.textContent.startsWith("VALIDATED"));
   assert.equal(await page.locator("#technicalConsensus").textContent(),"MIXED");
+  await page.waitForFunction(()=>{const img=document.querySelector(".hes-footer-brand img");return img&&img.complete&&img.naturalWidth>0;});
+  assert.ok((await page.locator(".copyright").textContent()).includes("SEYED HESAMEDDIN BEHESHTI SHIRAZI"));
+  assert.ok((await page.locator(".copyright").textContent()).includes("Copyright © HES Trade Agent"));
+  const officialLogo=await page.locator(".hes-footer-brand img").evaluate(img=>({width:img.getBoundingClientRect().width,naturalWidth:img.naturalWidth}));
+  assert.ok(officialLogo.width>=220&&officialLogo.naturalWidth>0,JSON.stringify(officialLogo));
+  await page.waitForFunction(()=>document.querySelectorAll("#opportunityChartGrid .opportunity-chart-card").length===3);
+  assert.ok((await page.locator("#opportunityAnalyticsCharts").textContent()).includes("Verified report"));
+  assert.equal(await page.locator("#opportunityChartGrid svg").count(),3);
+  const opportunityChartTitles=await page.locator("#opportunityChartGrid h4").allTextContents();
+  assert.ok(opportunityChartTitles.includes("Opportunity stage counts (not a conversion funnel)"),JSON.stringify(opportunityChartTitles));
+  assert.ok(opportunityChartTitles.includes("Aggregated reason-code counts by stage"),JSON.stringify(opportunityChartTitles));
+  assert.ok((await page.locator("#opportunityChartGrid .opportunity-chart-card").nth(2).textContent()).includes("not first-failure attribution"),"reason chart must not imply first-failure semantics");
+  assert.ok((await page.locator("#opportunityChartGrid").textContent()).includes("5 / 3"));
+
   const visualDesktop=await page.evaluate(()=>({nav: getComputedStyle(document.querySelector(".section-nav a")).paddingLeft, metricColumns:getComputedStyle(document.querySelector("#marketPanel .metrics")).gridTemplateColumns, metricFont:getComputedStyle(document.querySelector("#price")).fontSize, chartHeight:document.querySelector("#chart").getBoundingClientRect().height}));
   assert.ok(parseFloat(visualDesktop.metricFont)>=20,JSON.stringify(visualDesktop));
   assert.ok(visualDesktop.chartHeight>=300,JSON.stringify(visualDesktop));
+  assert.equal(await page.locator("#count").textContent(),"120","browser fixture must render a representative 120-candle chart, not a single-bar placeholder");
+  assert.ok(await page.locator("#chart canvas").count()>=1,"chart renderer must mount its canvas");
+  const chartStamp=Date.parse((await page.locator("#stamp").textContent()).replace(" UTC","Z"));
+  assert.ok(Number.isFinite(chartStamp)&&new Date(chartStamp).getUTCFullYear()>=2026,"chart fixture timestamp must not be a stale historical placeholder");
+  // Global identity v2: all existing product sections remain visible and reachable.
+  const navigationAudit=await page.evaluate(()=>{
+    const nav=[...document.querySelectorAll(".section-nav a[href^='#']")].filter(a=>!a.classList.contains("sr-only"));
+    const panels=[...document.querySelectorAll("main > section.panel")];
+    const expected=["marketPanel","precisionEntryPanel","technicalIntelligencePanel","strategyV2Panel","opportunityPerformancePanel","motherPanel","motherChatPanel","newsRadarPanel","safetyPanel","documentationPanel","journalPanel"];
+    return {
+      visibleNav:nav.filter(a=>a.getBoundingClientRect().width>0&&getComputedStyle(a).display!=="none").length,
+      navTargets:nav.map(a=>a.getAttribute("href").slice(1)),
+      panelIds:panels.map(p=>p.id),
+      navIconMask:getComputedStyle(nav.find(a=>a.getAttribute("href")==="#marketPanel"),"::before").maskImage,
+      titleIconMask:getComputedStyle(document.querySelector("#marketTitle"),"::before").maskImage,
+      expected
+    };
+  });
+  assert.equal(navigationAudit.visibleNav,11,JSON.stringify(navigationAudit));
+  assert.deepEqual([...navigationAudit.panelIds].sort(),[...navigationAudit.expected].sort());
+  assert.ok(navigationAudit.navIconMask!=="none"&&navigationAudit.titleIconMask!=="none",JSON.stringify(navigationAudit));
+
   assert.equal(await page.locator("#technicalSafety").textContent(),"READ ONLY · NO ORDERS");
   assert.equal(await page.locator("#technicalIndicatorRows tr").count(),39);
   await page.locator("#technicalIntelligencePanel .panel-disclosure-summary").click();

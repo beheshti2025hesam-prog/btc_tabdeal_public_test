@@ -280,9 +280,10 @@ const dashboardBaseUrl = process.env.HES_DASHBOARD_SMOKE_BASE_URL || "http://127
     assert.equal(candlePayload.taker_buy_flow_available, false);
     assert.equal(candlePayload.venue, "gateio");
     assert.equal(candlePayload.execution_enabled, false);
-    const logoSrc = await page.locator("img.brand-mark").getAttribute("src");
-    assert.ok(typeof logoSrc === "string" && logoSrc.startsWith("/static/"), "HES logo must use a local static asset");
-    const logoAssetResponse = localImageResponses[new URL(logoSrc, dashboardBaseUrl).pathname];
+    const logoSrc = await page.locator("img.brand-mark").evaluate(img => img.currentSrc || img.src);
+    const logoPath = new URL(logoSrc, dashboardBaseUrl).pathname;
+    assert.ok(logoPath.startsWith("/static/"), "HES logo must use a local static asset");
+    const logoAssetResponse = localImageResponses[logoPath];
     assert.equal(logoAssetResponse?.status, 200, "HES logo asset must be served locally");
     assert.ok((logoAssetResponse?.content_type || "").startsWith("image/"), "HES logo must be served as a local image");
     assert.equal(externalChartCdnRequested, false, "chart must not request a remote CDN");

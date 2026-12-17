@@ -275,3 +275,20 @@ The 2026-11-22 live observation found a bearish trend-family SHORT candidate, bu
 - `hes-readonly-dashboard.service` restarted and is active. `/api/mother`, dashboard panel, JavaScript, and official HES emblem/footer logo asset smoke checks passed.
 - Live API remains `BLOCKED_RISK_VETO / NO_TRADE`: News Radar is READY but has partial coverage and `HIGH_IMPACT_NEWS_REQUIRES_CONFIRMATION`; current family lane has zero qualifying Trend candidates. Range is explicitly `RESEARCH_ONLY_NOT_PROMOTED`. Audit witness verified; execution, orders and capital mutation remain false.
 - Deployment-branch regression: 1,626 passed, 84 subtests passed. This is not a live-policy activation or trading authorization.
+
+## Mandatory minimalist visual identity — high-priority roadmap requirement
+
+**Direction:** complex intelligence, simple experience. All HES Trade Agent / Mother Agent user-facing surfaces must follow the shared Title-First, Icon-First and Chart-First policy. This requirement applies across dashboard navigation, market analysis, opportunity/performance, strategy, Mother Command Center, risk/safety and documentation.
+
+Acceptance requirements:
+1. Concise, decision-oriented headings; long explanations and diagnostics are progressively disclosed.
+2. Consistent, beautiful, meaningful icons with accessible labels.
+3. Use the appropriate chart form for the evidence: column, bar, pie, doughnut, line, area, scatter, radar/spider, gauge or comparison. Chart choice must follow data semantics, not decoration.
+4. One shared design system and responsive layout across desktop/tablet/mobile and Persian RTL / LTR locales.
+5. Keep data quality, source/freshness, uncertainty, NO_TRADE, Risk Gate vetoes and execution state explicit.
+6. Preserve accessible text/table equivalents and fail-closed behavior when evidence is stale, incomplete or invalid.
+7. Do not invent time series, conversion rates, win rates, first-failure attribution or causal meaning not established by canonical sources.
+
+The chart catalog is a toolbox, not a checklist: use only the chart types that genuinely clarify the relevant question. Existing pinned chart dependencies and the canonical Gate.io data path remain authoritative; do not introduce a parallel chart engine or external chart CDN without a separately approved architecture decision.
+
+**Priority:** mandatory / high. The global visual identity implementation and acceptance gates are tracked in docs/architecture/HES_GLOBAL_VISUAL_IDENTITY_V2.md.

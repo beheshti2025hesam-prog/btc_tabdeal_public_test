@@ -68,3 +68,18 @@ Local full Restic same-host restore and Dropbox compact-core remote restore are 
 ## Strategy-family activation boundary
 
 Strategy families may be enabled for a dedicated PAPER_SHADOW candidate lane without being activated for live decisions. Trend-family candidates must pass the existing independent market-structure/confirmation and risk gates, the current news veto, and the closed-candle data contract. The legacy indicator-family Range variant is not admitted to Mother candidates; Range v2 remains RESEARCH_ONLY_NOT_PROMOTED until its own evidence gate passes. Shadow activation never grants decision authority, risk-gate bypass, execution, orders, or capital mutation. Live policy/ruleset activation remains a separate evidence-backed promotion decision.
+
+## Mandatory minimalist visual identity — high-priority product DNA
+
+**Product rule: complex intelligence, simple experience.** HES Trade Agent / Mother Agent must use one coherent, minimalist, title-led, icon-led and chart-led interface across the dashboard, market analysis, strategies, opportunity review, Mother Command Center, risk, performance and documentation.
+
+- **Title-first:** short, decision-oriented headings replace long explanatory paragraphs in primary views.
+- **Icon-first:** beautiful, consistent, self-explanatory icons identify navigation and common actions; icons must have accessible labels and must not be ambiguous.
+- **Chart-first:** choose the chart that best represents the underlying evidence and question. Supported chart forms include column, bar, pie, doughnut, line, area, scatter, radar/spider, gauge and comparison charts. Do not force every chart type into every section.
+- **Progressive disclosure:** show the essential decision and status first; expose detailed diagnostics, methodology, provenance and evidence on demand.
+- **Shared design system:** consistent visual tokens, typography, spacing, surfaces, icons, controls and responsive behavior across all sections and locales.
+- **Safety remains visible:** visual simplification must never hide data freshness/quality, uncertainty, source provenance, NO_TRADE, Risk Gate vetoes, disabled execution or unresolved blockers.
+- **Evidence before decoration:** no fabricated time series, unsupported percentages, misleading conversion funnels, false attribution, or charts that imply causal or decision authority the source does not establish.
+- **Accessible equivalents:** every meaningful chart has a text/table equivalent, readable labels, adequate contrast, keyboard focus and RTL/LTR support.
+
+This is a mandatory, high-priority project-DNA and roadmap requirement, not an optional theme or one-off dashboard redesign. Apply it to new UI work and progressively bring existing HES sections into conformance.
