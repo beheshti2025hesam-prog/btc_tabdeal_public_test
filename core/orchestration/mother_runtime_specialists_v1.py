@@ -32,6 +32,7 @@ from forward.strategy_gate_pipeline_v1 import (
 )
 from forward.strategy_policy_v2 import POLICY_VERSION, evaluate as evaluate_strategy
 from forward.strategy_policy_gate_v1 import GATE_VERSION, enforce_final_gates
+from forward.paper_config_path_v1 import resolve_paper_config_path
 from forward.strategy_family_paper_lane_v1 import LANE_VERSION, evaluate_strategy_family_paper_lane
 from forward.range_research_observer_v1 import (
     build_range_input_window_provenance,
@@ -230,17 +231,11 @@ class LiveMarketContextV1:
         return self.family_paper_lane
 
     def _paper_cost_assumptions(self) -> tuple[float, float]:
-        raw = os.environ.get("HES_PAPER_RISK_CONTEXT_PATH")
-        if raw:
-            config_path = Path(raw).expanduser()
-            if not config_path.is_absolute():
-                raise ValueError("PAPER_CONFIG_OVERRIDE_MUST_BE_ABSOLUTE")
-            try:
-                config_path.resolve(strict=False).relative_to(self.root)
-            except ValueError as exc:
-                raise ValueError("PAPER_CONFIG_OVERRIDE_OUTSIDE_DATA_ROOT") from exc
-        else:
-            config_path = Path(__file__).resolve().parents[2] / "forward/paper_risk_context_v1.json"
+        config_path = resolve_paper_config_path(
+            os.environ.get("HES_PAPER_RISK_CONTEXT_PATH"),
+            data_root=self.root,
+            code_root=Path(__file__).resolve().parents[2],
+        )
         config = json.loads(config_path.read_text(encoding="utf-8"))
         fee = config.get("fee_fraction_per_side")
         slippage = config.get("slippage_fraction_per_side")
