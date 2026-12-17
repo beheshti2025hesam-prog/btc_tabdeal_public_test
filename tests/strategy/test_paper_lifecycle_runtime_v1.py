@@ -38,6 +38,17 @@ BASE_CONFIG = {
 }
 
 
+def paper_route():
+    return {
+        "family_id": "trend_breakout",
+        "family_version": "hes-btcusdt-mtf-confirmed-breakout-v2.0.0",
+        "paper_candidate_generation_authorized": True,
+        "candidate_generation_authorized": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+
+
 def candidate(candidate_id="candidate-1", candidate_time=1700000000):
     return {
         "schema": "hes_strategy_policy_v2_paper_candidate",
@@ -55,10 +66,15 @@ def candidate(candidate_id="candidate-1", candidate_time=1700000000):
         "preapproval_paper_eligible": True,
         "execution_enabled": False,
         "orders_placed": False,
+        "decision_authority": False,
+        "risk_gate_bypass": False,
+        "strategy_family_id": "trend_breakout",
+        "strategy_family_version": "hes-btcusdt-mtf-confirmed-breakout-v2.0.0",
         "gate_evidence": {
             "structure": {"status": "OBSERVED", "regime": "UPTREND"},
             "confirmation": {"state": "CONFIRMED_LONG"},
             "risk": {"state": "RISK_APPROVED"},
+            "strategy_family_route": paper_route(),
         },
     }
 
@@ -659,3 +675,44 @@ def test_execution_core_close_does_not_report_closed_when_ledger_append_is_rejec
     assert blocked.snapshot.status == "VERIFIED"
     assert len(blocked.snapshot.open_positions) == 1
     assert blocked.snapshot.event_count == 1
+
+
+def test_runtime_filters_candidates_without_explicit_family_paper_route_authority(tmp_path):
+    mutations = (
+        "missing_route",
+        "paper_route_disabled",
+        "live_candidate_authority",
+        "family_mismatch",
+        "version_mismatch",
+    )
+    for mutation in mutations:
+        case_dir = tmp_path / mutation
+        case_dir.mkdir()
+        config_path, candidate_path, ledger_path = setup(case_dir)
+        row = candidate(candidate_id="candidate-" + mutation)
+        route = row["gate_evidence"]["strategy_family_route"]
+        if mutation == "missing_route":
+            row["gate_evidence"].pop("strategy_family_route")
+        elif mutation == "paper_route_disabled":
+            route["paper_candidate_generation_authorized"] = False
+        elif mutation == "live_candidate_authority":
+            route["candidate_generation_authorized"] = True
+        elif mutation == "family_mismatch":
+            route["family_id"] = "range_mean_reversion"
+        elif mutation == "version_mismatch":
+            route["family_version"] = "wrong-version"
+        write_candidates(candidate_path, [row])
+
+        result = run_paper_lifecycle_runtime(
+            candidates_path=candidate_path,
+            ledger_path=ledger_path,
+            config_path=config_path,
+            bars=[bar()],
+            observed_at=observed(1700000900),
+        )
+
+        assert result.status == "VERIFIED"
+        assert result.processed_candidate_ids == ()
+        assert result.snapshot.status == "VERIFIED"
+        assert result.snapshot.event_count == 0
+        assert ledger_path.read_text(encoding="utf-8") == ""
