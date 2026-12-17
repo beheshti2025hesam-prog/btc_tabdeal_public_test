@@ -23,6 +23,17 @@ CONFIG = {
 }
 
 
+def _route():
+    return {
+        "family_id": "trend_breakout",
+        "family_version": "hes-btcusdt-mtf-confirmed-breakout-v2.0.0",
+        "paper_candidate_generation_authorized": True,
+        "candidate_generation_authorized": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+
+
 def _candidate(*, candidate_id="candidate-1", side="LONG", target="105", stop="99", candidate_time=1700000000):
     return {
         "candidate_event_id": candidate_id,
@@ -36,10 +47,15 @@ def _candidate(*, candidate_id="candidate-1", side="LONG", target="105", stop="9
         "preapproval_paper_eligible": True,
         "execution_enabled": False,
         "orders_placed": False,
+        "decision_authority": False,
+        "risk_gate_bypass": False,
+        "strategy_family_id": "trend_breakout",
+        "strategy_family_version": "hes-btcusdt-mtf-confirmed-breakout-v2.0.0",
         "gate_evidence": {
             "structure": {"status": "OBSERVED", "regime": "UPTREND" if side == "LONG" else "DOWNTREND"},
             "risk": {"state": "RISK_APPROVED"},
             "confirmation": {"state": "CONFIRMED_" + side},
+            "strategy_family_route": _route(),
         },
     }
 
@@ -211,6 +227,7 @@ def test_next_bar_fill_requires_matching_confirmation_and_risk_gate(tmp_path):
                 "structure": {"status": "OBSERVED", "regime": "UPTREND"},
                 "risk": {"state": "RISK_APPROVED"},
                 "confirmation": {"state": "CONFIRMED_SHORT"},
+                    "strategy_family_route": _route(),
             },
         },
         next_bar=_bar(),
@@ -224,6 +241,7 @@ def test_next_bar_fill_requires_matching_confirmation_and_risk_gate(tmp_path):
                 "structure": {"status": "OBSERVED", "regime": "UPTREND"},
                 "risk": {"state": "RISK_REJECTED"},
                 "confirmation": {"state": "CONFIRMED_LONG"},
+                    "strategy_family_route": _route(),
             },
         },
         next_bar=_bar(),
@@ -250,6 +268,7 @@ def test_next_bar_fill_requires_observed_non_unknown_structure(tmp_path):
                 "structure": {"status": "UNKNOWN", "regime": "UNKNOWN"},
                 "risk": {"state": "RISK_APPROVED"},
                 "confirmation": {"state": "CONFIRMED_LONG"},
+                "strategy_family_route": _route(),
             },
         },
         next_bar=_bar(),
@@ -359,3 +378,44 @@ def test_exit_bar_with_wrong_symbol_or_timeframe_cannot_close_position(tmp_path)
     )
     assert replay.status == "VERIFIED"
     assert len(replay.open_positions) == 1
+
+
+def test_fill_engine_requires_explicit_paper_family_route_and_non_live_authority(tmp_path):
+    import pytest
+
+    cases = []
+    missing = _candidate(candidate_id="route-missing")
+    missing["gate_evidence"].pop("strategy_family_route")
+    cases.append((missing, "PAPER_FAMILY_ROUTE_NOT_AUTHORIZED"))
+
+    paper_disabled = _candidate(candidate_id="paper-route-disabled")
+    paper_disabled["gate_evidence"]["strategy_family_route"]["paper_candidate_generation_authorized"] = False
+    cases.append((paper_disabled, "PAPER_FAMILY_ROUTE_NOT_AUTHORIZED"))
+
+    live_route = _candidate(candidate_id="live-route")
+    live_route["gate_evidence"]["strategy_family_route"]["candidate_generation_authorized"] = True
+    cases.append((live_route, "PAPER_FAMILY_ROUTE_NOT_AUTHORIZED"))
+
+    wrong_family = _candidate(candidate_id="wrong-family")
+    wrong_family["gate_evidence"]["strategy_family_route"]["family_id"] = "range_mean_reversion"
+    cases.append((wrong_family, "PAPER_FAMILY_ROUTE_IDENTITY_MISMATCH"))
+
+    wrong_version = _candidate(candidate_id="wrong-version")
+    wrong_version["gate_evidence"]["strategy_family_route"]["family_version"] = "wrong-version"
+    cases.append((wrong_version, "PAPER_FAMILY_ROUTE_IDENTITY_MISMATCH"))
+
+    decision_authority = _candidate(candidate_id="decision-authority")
+    decision_authority["decision_authority"] = True
+    cases.append((decision_authority, "PAPER_AUTHORITY_FLAGS_INVALID"))
+
+    risk_bypass = _candidate(candidate_id="risk-bypass")
+    risk_bypass["risk_gate_bypass"] = True
+    cases.append((risk_bypass, "PAPER_AUTHORITY_FLAGS_INVALID"))
+
+    ledger = PaperPositionLedgerV1(tmp_path / "paper_positions.jsonl")
+    engine = PaperNextBarFillEngineV1(ledger, CONFIG)
+    for candidate, expected_reason in cases:
+        result = engine.open_from_candidate(candidate=candidate, next_bar=_bar())
+        assert result.status == "BLOCKED"
+        assert result.reason_codes == (expected_reason,)
+    assert ledger.replay(initial_equity="10000", mark_prices={}).event_count == 0
