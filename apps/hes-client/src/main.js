@@ -10,6 +10,7 @@ const LANGUAGE_KEY = "hes.client.language";
 
 const messages = {
   fa: {
+    pageTitle: "عنوان برنامه HES Trade Agent", urlPlaceholder: "https://hes-app.tail27d155.ts.net:8443",
     subtitle: "مادر ایجنت · اتصال امن", languageLabel: "زبان",
     eyebrow: "مرکز فرماندهی خصوصی معاملات", title: "اتصال به HES",
     intro: "آدرس رسمی HTTPS سرویس HES را وارد کنید. این برنامه به همان Mother Agent فعلی متصل می‌شود و موتور معاملاتی جداگانه‌ای اجرا نمی‌کند.",
@@ -28,6 +29,7 @@ const messages = {
     navigationTimeout: "فرمان اتصال اجرا شد، اما صفحه HES باز نشد. اتصال شبکه یا گزارش خطای برنامه را بررسی می‌کنیم."
   },
   en: {
+    pageTitle: "HES Trade Agent", urlPlaceholder: "https://hes-app.tail27d155.ts.net:8443",
     subtitle: "Mother Agent · Secure connection", languageLabel: "Language",
     eyebrow: "PRIVATE TRADING COMMAND CENTER", title: "Connect to HES",
     intro: "Enter the official HTTPS address for HES. This app connects to your existing Mother Agent; it does not run a separate trading engine.",
@@ -46,6 +48,7 @@ const messages = {
     navigationTimeout: "The connection command ran, but the HES page did not open. Check network access or app diagnostics."
   },
   de: {
+    pageTitle: "HES Trade Agent", urlPlaceholder: "https://hes-app.tail27d155.ts.net:8443",
     subtitle: "Mother Agent · Sichere Verbindung", languageLabel: "Sprache",
     eyebrow: "PRIVATES TRADING-COMMAND-CENTER", title: "Mit HES verbinden",
     intro: "Geben Sie die offizielle HTTPS-Adresse von HES ein. Diese App verbindet sich mit Ihrem bestehenden Mother Agent und betreibt keine separate Trading-Engine.",
@@ -64,6 +67,7 @@ const messages = {
     navigationTimeout: "Der Verbindungsbefehl wurde ausgeführt, aber die HES-Seite wurde nicht geöffnet. Netzwerk oder App-Diagnose prüfen."
   },
   fr: {
+    pageTitle: "HES Trade Agent", urlPlaceholder: "https://hes-app.tail27d155.ts.net:8443",
     subtitle: "Mother Agent · Connexion sécurisée", languageLabel: "Langue",
     eyebrow: "CENTRE DE COMMANDE DE TRADING PRIVÉ", title: "Se connecter à HES",
     intro: "Saisissez l’adresse HTTPS officielle de HES. Cette application se connecte à votre Mother Agent existant et n’exécute pas de moteur de trading séparé.",
@@ -88,6 +92,8 @@ function setLanguage(next) {
   language = Object.prototype.hasOwnProperty.call(messages, next) ? next : "fa";
   const rtl = language === "fa";
   document.documentElement.lang = language;
+  document.title = messages[language].pageTitle;
+  input.placeholder = messages[language].urlPlaceholder;
   document.documentElement.dir = rtl ? "rtl" : "ltr";
   languagePicker.value = language;
   document.querySelectorAll("[data-i18n]").forEach((element) => {
@@ -111,11 +117,14 @@ try {
   status.textContent = messages[language].initialStatus;
 }
 
-languagePicker.addEventListener("change", (event) => {
+function handleLanguageChange(event) {
   const wasSaved = Boolean(input.value.trim());
   setLanguage(event.target.value);
   if (wasSaved) status.textContent = messages[language].savedStatus;
-});
+}
+languagePicker.addEventListener("change", handleLanguageChange);
+// Some Android WebView versions dispatch input before change for native selects.
+languagePicker.addEventListener("input", handleLanguageChange);
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
