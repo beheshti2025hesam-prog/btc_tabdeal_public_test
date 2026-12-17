@@ -97,6 +97,44 @@ def build_precision_event(*, setup_context: Mapping[str, Any], candle: Mapping[s
     return base
 
 
+def _ready_event_digest_matches(ready_event: Mapping[str, Any]) -> bool:
+    """Verify the exact READY event, including its closed signal candle, before entry projection."""
+    candle = ready_event.get("candle_evidence")
+    engine_evidence = ready_event.get("engine_evidence")
+    reason_codes = ready_event.get("reason_codes")
+    if (
+        ready_event.get("schema") != "hes_precision_entry_event_v1"
+        or not isinstance(candle, Mapping)
+        or not isinstance(engine_evidence, Mapping)
+        or not isinstance(reason_codes, list)
+        or candle.get("schema") != "hes_global_candle_v1"
+        or candle.get("source") != "gateio_public_spot"
+        or candle.get("symbol") != "BTC_USDT"
+        or candle.get("timeframe") != "1m"
+        or candle.get("closed") is not True
+        or candle.get("close_time") != ready_event.get("candle_close_time")
+    ):
+        return False
+    stable_engine_result = {
+        "schema": "hes_precision_entry_v1",
+        "state": ready_event.get("decision"),
+        "direction": ready_event.get("direction"),
+        "reason_codes": reason_codes,
+        "evidence": dict(engine_evidence),
+        "authority": "ADVISORY_ONLY_RISK_GATE_UNCHANGED",
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+    try:
+        expected = _hash({
+            "setup_context_sha256": ready_event.get("setup_context_sha256"),
+            "candle": dict(candle),
+            "engine_result": stable_engine_result,
+        })
+    except (TypeError, ValueError):
+        return False
+    return expected == ready_event.get("evidence_sha256")
+
 def build_paper_candidate(*, setup_context: Mapping[str, Any], candle: Mapping[str, Any],
                           ready_event: Mapping[str, Any], observed_at: datetime) -> dict | None:
     """Bind the paper entry to the next 1m open after a witnessed READY close."""
@@ -119,6 +157,7 @@ def build_paper_candidate(*, setup_context: Mapping[str, Any], candle: Mapping[s
         or not type(setup_context.get("observed_at")) is int
         or not type(setup_context.get("valid_until")) is int
         or not setup_context["observed_at"] <= entry_time <= setup_context["valid_until"]
+        or not _ready_event_digest_matches(ready_event)
         or ready_event.get("decision") != "READY"
         or ready_event.get("setup_id") != setup_id
         or ready_event.get("event_id") != f"hes-precision-event:{setup_id}:{entry_time}"
