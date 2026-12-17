@@ -904,7 +904,7 @@ def test_indicator_family_shadow_oos_is_variant_scoped_and_never_performance(tmp
         "economics_status":"ASSUMPTION_BASED_SPOT_REFERENCE",
         "outcome":"TAKE_PROFIT","outcome_semantics":"INDICATOR_1M_BAR_OHLC_RESEARCH_PROXY_NOT_PAPER_FILL",
         "research_only":True,"performance_eligible":False,"paper_fill_confirmed":False,
-        "training_label_eligible":False,"costs_verified":False,"short_economics_validated":False,
+        "training_label_eligible":False,"costs_verified":True,"short_economics_validated":False,
         "decision_authority":False,"execution_enabled":False,"orders_placed":False,
         "run_id":manifest["run_id"],"service_name":manifest["service_name"],
         "policy_version":manifest["policy_version"],"code_release_id":manifest["code_release_id"],
@@ -932,6 +932,9 @@ def test_indicator_family_shadow_oos_is_variant_scoped_and_never_performance(tmp
     family=result["family_evidence_audit"]["families"]["indicator_strategy"]
     assert family["validated_shadow_oos_observation_count"]==1
     assert family["variants"]["trend_confirmation"]["validated_shadow_oos_observation_count"]==1
+    assert family["economics_ready_oos_observation_count"] == 0
+    assert family["cost_verification_status"] == "NOT_AVAILABLE"
+    assert "INDICATOR_COST_MODEL_OR_SHORT_ECONOMICS_NOT_VERIFIED" in family["blockers"]
     assert family["performance_eligible_outcome_count"]==0
     assert family["shadow_oos_status"]=="OBSERVATION_ONLY_NOT_PERFORMANCE_ELIGIBLE"
     assert "INDICATOR_SHADOW_LANE_CANNOT_SATISFY_PAPER_PERFORMANCE_GATE" in family["blockers"]
