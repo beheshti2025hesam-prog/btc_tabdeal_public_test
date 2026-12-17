@@ -231,7 +231,12 @@ def evaluate_range_family_shadow_gates(
     )
     engine_ok = direction in ("LONG", "SHORT") and observation.get("research_only") is True
     structure_alignment = _mother_structure_alignment(structure, observed_at)
-    cost_verified = observation.get("cost_model_verified") is True
+    # A caller-supplied boolean is not cost evidence. The current Tabdeal
+    # collector deliberately marks each single-book snapshot unverified and
+    # explicitly disclaims fee-tier and historical-slippage certification.
+    # Until a separately reviewed, hash-bound cost-model verification contract
+    # exists, this gate must remain closed even if an observer says True.
+    cost_verified = False
     vetoes = (
         list(news_veto_flags)
         if isinstance(news_veto_flags, (list, tuple))
@@ -244,7 +249,7 @@ def evaluate_range_family_shadow_gates(
         _check("range_engine_candidate_valid", "PASS" if engine_ok else "FAIL", "verified_range_engine_candidate", observed_at),
         _check("candidate_geometry_valid", "PASS" if geometry_ok else "FAIL", "directional_candidate_geometry", observed_at),
         _check("mother_structure_regime_valid", structure_alignment["state"], ",".join(structure_alignment["reason_codes"]), observed_at),
-        _check("cost_model_verified", "PASS" if cost_verified else "FAIL", "verified_fee_and_slippage_provenance", observed_at),
+        _check("cost_model_verified", "PASS" if cost_verified else "FAIL", "cost_model_verification_contract_unavailable", observed_at),
         _check("news_context_ready", "PASS" if news_ok else "FAIL", "news_context_and_veto_flags", observed_at),
     )
     candidate_state = "CANDIDATE_LONG" if direction == "LONG" else "CANDIDATE_SHORT" if direction == "SHORT" else "INVALID"
@@ -271,7 +276,7 @@ def evaluate_range_family_shadow_gates(
     risk = risk_bundle["risk"]
     reasons = list(confirmation.reason_codes)
     if not cost_verified:
-        reasons.append("RANGE_COST_MODEL_UNVERIFIED")
+        reasons.append("RANGE_COST_MODEL_VERIFICATION_NOT_AVAILABLE")
     if not news_ok:
         reasons.extend(vetoes or ["NEWS_CONTEXT_NOT_READY"])
     if not geometry_ok:
@@ -311,6 +316,7 @@ def evaluate_range_family_shadow_gates(
             "minimum_rr_policy": "CENTRAL_RISK_GATE_MINIMUM_3R",
         },
         "cost_model_verified": cost_verified,
+        "cost_model_verification_status": "NOT_AVAILABLE",
         "news_context_status": news_status,
         "news_veto_flags": vetoes,
         "paper_candidate_generation_authorized": False,
