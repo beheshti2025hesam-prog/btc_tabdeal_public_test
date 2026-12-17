@@ -70,6 +70,7 @@ def _write_family_fixture(root, outcomes, candidates, *, attributed_candidates=N
                 baseline_net_R=candidate["baseline_net_R"],
                 baseline_source_sha256=candidate["baseline_source_sha256"],
                 baseline_observed_at=datetime.now(timezone.utc).isoformat(),
+                strategy_variant_id=candidate.get("strategy_variant_id"),
             )
             baseline_events.append(baseline)
         (base / "strategy_family_matched_baseline_v1.jsonl").write_text(
@@ -202,6 +203,100 @@ def test_family_audit_requires_at_least_100_independent_oos_outcomes(tmp_path):
     assert family["verified_train_count"] == 199
     assert family["verified_oos_count"] == 0
     assert "INSUFFICIENT_VERIFIED_INDEPENDENT_OOS_OUTCOMES" in family["blockers"]
+    assert report["hypotheses_tested"] == 0
+    assert report["status"] == "WAITING_FOR_PREREGISTERED_INDEPENDENT_OOS_EVIDENCE"
+
+
+def test_family_oos_maturity_cannot_be_pooled_across_strategy_variants(tmp_path):
+    sha = "a" * 64
+    manifest_sha = "b" * 64
+    protocols = [
+        _oos_protocol(
+            "prereg-variant-trend", manifest_sha, NO_TRADE_BASELINE_SOURCE_SHA256,
+            "HES-TREND-VARIANT-001", "trend-variants-v1",
+            strategy_variant_id="trend_confirmation",
+        ),
+        _oos_protocol(
+            "prereg-variant-momentum", manifest_sha, NO_TRADE_BASELINE_SOURCE_SHA256,
+            "HES-MOMENTUM-VARIANT-001", "trend-variants-v1",
+            strategy_variant_id="momentum_breakout",
+        ),
+    ]
+    candidates, outcomes = [], []
+    for protocol in protocols:
+        variant = protocol["strategy_variant_id"]
+        for role, count in (("TRAIN", 50), ("OOS", 50)):
+            window_start = datetime.fromisoformat(
+                protocol["train_start_at"] if role == "TRAIN" else protocol["oos_start_at"]
+            )
+            for index in range(count):
+                candidate_id = f"{variant}-{role.lower()}-{index}"
+                candidate_time = (window_start + timedelta(minutes=index)).timestamp()
+                observed_at = datetime.fromtimestamp(candidate_time, tz=timezone.utc).isoformat()
+                candidates.append({
+                    "event_type": "PAPER_CANDIDATE",
+                    "event_id": candidate_id,
+                    "candidate_event_id": candidate_id,
+                    "candidate_time": candidate_time,
+                    "observed_at": observed_at,
+                    "family_id": "trend_breakout",
+                    "family_version": "family-v1",
+                    "strategy_variant_id": variant,
+                    "preapproval_paper_eligible": True,
+                    "execution_enabled": False,
+                    "orders_placed": False,
+                    "run_id": "run-1",
+                    "source_record_sha256": "c" * 64,
+                    "source_manifest_sha256": protocol["source_manifest_sha256"],
+                    "baseline_net_R": 0.0 if role == "OOS" else None,
+                    "baseline_source_sha256": NO_TRADE_BASELINE_SOURCE_SHA256 if role == "OOS" else None,
+                })
+                outcome = {
+                    "event_type": "PAPER_OUTCOME",
+                    "event_id": f"{candidate_id}-outcome",
+                    "family_id": "trend_breakout",
+                    "family_version": "family-v1",
+                    "strategy_variant_id": variant,
+                    "run_id": "run-1",
+                    "candidate_event_id": candidate_id,
+                    "candidate_source_sha256": "c" * 64,
+                    "source_record_sha256": "d" * 64,
+                    "performance_eligible": True,
+                    "paper_fill_confirmed": True,
+                    "costs_verified": True,
+                    "cost_model_status": "VERIFIED",
+                    "fee_schedule_sha256": sha,
+                    "slippage_evidence_sha256": manifest_sha,
+                    "net_R": 1.0,
+                    "independent_oos": role == "OOS",
+                    "chronological_purged": True,
+                    "provenance_complete": True,
+                    "sample_role": role,
+                    "preregistered": True,
+                    "hypothesis_status": "TESTING",
+                    "preregistration_id": protocol["preregistration_id"],
+                    "preregistration_sha256": protocol["preregistration_sha256"],
+                    "source_manifest_sha256": protocol["source_manifest_sha256"],
+                    "source_hashes": {"source": sha},
+                    "hypothesis_id": protocol["hypothesis_id"],
+                    "multiple_testing_family": protocol["multiple_testing_family"],
+                    "direction": "LONG",
+                    "regime": "BULLISH",
+                    "unmatched": 0,
+                    "unscorable": 0,
+                }
+                if role == "OOS":
+                    outcome["baseline_policy_id"] = "HES_NO_TRADE_ZERO_R_V1"
+                outcomes.append(outcome)
+    _write_family_fixture(tmp_path, outcomes, candidates, registrations=protocols)
+    report = run_competition_cycle(tmp_path)
+    family = report["family_evidence_audit"]["families"]["trend_breakout"]
+    assert family["verified_train_count"] == 100
+    assert family["verified_oos_count"] == 100
+    assert family["variants"]["trend_confirmation"]["verified_oos_count"] == 50
+    assert family["variants"]["momentum_breakout"]["verified_oos_count"] == 50
+    assert "STRATEGY_VARIANT:trend_confirmation:INSUFFICIENT_VERIFIED_INDEPENDENT_OOS_OUTCOMES" in family["blockers"]
+    assert "STRATEGY_VARIANT:momentum_breakout:INSUFFICIENT_VERIFIED_INDEPENDENT_OOS_OUTCOMES" in family["blockers"]
     assert report["hypotheses_tested"] == 0
     assert report["status"] == "WAITING_FOR_PREREGISTERED_INDEPENDENT_OOS_EVIDENCE"
 
