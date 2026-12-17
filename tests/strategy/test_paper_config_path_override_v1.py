@@ -132,15 +132,15 @@ def test_outcome_projection_uses_external_operator_config_for_closed_paper_fill(
     assert result["status"] == "VERIFIED"
     assert result["projected_records"] == 1
     assert result["new_records_appended"] == 1
-    assert result["costs_verified"] is True
+    assert result["costs_verified"] is False
     assert result["execution_enabled"] is False
     assert result["orders_placed"] is False
     projected = json.loads(evaluator.OUT.read_text(encoding="utf-8").splitlines()[0])
     assert projected["paper_fill_confirmed"] is True
-    assert projected["cost_model_status"] == "VERIFIED"
-    assert projected["costs_verified"] is True
-    assert projected["fee_schedule_sha256"] == "d" * 64
-    assert projected["slippage_evidence_sha256"] == "e" * 64
+    assert projected["cost_model_status"] == "CONSERVATIVE_STRESS_NOT_VERIFIED"
+    assert projected["costs_verified"] is False
+    assert projected["fee_schedule_sha256"] is None
+    assert projected["slippage_evidence_sha256"] is None
     assert projected["performance_eligible"] is False
     assert json.loads(release_config.read_text(encoding="utf-8")) == immutable_config
 
