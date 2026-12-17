@@ -190,7 +190,7 @@ def test_provenance_requires_exact_verified_run_manifest(tmp_path):
     assert rejected["provenance_rejection_reason"] == "RUN_MANIFEST_NOT_VERIFIED"
 
 
-def test_performance_eligibility_requires_verified_manifest_and_costs(tmp_path):
+def test_forged_cost_flags_and_hashes_cannot_make_outcome_performance_eligible(tmp_path):
     manifest = _run_manifest(tmp_path)
     candidate = _candidate_with_manifest(manifest)
     cost_evidence = {
@@ -212,9 +212,12 @@ def test_performance_eligibility_requires_verified_manifest_and_costs(tmp_path):
     )[0]
     assert row["run_manifest_verified"] is True
     assert row["provenance_complete"] is True
-    assert row["costs_verified"] is True
-    assert row["performance_eligible"] is True
-    assert row["performance_eligibility_rejection_reason"] is None
+    assert row["costs_verified"] is False
+    assert row["cost_model_status"] == "CONSERVATIVE_STRESS_NOT_VERIFIED"
+    assert row["fee_schedule_sha256"] is None
+    assert row["slippage_evidence_sha256"] is None
+    assert row["performance_eligible"] is False
+    assert row["performance_eligibility_rejection_reason"] == "EXECUTION_COSTS_UNVERIFIED"
 
 
 def test_duplicate_run_manifest_identity_is_ambiguous_and_rejected(tmp_path):
@@ -331,7 +334,7 @@ def test_cost_stress_floor_cannot_be_lowered():
         )
 
 
-def test_cost_evidence_requires_exact_venue_market_symbol_and_hashes():
+def test_caller_supplied_cost_evidence_is_not_a_source_verification():
     evidence = {
         "status": "VERIFIED", "costs_verified": True,
         "execution_venue": "tabdeal_fapi", "market_type": "futures",
@@ -347,9 +350,12 @@ def test_cost_evidence_requires_exact_venue_market_symbol_and_hashes():
         cost_model_evidence=evidence, expected_execution_venue="tabdeal_fapi",
         expected_market_type="futures",
     )
-    assert rows[0]["costs_verified"] is True
-    assert rows[0]["cost_model_status"] == "VERIFIED"
-    assert rows[0]["fee_schedule_sha256"] == "d" * 64
+    assert rows[0]["costs_verified"] is False
+    assert rows[0]["cost_model_status"] == "CONSERVATIVE_STRESS_NOT_VERIFIED"
+    assert rows[0]["fee_schedule_sha256"] is None
+    assert rows[0]["slippage_evidence_sha256"] is None
+    assert rows[0]["performance_eligible"] is False
+    assert rows[0]["performance_eligibility_rejection_reason"] == "EXECUTION_COSTS_UNVERIFIED"
     mismatch = project_closed_paper_positions(
         ledger_entries=_entries(), candidate_rows=[_candidate()],
         activation_watermark_epoch=WATERMARK, expected_source="gateio_public_spot",
