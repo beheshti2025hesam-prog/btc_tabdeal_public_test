@@ -146,11 +146,12 @@ def test_no_trade_counterfactual_distinguishes_avoided_losses_and_missed_profits
         "baseline_evidence_sha256": baseline["baseline_evidence_sha256"],
     }
     profit = {**loss, "net_R": 2.0}
+    # Even forged caller flags/hashes cannot promote unverified economics.
     assert _no_trade_counterfactual_result(loss, candidate, baseline) == {
-        "status": "LOSS_AVOIDED_BY_NO_TRADE", "delta_R": -1.25,
+        "status": "NOT_ECONOMICALLY_VERIFIED", "delta_R": None,
     }
     assert _no_trade_counterfactual_result(profit, candidate, baseline) == {
-        "status": "PROFIT_MISSED_BY_NO_TRADE", "delta_R": 2.0,
+        "status": "NOT_ECONOMICALLY_VERIFIED", "delta_R": None,
     }
     assert _no_trade_counterfactual_result(
         {**loss, "costs_verified": False}, candidate, baseline,
@@ -224,10 +225,14 @@ def test_family_journal_reports_no_trade_counterfactual_counts(tmp_path):
     )
     trend_summary = report["families"]["trend_breakout"]
     range_summary = report["families"]["range_mean_reversion"]
-    assert trend_summary["losses_avoided_by_no_trade"] == 1
+    # These fixtures deliberately contain forged VERIFIED booleans/hashes.
+    # Until independent cost verification exists, none may count as verified.
+    assert trend_summary["losses_avoided_by_no_trade"] == 0
     assert trend_summary["profits_missed_by_no_trade"] == 0
     assert range_summary["losses_avoided_by_no_trade"] == 0
-    assert range_summary["profits_missed_by_no_trade"] == 1
+    assert range_summary["profits_missed_by_no_trade"] == 0
+    assert trend_summary["verified_no_trade_counterfactual_count"] == 0
+    assert range_summary["verified_no_trade_counterfactual_count"] == 0
 
 
 def test_trend_and_range_results_are_projected_to_separate_idempotent_journals(tmp_path):
