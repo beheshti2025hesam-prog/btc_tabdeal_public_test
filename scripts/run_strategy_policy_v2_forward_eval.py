@@ -15,25 +15,15 @@ from forward.strategy_policy_v2 import evaluate,POLICY_VERSION
 from forward.strategy_policy_gate_v1 import enforce_final_gates
 from forward.strategy_gate_pipeline_v1 import PIPELINE_VERSION, evaluate_gate_evidence
 from forward.paper_lifecycle_runtime_v1 import run_paper_lifecycle_runtime
+from forward.paper_config_path_v1 import resolve_paper_config_path
 
 def paper_lifecycle_config_path():
- """Resolve an operator-owned mutable Paper config without editing an immutable release."""
- raw = os.environ.get("HES_PAPER_RISK_CONTEXT_PATH")
- if not raw:
-  return CODE_ROOT/'forward/paper_risk_context_v1.json'
- candidate = Path(raw).expanduser()
- if not candidate.is_absolute():
-  raise ValueError('PAPER_CONFIG_OVERRIDE_MUST_BE_ABSOLUTE')
- try:
-  candidate.resolve(strict=False).relative_to(DATA_ROOT.resolve(strict=False))
- except ValueError as exc:
-  raise ValueError('PAPER_CONFIG_OVERRIDE_OUTSIDE_DATA_ROOT') from exc
- for component in (candidate, *candidate.parents):
-  if component.is_symlink():
-   raise ValueError('PAPER_CONFIG_OVERRIDE_SYMLINK_FORBIDDEN')
- if candidate.exists() and not candidate.is_file():
-  raise ValueError('PAPER_CONFIG_OVERRIDE_NOT_REGULAR_FILE')
- return candidate
+ """Resolve the shared operator-owned Paper config under the common trust boundary."""
+ return resolve_paper_config_path(
+  os.environ.get("HES_PAPER_RISK_CONTEXT_PATH"),
+  data_root=DATA_ROOT,
+  code_root=CODE_ROOT,
+)
 
 def paper_cost_assumptions():
  """Load the same explicit per-side costs used by the Paper fill engine."""
