@@ -1,0 +1,37 @@
+{
+  "evidence_type": "one_time_private_signed_get_diagnostic_snapshot",
+  "capture_time_utc": "2026-12-16T21:59:32.262383+00:00",
+  "source_snapshot_sha256": "9ba4d96c5ced357d1ad708ba7bde4acd38bd7d483aae845ce68d9516bcb1fdd5",
+  "source_snapshot_bytes": 7550,
+  "venue": "tabdeal",
+  "api_family": "FAPI",
+  "client_access_mode": "SIGNED_GET_ONLY_CLIENT",
+  "owner_approval": "explicit_one_time_diagnostic_approval",
+  "exchange_side_api_key_permission_scope": "UNKNOWN_NOT_INDEPENDENTLY_VERIFIED",
+  "results": {
+    "account": "OK",
+    "position_risk_all_symbols": "OK",
+    "balance": "OK",
+    "leverage_symbol_BTC_USDT": "OK",
+    "leverage_symbol_BTCUSDT": "FAILED",
+    "historical_fee_BTC_USDT": "HISTORICAL_OBSERVATION_ONLY",
+    "historical_fee_BTCUSDT": "NOT_RUN_INPUT_UNAVAILABLE"
+  },
+  "safety": {
+    "write_endpoints_called": false,
+    "orders_placed": false,
+    "execution_enabled": false,
+    "raw_balance_amounts_persisted": false,
+    "raw_income_persisted": false,
+    "raw_user_trades_persisted": false,
+    "service_after_run": "inactive",
+    "service_unit": "static_oneshot_no_timer"
+  },
+  "interpretation": [
+    "This is a single diagnostic capture, not evidence that the exchange-side API key is read-only.",
+    "The client enforced a signed-GET-only endpoint allowlist for this run; no write endpoint was called.",
+    "Do not repeat or schedule private polling until the exchange-side key permission scope is independently confirmed read-only.",
+    "This snapshot does not resolve private order-route symbol identity, order filters, funding, fee-tier completeness, or order lifecycle semantics.",
+    "No raw balances, user-trade payloads, or income payloads are included in this evidence artifact."
+  ]
+}

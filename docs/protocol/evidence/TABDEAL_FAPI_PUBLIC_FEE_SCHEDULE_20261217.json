@@ -1,0 +1,19 @@
+{
+  "capture_date_utc": "2026-12-16T21:18:21.958814+00:00",
+  "url": "https://tabdeal.org/commissions",
+  "http_status": 200,
+  "host": "enrolled HES Trade Agent VPS",
+  "authentication": "none; public website GET",
+  "bytes": 223278,
+  "sha256": "47cdcda1fff6305060308ed92b59f3b53f0461de563f41e0143835ba7bbb12f6",
+  "official_page_findings": {
+    "product": "اهرم حرفه‌ای",
+    "published_current_fee_rate": "0.001",
+    "decimal_interpretation": "0.001 = 0.1% of traded value",
+    "maker_taker_table": "The page labels the two fee columns as Taker and Maker; each of four displayed levels contains 0.001 in both columns.",
+    "discount_notice": "The page states that all users temporarily receive a trading-fee discount for the professional leverage product.",
+    "caveat": "This is the public published schedule captured at this time, not an account-specific authenticated fill reconciliation. Temporary-discount terms can change."
+  },
+  "cost_model_implication": "Use 0.001 as a DOC/LIVE-WEB-CAPTURED published fee input only if the Paper venue is explicitly Tabdeal Professional Leverage and the capture is within the configured freshness window. Do not mark total costs verified: slippage/market impact, funding, actual account tier, and realized commission reconciliation remain separate gates.",
+  "safety": "No credentials, private endpoints, account data, order writes, leverage changes, service changes, or production config changes."
+}

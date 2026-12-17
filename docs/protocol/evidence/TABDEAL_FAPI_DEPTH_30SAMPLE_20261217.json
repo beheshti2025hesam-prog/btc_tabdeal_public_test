@@ -1,0 +1,1630 @@
+{
+  "capture_start_utc": "2026-12-16T21:20:01.916122+00:00",
+  "capture_end_utc": "2026-12-16T21:21:04.288984+00:00",
+  "duration_seconds": 62.57,
+  "endpoint": "/r/fapi/v1/depth?symbol=BTC_USDT&limit=100",
+  "symbol": "BTC_USDT",
+  "authentication": "none",
+  "mutations": false,
+  "samples": 30,
+  "summary_bps": {
+    "full_top_of_book_spread": {
+      "min": 0.0457,
+      "median": 0.1941,
+      "p95": 1.0049,
+      "max": 1.0952
+    },
+    "hypothetical_buy_sweep_1000_usdt_vs_mid": {
+      "min": 0.0228,
+      "median": 0.097,
+      "p95": 0.5024,
+      "max": 0.5476
+    },
+    "hypothetical_sell_sweep_1000_usdt_vs_mid": {
+      "min": 0.0228,
+      "median": 0.097,
+      "p95": 0.5024,
+      "max": 0.5476
+    },
+    "quantile_method": "nearest-rank empirical quantile: sorted[ceil(0.95*n)-1]"
+  },
+  "scenarios_quote_usdt": [
+    100,
+    500,
+    1000
+  ],
+  "samples_detail": [
+    {
+      "i": 0,
+      "captured_at_utc": "2026-12-16T21:20:01.916122+00:00",
+      "http_status": 200,
+      "bytes": 4213,
+      "sha256": "da2f34484469d4877fd4d775891e332404f82ee3cdf04ac5e89507703275feb7",
+      "lastUpdateId": 65366206057,
+      "best_bid": 43825.3,
+      "best_ask": 43826.5,
+      "mid": 43825.9,
+      "spread_abs": 1.1999999999970896,
+      "spread_bps": 0.27381069185050155,
+      "buy_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43826.5,
+          "impact_bps_vs_mid": 0.1369
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43826.5,
+          "impact_bps_vs_mid": 0.1369
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43826.5,
+          "impact_bps_vs_mid": 0.1369
+        }
+      },
+      "sell_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43825.3,
+          "impact_bps_vs_mid": 0.1369
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43825.3,
+          "impact_bps_vs_mid": 0.1369
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43825.3,
+          "impact_bps_vs_mid": 0.1369
+        }
+      }
+    },
+    {
+      "i": 1,
+      "captured_at_utc": "2026-12-16T21:20:04.062406+00:00",
+      "http_status": 200,
+      "bytes": 4213,
+      "sha256": "643a7fc1306d93d70e353908a4eaf1fb23466aa1919bfce3892e1d124e973801",
+      "lastUpdateId": 65366217221,
+      "best_bid": 43825.7,
+      "best_ask": 43827,
+      "mid": 43826.35,
+      "spread_abs": 1.3000000000029104,
+      "spread_bps": 0.29662520378788343,
+      "buy_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43827,
+          "impact_bps_vs_mid": 0.1483
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43827,
+          "impact_bps_vs_mid": 0.1483
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43827,
+          "impact_bps_vs_mid": 0.1483
+        }
+      },
+      "sell_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43825.7,
+          "impact_bps_vs_mid": 0.1483
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43825.7,
+          "impact_bps_vs_mid": 0.1483
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43825.7,
+          "impact_bps_vs_mid": 0.1483
+        }
+      }
+    },
+    {
+      "i": 2,
+      "captured_at_utc": "2026-12-16T21:20:06.235351+00:00",
+      "http_status": 200,
+      "bytes": 4213,
+      "sha256": "5be5c6b22fba23852a09f3e1d9a54b7b44ff851a93933ea124d61af103a42b6d",
+      "lastUpdateId": 65366229263,
+      "best_bid": 43825.8,
+      "best_ask": 43826.6,
+      "mid": 43826.2,
+      "spread_abs": 0.7999999999956344,
+      "spread_bps": 0.18253921170341814,
+      "buy_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43826.6,
+          "impact_bps_vs_mid": 0.0913
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43826.6,
+          "impact_bps_vs_mid": 0.0913
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43826.6,
+          "impact_bps_vs_mid": 0.0913
+        }
+      },
+      "sell_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43825.8,
+          "impact_bps_vs_mid": 0.0913
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43825.8,
+          "impact_bps_vs_mid": 0.0913
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43825.8,
+          "impact_bps_vs_mid": 0.0913
+        }
+      }
+    },
+    {
+      "i": 3,
+      "captured_at_utc": "2026-12-16T21:20:08.398626+00:00",
+      "http_status": 200,
+      "bytes": 4213,
+      "sha256": "07d3b5cc8f4d079ee569adad505fd17d046ed8cccaaed523a67cd03d7439efdb",
+      "lastUpdateId": 65366239613,
+      "best_bid": 43825.8,
+      "best_ask": 43826.4,
+      "mid": 43826.100000000006,
+      "spread_abs": 0.5999999999985448,
+      "spread_bps": 0.13690472115897712,
+      "buy_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43826.4,
+          "impact_bps_vs_mid": 0.0685
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43826.4,
+          "impact_bps_vs_mid": 0.0685
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43826.4,
+          "impact_bps_vs_mid": 0.0685
+        }
+      },
+      "sell_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43825.8,
+          "impact_bps_vs_mid": 0.0685
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43825.8,
+          "impact_bps_vs_mid": 0.0685
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43825.8,
+          "impact_bps_vs_mid": 0.0685
+        }
+      }
+    },
+    {
+      "i": 4,
+      "captured_at_utc": "2026-12-16T21:20:10.552019+00:00",
+      "http_status": 200,
+      "bytes": 4211,
+      "sha256": "c628bb93b966ca781054f51560098ef11f05bd1eecfbded74b6d66b4ce0a050f",
+      "lastUpdateId": 65366249816,
+      "best_bid": 43825.7,
+      "best_ask": 43830.5,
+      "mid": 43828.1,
+      "spread_abs": 4.80000000000291,
+      "spread_bps": 1.0951877904821132,
+      "buy_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43830.5,
+          "impact_bps_vs_mid": 0.5476
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43830.5,
+          "impact_bps_vs_mid": 0.5476
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43830.5,
+          "impact_bps_vs_mid": 0.5476
+        }
+      },
+      "sell_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43825.7,
+          "impact_bps_vs_mid": 0.5476
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43825.7,
+          "impact_bps_vs_mid": 0.5476
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43825.7,
+          "impact_bps_vs_mid": 0.5476
+        }
+      }
+    },
+    {
+      "i": 5,
+      "captured_at_utc": "2026-12-16T21:20:12.714289+00:00",
+      "http_status": 200,
+      "bytes": 4213,
+      "sha256": "b456261b79dbdc1bf90b9dc0f2bcc811b3fb41a3e69d8a4ec0861a40fa6383a1",
+      "lastUpdateId": 65366261165,
+      "best_bid": 43788.8,
+      "best_ask": 43789.2,
+      "mid": 43789,
+      "spread_abs": 0.39999999999417923,
+      "spread_bps": 0.09134714197496613,
+      "buy_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43789.2,
+          "impact_bps_vs_mid": 0.0457
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43789.2,
+          "impact_bps_vs_mid": 0.0457
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43789.2,
+          "impact_bps_vs_mid": 0.0457
+        }
+      },
+      "sell_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43788.8,
+          "impact_bps_vs_mid": 0.0457
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43788.8,
+          "impact_bps_vs_mid": 0.0457
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43788.8,
+          "impact_bps_vs_mid": 0.0457
+        }
+      }
+    },
+    {
+      "i": 6,
+      "captured_at_utc": "2026-12-16T21:20:14.880428+00:00",
+      "http_status": 200,
+      "bytes": 4211,
+      "sha256": "503ed6f6e3d46742985e8c262a93533791e1e34e325a3028d92399d17006ea3e",
+      "lastUpdateId": 65366271124,
+      "best_bid": 43788.9,
+      "best_ask": 43789.4,
+      "mid": 43789.15,
+      "spread_abs": 0.5,
+      "spread_bps": 0.11418353633263034,
+      "buy_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43789.4,
+          "impact_bps_vs_mid": 0.0571
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43789.4,
+          "impact_bps_vs_mid": 0.0571
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43789.4,
+          "impact_bps_vs_mid": 0.0571
+        }
+      },
+      "sell_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43788.9,
+          "impact_bps_vs_mid": 0.0571
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43788.9,
+          "impact_bps_vs_mid": 0.0571
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43788.9,
+          "impact_bps_vs_mid": 0.0571
+        }
+      }
+    },
+    {
+      "i": 7,
+      "captured_at_utc": "2026-12-16T21:20:17.022368+00:00",
+      "http_status": 200,
+      "bytes": 4209,
+      "sha256": "7bd77f2f7e310c20781dba334129a3278d9b8f17b77dbe7586c945ff38639312",
+      "lastUpdateId": 65366282703,
+      "best_bid": 43784.8,
+      "best_ask": 43789.2,
+      "mid": 43787,
+      "spread_abs": 4.399999999994179,
+      "spread_bps": 1.0048644574860528,
+      "buy_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43789.2,
+          "impact_bps_vs_mid": 0.5024
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43789.2,
+          "impact_bps_vs_mid": 0.5024
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43789.2,
+          "impact_bps_vs_mid": 0.5024
+        }
+      },
+      "sell_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43784.8,
+          "impact_bps_vs_mid": 0.5024
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43784.8,
+          "impact_bps_vs_mid": 0.5024
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43784.8,
+          "impact_bps_vs_mid": 0.5024
+        }
+      }
+    },
+    {
+      "i": 8,
+      "captured_at_utc": "2026-12-16T21:20:19.159646+00:00",
+      "http_status": 200,
+      "bytes": 4211,
+      "sha256": "90731c7dee21d8d4d399bc8bd8b2f6e48320d0fb67d148590d6ffa1e1ce5f8e3",
+      "lastUpdateId": 65366294299,
+      "best_bid": 43788.9,
+      "best_ask": 43789.2,
+      "mid": 43789.05,
+      "spread_abs": 0.2999999999956344,
+      "spread_bps": 0.06851027825349816,
+      "buy_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43789.2,
+          "impact_bps_vs_mid": 0.0343
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43789.2,
+          "impact_bps_vs_mid": 0.0343
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43789.2,
+          "impact_bps_vs_mid": 0.0343
+        }
+      },
+      "sell_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43788.9,
+          "impact_bps_vs_mid": 0.0343
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43788.9,
+          "impact_bps_vs_mid": 0.0343
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43788.9,
+          "impact_bps_vs_mid": 0.0343
+        }
+      }
+    },
+    {
+      "i": 9,
+      "captured_at_utc": "2026-12-16T21:20:21.308121+00:00",
+      "http_status": 200,
+      "bytes": 4211,
+      "sha256": "fdfa728889fecb97d8f4d91fdce84b4936209b24a074dfe838abe4d303a41b24",
+      "lastUpdateId": 65366306085,
+      "best_bid": 43788.9,
+      "best_ask": 43789.6,
+      "mid": 43789.25,
+      "spread_abs": 0.6999999999970896,
+      "spread_bps": 0.15985658580521236,
+      "buy_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43789.6,
+          "impact_bps_vs_mid": 0.0799
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43789.6,
+          "impact_bps_vs_mid": 0.0799
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43789.6,
+          "impact_bps_vs_mid": 0.0799
+        }
+      },
+      "sell_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43788.9,
+          "impact_bps_vs_mid": 0.0799
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43788.9,
+          "impact_bps_vs_mid": 0.0799
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43788.9,
+          "impact_bps_vs_mid": 0.0799
+        }
+      }
+    },
+    {
+      "i": 10,
+      "captured_at_utc": "2026-12-16T21:20:23.457873+00:00",
+      "http_status": 200,
+      "bytes": 4213,
+      "sha256": "4552150d95d968071fcd03f2d02d44c261b06f05ec1a16e3c0681ff6d3c89495",
+      "lastUpdateId": 65366316883,
+      "best_bid": 43789,
+      "best_ask": 43789.2,
+      "mid": 43789.1,
+      "spread_abs": 0.19999999999708962,
+      "spread_bps": 0.045673466683966935,
+      "buy_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43789.2,
+          "impact_bps_vs_mid": 0.0228
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43789.2,
+          "impact_bps_vs_mid": 0.0228
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43789.2,
+          "impact_bps_vs_mid": 0.0228
+        }
+      },
+      "sell_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43789,
+          "impact_bps_vs_mid": 0.0228
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43789,
+          "impact_bps_vs_mid": 0.0228
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43789,
+          "impact_bps_vs_mid": 0.0228
+        }
+      }
+    },
+    {
+      "i": 11,
+      "captured_at_utc": "2026-12-16T21:20:25.597834+00:00",
+      "http_status": 200,
+      "bytes": 4213,
+      "sha256": "b184c5677830db99b0cac1ba83a657fb2f1c40004091f206948bbabec1f45635",
+      "lastUpdateId": 65366326964,
+      "best_bid": 43788.3,
+      "best_ask": 43789.9,
+      "mid": 43789.100000000006,
+      "spread_abs": 1.5999999999985448,
+      "spread_bps": 0.36538773347672016,
+      "buy_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43789.9,
+          "impact_bps_vs_mid": 0.1827
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43789.9,
+          "impact_bps_vs_mid": 0.1827
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43789.9,
+          "impact_bps_vs_mid": 0.1827
+        }
+      },
+      "sell_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43788.3,
+          "impact_bps_vs_mid": 0.1827
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43788.3,
+          "impact_bps_vs_mid": 0.1827
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43788.3,
+          "impact_bps_vs_mid": 0.1827
+        }
+      }
+    },
+    {
+      "i": 12,
+      "captured_at_utc": "2026-12-16T21:20:27.751566+00:00",
+      "http_status": 200,
+      "bytes": 4213,
+      "sha256": "574fbacd29bbfd71659ae5b466d85cf86fad05a27ed7789c0b48bcdf32e834c6",
+      "lastUpdateId": 65366338443,
+      "best_bid": 43788.6,
+      "best_ask": 43789.9,
+      "mid": 43789.25,
+      "spread_abs": 1.3000000000029104,
+      "spread_bps": 0.29687651649729335,
+      "buy_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43789.9,
+          "impact_bps_vs_mid": 0.1484
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43789.9,
+          "impact_bps_vs_mid": 0.1484
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43789.9,
+          "impact_bps_vs_mid": 0.1484
+        }
+      },
+      "sell_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43788.6,
+          "impact_bps_vs_mid": 0.1484
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43788.6,
+          "impact_bps_vs_mid": 0.1484
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43788.6,
+          "impact_bps_vs_mid": 0.1484
+        }
+      }
+    },
+    {
+      "i": 13,
+      "captured_at_utc": "2026-12-16T21:20:29.886709+00:00",
+      "http_status": 200,
+      "bytes": 4213,
+      "sha256": "32c076022a82a3aad8a96f6a9fedc33d64a85b7da811ace505d73ebdff68ae37",
+      "lastUpdateId": 65366348981,
+      "best_bid": 43788.5,
+      "best_ask": 43789.9,
+      "mid": 43789.2,
+      "spread_abs": 1.4000000000014552,
+      "spread_bps": 0.319713536671475,
+      "buy_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43789.9,
+          "impact_bps_vs_mid": 0.1599
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43789.9,
+          "impact_bps_vs_mid": 0.1599
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43789.9,
+          "impact_bps_vs_mid": 0.1599
+        }
+      },
+      "sell_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43788.5,
+          "impact_bps_vs_mid": 0.1599
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43788.5,
+          "impact_bps_vs_mid": 0.1599
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43788.5,
+          "impact_bps_vs_mid": 0.1599
+        }
+      }
+    },
+    {
+      "i": 14,
+      "captured_at_utc": "2026-12-16T21:20:32.029050+00:00",
+      "http_status": 200,
+      "bytes": 4211,
+      "sha256": "c82b0b7f9c3059b0c1040153f9ccfb1390c9ae04ae748d71e2b888178188a63f",
+      "lastUpdateId": 65366359901,
+      "best_bid": 43788.8,
+      "best_ask": 43789.9,
+      "mid": 43789.350000000006,
+      "spread_abs": 1.0999999999985448,
+      "spread_bps": 0.2512026326032573,
+      "buy_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43789.9,
+          "impact_bps_vs_mid": 0.1256
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43789.9,
+          "impact_bps_vs_mid": 0.1256
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43789.9,
+          "impact_bps_vs_mid": 0.1256
+        }
+      },
+      "sell_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43788.8,
+          "impact_bps_vs_mid": 0.1256
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43788.8,
+          "impact_bps_vs_mid": 0.1256
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43788.8,
+          "impact_bps_vs_mid": 0.1256
+        }
+      }
+    },
+    {
+      "i": 15,
+      "captured_at_utc": "2026-12-16T21:20:34.168465+00:00",
+      "http_status": 200,
+      "bytes": 4211,
+      "sha256": "f3f992d2dc65b6abdeda57d1fe1ff21efa505a77e885860e02ee0ba235c22588",
+      "lastUpdateId": 65366370412,
+      "best_bid": 43788.4,
+      "best_ask": 43789.5,
+      "mid": 43788.95,
+      "spread_abs": 1.0999999999985448,
+      "spread_bps": 0.25120492727013205,
+      "buy_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43789.5,
+          "impact_bps_vs_mid": 0.1256
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43789.5,
+          "impact_bps_vs_mid": 0.1256
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43789.5,
+          "impact_bps_vs_mid": 0.1256
+        }
+      },
+      "sell_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43788.4,
+          "impact_bps_vs_mid": 0.1256
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43788.4,
+          "impact_bps_vs_mid": 0.1256
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43788.4,
+          "impact_bps_vs_mid": 0.1256
+        }
+      }
+    },
+    {
+      "i": 16,
+      "captured_at_utc": "2026-12-16T21:20:36.344841+00:00",
+      "http_status": 200,
+      "bytes": 4213,
+      "sha256": "293bb63c432348270eeb6bd69ee8bbc15ab719c8405fc950264c363ada1944dc",
+      "lastUpdateId": 65366380483,
+      "best_bid": 43788.8,
+      "best_ask": 43789.8,
+      "mid": 43789.3,
+      "spread_abs": 1,
+      "spread_bps": 0.2283662903951422,
+      "buy_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43789.8,
+          "impact_bps_vs_mid": 0.1142
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43789.8,
+          "impact_bps_vs_mid": 0.1142
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43789.8,
+          "impact_bps_vs_mid": 0.1142
+        }
+      },
+      "sell_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43788.8,
+          "impact_bps_vs_mid": 0.1142
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43788.8,
+          "impact_bps_vs_mid": 0.1142
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43788.8,
+          "impact_bps_vs_mid": 0.1142
+        }
+      }
+    },
+    {
+      "i": 17,
+      "captured_at_utc": "2026-12-16T21:20:38.490406+00:00",
+      "http_status": 200,
+      "bytes": 4213,
+      "sha256": "97d2fea5872c4ad40b61e03808248281d064cd1f1fb756a4b2edea64d6999dd3",
+      "lastUpdateId": 65366391496,
+      "best_bid": 43788.9,
+      "best_ask": 43789.2,
+      "mid": 43789.05,
+      "spread_abs": 0.2999999999956344,
+      "spread_bps": 0.06851027825349816,
+      "buy_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43789.2,
+          "impact_bps_vs_mid": 0.0343
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43789.2,
+          "impact_bps_vs_mid": 0.0343
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43789.2,
+          "impact_bps_vs_mid": 0.0343
+        }
+      },
+      "sell_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43788.9,
+          "impact_bps_vs_mid": 0.0343
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43788.9,
+          "impact_bps_vs_mid": 0.0343
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43788.9,
+          "impact_bps_vs_mid": 0.0343
+        }
+      }
+    },
+    {
+      "i": 18,
+      "captured_at_utc": "2026-12-16T21:20:40.649722+00:00",
+      "http_status": 200,
+      "bytes": 4213,
+      "sha256": "dd73f06f7dbf4818a65a677d696d205bb8b64ec23912f1049e82954e61facbe4",
+      "lastUpdateId": 65366402591,
+      "best_bid": 43788.3,
+      "best_ask": 43789.2,
+      "mid": 43788.75,
+      "spread_abs": 0.8999999999941792,
+      "spread_bps": 0.20553224286927105,
+      "buy_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43789.2,
+          "impact_bps_vs_mid": 0.1028
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43789.2,
+          "impact_bps_vs_mid": 0.1028
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43789.2,
+          "impact_bps_vs_mid": 0.1028
+        }
+      },
+      "sell_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43788.3,
+          "impact_bps_vs_mid": 0.1028
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43788.3,
+          "impact_bps_vs_mid": 0.1028
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43788.3,
+          "impact_bps_vs_mid": 0.1028
+        }
+      }
+    },
+    {
+      "i": 19,
+      "captured_at_utc": "2026-12-16T21:20:42.792072+00:00",
+      "http_status": 200,
+      "bytes": 4213,
+      "sha256": "ac1cc7d7314b683d11b63e9e9165b0038de88f976584aa591bd3daa2e7c87d9b",
+      "lastUpdateId": 65366413086,
+      "best_bid": 43802.2,
+      "best_ask": 43802.9,
+      "mid": 43802.55,
+      "spread_abs": 0.7000000000043656,
+      "spread_bps": 0.15980804770598184,
+      "buy_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43802.9,
+          "impact_bps_vs_mid": 0.0799
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43802.9,
+          "impact_bps_vs_mid": 0.0799
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43802.9,
+          "impact_bps_vs_mid": 0.0799
+        }
+      },
+      "sell_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43802.2,
+          "impact_bps_vs_mid": 0.0799
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43802.2,
+          "impact_bps_vs_mid": 0.0799
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43802.2,
+          "impact_bps_vs_mid": 0.0799
+        }
+      }
+    },
+    {
+      "i": 20,
+      "captured_at_utc": "2026-12-16T21:20:44.941820+00:00",
+      "http_status": 200,
+      "bytes": 4213,
+      "sha256": "68c22c3f7f34089ae9a0cf471b43e372d7574ea69cdddabcbe736ca3fb0e830b",
+      "lastUpdateId": 65366423315,
+      "best_bid": 43801.5,
+      "best_ask": 43803,
+      "mid": 43802.25,
+      "spread_abs": 1.5,
+      "spread_bps": 0.34244816190949096,
+      "buy_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43803,
+          "impact_bps_vs_mid": 0.1712
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43803,
+          "impact_bps_vs_mid": 0.1712
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43803,
+          "impact_bps_vs_mid": 0.1712
+        }
+      },
+      "sell_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43801.5,
+          "impact_bps_vs_mid": 0.1712
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43801.5,
+          "impact_bps_vs_mid": 0.1712
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43801.5,
+          "impact_bps_vs_mid": 0.1712
+        }
+      }
+    },
+    {
+      "i": 21,
+      "captured_at_utc": "2026-12-16T21:20:47.095219+00:00",
+      "http_status": 200,
+      "bytes": 4213,
+      "sha256": "4346b5fc176e3d0a028cceba8ab0af79bdee786e32701d379a259c3d8f3c6bfc",
+      "lastUpdateId": 65366433569,
+      "best_bid": 43801.9,
+      "best_ask": 43803,
+      "mid": 43802.45,
+      "spread_abs": 1.0999999999985448,
+      "spread_bps": 0.25112750542459267,
+      "buy_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43803,
+          "impact_bps_vs_mid": 0.1256
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43803,
+          "impact_bps_vs_mid": 0.1256
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43803,
+          "impact_bps_vs_mid": 0.1256
+        }
+      },
+      "sell_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43801.9,
+          "impact_bps_vs_mid": 0.1256
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43801.9,
+          "impact_bps_vs_mid": 0.1256
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43801.9,
+          "impact_bps_vs_mid": 0.1256
+        }
+      }
+    },
+    {
+      "i": 22,
+      "captured_at_utc": "2026-12-16T21:20:49.256764+00:00",
+      "http_status": 200,
+      "bytes": 4213,
+      "sha256": "011f899e765d6d5b95d33a77a2e63cbf09e250abab39eb542addbe35677264a5",
+      "lastUpdateId": 65366443886,
+      "best_bid": 43802.1,
+      "best_ask": 43802.4,
+      "mid": 43802.25,
+      "spread_abs": 0.3000000000029104,
+      "spread_bps": 0.06848963238256263,
+      "buy_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43802.4,
+          "impact_bps_vs_mid": 0.0342
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43802.4,
+          "impact_bps_vs_mid": 0.0342
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43802.4,
+          "impact_bps_vs_mid": 0.0342
+        }
+      },
+      "sell_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43802.1,
+          "impact_bps_vs_mid": 0.0342
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43802.1,
+          "impact_bps_vs_mid": 0.0342
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43802.1,
+          "impact_bps_vs_mid": 0.0342
+        }
+      }
+    },
+    {
+      "i": 23,
+      "captured_at_utc": "2026-12-16T21:20:51.404265+00:00",
+      "http_status": 200,
+      "bytes": 4213,
+      "sha256": "c62958f4213d8c67467ee8ad124fffa931fa220b0c1ed40c8dc6e4b4bb8635a2",
+      "lastUpdateId": 65366454853,
+      "best_bid": 43802.1,
+      "best_ask": 43802.8,
+      "mid": 43802.45,
+      "spread_abs": 0.7000000000043656,
+      "spread_bps": 0.15980841254413067,
+      "buy_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43802.8,
+          "impact_bps_vs_mid": 0.0799
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43802.8,
+          "impact_bps_vs_mid": 0.0799
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43802.8,
+          "impact_bps_vs_mid": 0.0799
+        }
+      },
+      "sell_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43802.1,
+          "impact_bps_vs_mid": 0.0799
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43802.1,
+          "impact_bps_vs_mid": 0.0799
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43802.1,
+          "impact_bps_vs_mid": 0.0799
+        }
+      }
+    },
+    {
+      "i": 24,
+      "captured_at_utc": "2026-12-16T21:20:53.544006+00:00",
+      "http_status": 200,
+      "bytes": 4213,
+      "sha256": "eb0c66a8131a8c2ce88e0ccc0e7e2ca794c789e5cf95ce180c31f08eb7f9f50d",
+      "lastUpdateId": 65366464652,
+      "best_bid": 43801.5,
+      "best_ask": 43803.2,
+      "mid": 43802.35,
+      "spread_abs": 1.6999999999970896,
+      "spread_bps": 0.3881070307864965,
+      "buy_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43803.2,
+          "impact_bps_vs_mid": 0.1941
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43803.2,
+          "impact_bps_vs_mid": 0.1941
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43803.2,
+          "impact_bps_vs_mid": 0.1941
+        }
+      },
+      "sell_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43801.5,
+          "impact_bps_vs_mid": 0.1941
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43801.5,
+          "impact_bps_vs_mid": 0.1941
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43801.5,
+          "impact_bps_vs_mid": 0.1941
+        }
+      }
+    },
+    {
+      "i": 25,
+      "captured_at_utc": "2026-12-16T21:20:55.693917+00:00",
+      "http_status": 200,
+      "bytes": 4215,
+      "sha256": "02848c51457d5df17cb1fd485fb732f19a161edd85ec7cf4980b4af476de12e2",
+      "lastUpdateId": 65366475497,
+      "best_bid": 43802,
+      "best_ask": 43802.5,
+      "mid": 43802.25,
+      "spread_abs": 0.5,
+      "spread_bps": 0.11414938730316365,
+      "buy_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43802.5,
+          "impact_bps_vs_mid": 0.0571
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43802.5,
+          "impact_bps_vs_mid": 0.0571
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43802.5,
+          "impact_bps_vs_mid": 0.0571
+        }
+      },
+      "sell_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43802,
+          "impact_bps_vs_mid": 0.0571
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43802,
+          "impact_bps_vs_mid": 0.0571
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43802,
+          "impact_bps_vs_mid": 0.0571
+        }
+      }
+    },
+    {
+      "i": 26,
+      "captured_at_utc": "2026-12-16T21:20:57.838622+00:00",
+      "http_status": 200,
+      "bytes": 4215,
+      "sha256": "e49dd08668299757fea8bcf637e6db85441c3d234ec74517bc5c9f5d5bb67d5a",
+      "lastUpdateId": 65366485596,
+      "best_bid": 43802.2,
+      "best_ask": 43802.4,
+      "mid": 43802.3,
+      "spread_abs": 0.20000000000436557,
+      "spread_bps": 0.045659702801991116,
+      "buy_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43802.4,
+          "impact_bps_vs_mid": 0.0228
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43802.4,
+          "impact_bps_vs_mid": 0.0228
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43802.4,
+          "impact_bps_vs_mid": 0.0228
+        }
+      },
+      "sell_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43802.2,
+          "impact_bps_vs_mid": 0.0228
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43802.2,
+          "impact_bps_vs_mid": 0.0228
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43802.2,
+          "impact_bps_vs_mid": 0.0228
+        }
+      }
+    },
+    {
+      "i": 27,
+      "captured_at_utc": "2026-12-16T21:20:59.994144+00:00",
+      "http_status": 200,
+      "bytes": 4213,
+      "sha256": "00e7f128d034e99c224ef504357398b89ad13d3114376cee19743fc5dc88a05e",
+      "lastUpdateId": 65366495514,
+      "best_bid": 43802.1,
+      "best_ask": 43803,
+      "mid": 43802.55,
+      "spread_abs": 0.9000000000014552,
+      "spread_bps": 0.20546748990674177,
+      "buy_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43803,
+          "impact_bps_vs_mid": 0.1027
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43803,
+          "impact_bps_vs_mid": 0.1027
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43803,
+          "impact_bps_vs_mid": 0.1027
+        }
+      },
+      "sell_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43802.1,
+          "impact_bps_vs_mid": 0.1027
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43802.1,
+          "impact_bps_vs_mid": 0.1027
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43802.1,
+          "impact_bps_vs_mid": 0.1027
+        }
+      }
+    },
+    {
+      "i": 28,
+      "captured_at_utc": "2026-12-16T21:21:02.131434+00:00",
+      "http_status": 200,
+      "bytes": 4215,
+      "sha256": "11e6556065e8c2bc5157d4335356d666b723d1ec797bb3180551fdb471e34caa",
+      "lastUpdateId": 65366506055,
+      "best_bid": 43802.2,
+      "best_ask": 43803,
+      "mid": 43802.6,
+      "spread_abs": 0.8000000000029104,
+      "spread_bps": 0.18263756032813358,
+      "buy_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43803,
+          "impact_bps_vs_mid": 0.0913
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43803,
+          "impact_bps_vs_mid": 0.0913
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43803,
+          "impact_bps_vs_mid": 0.0913
+        }
+      },
+      "sell_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43802.2,
+          "impact_bps_vs_mid": 0.0913
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43802.2,
+          "impact_bps_vs_mid": 0.0913
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43802.2,
+          "impact_bps_vs_mid": 0.0913
+        }
+      }
+    },
+    {
+      "i": 29,
+      "captured_at_utc": "2026-12-16T21:21:04.288984+00:00",
+      "http_status": 200,
+      "bytes": 4215,
+      "sha256": "5ba8faadd54d0b4bc0a6594faf849da0eff9c26a30089a33dc2a6490c337f6ab",
+      "lastUpdateId": 65366517454,
+      "best_bid": 43801.9,
+      "best_ask": 43802.6,
+      "mid": 43802.25,
+      "spread_abs": 0.6999999999970896,
+      "spread_bps": 0.1598091422237647,
+      "buy_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43802.6,
+          "impact_bps_vs_mid": 0.0799
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43802.6,
+          "impact_bps_vs_mid": 0.0799
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43802.6,
+          "impact_bps_vs_mid": 0.0799
+        }
+      },
+      "sell_sweep": {
+        "100": {
+          "filled_quote": 100,
+          "unfilled_quote": 0,
+          "avg_price": 43801.9,
+          "impact_bps_vs_mid": 0.0799
+        },
+        "500": {
+          "filled_quote": 500,
+          "unfilled_quote": 0,
+          "avg_price": 43801.9,
+          "impact_bps_vs_mid": 0.0799
+        },
+        "1000": {
+          "filled_quote": 1000,
+          "unfilled_quote": 0,
+          "avg_price": 43801.9,
+          "impact_bps_vs_mid": 0.0799
+        }
+      }
+    }
+  ],
+  "interpretation": "30 public order-book snapshots over approximately 63 seconds. These are point-in-time spread and static book-walk calculations, not executed fills or realized slippage. In every sample the top level alone covered each tested 100/500/1000 USDT quote amount; therefore the calculated sweep cost is simply the observed top-of-book crossing at that instant. No latency, queue position, adverse selection, dynamic market impact, funding, or commission is included. This does not verify a durable slippage model or current Paper costs.",
+  "safety": "Unauthenticated public GET only; no private data, orders, leverage changes, service/config changes, or deployment."
+}

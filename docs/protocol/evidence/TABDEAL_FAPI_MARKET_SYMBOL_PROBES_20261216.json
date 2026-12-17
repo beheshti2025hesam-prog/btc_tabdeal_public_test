@@ -1,0 +1,81 @@
+{
+  "capture_date": "2026-12-16",
+  "host": "enrolled HES Trade Agent VPS",
+  "authentication": "none; public unauthenticated GET only",
+  "mutations": false,
+  "cases": [
+    {
+      "path": "/r/fapi/v1/depth",
+      "query": {
+        "symbol": "BTC_USDT",
+        "limit": 5
+      },
+      "http_status": 200,
+      "bytes": 272,
+      "sha256": "7662a6822c4f72972ee5ed759c3e4c8b7a254a2444d6d0bb1b87e1c872e2668e",
+      "response_keys": [
+        "lastUpdateId",
+        "E",
+        "bids",
+        "asks"
+      ],
+      "interpretation": "valid BTC_USDT order-book response"
+    },
+    {
+      "path": "/r/fapi/v1/depth",
+      "query": {
+        "symbol": "BTCUSDT",
+        "limit": 5
+      },
+      "http_status": 400,
+      "bytes": 36,
+      "sha256": "824713a733e7c149e2afdcf365f3375731cc0a5a80b6f4fe3198637107b85e50",
+      "response": {
+        "code": 1208,
+        "msg": "Invalid symbol"
+      }
+    },
+    {
+      "path": "/r/fapi/v1/aggDepth",
+      "query": {
+        "symbol": "BTC_USDT",
+        "aggregationPrecision": "10",
+        "limitRows": 3
+      },
+      "http_status": 200,
+      "bytes": 503,
+      "sha256": "cf949e079c563b95f7472efc3c10a77044d6ca4da473af8c6603ebe141ab5b32",
+      "response_keys": [
+        "asks",
+        "bids",
+        "sequence",
+        "market_info"
+      ],
+      "market_info": {
+        "symbol": "BTC_USDT",
+        "baseAsset": "BTC",
+        "quoteAsset": "USDT",
+        "pricePrecision": 1,
+        "quantityPrecision": 5,
+        "quotePrecision": 3
+      }
+    },
+    {
+      "path": "/r/fapi/v1/aggDepth",
+      "query": {
+        "symbol": "BTCUSDT",
+        "aggregationPrecision": "10",
+        "limitRows": 3
+      },
+      "http_status": 400,
+      "bytes": 36,
+      "sha256": "824713a733e7c149e2afdcf365f3375731cc0a5a80b6f4fe3198637107b85e50",
+      "response": {
+        "code": 1208,
+        "msg": "Invalid symbol"
+      }
+    }
+  ],
+  "interpretation": "Two additional public FAPI market-read endpoints accept BTC_USDT and reject BTCUSDT with HTTP 400 / code 1208 Invalid symbol. This corroborates underscore format for these public market endpoints only; it does not prove that private account/order endpoints accept the same value.",
+  "safety": "No API credentials, private endpoints, account data, order writes, or service changes."
+}

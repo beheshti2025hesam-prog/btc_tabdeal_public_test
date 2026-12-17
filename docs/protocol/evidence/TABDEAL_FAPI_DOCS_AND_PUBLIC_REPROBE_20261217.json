@@ -1,0 +1,103 @@
+{
+  "capture_date_utc": "2026-12-16T21:17:04.982412+00:00",
+  "host": "enrolled HES Trade Agent VPS",
+  "authentication": "none; public unauthenticated GET only",
+  "mutations": false,
+  "cases": [
+    {
+      "name": "all_markets",
+      "path": "/r/fapi/v1/exchangeInfo",
+      "http_status": 200,
+      "bytes": 18471,
+      "sha256": "1390d0059a00acfcae2923c32be22c30a66b518d5e15aecef8f51b71179d8c5a",
+      "symbol_count": 131,
+      "btc_symbol": "BTC_USDT"
+    },
+    {
+      "name": "btc_underscore",
+      "path": "/r/fapi/v1/exchangeInfo?symbol=BTC_USDT",
+      "http_status": 200,
+      "bytes": 152,
+      "sha256": "3c6263613d11f8ca498c44f4cef4b68fb49927e63404451b1b45883c17630d5c",
+      "body": {
+        "symbols": [
+          {
+            "symbol": "BTC_USDT",
+            "status": "TRADING",
+            "baseAsset": "BTC",
+            "quoteAsset": "USDT",
+            "pricePrecision": 1,
+            "quantityPrecision": 5,
+            "quotePrecision": 3
+          }
+        ]
+      }
+    },
+    {
+      "name": "btc_compact",
+      "path": "/r/fapi/v1/exchangeInfo?symbol=BTCUSDT",
+      "http_status": 200,
+      "bytes": 14,
+      "sha256": "7fc593a12f45ccba66e9c066a76d538a49f932e767ebd08b33d3ddc63f965d44",
+      "body": {
+        "symbols": []
+      }
+    },
+    {
+      "name": "depth_underscore",
+      "path": "/r/fapi/v1/depth?symbol=BTC_USDT&limit=5",
+      "http_status": 200,
+      "bytes": 272,
+      "sha256": "47a148ed7745d14b435c34a4bd77b0c461204237dbbc653eaf01f9acc8d45564",
+      "response_keys": [
+        "lastUpdateId",
+        "E",
+        "bids",
+        "asks"
+      ]
+    },
+    {
+      "name": "depth_compact",
+      "path": "/r/fapi/v1/depth?symbol=BTCUSDT&limit=5",
+      "http_status": 400,
+      "bytes": 36,
+      "sha256": "824713a733e7c149e2afdcf365f3375731cc0a5a80b6f4fe3198637107b85e50",
+      "body": {
+        "code": 1208,
+        "msg": "Invalid symbol"
+      }
+    }
+  ],
+  "interpretation": "Re-capture reproduces the earlier symbol result: public exchangeInfo/depth accept BTC_USDT; compact BTCUSDT is empty on exchangeInfo and rejected by depth. This applies only to public market-read routes; private order/account symbol identity remains unresolved. No filters, tick/step sizes, or min/max/notional limits are present in exchangeInfo.",
+  "official_documentation_review": {
+    "url": "https://docs.tabdeal.org/",
+    "reviewed_sections": [
+      "FAPI exchangeInfo",
+      "FAPI depth",
+      "FAPI userTrades",
+      "FAPI income",
+      "FAPI WebSocket Stream/Broadcast"
+    ],
+    "findings": [
+      "FAPI exchangeInfo documents optional symbol/symbols and shows a BTCUSDT sample, but its sample response contains only symbol/status/assets/precision fields and no filters.",
+      "FAPI WebSocket depth topic explicitly uses BTC_USDT with underscore.",
+      "FAPI userTrades is a signed TRADE GET and its sample includes commission, commissionAsset, and maker.",
+      "FAPI income is a signed TRADE GET and documents MakerCommission and TakerCommission income types.",
+      "The docs do not publish a current numeric FAPI maker/taker fee rate or account-specific tier in these sections."
+    ],
+    "capture": {
+      "captured_at_utc": "2026-12-16T21:21:01.964106+00:00",
+      "http_status": 200,
+      "bytes": 426660,
+      "sha256": "c84ff7715cfefe568f1541f2e42dc07b8595f9b3ae6961d1b6680e6873943d8d"
+    },
+    "sequence_semantics": [
+      "FAPI aggDepth REST example contains a field named sequence, but the documentation does not define its scope, uniqueness, monotonicity, contiguity, gap-detection capability, or cross-request/reconnect comparability; treat it as opaque metadata.",
+      "FAPI WebSocket Stream depth sample contains e, E, s, b, and a, with no sequence or update-range fields; no numeric gap detection is documented for this depth channel.",
+      "FAPI Broadcast documents a {trade: {...}} envelope but does not define inner trade fields such as trade.sequence, trade ID uniqueness, replay, or ordering semantics.",
+      "The docs instruct clients receiving connection closed ok to close and reopen the FAPI WebSocket; this reconnect instruction does not establish sequence continuity across sessions."
+    ],
+    "retrieval_note": "Official documentation HTML fetched directly from the enrolled VPS; extracted claims are corroborated against the official documentation page and section-level web citations."
+  },
+  "safety": "No API credentials, private endpoints, account data, order writes, leverage changes, service changes, or production config changes."
+}
