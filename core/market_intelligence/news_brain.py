@@ -10,16 +10,27 @@ from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from hashlib import sha256
+import http.client
+import ipaddress
+import queue
+import secrets
+import socket
+import threading
+import ssl
+import struct
+import time
 from typing import Iterable, Mapping, Sequence
 
 from .news_education_v1 import build_news_item_interpretation_v1
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen, HTTPRedirectHandler, build_opener
 from urllib.parse import urlsplit, urljoin
 from pathlib import Path
 import json
 import re
 import xml.etree.ElementTree as ET
+
+_SYSTEM_DNS_RESOLUTION_SLOT = threading.BoundedSemaphore(1)
 
 
 @dataclass(frozen=True)
@@ -238,6 +249,17 @@ def load_source_registry(path: str | Path) -> dict:
             raise ValueError(f"source {source_id} has unsupported source type")
         if source_type == "gate_announcements" and (parsed.hostname != "api.gateio.ws" or parsed.path != "/api/v4/ann/list_article"):
             raise ValueError(f"source {source_id} has an unapproved Gate announcement endpoint")
+        dns_resolvers = source.get("dns_fallback_resolvers", [])
+        if (not isinstance(dns_resolvers, list) or len(dns_resolvers) > 2
+                or any(not isinstance(value, str) for value in dns_resolvers)):
+            raise ValueError(f"source {source_id} dns_fallback_resolvers must contain at most two IPv4 addresses")
+        for resolver in dns_resolvers:
+            try:
+                resolver_ip = ipaddress.ip_address(resolver)
+            except ValueError as exc:
+                raise ValueError(f"source {source_id} has an invalid DNS fallback resolver") from exc
+            if resolver_ip.version != 4 or not resolver_ip.is_global:
+                raise ValueError(f"source {source_id} DNS fallback resolvers must be public IPv4 addresses")
         if not isinstance(source.get("markets"), list) or not source["markets"]:
             raise ValueError(f"source {source_id} must declare market coverage")
         if source.get("source_scope") not in {"international", "domestic", "venue"}:
@@ -271,12 +293,243 @@ class _RejectRedirects(HTTPRedirectHandler):
         return None
 
 
-def fetch_rss(url: str, *, source: str, source_id: str = "", timeout_seconds: float = 5.0,
-              max_bytes: int = 1_000_000) -> list[NewsItem]:
-    """Fetch one operator-configured RSS/Atom feed with bounded I/O.
+def _read_dns_name(packet: bytes, offset: int) -> tuple[str, int]:
+    """Decode one DNS name, including compression pointers."""
+    labels = []
+    resume_offset = None
+    visited = set()
+    while True:
+        if offset >= len(packet):
+            raise ValueError("truncated DNS name")
+        length = packet[offset]
+        if length & 0xC0 == 0xC0:
+            if offset + 1 >= len(packet):
+                raise ValueError("truncated DNS compression pointer")
+            pointer = ((length & 0x3F) << 8) | packet[offset + 1]
+            if pointer in visited or pointer >= len(packet):
+                raise ValueError("invalid DNS compression pointer")
+            visited.add(pointer)
+            if resume_offset is None:
+                resume_offset = offset + 2
+            offset = pointer
+            continue
+        if length & 0xC0:
+            raise ValueError("unsupported DNS label encoding")
+        offset += 1
+        if length == 0:
+            return ".".join(labels), resume_offset if resume_offset is not None else offset
+        end = offset + length
+        if end > len(packet):
+            raise ValueError("truncated DNS label")
+        labels.append(packet[offset:end].decode("ascii"))
+        offset = end
 
-    URLs must come from a separately qualified source registry. Errors raise
-    ValueError so incomplete coverage cannot masquerade as a complete scan.
+
+def _parse_dns_a_response(packet: bytes, transaction_id: int, expected_host: str) -> list[str]:
+    """Return public IPv4 A answers from one bounded DNS response."""
+    if len(packet) < 12:
+        raise ValueError("truncated DNS response")
+    response_id, flags, question_count, answer_count, _, _ = struct.unpack_from("!HHHHHH", packet, 0)
+    if (response_id != transaction_id or not flags & 0x8000 or flags & 0x000F
+            or flags & 0x0200 or question_count != 1):
+        raise ValueError("invalid DNS response")
+    question_name, offset = _read_dns_name(packet, 12)
+    if offset + 4 > len(packet):
+        raise ValueError("truncated DNS question")
+    question_type, question_class = struct.unpack_from("!HH", packet, offset)
+    if question_name.casefold() != expected_host.casefold() or (question_type, question_class) != (1, 1):
+        raise ValueError("DNS response question mismatch")
+    offset += 4
+    addresses = []
+    for _ in range(answer_count):
+        _, offset = _read_dns_name(packet, offset)
+        if offset + 10 > len(packet):
+            raise ValueError("truncated DNS answer")
+        record_type, record_class, _, data_length = struct.unpack_from("!HHIH", packet, offset)
+        offset += 10
+        data_end = offset + data_length
+        if data_end > len(packet):
+            raise ValueError("truncated DNS record data")
+        if record_type == 1 and record_class == 1 and data_length == 4:
+            address = socket.inet_ntoa(packet[offset:data_end])
+            if ipaddress.ip_address(address).is_global and address not in addresses:
+                addresses.append(address)
+        offset = data_end
+    return addresses
+
+
+def _query_dns_a(host: str, resolver: str, *, timeout_seconds: float = 1.0) -> list[str]:
+    """Query one explicitly configured public IPv4 DNS resolver over UDP."""
+    resolver_ip = ipaddress.ip_address(resolver)
+    if resolver_ip.version != 4 or not resolver_ip.is_global:
+        raise ValueError("DNS fallback resolver must be a public IPv4 address")
+    labels = host.encode("idna").split(b".")
+    if not labels or any(not label or len(label) > 63 for label in labels):
+        raise ValueError("invalid DNS query hostname")
+    question_name = b"".join(bytes((len(label),)) + label for label in labels) + b"\x00"
+    transaction_id = secrets.randbelow(65536)
+    query = (struct.pack("!HHHHHH", transaction_id, 0x0100, 1, 0, 0, 0)
+             + question_name + struct.pack("!HH", 1, 1))
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.settimeout(timeout_seconds)
+        sock.connect((resolver, 53))
+        sock.send(query)
+        packet = sock.recv(4096)
+    return _parse_dns_a_response(packet, transaction_id, host)
+
+
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """HTTPS connection to a resolved IP while preserving hostname SNI."""
+    def __init__(self, host: str, address: str, **kwargs):
+        self._pinned_address = address
+        super().__init__(host, **kwargs)
+
+    def connect(self):
+        raw = socket.create_connection((self._pinned_address, self.port), self.timeout, self.source_address)
+        self.sock = self._context.wrap_socket(raw, server_hostname=self.host)
+
+
+def _system_ipv4_addresses(host: str, *, timeout_seconds: float = 1.0) -> list[str]:
+    """Resolve with the system resolver without allowing libc DNS to stall the caller.
+
+    getaddrinfo has no portable per-call timeout. Run it on a daemon thread and
+    bound how long this request waits; a late resolver result is safely ignored.
+    """
+    if timeout_seconds <= 0:
+        return []
+    if not _SYSTEM_DNS_RESOLUTION_SLOT.acquire(blocking=False):
+        return []
+    result_queue: queue.Queue = queue.Queue(maxsize=1)
+
+    def resolve() -> None:
+        try:
+            result_queue.put_nowait(socket.getaddrinfo(
+                host, 443, socket.AF_INET, socket.SOCK_STREAM,
+            ))
+        except Exception:
+            try:
+                result_queue.put_nowait([])
+            except queue.Full:
+                pass
+        finally:
+            _SYSTEM_DNS_RESOLUTION_SLOT.release()
+
+    resolver_thread = threading.Thread(target=resolve, name="hes-news-system-dns", daemon=True)
+    try:
+        resolver_thread.start()
+    except RuntimeError:
+        _SYSTEM_DNS_RESOLUTION_SLOT.release()
+        return []
+    try:
+        results = result_queue.get(timeout=timeout_seconds)
+    except queue.Empty:
+        return []
+    addresses = []
+    for result in results:
+        try:
+            address = result[4][0]
+            if ipaddress.ip_address(address).is_global and address not in addresses:
+                addresses.append(address)
+        except (IndexError, ValueError, TypeError):
+            continue
+    return addresses
+
+
+def _fetch_rss_payload_from_ip(url: str, address: str, *, timeout_seconds: float,
+                               max_bytes: int) -> bytes:
+    parsed = urlsplit(url)
+    if parsed.scheme != "https" or not parsed.hostname:
+        raise ValueError("only HTTPS feed URLs are accepted")
+    connection = _PinnedHTTPSConnection(
+        parsed.hostname, address, port=parsed.port or 443,
+        timeout=timeout_seconds, context=ssl.create_default_context(),
+    )
+    path = parsed.path or "/"
+    if parsed.query:
+        path += "?" + parsed.query
+    try:
+        connection.request("GET", path, headers={
+            "User-Agent": "HES-Trade-Agent-News/1.0",
+            "Accept": "application/rss+xml, application/atom+xml, application/xml",
+        })
+        response = connection.getresponse()
+        if 300 <= response.status < 400:
+            raise HTTPError(url, response.status, "redirect rejected", response.headers, None)
+        if not 200 <= response.status < 300:
+            raise HTTPError(url, response.status, response.reason, response.headers, None)
+        return response.read(max_bytes + 1)
+    finally:
+        connection.close()
+
+
+def _fetch_rss_payload_with_dns_fallback(url: str, *, timeout_seconds: float,
+                                         max_bytes: int,
+                                         dns_fallback_resolvers: Sequence[str]) -> bytes:
+    host = urlsplit(url).hostname
+    if not host:
+        raise ValueError("only HTTPS feed URLs are accepted")
+    deadline = time.monotonic() + timeout_seconds
+    system_addresses = _system_ipv4_addresses(
+        host, timeout_seconds=min(1.0, max(0.0, deadline - time.monotonic())),
+    )
+    fallback_addresses = []
+    failures = []
+    max_attempts = max(1, len(system_addresses) + 2 * len(dns_fallback_resolvers))
+    attempt_timeout = min(4.0, max(0.5, timeout_seconds / max_attempts))
+
+    def try_addresses(addresses: Sequence[str]) -> bytes | None:
+        for address in addresses:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.1:
+                break
+            try:
+                payload = _fetch_rss_payload_from_ip(
+                    url, address, timeout_seconds=min(attempt_timeout, remaining), max_bytes=max_bytes,
+                )
+                if len(payload) > max_bytes:
+                    raise ValueError("feed exceeds configured size limit")
+                return payload
+            except HTTPError as exc:
+                # Redirects and client errors are policy/source failures, not CDN failover signals.
+                if 300 <= exc.code < 500:
+                    raise ValueError(f"news source unavailable: {type(exc).__name__}") from exc
+                failures.append(type(exc).__name__)
+            except (URLError, TimeoutError, OSError, http.client.HTTPException) as exc:
+                failures.append(type(exc).__name__)
+        return None
+
+    # Prefer the host's normal resolver. Only query public fallback resolvers
+    # after every system-resolved CDN address has failed.
+    payload = try_addresses(system_addresses)
+    if payload is not None:
+        return payload
+    for resolver in dns_fallback_resolvers:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0.1:
+            break
+        try:
+            answers = _query_dns_a(
+                host, resolver, timeout_seconds=min(1.0, remaining / max(1, len(dns_fallback_resolvers))),
+            )
+            for address in answers:
+                if address not in system_addresses and address not in fallback_addresses:
+                    fallback_addresses.append(address)
+        except (OSError, ValueError) as exc:
+            failures.append(type(exc).__name__)
+    payload = try_addresses(fallback_addresses)
+    if payload is not None:
+        return payload
+    detail = failures[-1] if failures else "TimeoutError"
+    raise ValueError(f"news source unavailable: {detail}")
+
+
+def fetch_rss(url: str, *, source: str, source_id: str = "", timeout_seconds: float = 5.0,
+              max_bytes: int = 1_000_000,
+              dns_fallback_resolvers: Sequence[str] = ()) -> list[NewsItem]:
+    """Fetch one qualified RSS/Atom feed with bounded I/O and optional DNS failover.
+
+    URLs and optional public DNS fallback resolvers must come from the validated
+    operator registry. Redirects are rejected so the source host boundary holds.
     """
     if not url.startswith("https://"):
         raise ValueError("only HTTPS feed URLs are accepted")
@@ -284,17 +537,24 @@ def fetch_rss(url: str, *, source: str, source_id: str = "", timeout_seconds: fl
         raise ValueError("timeout_seconds must be between 0.1 and 15")
     if not 1024 <= max_bytes <= 2_000_000:
         raise ValueError("max_bytes must be between 1024 and 2000000")
-    request = Request(url, headers={"User-Agent": "HES-Trade-Agent-News/1.0",
-                                    "Accept": "application/rss+xml, application/atom+xml, application/xml"})
-    try:
-        # Do not follow redirects: the final host must never silently escape
-        # the operator-qualified registry host boundary.
-        with build_opener(_RejectRedirects()).open(request, timeout=timeout_seconds) as response:
-            payload = response.read(max_bytes + 1)
-    except (URLError, TimeoutError, OSError) as exc:
-        raise ValueError(f"news source unavailable: {type(exc).__name__}") from exc
-    if len(payload) > max_bytes:
-        raise ValueError("feed exceeds configured size limit")
+    if dns_fallback_resolvers:
+        payload = _fetch_rss_payload_with_dns_fallback(
+            url, timeout_seconds=timeout_seconds, max_bytes=max_bytes,
+            dns_fallback_resolvers=dns_fallback_resolvers,
+        )
+    else:
+        request = Request(url, headers={"User-Agent": "HES-Trade-Agent-News/1.0",
+                                        "Accept": "application/rss+xml, application/atom+xml, application/xml"})
+        try:
+            # Do not follow redirects: the final host must never silently escape
+            # the operator-qualified registry host boundary.
+            with build_opener(_RejectRedirects()).open(request, timeout=timeout_seconds) as response:
+                payload = response.read(max_bytes + 1)
+        except (URLError, TimeoutError, OSError) as exc:
+            raise ValueError(f"news source unavailable: {type(exc).__name__}") from exc
+        if len(payload) > max_bytes:
+            raise ValueError("feed exceeds configured size limit")
+
     payload_digest = sha256(payload).hexdigest()
     retrieved_at = _iso(datetime.now(timezone.utc))
     try:
@@ -462,6 +722,7 @@ class NewsIntelligenceBrain:
                     source_items = fetch_rss(
                         source["url"], source=source["name"], source_id=source["id"],
                         timeout_seconds=source.get("timeout_seconds", 5.0),
+                        dns_fallback_resolvers=source.get("dns_fallback_resolvers", ()),
                     )
                 items.extend(source_items)
                 published_times = [

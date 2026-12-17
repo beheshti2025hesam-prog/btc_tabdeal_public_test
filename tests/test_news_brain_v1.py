@@ -1,10 +1,14 @@
 import json
+import socket
+import struct
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from datetime import datetime, timezone
 
-from core.market_intelligence.news_brain import MarketContext, NewsIntelligenceBrain, NewsItem, fetch_rss, fetch_gate_announcements, load_source_registry, _RejectRedirects
+from core.market_intelligence.news_brain import (MarketContext, NewsIntelligenceBrain, NewsItem, fetch_rss,
+    fetch_gate_announcements, load_source_registry, _RejectRedirects, _parse_dns_a_response)
 from urllib.error import HTTPError
 from unittest.mock import patch
 
@@ -246,7 +250,9 @@ class NewsBrainTests(unittest.TestCase):
         cftc_call = next(call for call in rss_fetch.call_args_list
                          if call.kwargs["source_id"] == "cftc_general_press_releases")
         self.assertEqual(boc_call.kwargs["timeout_seconds"], 15.0)
-        self.assertEqual(cftc_call.kwargs["timeout_seconds"], 5.0)
+        self.assertEqual(boc_call.kwargs["dns_fallback_resolvers"], ["1.0.0.1", "1.1.1.1"])
+        self.assertEqual(cftc_call.kwargs["timeout_seconds"], 10.0)
+        self.assertEqual(cftc_call.kwargs["dns_fallback_resolvers"], ())
 
     def test_registry_rejects_unbounded_source_timeout(self):
         registry_path = Path(__file__).resolve().parents[1] / "config" / "news_sources_v1.json"
@@ -401,6 +407,77 @@ class NewsBrainTests(unittest.TestCase):
         self.assertEqual(clusters["mercado_bitcoin_security_incident:2026-10"], 1)
         self.assertEqual(clusters["eu_entity_crypto_theft:2026-10"], 1)
         self.assertIn("3 high-impact event cluster(s)", brief.headline)
+
+
+    def test_dns_a_response_parser_accepts_only_public_ipv4_answers(self):
+        transaction_id = 0x4A21
+        qname = b"\x03www\x07example\x03com\x00"
+        question = qname + struct.pack("!HH", 1, 1)
+        answers = b"".join(
+            b"\xc0\x0c" + struct.pack("!HHIH", 1, 1, 60, 4) + socket.inet_aton(address)
+            for address in ("10.0.0.8", "2.21.69.40")
+        )
+        packet = struct.pack("!HHHHHH", transaction_id, 0x8180, 1, 2, 0, 0) + question + answers
+        self.assertEqual(_parse_dns_a_response(packet, transaction_id, "www.example.com"), ["2.21.69.40"])
+
+    def test_system_dns_resolution_wait_is_bounded_and_limits_stuck_workers(self):
+        from core.market_intelligence import news_brain
+        with patch.object(news_brain.socket, "getaddrinfo", side_effect=lambda *args: (time.sleep(0.3), [])[1]) as resolver:
+            started = time.monotonic()
+            first = news_brain._system_ipv4_addresses("slow.example", timeout_seconds=0.03)
+            first_elapsed = time.monotonic() - started
+            started = time.monotonic()
+            second = news_brain._system_ipv4_addresses("slow.example", timeout_seconds=0.03)
+            second_elapsed = time.monotonic() - started
+        self.assertEqual(first, [])
+        self.assertEqual(second, [])
+        self.assertLess(first_elapsed, 0.15)
+        self.assertLess(second_elapsed, 0.05)
+        resolver.assert_called_once()
+
+    def test_dns_fallback_retries_next_cdn_address_after_timeout(self):
+        from core.market_intelligence import news_brain
+        payload = (b"<rss><channel><item><title>Bank of Canada test item</title>"
+                   b"<pubDate>Mon, 14 Dec 2026 10:00:00 GMT</pubDate></item></channel></rss>")
+        with (
+            patch.object(news_brain, "_query_dns_a", return_value=["203.0.113.10", "203.0.113.11"]),
+            patch.object(news_brain, "_system_ipv4_addresses", return_value=["198.51.100.12"]),
+            patch.object(news_brain, "_fetch_rss_payload_from_ip", side_effect=[TimeoutError(), payload]) as fetch,
+        ):
+            items = fetch_rss(
+                "https://example.test/feed", source="Example", source_id="example",
+                timeout_seconds=5.0, dns_fallback_resolvers=["1.0.0.1"],
+            )
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0].title, "Bank of Canada test item")
+        self.assertEqual([call.args[1] for call in fetch.call_args_list], ["198.51.100.12", "203.0.113.10"])
+
+
+    def test_dns_fallback_rejects_redirect_without_trying_another_address(self):
+        from core.market_intelligence import news_brain
+        redirect = HTTPError("https://example.test/feed", 302, "redirect", {}, None)
+        with (
+            patch.object(news_brain, "_system_ipv4_addresses", return_value=["198.51.100.12"]),
+            patch.object(news_brain, "_query_dns_a") as dns_query,
+            patch.object(news_brain, "_fetch_rss_payload_from_ip", side_effect=redirect) as fetch,
+        ):
+            with self.assertRaisesRegex(ValueError, "news source unavailable: HTTPError"):
+                fetch_rss(
+                    "https://example.test/feed", source="Example", source_id="example",
+                    timeout_seconds=5.0, dns_fallback_resolvers=["1.0.0.1"],
+                )
+        fetch.assert_called_once()
+        dns_query.assert_not_called()
+
+    def test_registry_rejects_private_dns_fallback_resolver(self):
+        registry_path = Path(__file__).resolve().parents[1] / "config" / "news_sources_v1.json"
+        registry = json.loads(registry_path.read_text(encoding="utf-8"))
+        next(source for source in registry["sources"] if source["id"] == "boc_news")["dns_fallback_resolvers"] = ["127.0.0.1"]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "registry.json"
+            path.write_text(json.dumps(registry), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "public IPv4"):
+                load_source_registry(path)
 
     def test_feed_redirects_are_rejected(self):
         class RedirectingOpener:
