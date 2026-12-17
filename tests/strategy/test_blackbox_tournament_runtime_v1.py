@@ -65,6 +65,49 @@ def _write_family_fixture(root, outcomes, candidates, *, attributed_candidates=N
     return base, journal
 
 
+def test_family_audit_requires_at_least_100_independent_oos_outcomes(tmp_path):
+    sha = "a" * 64
+    manifest_sha = "b" * 64
+    candidates, outcomes = [], []
+    # 199 TRAIN + 1 OOS = 200 total: total count alone must not pass.
+    for role, count in (("TRAIN", 199), ("OOS", 1)):
+        for i in range(count):
+            cid = f"{role.lower()}-c{i}"
+            candidates.append({
+                "event_type": "PAPER_CANDIDATE", "event_id": cid,
+                "family_id": "trend_breakout", "family_version": "family-v1",
+                "preapproval_paper_eligible": True, "execution_enabled": False,
+                "orders_placed": False, "run_id": "run-1", "source_record_sha256": "c" * 64,
+            })
+            outcomes.append({
+                "event_type": "PAPER_OUTCOME", "event_id": f"{role.lower()}-o{i}",
+                "family_id": "trend_breakout", "family_version": "family-v1", "run_id": "run-1",
+                "candidate_event_id": cid, "candidate_source_sha256": "c" * 64,
+                "source_record_sha256": "d" * 64,
+                "performance_eligible": True, "paper_fill_confirmed": True,
+                "costs_verified": True, "cost_model_status": "VERIFIED",
+                "fee_schedule_sha256": sha, "slippage_evidence_sha256": manifest_sha,
+                "net_R": 1.0, "baseline_net_R": 0.2 if role == "OOS" else None,
+                "baseline_source_sha256": "e" * 64 if role == "OOS" else None,
+                "independent_oos": role == "OOS", "chronological_purged": True,
+                "provenance_complete": True, "sample_role": role,
+                "preregistered": True, "hypothesis_status": "TESTING",
+                "preregistration_sha256": sha, "source_manifest_sha256": manifest_sha,
+                "source_hashes": {"source": sha}, "hypothesis_id": "HES-BBX-OOS-FLOOR-001",
+                "multiple_testing_family": "family-v1", "direction": "LONG",
+                "regime": "BULLISH", "unmatched": 0, "unscorable": 0,
+            })
+    _write_family_fixture(tmp_path, outcomes, candidates)
+    report = run_competition_cycle(tmp_path)
+    family = report["family_evidence_audit"]["families"]["trend_breakout"]
+    assert family["verified_eligible_outcome_count"] == 200
+    assert family["verified_train_count"] == 199
+    assert family["verified_oos_count"] == 1
+    assert "INSUFFICIENT_VERIFIED_INDEPENDENT_OOS_OUTCOMES" in family["blockers"]
+    assert report["hypotheses_tested"] == 0
+    assert report["status"] == "WAITING_FOR_PREREGISTERED_INDEPENDENT_OOS_EVIDENCE"
+
+
 def test_continuous_cycle_collects_unverified_family_rows_but_never_promotes(tmp_path):
     candidates = [{"event_type": "PAPER_CANDIDATE", "event_id": "c1", "family_id": "trend_breakout",
                    "final_gate_decision": "NO_TRADE"}]
