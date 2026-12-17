@@ -109,8 +109,8 @@ class NewsMonitorV1:
                         max_age_minutes = max_age_hours * 60
                         row["freshness_status"] = (
                             "future" if age_minutes < -NEWS_FUTURE_CLOCK_TOLERANCE_MINUTES else
-                            "fresh" if age_minutes <= HIGH_IMPACT_CONFIRMATION_WINDOW_MINUTES else
-                            "aging" if age_minutes <= max_age_minutes else "stale"
+                            "stale" if age_minutes > max_age_minutes else
+                            "fresh" if age_minutes <= HIGH_IMPACT_CONFIRMATION_WINDOW_MINUTES else "aging"
                         )
                     except (TypeError, ValueError, OverflowError):
                         row["freshness_status"] = "unknown"
