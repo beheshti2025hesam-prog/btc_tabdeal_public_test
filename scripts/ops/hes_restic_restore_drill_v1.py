@@ -264,14 +264,22 @@ def verify_restored_jsonl(restored: Path, restore_root: Path) -> str:
     state = json.loads(state_path.read_text(encoding="utf-8"))
     retained_count = state.get(contract["count_field"]) if isinstance(state, dict) else None
     poll_ms = state.get("last_trade_poll_ms") if isinstance(state, dict) else None
+    evidence = state.get(contract["evidence_field"]) if isinstance(state, dict) else None
+    returned_rows = evidence.get("returned_rows") if isinstance(evidence, dict) else None
+    evidence_poll_ms = evidence.get("trade_poll_at_ms") if isinstance(evidence, dict) else None
     if (
         not isinstance(state, dict)
         or state.get(contract["status_field"]) != contract["status_value"]
         or type(retained_count) is not int
         or retained_count != contract["count_value"]
-        or not isinstance(state.get(contract["evidence_field"]), dict)
+        or not isinstance(evidence, dict)
+        or evidence.get("kind") != "poll_marker"
+        or type(returned_rows) is not int
+        or returned_rows < 0
         or type(poll_ms) is not int
         or poll_ms <= 0
+        or type(evidence_poll_ms) is not int
+        or evidence_poll_ms != poll_ms
     ):
         raise ValueError(f"empty JSONL lacks matching zero-row observer state evidence: {state_path}")
     return "jsonl_empty_allowed:zero_retained_fill_rows"
