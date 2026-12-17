@@ -566,12 +566,11 @@ def _collect_indicator_shadow_oos_snapshot(
                     summary["validated_oos_direction_counts"].get(oos_direction, 0) + 1
                 )
                 oos_ids[variant].append(outcome_id)
-                if (
-                    outcome.get("costs_verified") is True
-                    and (outcome.get("direction") != "SHORT" or outcome.get("short_economics_validated") is True)
-                    and _finite_number(outcome.get("net_R"))
-                ):
-                    summary["economics_ready_oos_observation_count"] += 1
+                # This lane is explicitly shadow-only. A self-reported boolean
+                # cannot certify fees/slippage or make economics execution-ready.
+                # Keep the counter at zero until an independent cost verifier
+                # is wired to immutable venue/source artifacts.
+                pass
 
     for variant, summary in variant_data.items():
         summary["validated_shadow_oos_observation_ids"].sort()
@@ -682,6 +681,7 @@ def _collect_indicator_shadow_oos_snapshot(
         "validated_shadow_train_observation_count": sum(x["validated_shadow_train_observation_count"] for x in variant_data.values()),
         "validated_shadow_oos_observation_count": sum(x["validated_shadow_oos_observation_count"] for x in variant_data.values()),
         "economics_ready_oos_observation_count": sum(x["economics_ready_oos_observation_count"] for x in variant_data.values()),
+        "cost_verification_status": "NOT_AVAILABLE",
         "performance_eligible_outcome_count": 0,
         "shadow_oos_status": "OBSERVATION_ONLY_NOT_PERFORMANCE_ELIGIBLE",
         "variants": variant_data,
