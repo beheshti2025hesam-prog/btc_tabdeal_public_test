@@ -379,6 +379,16 @@ def test_news_context_chat_surfaces_veto_flags_and_suppresses_stale_items():
     assert not any(row["label"] == "Economic mechanism" for row in result["claims"])
 
 
+
+def test_news_context_chat_accepts_aging_items_as_context():
+    payload = _news_context_fixture()
+    payload["news"]["brief"]["findings"][0]["freshness"] = "aging"
+    result = build_chat_response("news source coverage", {"NEWS_CONTEXT": lambda: payload})
+    assert result["status"] == "OK"
+    assert "NEWS_ITEM_FRESHNESS_UNVERIFIED:news-event-1" not in result["uncertainties"]
+    assert any(row["label"] == "Economic mechanism" for row in result["claims"])
+
+
 def test_http_chat_routes_require_auth_and_preserve_read_only_boundary(tmp_path, monkeypatch):
     import threading
     from http.server import ThreadingHTTPServer
