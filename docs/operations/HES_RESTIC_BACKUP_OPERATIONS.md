@@ -105,3 +105,8 @@ when the same restored snapshot contains a valid observer state proving
 timestamped poll-evidence object. Every other empty JSONL journal remains a
 restore failure. This is not cost-model evidence or permission to qualify
 trades; it records the valid no-retained-fill state without fabricating rows.
+The empty-journal exception additionally requires the evidence object's
+`kind` to equal `poll_marker`, `returned_rows` to be a nonnegative integer,
+and `trade_poll_at_ms` to exactly match the positive integer
+`last_trade_poll_ms`. Missing, malformed, symlinked, or mismatched state
+evidence fails closed.
