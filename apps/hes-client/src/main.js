@@ -22,7 +22,10 @@ const messages = {
     footer2: "اجرای معامله همچنان تحت کنترل Risk Gate سمت سرور است.",
     bridgeError: "پل ارتباطی برنامه در دسترس نیست. نسخه نصب‌شده HES را اجرا کنید.",
     urlError: "فقط میزبان رسمی HES روی HTTPS با پورت ۴۴۳ یا ۸۴۴۳ مجاز است؛ بدون مسیر، پارامتر یا اطلاعات ورود.",
-    connectionError: "شروع اتصال ممکن نشد."
+    connectionError: "شروع اتصال ممکن نشد.",
+    connecting: "در حال بررسی آدرس امن و اتصال به HES…",
+    navigationPending: "درخواست اتصال پذیرفته شد؛ در انتظار باز شدن صفحه HES…",
+    navigationTimeout: "فرمان اتصال اجرا شد، اما صفحه HES باز نشد. اتصال شبکه یا گزارش خطای برنامه را بررسی می‌کنیم."
   },
   en: {
     subtitle: "Mother Agent · Secure connection", languageLabel: "Language",
@@ -37,7 +40,10 @@ const messages = {
     footer2: "Trading execution remains governed by the server-side Risk Gate.",
     bridgeError: "Native app bridge is unavailable. Open the installed HES application.",
     urlError: "Use only the approved HES HTTPS origin on port 443 or 8443, without credentials, path or query.",
-    connectionError: "Connection could not be started."
+    connectionError: "Connection could not be started.",
+    connecting: "Validating the secure address and connecting to HES…",
+    navigationPending: "Connection request accepted; waiting for the HES page…",
+    navigationTimeout: "The connection command ran, but the HES page did not open. Check network access or app diagnostics."
   },
   de: {
     subtitle: "Mother Agent · Sichere Verbindung", languageLabel: "Sprache",
@@ -52,7 +58,10 @@ const messages = {
     footer2: "Die Handelsausführung bleibt durch das serverseitige Risk Gate geschützt.",
     bridgeError: "Die native App-Schnittstelle ist nicht verfügbar. Öffnen Sie die installierte HES-App.",
     urlError: "Nur der freigegebene HES-HTTPS-Ursprung auf Port 443 oder 8443 ohne Zugangsdaten, Pfad oder Abfrage ist zulässig.",
-    connectionError: "Die Verbindung konnte nicht gestartet werden."
+    connectionError: "Die Verbindung konnte nicht gestartet werden.",
+    connecting: "Sichere Adresse wird geprüft und Verbindung zu HES wird hergestellt…",
+    navigationPending: "Verbindungsanfrage angenommen; HES-Seite wird geöffnet…",
+    navigationTimeout: "Der Verbindungsbefehl wurde ausgeführt, aber die HES-Seite wurde nicht geöffnet. Netzwerk oder App-Diagnose prüfen."
   },
   fr: {
     subtitle: "Mother Agent · Connexion sécurisée", languageLabel: "Langue",
@@ -67,7 +76,10 @@ const messages = {
     footer2: "L’exécution des transactions reste contrôlée par le Risk Gate côté serveur.",
     bridgeError: "Le pont natif de l’application est indisponible. Ouvrez l’application HES installée.",
     urlError: "Utilisez uniquement l’origine HTTPS HES approuvée sur le port 443 ou 8443, sans identifiants, chemin ni requête.",
-    connectionError: "La connexion n’a pas pu démarrer."
+    connectionError: "La connexion n’a pas pu démarrer.",
+    connecting: "Validation de l’adresse sécurisée et connexion à HES…",
+    navigationPending: "Demande acceptée ; ouverture de la page HES…",
+    navigationTimeout: "La commande a été exécutée, mais la page HES ne s’est pas ouverte. Vérifiez le réseau ou le diagnostic de l’application."
   }
 };
 
@@ -124,6 +136,17 @@ form.addEventListener("submit", async (event) => {
       // The address is non-secret; failure to persist must not block this connection.
     }
     await invoke("connect_to_server", { serverUrl });
+    status.textContent = messages[language].navigationPending;
+    // A successful native command should immediately navigate away from this
+    // local bootstrap page. If it does not, surface a visible diagnostic rather
+    // than leaving the user with a disabled button and no feedback.
+    window.setTimeout(() => {
+      const current = new URL(window.location.href);
+      if (current.protocol === "tauri:" || current.hostname === "tauri.localhost") {
+        status.textContent = messages[language].navigationTimeout;
+        button.disabled = false;
+      }
+    }, 12000);
   } catch (error) {
     status.textContent = error instanceof Error ? error.message : messages[language].connectionError;
     button.disabled = false;
