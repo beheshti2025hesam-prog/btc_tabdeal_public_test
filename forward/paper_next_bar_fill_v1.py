@@ -48,6 +48,36 @@ def _hash_id(prefix: str, value: str) -> str:
     return prefix + hashlib.sha256(value.encode("utf-8")).hexdigest()[:32]
 
 
+def paper_candidate_route_error(candidate: Any) -> str | None:
+    """Require explicit router permission for the non-live Paper-shadow lane."""
+    if not isinstance(candidate, Mapping):
+        return "PAPER_FAMILY_ROUTE_NOT_AUTHORIZED"
+    evidence = candidate.get("gate_evidence")
+    route = (
+        evidence.get("strategy_family_route")
+        if isinstance(evidence, Mapping) else None
+    )
+    if not isinstance(route, Mapping):
+        return "PAPER_FAMILY_ROUTE_NOT_AUTHORIZED"
+    if (
+        route.get("paper_candidate_generation_authorized") is not True
+        or route.get("candidate_generation_authorized") is not False
+        or route.get("execution_enabled") is not False
+        or route.get("orders_placed") is not False
+    ):
+        return "PAPER_FAMILY_ROUTE_NOT_AUTHORIZED"
+    family_id = candidate.get("strategy_family_id")
+    family_version = candidate.get("strategy_family_version")
+    if (
+        not isinstance(family_id, str) or not family_id.strip()
+        or not isinstance(family_version, str) or not family_version.strip()
+        or route.get("family_id") != family_id
+        or route.get("family_version") != family_version
+    ):
+        return "PAPER_FAMILY_ROUTE_IDENTITY_MISMATCH"
+    return None
+
+
 @dataclass(frozen=True)
 class PaperFillResult:
     status: str
@@ -137,6 +167,14 @@ class PaperNextBarFillEngineV1:
                 raise PaperLedgerError("CANDIDATE_NOT_PAPER_ELIGIBLE")
             if candidate.get("execution_enabled") is not False or candidate.get("orders_placed") is not False:
                 raise PaperLedgerError("PAPER_SAFETY_INVARIANT_NOT_CONFIRMED")
+            if (
+                candidate.get("decision_authority") is not False
+                or candidate.get("risk_gate_bypass") is not False
+            ):
+                raise PaperLedgerError("PAPER_AUTHORITY_FLAGS_INVALID")
+            route_error = paper_candidate_route_error(candidate)
+            if route_error is not None:
+                raise PaperLedgerError(route_error)
             if candidate.get("timeframe", "15m") != "15m":
                 raise PaperLedgerError("PAPER_FILL_TIMEFRAME_UNSUPPORTED")
             symbol = candidate.get("symbol")
