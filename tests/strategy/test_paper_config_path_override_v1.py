@@ -192,3 +192,23 @@ def test_paper_config_path_rejects_existing_non_regular_override(tmp_path, monke
 
     with pytest.raises(ValueError, match="PAPER_CONFIG_OVERRIDE_NOT_REGULAR_FILE"):
         evaluator.paper_lifecycle_config_path()
+
+
+def test_mother_paper_cost_loader_rejects_symlink_inside_data_root(tmp_path, monkeypatch):
+    from core.orchestration.mother_runtime_specialists_v1 import LiveMarketContextV1
+
+    data_root = tmp_path / "data"
+    forward = data_root / "forward"
+    forward.mkdir(parents=True)
+    trusted = forward / "trusted.json"
+    trusted.write_text(json.dumps({
+        "fee_fraction_per_side": 0.001,
+        "slippage_fraction_per_side": 0.0005,
+    }), encoding="utf-8")
+    configured = forward / "paper_risk_context_v1.json"
+    configured.symlink_to(trusted)
+    monkeypatch.setenv("HES_PAPER_RISK_CONTEXT_PATH", str(configured))
+
+    market = LiveMarketContextV1(data_root=data_root)
+    with pytest.raises(ValueError, match="PAPER_CONFIG_OVERRIDE_SYMLINK_FORBIDDEN"):
+        market._paper_cost_assumptions()
