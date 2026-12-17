@@ -116,23 +116,13 @@ def _costs_verified(
     expected_market_type: str | None, expected_symbol: str,
     fee_bps: Decimal, slippage_bps: Decimal,
 ) -> bool:
-    if not isinstance(evidence, Mapping):
-        return False
-    return bool(
-        evidence.get("status") == "VERIFIED"
-        and evidence.get("costs_verified") is True
-        and isinstance(expected_execution_venue, str) and expected_execution_venue
-        and evidence.get("execution_venue") == expected_execution_venue
-        and isinstance(expected_market_type, str) and expected_market_type
-        and evidence.get("market_type") == expected_market_type
-        and evidence.get("symbol") == expected_symbol
-        and _valid_sha(evidence.get("fee_schedule_sha256"))
-        and _valid_sha(evidence.get("slippage_evidence_sha256"))
-        and _decimal(evidence.get("fee_stress_bps_per_side"), "EVIDENCE_FEE_BPS") >= MIN_FEE_BPS_PER_SIDE
-        and _decimal(evidence.get("slippage_stress_bps_per_side"), "EVIDENCE_SLIPPAGE_BPS") >= MIN_SLIPPAGE_BPS_PER_SIDE
-        and fee_bps >= _decimal(evidence.get("fee_stress_bps_per_side"), "EVIDENCE_FEE_BPS")
-        and slippage_bps >= _decimal(evidence.get("slippage_stress_bps_per_side"), "EVIDENCE_SLIPPAGE_BPS")
-    )
+    """Fail closed until evidence is independently verified against source artifacts.
+
+    The current public-depth capture is a single-snapshot diagnostic and explicitly
+    does not certify a fee tier, historical slippage distribution, or all-in model.
+    Caller-supplied status flags and syntactically valid hashes are not provenance.
+    """
+    return False
 
 
 def project_closed_paper_positions(
