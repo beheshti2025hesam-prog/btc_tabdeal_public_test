@@ -32,6 +32,17 @@ CONFIG = {
 }
 
 
+def _route():
+    return {
+        "family_id": "trend_breakout",
+        "family_version": "hes-btcusdt-mtf-confirmed-breakout-v2.0.0",
+        "paper_candidate_generation_authorized": True,
+        "candidate_generation_authorized": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+
+
 def _candidate(*, candidate_id="candidate-1", side="LONG", candidate_time=1700000000):
     return {
         "candidate_event_id": candidate_id,
@@ -48,10 +59,13 @@ def _candidate(*, candidate_id="candidate-1", side="LONG", candidate_time=170000
         "orders_placed": False,
         "decision_authority": False,
         "risk_gate_bypass": False,
+        "strategy_family_id": "trend_breakout",
+        "strategy_family_version": "hes-btcusdt-mtf-confirmed-breakout-v2.0.0",
         "gate_evidence": {
             "structure": {"status": "OBSERVED", "regime": "UPTREND" if side == "LONG" else "DOWNTREND"},
             "risk": {"state": "RISK_APPROVED"},
             "confirmation": {"state": "CONFIRMED_" + side},
+            "strategy_family_route": _route(),
         },
     }
 
@@ -390,3 +404,15 @@ def test_bridge_rejects_authority_and_riskgate_bypass_flags(tmp_path):
         assert result.status == "BLOCKED"
         assert result.reason_codes == ("PAPER_AUTHORITY_FLAGS_INVALID",)
         assert snapshot.event_count == 0
+
+
+def test_bridge_rejects_candidate_without_explicit_family_paper_authorization(tmp_path):
+    ledger, bridge = _bridge(tmp_path / "paper.jsonl")
+    candidate = _candidate()
+    candidate["gate_evidence"].pop("strategy_family_route")
+
+    result = bridge.process_candidate(candidate, [_bar()])
+
+    assert result.status == "BLOCKED"
+    assert result.reason_codes == ("PAPER_FAMILY_ROUTE_NOT_AUTHORIZED",)
+    assert ledger.replay(initial_equity="10000", mark_prices={}).event_count == 0
