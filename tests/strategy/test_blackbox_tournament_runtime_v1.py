@@ -297,6 +297,7 @@ def test_family_oos_maturity_cannot_be_pooled_across_strategy_variants(tmp_path)
     assert family["variants"]["momentum_breakout"]["verified_oos_count"] == 50
     assert "STRATEGY_VARIANT:trend_confirmation:INSUFFICIENT_VERIFIED_INDEPENDENT_OOS_OUTCOMES" in family["blockers"]
     assert "STRATEGY_VARIANT:momentum_breakout:INSUFFICIENT_VERIFIED_INDEPENDENT_OOS_OUTCOMES" in family["blockers"]
+    assert any("STRATEGY_VARIANT:trend_confirmation:" in item for item in report["family_evidence_audit"]["blockers"])
     assert report["hypotheses_tested"] == 0
     assert report["status"] == "WAITING_FOR_PREREGISTERED_INDEPENDENT_OOS_EVIDENCE"
 
