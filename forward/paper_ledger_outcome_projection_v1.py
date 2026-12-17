@@ -361,6 +361,11 @@ def project_closed_paper_positions(
             "strategy_family_id": candidate.get("strategy_family_id"),
             "strategy_family_version": candidate.get("strategy_family_version"),
             "strategy_family_activation_state": candidate.get("strategy_family_activation_state"),
+            # Keep the exact preregistration binding names used by the OOS verifier.
+            # Do not reconstruct or infer these fields from a family label.
+            "family_id": candidate.get("family_id", candidate.get("strategy_family_id")),
+            "family_version": candidate.get("family_version", candidate.get("strategy_family_version")),
+            "strategy_variant_id": candidate.get("strategy_variant_id"),
             "source": expected_source,
             "symbol": expected_symbol,
             "timeframe": expected_timeframe,
@@ -403,6 +408,8 @@ def project_closed_paper_positions(
             "independent_oos": candidate.get("independent_oos"),
             "chronological_purged": candidate.get("chronological_purged"),
             "baseline_match_id": candidate.get("baseline_match_id"),
+            "baseline_policy_id": candidate.get("baseline_policy_id"),
+            "baseline_evidence_status": candidate.get("baseline_evidence_status"),
             "baseline_observed_at": candidate.get("baseline_observed_at"),
             "baseline_net_R": candidate.get("baseline_net_R"),
             "baseline_source_sha256": candidate.get("baseline_source_sha256"),
