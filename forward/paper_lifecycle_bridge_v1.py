@@ -392,7 +392,7 @@ class PaperLifecycleBridgeV1:
                 processed += 1
                 previous_open = bar_open
                 if close_result.status == "BLOCKED":
-                    raise PaperLedgerError(close_result.reason_codes[0] if close_result.reason_codes else "PAPER_CLOSE_BLOCKED")
+                    raise PaperLedgerError(close_result.reason or "PAPER_CLOSE_BLOCKED")
                 if close_result.status == "PAPER_POSITION_CLOSED":
                     closed = True
                     close_price = close_result.exit_price
