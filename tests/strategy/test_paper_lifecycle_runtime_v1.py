@@ -3,6 +3,8 @@ from datetime import datetime, timezone
 
 from forward.paper_lifecycle_runtime_v1 import run_paper_lifecycle_runtime
 from forward.paper_position_ledger_v1 import PaperPositionLedgerV1
+from core.execution.contract import ExecutionAction, ExecutionResult
+from core.execution.paper_adapter import PaperExecutionAdapter
 
 
 BASE_CONFIG = {
@@ -511,3 +513,149 @@ def test_active_evaluator_uses_existing_paths_and_wall_clock_freshness(monkeypat
     assert captured["observed_at"] == 1700000900
     assert captured["freshness_reference_at"].tzinfo is not None
     assert captured["freshness_reference_at"].utcoffset().total_seconds() == 0
+
+
+
+def test_runtime_routes_paper_entry_and_exit_through_execution_core(tmp_path):
+    config_path, candidate_path, ledger_path = setup(tmp_path)
+    write_candidates(candidate_path, [candidate()])
+    adapter = PaperExecutionAdapter()
+
+    opened = run_paper_lifecycle_runtime(
+        candidates_path=candidate_path, ledger_path=ledger_path,
+        config_path=config_path, bars=[bar()],
+        observed_at=observed(1700000900), execution_adapter=adapter,
+    )
+    assert opened.status == "TRACKING"
+    assert len(adapter.receipts) == 1
+    assert adapter.receipts[0].action == ExecutionAction.ENTER_LONG.value
+    assert adapter.receipts[0].mode == "PAPER"
+
+    exit_bar = bar(1700000900, high="106", low="99.5", close="105")
+    closed = run_paper_lifecycle_runtime(
+        candidates_path=candidate_path, ledger_path=ledger_path,
+        config_path=config_path, bars=[bar(), exit_bar],
+        observed_at=observed(1700001800), execution_adapter=adapter,
+    )
+    assert closed.status == "PAPER_POSITION_CLOSED"
+    assert len(adapter.receipts) == 2
+    assert {receipt.action for receipt in adapter.receipts} == {
+        ExecutionAction.ENTER_LONG.value, ExecutionAction.CLOSE_LONG.value,
+    }
+    assert closed.snapshot.open_positions == ()
+    assert closed.snapshot.event_count == 2
+
+
+def test_execution_core_rejection_prevents_paper_ledger_mutation(tmp_path):
+    class RejectEntryAdapter(PaperExecutionAdapter):
+        def submit(self, request):
+            return ExecutionResult(request.request_id, False, "TEST_PAPER_VETO")
+
+    config_path, candidate_path, ledger_path = setup(tmp_path)
+    write_candidates(candidate_path, [candidate()])
+    result = run_paper_lifecycle_runtime(
+        candidates_path=candidate_path, ledger_path=ledger_path,
+        config_path=config_path, bars=[bar()],
+        observed_at=observed(1700000900),
+        execution_adapter=RejectEntryAdapter(),
+    )
+    snapshot = PaperPositionLedgerV1(ledger_path).replay(
+        initial_equity="10000", mark_prices={"BTC_USDT": "102"},
+        require_marks=True,
+    )
+    assert result.status == "BLOCKED"
+    assert result.lifecycle_results[0].reason_codes == (
+        "EXECUTION_CORE_REJECTED:TEST_PAPER_VETO",
+    )
+    assert snapshot.status == "VERIFIED"
+    assert snapshot.event_count == 0
+    assert snapshot.open_positions == ()
+
+
+def test_execution_core_close_rejection_keeps_paper_position_open(tmp_path):
+    class RejectCloseAdapter(PaperExecutionAdapter):
+        def submit(self, request):
+            if request.action in (
+                ExecutionAction.CLOSE_LONG, ExecutionAction.CLOSE_SHORT,
+            ):
+                return ExecutionResult(request.request_id, False, "TEST_CLOSE_VETO")
+            return super().submit(request)
+
+    config_path, candidate_path, ledger_path = setup(tmp_path)
+    write_candidates(candidate_path, [candidate()])
+    adapter = RejectCloseAdapter()
+    opened = run_paper_lifecycle_runtime(
+        candidates_path=candidate_path, ledger_path=ledger_path,
+        config_path=config_path, bars=[bar()],
+        observed_at=observed(1700000900), execution_adapter=adapter,
+    )
+    assert opened.status == "TRACKING"
+    exit_bar = bar(1700000900, high="106", low="99.5", close="105")
+    blocked = run_paper_lifecycle_runtime(
+        candidates_path=candidate_path, ledger_path=ledger_path,
+        config_path=config_path, bars=[bar(), exit_bar],
+        observed_at=observed(1700001800), execution_adapter=adapter,
+    )
+    assert blocked.status == "BLOCKED"
+    assert blocked.snapshot.status == "VERIFIED"
+    assert len(blocked.snapshot.open_positions) == 1
+    assert blocked.snapshot.event_count == 1
+    assert blocked.lifecycle_results[0].reason_codes == (
+        "EXECUTION_CORE_REJECTED:TEST_CLOSE_VETO",
+    )
+
+
+
+def test_execution_core_exception_fails_closed_before_paper_open(tmp_path):
+    class BrokenAdapter(PaperExecutionAdapter):
+        def submit(self, request):
+            raise RuntimeError("internal detail must not escape")
+
+    config_path, candidate_path, ledger_path = setup(tmp_path)
+    write_candidates(candidate_path, [candidate()])
+    result = run_paper_lifecycle_runtime(
+        candidates_path=candidate_path, ledger_path=ledger_path,
+        config_path=config_path, bars=[bar()],
+        observed_at=observed(1700000900), execution_adapter=BrokenAdapter(),
+    )
+    snapshot = PaperPositionLedgerV1(ledger_path).replay(
+        initial_equity="10000", mark_prices={"BTC_USDT": "102"},
+        require_marks=True,
+    )
+    assert result.status == "BLOCKED"
+    assert result.lifecycle_results[0].reason_codes == (
+        "EXECUTION_CORE_ERROR:RuntimeError",
+    )
+    assert snapshot.status == "VERIFIED"
+    assert snapshot.event_count == 0
+
+
+def test_execution_core_close_does_not_report_closed_when_ledger_append_is_rejected(tmp_path, monkeypatch):
+    config_path, candidate_path, ledger_path = setup(tmp_path)
+    write_candidates(candidate_path, [candidate()])
+    adapter = PaperExecutionAdapter()
+    opened = run_paper_lifecycle_runtime(
+        candidates_path=candidate_path, ledger_path=ledger_path,
+        config_path=config_path, bars=[bar()],
+        observed_at=observed(1700000900), execution_adapter=adapter,
+    )
+    assert opened.status == "TRACKING"
+
+    def reject_close_append(self, **kwargs):
+        return False
+
+    monkeypatch.setattr(PaperPositionLedgerV1, "record_close", reject_close_append)
+    exit_bar = bar(1700000900, high="106", low="99.5", close="105")
+    blocked = run_paper_lifecycle_runtime(
+        candidates_path=candidate_path, ledger_path=ledger_path,
+        config_path=config_path, bars=[bar(), exit_bar],
+        observed_at=observed(1700001800), execution_adapter=adapter,
+    )
+
+    assert blocked.status == "BLOCKED"
+    assert blocked.lifecycle_results[0].reason_codes == (
+        "PAPER_CLOSE_EVENT_ALREADY_EXISTS",
+    )
+    assert blocked.snapshot.status == "VERIFIED"
+    assert len(blocked.snapshot.open_positions) == 1
+    assert blocked.snapshot.event_count == 1
