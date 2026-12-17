@@ -33,6 +33,10 @@ const server=http.createServer((req,res)=>{
  if(u.pathname==="/static/documentation.js"){return send(200,fs.readFileSync(path.join(root,"web/static/documentation.js")),"application/javascript");}
  if(u.pathname==="/static/documentation.css"){return send(200,fs.readFileSync(path.join(root,"web/static/documentation.css")),"text/css");}
  if(u.pathname==="/static/hes-mark.svg"){return send(200,fs.readFileSync(path.join(root,"web/static/hes-mark.svg")),"image/svg+xml");}
+ if(u.pathname==="/static/hes-official-logo.png"){return send(200,fs.readFileSync(path.join(root,"web/static/hes-official-logo.png")),"image/png");}
+ if(u.pathname==="/static/hes-official-logo.webp"){return send(200,fs.readFileSync(path.join(root,"web/static/hes-official-logo.webp")),"image/webp");}
+ if(u.pathname==="/static/hes-official-emblem.png"){return send(200,fs.readFileSync(path.join(root,"web/static/hes-official-emblem.png")),"image/png");}
+ if(u.pathname==="/static/hes-official-emblem.webp"){return send(200,fs.readFileSync(path.join(root,"web/static/hes-official-emblem.webp")),"image/webp");}
  if(u.pathname.includes("lightweight-charts.standalone.production.js")){return send(200,chartStub,"application/javascript");}
  if(u.pathname==="/api/documentation"){
   const language=u.searchParams.get("lang")||"en";
@@ -67,6 +71,13 @@ const server=http.createServer((req,res)=>{
    assert.equal(await page.evaluate(()=>typeof window.LightweightCharts?.createChart),"function");
   await page.waitForFunction(()=>document.querySelector("#technicalStatus")?.textContent==="VERIFIED");
   await page.waitForFunction(()=>document.querySelector("#message")?.textContent.startsWith("VALIDATED"));
+  await page.waitForFunction(()=>{
+   const emblem=document.querySelector("img.brand-mark");
+   const footer=document.querySelector(".hes-footer-brand img");
+   return emblem&&emblem.complete&&emblem.naturalWidth>0&&footer&&footer.complete&&footer.naturalWidth>0;
+  });
+  assert.ok((await page.locator(".copyright").textContent()).includes("SEYED HESAMEDDIN BEHESHTI SHIRAZI"));
+  assert.ok((await page.locator(".copyright").textContent()).includes("Copyright © HES Trade Agent"));
   assert.equal(await page.locator("#technicalConsensus").textContent(),"MIXED");
   assert.equal(await page.locator("#technicalSafety").textContent(),"READ ONLY · NO ORDERS");
   assert.equal(await page.locator("#technicalIndicatorRows tr").count(),39);
