@@ -345,24 +345,12 @@ def _no_trade_counterfactual_result(
         or float(baseline_net_r) != 0.0
     ):
         return {"status": "BASELINE_POLICY_NOT_NO_TRADE", "delta_R": None}
-    net_r = outcome.get("net_R")
-    if (
-        outcome.get("paper_fill_confirmed") is not True
-        or outcome.get("performance_eligible") is not True
-        or outcome.get("costs_verified") is not True
-        or isinstance(net_r, bool)
-        or not isinstance(net_r, (int, float))
-        or not math.isfinite(float(net_r))
-    ):
-        return {"status": "NOT_ECONOMICALLY_VERIFIED", "delta_R": None}
-    delta = float(net_r) - float(baseline_net_r)
-    if delta < 0:
-        status = "LOSS_AVOIDED_BY_NO_TRADE"
-    elif delta > 0:
-        status = "PROFIT_MISSED_BY_NO_TRADE"
-    else:
-        status = "NEUTRAL"
-    return {"status": status, "delta_R": delta}
+    # Paper cost verification is currently NOT_AVAILABLE. Do not let caller-
+    # supplied performance_eligible/costs_verified booleans or arbitrary hashes
+    # turn a diagnostic outcome into a verified NO-TRADE economic result.
+    # Re-enable classification only when this journal consumes the independent,
+    # immutable venue-cost verifier used by the canonical Paper outcome projector.
+    return {"status": "NOT_ECONOMICALLY_VERIFIED", "delta_R": None}
 
 def _outcome_event(
     outcome: Mapping[str, Any],
