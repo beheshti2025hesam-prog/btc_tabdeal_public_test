@@ -242,6 +242,7 @@ def test_family_oos_maturity_cannot_be_pooled_across_strategy_variants(tmp_path)
                     "family_id": "trend_breakout",
                     "family_version": "family-v1",
                     "strategy_variant_id": variant,
+                    "sample_role": role,
                     "preapproval_paper_eligible": True,
                     "execution_enabled": False,
                     "orders_placed": False,
