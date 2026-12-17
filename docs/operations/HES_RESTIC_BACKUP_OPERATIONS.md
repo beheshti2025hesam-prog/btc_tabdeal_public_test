@@ -19,6 +19,19 @@ The former 1.37 GB daily full-archive Dropbox job is retired. The full-scope Res
 
 The legacy `hes-dropbox-offsite.timer` and temporary compact-only `hes-restic-dropbox-sync.timer` are disabled. The full-scope production sync timer is enabled.
 
+## Dashboard release restore-verification compatibility
+
+The isolated Restic restore verifier accepts a named dashboard release only when
+its sidecar-verified `HES_RELEASE_MANIFEST_v1.json` is self-identifying with
+schema `hes_dashboard_release_manifest_v1`, its `release_id` matches the
+directory alias, and the protected baseline binds the exact manifest SHA-256.
+For the 2026-12-13 visual-first dashboard, the authoritative protected baseline
+is `docs/checkpoints/HES_DASHBOARD_PROTECTED_BASELINE_2026-12-13.json`.
+A shortened source-commit field is accepted only when the restored Git object
+store resolves it unambiguously to a full commit object. Manifest artifacts are
+verified separately and excluded from the protected-file tree inventory.
+Any missing, mismatched, ambiguous, or unbound identity remains fail-closed.
+
 ## Retention safety
 
 Restic retention is 7 daily, 4 weekly, 6 monthly, and 2 yearly snapshots, grouped explicitly by `host,paths`. Full 43-root snapshots and evidence-only snapshots therefore belong to separate groups. An evidence-only snapshot cannot replace or cause deletion of the full-system recovery group. Future-dated snapshots are rejected by the full-scope selector.
@@ -82,3 +95,18 @@ A separate free-tier offsite destination with sufficient available quota is stil
 ### Replacement-host signing outline
 
 Generate the Ed25519 key pair on the independent recovery host, not on the source VPS. Transfer only the public key to `/etc/hes-trade-agent/recovery-attestation.pub` on the source VPS. After a successful full-scope restore and boot smoke test, create the JSON attestation using schema `hes_replacement_host_restore_attestation_v1`, sign the exact JSON bytes with `openssl pkeyutl -sign -inkey recovery-attestation.key -rawin -in attestation.json -out attestation.sig`, and transfer the JSON plus signature to the source-side paths above. Keep the private key on the replacement host/offline escrow.
+
+### Empty optional passive-cost journal
+
+The restored helper verifier permits an empty JSONL file only for
+`/var/lib/hes-tabdeal-readonly/passive_cost_observations_v1.jsonl`, and only
+when the same restored snapshot contains a valid observer state proving
+`last_trade_poll_status=OK`, `retained_fill_rows_after_prune=0`, and a
+timestamped poll-evidence object. Every other empty JSONL journal remains a
+restore failure. This is not cost-model evidence or permission to qualify
+trades; it records the valid no-retained-fill state without fabricating rows.
+The empty-journal exception additionally requires the evidence object's
+`kind` to equal `poll_marker`, `returned_rows` to be a nonnegative integer,
+and `trade_poll_at_ms` to exactly match the positive integer
+`last_trade_poll_ms`. Missing, malformed, symlinked, or mismatched state
+evidence fails closed.
