@@ -1,0 +1,207 @@
+import hashlib
+import json
+from datetime import datetime, timezone
+
+import pytest
+
+from forward.paper_ledger_outcome_projection_v1 import (
+    PaperOutcomeProjectionError,
+    project_closed_paper_positions,
+)
+
+
+WATERMARK = 1_699_999_999
+OPEN_EPOCH = 1_700_000_000
+
+
+def _iso(epoch):
+    return datetime.fromtimestamp(epoch, timezone.utc).isoformat()
+
+
+def _candidate(*, candidate_id="candidate-1", side="LONG", candidate_time=OPEN_EPOCH, eligible=True):
+    return {
+        "schema": "hes_strategy_policy_v2_paper_candidate",
+        "event_id": candidate_id,
+        "candidate_event_id": candidate_id,
+        "candidate_time": candidate_time,
+        "observed_at": _iso(candidate_time),
+        "policy_version": "test-policy-v1",
+        "source": "gateio_public_spot",
+        "symbol": "BTC_USDT",
+        "timeframe": "15m",
+        "direction": side,
+        "entry": "100",
+        "stop_loss": "99" if side == "LONG" else "101",
+        "take_profit": "105" if side == "LONG" else "95",
+        "preapproval_paper_eligible": eligible,
+        "final_gate_decision": "NO_TRADE",
+        "strategy_family_id": "trend_breakout",
+        "strategy_family_version": "family-v1",
+        "strategy_family_activation_state": "CANDIDATE_LOCKED_NOT_ACTIVE",
+        "execution_enabled": False,
+        "orders_placed": False,
+        "run_id": "run-test",
+        "code_release_id": "release-test",
+        "run_manifest_sha256": "c" * 64,
+        "source_hashes": {"market_data": "a" * 64, "strategy_code": "b" * 64},
+    }
+
+
+def _entries(*, side="LONG", candidate_id="candidate-1", opened_epoch=OPEN_EPOCH, close_epoch=OPEN_EPOCH + 900):
+    stop = "99" if side == "LONG" else "101"
+    target = "105" if side == "LONG" else "95"
+    entry = "100.05" if side == "LONG" else "99.95"
+    exit_price = "104.95" if side == "LONG" else "95.05"
+    open_row = {
+        "schema": "hes_paper_position_event_v1",
+        "event_type": "PAPER_POSITION_OPENED",
+        "event_id": "open-event-1",
+        "position_id": "position-1",
+        "opened_at": _iso(opened_epoch),
+        "symbol": "BTC_USDT",
+        "timeframe": "15m",
+        "side": side,
+        "quantity": "10",
+        "entry_price": entry,
+        "stop_price": stop,
+        "take_profit": target,
+        "entry_fee": "1.10055",
+        "estimated_exit_cost": "1.584",
+        "source_event_id": candidate_id,
+    }
+    close_row = {
+        "schema": "hes_paper_position_event_v1",
+        "event_type": "PAPER_POSITION_CLOSED",
+        "event_id": "close-event-1",
+        "position_id": "position-1",
+        "closed_at": _iso(close_epoch),
+        "exit_price": exit_price,
+        "exit_fee": "1.15445",
+        "reason": "TAKE_PROFIT",
+    }
+    def raw(row):
+        return json.dumps(row, sort_keys=True, separators=(",", ":")).encode() + b"\n"
+    return [(open_row, raw(open_row)), (close_row, raw(close_row))]
+
+
+def _project(*, entries=None, candidate=None, watermark=WATERMARK, **kwargs):
+    return project_closed_paper_positions(
+        ledger_entries=_entries() if entries is None else entries,
+        candidate_rows=[_candidate() if candidate is None else candidate],
+        activation_watermark_epoch=watermark,
+        expected_source="gateio_public_spot",
+        expected_symbol="BTC_USDT",
+        expected_timeframe="15m",
+        fee_fraction_per_side="0.0011",
+        slippage_fraction_per_side="0.0005",
+        cost_model_evidence={
+            "status": "CONSERVATIVE_STRESS_NOT_VERIFIED",
+            "costs_verified": False,
+            "symbol": "BTC_USDT",
+            "fee_stress_bps_per_side": 11,
+            "slippage_stress_bps_per_side": 5,
+            "fee_schedule_sha256": None,
+            "slippage_evidence_sha256": None,
+        },
+        **kwargs,
+    )
+
+
+def test_only_confirmed_open_close_pair_becomes_paper_outcome():
+    row = _project()[0]
+    assert row["paper_fill_confirmed"] is True
+    assert row["outcome_semantics"] == "PAPER_NEXT_BAR_LEDGER_FILL"
+    assert row["performance_eligible"] is True
+    assert row["preapproval_paper_eligible"] is True
+    assert row["costs_verified"] is False
+    assert row["cost_model_status"] == "CONSERVATIVE_STRESS_NOT_VERIFIED"
+    assert row["fee_schedule_sha256"] is None
+    assert row["slippage_evidence_sha256"] is None
+    assert row["training_label_eligible"] is False
+    assert row["net_R"] > 0
+    assert row["net_pnl_usdt"] > 0
+    assert row["source_hashes"]["paper_open_event_sha256"] == hashlib.sha256(_entries()[0][1]).hexdigest()
+    assert row["source_hashes"]["paper_close_event_sha256"] == hashlib.sha256(_entries()[1][1]).hexdigest()
+    assert row["execution_enabled"] is False and row["orders_placed"] is False
+
+
+def test_pre_activation_ledger_history_is_never_backfilled():
+    rows = _project(watermark=OPEN_EPOCH)
+    assert rows == []
+
+
+def test_candidate_must_be_explicitly_paper_eligible():
+    with pytest.raises(PaperOutcomeProjectionError, match="PAPER_CANDIDATE_SCOPE_OR_AUTHORITY_INVALID"):
+        _project(candidate=_candidate(eligible=False))
+
+
+def test_missing_candidate_fails_closed():
+    with pytest.raises(PaperOutcomeProjectionError, match="PAPER_CANDIDATE_NOT_FOUND"):
+        project_closed_paper_positions(
+            ledger_entries=_entries(), candidate_rows=[],
+            activation_watermark_epoch=WATERMARK, expected_source="gateio_public_spot",
+            expected_symbol="BTC_USDT", expected_timeframe="15m",
+            fee_fraction_per_side="0.0011", slippage_fraction_per_side="0.0005",
+        )
+
+
+def test_cost_stress_floor_cannot_be_lowered():
+    with pytest.raises(PaperOutcomeProjectionError, match="PAPER_FEE_STRESS_FLOOR_NOT_MET"):
+        project_closed_paper_positions(
+            ledger_entries=_entries(), candidate_rows=[_candidate()],
+            activation_watermark_epoch=WATERMARK, expected_source="gateio_public_spot",
+            expected_symbol="BTC_USDT", expected_timeframe="15m",
+            fee_fraction_per_side="0.001", slippage_fraction_per_side="0.0005",
+        )
+    with pytest.raises(PaperOutcomeProjectionError, match="PAPER_SLIPPAGE_STRESS_FLOOR_NOT_MET"):
+        project_closed_paper_positions(
+            ledger_entries=_entries(), candidate_rows=[_candidate()],
+            activation_watermark_epoch=WATERMARK, expected_source="gateio_public_spot",
+            expected_symbol="BTC_USDT", expected_timeframe="15m",
+            fee_fraction_per_side="0.0011", slippage_fraction_per_side="0.0004",
+        )
+
+
+def test_cost_evidence_requires_exact_venue_market_symbol_and_hashes():
+    evidence = {
+        "status": "VERIFIED", "costs_verified": True,
+        "execution_venue": "tabdeal_fapi", "market_type": "futures",
+        "symbol": "BTC_USDT", "fee_stress_bps_per_side": 11,
+        "slippage_stress_bps_per_side": 5,
+        "fee_schedule_sha256": "d" * 64, "slippage_evidence_sha256": "e" * 64,
+    }
+    rows = project_closed_paper_positions(
+        ledger_entries=_entries(), candidate_rows=[_candidate()],
+        activation_watermark_epoch=WATERMARK, expected_source="gateio_public_spot",
+        expected_symbol="BTC_USDT", expected_timeframe="15m",
+        fee_fraction_per_side="0.0011", slippage_fraction_per_side="0.0005",
+        cost_model_evidence=evidence, expected_execution_venue="tabdeal_fapi",
+        expected_market_type="futures",
+    )
+    assert rows[0]["costs_verified"] is True
+    assert rows[0]["cost_model_status"] == "VERIFIED"
+    assert rows[0]["fee_schedule_sha256"] == "d" * 64
+    mismatch = project_closed_paper_positions(
+        ledger_entries=_entries(), candidate_rows=[_candidate()],
+        activation_watermark_epoch=WATERMARK, expected_source="gateio_public_spot",
+        expected_symbol="BTC_USDT", expected_timeframe="15m",
+        fee_fraction_per_side="0.0011", slippage_fraction_per_side="0.0005",
+        cost_model_evidence=evidence, expected_execution_venue="other-venue",
+        expected_market_type="futures",
+    )
+    assert mismatch[0]["costs_verified"] is False
+
+
+def test_duplicate_ledger_events_and_orphan_close_are_rejected():
+    entries = _entries()
+    with pytest.raises(PaperOutcomeProjectionError, match="DUPLICATE_POSITION_OPEN"):
+        _project(entries=entries + [entries[0]])
+    with pytest.raises(PaperOutcomeProjectionError, match="CLOSE_WITHOUT_OPEN"):
+        _project(entries=[entries[1]])
+
+
+def test_short_paper_outcome_is_not_marked_as_short_economics_validated():
+    row = _project(entries=_entries(side="SHORT"), candidate=_candidate(side="SHORT"))[0]
+    assert row["direction"] == "SHORT"
+    assert row["short_economics_validated"] is False
+    assert row["paper_fill_confirmed"] is True

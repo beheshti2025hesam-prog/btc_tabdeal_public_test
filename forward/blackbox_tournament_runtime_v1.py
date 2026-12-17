@@ -95,25 +95,35 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
             blockers.append("FAMILY_JOURNAL_HASH_MISMATCH")
         rows = _read_jsonl(journal) if sha_ok else []
         journal_candidate_rows = [r for r in rows if r.get("event_type") == "PAPER_CANDIDATE"]
+        journal_shadow_candidate_rows = [r for r in rows if r.get("event_type") == "SHADOW_CANDIDATE"]
         journal_outcome_rows = [r for r in rows if r.get("event_type") == "PAPER_OUTCOME"]
+        journal_shadow_outcome_rows = [r for r in rows if r.get("event_type") == "SHADOW_OUTCOME"]
         report_count_blockers = []
         if not attribution_manifest_ok:
             report_count_blockers.append("FAMILY_ATTRIBUTION_MANIFEST_MISSING")
         raw_candidate_ids = family.get("attributed_candidate_event_ids")
         raw_outcome_ids = family.get("attributed_outcome_event_ids")
+        raw_shadow_candidate_ids = family.get("attributed_shadow_candidate_event_ids", [])
+        raw_shadow_outcome_ids = family.get("attributed_shadow_outcome_event_ids", [])
+        manifests = (raw_candidate_ids, raw_outcome_ids, raw_shadow_candidate_ids, raw_shadow_outcome_ids)
         if (
-            not isinstance(raw_candidate_ids, list)
-            or not isinstance(raw_outcome_ids, list)
-            or any(not isinstance(x, str) or not x for x in raw_candidate_ids + raw_outcome_ids)
-            or len(set(raw_candidate_ids)) != len(raw_candidate_ids)
-            or len(set(raw_outcome_ids)) != len(raw_outcome_ids)
+            any(not isinstance(items, list) for items in manifests)
+            or any(
+                not isinstance(item, str) or not item
+                for items in manifests if isinstance(items, list) for item in items
+            )
+            or any(len(set(items)) != len(items) for items in manifests if isinstance(items, list))
         ):
             report_count_blockers.append("FAMILY_ATTRIBUTION_EVENT_ID_MANIFEST_INVALID")
             attributed_candidate_ids = set()
             attributed_outcome_ids = set()
+            attributed_shadow_candidate_ids = set()
+            attributed_shadow_outcome_ids = set()
         else:
             attributed_candidate_ids = set(raw_candidate_ids)
             attributed_outcome_ids = set(raw_outcome_ids)
+            attributed_shadow_candidate_ids = set(raw_shadow_candidate_ids)
+            attributed_shadow_outcome_ids = set(raw_shadow_outcome_ids)
         candidate_rows = [
             row for row in journal_candidate_rows
             if row.get("event_id") in attributed_candidate_ids
@@ -121,6 +131,14 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
         outcomes = [
             row for row in journal_outcome_rows
             if row.get("event_id") in attributed_outcome_ids
+        ]
+        shadow_candidates = [
+            row for row in journal_shadow_candidate_rows
+            if row.get("event_id") in attributed_shadow_candidate_ids
+        ]
+        shadow_outcomes = [
+            row for row in journal_shadow_outcome_rows
+            if row.get("event_id") in attributed_shadow_outcome_ids
         ]
         candidates = {}
         for candidate_row in candidate_rows:
@@ -137,10 +155,18 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
             report_count_blockers.append("JOURNAL_CANDIDATE_EVENT_COUNT_MISMATCH")
         if len(journal_outcome_rows) != int(family.get("journal_outcome_event_count", -1)):
             report_count_blockers.append("JOURNAL_OUTCOME_EVENT_COUNT_MISMATCH")
+        if len(journal_shadow_candidate_rows) != int(family.get("journal_shadow_candidate_event_count", 0) or 0):
+            report_count_blockers.append("JOURNAL_SHADOW_CANDIDATE_EVENT_COUNT_MISMATCH")
+        if len(journal_shadow_outcome_rows) != int(family.get("journal_shadow_outcome_event_count", 0) or 0):
+            report_count_blockers.append("JOURNAL_SHADOW_OUTCOME_EVENT_COUNT_MISMATCH")
         if len(candidate_rows) != int(family.get("candidate_count", -1)):
             report_count_blockers.append("ATTRIBUTED_CANDIDATE_COUNT_MISMATCH")
         if len(outcomes) != int(family.get("outcome_count", -1)):
             report_count_blockers.append("ATTRIBUTED_OUTCOME_COUNT_MISMATCH")
+        if len(shadow_candidates) != int(family.get("shadow_candidate_count", 0) or 0):
+            report_count_blockers.append("ATTRIBUTED_SHADOW_CANDIDATE_COUNT_MISMATCH")
+        if len(shadow_outcomes) != int(family.get("shadow_outcome_count", 0) or 0):
+            report_count_blockers.append("ATTRIBUTED_SHADOW_OUTCOME_COUNT_MISMATCH")
         if sum(r.get("performance_eligible") is True for r in outcomes) != int(family.get("performance_eligible_resolved", 0) or 0):
             report_count_blockers.append("PERFORMANCE_ELIGIBLE_COUNT_MISMATCH")
         eligible = []
@@ -153,8 +179,10 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
             candidate = candidates.get(candidate_id)
             if candidate is None:
                 reasons.append("CANDIDATE_LINK_MISSING")
-            elif candidate.get("final_gate_decision") not in ("LONG", "SHORT"):
-                reasons.append("CANDIDATE_NOT_GATE_APPROVED")
+            elif candidate.get("preapproval_paper_eligible") is not True:
+                reasons.append("CANDIDATE_NOT_PAPER_ELIGIBLE")
+            elif candidate.get("execution_enabled") is not False or candidate.get("orders_placed") is not False:
+                reasons.append("CANDIDATE_PAPER_SAFETY_FLAGS_INVALID")
             elif not _valid_sha(candidate.get("source_record_sha256")) or outcome.get("candidate_source_sha256") != candidate.get("source_record_sha256"):
                 reasons.append("CANDIDATE_SOURCE_HASH_LINK_INVALID")
             if not _valid_sha(outcome.get("source_record_sha256")):
@@ -165,6 +193,8 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
                 reasons.append("CANDIDATE_OUTCOME_RUN_MISMATCH")
             if outcome.get("performance_eligible") is not True:
                 reasons.append("PERFORMANCE_NOT_GATE_APPROVED")
+            if outcome.get("paper_fill_confirmed") is not True:
+                reasons.append("PAPER_FILL_NOT_CONFIRMED")
             if outcome.get("costs_verified") is not True:
                 reasons.append("EXECUTION_COSTS_UNVERIFIED")
             if outcome.get("cost_model_status") != "VERIFIED":
@@ -224,8 +254,12 @@ def collect_family_evidence_audit(data_root: str | Path) -> dict[str, Any]:
             "report_sha256": report_sha, "journal_sha256": journal_sha,
             "journal_sha256_verified": sha_ok, "candidate_count": len(candidate_rows),
             "outcome_count": len(outcomes),
+            "shadow_candidate_count": len(shadow_candidates),
+            "shadow_outcome_count": len(shadow_outcomes),
             "excluded_legacy_candidate_event_count": len(journal_candidate_rows) - len(candidate_rows),
             "excluded_legacy_outcome_event_count": len(journal_outcome_rows) - len(outcomes),
+            "excluded_legacy_shadow_candidate_event_count": len(journal_shadow_candidate_rows) - len(shadow_candidates),
+            "excluded_legacy_shadow_outcome_event_count": len(journal_shadow_outcome_rows) - len(shadow_outcomes),
             "verified_eligible_outcome_count": len(eligible),
             "verified_train_count": sum(r.get("sample_role") == "TRAIN" for r in eligible),
             "verified_oos_count": sum(r.get("sample_role") == "OOS" for r in eligible),
@@ -340,9 +374,19 @@ def _latest_hypothesis_states(path: Path) -> dict[str, dict[str, Any]]:
         if not hid:
             continue
         if row.get("event_type") == "DISCOVERY":
-            latest[hid] = {"status": "DISCOVERED", "evidence_sha256": None}
+            latest[hid] = {
+                "status": "DISCOVERED",
+                "evidence_sha256": None,
+                "preregistration_sha256": None,
+                "source_manifest_sha256": None,
+            }
         elif row.get("event_type") == "STATUS_TRANSITION":
-            latest[hid] = {"status": row.get("status"), "evidence_sha256": row.get("evidence_sha256")}
+            latest[hid] = {
+                "status": row.get("status"),
+                "evidence_sha256": row.get("evidence_sha256"),
+                "preregistration_sha256": row.get("preregistration_sha256"),
+                "source_manifest_sha256": row.get("source_manifest_sha256"),
+            }
     return latest
 
 
@@ -361,39 +405,81 @@ def run_competition_cycle(data_root: str | Path) -> dict[str, Any]:
     )
     hypothesis_ledger = base / "blackbox_hypothesis_events_v1.jsonl"
     states = _latest_hypothesis_states(hypothesis_ledger)
-    eligible_rows = [r for r in evidence_rows if states.get(r["hypothesis_id"], {}).get("status") in ("TESTING", "INCONCLUSIVE")]
+    eligible_rows = []
+    manifest_mismatch_rows = 0
+    for row in evidence_rows:
+        state = states.get(row["hypothesis_id"], {})
+        if state.get("status") not in ("PREREGISTERED", "TESTING", "INCONCLUSIVE"):
+            continue
+        if (
+            row.get("preregistration_sha256") != state.get("preregistration_sha256")
+            or row.get("source_manifest_sha256") != state.get("source_manifest_sha256")
+        ):
+            manifest_mismatch_rows += 1
+            continue
+        eligible_rows.append(row)
+
     transitions = []
-    if eligible_rows:
-        for row in eligible_rows:
-            state = states[row["hypothesis_id"]]
-            if state["status"] == "INCONCLUSIVE" and state.get("evidence_sha256") != canonical_sha256(row):
-                event = build_hypothesis_transition_event(
-                    hypothesis_id=row["hypothesis_id"], previous_status="INCONCLUSIVE",
-                    next_status="TESTING", rationale="New independently verified evidence snapshot; reopen testing.")
-                transitions.append(event)
-        if transitions:
-            append_hypothesis_events(hypothesis_ledger, transitions)
-            states = _latest_hypothesis_states(hypothesis_ledger)
-        testing = [r for r in eligible_rows if states.get(r["hypothesis_id"], {}).get("status") == "TESTING"]
-        results = evaluate_hypothesis_tournament(testing) if testing else {"results": [], "safety": {"execution_enabled": False, "orders_placed": False, "policy_mutation_enabled": False}}
-        final_events = []
-        for result in results.get("results", []):
-            if result["status"] in ("ACCEPTED", "REJECTED", "INCONCLUSIVE"):
-                final_events.append(build_hypothesis_transition_event(
-                    hypothesis_id=result["hypothesis_id"], previous_status="TESTING",
-                    next_status=result["status"], evidence_sha256=result["evidence_sha256"],
-                    rationale="Automated paired exact OOS net-R sign test with Holm correction; see immutable tournament report."))
-        if final_events:
-            append_hypothesis_events(hypothesis_ledger, final_events)
-        status = "TOURNAMENT_EVALUATED"
-    else:
-        results = {"results": [], "safety": {"execution_enabled": False, "orders_placed": False, "policy_mutation_enabled": False}}
-        status = "WAITING_FOR_PREREGISTERED_INDEPENDENT_OOS_EVIDENCE"
+    for row in eligible_rows:
+        state = states[row["hypothesis_id"]]
+        if state["status"] == "PREREGISTERED":
+            transitions.append(build_hypothesis_transition_event(
+                hypothesis_id=row["hypothesis_id"],
+                previous_status="PREREGISTERED",
+                next_status="TESTING",
+                preregistration_sha256=state["preregistration_sha256"],
+                source_manifest_sha256=state["source_manifest_sha256"],
+                rationale="First verified TRAIN/OOS evidence rows match the pinned preregistration and source manifest.",
+            ))
+        elif state["status"] == "INCONCLUSIVE" and state.get("evidence_sha256") != canonical_sha256(row):
+            transitions.append(build_hypothesis_transition_event(
+                hypothesis_id=row["hypothesis_id"],
+                previous_status="INCONCLUSIVE",
+                next_status="TESTING",
+                preregistration_sha256=state["preregistration_sha256"],
+                source_manifest_sha256=state["source_manifest_sha256"],
+                rationale="New independently verified evidence snapshot under the unchanged preregistration; reopen testing.",
+            ))
+    if transitions:
+        append_hypothesis_events(hypothesis_ledger, transitions)
+        states = _latest_hypothesis_states(hypothesis_ledger)
+
+    testing = [
+        row for row in eligible_rows
+        if states.get(row["hypothesis_id"], {}).get("status") == "TESTING"
+        and row.get("preregistration_sha256") == states[row["hypothesis_id"]].get("preregistration_sha256")
+        and row.get("source_manifest_sha256") == states[row["hypothesis_id"]].get("source_manifest_sha256")
+    ]
+    results = evaluate_hypothesis_tournament(testing) if testing else {
+        "results": [],
+        "safety": {"execution_enabled": False, "orders_placed": False, "policy_mutation_enabled": False},
+    }
+    final_events = []
+    for result in results.get("results", []):
+        if result["status"] in ("ACCEPTED", "REJECTED", "INCONCLUSIVE"):
+            state = states[result["hypothesis_id"]]
+            final_events.append(build_hypothesis_transition_event(
+                hypothesis_id=result["hypothesis_id"],
+                previous_status="TESTING",
+                next_status=result["status"],
+                evidence_sha256=result["evidence_sha256"],
+                preregistration_sha256=state["preregistration_sha256"],
+                source_manifest_sha256=state["source_manifest_sha256"],
+                rationale="Automated paired exact OOS net-R sign test with Holm correction; see immutable tournament report.",
+            ))
+    if final_events:
+        append_hypothesis_events(hypothesis_ledger, final_events)
+    status = "TOURNAMENT_EVALUATED" if testing else "WAITING_FOR_PREREGISTERED_INDEPENDENT_OOS_EVIDENCE"
     report = {
         "schema": "hes_blackbox_continuous_tournament_v1",
         "status": status, "generated_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
         "family_evidence_audit": family_audit, "evidence_collection": evidence_counts,
         "hypotheses_with_eligible_evidence": len(evidence_rows),
+        "hypothesis_state_gate": {
+            "registered_hash_matched_rows": len(eligible_rows),
+            "manifest_mismatch_rows": manifest_mismatch_rows,
+            "transitions_to_testing": sum(1 for event in transitions if event.get("previous_status") == "PREREGISTERED"),
+        },
         "hypotheses_tested": len(results.get("results", [])),
         "tournament": results,
         "safety": {"execution_enabled": False, "orders_placed": False,

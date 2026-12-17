@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Forward-only paper evaluator. No live orders."""
-import hashlib,json,sys,time,uuid
+import hashlib,json,math,sys,time,uuid
 from pathlib import Path
 from datetime import datetime,timezone
 from types import SimpleNamespace
@@ -14,8 +14,10 @@ from forward.strategy_policy_v2 import evaluate,POLICY_VERSION
 from forward.strategy_policy_gate_v1 import enforce_final_gates
 from forward.strategy_gate_pipeline_v1 import PIPELINE_VERSION, evaluate_gate_evidence
 from forward.paper_lifecycle_runtime_v1 import run_paper_lifecycle_runtime
+from forward.paper_position_ledger_v1 import PaperPositionLedgerV1
+from forward.paper_ledger_outcome_projection_v1 import project_closed_paper_positions
 from forward.forward_journal_v1 import ForwardJournalV1
-from forward.sealed_jsonl_segments_v1 import read_jsonl_records, has_sealed_segments
+from forward.sealed_jsonl_segments_v1 import read_jsonl_records, read_jsonl_entries, has_sealed_segments
 from forward.strategy_v2_run_provenance_v1 import create_run_manifest, append_run_manifest
 from forward.signal_quality_acceptance_v1 import evaluate_acceptance
 from forward.strategy_family_journal_v1 import sync_strategy_family_result_journals
@@ -26,6 +28,7 @@ MAX_SECONDS=86400
 JOURNAL=ForwardJournalV1(BASE/'trade_journal_v2.jsonl')
 RUN_MANIFEST=BASE/'strategy_policy_v2_run_manifests_v2.jsonl'
 RUN_PROVENANCE=None
+PAPER_OUTCOME_PROJECTION={"status":"NOT_RUN","projected_records":0,"new_records_appended":0,"execution_enabled":False,"orders_placed":False}
 PROVENANCE_FIELDS=('run_id','service_name','code_release_id','source_hashes','strategy_source_sha256','evaluator_source_sha256','gate_pipeline_source_sha256','entry_context_source_sha256','precision_engine_source_sha256','precision_journal_source_sha256','learning_loop_source_sha256','market_data_reader_source_sha256','acceptance_evaluator_source_sha256','provenance_module_sha256','run_manifest_sha256')
 def initialize_run_provenance():
  global RUN_PROVENANCE
@@ -36,16 +39,16 @@ def initialize_run_provenance():
 def provenance_fields():
  if RUN_PROVENANCE is None: raise RuntimeError('Strategy V2 run provenance not initialized')
  return {k:RUN_PROVENANCE[k] for k in PROVENANCE_FIELDS}
-
 def classify_decision_class(proposal_decision, final_gate_decision):
  # A directional proposal rejected by the final gate is BLOCKED, not NO_TRADE.
  if final_gate_decision in ('LONG','SHORT'): return 'APPROVED'
  if proposal_decision in ('LONG','SHORT'): return 'BLOCKED'
  return 'NO_TRADE'
 
-def classify_outcome_class(outcome, final_gate_decision):
- # Only final-gate-approved paper candidates can be scored as trade outcomes.
+def classify_outcome_class(outcome, final_gate_decision, paper_fill_confirmed=False):
+ # A trade result requires both final-gate approval and a confirmed durable Paper fill.
  if final_gate_decision not in ('LONG','SHORT'): return 'BLOCKED'
+ if paper_fill_confirmed is not True: return 'COUNTERFACTUAL_RESEARCH_ONLY'
  return {'wins':'TRADE_SUCCESS','losses':'TRADE_FAILURE','timeouts':'TRADE_NEUTRAL'}.get(str(outcome).lower(),'UNRESOLVED')
 
 def classify_block_reason(final_gate_decision, preapproval_paper_eligible):
@@ -60,20 +63,24 @@ def append(p,x):
   return False
  return True
 def sync_outcomes_to_journal():
- # Idempotently reconcile candidate and outcome ledgers into the human-auditable trade journal.
- journal=BASE/'trade_journal_v2.jsonl'
- known={row.get('event_id') for row in _read_jsonl(journal) if row.get('event_id')}
- for path,kind in ((CAND,'PAPER_CANDIDATE'),(OUT,'PAPER_OUTCOME')):
-  for row in _read_jsonl(path):
-   if kind=='PAPER_CANDIDATE':
-    candidate_id=_candidate_event_id(row)
-    event_id=candidate_id
-    event={'schema':'hes_trade_journal_paper_candidate_v1','event_id':event_id,'candidate_event_id':candidate_id,'observed_at':row.get('observed_at'),'candle_close_time':row.get('candidate_time'),'symbol':row.get('symbol','BTC_USDT'),'timeframe':'15m','direction':row.get('direction'),'decision':kind,'entry':row.get('entry'),'stop_loss':row.get('stop_loss'),'take_profit':row.get('take_profit'),'rr':row.get('rr'),'final_gate_decision':row.get('final_gate_decision'),'final_gate_reasons':row.get('final_gate_reasons',[]),'candidate_class':row.get('candidate_class') or classify_decision_class(row.get('direction'),row.get('final_gate_decision')),'block_reason_class':row.get('block_reason_class') or classify_block_reason(row.get('final_gate_decision'),row.get('preapproval_paper_eligible') is True),'preapproval_paper_eligible':row.get('preapproval_paper_eligible') is True,'entry_semantics':row.get('entry_semantics'),'strategy_family_id':row.get('strategy_family_id'),'strategy_family_version':row.get('strategy_family_version'),'strategy_family_activation_state':row.get('strategy_family_activation_state'),'source_hashes':row.get('source_hashes'),'outcome':None,'execution_enabled':False,'orders_placed':False,**{k:row[k] for k in PROVENANCE_FIELDS if k in row}}
-   else:
-    event_id=row.get('event_id') or f"hes-v2-outcome-BTC_USDT-15m-{row.get('candidate_time')}"
-    event={'schema':'hes_trade_journal_paper_outcome_v1','event_id':event_id,'candidate_event_id':row.get('candidate_event_id'),'observed_at':row.get('resolved_at'),'candidate_time':row.get('candidate_time'),'symbol':'BTC_USDT','timeframe':'15m','direction':row.get('direction'),'decision':kind,'entry':row.get('entry'),'stop_loss':row.get('stop_loss'),'take_profit':row.get('take_profit'),'outcome':row.get('outcome'),'outcome_class':row.get('outcome_class') or classify_outcome_class(row.get('outcome'),row.get('final_gate_decision')),'outcome_semantics':row.get('outcome_semantics') or ('PAPER_TRADE_OUTCOME' if row.get('final_gate_decision') in ('LONG','SHORT') else 'COUNTERFACTUAL_RESEARCH_ONLY'),'block_reason_class':row.get('block_reason_class') or classify_block_reason(row.get('final_gate_decision'),row.get('preapproval_paper_eligible') is True),'exit_time':row.get('exit_close_time'),'exit_close':row.get('exit_close'),'exit_price':row.get('exit_price'),'outcome_reason':row.get('reason'),'policy_version':row.get('policy_version',POLICY_VERSION),'preapproval_paper_eligible':row.get('preapproval_paper_eligible') is True,'entry_semantics':row.get('entry_semantics'),'strategy_family_id':row.get('strategy_family_id'),'strategy_family_version':row.get('strategy_family_version'),'strategy_family_activation_state':row.get('strategy_family_activation_state'),'source_hashes':row.get('source_hashes'),'execution_enabled':False,'orders_placed':False,**{k:row[k] for k in PROVENANCE_FIELDS if k in row}}
-   if event_id not in known:
-    append(journal,event); known.add(event_id)
+  # Idempotently mirror the canonical ledgers without relabelling Shadow rows as Paper.
+  journal=BASE/'trade_journal_v2.jsonl'
+  known={row.get('event_id') for row in _read_jsonl(journal) if row.get('event_id')}
+  for path,kind in ((CAND,'PAPER_CANDIDATE'),(OUT,'PAPER_OUTCOME')):
+   for row in _read_jsonl(path):
+    if kind=='PAPER_CANDIDATE':
+     candidate_id=_candidate_event_id(row)
+     event_id=candidate_id
+     event_kind='PAPER_CANDIDATE' if row.get('preapproval_paper_eligible') is True else 'SHADOW_CANDIDATE'
+     schema='hes_trade_journal_paper_candidate_v1' if event_kind=='PAPER_CANDIDATE' else 'hes_trade_journal_shadow_candidate_v1'
+     event={'schema':schema,'event_id':event_id,'candidate_event_id':candidate_id,'observed_at':row.get('observed_at'),'candle_close_time':row.get('candidate_time'),'symbol':row.get('symbol','BTC_USDT'),'timeframe':'15m','direction':row.get('direction'),'decision':event_kind,'entry':row.get('entry'),'stop_loss':row.get('stop_loss'),'take_profit':row.get('take_profit'),'rr':row.get('rr'),'final_gate_decision':row.get('final_gate_decision'),'final_gate_reasons':row.get('final_gate_reasons',[]),'candidate_class':row.get('candidate_class') or classify_decision_class(row.get('direction'),row.get('final_gate_decision')),'block_reason_class':row.get('block_reason_class') or classify_block_reason(row.get('final_gate_decision'),row.get('preapproval_paper_eligible') is True),'preapproval_paper_eligible':row.get('preapproval_paper_eligible') is True,'entry_semantics':row.get('entry_semantics'),'strategy_family_id':row.get('strategy_family_id'),'strategy_family_version':row.get('strategy_family_version'),'strategy_family_activation_state':row.get('strategy_family_activation_state'),'source_hashes':row.get('source_hashes'),'outcome':None,'execution_enabled':False,'orders_placed':False,**{k:row[k] for k in PROVENANCE_FIELDS if k in row}}
+    else:
+     event_id=row.get('event_id') or f"hes-v2-outcome-BTC_USDT-15m-{row.get('candidate_time')}"
+     event_kind='PAPER_OUTCOME' if row.get('paper_fill_confirmed') is True else 'SHADOW_OUTCOME'
+     schema='hes_trade_journal_paper_outcome_v1' if event_kind=='PAPER_OUTCOME' else 'hes_trade_journal_shadow_outcome_v1'
+     event={'schema':schema,'event_id':event_id,'candidate_event_id':row.get('candidate_event_id'),'observed_at':row.get('resolved_at'),'candidate_time':row.get('candidate_time'),'symbol':'BTC_USDT','timeframe':'15m','direction':row.get('direction'),'decision':event_kind,'entry':row.get('entry'),'stop_loss':row.get('stop_loss'),'take_profit':row.get('take_profit'),'outcome':row.get('outcome'),'exit_time':row.get('exit_close_time'),'exit_close':row.get('exit_close'),'exit_price':row.get('exit_price'),'outcome_reason':row.get('reason'),'policy_version':row.get('policy_version',POLICY_VERSION),'preapproval_paper_eligible':row.get('preapproval_paper_eligible') is True,'paper_fill_confirmed':row.get('paper_fill_confirmed') is True,'outcome_class':classify_outcome_class(row.get('outcome'),row.get('final_gate_decision','UNKNOWN'),row.get('paper_fill_confirmed') is True),'outcome_semantics':'PAPER_TRADE_OUTCOME' if event_kind=='PAPER_OUTCOME' else 'COUNTERFACTUAL_RESEARCH_ONLY','block_reason_class':classify_block_reason(row.get('final_gate_decision'),row.get('preapproval_paper_eligible') is True),'outcome_source_semantics':row.get('outcome_semantics'),'cost_model_status':row.get('cost_model_status'),'costs_verified':row.get('costs_verified') is True,'fee_schedule_sha256':row.get('fee_schedule_sha256'),'slippage_evidence_sha256':row.get('slippage_evidence_sha256'),'strategy_family_id':row.get('strategy_family_id'),'strategy_family_version':row.get('strategy_family_version'),'strategy_family_activation_state':row.get('strategy_family_activation_state'),'source_hashes':row.get('source_hashes'),'execution_enabled':False,'orders_placed':False,**{k:row[k] for k in PROVENANCE_FIELDS if k in row}}
+    if event_id not in known:
+     append(journal,event); known.add(event_id)
 def _candidate_event_id(row):
  # Stable identity is preferred; legacy rows get a deterministic identity from their candle.
  return str(row.get('candidate_event_id') or row.get('event_id') or
@@ -89,6 +96,20 @@ def preapproval_paper_eligibility(proposal, gate_evidence):
  # Research-only paper cohort: all observable structure/confirmation/risk checks must pass,
  # while the final policy-approval gate remains closed. This never authorizes live execution.
  reasons=[]
+ family_route=gate_evidence.get('strategy_family_route') if isinstance(gate_evidence,dict) else None
+ if not isinstance(family_route,dict):
+  reasons.append('FAMILY_ROUTE_EVIDENCE_INVALID')
+ else:
+  if (not isinstance(family_route.get('family_id'),str) or not family_route.get('family_id')
+      or not isinstance(family_route.get('family_version'),str) or not family_route.get('family_version')
+      or not isinstance(family_route.get('activation_state'),str) or not family_route.get('activation_state')):
+   reasons.append('FAMILY_ROUTE_IDENTITY_INVALID')
+  if family_route.get('paper_candidate_generation_authorized') is not True:
+   reasons.append('FAMILY_PAPER_SHADOW_NOT_AUTHORIZED')
+  if (family_route.get('candidate_generation_authorized') is not False
+      or family_route.get('execution_enabled') is not False
+      or family_route.get('orders_placed') is not False):
+   reasons.append('FAMILY_ROUTE_AUTHORITY_BOUNDARY_NOT_CONFIRMED')
  direction=getattr(proposal,'direction','NONE')
  if getattr(proposal,'decision','NO_TRADE') not in ('LONG','SHORT') or direction not in ('LONG','SHORT'):
   reasons.append('NO_DIRECTIONAL_POLICY_PROPOSAL')
@@ -196,8 +217,6 @@ def project_mother_family_candidates(*, journal_path=None, candidates_path=None,
           'strategy_family_activation_state':route.get('activation_state'),
           'family_candidate_origin':'MOTHER_STRATEGY_FAMILY_PAPER_LANE',
           'evaluation_mode':'PREAPPROVAL_PAPER_ONLY' if eligibility['eligible'] else 'RESEARCH_ONLY_PAPER',
-          'candidate_class':classify_decision_class(direction,mother.get('decision','NO_TRADE')),
-          'block_reason_class':classify_block_reason(mother.get('decision','NO_TRADE'),eligibility['eligible']),
           'preapproval_paper_eligible':eligibility['eligible'],'preapproval_paper_status':eligibility['status'],
           'preapproval_paper_reasons':eligibility['reasons'],'final_gate_decision':mother.get('decision','NO_TRADE'),
           'final_gate_reasons':mother.get('reason_codes',[]),'entry_semantics':candidate.get('entry_semantics'),
@@ -240,8 +259,7 @@ def win_rate_target_met(metrics, *, minimum_resolved=100, target_pct=90.0, cohor
  )
 
 def performance_metrics():
- # Only proposals that actually passed every operational gate count as strategy trades.
- # Prefer stable candidate IDs. Legacy timestamp matching is allowed only when unique.
+ # Stable candidate IDs are authoritative; legacy timestamp matches require uniqueness.
  candidates=_read_jsonl(CAND)
  by_id={_candidate_event_id(row):row for row in candidates if _candidate_event_id(row)}
  by_time={}
@@ -261,9 +279,14 @@ def performance_metrics():
    unmatched+=1
    continue
   linked.append((row,candidate))
- approved=[(r,c) for r,c in linked if c.get('final_gate_decision') in ('LONG','SHORT')]
- preapproval=[(r,c) for r,c in linked if c.get('final_gate_decision') not in ('LONG','SHORT') and c.get('preapproval_paper_eligible') is True]
- research=[(r,c) for r,c in linked if c.get('final_gate_decision') not in ('LONG','SHORT') and c.get('preapproval_paper_eligible') is not True]
+ approved=[(r,c) for r,c in linked if c.get('final_gate_decision') in ('LONG','SHORT')
+           and r.get('paper_fill_confirmed') is True and r.get('performance_eligible') is True]
+ preapproval=[(r,c) for r,c in linked if c.get('final_gate_decision') not in ('LONG','SHORT')
+              and c.get('preapproval_paper_eligible') is True and r.get('paper_fill_confirmed') is True]
+ preapproval_shadow=[(r,c) for r,c in linked if c.get('final_gate_decision') not in ('LONG','SHORT')
+                      and c.get('preapproval_paper_eligible') is True and r.get('paper_fill_confirmed') is not True]
+ research=[(r,c) for r,c in linked if c.get('preapproval_paper_eligible') is not True
+           and r.get('paper_fill_confirmed') is not True]
  fee=slip=0.0
  try:
   cfg=json.loads((ROOT/'forward/paper_risk_context_v1.json').read_text())
@@ -272,31 +295,41 @@ def performance_metrics():
   fee=slip=0.0
  cost_side=fee+slip
  def score(rows):
-  wins=losses=flats=timeouts=unscorable=0; net_r_values=[]; net_pnl_values=[]
+  wins=losses=flats=timeouts=unscorable=0
+  net_r_values=[]; net_pnl_per_unit_values=[]; net_pnl_usdt_values=[]
   for r,c in rows:
    outcome=str(r.get('outcome','')).lower()
-   if outcome not in ('wins','losses','timeouts'): continue
+   if outcome not in ('wins','losses','flats','timeouts'): continue
    if outcome=='timeouts': timeouts+=1
-   direction=str(r.get('direction') or c.get('direction') or '')
-   entry=r.get('entry',c.get('entry')); stop=r.get('stop_loss',c.get('stop_loss'))
-   target=r.get('take_profit',c.get('take_profit'))
-   exit_price=r.get('exit_price')
-   if exit_price is None:
-    reason=str(r.get('reason') or '')
-    if 'STOP_LOSS' in reason or 'STOP_AND_TARGET' in reason: exit_price=stop
-    elif 'TAKE_PROFIT' in reason: exit_price=target
-    else: exit_price=r.get('exit_close')
-   try:
-    entry=float(entry); stop=float(stop); exit_price=float(exit_price)
-    if entry<=0 or stop<=0 or exit_price<=0 or direction not in ('LONG','SHORT'): raise ValueError()
-   except (TypeError,ValueError):
-    unscorable+=1
-    continue
-   gross=(exit_price-entry) if direction=='LONG' else (entry-exit_price)
-   net=gross-(entry+exit_price)*cost_side
-   risk=abs(entry-stop)
-   net_r=net/risk if risk>0 else None
-   net_pnl_values.append(net)
+   if r.get('paper_fill_confirmed') is True:
+    try:
+     net=float(r['net_pnl_usdt']); net_r=float(r['net_R'])
+     if not math.isfinite(net) or not math.isfinite(net_r): raise ValueError()
+    except (KeyError,TypeError,ValueError):
+     unscorable+=1
+     continue
+    net_pnl_usdt_values.append(net)
+   else:
+    direction=str(r.get('direction') or c.get('direction') or '')
+    entry=r.get('entry',c.get('entry')); stop=r.get('stop_loss',c.get('stop_loss'))
+    target=r.get('take_profit',c.get('take_profit'))
+    exit_price=r.get('exit_price')
+    if exit_price is None:
+     reason=str(r.get('reason') or '')
+     if 'STOP_LOSS' in reason or 'STOP_AND_TARGET' in reason: exit_price=stop
+     elif 'TAKE_PROFIT' in reason: exit_price=target
+     else: exit_price=r.get('exit_close')
+    try:
+     entry=float(entry); stop=float(stop); exit_price=float(exit_price)
+     if entry<=0 or stop<=0 or exit_price<=0 or direction not in ('LONG','SHORT'): raise ValueError()
+    except (TypeError,ValueError):
+     unscorable+=1
+     continue
+    gross=(exit_price-entry) if direction=='LONG' else (entry-exit_price)
+    net=gross-(entry+exit_price)*cost_side
+    risk=abs(entry-stop)
+    net_r=net/risk if risk>0 else None
+    net_pnl_per_unit_values.append(net)
    if net_r is not None: net_r_values.append(net_r)
    if net>0: wins+=1
    elif net<0: losses+=1
@@ -306,14 +339,16 @@ def performance_metrics():
           'resolved':resolved,'win_rate_pct':round(100*wins/resolved,2) if resolved else None,
           'decisive_win_rate_pct':round(100*wins/(wins+losses),2) if wins+losses else None,
           'net_R_sum_assumption_based':round(sum(net_r_values),6) if net_r_values else None,
-          'net_pnl_per_unit_sum_assumption_based':round(sum(net_pnl_values),6) if net_pnl_values else None,
+          'net_pnl_per_unit_sum_assumption_based':round(sum(net_pnl_per_unit_values),6) if net_pnl_per_unit_values else None,
+          'net_pnl_usdt_sum_assumption_based':round(sum(net_pnl_usdt_values),6) if net_pnl_usdt_values else None,
           'unscorable_outcomes':unscorable}
- e=score(approved); pp=score(preapproval); r=score(research)
+ e=score(approved); pp=score(preapproval); pps=score(preapproval_shadow); r=score(research)
  return {'eligible_wins':e['wins'],'eligible_losses':e['losses'],'eligible_timeouts':e['timeouts'],
          'eligible_flats':e['flats'],'eligible_resolved':e['resolved'],
          'eligible_win_rate_pct':e['win_rate_pct'],'eligible_decisive_win_rate_pct':e['decisive_win_rate_pct'],
          'eligible_net_R_sum_assumption_based':e['net_R_sum_assumption_based'],
          'eligible_net_pnl_per_unit_sum_assumption_based':e['net_pnl_per_unit_sum_assumption_based'],
+         'eligible_net_pnl_usdt_sum_assumption_based':e['net_pnl_usdt_sum_assumption_based'],
          'eligible_unscorable_outcomes':e['unscorable_outcomes'],
          'preapproval_paper_outcomes':len(preapproval),'preapproval_paper_wins':pp['wins'],
          'preapproval_paper_losses':pp['losses'],'preapproval_paper_timeouts':pp['timeouts'],
@@ -321,22 +356,101 @@ def performance_metrics():
          'preapproval_paper_win_rate_pct':pp['win_rate_pct'],
          'preapproval_paper_decisive_win_rate_pct':pp['decisive_win_rate_pct'],
          'preapproval_paper_net_R_sum_assumption_based':pp['net_R_sum_assumption_based'],
+         'preapproval_paper_net_pnl_usdt_sum_assumption_based':pp['net_pnl_usdt_sum_assumption_based'],
          'preapproval_paper_unscorable_outcomes':pp['unscorable_outcomes'],
+         'preapproval_shadow_outcomes':len(preapproval_shadow),
+         'preapproval_shadow_wins':pps['wins'],'preapproval_shadow_losses':pps['losses'],
+         'preapproval_shadow_timeouts':pps['timeouts'],'preapproval_shadow_flats':pps['flats'],
+         'preapproval_shadow_resolved':pps['resolved'],
+         'preapproval_shadow_win_rate_pct':pps['win_rate_pct'],
+         'preapproval_shadow_outcome_semantics':'SHADOW_OHLC_RESEARCH_PROXY_NOT_PAPER_FILL',
+         'paper_fill_confirmed_outcomes':sum(r.get('paper_fill_confirmed') is True for r,c in linked),
          'research_only_wins':r['wins'],'research_only_losses':r['losses'],
          'research_only_timeouts':r['timeouts'],'research_only_flats':r['flats'],
          'research_only_resolved':r['resolved'],'research_only_win_rate_pct':r['win_rate_pct'],
          'research_only_net_R_sum_assumption_based':r['net_R_sum_assumption_based'],
          'excluded_rejected_outcomes':len(research),'outcome_records':len(outcomes),
-         'candidate_records':len(candidates),'preapproval_paper_candidate_records':sum(c.get('preapproval_paper_eligible') is True for c in candidates),'linked_outcome_records':len(linked),
-         'unmatched_outcome_records':unmatched,'ambiguous_legacy_timestamp_matches':ambiguous,
+         'candidate_records':len(candidates),
+         'preapproval_paper_candidate_records':sum(c.get('preapproval_paper_eligible') is True for c in candidates),
+         'linked_outcome_records':len(linked),'unmatched_outcome_records':unmatched,
+         'ambiguous_legacy_timestamp_matches':ambiguous,
          'cost_model':{'status':'ASSUMPTION_BASED' if cost_side>0 else 'UNAVAILABLE',
                        'fee_fraction_per_side':fee,'slippage_fraction_per_side':slip,
                        'cost_fraction_per_side':cost_side,
-                       'note':'Simulation assumptions only; not verified exchange/account costs.'}}
+                       'note':'Conservative simulation assumptions only; not verified exchange/account costs.'}}
+
+def sync_paper_ledger_outcomes_to_canonical():
+ global PAPER_OUTCOME_PROJECTION
+ try:
+  config_path=CODE_ROOT/'forward/paper_risk_context_v1.json'
+  config=json.loads(config_path.read_text(encoding='utf-8'))
+  bridge=config.get('paper_lifecycle_bridge',{})
+  if not isinstance(bridge,dict) or bridge.get('enabled') is not True:
+   PAPER_OUTCOME_PROJECTION={"status":"DISABLED","projected_records":0,"new_records_appended":0,"execution_enabled":False,"orders_placed":False}
+   return PAPER_OUTCOME_PROJECTION
+  watermark=bridge.get('activation_watermark_epoch')
+  ledger_path=BASE/'paper_positions.jsonl'
+  # Never create, follow or replace the operator-preinitialized Paper ledger.
+  if ledger_path.is_symlink() or not ledger_path.is_file():
+   raise ValueError("PAPER_LEDGER_MISSING_OR_UNSAFE")
+  scope=config.get('scope')
+  if not isinstance(scope,dict):
+   raise ValueError("PAPER_SCOPE_INVALID")
+  ledger=PaperPositionLedgerV1(ledger_path)
+  snapshot=ledger.replay(
+   initial_equity=config.get('initial_simulated_equity_usdt'),
+   mark_prices={},require_marks=False,
+  )
+  if snapshot.status!='VERIFIED':
+   raise ValueError("PAPER_LEDGER_REPLAY_NOT_VERIFIED")
+  candidates=read_jsonl_records(CAND) if CAND.exists() or has_sealed_segments(CAND) else []
+  entries=read_jsonl_entries(ledger_path)
+  records=project_closed_paper_positions(
+   ledger_entries=entries,
+   candidate_rows=candidates,
+   activation_watermark_epoch=watermark,
+   expected_source=scope.get('source'),
+   expected_symbol=scope.get('symbol'),
+   expected_timeframe=scope.get('timeframe'),
+   fee_fraction_per_side=config.get('fee_fraction_per_side'),
+   slippage_fraction_per_side=config.get('slippage_fraction_per_side'),
+   cost_model_evidence=config.get('cost_model_evidence'),
+   expected_execution_venue=config.get('execution_venue'),
+   expected_market_type=config.get('market_type'),
+  )
+  # Preflight the full batch before the first append; event IDs are deterministic.
+  existing={row.get('event_id'):row for row in _read_jsonl(OUT) if row.get('event_id')}
+  for row in records:
+   previous=existing.get(row.get('event_id'))
+   if previous is not None and json.dumps(previous,sort_keys=True,separators=(',',':')) != json.dumps(row,sort_keys=True,separators=(',',':')):
+    raise ValueError("PAPER_OUTCOME_EVENT_ID_CONTENT_CONFLICT")
+  appended=0
+  for row in records:
+   if append(OUT,row):
+    appended+=1
+  if records:
+   sync_outcomes_to_journal()
+  PAPER_OUTCOME_PROJECTION={
+   "status":"VERIFIED",
+   "ledger_event_count":snapshot.event_count,
+   "projected_records":len(records),
+   "new_records_appended":appended,
+   "costs_verified":all(row.get('costs_verified') is True for row in records) if records else False,
+   "execution_enabled":False,"orders_placed":False,
+  }
+ except (OSError,ValueError,TypeError,KeyError,ArithmeticError) as exc:
+  PAPER_OUTCOME_PROJECTION={
+   "status":"BLOCKED",
+   "reason_codes":[str(exc)[:160] or type(exc).__name__],
+   "projected_records":0,"new_records_appended":0,
+   "execution_enabled":False,"orders_placed":False,
+  }
+ return PAPER_OUTCOME_PROJECTION
+
 
 def run_active_paper_lifecycle_runtime(*, bars, observed_at):
- """Use the evaluator's existing candidate stream and canonical 15m bars."""
- return run_paper_lifecycle_runtime(
+ """Run the opt-in Paper bridge, then project only verified Paper ledger closes."""
+ result=run_paper_lifecycle_runtime(
   candidates_path=CAND,
   ledger_path=BASE/'paper_positions.jsonl',
   config_path=CODE_ROOT/'forward/paper_risk_context_v1.json',
@@ -344,6 +458,8 @@ def run_active_paper_lifecycle_runtime(*, bars, observed_at):
   observed_at=observed_at,
   freshness_reference_at=datetime.now(timezone.utc),
  )
+ sync_paper_ledger_outcomes_to_canonical()
+ return result
 
 def main():
  try: st=json.loads(STATE.read_text())
@@ -378,18 +494,18 @@ def main():
       candidate_event_id=t.get('candidate_event_id') or f"hes-v2-candidate-{src['symbol'] if 'src' in locals() else 'BTC_USDT'}-15m-{t['candidate_time']}"
       exit_price=float(t['stop_loss']) if sl else float(t['take_profit'])
       outcome_event_id=_outcome_event_id(candidate_event_id,'outcome')
-      outcome_record={'schema':'hes_strategy_policy_v2_paper_outcome','event_id':outcome_event_id,'candidate_event_id':candidate_event_id,'preapproval_paper_eligible':bool(t.get('preapproval_paper_eligible',False)),'policy_version':t.get('policy_version',POLICY_VERSION),'candidate_time':t['candidate_time'],'direction':t['direction'],'final_gate_decision':t.get('final_gate_decision','UNKNOWN'),'performance_eligible':t.get('final_gate_decision') in ('LONG','SHORT'),'outcome_class':classify_outcome_class(outcome,t.get('final_gate_decision','UNKNOWN')),'outcome_semantics':'PAPER_TRADE_OUTCOME' if t.get('final_gate_decision') in ('LONG','SHORT') else 'COUNTERFACTUAL_RESEARCH_ONLY','block_reason_class':classify_block_reason(t.get('final_gate_decision','UNKNOWN'),t.get('preapproval_paper_eligible') is True),'strategy_family_id':t.get('strategy_family_id'),'strategy_family_version':t.get('strategy_family_version'),'strategy_family_activation_state':t.get('strategy_family_activation_state'),'entry_semantics':t.get('entry_semantics'),'entry':t['entry'],'stop_loss':t['stop_loss'],'take_profit':t['take_profit'],'outcome':outcome,'exit_close_time':ct,'exit_close':float(b['close']),'exit_price':exit_price,'reason':reason,'resolved_at':closed_at,'source_hashes':t.get('source_hashes'),**{k:t[k] for k in PROVENANCE_FIELDS if k in t},'execution_enabled':False,'orders_placed':False}
+      outcome_record={'schema':'hes_strategy_policy_v2_paper_outcome','event_id':outcome_event_id,'candidate_event_id':candidate_event_id,'preapproval_paper_eligible':bool(t.get('preapproval_paper_eligible',False)),'policy_version':t.get('policy_version',POLICY_VERSION),'candidate_time':t['candidate_time'],'direction':t['direction'],'final_gate_decision':t.get('final_gate_decision','UNKNOWN'),'performance_eligible':False,'paper_fill_confirmed':False,'outcome_class':classify_outcome_class(outcome,t.get('final_gate_decision','UNKNOWN'),False),'block_reason_class':classify_block_reason(t.get('final_gate_decision','UNKNOWN'),t.get('preapproval_paper_eligible') is True),'outcome_semantics':'SHADOW_OHLC_RESEARCH_PROXY_NOT_PAPER_FILL','cost_model_status':'UNVERIFIED','costs_verified':False,'fee_schedule_sha256':None,'slippage_evidence_sha256':None,'training_label_eligible':False,'strategy_family_id':t.get('strategy_family_id'),'strategy_family_version':t.get('strategy_family_version'),'strategy_family_activation_state':t.get('strategy_family_activation_state'),'entry_semantics':t.get('entry_semantics'),'entry':t['entry'],'stop_loss':t['stop_loss'],'take_profit':t['take_profit'],'outcome':outcome,'exit_close_time':ct,'exit_close':float(b['close']),'exit_price':exit_price,'reason':reason,'resolved_at':closed_at,'source_hashes':t.get('source_hashes'),**{k:t[k] for k in PROVENANCE_FIELDS if k in t},'execution_enabled':False,'orders_placed':False}
       append(OUT,outcome_record)
-      append(BASE/'trade_journal_v2.jsonl',{'schema':'hes_trade_journal_paper_outcome_v1','event_id':outcome_record['event_id'],'observed_at':closed_at,'symbol':'BTC_USDT','timeframe':'15m','direction':t['direction'],'decision':'PAPER_OUTCOME','candidate_time':t['candidate_time'],'candidate_event_id':candidate_event_id,'entry':t['entry'],'stop_loss':t['stop_loss'],'take_profit':t['take_profit'],'outcome':outcome,'outcome_class':outcome_record['outcome_class'],'outcome_semantics':outcome_record['outcome_semantics'],'block_reason_class':outcome_record['block_reason_class'],'exit_time':ct,'exit_close':float(b['close']),'outcome_reason':reason,'policy_version':POLICY_VERSION,'strategy_family_id':t.get('strategy_family_id'),'strategy_family_version':t.get('strategy_family_version'),'strategy_family_activation_state':t.get('strategy_family_activation_state'),**{k:t[k] for k in PROVENANCE_FIELDS if k in t},'execution_enabled':False,'orders_placed':False})
+      append(BASE/'trade_journal_v2.jsonl',{'schema':'hes_trade_journal_shadow_outcome_v1','event_id':outcome_record['event_id'],'observed_at':closed_at,'symbol':'BTC_USDT','timeframe':'15m','direction':t['direction'],'decision':'SHADOW_OUTCOME','outcome_class':outcome_record['outcome_class'],'block_reason_class':outcome_record['block_reason_class'],'candidate_time':t['candidate_time'],'candidate_event_id':candidate_event_id,'entry':t['entry'],'stop_loss':t['stop_loss'],'take_profit':t['take_profit'],'outcome':outcome,'exit_time':ct,'exit_close':float(b['close']),'outcome_reason':reason,'policy_version':POLICY_VERSION,'strategy_family_id':t.get('strategy_family_id'),'strategy_family_version':t.get('strategy_family_version'),'strategy_family_activation_state':t.get('strategy_family_activation_state'),'paper_fill_confirmed':False,'outcome_semantics':'SHADOW_OHLC_RESEARCH_PROXY_NOT_PAPER_FILL','cost_model_status':'UNVERIFIED','costs_verified':False,'training_label_eligible':False,**{k:t[k] for k in PROVENANCE_FIELDS if k in t},'execution_enabled':False,'orders_placed':False})
       done=True;break
      if ct-t['candidate_time']>=MAX_SECONDS:
       st['timeouts']+=1
       closed_at=datetime.now(timezone.utc).isoformat()
       candidate_event_id=t.get('candidate_event_id') or f"hes-v2-candidate-{src['symbol']}-15m-{t['candidate_time']}"
       timeout_event_id=_outcome_event_id(candidate_event_id,'timeout')
-      outcome_record={'schema':'hes_strategy_policy_v2_paper_outcome','event_id':timeout_event_id,'candidate_event_id':candidate_event_id,'preapproval_paper_eligible':bool(t.get('preapproval_paper_eligible',False)),'policy_version':t.get('policy_version',POLICY_VERSION),'candidate_time':t['candidate_time'],'direction':t['direction'],'final_gate_decision':t.get('final_gate_decision','UNKNOWN'),'performance_eligible':t.get('final_gate_decision') in ('LONG','SHORT'),'outcome_class':classify_outcome_class('timeouts',t.get('final_gate_decision','UNKNOWN')),'outcome_semantics':'PAPER_TRADE_OUTCOME' if t.get('final_gate_decision') in ('LONG','SHORT') else 'COUNTERFACTUAL_RESEARCH_ONLY','block_reason_class':classify_block_reason(t.get('final_gate_decision','UNKNOWN'),t.get('preapproval_paper_eligible') is True),'strategy_family_id':t.get('strategy_family_id'),'strategy_family_version':t.get('strategy_family_version'),'strategy_family_activation_state':t.get('strategy_family_activation_state'),'entry_semantics':t.get('entry_semantics'),'outcome':'timeouts','exit_close_time':ct,'exit_close':float(b['close']),'exit_price':float(b['close']),'reason':'MAX_HOLD_24H','resolved_at':closed_at,'source_hashes':t.get('source_hashes'),**{k:t[k] for k in PROVENANCE_FIELDS if k in t},'execution_enabled':False,'orders_placed':False}
+      outcome_record={'schema':'hes_strategy_policy_v2_paper_outcome','event_id':timeout_event_id,'candidate_event_id':candidate_event_id,'preapproval_paper_eligible':bool(t.get('preapproval_paper_eligible',False)),'policy_version':t.get('policy_version',POLICY_VERSION),'candidate_time':t['candidate_time'],'direction':t['direction'],'final_gate_decision':t.get('final_gate_decision','UNKNOWN'),'performance_eligible':False,'paper_fill_confirmed':False,'outcome_class':classify_outcome_class(outcome,t.get('final_gate_decision','UNKNOWN'),False),'block_reason_class':classify_block_reason(t.get('final_gate_decision','UNKNOWN'),t.get('preapproval_paper_eligible') is True),'outcome_semantics':'SHADOW_OHLC_RESEARCH_PROXY_NOT_PAPER_FILL','cost_model_status':'UNVERIFIED','costs_verified':False,'fee_schedule_sha256':None,'slippage_evidence_sha256':None,'training_label_eligible':False,'strategy_family_id':t.get('strategy_family_id'),'strategy_family_version':t.get('strategy_family_version'),'strategy_family_activation_state':t.get('strategy_family_activation_state'),'entry_semantics':t.get('entry_semantics'),'outcome':'timeouts','exit_close_time':ct,'exit_close':float(b['close']),'exit_price':float(b['close']),'reason':'MAX_HOLD_24H','resolved_at':closed_at,'source_hashes':t.get('source_hashes'),**{k:t[k] for k in PROVENANCE_FIELDS if k in t},'execution_enabled':False,'orders_placed':False}
       append(OUT,outcome_record)
-      append(BASE/'trade_journal_v2.jsonl',{'schema':'hes_trade_journal_paper_outcome_v1','event_id':outcome_record['event_id'],'observed_at':closed_at,'symbol':'BTC_USDT','timeframe':'15m','direction':t['direction'],'decision':'PAPER_OUTCOME','candidate_time':t['candidate_time'],'candidate_event_id':candidate_event_id,'entry':t['entry'],'stop_loss':t['stop_loss'],'take_profit':t['take_profit'],'outcome':'timeouts','outcome_class':outcome_record['outcome_class'],'outcome_semantics':outcome_record['outcome_semantics'],'block_reason_class':outcome_record['block_reason_class'],'exit_time':ct,'exit_price':float(b['close']),'exit_close':float(b['close']),'outcome_reason':'MAX_HOLD_24H','policy_version':POLICY_VERSION,'strategy_family_id':t.get('strategy_family_id'),'strategy_family_version':t.get('strategy_family_version'),'strategy_family_activation_state':t.get('strategy_family_activation_state'),**{k:t[k] for k in PROVENANCE_FIELDS if k in t},'execution_enabled':False,'orders_placed':False})
+      append(BASE/'trade_journal_v2.jsonl',{'schema':'hes_trade_journal_shadow_outcome_v1','event_id':outcome_record['event_id'],'observed_at':closed_at,'symbol':'BTC_USDT','timeframe':'15m','direction':t['direction'],'decision':'SHADOW_OUTCOME','outcome_class':outcome_record['outcome_class'],'block_reason_class':outcome_record['block_reason_class'],'candidate_time':t['candidate_time'],'candidate_event_id':candidate_event_id,'entry':t['entry'],'stop_loss':t['stop_loss'],'take_profit':t['take_profit'],'outcome':'timeouts','exit_time':ct,'exit_price':float(b['close']),'exit_close':float(b['close']),'outcome_reason':'MAX_HOLD_24H','policy_version':POLICY_VERSION,'strategy_family_id':t.get('strategy_family_id'),'strategy_family_version':t.get('strategy_family_version'),'strategy_family_activation_state':t.get('strategy_family_activation_state'),'paper_fill_confirmed':False,'outcome_semantics':'SHADOW_OHLC_RESEARCH_PROXY_NOT_PAPER_FILL','cost_model_status':'UNVERIFIED','costs_verified':False,'training_label_eligible':False,**{k:t[k] for k in PROVENANCE_FIELDS if k in t},'execution_enabled':False,'orders_placed':False})
       done=True;break
     if not done:pending.append(t)
    st['active']=pending
@@ -454,9 +570,9 @@ def main():
     if proposal.decision in ('LONG','SHORT') and proposal.entry is not None:
      candidate_event_id=f"hes-v2-candidate-{src['symbol']}-15m-{now}"
      family_route=gate_evidence.get('strategy_family_route') or {}
-     t={'candidate_time':now,'candidate_event_id':candidate_event_id,'strategy_family_id':family_route.get('family_id'),'strategy_family_version':family_route.get('family_version'),'strategy_family_activation_state':family_route.get('activation_state'),'direction':proposal.direction,'entry':proposal.entry,'stop_loss':proposal.stop_loss,'take_profit':proposal.take_profit,'rr':proposal.rr,'final_gate_decision':d.decision,'final_gate_reasons':list(d.reasons),'candidate_class':classify_decision_class(proposal.decision,d.decision),'block_reason_class':classify_block_reason(d.decision,preapproval['eligible']),'preapproval_paper_eligible':preapproval['eligible'],'preapproval_paper_status':preapproval['status'],'preapproval_paper_reasons':preapproval['reasons'],**provenance_fields()}
+     t={'candidate_time':now,'candidate_event_id':candidate_event_id,'strategy_family_id':family_route.get('family_id'),'strategy_family_version':family_route.get('family_version'),'strategy_family_activation_state':family_route.get('activation_state'),'direction':proposal.direction,'entry':proposal.entry,'stop_loss':proposal.stop_loss,'take_profit':proposal.take_profit,'rr':proposal.rr,'final_gate_decision':d.decision,'final_gate_reasons':list(d.reasons),'preapproval_paper_eligible':preapproval['eligible'],'preapproval_paper_status':preapproval['status'],'preapproval_paper_reasons':preapproval['reasons'],**provenance_fields()}
      st['active'].append(t);append(CAND,{'schema':'hes_strategy_policy_v2_paper_candidate','candidate_event_id':candidate_event_id,'event_id':candidate_event_id,'evaluation_mode':'PREAPPROVAL_PAPER_ONLY','preapproval_paper_eligible':preapproval['eligible'],'preapproval_paper_status':preapproval['status'],'preapproval_paper_reasons':preapproval['reasons'],'strategy_family_id':t.get('strategy_family_id'),'strategy_family_version':t.get('strategy_family_version'),'strategy_family_activation_state':t.get('strategy_family_activation_state'),'entry_context':entry_context,'gate_evidence':gate_evidence,'final_gate_decision':d.decision,'final_gate_reasons':list(d.reasons),**t,'policy_version':POLICY_VERSION,'observed_at':datetime.now(timezone.utc).isoformat(),'source':src['source'],'symbol':src['symbol'],**provenance_fields(),'execution_enabled':False,'orders_placed':False})
-     append(BASE/'trade_journal_v2.jsonl',{'schema':'hes_trade_journal_paper_candidate_v1','event_id':candidate_event_id,'candidate_event_id':candidate_event_id,'observed_at':datetime.now(timezone.utc).isoformat(),'candle_close_time':now,'symbol':src['symbol'],'timeframe':'15m','direction':proposal.direction,'decision':'PAPER_CANDIDATE','entry':proposal.entry,'stop_loss':proposal.stop_loss,'take_profit':proposal.take_profit,'rr':proposal.rr,'quality_score':proposal.quality_score,'proposal_reasons':list(proposal.reasons),'final_gate_decision':d.decision,'final_gate_reasons':list(d.reasons),'candidate_class':classify_decision_class(proposal.decision,d.decision),'block_reason_class':classify_block_reason(d.decision,preapproval['eligible']),'preapproval_paper_eligible':preapproval['eligible'],'preapproval_paper_status':preapproval['status'],'preapproval_paper_reasons':preapproval['reasons'],'strategy_family_id':t.get('strategy_family_id'),'strategy_family_version':t.get('strategy_family_version'),'strategy_family_activation_state':t.get('strategy_family_activation_state'),'entry_context':entry_context,'gate_evidence':gate_evidence,'outcome':None,'closed_at':None,**provenance_fields(),'execution_enabled':False,'orders_placed':False})
+     append(BASE/'trade_journal_v2.jsonl',{'schema':'hes_trade_journal_paper_candidate_v1' if preapproval['eligible'] else 'hes_trade_journal_shadow_candidate_v1','event_id':candidate_event_id,'candidate_event_id':candidate_event_id,'observed_at':datetime.now(timezone.utc).isoformat(),'candle_close_time':now,'symbol':src['symbol'],'timeframe':'15m','direction':proposal.direction,'decision':'PAPER_CANDIDATE' if preapproval['eligible'] else 'SHADOW_CANDIDATE','candidate_class':classify_decision_class(proposal.decision,d.decision),'block_reason_class':classify_block_reason(d.decision,preapproval['eligible']),'entry':proposal.entry,'stop_loss':proposal.stop_loss,'take_profit':proposal.take_profit,'rr':proposal.rr,'quality_score':proposal.quality_score,'proposal_reasons':list(proposal.reasons),'final_gate_decision':d.decision,'final_gate_reasons':list(d.reasons),'preapproval_paper_eligible':preapproval['eligible'],'preapproval_paper_status':preapproval['status'],'preapproval_paper_reasons':preapproval['reasons'],'strategy_family_id':t.get('strategy_family_id'),'strategy_family_version':t.get('strategy_family_version'),'strategy_family_activation_state':t.get('strategy_family_activation_state'),'entry_context':entry_context,'gate_evidence':gate_evidence,'outcome':None,'closed_at':None,**provenance_fields(),'execution_enabled':False,'orders_placed':False})
     st['last_seen']=now
    resolved=st['wins']+st['losses'];wr=round(100*st['wins']/resolved,2) if resolved else None
    pm=performance_metrics()

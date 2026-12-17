@@ -24,6 +24,10 @@ from .paper_position_ledger_v1 import (
 )
 
 
+MIN_FEE_FRACTION_PER_SIDE = Decimal("0.0011")  # 11 bps conservative stress floor
+MIN_SLIPPAGE_FRACTION_PER_SIDE = Decimal("0.0005")  # 5 bps conservative stress floor
+
+
 def _d(value: Any, name: str, *, zero: bool = False) -> Decimal:
     try:
         result = as_finite_decimal(value, allow_string=True)
@@ -109,6 +113,10 @@ class PaperNextBarFillEngineV1:
         self.risk_fraction = _d(self.config.get("risk_fraction_per_trade"), "RISK_FRACTION")
         self.fee = _d(self.config.get("fee_fraction_per_side"), "FEE_FRACTION", zero=True)
         self.slippage = _d(self.config.get("slippage_fraction_per_side"), "SLIPPAGE_FRACTION", zero=True)
+        if self.fee < MIN_FEE_FRACTION_PER_SIDE:
+            raise PaperLedgerError("PAPER_FEE_STRESS_FLOOR_NOT_MET")
+        if self.slippage < MIN_SLIPPAGE_FRACTION_PER_SIDE:
+            raise PaperLedgerError("PAPER_SLIPPAGE_STRESS_FLOOR_NOT_MET")
         self.rr_minimum = _d(self.config.get("rr_minimum"), "RR_MINIMUM")
         self.max_notional = _d(self.config.get("max_notional_fraction"), "MAX_NOTIONAL_FRACTION")
         if self.fee > Decimal("0.02") or self.slippage > Decimal("0.02"):

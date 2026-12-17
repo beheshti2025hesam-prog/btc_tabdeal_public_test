@@ -122,10 +122,42 @@ def test_directional_family_context_is_hashed_and_remains_non_authorizing(monkey
     assert context['direction']=='LONG'
     assert verify_strategy_family_context(context, now=datetime.fromtimestamp(now, timezone.utc))==(True, None)
     assert context['candidate_generation_authorized'] is False
+    assert r['strategy_family_route']['paper_candidate_generation_authorized'] is True
     assert context['confirmation_approved'] is False
     assert context['risk_approved'] is False
     assert context['execution_enabled'] is False and context['orders_placed'] is False
     assert r['final_decision']=='NO_TRADE'
+
+
+def test_range_family_route_never_grants_paper_shadow_authority(monkeypatch):
+    import forward.strategy_gate_pipeline_v1 as pipeline
+
+    def fake_structure(rows, observed_at):
+        return {
+            "observed_at": observed_at.isoformat(), "status": "OBSERVED",
+            "regime": "RANGE", "labels": ["HH", "LH", "LL"],
+            "swing_count": 4, "last_swing_high": "110", "last_swing_low": "98",
+            "events": [], "event_evidence": [],
+            "event_freshness_policy_status": "NOT_APPROVED_PENDING_DATA_VALIDATION",
+            "policy_note": "test-only range fixture",
+        }
+
+    monkeypatch.setattr(pipeline, "inspect_structure", fake_structure)
+    proposal = PolicyDecision(
+        POLICY_VERSION, "SHORT", "SHORT", 100, 100.0, 101.0, 97.0, 3.0,
+        ("TEST",), {"policy": "PASS"},
+    )
+    rows = candles()
+    result = pipeline.evaluate_gate_evidence(
+        proposal=proposal, rows_15m=rows, frames={"15m": rows, "1h": rows, "4h": rows},
+        source="gateio_public_spot", symbol="BTC_USDT", observed_at=rows[-1]["close_time"],
+    )
+    route = result["strategy_family_route"]
+    assert route["family_id"] == "range_mean_reversion"
+    assert route["activation_state"] == "RESEARCH_ONLY_NOT_ACTIVE"
+    assert route["paper_candidate_generation_authorized"] is False
+    assert route["candidate_generation_authorized"] is False
+    assert route["execution_enabled"] is False and route["orders_placed"] is False
 
 
 def test_family_routing_is_replay_equivalent_for_all_gate_decisions(monkeypatch):

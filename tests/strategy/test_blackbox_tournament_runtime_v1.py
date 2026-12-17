@@ -2,11 +2,14 @@ import hashlib
 import json
 from pathlib import Path
 
+import pytest
+
 from forward.blackbox_experience_memory_v1 import (
     append_hypothesis_events, build_hypothesis_event, build_hypothesis_transition_event,
     canonical_sha256,
 )
 from forward.blackbox_tournament_runtime_v1 import run_competition_cycle
+import forward.blackbox_tournament_runtime_v1 as runtime
 
 
 def _sha(path):
@@ -16,11 +19,22 @@ def _sha(path):
 def _write_family_fixture(root, outcomes, candidates, *, attributed_candidates=None, attributed_outcomes=None):
     base = root / "data" / "forward"
     base.mkdir(parents=True, exist_ok=True)
+    for row in candidates:
+        if row.get("event_type") == "PAPER_CANDIDATE":
+            row.setdefault("preapproval_paper_eligible", True)
+            row.setdefault("execution_enabled", False)
+            row.setdefault("orders_placed", False)
+        elif row.get("event_type") == "SHADOW_CANDIDATE":
+            row.setdefault("preapproval_paper_eligible", False)
     family_id = "trend_breakout"
     journal = base / "strategy_family_trend_breakout_results_v1.jsonl"
     journal.write_text("".join(json.dumps(x, sort_keys=True) + "\n" for x in candidates + outcomes))
-    attributed_candidates = candidates if attributed_candidates is None else attributed_candidates
-    attributed_outcomes = outcomes if attributed_outcomes is None else attributed_outcomes
+    paper_candidates = [x for x in candidates if x.get("event_type") == "PAPER_CANDIDATE"]
+    shadow_candidates = [x for x in candidates if x.get("event_type") == "SHADOW_CANDIDATE"]
+    paper_outcomes = [x for x in outcomes if x.get("event_type") == "PAPER_OUTCOME"]
+    shadow_outcomes = [x for x in outcomes if x.get("event_type") == "SHADOW_OUTCOME"]
+    attributed_candidates = paper_candidates if attributed_candidates is None else attributed_candidates
+    attributed_outcomes = paper_outcomes if attributed_outcomes is None else attributed_outcomes
     report = {
         "schema": "hes_strategy_family_results_report_v1",
         "attribution_schema_version": "hes-family-attribution-manifest-v2",
@@ -30,12 +44,19 @@ def _write_family_fixture(root, outcomes, candidates, *, attributed_candidates=N
                 "family_id": family_id, "family_version": "family-v1",
                 "journal_file": journal.name, "journal_sha256": _sha(journal),
                 "journal_event_count": len(candidates) + len(outcomes),
-                "journal_candidate_event_count": len(candidates),
-                "journal_outcome_event_count": len(outcomes),
+                "journal_candidate_event_count": len(paper_candidates),
+                "journal_shadow_candidate_event_count": len(shadow_candidates),
+                "journal_outcome_event_count": len(paper_outcomes),
+                "journal_shadow_outcome_event_count": len(shadow_outcomes),
                 "attributed_candidate_event_ids": [x["event_id"] for x in attributed_candidates],
+                "attributed_shadow_candidate_event_ids": [x["event_id"] for x in shadow_candidates],
                 "attributed_outcome_event_ids": [x["event_id"] for x in attributed_outcomes],
-                "candidate_count": len(attributed_candidates), "outcome_count": len(attributed_outcomes),
-                "performance_eligible_resolved": sum(x.get("performance_eligible") is True for x in outcomes),
+                "attributed_shadow_outcome_event_ids": [x["event_id"] for x in shadow_outcomes],
+                "candidate_count": len(attributed_candidates),
+                "shadow_candidate_count": len(shadow_candidates),
+                "outcome_count": len(attributed_outcomes),
+                "shadow_outcome_count": len(shadow_outcomes),
+                "performance_eligible_resolved": sum(x.get("performance_eligible") is True for x in paper_outcomes),
                 "execution_enabled": False, "orders_placed": False,
             }
         },
@@ -83,10 +104,14 @@ def test_paired_oos_tournament_accepts_only_preregistered_verified_evidence(tmp_
     ledger = base / "blackbox_hypothesis_events_v1.jsonl"
     append_hypothesis_events(ledger, [discovery])
     append_hypothesis_events(ledger, [
-        build_hypothesis_transition_event(hypothesis_id=hypothesis_id, previous_status="DISCOVERED",
-                                          next_status="PREREGISTERED"),
-        build_hypothesis_transition_event(hypothesis_id=hypothesis_id, previous_status="PREREGISTERED",
-                                          next_status="TESTING"),
+        build_hypothesis_transition_event(
+            hypothesis_id=hypothesis_id,
+            previous_status="DISCOVERED",
+            next_status="PREREGISTERED",
+            preregistration_sha256=sha,
+            source_manifest_sha256=manifest_sha,
+            rationale="Pin the hypothesis protocol and independent source manifest.",
+        ),
     ])
     candidates, outcomes = [], []
     for role, count in (("TRAIN", 100), ("OOS", 100)):
@@ -94,14 +119,15 @@ def test_paired_oos_tournament_accepts_only_preregistered_verified_evidence(tmp_
             cid = f"{role.lower()}-c{i}"
             candidates.append({"event_type": "PAPER_CANDIDATE", "event_id": cid,
                                "family_id": "trend_breakout", "family_version": "family-v1",
-                               "final_gate_decision": "LONG", "run_id": "run-1",
-                               "source_record_sha256": "c" * 64})
+                               "final_gate_decision": "NO_TRADE", "preapproval_paper_eligible": True,
+                               "execution_enabled": False, "orders_placed": False,
+                               "run_id": "run-1", "source_record_sha256": "c" * 64})
             row = {
                 "event_type": "PAPER_OUTCOME", "event_id": f"{role.lower()}-o{i}",
                 "family_id": "trend_breakout", "family_version": "family-v1", "run_id": "run-1",
                 "candidate_event_id": cid, "candidate_source_sha256": "c" * 64,
                 "source_record_sha256": "d" * 64,
-                "performance_eligible": True, "costs_verified": True,
+                "performance_eligible": True, "paper_fill_confirmed": True, "costs_verified": True,
                 "cost_model_status": "VERIFIED", "fee_schedule_sha256": sha,
                 "slippage_evidence_sha256": manifest_sha,
                 "baseline_source_sha256": "e" * 64 if role == "OOS" else None,
@@ -121,15 +147,72 @@ def test_paired_oos_tournament_accepts_only_preregistered_verified_evidence(tmp_
     report = run_competition_cycle(tmp_path)
     assert report["status"] == "TOURNAMENT_EVALUATED"
     assert report["hypotheses_tested"] == 1
+    assert report["hypothesis_state_gate"]["transitions_to_testing"] == 1
     assert report["family_evidence_audit"]["families"]["trend_breakout"]["candidate_count"] == 200
     result = report["tournament"]["results"][0]
     assert result["status"] == "ACCEPTED"
     assert result["holm_adjusted_p_value"] <= 0.05
     rows = [json.loads(x) for x in ledger.read_text().splitlines()]
+    assert rows[-2]["event_type"] == "STATUS_TRANSITION"
+    assert rows[-2]["status"] == "TESTING"
+    assert rows[-2]["preregistration_sha256"] == sha
+    assert rows[-2]["source_manifest_sha256"] == manifest_sha
     assert rows[-1]["event_type"] == "STATUS_TRANSITION"
     assert rows[-1]["status"] == "ACCEPTED"
+    assert rows[-1]["preregistration_sha256"] == sha
+    assert rows[-1]["source_manifest_sha256"] == manifest_sha
     assert report["safety"]["execution_enabled"] is False
     assert report["safety"]["policy_mutation_enabled"] is False
+
+def test_shadow_candidates_and_outcomes_are_counted_but_never_qualified(tmp_path):
+    candidates = [{
+        "event_type": "SHADOW_CANDIDATE", "event_id": "shadow-c1",
+        "family_id": "trend_breakout", "final_gate_decision": "NO_TRADE",
+    }]
+    outcomes = [{
+        "event_type": "SHADOW_OUTCOME", "event_id": "shadow-o1",
+        "family_id": "trend_breakout", "candidate_event_id": "shadow-c1",
+        "paper_fill_confirmed": False, "performance_eligible": False,
+        "outcome_semantics": "SHADOW_OHLC_RESEARCH_PROXY_NOT_PAPER_FILL",
+    }]
+    _write_family_fixture(tmp_path, outcomes, candidates)
+    report = run_competition_cycle(tmp_path)
+    family = report["family_evidence_audit"]["families"]["trend_breakout"]
+    assert family["candidate_count"] == 0
+    assert family["outcome_count"] == 0
+    assert family["shadow_candidate_count"] == 1
+    assert family["shadow_outcome_count"] == 1
+    assert report["family_evidence_audit"]["eligible_outcomes"] == 0
+    assert report["hypotheses_tested"] == 0
+    assert report["status"] == "WAITING_FOR_PREREGISTERED_INDEPENDENT_OOS_EVIDENCE"
+
+
+def test_paper_outcome_without_explicit_fill_confirmation_is_rejected(tmp_path):
+    candidate = {
+        "event_type": "PAPER_CANDIDATE", "event_id": "paper-c1",
+        "family_id": "trend_breakout", "family_version": "family-v1",
+        "final_gate_decision": "LONG", "run_id": "run-1",
+        "source_record_sha256": "c" * 64,
+    }
+    outcome = {
+        "event_type": "PAPER_OUTCOME", "event_id": "paper-o1",
+        "family_id": "trend_breakout", "family_version": "family-v1",
+        "run_id": "run-1", "candidate_event_id": "paper-c1",
+        "candidate_source_sha256": "c" * 64, "source_record_sha256": "d" * 64,
+        "performance_eligible": True, "costs_verified": True, "cost_model_status": "VERIFIED",
+        "fee_schedule_sha256": "a" * 64, "slippage_evidence_sha256": "b" * 64,
+        "net_R": 1.0, "sample_role": "TRAIN", "chronological_purged": True,
+        "provenance_complete": True, "preregistered": True, "hypothesis_status": "TESTING",
+        "preregistration_sha256": "a" * 64, "source_manifest_sha256": "b" * 64,
+        "source_hashes": {"source": "a" * 64}, "direction": "LONG",
+    }
+    _write_family_fixture(tmp_path, [outcome], [candidate])
+    report = run_competition_cycle(tmp_path)
+    family = report["family_evidence_audit"]["families"]["trend_breakout"]
+    assert family["verified_eligible_outcome_count"] == 0
+    assert family["rejection_reason_counts"]["PAPER_FILL_NOT_CONFIRMED"] == 1
+    assert report["hypotheses_tested"] == 0
+
 
 def test_tournament_rejects_rows_that_fail_family_audit_even_if_local_flags_pass(tmp_path):
     base = tmp_path / "data" / "forward"
@@ -152,10 +235,14 @@ def test_tournament_rejects_rows_that_fail_family_audit_even_if_local_flags_pass
     ledger = base / "blackbox_hypothesis_events_v1.jsonl"
     append_hypothesis_events(ledger, [discovery])
     append_hypothesis_events(ledger, [
-        build_hypothesis_transition_event(hypothesis_id=hypothesis_id, previous_status="DISCOVERED",
-                                          next_status="PREREGISTERED"),
-        build_hypothesis_transition_event(hypothesis_id=hypothesis_id, previous_status="PREREGISTERED",
-                                          next_status="TESTING"),
+        build_hypothesis_transition_event(
+            hypothesis_id=hypothesis_id,
+            previous_status="DISCOVERED",
+            next_status="PREREGISTERED",
+            preregistration_sha256=sha,
+            source_manifest_sha256=manifest_sha,
+            rationale="Pin the hypothesis protocol and independent source manifest.",
+        ),
     ])
 
     candidates, outcomes = [], []
@@ -195,8 +282,69 @@ def test_tournament_rejects_rows_that_fail_family_audit_even_if_local_flags_pass
     assert report["family_evidence_audit"]["eligible_outcomes"] == 0
     assert report["hypotheses_tested"] == 0
     assert report["status"] == "WAITING_FOR_PREREGISTERED_INDEPENDENT_OOS_EVIDENCE"
+    assert report["hypothesis_state_gate"]["transitions_to_testing"] == 0
+    ledger_rows = [json.loads(line) for line in ledger.read_text().splitlines()]
+    assert ledger_rows[-1]["status"] == "PREREGISTERED"
     assert report["safety"]["policy_mutation_enabled"] is False
     assert report["safety"]["execution_enabled"] is False
+
+
+@pytest.mark.parametrize("mismatch_field", ["preregistration_sha256", "source_manifest_sha256"])
+def test_preregistered_manifest_mismatch_does_not_enter_testing(tmp_path, monkeypatch, mismatch_field):
+    base = tmp_path / "data" / "forward"
+    base.mkdir(parents=True)
+    hypothesis_id = "HES-BBX-MANIFEST-MISMATCH-001"
+    prereg_sha = "a" * 64
+    source_sha = "b" * 64
+    discovery = build_hypothesis_event(
+        hypothesis_id=hypothesis_id,
+        family_id="trend_breakout",
+        statement="A fixed hypothesis with a pinned preregistration.",
+        discovery_window={"start": "2026-01-01T00:00:00+00:00", "end": "2026-06-30T00:00:00+00:00"},
+        source_hashes={"discovery": "c" * 64},
+        feature_definition={"feature": "x", "threshold": 1.0},
+        null_hypothesis="No improvement.",
+        alternative_hypothesis="Positive improvement.",
+        primary_metric="oos_mean_net_r_minus_baseline",
+        falsification_rule="Reject on significant paired underperformance.",
+        multiple_testing_family="family-v1",
+    )
+    ledger = base / "blackbox_hypothesis_events_v1.jsonl"
+    append_hypothesis_events(ledger, [discovery])
+    append_hypothesis_events(ledger, [
+        build_hypothesis_transition_event(
+            hypothesis_id=hypothesis_id,
+            previous_status="DISCOVERED",
+            next_status="PREREGISTERED",
+            preregistration_sha256=prereg_sha,
+            source_manifest_sha256=source_sha,
+            rationale="Pin the preregistration and source manifest.",
+        ),
+    ])
+    mismatched_row = {
+        "hypothesis_id": hypothesis_id,
+        "preregistration_sha256": prereg_sha,
+        "source_manifest_sha256": source_sha,
+    }
+    mismatched_row[mismatch_field] = "d" * 64
+    monkeypatch.setattr(runtime, "collect_family_evidence_audit", lambda root: {"families": {}})
+    monkeypatch.setattr(
+        runtime,
+        "_aggregate_hypothesis_evidence",
+        lambda root, **kwargs: ([mismatched_row], {"outcomes_seen": 2, "outcomes_qualified": 2, "outcomes_rejected": 0}),
+    )
+    monkeypatch.setattr(
+        runtime,
+        "evaluate_hypothesis_tournament",
+        lambda rows: (_ for _ in ()).throw(AssertionError("mismatched manifest must not enter tournament")),
+    )
+    report = runtime.run_competition_cycle(tmp_path)
+    assert report["status"] == "WAITING_FOR_PREREGISTERED_INDEPENDENT_OOS_EVIDENCE"
+    assert report["hypothesis_state_gate"]["manifest_mismatch_rows"] == 1
+    assert report["hypothesis_state_gate"]["registered_hash_matched_rows"] == 0
+    rows = [json.loads(line) for line in ledger.read_text().splitlines()]
+    assert rows[-1]["status"] == "PREREGISTERED"
+
 
 
 def test_family_audit_ignores_legacy_route_only_rows_outside_attribution_manifest(tmp_path):

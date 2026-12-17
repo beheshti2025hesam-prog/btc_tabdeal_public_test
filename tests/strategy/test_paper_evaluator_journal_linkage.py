@@ -46,11 +46,14 @@ def test_stable_candidate_ids_prevent_same_timestamp_cross_linking(tmp_path, mon
     assert result["linked_outcome_records"] == 2
     assert result["unmatched_outcome_records"] == 1
     assert result["ambiguous_legacy_timestamp_matches"] == 1
-    assert result["eligible_resolved"] == 1
-    assert result["eligible_wins"] == 1
-    assert result["eligible_timeouts"] == 1
-    assert result["eligible_win_rate_pct"] == 100.0
-    assert result["excluded_rejected_outcomes"] == 1
+    # OHLC-only rows are not confirmed Paper fills and must not enter the
+    # official performance cohort.
+    assert result["eligible_resolved"] == 0
+    assert result["eligible_wins"] == 0
+    assert result["eligible_timeouts"] == 0
+    assert result["eligible_win_rate_pct"] is None
+    # Both linked OHLC-only rows remain research-only: neither confirms a Paper fill.
+    assert result["excluded_rejected_outcomes"] == 2
 
 
 def test_legacy_timestamp_fallback_requires_unique_candidate(tmp_path, monkeypatch):
@@ -74,7 +77,9 @@ def test_legacy_timestamp_fallback_requires_unique_candidate(tmp_path, monkeypat
     result = mod.performance_metrics()
     assert result["linked_outcome_records"] == 1
     assert result["unmatched_outcome_records"] == 0
-    assert result["eligible_resolved"] == 1
+    # Legacy OHLC-only outcomes can be linked, but cannot count as Paper fills.
+    assert result["eligible_resolved"] == 0
+    assert result["eligible_win_rate_pct"] is None
 
 
 def test_win_rate_target_requires_sample_size_and_clean_linkage():
@@ -98,6 +103,16 @@ def test_preapproval_paper_eligibility_is_separate_from_final_gate():
         "structure": {"status":"OBSERVED", "regime":"UPTREND"},
         "confirmation": {"state":"CONFIRMED_LONG"},
         "risk": {"state":"RISK_APPROVED"},
+        "strategy_family_route": {
+            "state": "FAMILY_IDENTIFIED_NOT_AUTHORIZED",
+            "family_id": "trend_breakout",
+            "family_version": "hes-btcusdt-mtf-confirmed-breakout-v2.0.0",
+            "activation_state": "CANDIDATE_LOCKED_NOT_ACTIVE",
+            "candidate_generation_authorized": False,
+            "paper_candidate_generation_authorized": True,
+            "execution_enabled": False,
+            "orders_placed": False,
+        },
         "execution_enabled": False, "orders_placed": False,
     }
     result = mod.preapproval_paper_eligibility(proposal, evidence)
@@ -111,6 +126,38 @@ def test_preapproval_paper_eligibility_is_separate_from_final_gate():
     assert "RISK_NOT_APPROVED" in blocked["reasons"]
 
 
+def test_preapproval_paper_eligibility_rejects_research_only_family_and_missing_route():
+    from types import SimpleNamespace
+    proposal = SimpleNamespace(decision="SHORT", direction="SHORT", entry=100.0,
+                               stop_loss=101.0, take_profit=97.0, rr=3.0)
+    evidence = {
+        "structure": {"status": "OBSERVED", "regime": "DOWNTREND"},
+        "confirmation": {"state": "CONFIRMED_SHORT"},
+        "risk": {"state": "RISK_APPROVED"},
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+    research_route = {
+        "state": "FAMILY_IDENTIFIED_NOT_AUTHORIZED",
+        "family_id": "range_mean_reversion",
+        "family_version": "hes-range-mean-reversion-v2.0.0-research",
+        "activation_state": "RESEARCH_ONLY_NOT_ACTIVE",
+        "candidate_generation_authorized": False,
+        "paper_candidate_generation_authorized": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+    blocked = mod.preapproval_paper_eligibility(
+        proposal, {**evidence, "strategy_family_route": research_route}
+    )
+    assert blocked["eligible"] is False
+    assert "FAMILY_PAPER_SHADOW_NOT_AUTHORIZED" in blocked["reasons"]
+
+    missing = mod.preapproval_paper_eligibility(proposal, evidence)
+    assert missing["eligible"] is False
+    assert "FAMILY_ROUTE_EVIDENCE_INVALID" in missing["reasons"]
+
+
 def test_preapproval_paper_outcomes_are_scored_separately_from_official_approved_trades(tmp_path, monkeypatch):
     data = tmp_path / "forward"
     data.mkdir()
@@ -122,7 +169,8 @@ def test_preapproval_paper_outcomes_are_scored_separately_from_official_approved
     }
     outcome = {
         "candidate_event_id":"candidate-paper-only", "candidate_time":100, "direction":"LONG",
-        "entry":100, "stop_loss":99, "take_profit":103, "outcome":"wins",
+        "entry":100, "stop_loss":99, "take_profit":103, "outcome":"wins", "paper_fill_confirmed":True,
+        "net_pnl_usdt":1.0, "net_R":1.0,
         "exit_price":103, "exit_close":103, "reason":"TAKE_PROFIT",
     }
     cpath, opath = data/"candidates.jsonl", data/"outcomes.jsonl"

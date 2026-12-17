@@ -21,10 +21,11 @@ def test_decision_classes_keep_blocked_and_no_trade_separate():
 
 
 def test_only_final_gate_approved_outcomes_are_trade_success_or_failure():
-    assert mod.classify_outcome_class("wins", "LONG") == "TRADE_SUCCESS"
-    assert mod.classify_outcome_class("losses", "SHORT") == "TRADE_FAILURE"
-    assert mod.classify_outcome_class("timeouts", "LONG") == "TRADE_NEUTRAL"
-    assert mod.classify_outcome_class("losses", "NO_TRADE") == "BLOCKED"
+    assert mod.classify_outcome_class("wins", "LONG", True) == "TRADE_SUCCESS"
+    assert mod.classify_outcome_class("losses", "SHORT", True) == "TRADE_FAILURE"
+    assert mod.classify_outcome_class("timeouts", "LONG", True) == "TRADE_NEUTRAL"
+    assert mod.classify_outcome_class("losses", "NO_TRADE", False) == "BLOCKED"
+    assert mod.classify_outcome_class("wins", "LONG", False) == "COUNTERFACTUAL_RESEARCH_ONLY"
 
 
 def test_block_reason_preserves_final_approval_hold_vs_gate_rejection():
@@ -63,9 +64,10 @@ def test_sync_persists_blocked_candidate_and_hypothetical_outcome_classes(tmp_pa
     monkeypatch.setattr(mod, "OUT", outcomes)
     mod.sync_outcomes_to_journal()
     journal_rows = mod._read_jsonl(tmp_path / "trade_journal_v2.jsonl")
-    candidate_row = next(row for row in journal_rows if row["decision"] == "PAPER_CANDIDATE")
-    outcome_row = next(row for row in journal_rows if row["decision"] == "PAPER_OUTCOME")
+    candidate_row = next(row for row in journal_rows if row["decision"] == "SHADOW_CANDIDATE")
+    outcome_row = next(row for row in journal_rows if row["decision"] == "SHADOW_OUTCOME")
     assert candidate_row["candidate_class"] == "BLOCKED"
     assert candidate_row["block_reason_class"] == "GATE_REJECTED"
     assert outcome_row["outcome_class"] == "BLOCKED"
     assert outcome_row["outcome_semantics"] == "COUNTERFACTUAL_RESEARCH_ONLY"
+    assert outcome_row["paper_fill_confirmed"] is False

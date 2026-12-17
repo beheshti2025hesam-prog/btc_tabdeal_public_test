@@ -231,7 +231,11 @@ def _candidate_event(candidate: Mapping[str, Any], identity: Mapping[str, str]) 
         "source_event_id": source_id,
         "source_file": "strategy_policy_v2_eval_candidates.jsonl",
         "source_record_sha256": _sha256(candidate),
-        "event_type": "PAPER_CANDIDATE",
+        "event_type": (
+            "PAPER_CANDIDATE"
+            if candidate.get("preapproval_paper_eligible") is True
+            else "SHADOW_CANDIDATE"
+        ),
         **dict(identity),
         "observed_at": observed_at,
         "candidate_time": candidate.get("candidate_time"),
@@ -291,7 +295,12 @@ def _outcome_event(
         "source_file": "strategy_policy_v2_eval_outcomes.jsonl",
         "source_record_sha256": _sha256(outcome),
         "candidate_source_sha256": _sha256(candidate),
-        "event_type": "PAPER_OUTCOME",
+        "event_type": (
+            "PAPER_OUTCOME"
+            if outcome.get("paper_fill_confirmed") is True
+            and candidate.get("preapproval_paper_eligible") is True
+            else "SHADOW_OUTCOME"
+        ),
         **dict(identity),
         "observed_at": resolved_at,
         "resolved_at": resolved_at,
@@ -308,7 +317,41 @@ def _outcome_event(
         "final_gate_decision": outcome.get(
             "final_gate_decision", candidate.get("final_gate_decision")
         ),
-        "performance_eligible": outcome.get("performance_eligible"),
+        "performance_eligible": (
+            outcome.get("performance_eligible")
+            if outcome.get("paper_fill_confirmed") is True
+            and candidate.get("preapproval_paper_eligible") is True
+            else False
+        ),
+        "paper_fill_confirmed": outcome.get("paper_fill_confirmed") is True,
+        "outcome_semantics": outcome.get(
+            "outcome_semantics",
+            "PAPER_FILL_CONFIRMED" if outcome.get("paper_fill_confirmed") is True
+            else "SHADOW_OHLC_RESEARCH_PROXY_NOT_PAPER_FILL",
+        ),
+        "cost_model_status": outcome.get("cost_model_status"),
+        "training_label_eligible": outcome.get("training_label_eligible") is True,
+        # Preserve only explicit evidence fields required by the Black Box TRAIN/OOS
+        # gate. Missing source fields stay None/falsey; historical outcomes are not
+        # upgraded or inferred during projection.
+        "costs_verified": outcome.get("costs_verified"),
+        "fee_schedule_sha256": outcome.get("fee_schedule_sha256"),
+        "slippage_evidence_sha256": outcome.get("slippage_evidence_sha256"),
+        "preregistered": outcome.get("preregistered"),
+        "preregistration_sha256": outcome.get("preregistration_sha256"),
+        "source_manifest_sha256": outcome.get("source_manifest_sha256"),
+        "hypothesis_status": outcome.get("hypothesis_status"),
+        "sample_role": outcome.get("sample_role"),
+        "independent_oos": outcome.get("independent_oos"),
+        "chronological_purged": outcome.get("chronological_purged"),
+        "net_R": outcome.get("net_R"),
+        "baseline_net_R": outcome.get("baseline_net_R"),
+        "baseline_source_sha256": outcome.get("baseline_source_sha256"),
+        "multiple_testing_family": outcome.get("multiple_testing_family"),
+        "short_economics_validated": outcome.get("short_economics_validated"),
+        "provenance_complete": outcome.get("provenance_complete"),
+        "unmatched": outcome.get("unmatched", 0),
+        "unscorable": outcome.get("unscorable", 0),
         "preapproval_paper_eligible": outcome.get(
             "preapproval_paper_eligible", candidate.get("preapproval_paper_eligible")
         ),
@@ -326,7 +369,9 @@ def _journal_summary(
     profile: Any,
     *,
     attributed_candidate_event_ids: set[str],
+    attributed_shadow_candidate_event_ids: set[str],
     attributed_outcome_event_ids: set[str],
+    attributed_shadow_outcome_event_ids: set[str],
 ) -> dict[str, Any]:
     rows = _load_jsonl(path)
     seen: set[str] = set()
@@ -356,12 +401,14 @@ def _journal_summary(
         elif row_version in known_legacy_versions and source_router is not None:
             if source_router != known_legacy_versions[row_version]:
                 raise ValueError(f"FAMILY_JOURNAL_SOURCE_ROUTER_MISMATCH:{family_id}")
-        if row.get("event_type") not in ("PAPER_CANDIDATE", "PAPER_OUTCOME"):
+        if row.get("event_type") not in (
+            "PAPER_CANDIDATE", "SHADOW_CANDIDATE", "PAPER_OUTCOME", "SHADOW_OUTCOME"
+        ):
             raise ValueError(f"FAMILY_JOURNAL_EVENT_TYPE_INVALID:{family_id}")
         digest = row.get("source_record_sha256")
         if not isinstance(digest, str) or len(digest) != 64:
             raise ValueError(f"FAMILY_JOURNAL_SOURCE_HASH_INVALID:{family_id}")
-        if row.get("event_type") == "PAPER_OUTCOME":
+        if row.get("event_type") in ("PAPER_OUTCOME", "SHADOW_OUTCOME"):
             candidate_digest = row.get("candidate_source_sha256")
             if not isinstance(candidate_digest, str) or len(candidate_digest) != 64:
                 raise ValueError(f"FAMILY_JOURNAL_CANDIDATE_HASH_INVALID:{family_id}")
@@ -372,16 +419,27 @@ def _journal_summary(
             raise ValueError(f"FAMILY_JOURNAL_UNSAFE_RECORD:{family_id}")
 
     journal_candidates = [row for row in rows if row.get("event_type") == "PAPER_CANDIDATE"]
+    journal_shadow_candidates = [row for row in rows if row.get("event_type") == "SHADOW_CANDIDATE"]
     journal_outcomes = [row for row in rows if row.get("event_type") == "PAPER_OUTCOME"]
+    journal_shadow_outcomes = [row for row in rows if row.get("event_type") == "SHADOW_OUTCOME"]
     journal_candidate_ids = {str(row.get("event_id")) for row in journal_candidates}
+    journal_shadow_candidate_ids = {str(row.get("event_id")) for row in journal_shadow_candidates}
     journal_outcome_ids = {str(row.get("event_id")) for row in journal_outcomes}
+    journal_shadow_outcome_ids = {str(row.get("event_id")) for row in journal_shadow_outcomes}
     if not attributed_candidate_event_ids.issubset(journal_candidate_ids):
         raise ValueError(f"FAMILY_JOURNAL_ATTRIBUTED_CANDIDATE_MISSING:{family_id}")
+    if not attributed_shadow_candidate_event_ids.issubset(journal_shadow_candidate_ids):
+        raise ValueError(f"FAMILY_JOURNAL_ATTRIBUTED_SHADOW_CANDIDATE_MISSING:{family_id}")
     if not attributed_outcome_event_ids.issubset(journal_outcome_ids):
         raise ValueError(f"FAMILY_JOURNAL_ATTRIBUTED_OUTCOME_MISSING:{family_id}")
+    if not attributed_shadow_outcome_event_ids.issubset(journal_shadow_outcome_ids):
+        raise ValueError(f"FAMILY_JOURNAL_ATTRIBUTED_SHADOW_OUTCOME_MISSING:{family_id}")
     candidates = [row for row in journal_candidates if row.get("event_id") in attributed_candidate_event_ids]
+    shadow_candidates = [row for row in journal_shadow_candidates if row.get("event_id") in attributed_shadow_candidate_event_ids]
     outcomes = [row for row in journal_outcomes if row.get("event_id") in attributed_outcome_event_ids]
+    shadow_outcomes = [row for row in journal_shadow_outcomes if row.get("event_id") in attributed_shadow_outcome_event_ids]
     raw = Counter(str(row.get("outcome", "UNKNOWN")) for row in outcomes)
+    shadow_raw = Counter(str(row.get("outcome", "UNKNOWN")) for row in shadow_outcomes)
     excluded_raw = Counter(
         str(row.get("outcome", "UNKNOWN")) for row in journal_outcomes
         if row.get("event_id") not in attributed_outcome_event_ids
@@ -399,8 +457,11 @@ def _journal_summary(
         "activation_state": profile.activation_state,
         "status": profile.activation_state,
         "candidate_count": len(candidates),
+        "shadow_candidate_count": len(shadow_candidates),
         "outcome_count": len(outcomes),
+        "shadow_outcome_count": len(shadow_outcomes),
         "raw_outcome_counts": dict(raw),
+        "shadow_raw_outcome_counts": dict(shadow_raw),
         "performance_eligible_resolved": resolved,
         "performance_eligible_wins": wins,
         "performance_eligible_win_rate_pct": (
@@ -410,9 +471,13 @@ def _journal_summary(
             row.get("preapproval_paper_eligible") is True for row in outcomes
         ),
         "attributed_candidate_event_ids": sorted(attributed_candidate_event_ids),
+        "attributed_shadow_candidate_event_ids": sorted(attributed_shadow_candidate_event_ids),
         "attributed_outcome_event_ids": sorted(attributed_outcome_event_ids),
+        "attributed_shadow_outcome_event_ids": sorted(attributed_shadow_outcome_event_ids),
         "journal_candidate_event_count": len(journal_candidates),
+        "journal_shadow_candidate_event_count": len(journal_shadow_candidates),
         "journal_outcome_event_count": len(journal_outcomes),
+        "journal_shadow_outcome_event_count": len(journal_shadow_outcomes),
         "excluded_legacy_candidate_event_count": len(journal_candidates) - len(candidates),
         "excluded_legacy_outcome_event_count": len(journal_outcomes) - len(outcomes),
         "excluded_legacy_raw_outcome_counts": dict(excluded_raw),
@@ -484,7 +549,13 @@ def sync_strategy_family_result_journals(
     attributed_candidate_event_ids: dict[str, set[str]] = {
         family_id: set() for family_id in FAMILY_PROFILES
     }
+    attributed_shadow_candidate_event_ids: dict[str, set[str]] = {
+        family_id: set() for family_id in FAMILY_PROFILES
+    }
     attributed_outcome_event_ids: dict[str, set[str]] = {
+        family_id: set() for family_id in FAMILY_PROFILES
+    }
+    attributed_shadow_outcome_event_ids: dict[str, set[str]] = {
         family_id: set() for family_id in FAMILY_PROFILES
     }
 
@@ -494,7 +565,6 @@ def sync_strategy_family_result_journals(
             continue
         event = _candidate_event(candidate, identity)
         projected[identity["family_id"]].append(event)
-        attributed_candidate_event_ids[identity["family_id"]].add(event["event_id"])
 
     for outcome in outcomes:
         candidate_id = outcome.get("candidate_event_id")
@@ -508,7 +578,6 @@ def sync_strategy_family_result_journals(
             continue
         event = _outcome_event(outcome, candidate, identity)
         projected[identity["family_id"]].append(event)
-        attributed_outcome_event_ids[identity["family_id"]].add(event["event_id"])
 
     appended: dict[str, int] = {}
     for family_id, profile in FAMILY_PROFILES.items():
@@ -527,22 +596,38 @@ def sync_strategy_family_result_journals(
                     or existing.get("candidate_source_sha256") != event.get("candidate_source_sha256")
                 ):
                     raise ValueError(f"FAMILY_JOURNAL_SOURCE_EVENT_MUTATED:{family_id}")
-                continue
-            if writer.append_event(event):
-                appended[family_id] += 1
-                existing_by_id[event["event_id"]] = event
+                effective_type = existing.get("event_type")
+            else:
+                if writer.append_event(event):
+                    appended[family_id] += 1
+                    existing_by_id[event["event_id"]] = event
+                effective_type = event.get("event_type")
+            if effective_type in ("PAPER_CANDIDATE", "SHADOW_CANDIDATE"):
+                if effective_type == "PAPER_CANDIDATE":
+                    attributed_candidate_event_ids[family_id].add(event["event_id"])
+                else:
+                    attributed_shadow_candidate_event_ids[family_id].add(event["event_id"])
+            elif effective_type in ("PAPER_OUTCOME", "SHADOW_OUTCOME"):
+                if effective_type == "PAPER_OUTCOME":
+                    attributed_outcome_event_ids[family_id].add(event["event_id"])
+                else:
+                    attributed_shadow_outcome_event_ids[family_id].add(event["event_id"])
         # Validate the physical append-only journal and its current attribution manifest.
         _journal_summary(
             path, family_id, profile,
             attributed_candidate_event_ids=attributed_candidate_event_ids[family_id],
+            attributed_shadow_candidate_event_ids=attributed_shadow_candidate_event_ids[family_id],
             attributed_outcome_event_ids=attributed_outcome_event_ids[family_id],
+            attributed_shadow_outcome_event_ids=attributed_shadow_outcome_event_ids[family_id],
         )
 
     families = {
         family_id: _journal_summary(
             destination / FAMILY_FILES[family_id], family_id, profile,
             attributed_candidate_event_ids=attributed_candidate_event_ids[family_id],
+            attributed_shadow_candidate_event_ids=attributed_shadow_candidate_event_ids[family_id],
             attributed_outcome_event_ids=attributed_outcome_event_ids[family_id],
+            attributed_shadow_outcome_event_ids=attributed_shadow_outcome_event_ids[family_id],
         )
         for family_id, profile in FAMILY_PROFILES.items()
     }

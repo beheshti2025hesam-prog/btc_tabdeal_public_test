@@ -13,7 +13,7 @@ BASE_CONFIG = {
     "initial_simulated_equity_usdt": 10000,
     "risk_fraction_per_trade": 0.005,
     "max_notional_fraction": 1.0,
-    "fee_fraction_per_side": 0.001,
+    "fee_fraction_per_side": 0.0011,
     "slippage_fraction_per_side": 0.0005,
     "funding_cost_model": "NOT_APPLICABLE_TO_SPOT_PROXY",
     "leverage": 1,

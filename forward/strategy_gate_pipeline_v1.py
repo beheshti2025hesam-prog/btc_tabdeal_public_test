@@ -379,7 +379,8 @@ def evaluate_gate_evidence(*, proposal, rows_15m, frames, source, symbol, observ
     # Family attribution is diagnostic metadata only. It cannot change the
     # candidate, confirmation, risk, or final-decision path below.
     family_route = route_strategy_family(
-        source=source, symbol=symbol, timeframe="15m", regime=structure["regime"]
+        source=source, symbol=symbol, timeframe="15m", regime=structure["regime"],
+        purpose="PAPER_SHADOW",
     ).as_dict()
 
     family_context = None
