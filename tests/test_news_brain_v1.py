@@ -2,7 +2,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from core.market_intelligence.news_brain import MarketContext, NewsIntelligenceBrain, NewsItem, fetch_rss, fetch_gate_announcements, load_source_registry, _RejectRedirects
 from urllib.error import HTTPError
@@ -14,6 +14,12 @@ NOW = datetime(2026, 10, 23, 12, 0, tzinfo=timezone.utc)
 class NewsBrainTests(unittest.TestCase):
     def setUp(self):
         self.brain = NewsIntelligenceBrain()
+
+    def test_news_max_age_rejects_non_finite_or_invalid_values(self):
+        for value in (True, 0, -1, float("nan"), float("inf"), -float("inf"), "72"):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(ValueError, "invalid news-brain configuration"):
+                    NewsIntelligenceBrain(max_age_hours=value)
 
     def test_relevant_crypto_security_news_escalates_confirmation(self):
         item = NewsItem("Major crypto exchange reports security breach; withdrawals suspended",
@@ -427,9 +433,61 @@ class NewsBrainTests(unittest.TestCase):
             [item], MarketContext("crypto", "BTCUSDT", "range", "15m"), now=NOW
         )
         self.assertEqual(len(brief.findings), 1)
-        self.assertEqual(brief.findings[0].freshness, "recent")
+        self.assertEqual(brief.findings[0].freshness, "aging")
         self.assertNotIn("HIGH_IMPACT_NEWS_REQUIRES_CONFIRMATION", brief.veto_flags)
         self.assertEqual(brief.suggested_action, "CONTEXT_ONLY")
+
+
+    def test_news_freshness_uses_shared_three_hour_and_72_hour_windows(self):
+        items = [
+            NewsItem("Bitcoin ETF inflows rise", source="A", url="https://a.test/fresh",
+                     published_at=(NOW - timedelta(minutes=180)).isoformat()),
+            NewsItem("Bitcoin ETF inflows rise", source="B", url="https://b.test/aging",
+                     published_at=(NOW - timedelta(minutes=181)).isoformat()),
+            NewsItem("Bitcoin ETF inflows rise", source="C", url="https://c.test/stale",
+                     published_at=(NOW - timedelta(hours=73)).isoformat()),
+        ]
+        brief = self.brain.analyze(items, MarketContext("crypto", "BTCUSDT", "range", "15m"), now=NOW)
+        by_url = {finding.url: finding for finding in brief.findings}
+        self.assertEqual(by_url["https://a.test/fresh"].freshness, "fresh")
+        self.assertEqual(by_url["https://b.test/aging"].freshness, "aging")
+        self.assertNotIn("https://c.test/stale", by_url)
+        self.assertEqual(brief.provenance["stale_items_dropped"], 1)
+
+    def test_68_hour_news_is_aging_instead_of_recent(self):
+        item = NewsItem(
+            "Unexpected Bitcoin exchange hack and withdrawals suspended",
+            source="ExampleWire",
+            url="https://example.test/news/68-hour-hack",
+            published_at=(NOW - timedelta(hours=68)).isoformat(),
+        )
+        brief = self.brain.analyze(
+            [item], MarketContext("crypto", "BTCUSDT", "range", "15m"), now=NOW
+        )
+        self.assertEqual(len(brief.findings), 1)
+        self.assertEqual(brief.findings[0].age_minutes, 4080.0)
+        self.assertEqual(brief.findings[0].freshness, "aging")
+        self.assertNotIn("HIGH_IMPACT_NEWS_REQUIRES_CONFIRMATION", brief.veto_flags)
+
+
+    def test_news_future_timestamp_uses_shared_five_minute_clock_tolerance(self):
+        within_tolerance = NewsItem(
+            "Bitcoin ETF inflows rise", source="A", url="https://a.test/future-small",
+            published_at=(NOW + timedelta(minutes=3)).isoformat(),
+        )
+        outside_tolerance = NewsItem(
+            "Bitcoin ETF inflows rise", source="B", url="https://b.test/future-large",
+            published_at=(NOW + timedelta(minutes=6)).isoformat(),
+        )
+        brief = self.brain.analyze(
+            [within_tolerance, outside_tolerance],
+            MarketContext("crypto", "BTCUSDT", "range", "15m"),
+            now=NOW,
+        )
+        by_url = {finding.url: finding for finding in brief.findings}
+        self.assertEqual(by_url["https://a.test/future-small"].freshness, "fresh")
+        self.assertEqual(by_url["https://b.test/future-large"].freshness, "future_timestamp")
+        self.assertIn("NEWS_TIMESTAMP_SUSPECT", brief.veto_flags)
 
 
 if __name__ == "__main__":
