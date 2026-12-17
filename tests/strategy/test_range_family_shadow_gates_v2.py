@@ -53,8 +53,8 @@ def _risk(state="RISK_REJECTED"):
     })()}
 
 
-def test_range_shadow_can_pass_diagnostics_but_never_gain_paper_or_execution_authority():
-    with patch.object(gates, "evaluate_risk_evidence", return_value=_risk("RISK_APPROVED")):
+def test_caller_boolean_cannot_forge_verified_execution_cost_model():
+    with patch.object(gates, "evaluate_risk_evidence", return_value=_risk("RISK_REJECTED")):
         result = gates.evaluate_range_family_shadow_gates(
             observation=_observation(cost_verified=True),
             structure=_structure("RANGE"),
@@ -62,10 +62,13 @@ def test_range_shadow_can_pass_diagnostics_but_never_gain_paper_or_execution_aut
             news_status="READY",
             news_veto_flags=[],
         )
-    assert result["status"] == "RANGE_SHADOW_GATES_PASSED_RESEARCH_ONLY"
-    assert result["mother_structure_alignment"]["state"] == "PASS"
-    assert result["confirmation"]["state"] == "CONFIRMED_LONG"
-    assert result["risk"]["state"] == "RISK_APPROVED"
+    checks = {item["name"]: item["state"] for item in result["checks"]}
+    assert checks["cost_model_verified"] == "FAIL"
+    assert result["cost_model_verified"] is False
+    assert result["cost_model_verification_status"] == "NOT_AVAILABLE"
+    assert result["status"] == "BLOCKED_CONFIRMATION_OR_RISK"
+    assert result["confirmation"]["state"] == "UNCONFIRMED"
+    assert "RANGE_COST_MODEL_VERIFICATION_NOT_AVAILABLE" in result["reason_codes"]
     assert result["paper_candidate_generation_authorized"] is False
     assert result["decision_authority"] is False
     assert result["execution_enabled"] is False
@@ -86,7 +89,7 @@ def test_unverified_cost_model_blocks_range_confirmation_and_risk():
     assert checks["cost_model_verified"] == "FAIL"
     assert result["confirmation"]["state"] == "UNCONFIRMED"
     assert result["risk"]["state"] == "RISK_REJECTED"
-    assert "RANGE_COST_MODEL_UNVERIFIED" in result["reason_codes"]
+    assert "RANGE_COST_MODEL_VERIFICATION_NOT_AVAILABLE" in result["reason_codes"]
 
 
 def test_mother_directional_structure_vetoes_range_candidate():
@@ -211,6 +214,6 @@ def test_invalid_geometry_and_risk_veto_remain_blocked():
             observation=_observation(cost_verified=True), structure=_structure("RANGE"),
             observed_at=NOW, news_status="READY", news_veto_flags=[],
         )
-    assert result["confirmation"]["state"] == "CONFIRMED_LONG"
+    assert result["confirmation"]["state"] == "UNCONFIRMED"
     assert result["risk"]["state"] == "RISK_REJECTED"
     assert result["status"] == "BLOCKED_CONFIRMATION_OR_RISK"
