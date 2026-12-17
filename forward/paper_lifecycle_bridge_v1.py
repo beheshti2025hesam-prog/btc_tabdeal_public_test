@@ -14,7 +14,7 @@ from decimal import Decimal
 from typing import Any
 
 from core.risk.decimal_math import as_finite_decimal
-from .paper_next_bar_fill_v1 import PaperNextBarFillEngineV1
+from .paper_next_bar_fill_v1 import PaperNextBarFillEngineV1, paper_candidate_route_error
 from .paper_position_ledger_v1 import (
     CLOSED, OPENED, PaperLedgerError, PaperPortfolioSnapshot,
     PaperPosition, PaperPositionLedgerV1,
@@ -116,10 +116,13 @@ class PaperLifecycleBridgeV1:
         ):
             raise PaperLedgerError("PAPER_EXECUTION_FLAGS_INVALID")
         if (
-            candidate.get("decision_authority", False) is not False
-            or candidate.get("risk_gate_bypass", False) is not False
+            candidate.get("decision_authority") is not False
+            or candidate.get("risk_gate_bypass") is not False
         ):
             raise PaperLedgerError("PAPER_AUTHORITY_FLAGS_INVALID")
+        route_error = paper_candidate_route_error(candidate)
+        if route_error is not None:
+            raise PaperLedgerError(route_error)
         symbol = candidate.get("symbol")
         if not isinstance(symbol, str) or not symbol.strip():
             raise PaperLedgerError("SYMBOL_INVALID")
