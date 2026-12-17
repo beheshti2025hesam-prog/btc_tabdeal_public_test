@@ -30,17 +30,23 @@ def bar(open_time,high,low,close,open_price=None):
     }
 
 def ready_event(entry_candle):
-    return {
-        "event_id": f"hes-precision-event:{CONTEXT['setup_id']}:{entry_candle['open_time']}",
-        "decision": "READY",
-        "setup_id": CONTEXT["setup_id"],
-        "candle_close_time": entry_candle["open_time"],
+    signal_candle = bar(
+        entry_candle["open_time"] - 60, 100.5, 99.5, 100.0, open_price=100.0
+    )
+    engine_result = {
+        "schema": "hes_precision_entry_v1",
+        "state": "READY",
         "direction": CONTEXT["direction"],
-        "market_regime": CONTEXT["market_regime"],
-        "setup_context": CONTEXT,
-        "setup_context_sha256": CONTEXT["evidence_sha256"],
-        "evidence_sha256": "b" * 64,
+        "reason_codes": (),
+        "evidence": {"setup_id": CONTEXT["setup_id"], "age_seconds": 5},
+        "authority": "ADVISORY_ONLY_RISK_GATE_UNCHANGED",
+        "execution_enabled": False,
+        "orders_placed": False,
     }
+    return build_precision_event(
+        setup_context=CONTEXT, candle=signal_candle,
+        engine_result=engine_result, observed_at=NOW,
+    )
 
 def candidate(entry_candle=None):
     entry_candle = entry_candle or bar(1800000000,101.0,99.5,100.0)
@@ -138,6 +144,17 @@ def test_next_open_outside_entry_zone_does_not_create_candidate():
 def test_candidate_requires_exact_ready_close_to_next_open_link():
     candle = bar(1800000000, 101.0, 99.5, 100.0)
     event = dict(ready_event(candle), candle_close_time=1800000060)
+    with pytest.raises(ValueError, match="PRECISION_ENTRY_NEXT_OPEN_READY_EVENT_LINK_INVALID"):
+        build_paper_candidate(
+            setup_context=CONTEXT, candle=candle,
+            ready_event=event, observed_at=NOW,
+        )
+
+
+def test_candidate_rejects_tampered_ready_event_evidence_digest():
+    candle = bar(1800000000, 101.0, 99.5, 100.0)
+    event = ready_event(candle)
+    event["candle_evidence"]["close"] = "99.9"
     with pytest.raises(ValueError, match="PRECISION_ENTRY_NEXT_OPEN_READY_EVENT_LINK_INVALID"):
         build_paper_candidate(
             setup_context=CONTEXT, candle=candle,
