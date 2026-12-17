@@ -95,3 +95,13 @@ A separate free-tier offsite destination with sufficient available quota is stil
 ### Replacement-host signing outline
 
 Generate the Ed25519 key pair on the independent recovery host, not on the source VPS. Transfer only the public key to `/etc/hes-trade-agent/recovery-attestation.pub` on the source VPS. After a successful full-scope restore and boot smoke test, create the JSON attestation using schema `hes_replacement_host_restore_attestation_v1`, sign the exact JSON bytes with `openssl pkeyutl -sign -inkey recovery-attestation.key -rawin -in attestation.json -out attestation.sig`, and transfer the JSON plus signature to the source-side paths above. Keep the private key on the replacement host/offline escrow.
+
+### Empty optional passive-cost journal
+
+The restored helper verifier permits an empty JSONL file only for
+`/var/lib/hes-tabdeal-readonly/passive_cost_observations_v1.jsonl`, and only
+when the same restored snapshot contains a valid observer state proving
+`last_trade_poll_status=OK`, `retained_fill_rows_after_prune=0`, and a
+timestamped poll-evidence object. Every other empty JSONL journal remains a
+restore failure. This is not cost-model evidence or permission to qualify
+trades; it records the valid no-retained-fill state without fabricating rows.

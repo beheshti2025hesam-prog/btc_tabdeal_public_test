@@ -55,3 +55,15 @@ The monitor is single-context in this release (crypto / BTCUSDT / Gate.io / 15m)
 3. CI runs Python compilation, news-brain/veto/monitor/dashboard regression, and JavaScript syntax checks on the exact branch head.
 4. Full repository regression and independent review must pass after the stacked base is accepted.
 5. Deployment must use the approved release pointer/rollback process. Do not mutate the dirty working checkout, activate services outside the existing dashboard process, or enable trading as part of this change.
+
+## Unified publication-freshness contract
+
+The news brain and the continuous source monitor use the same publication-age windows:
+
+- `fresh`: age from -5 minutes (clock-skew tolerance) through 180 minutes.
+- `aging`: older than 180 minutes and no older than the configured maximum age (72 hours by default).
+- `stale`: older than the configured maximum age; the brain drops these findings, while the monitor reports the source as stale.
+- `future` / `future_timestamp`: publication time more than 5 minutes ahead of the monitor/analysis clock.
+- Missing or unparsable publication time remains `unknown`; transport `failed` and successful `empty` remain separate statuses.
+
+Only `fresh` high-impact items inside the explicit 180-minute confirmation window can require a new confirmation check. `aging` items remain context only and cannot hard-veto a current setup. The legacy `recent` item label remains accepted by downstream readers for older snapshots, but the canonical writer no longer emits it.

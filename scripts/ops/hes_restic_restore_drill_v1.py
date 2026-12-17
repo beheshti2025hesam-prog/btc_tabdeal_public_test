@@ -229,6 +229,54 @@ def verify_release_manifest(release_root: Path, *, dashboard_baseline: bool = Fa
     }
 
 
+EMPTY_JSONL_STATE_CONTRACTS = {
+    Path("var/lib/hes-tabdeal-readonly/passive_cost_observations_v1.jsonl"): {
+        "state_path": Path("var/lib/hes-tabdeal-readonly/passive_cost_observer_state_v1.json"),
+        "status_field": "last_trade_poll_status",
+        "status_value": "OK",
+        "count_field": "retained_fill_rows_after_prune",
+        "count_value": 0,
+        "evidence_field": "last_trade_poll_evidence",
+    },
+}
+
+
+def verify_restored_jsonl(restored: Path, restore_root: Path) -> str:
+    """Parse a restored JSONL journal; allow only a state-proven empty optional journal."""
+    count = 0
+    for line in restored.read_text(encoding="utf-8", errors="strict").splitlines():
+        if not line.strip():
+            continue
+        item = json.loads(line)
+        if not isinstance(item, dict):
+            raise ValueError(f"restored JSONL row is not an object: {restored}")
+        count += 1
+    if count:
+        return f"jsonl_parse:{count}"
+
+    relative_path = restored.relative_to(restore_root)
+    contract = EMPTY_JSONL_STATE_CONTRACTS.get(relative_path)
+    if contract is None:
+        raise ValueError(f"restored JSONL is empty: {restored}")
+    state_path = restore_root / contract["state_path"]
+    if not state_path.is_file() or state_path.is_symlink():
+        raise ValueError(f"empty JSONL state evidence missing/unsafe: {state_path}")
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    retained_count = state.get(contract["count_field"]) if isinstance(state, dict) else None
+    poll_ms = state.get("last_trade_poll_ms") if isinstance(state, dict) else None
+    if (
+        not isinstance(state, dict)
+        or state.get(contract["status_field"]) != contract["status_value"]
+        or type(retained_count) is not int
+        or retained_count != contract["count_value"]
+        or not isinstance(state.get(contract["evidence_field"]), dict)
+        or type(poll_ms) is not int
+        or poll_ms <= 0
+    ):
+        raise ValueError(f"empty JSONL lacks matching zero-row observer state evidence: {state_path}")
+    return "jsonl_empty_allowed:zero_retained_fill_rows"
+
+
 def verify_recovery_helpers(restore_root: Path) -> list[dict[str, str]]:
     """Validate files restored from this historical snapshot, never compare mutable state to today's live files."""
     roots = [
@@ -279,17 +327,7 @@ def verify_recovery_helpers(restore_root: Path) -> list[dict[str, str]]:
                 json.loads(restored.read_text(encoding="utf-8"))
                 validation = "json_parse"
             elif suffix == ".jsonl":
-                count = 0
-                for line in restored.read_text(encoding="utf-8", errors="strict").splitlines():
-                    if not line.strip():
-                        continue
-                    item = json.loads(line)
-                    if not isinstance(item, dict):
-                        raise ValueError(f"restored JSONL row is not an object: {restored}")
-                    count += 1
-                if count == 0:
-                    raise ValueError(f"restored JSONL is empty: {restored}")
-                validation = f"jsonl_parse:{count}"
+                validation = verify_restored_jsonl(restored, restore_root)
             elif restored.name == "passwd":
                 for line in restored.read_text().splitlines():
                     fields = line.split(":")
