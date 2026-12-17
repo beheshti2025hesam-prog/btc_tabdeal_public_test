@@ -21,7 +21,7 @@ from .paper_lifecycle_bridge_v1 import (
     PaperLifecycleResult,
     build_portfolio_exposure_check,
 )
-from .paper_next_bar_fill_v1 import PaperNextBarFillEngineV1
+from .paper_next_bar_fill_v1 import PaperNextBarFillEngineV1, paper_candidate_route_error
 from .paper_position_ledger_v1 import CLOSED, OPENED, PaperPortfolioSnapshot, PaperPositionLedgerV1
 from .risk_gate_v1 import RiskCheck
 from .sealed_jsonl_segments_v1 import has_sealed_segments, read_jsonl_entries, read_jsonl_records
@@ -377,8 +377,9 @@ def run_paper_lifecycle_runtime(
                 and row.get("preapproval_paper_eligible") is True
                 and row.get("execution_enabled") is False
                 and row.get("orders_placed") is False
-                and row.get("decision_authority", False) is False
-                and row.get("risk_gate_bypass", False) is False
+                and row.get("decision_authority") is False
+                and row.get("risk_gate_bypass") is False
+                and paper_candidate_route_error(row) is None
                 and row.get("source") == source
                 and row.get("symbol") == symbol
                 and row.get("timeframe", "15m") == timeframe
