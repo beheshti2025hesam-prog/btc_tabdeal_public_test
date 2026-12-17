@@ -14,6 +14,7 @@ from .indicator_strategy_family_v1 import evaluate_indicator_family, geometry
 from .strategy_gate_pipeline_v1 import evaluate_confirmation_evidence, evaluate_risk_evidence
 from .strategy_family_router_v1 import route_strategy_family
 from .range_research_observer_v1 import build_range_observation_id
+from .range_family_shadow_gates_v2 import evaluate_range_family_shadow_gates
 
 LANE_VERSION = "hes-strategy-family-paper-lane-v1.1.0"
 SOURCE = "gateio_public_spot"
@@ -274,9 +275,25 @@ def evaluate_strategy_family_paper_lane(
     news = news_context if isinstance(news_context, Mapping) else {}
     news_status = str(news.get("status") or "BLOCKED")
     supplied_vetoes = news.get("veto_flags", [])
-    vetoes = sorted(set(x for x in supplied_vetoes if isinstance(x, str) and x in _NEWS_VETOES)) if isinstance(supplied_vetoes, (list, tuple)) else []
+    if (
+        not isinstance(supplied_vetoes, (list, tuple))
+        or any(not isinstance(item, str) or item not in _NEWS_VETOES for item in supplied_vetoes)
+    ):
+        vetoes = ["NEWS_VETO_EVIDENCE_INVALID"]
+    else:
+        vetoes = sorted(set(supplied_vetoes))
     if news_status != "READY":
         vetoes = sorted(set((*vetoes, "NEWS_CONTEXT_NOT_READY")))
+
+    # Reuse the Range engine's already-verified candidate; do not duplicate its
+    # thresholds or add Range to the Paper candidate list. This is diagnostic only.
+    range_research["shadow_gates"] = evaluate_range_family_shadow_gates(
+        observation=observation if observation_verified else None,
+        structure=structure,
+        observed_at=observed_at,
+        news_status=news_status,
+        news_veto_flags=vetoes,
+    )
 
     rows = []
     consensus_blocks: list[str] = []

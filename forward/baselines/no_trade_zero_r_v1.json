@@ -1,0 +1,8 @@
+{
+  "schema": "hes_no_trade_baseline_source_v1",
+  "policy_id": "HES_NO_TRADE_ZERO_R_V1",
+  "benchmark": "NO_TRADE",
+  "baseline_net_R": 0.0,
+  "execution_enabled": false,
+  "orders_placed": false
+}

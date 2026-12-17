@@ -24,16 +24,19 @@ class MarketDataRejected(ValueError):
     pass
 
 def read_closed_candles(timeframe: str, *, root: str | Path = ".", now: int | None = None,
-                        min_bars: int = 200) -> list[dict[str, Any]]:
+                        min_bars: int = 200,
+                        limit: int | None = LIVE_WINDOW_CANDLES) -> list[dict[str, Any]]:
     if timeframe not in SPECS:
         raise MarketDataRejected("UNSUPPORTED_TIMEFRAME")
+    if limit is not None and (type(limit) is not int or limit < 1):
+        raise MarketDataRejected("CANDLE_LIMIT_INVALID")
     seconds, relative_path = SPECS[timeframe]
     path = Path(root) / relative_path
     segment_dir = path.with_name(path.name + ".segments")
     if not path.is_file() and not (segment_dir.is_dir() and (segment_dir / "manifest.json").is_file()):
         raise MarketDataRejected("CANDLE_FILE_MISSING")
     try:
-        records = read_jsonl_records(path, limit=LIVE_WINDOW_CANDLES, allow_final_no_newline=True)
+        records = read_jsonl_records(path, limit=limit, allow_final_no_newline=True)
     except (OSError, JsonlSegmentError, ValueError) as exc:
         raise MarketDataRejected("CANDLE_FILE_UNREADABLE_OR_SEGMENT_INVALID") from exc
     if len(records) < min_bars:

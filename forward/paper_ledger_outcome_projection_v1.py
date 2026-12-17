@@ -12,6 +12,10 @@ import hashlib
 import json
 from typing import Any
 
+from .strategy_v2_run_provenance_v1 import (
+    validate_run_manifest, source_manifest_sha256, verify_run_manifest_sources,
+ )
+
 LEDGER_SCHEMA = "hes_paper_position_event_v1"
 OPENED = "PAPER_POSITION_OPENED"
 CLOSED = "PAPER_POSITION_CLOSED"
@@ -71,28 +75,54 @@ def _valid_sha(value: Any) -> bool:
     )
 
 
+def _verified_run_manifest(
+    candidate: Mapping[str, Any],
+    run_manifest_rows: Sequence[Mapping[str, Any]],
+    run_manifest_roots: Mapping[str, Any] | None,
+) -> Mapping[str, Any] | None:
+    """Verify candidate identity against exactly one immutable, self-hashed run manifest."""
+    run_id = candidate.get("run_id")
+    if not isinstance(run_id, str) or not run_id:
+        return None
+    matches = [
+        row for row in run_manifest_rows
+        if isinstance(row, Mapping) and row.get("run_id") == run_id
+    ]
+    if len(matches) != 1:
+        return None
+    manifest = matches[0]
+    if not validate_run_manifest(manifest):
+        return None
+    release_id = manifest.get("code_release_id")
+    root = run_manifest_roots.get(release_id) if isinstance(run_manifest_roots, Mapping) else None
+    if root is None or not verify_run_manifest_sources(manifest, root):
+        return None
+    if (
+        candidate.get("run_manifest_sha256") != manifest.get("run_manifest_sha256")
+        or candidate.get("source_manifest_sha256") != source_manifest_sha256(manifest)
+        or candidate.get("code_release_id") != manifest.get("code_release_id")
+        or candidate.get("service_name") != manifest.get("service_name")
+        or candidate.get("policy_version") != manifest.get("policy_version")
+        or candidate.get("source_hashes") != manifest.get("source_hashes")
+    ):
+        return None
+    if any(candidate.get(key) != value for key, value in manifest["source_hashes"].items()):
+        return None
+    return manifest
+
+
 def _costs_verified(
     evidence: Any, *, expected_execution_venue: str | None,
     expected_market_type: str | None, expected_symbol: str,
     fee_bps: Decimal, slippage_bps: Decimal,
 ) -> bool:
-    if not isinstance(evidence, Mapping):
-        return False
-    return bool(
-        evidence.get("status") == "VERIFIED"
-        and evidence.get("costs_verified") is True
-        and isinstance(expected_execution_venue, str) and expected_execution_venue
-        and evidence.get("execution_venue") == expected_execution_venue
-        and isinstance(expected_market_type, str) and expected_market_type
-        and evidence.get("market_type") == expected_market_type
-        and evidence.get("symbol") == expected_symbol
-        and _valid_sha(evidence.get("fee_schedule_sha256"))
-        and _valid_sha(evidence.get("slippage_evidence_sha256"))
-        and _decimal(evidence.get("fee_stress_bps_per_side"), "EVIDENCE_FEE_BPS") >= MIN_FEE_BPS_PER_SIDE
-        and _decimal(evidence.get("slippage_stress_bps_per_side"), "EVIDENCE_SLIPPAGE_BPS") >= MIN_SLIPPAGE_BPS_PER_SIDE
-        and fee_bps >= _decimal(evidence.get("fee_stress_bps_per_side"), "EVIDENCE_FEE_BPS")
-        and slippage_bps >= _decimal(evidence.get("slippage_stress_bps_per_side"), "EVIDENCE_SLIPPAGE_BPS")
-    )
+    """Fail closed until evidence is independently verified against source artifacts.
+
+    The current public-depth capture is a single-snapshot diagnostic and explicitly
+    does not certify a fee tier, historical slippage distribution, or all-in model.
+    Caller-supplied status flags and syntactically valid hashes are not provenance.
+    """
+    return False
 
 
 def project_closed_paper_positions(
@@ -106,6 +136,8 @@ def project_closed_paper_positions(
     fee_fraction_per_side: Any,
     slippage_fraction_per_side: Any,
     cost_model_evidence: Mapping[str, Any] | None = None,
+    run_manifest_rows: Sequence[Mapping[str, Any]] = (),
+    run_manifest_roots: Mapping[str, Any] | None = None,
     expected_execution_venue: str | None = None,
     expected_market_type: str | None = None,
 ) -> list[dict[str, Any]]:
@@ -212,6 +244,11 @@ def project_closed_paper_positions(
         candidate = candidates.get(candidate_id) if isinstance(candidate_id, str) else None
         if candidate is None:
             raise PaperOutcomeProjectionError("PAPER_CANDIDATE_NOT_FOUND")
+        if not isinstance(run_manifest_rows, Sequence) or isinstance(run_manifest_rows, (str, bytes)):
+            raise PaperOutcomeProjectionError("RUN_MANIFEST_ROWS_INVALID")
+        verified_run_manifest = _verified_run_manifest(
+            candidate, run_manifest_rows, run_manifest_roots
+        )
         candidate_time = candidate.get("candidate_time")
         if type(candidate_time) is not int or candidate_time <= activation_watermark_epoch:
             raise PaperOutcomeProjectionError("PRE_ACTIVATION_CANDIDATE_REJECTED")
@@ -279,6 +316,14 @@ def project_closed_paper_positions(
         outcome_id = "hes-v2-paper-ledger-outcome-" + hashlib.sha256(
             close_event_id.encode("utf-8")
         ).hexdigest()[:32]
+        provenance_complete = bool(
+            verified_run_manifest is not None
+            and _valid_sha(candidate_hash)
+            and _valid_sha(open_hash)
+            and _valid_sha(close_hash)
+            and _valid_sha(cost_assumption_sha)
+        )
+        performance_eligible = bool(provenance_complete and costs_verified)
         projected.append({
             "schema": "hes_strategy_policy_v2_paper_outcome",
             "event_id": outcome_id,
@@ -288,7 +333,12 @@ def project_closed_paper_positions(
             "candidate_time": candidate_time,
             "direction": side,
             "final_gate_decision": candidate.get("final_gate_decision"),
-            "performance_eligible": True,
+            "performance_eligible": performance_eligible,
+            "performance_eligibility_rejection_reason": (
+                None if performance_eligible
+                else "EXECUTION_COSTS_UNVERIFIED" if not costs_verified
+                else "PROVENANCE_INCOMPLETE"
+            ),
             "paper_fill_confirmed": True,
             "outcome_semantics": "PAPER_NEXT_BAR_LEDGER_FILL",
             "cost_model_status": cost_model_status,
@@ -334,17 +384,36 @@ def project_closed_paper_positions(
             "code_release_id": candidate.get("code_release_id"),
             "run_manifest_sha256": candidate.get("run_manifest_sha256"),
             "preregistered": candidate.get("preregistered"),
+            "preregistration_id": candidate.get("preregistration_id"),
             "preregistration_sha256": candidate.get("preregistration_sha256"),
+            "hypothesis_id": candidate.get("hypothesis_id"),
             "source_manifest_sha256": candidate.get("source_manifest_sha256"),
             "hypothesis_status": candidate.get("hypothesis_status"),
             "sample_role": candidate.get("sample_role"),
             "independent_oos": candidate.get("independent_oos"),
             "chronological_purged": candidate.get("chronological_purged"),
+            "baseline_match_id": candidate.get("baseline_match_id"),
+            "baseline_observed_at": candidate.get("baseline_observed_at"),
             "baseline_net_R": candidate.get("baseline_net_R"),
             "baseline_source_sha256": candidate.get("baseline_source_sha256"),
+            "baseline_evidence_sha256": candidate.get("baseline_evidence_sha256"),
+            "oos_assignment_status": candidate.get("oos_assignment_status"),
+            "oos_assignment_reason": candidate.get("oos_assignment_reason"),
             "multiple_testing_family": candidate.get("multiple_testing_family"),
             "short_economics_validated": candidate.get("short_economics_validated") is True,
-            "provenance_complete": False,
+            "run_manifest_verified": verified_run_manifest is not None,
+            "run_manifest_sha256": (
+                verified_run_manifest.get("run_manifest_sha256")
+                if verified_run_manifest is not None else None
+            ),
+            "source_manifest_sha256": (
+                source_manifest_sha256(verified_run_manifest)
+                if verified_run_manifest is not None else None
+            ),
+            "provenance_complete": provenance_complete,
+            "provenance_rejection_reason": (
+                None if verified_run_manifest is not None else "RUN_MANIFEST_NOT_VERIFIED"
+            ),
             "unmatched": 0,
             "unscorable": 0,
             "execution_enabled": False,
