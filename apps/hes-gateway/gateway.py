@@ -19,7 +19,9 @@ MAX_BODY, MAX_RESPONSE = 64 * 1024, 12 * 1024 * 1024
 STATIC_GET = {
     "/", "/static/dashboard.css", "/static/dashboard-visual-first.css",
     "/static/dashboard.js", "/static/documentation.js", "/static/documentation.css",
-    "/static/hes-mark.svg", "/static/hes-official-logo.png", "/static/hes-official-emblem.png",
+    "/static/hes-mark.svg",
+    "/static/hes-official-logo.png", "/static/hes-official-logo.webp",
+    "/static/hes-official-emblem.png", "/static/hes-official-emblem.webp",
     "/static/third_party/lightweight-charts/5.0.8/lightweight-charts.standalone.production.js",
 }
 API_GET = {
@@ -131,32 +133,42 @@ def _digest(token):
     return hashlib.sha256(token.encode("ascii")).hexdigest()
 
 
-def _host_origin_ok(handler, expected):
+def _host_origin_reason(handler, expected):
     host_headers = handler.headers.get_all("Host", [])
     forwarded_host_headers = handler.headers.get_all("X-Forwarded-Host", [])
     origin_headers = handler.headers.get_all("Origin", [])
     fetch_headers = handler.headers.get_all("Sec-Fetch-Site", [])
-    if (len(host_headers) != 1 or len(forwarded_host_headers) != 1
-            or len(origin_headers) > 1 or len(fetch_headers) > 1):
-        return False
-    # Tailscale's Unix-socket reverse proxy sets backend Host=localhost and
-    # overwrites X-Forwarded-Host with the original public Host.
-    if not hmac.compare_digest(host_headers[0].casefold(), "localhost"):
-        return False
+    if len(host_headers) != 1: return "host_header_count"
+    if len(forwarded_host_headers) != 1: return "forwarded_host_count"
+    if len(origin_headers) > 1: return "origin_header_count"
+    if len(fetch_headers) > 1: return "fetch_header_count"
+    if not hmac.compare_digest(host_headers[0].casefold(), "localhost"): return "backend_host_mismatch"
     forwarded_host = forwarded_host_headers[0]
-    if not forwarded_host or not hmac.compare_digest(forwarded_host.casefold(), expected.casefold()):
-        return False
+    if not forwarded_host or not hmac.compare_digest(forwarded_host.casefold(), expected.casefold()): return "forwarded_host_mismatch"
     origin = origin_headers[0] if origin_headers else None
+    fetch_site = handler.headers.get("Sec-Fetch-Site", "")
     if origin:
-        try:
-            parsed = urlsplit(origin)
-        except ValueError:
-            return False
-        if parsed.scheme != "https" or parsed.netloc.casefold() != expected.casefold():
-            return False
-        if parsed.path not in {"", "/"} or parsed.query or parsed.fragment:
-            return False
-    return handler.headers.get("Sec-Fetch-Site", "") in {"", "same-origin", "none"}
+        try: parsed = urlsplit(origin)
+        except ValueError: return "origin_malformed"
+        if parsed.scheme != "https" or parsed.netloc.casefold() != expected.casefold(): return "origin_mismatch"
+        if parsed.path not in {"", "/"} or parsed.query or parsed.fragment: return "origin_components"
+    else:
+        # Some browsers omit Origin on native form POST. Accept only a strict,
+        # same-origin HTTPS Referer together with Sec-Fetch-Site=same-origin.
+        referer = handler.headers.get("Referer", "")
+        if fetch_site != "same-origin" or not referer:
+            return "origin_and_referer_missing"
+        try: parsed_ref = urlsplit(referer)
+        except ValueError: return "referer_malformed"
+        if parsed_ref.scheme != "https" or parsed_ref.netloc.casefold() != expected.casefold():
+            return "referer_mismatch"
+        if parsed_ref.username or parsed_ref.password or parsed_ref.path not in {"", "/", "/_hes/login"} or parsed_ref.query or parsed_ref.fragment:
+            return "referer_components"
+    if fetch_site not in {"", "same-origin", "none"}: return "fetch_site_rejected"
+    return "ok"
+
+def _host_origin_ok(handler, expected):
+    return _host_origin_reason(handler, expected) == "ok"
 
 
 def _session_valid(token):
@@ -335,10 +347,15 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Pragma", "no-cache")
+        # Keep authenticated HTML/API responses uncacheable, but allow an
+        # explicit private cache policy for static dashboard assets.
+        has_cache_policy = any(key.casefold() == "cache-control" for key, _ in headers)
+        if not has_cache_policy:
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Pragma", "no-cache")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Referrer-Policy", "no-referrer")
+        if not any(key.casefold() == "referrer-policy" for key, _ in headers):
+            self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Frame-Options", "DENY")
         if not any(key.casefold() == "content-security-policy" for key, _ in headers):
             self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
@@ -378,14 +395,25 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         expected = os.environ.get("HES_GATEWAY_PUBLIC_HOST", "").strip()
-        if not expected or not _host_origin_ok(self, expected):
+        reason = _host_origin_reason(self, expected) if expected else "expected_host_missing"
+        # A browser's direct top-level navigation normally has no Origin or Referer.
+        # Sec-Fetch-Site=none identifies that navigation; host and forwarded-host
+        # checks above still apply. Cross-site subresource/navigation requests remain rejected.
+        if reason == "origin_and_referer_missing" and self.headers.get("Sec-Fetch-Site", "") in {"none", "same-origin"}:
+            # Browsers omit Origin on GET and the document's no-referrer policy
+            # suppresses Referer. Sec-Fetch-Site plus validated Host/forwarded-host
+            # is sufficient for these read-only same-origin GET routes.
+            reason = "ok"
+        if reason != "ok":
             return self.error(403, "host_or_origin_rejected")
         try:
             parsed = urlsplit(self.path)
         except ValueError:
             return self.error(400, "invalid_url")
         if parsed.path == "/_hes/login" and not parsed.query:
-            return self.send_body(200, LOGIN_HTML, "text/html; charset=utf-8")
+            # Permit a same-origin Referer fallback for browsers that omit Origin on form POST.
+            return self.send_body(200, LOGIN_HTML, "text/html; charset=utf-8",
+                                  [("Referrer-Policy", "same-origin")])
         token = self.authenticated_token()
         if not token:
             return self.send_body(303, headers=[("Location", "/_hes/login")])
@@ -393,7 +421,28 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         expected = os.environ.get("HES_GATEWAY_PUBLIC_HOST", "").strip()
-        if not expected or not self.headers.get("Origin") or not _host_origin_ok(self, expected):
+        if not expected:
+            sys.stderr.write("hes-gateway login rejected: expected_host_missing\n")
+            return self.error(403, "host_or_origin_rejected")
+        reason = _host_origin_reason(self, expected)
+        if reason != "ok":
+            origin = self.headers.get("Origin", "")
+            referer = self.headers.get("Referer", "")
+            try:
+                parsed_origin = urlsplit(origin)
+                origin_meta = (parsed_origin.scheme[:12], parsed_origin.netloc[:255])
+            except ValueError:
+                origin_meta = ("invalid", "invalid")
+            try:
+                parsed_referer = urlsplit(referer)
+                referer_meta = (parsed_referer.scheme[:12], parsed_referer.netloc[:255])
+            except ValueError:
+                referer_meta = ("invalid", "invalid")
+            host_meta = self.headers.get("Host", "")[:255]
+            forwarded_meta = self.headers.get("X-Forwarded-Host", "")[:255]
+            fetch_meta = self.headers.get("Sec-Fetch-Site", "")[:64]
+            expected_meta = expected[:255]
+            sys.stderr.write("hes-gateway login rejected: %s origin_repr=%r origin_scheme=%s origin_netloc=%s referer_scheme=%s referer_netloc=%s host=%s forwarded_host=%s fetch_site=%s expected=%s\\n" % (reason, origin[:128], origin_meta[0], origin_meta[1], referer_meta[0], referer_meta[1], host_meta, forwarded_meta, fetch_meta, expected_meta))
             return self.error(403, "host_or_origin_rejected")
         try:
             parsed = urlsplit(self.path)
@@ -412,7 +461,7 @@ class Handler(BaseHTTPRequestHandler):
             cookies = [
                 ("Set-Cookie", SESSION_COOKIE + "=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Strict"),
                 ("Set-Cookie", "hes_mother_session=; Max-Age=0; Path=/api/mother-chat; Secure; HttpOnly; SameSite=Strict"),
-                ("Location", "/_hes/login"),
+                ("Location", "https://" + os.environ["HES_GATEWAY_PUBLIC_HOST"] + "/_hes/login"),
             ]
             return self.send_body(303, headers=cookies)
         self.proxy("POST", parsed.path, parsed.query, token)
@@ -449,7 +498,14 @@ class Handler(BaseHTTPRequestHandler):
                     REQUEST_EVENTS.pop(oldest, None)
                 SESSIONS[key] = {"created": now, "expires": now + SESSION_TTL}
             cookie = "%s=%s; Max-Age=%d; Path=/; Secure; HttpOnly; SameSite=Strict" % (SESSION_COOKIE, token, SESSION_TTL)
-            self.send_body(303, headers=[("Location", "/"), ("Set-Cookie", cookie)])
+            self.send_body(303, headers=[
+                ("Location", "https://" + expected),
+                ("Set-Cookie", cookie),
+                ("Content-Security-Policy",
+                 "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+                 "connect-src 'self'; img-src 'self' data:; font-src 'self' data:; "
+                 "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
+            ])
         finally:
             LOGIN_SEMAPHORE.release()
 
@@ -502,15 +558,31 @@ class Handler(BaseHTTPRequestHandler):
             response_headers = [
                 (n, v) for n, v in response.getheaders()
                 if (
-                    n.casefold() in {"location", "content-security-policy"}
+                    n.casefold() == "location"
                     or (
                         n.casefold() == "set-cookie"
                         and v.split("=", 1)[0].strip().casefold() != SESSION_COOKIE
                     )
                 )
             ]
+            # Keep the dashboard's own same-origin CSS/JS/images available through
+            # the gateway while retaining a restrictive, self-only content policy.
+            response_headers.append((
+                "Content-Security-Policy",
+                "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+                "connect-src 'self'; img-src 'self' data:; font-src 'self' data:; "
+                "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+            ))
+            # Static dashboard assets are non-sensitive. Let the browser cache
+            # them privately to avoid retransferring multi-megabyte brand images
+            # and JavaScript on every dashboard visit. HTML/API stay no-store.
+            if method == "GET" and path.startswith("/static/") and response.status == 200:
+                response_headers.append(("Cache-Control", "private, max-age=3600"))
             content_type = next((v for n, v in response.getheaders()
                                  if n.casefold() == "content-type"), "application/octet-stream")
+            if path == "/" or path.startswith("/static/"):
+                sys.stderr.write("hes-gateway asset method=%s path=%s status=%d type=%s bytes=%d\n" %
+                                 (method, path[:180], response.status, content_type[:80], len(payload)))
             self.send_body(response.status, payload, content_type, response_headers)
         except Exception as exc:
             sys.stderr.write("hes-gateway upstream failure: %s\\n" % type(exc).__name__)

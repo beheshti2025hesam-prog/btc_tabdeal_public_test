@@ -212,13 +212,15 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
         return result
 
     def test_login_session_proxy_csp_and_logout(self):
-        status, headers, _ = self.request("GET", "/")
+        status, headers, _ = self.request("GET", "/", headers={"Sec-Fetch-Site": "none"})
         self.assertEqual(status, 303)
         self.assertEqual(headers.get("Location"), "/_hes/login")
 
-        status, _, page = self.request("GET", "/_hes/login")
+        status, login_headers, page = self.request("GET", "/_hes/login", headers={"Sec-Fetch-Site": "none"})
         self.assertEqual(status, 200)
         self.assertIn("رمز عبور".encode("utf-8"), page)
+        self.assertEqual(login_headers.get("Referrer-Policy"), "same-origin")
+        self.assertEqual(login_headers.get("Cache-Control"), "no-store")
 
         bad_form = "password=wrong-password"
         for _ in range(9):
@@ -242,6 +244,7 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
             },
         )
         self.assertEqual(status, 303)
+        self.assertEqual(headers.get("Location"), "https://" + self.host)
         cookie = headers.get("Set-Cookie", "")
         self.assertIn("Secure", cookie)
         self.assertIn("HttpOnly", cookie)
@@ -252,11 +255,20 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
             "GET", "/", headers={"Cookie": token, "Origin": "https://" + self.host}
         )
         self.assertEqual(status, 200)
+        self.assertEqual(headers.get("Cache-Control"), "no-store")
         self.assertIn("خروج / Sign out".encode("utf-8"), body)
-        self.assertEqual(headers.get("Content-Security-Policy"), "default-src 'self'; script-src 'self'")
+        self.assertIn("default-src 'self'", headers.get("Content-Security-Policy", ""))
+        self.assertIn("frame-ancestors 'none'", headers.get("Content-Security-Policy", ""))
         self.assertNotIn("hes_gateway_session", headers.get("Set-Cookie", ""))
         self.assertEqual(self.upstream.seen_host, self.host)
         self.assertEqual(self.upstream.seen_origin, "https://" + self.host)
+
+        status, asset_headers, _ = self.request(
+            "GET", "/static/hes-official-logo.webp",
+            headers={"Cookie": token, "Origin": "https://" + self.host},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(asset_headers.get("Cache-Control"), "private, max-age=3600")
 
         chat_body = '{"token":"not-a-real-chat-token"}'
         status, chat_headers, chat_payload = self.request(
@@ -286,8 +298,31 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
             headers={"Cookie": token, "Origin": "https://" + self.host},
         )
         self.assertEqual(status, 303)
-        self.assertEqual(headers.get("Location"), "/_hes/login")
+        self.assertEqual(headers.get("Location"), "https://" + self.host + "/_hes/login")
         self.assertFalse(gateway._session_valid(token.split("=", 1)[1]))
+
+    def test_top_level_get_requires_browser_fetch_metadata(self):
+        status, _, _ = self.request("GET", "/")
+        self.assertEqual(status, 403)
+        status, _, _ = self.request("GET", "/", headers={"Sec-Fetch-Site": "none"})
+        self.assertEqual(status, 303)
+
+    def test_originless_post_requires_exact_same_origin_referer(self):
+        body = "password=wrong-password"
+        headers = {
+            "Referer": "https://" + self.host + "/_hes/login",
+            "Sec-Fetch-Site": "same-origin",
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Content-Length": str(len(body)),
+        }
+        status, _, _ = self.request("POST", "/_hes/login", body=body, headers=headers)
+        self.assertEqual(status, 401)
+        headers["Referer"] = "https://evil.example/_hes/login"
+        status, _, _ = self.request("POST", "/_hes/login", body=body, headers=headers)
+        self.assertEqual(status, 403)
+        headers.pop("Referer")
+        status, _, _ = self.request("POST", "/_hes/login", body=body, headers=headers)
+        self.assertEqual(status, 403)
 
     def test_cross_origin_post_is_rejected(self):
         status, _, _ = self.request(
@@ -357,6 +392,7 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
                             b"Host: localhost\r\n"
                         b"X-Forwarded-Host: hes-test.example.ts.net:8443\r\n"
                         b"X-Forwarded-For: 203.0.113.10\r\n"
+                        b"Sec-Fetch-Site: none\r\n"
                             b"Connection: close\r\n\r\n"
                         )
                         conn.settimeout(5)
