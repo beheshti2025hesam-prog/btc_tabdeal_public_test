@@ -1,3 +1,4 @@
+# The committed Cargo.lock is pinned by the branch-scoped release workflow.
 [package]
 name = "hes-client"
 version = "0.1.0"
