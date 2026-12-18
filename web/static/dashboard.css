@@ -393,3 +393,11 @@ a{color:#91bbff}
 
 /* Evidence-qualified decision verification; neutral/pending states are never colored as correct or incorrect. */
 .decision-verification{display:inline-flex;align-items:center;gap:.35rem;font-weight:650;white-space:normal}.decision-verification-correct{color:#1c9b68}.decision-verification-incorrect{color:#d94b57}.decision-verification-pending,.decision-verification-validation_pending{color:var(--muted,#8994a8)}.decision-verification-not_classifiable,.decision-verification-potential_only{color:var(--muted,#8994a8)}
+
+/* Secure gateway account menu: keep sign-out with the existing header actions. */
+.hes-account-menu{position:relative;display:inline-flex;align-items:center;font-size:13px}
+.hes-account-menu>summary{list-style:none;cursor:pointer;border:1px solid var(--line);border-radius:8px;padding:8px 11px;color:var(--text);background:var(--panel);white-space:nowrap}
+.hes-account-menu>summary::-webkit-details-marker{display:none}
+.hes-account-menu[open]>form{position:absolute;inset-block-start:calc(100% + 7px);inset-inline-end:0;z-index:50;min-width:170px;margin:0;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--panel);box-shadow:0 12px 28px rgba(0,0,0,.35)}
+.hes-account-menu button{width:100%;padding:8px 10px;border-color:var(--line);border-radius:7px;text-align:start;white-space:nowrap}
+@media(max-width:600px){.hes-account-menu>summary{padding:7px 9px;font-size:12px}.hes-account-menu[open]>form{inset-inline-end:0}}
