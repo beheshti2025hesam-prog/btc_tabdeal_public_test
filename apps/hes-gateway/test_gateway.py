@@ -319,6 +319,7 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
                             for value in headers.get_all("Set-Cookie", [])))
         self.assertIn("default-src 'self'", headers.get("Content-Security-Policy", ""))
         self.assertIn("frame-ancestors 'none'", headers.get("Content-Security-Policy", ""))
+        self.assertEqual(headers.get("Referrer-Policy"), "same-origin")
         refreshed_cookies = headers.get_all("Set-Cookie", [])
         self.assertTrue(any("hes_gateway_session=" in value for value in refreshed_cookies))
         self.assertFalse(any("upstream-forgery" in value for value in refreshed_cookies))
@@ -357,7 +358,12 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
 
         status, headers, _ = self.request(
             "POST", "/_hes/logout",
-            headers={"Cookie": token, "Origin": "https://" + self.host},
+            headers={
+                "Cookie": token,
+                "Origin": "null",
+                "Referer": "https://" + self.host + "/",
+                "Sec-Fetch-Site": "same-origin",
+            },
         )
         self.assertEqual(status, 303)
         self.assertEqual(headers.get("Location"), "https://" + self.host + "/_hes/login")
@@ -395,6 +401,27 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
                 "Content-Length": "16",
             },
         )
+        self.assertEqual(status, 403)
+
+    def test_opaque_webview_origin_requires_exact_same_origin_referer(self):
+        body = "password=wrong-password"
+        headers = {
+            "Origin": "null",
+            "Referer": "https://" + self.host + "/",
+            "Sec-Fetch-Site": "same-origin",
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Content-Length": str(len(body)),
+        }
+        status, _, _ = self.request("POST", "/_hes/login", body=body, headers=headers)
+        self.assertEqual(status, 401)  # Passed origin validation; password was intentionally wrong.
+
+        headers["Referer"] = "https://evil.example/"
+        status, _, _ = self.request("POST", "/_hes/login", body=body, headers=headers)
+        self.assertEqual(status, 403)
+
+        headers["Referer"] = "https://" + self.host + "/"
+        headers["Sec-Fetch-Site"] = "cross-site"
+        status, _, _ = self.request("POST", "/_hes/login", body=body, headers=headers)
         self.assertEqual(status, 403)
 
     def test_public_host_must_come_from_tailscale_forwarded_host(self):
