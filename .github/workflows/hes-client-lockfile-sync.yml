@@ -1,32 +1,42 @@
 name: HES client lockfile bootstrap
+
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "apps/hes-client/src-tauri/Cargo.toml"
+      - ".github/workflows/hes-client-lockfile-sync.yml"
+
 permissions:
   contents: write
+
 jobs:
-  generate-and-commit-lockfile:
-    if: github.ref == 'refs/heads/feat/hes-client-clean-main-20261218'
+  generate-and-verify-lockfile:
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.ref == 'feat/hes-client-clean-main-20261218' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: feat/hes-client-clean-main-20261218
+          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
           persist-credentials: true
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
         with:
           toolchain: "1.100.1"
       - name: Generate dependency lock
         run: cargo generate-lockfile --manifest-path apps/hes-client/src-tauri/Cargo.toml
-      - name: Verify lockfile
+      - name: Verify lockfile and run deterministic Rust tests
         run: |
           test -s apps/hes-client/src-tauri/Cargo.lock
           grep -q '^version = 4$' apps/hes-client/src-tauri/Cargo.lock
+          cargo test --locked --manifest-path apps/hes-client/src-tauri/Cargo.toml --lib
       - name: Commit only the generated lockfile
+        if: github.event_name == 'pull_request'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add apps/hes-client/src-tauri/Cargo.lock
           git diff --cached --quiet && exit 0
           git commit -m "build(client): pin verified Cargo dependency lock"
-          git push origin HEAD:feat/hes-client-clean-main-20261218
+          git push origin HEAD:${{ github.event.pull_request.head.ref }}
