@@ -314,6 +314,11 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
         self.assertIn("خروج از حساب / Sign out".encode("utf-8"), body)
         self.assertIn(b'<details class="hes-account-menu">', body)
         self.assertIn(b'data-hes-logout', body)
+        header_actions = body.find(b'<div class="header-actions">')
+        account_menu = body.find(b'<details class="hes-account-menu">')
+        header_end = body.find(b'</div></header>', header_actions)
+        self.assertGreaterEqual(account_menu, header_actions)
+        self.assertLess(account_menu, header_end)
         self.assertNotIn(b'<header><form', body)
         self.assertTrue(any("Max-Age=" + str(gateway.SESSION_TTL) in value
                             for value in headers.get_all("Set-Cookie", [])))
