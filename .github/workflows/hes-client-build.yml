@@ -11,6 +11,7 @@ on:
       - "apps/hes-client/assets/**"
       - "apps/hes-client/url-policy.mjs"
       - "apps/hes-client/url-policy.test.mjs"
+      - "apps/hes-client/scripts/**"
       - "apps/hes-gateway/gateway.py"
       - "apps/hes-gateway/test_gateway.py"
       - "deploy/systemd/hes-gateway.service"
@@ -53,6 +54,8 @@ jobs:
         run: node --check --input-type=module < apps/hes-client/src/main.js
       - name: Client URL policy tests
         run: node --test apps/hes-client/url-policy.test.mjs
+      - name: Android launcher icon configuration tests
+        run: python3 -B -m unittest discover -s apps/hes-client/scripts -p 'test_*.py'
       - name: Format check
         run: cargo fmt --manifest-path apps/hes-client/src-tauri/Cargo.toml -- --check
       - name: Install Tauri CLI
@@ -140,6 +143,12 @@ jobs:
       - name: Initialize Android project
         working-directory: apps/hes-client
         run: tauri android init --ci
+      - name: Configure explicit circular Android launcher icon
+        working-directory: apps/hes-client
+        run: |
+          MANIFEST=src-tauri/gen/android/app/src/main/AndroidManifest.xml
+          python3 scripts/configure_android_round_icon.py "$MANIFEST"
+          python3 scripts/configure_android_round_icon.py --check "$MANIFEST"
       - name: Generate application icons
         working-directory: apps/hes-client
         run: tauri icon assets/hes-app-icon.svg
@@ -150,6 +159,8 @@ jobs:
           RES="src-tauri/gen/android/app/src/main/res"
           test -s assets/hes-app-icon.svg
           grep -q '<title id="title">HES monogram</title>' assets/hes-app-icon.svg
+          grep -q '<circle cx="256" cy="256" r="248"' assets/hes-app-icon.svg
+          grep -Eq 'border-radius: 50%' src/style.css
           SOURCE_MTIME="$(stat -c '%Y' assets/hes-app-icon.svg)"
           for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
             for icon in ic_launcher.png ic_launcher_round.png ic_launcher_foreground.png; do
@@ -161,6 +172,7 @@ jobs:
           MANIFEST="src-tauri/gen/android/app/src/main/AndroidManifest.xml"
           test -s "$MANIFEST"
           grep -Eq 'android:icon="@mipmap/ic_launcher"' "$MANIFEST"
+          grep -Eq 'android:roundIcon="@mipmap/ic_launcher_round"' "$MANIFEST"
       - name: Build compact ARM64 debug APK
         working-directory: apps/hes-client
         env:
@@ -174,6 +186,7 @@ jobs:
           mapfile -t APKS < <(find src-tauri/gen/android/app/build/outputs/apk -type f -name '*.apk')
           test "${#APKS[@]}" -eq 1
           APK="${APKS[0]}"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree "$APK" AndroidManifest.xml | grep -q 'roundIcon'
           SIZE="$(stat -c '%s' "$APK")"
           echo "APK=$APK SIZE_BYTES=$SIZE"
           test "$SIZE" -lt 100000000
