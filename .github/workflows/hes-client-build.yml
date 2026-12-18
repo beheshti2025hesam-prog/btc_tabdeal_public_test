@@ -146,10 +146,30 @@ jobs:
           echo "Official HES launcher icon is generated and referenced by the installed Android app manifest."
           echo "Round launcher icon resources:"
           find "$RES" -type f -name 'ic_launcher_round.png' -print
-      - name: Build debug APK
+      - name: Build compact ARM64 debug APK
         working-directory: apps/hes-client
-        run: tauri android build --apk --debug --ci
+        env:
+          CARGO_PROFILE_DEV_DEBUG: "0"
+        run: tauri android build --apk --debug --ci --target aarch64
+      - name: Verify APK architecture and size
+        working-directory: apps/hes-client
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t APKS < <(find src-tauri/gen/android/app/build/outputs/apk -type f -name '*.apk')
+          test "${#APKS[@]}" -eq 1
+          APK="${APKS[0]}"
+          SIZE="$(stat -c '%s' "$APK")"
+          echo "APK=$APK SIZE_BYTES=$SIZE"
+          test "$SIZE" -lt 100000000
+          unzip -Z1 "$APK" | grep -q '^lib/arm64-v8a/libhes_client.so
+
+          if unzip -Z1 "$APK" | grep -Eq '^lib/(armeabi-v7a|x86|x86_64)/'; then
+            echo "Unexpected non-ARM64 native library found in single-device APK" >&2
+            exit 1
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: hes-client-android-debug-apk
+          name: hes-client-android-arm64-debug-apk
           path: apps/hes-client/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
