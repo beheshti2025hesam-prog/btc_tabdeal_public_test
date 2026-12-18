@@ -2,6 +2,21 @@ const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const dashboardBaseUrl = process.env.HES_DASHBOARD_SMOKE_BASE_URL || "http://127.0.0.1:8765";
 
+function gridTrackCount(value) {
+  let depth = 0, count = 0, inTrack = false;
+  for (const char of String(value).trim()) {
+    if (char === "(") depth++;
+    else if (char === ")") depth--;
+    if (/\\s/.test(char) && depth === 0) {
+      if (inTrack) count++;
+      inTrack = false;
+    } else {
+      inTrack = true;
+    }
+  }
+  return count + (inTrack ? 1 : 0);
+}
+
 (async () => {
   const browser = await chromium.launch({ headless: true });
   try {
@@ -178,6 +193,30 @@ const dashboardBaseUrl = process.env.HES_DASHBOARD_SMOKE_BASE_URL || "http://127
       const canvas = document.querySelector("#chart canvas");
       return !!canvas && canvas.getBoundingClientRect().width > 100 && canvas.getBoundingClientRect().height > 100;
     }, null, { timeout: 15000 });
+    assert.deepEqual(await page.evaluate(() => window.HESPages?.pages), ["market", "analysis", "ai", "journal", "news", "docs", "safety"]);
+    assert.equal(await page.locator(".app-page[data-page=market] .page-title").textContent(), "Market Overview");
+    assert.equal(await page.locator(".section-nav a[data-page=market] > span").first().getAttribute("class"), "nav-icon");
+    const marketOrder = await page.locator("#marketPanel").evaluate(panel => {
+      const children = [...panel.children];
+      return {
+        title: children.findIndex(node => node.id === "marketTitle"),
+        chart: children.findIndex(node => node.classList.contains("chart-panel")),
+        toolbar: children.findIndex(node => node.classList.contains("toolbar")),
+        metrics: children.findIndex(node => node.classList.contains("metrics"))
+      };
+    });
+    assert.ok(marketOrder.title < marketOrder.chart && marketOrder.chart < marketOrder.toolbar && marketOrder.chart < marketOrder.metrics,
+      "market workspace must be title-first and chart-first");
+    for (const [pageId, visiblePanel] of [["analysis", "precisionEntryPanel"], ["ai", "motherChatPanel"], ["journal", "journalPanel"], ["news", "newsRadarPanel"], ["docs", "documentationPanel"], ["safety", "safetyPanel"]]) {
+      await page.locator('.section-nav a[data-page="' + pageId + '"]').click();
+      await page.waitForFunction(id => document.querySelector('.app-page[data-page="' + id + '"]')?.hidden === false, pageId);
+      assert.equal(await page.locator("#" + visiblePanel).evaluate(el => el.closest(".app-page").hidden), false);
+      assert.equal(await page.locator(".app-page[data-page=market]").evaluate(el => el.hidden), true);
+    }
+    await page.locator('.section-nav a[data-page="market"]').click();
+    await page.waitForFunction(() => document.querySelector('.app-page[data-page="market"]')?.hidden === false);
+    assert.ok(await page.evaluate(() => document.body.scrollHeight <= window.innerHeight + 1),
+      "the dashboard shell must not become one endless document scroll");
 
     await page.waitForFunction(
       () => document.querySelector("#v2Status")?.textContent && document.querySelector("#v2Status").textContent !== "Checking report…",
@@ -365,15 +404,6 @@ const dashboardBaseUrl = process.env.HES_DASHBOARD_SMOKE_BASE_URL || "http://127
     await page.setViewportSize({ width: 1440, height: 1000 });
     const desktopNewsColumns = await page.locator("#newsItems .news-interpretation-row").first().evaluate(el =>
       getComputedStyle(el).gridTemplateColumns.trim().split(/\s+/).length);
-    console.log("NEWS_ROW_LAYOUT_DEBUG", JSON.stringify(await page.locator("#newsItems .news-interpretation-row").first().evaluate(el => ({
-      gridTemplateColumns: getComputedStyle(el).gridTemplateColumns,
-      display: getComputedStyle(el).display,
-      className: el.className,
-      childCount: el.children.length,
-      childTags: [...el.children].map(child => child.tagName),
-      parentClass: el.parentElement?.className,
-      outerHTML: el.outerHTML
-    }))));
     assert.equal(desktopNewsColumns, 2, "news education rows must use the two-column desktop layout");
     assert.equal(await page.locator("#newsItems .news-interpretation-row").first().locator("strong").textContent(), newsLocales.en.labels.what);
     assert.equal((await page.locator(".chart-overlays-label").textContent()).trim(), "Chart overlays");
