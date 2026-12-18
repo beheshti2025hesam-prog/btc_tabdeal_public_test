@@ -191,6 +191,15 @@ jobs:
           echo "APK=$APK SIZE_BYTES=$SIZE"
           test "$SIZE" -lt 100000000
           unzip -Z1 "$APK" | grep -Fxq 'lib/arm64-v8a/libhes_client.so'
+          CLIENT_SO="$(mktemp)"
+          unzip -p "$APK" lib/arm64-v8a/libhes_client.so > "$CLIENT_SO"
+          # Tauri embeds the local frontend in the Android native library.
+          # These sentinels prevent shipping an APK with the connect form or
+          # its JavaScript module silently omitted from the package.
+          strings "$CLIENT_SO" | grep -Fq 'hes.client.server-origin'
+          strings "$CLIENT_SO" | grep -Fq 'normalizeApprovedServerOrigin'
+          strings "$CLIENT_SO" | grep -Fq 'Connect to HES'
+          rm -f "$CLIENT_SO"
           RES="src-tauri/gen/android/app/src/main/res"
           for icon in ic_launcher.png ic_launcher_round.png ic_launcher_foreground.png; do
             EXPECTED_ICON_SHA="$(sha256sum "$RES/mipmap-xxxhdpi/$icon" | cut -d' ' -f1)"
