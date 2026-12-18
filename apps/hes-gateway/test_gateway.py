@@ -186,7 +186,10 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
         def do_GET(self):
             self.server.seen_host = self.headers.get("Host")
             self.server.seen_origin = self.headers.get("Origin")
-            body = b"<html><header>HES</header></html>"
+            body = (
+                b'<html><header><div class="brand-lockup">HES</div>'
+                b'<div class="header-actions"><span>actions</span></div></header></html>'
+            )
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'")
@@ -314,11 +317,17 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
         self.assertIn("خروج از حساب / Sign out".encode("utf-8"), body)
         self.assertIn(b'<details class="hes-account-menu">', body)
         self.assertIn(b'data-hes-logout', body)
+        header_actions = body.find(b'<div class="header-actions">')
+        account_menu = body.find(b'<details class="hes-account-menu">')
+        header_end = body.find(b'</div></header>', header_actions)
+        self.assertGreaterEqual(account_menu, header_actions)
+        self.assertLess(account_menu, header_end)
         self.assertNotIn(b'<header><form', body)
         self.assertTrue(any("Max-Age=" + str(gateway.SESSION_TTL) in value
                             for value in headers.get_all("Set-Cookie", [])))
         self.assertIn("default-src 'self'", headers.get("Content-Security-Policy", ""))
         self.assertIn("frame-ancestors 'none'", headers.get("Content-Security-Policy", ""))
+        self.assertEqual(headers.get("Referrer-Policy"), "same-origin")
         refreshed_cookies = headers.get_all("Set-Cookie", [])
         self.assertTrue(any("hes_gateway_session=" in value for value in refreshed_cookies))
         self.assertFalse(any("upstream-forgery" in value for value in refreshed_cookies))
@@ -331,6 +340,13 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
         )
         self.assertEqual(status, 200)
         self.assertEqual(asset_headers.get("Cache-Control"), "private, max-age=3600")
+
+        status, css_headers, _ = self.request(
+            "GET", "/static/dashboard.css",
+            headers={"Cookie": token, "Origin": "https://" + self.host},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(css_headers.get("Cache-Control"), "private, max-age=60")
 
         chat_body = '{"token":"not-a-real-chat-token"}'
         status, chat_headers, chat_payload = self.request(
@@ -357,7 +373,12 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
 
         status, headers, _ = self.request(
             "POST", "/_hes/logout",
-            headers={"Cookie": token, "Origin": "https://" + self.host},
+            headers={
+                "Cookie": token,
+                "Origin": "null",
+                "Referer": "https://" + self.host + "/",
+                "Sec-Fetch-Site": "same-origin",
+            },
         )
         self.assertEqual(status, 303)
         self.assertEqual(headers.get("Location"), "https://" + self.host + "/_hes/login")
@@ -395,6 +416,27 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
                 "Content-Length": "16",
             },
         )
+        self.assertEqual(status, 403)
+
+    def test_opaque_webview_origin_requires_exact_same_origin_referer(self):
+        body = "password=wrong-password"
+        headers = {
+            "Origin": "null",
+            "Referer": "https://" + self.host + "/_hes/login",
+            "Sec-Fetch-Site": "same-origin",
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Content-Length": str(len(body)),
+        }
+        status, _, _ = self.request("POST", "/_hes/login", body=body, headers=headers)
+        self.assertEqual(status, 401)  # Passed origin validation; password was intentionally wrong.
+
+        headers["Referer"] = "https://evil.example/"
+        status, _, _ = self.request("POST", "/_hes/login", body=body, headers=headers)
+        self.assertEqual(status, 403)
+
+        headers["Referer"] = "https://" + self.host + "/"
+        headers["Sec-Fetch-Site"] = "cross-site"
+        status, _, _ = self.request("POST", "/_hes/login", body=body, headers=headers)
         self.assertEqual(status, 403)
 
     def test_public_host_must_come_from_tailscale_forwarded_host(self):

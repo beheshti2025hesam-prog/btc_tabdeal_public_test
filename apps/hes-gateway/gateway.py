@@ -150,10 +150,26 @@ def _host_origin_reason(handler, expected):
     origin = origin_headers[0] if origin_headers else None
     fetch_site = handler.headers.get("Sec-Fetch-Site", "")
     if origin:
-        try: parsed = urlsplit(origin)
-        except ValueError: return "origin_malformed"
-        if parsed.scheme != "https" or parsed.netloc.casefold() != expected.casefold(): return "origin_mismatch"
-        if parsed.path not in {"", "/"} or parsed.query or parsed.fragment: return "origin_components"
+        if origin == "null":
+            # Android WebView can serialize a same-origin form POST's Origin as
+            # the opaque value "null". Accept it only with Fetch Metadata proving
+            # same-origin AND a strict HTTPS Referer for this exact public host.
+            if fetch_site != "same-origin":
+                return "origin_null_without_same_origin_metadata"
+            referer = handler.headers.get("Referer", "")
+            try: parsed_ref = urlsplit(referer)
+            except ValueError: return "referer_malformed"
+            if (parsed_ref.scheme != "https"
+                    or parsed_ref.netloc.casefold() != expected.casefold()
+                    or parsed_ref.username or parsed_ref.password
+                    or parsed_ref.path not in {"", "/", "/_hes/login"}
+                    or parsed_ref.query or parsed_ref.fragment):
+                return "origin_null_referer_mismatch"
+        else:
+            try: parsed = urlsplit(origin)
+            except ValueError: return "origin_malformed"
+            if parsed.scheme != "https" or parsed.netloc.casefold() != expected.casefold(): return "origin_mismatch"
+            if parsed.path not in {"", "/"} or parsed.query or parsed.fragment: return "origin_components"
     else:
         # Some browsers omit Origin on native form POST. Accept only a strict,
         # same-origin HTTPS Referer together with Sec-Fetch-Site=same-origin.
@@ -634,19 +650,28 @@ class Handler(BaseHTTPRequestHandler):
             response = conn.getresponse()
             payload = response.read(MAX_RESPONSE + 1)
             if method == "GET" and path == "/":
-                payload = payload.replace(b"</header>", '<details class="hes-account-menu"><summary>حساب کاربری</summary><form method="post" action="/_hes/logout" data-hes-logout><button type="submit">خروج از حساب / Sign out</button></form></details></header>'.encode("utf-8"), 1)
+                payload = payload.replace(b"</div></header>", '<details class="hes-account-menu"><summary>حساب کاربری</summary><form method="post" action="/_hes/logout" data-hes-logout><button type="submit">خروج از حساب / Sign out</button></form></details></div></header>'.encode("utf-8"), 1)
             if len(payload) > MAX_RESPONSE:
                 return self.error(502, "upstream_response_too_large")
             response_headers = [
                 (n, v) for n, v in response.getheaders()
                 if (
-                    n.casefold() == "location"
-                    or (
-                        n.casefold() == "set-cookie"
-                        and v.split("=", 1)[0].strip().casefold() != SESSION_COOKIE
+                    (
+                        n.casefold() == "location"
+                        or (
+                            n.casefold() == "set-cookie"
+                            and v.split("=", 1)[0].strip().casefold() != SESSION_COOKIE
+                        )
                     )
+                    and not (method == "GET" and path == "/"
+                             and n.casefold() == "referrer-policy")
                 )
             ]
+            if method == "GET" and path == "/":
+                # Same-origin referrers are sent only back to this same origin.
+                # This lets WebViews with Origin: null prove the dashboard form
+                # POST is same-origin without weakening the CSRF boundary.
+                response_headers.append(("Referrer-Policy", "same-origin"))
             if getattr(self, "_device_cookie_refresh", None):
                 response_headers.append(("Set-Cookie", self._device_cookie_refresh))
             # Keep the dashboard's own same-origin CSS/JS/images available through
@@ -661,7 +686,8 @@ class Handler(BaseHTTPRequestHandler):
             # them privately to avoid retransferring multi-megabyte brand images
             # and JavaScript on every dashboard visit. HTML/API stay no-store.
             if method == "GET" and path.startswith("/static/") and response.status == 200:
-                response_headers.append(("Cache-Control", "private, max-age=3600"))
+                cache_ttl = 60 if path == "/static/dashboard.css" else 3600
+                response_headers.append(("Cache-Control", "private, max-age=%d" % cache_ttl))
             content_type = next((v for n, v in response.getheaders()
                                  if n.casefold() == "content-type"), "application/octet-stream")
             if path == "/" or path.startswith("/static/"):
