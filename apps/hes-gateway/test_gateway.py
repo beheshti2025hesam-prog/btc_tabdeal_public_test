@@ -422,7 +422,7 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
         body = "password=wrong-password"
         headers = {
             "Origin": "null",
-            "Referer": "https://" + self.host + "/",
+            "Referer": "https://" + self.host + "/_hes/login",
             "Sec-Fetch-Site": "same-origin",
             "Content-Type": "application/x-www-form-urlencoded",
             "Content-Length": str(len(body)),
