@@ -12,6 +12,8 @@ if (!token) throw new Error("HES_MOTHER_CHAT_TOKEN is required");
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: "en-US" });
     await page.goto(baseUrl + "/", { waitUntil: "domcontentloaded", timeout: 30000 });
+    await page.locator('.section-nav a[data-page="ai"]').click();
+    await page.locator("#motherChatPanel").waitFor({ state: "visible", timeout: 10000 });
     await page.locator("#motherChatToken").fill(token);
     await page.locator("#motherChatUnlock").click();
     await page.locator("#motherChatWorkspace").waitFor({ state: "visible", timeout: 10000 });

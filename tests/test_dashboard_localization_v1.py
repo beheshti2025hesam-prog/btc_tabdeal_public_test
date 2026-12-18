@@ -89,8 +89,13 @@ class DashboardLocalizationTests(unittest.TestCase):
         asset = root / "web" / "static" / "hes-mark.svg"
         self.assertTrue(asset.is_file())
         svg = asset.read_text(encoding="utf-8")
-        self.assertIn('viewBox="0 0 340 340"', svg)
-        self.assertIn('original interwoven HES monogram supplied by the owner', svg)
+        self.assertIn('viewBox="0 0 512 512"', svg)
+        self.assertIn('HES official logo', svg)
+        import base64, re, hashlib
+        logo = (root / "apps" / "hes-client" / "src" / "hes-official-logo.png").read_bytes()
+        embedded = re.search(r'href="data:image/png;base64,([A-Za-z0-9+/=]+)"', svg)
+        self.assertIsNotNone(embedded)
+        self.assertEqual(base64.b64decode(embedded.group(1)), logo)
         self.assertIn('href="/static/hes-mark.svg" type="image/svg+xml"', dashboard.HTML)
         self.assertIn('class="brand-mark" src="/static/hes-mark.svg"', dashboard.HTML)
         dashboard_source = (root / "web" / "dashboard.py").read_text(encoding="utf-8")

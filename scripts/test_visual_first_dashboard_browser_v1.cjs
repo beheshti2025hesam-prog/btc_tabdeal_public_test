@@ -85,6 +85,8 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>document.querySelector("#technicalProvenance").textContent.includes("BTC_USDT"));
   await page.selectOption("#languageSelect","fa");
   await page.waitForFunction(()=>document.documentElement.dir==="rtl");
+  await page.locator('.section-nav a[data-page="docs"]').click();
+  await page.locator("#documentationPanel").waitFor({state:"visible",timeout:10000});
   const expectedDocumentationVersion = JSON.parse(fs.readFileSync(path.join(root,"docs/documentation/catalog.v1.json"),"utf8")).version;
   await page.waitForFunction(version=>document.querySelector("#documentationTitle")?.textContent==="مستندات"&&document.querySelectorAll("#documentationIndex button").length===13&&document.querySelector("#documentationStatus")?.textContent.includes(version),expectedDocumentationVersion);
   assert.ok((await page.locator("#documentationArticle").textContent()).includes("DNA"));
@@ -124,6 +126,8 @@ const server=http.createServer((req,res)=>{
   assert.equal(marketNumbers.direction,"ltr"); assert.equal(marketNumbers.whiteSpace,"nowrap");
   await page.screenshot({path:path.join(root,"artifacts/universal-indicator-dashboard-mobile-rtl.png"),fullPage:true});
   await page.screenshot({path:path.join(root,"artifacts/visual-first-mobile-viewport.png")});
+  await page.locator('.section-nav a[data-page="market"]').click();
+  await page.locator("#technicalIntelligencePanel").waitFor({state:"visible",timeout:10000});
   failTechnical=true;await page.click("#technicalRefresh");
   await page.waitForFunction(()=>document.querySelector("#technicalStatus")?.textContent==="BLOCKED");
   assert.ok((await page.locator("#technicalProvenance").textContent()).includes("FAIL CLOSED"));
