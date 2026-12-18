@@ -128,7 +128,7 @@ languagePicker.addEventListener("input", handleLanguageChange);
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
-  status.textContent = "";
+  status.textContent = messages[language].connecting;
   button.disabled = true;
 
   try {
