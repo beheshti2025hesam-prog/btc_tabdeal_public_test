@@ -15,6 +15,7 @@ on:
       - "apps/hes-client/scripts/**"
       - "apps/hes-gateway/gateway.py"
       - "apps/hes-gateway/test_gateway.py"
+      - "apps/hes-gateway/test_session_restart.py"
       - "deploy/systemd/hes-gateway.service"
       - "web/dashboard.py"
       - "web/mother_chat_v1.py"
