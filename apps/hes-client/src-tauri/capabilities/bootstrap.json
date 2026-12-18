@@ -1,0 +1,11 @@
+{
+  "identifier": "bootstrap-local",
+  "description": "Only the bundled local bootstrap may invoke the one-time server navigation command.",
+  "windows": [
+    "main"
+  ],
+  "local": true,
+  "permissions": [
+    "connect-to-server"
+  ]
+}
