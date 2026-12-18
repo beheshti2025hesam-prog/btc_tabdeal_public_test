@@ -19,6 +19,18 @@ def load_fresh_gateway(module_name):
 
 
 class GatewaySessionRestartTests(unittest.TestCase):
+    def test_systemd_unit_provisions_private_persistent_session_storage(self):
+        repository_root = GATEWAY_PATH.parents[2]
+        unit_path = repository_root / "deploy" / "systemd" / "hes-gateway.service"
+        unit = unit_path.read_text(encoding="utf-8")
+        self.assertIn("DynamicUser=yes", unit)
+        self.assertIn("StateDirectory=hes-gateway", unit)
+        self.assertIn("StateDirectoryMode=0700", unit)
+        self.assertIn(
+            "Environment=HES_GATEWAY_SESSION_DB=/var/lib/hes-gateway/sessions.sqlite3",
+            unit,
+        )
+
     def test_device_session_survives_process_restart_and_logout_revokes_it(self):
         with tempfile.TemporaryDirectory() as directory:
             database = str(Path(directory) / "sessions.sqlite3")
