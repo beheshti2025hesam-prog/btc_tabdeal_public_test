@@ -1,4 +1,5 @@
 # The committed Cargo.lock is pinned by the branch-scoped release workflow.
+# Lockfile bootstrap is intentionally separate from platform compilation.
 [package]
 name = "hes-client"
 version = "0.1.0"
