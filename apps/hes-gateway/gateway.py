@@ -684,7 +684,8 @@ class Handler(BaseHTTPRequestHandler):
             # them privately to avoid retransferring multi-megabyte brand images
             # and JavaScript on every dashboard visit. HTML/API stay no-store.
             if method == "GET" and path.startswith("/static/") and response.status == 200:
-                response_headers.append(("Cache-Control", "private, max-age=3600"))
+                cache_ttl = 60 if path == "/static/dashboard.css" else 3600
+                response_headers.append(("Cache-Control", "private, max-age=%d" % cache_ttl))
             content_type = next((v for n, v in response.getheaders()
                                  if n.casefold() == "content-type"), "application/octet-stream")
             if path == "/" or path.startswith("/static/"):
