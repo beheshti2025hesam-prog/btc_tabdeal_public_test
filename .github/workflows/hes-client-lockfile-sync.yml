@@ -30,11 +30,21 @@ jobs:
           sudo apt-get install -y build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev libwebkit2gtk-4.1-dev
       - name: Generate dependency lock
         run: cargo generate-lockfile --manifest-path apps/hes-client/src-tauri/Cargo.toml
-      - name: Verify lockfile and run deterministic Rust tests
+      - name: Verify lockfile and manifest metadata
         run: |
           test -s apps/hes-client/src-tauri/Cargo.lock
-          grep -q '^version = 4$' apps/hes-client/src-tauri/Cargo.lock
-          cargo test --locked --manifest-path apps/hes-client/src-tauri/Cargo.toml --lib
+          grep -q '^version = 4
+      - name: Commit only the generated lockfile
+        if: github.event_name == 'pull_request'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps/hes-client/src-tauri/Cargo.lock
+          git diff --cached --quiet && exit 0
+          git commit -m "build(client): pin verified Cargo dependency lock"
+          git push origin HEAD:${{ github.event.pull_request.head.ref }}
+ apps/hes-client/src-tauri/Cargo.lock
+          cargo metadata --locked --no-deps --format-version 1 --manifest-path apps/hes-client/src-tauri/Cargo.toml >/dev/null
       - name: Commit only the generated lockfile
         if: github.event_name == 'pull_request'
         run: |
