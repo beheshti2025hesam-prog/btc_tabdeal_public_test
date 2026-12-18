@@ -2,8 +2,8 @@ name: HES client lockfile bootstrap
 
 on:
   workflow_dispatch:
-  pull_request:
-    branches: [main]
+  push:
+    branches: [feat/hes-client-clean-main-20261218]
     paths:
       - "apps/hes-client/src-tauri/Cargo.toml"
       - ".github/workflows/hes-client-lockfile-sync.yml"
@@ -13,13 +13,13 @@ permissions:
 
 jobs:
   generate-and-verify-lockfile:
-    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.ref == 'feat/hes-client-clean-main-20261218' && github.event.pull_request.head.repo.full_name == github.repository)
+    if: github.ref == 'refs/heads/feat/hes-client-clean-main-20261218'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
+          ref: feat/hes-client-clean-main-20261218
           persist-credentials: true
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
         with:
@@ -35,7 +35,7 @@ jobs:
           test -s apps/hes-client/src-tauri/Cargo.lock
           grep -q '^version = 4
       - name: Commit only the generated lockfile
-        if: github.event_name == 'pull_request'
+        if: always()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
