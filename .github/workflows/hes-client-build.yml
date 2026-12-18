@@ -67,6 +67,8 @@ jobs:
           fi
       - name: Pure URL validation tests
         run: cargo test --locked --manifest-path apps/hes-client/src-tauri/Cargo.toml --lib
+      - name: Compile-check the pinned desktop updater dependency (not activated)
+        run: cargo check --locked --features desktop-updater-deps --manifest-path apps/hes-client/src-tauri/Cargo.toml --lib
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: hes-client-cargo-lockfile-bootstrap
