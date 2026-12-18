@@ -70,6 +70,11 @@ test("launcher icon uses the official interwoven HES mark", () => {
   const icon = readFileSync(resolve(appRoot, "assets/hes-app-icon.svg"), "utf8");
   const workflow = readFileSync(resolve(appRoot, "../../.github/workflows/hes-client-build.yml"), "utf8");
   assert.match(workflow, /tauri icon assets\/hes-app-icon\.svg/);
+  const androidJob = workflow.slice(workflow.indexOf("  android-build:"));
+  const androidInit = androidJob.indexOf("run: tauri android init --ci");
+  const androidIconGeneration = androidJob.indexOf("run: tauri icon assets/hes-app-icon.svg");
+  assert.ok(androidInit >= 0 && androidIconGeneration > androidInit, "Android icons must be regenerated after Android project initialization");
+  assert.match(androidJob, /EXPECTED_ICON_SHA/);
   assert.match(icon, /M60 175 C35 175/);
   assert.match(icon, /stroke="#39c99a"/);
   assert.match(icon, /stroke="#f07882"/);
