@@ -513,13 +513,31 @@ function gridTrackCount(value) {
     for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 }, { width: 1440, height: 1000 }]) {
       await page.setViewportSize(viewport);
       const minimumChartWidth = viewport.width <= 600 ? 200 : viewport.width <= 800 ? 450 : 900;
-      await page.waitForFunction((minimum) => {
-        const container = document.querySelector("#chart");
-        const canvas = document.querySelector("#chart canvas");
-        const rect = canvas?.getBoundingClientRect();
-        return !!rect && rect.width > minimum && rect.width <= container.clientWidth + 1 &&
-          document.documentElement.scrollWidth <= window.innerWidth + 1;
-      }, minimumChartWidth, { timeout: 10000 });
+      try {
+        await page.waitForFunction((minimum) => {
+          const container = document.querySelector("#chart");
+          const canvas = document.querySelector("#chart canvas");
+          const rect = canvas?.getBoundingClientRect();
+          return !!rect && rect.width > minimum && rect.width <= container.clientWidth + 1 &&
+            document.documentElement.scrollWidth <= window.innerWidth + 1;
+        }, minimumChartWidth, { timeout: 10000 });
+      } catch (error) {
+        const diagnostics = await page.evaluate(() => {
+          const container = document.querySelector("#chart");
+          const canvas = document.querySelector("#chart canvas");
+          const rect = canvas?.getBoundingClientRect();
+          return {
+            viewportWidth: window.innerWidth,
+            documentWidth: document.documentElement.scrollWidth,
+            bodyWidth: document.body.scrollWidth,
+            chartContainerWidth: container?.clientWidth || 0,
+            canvasWidth: rect?.width || 0,
+            appShellWidth: document.querySelector(".app-shell")?.getBoundingClientRect().width || 0,
+            pageHostWidth: document.querySelector(".page-host")?.getBoundingClientRect().width || 0
+          };
+        });
+        throw new Error("responsive chart wait failed: " + JSON.stringify(diagnostics) + "; " + error.message);
+      }
       const layout = await page.evaluate(() => {
         const container = document.querySelector("#chart");
         const canvas = document.querySelector("#chart canvas");
@@ -630,13 +648,31 @@ function gridTrackCount(value) {
     for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 }, { width: 1440, height: 1000 }]) {
       await page.setViewportSize(viewport);
       const minimumChartWidth = viewport.width <= 600 ? 200 : viewport.width <= 800 ? 450 : 900;
-      await page.waitForFunction((minimum) => {
-        const container = document.querySelector("#chart");
-        const canvas = document.querySelector("#chart canvas");
-        const rect = canvas?.getBoundingClientRect();
-        return !!rect && rect.width > minimum && rect.width <= container.clientWidth + 1 &&
-          document.documentElement.scrollWidth <= window.innerWidth + 1;
-      }, minimumChartWidth, { timeout: 10000 });
+      try {
+        await page.waitForFunction((minimum) => {
+          const container = document.querySelector("#chart");
+          const canvas = document.querySelector("#chart canvas");
+          const rect = canvas?.getBoundingClientRect();
+          return !!rect && rect.width > minimum && rect.width <= container.clientWidth + 1 &&
+            document.documentElement.scrollWidth <= window.innerWidth + 1;
+        }, minimumChartWidth, { timeout: 10000 });
+      } catch (error) {
+        const diagnostics = await page.evaluate(() => {
+          const container = document.querySelector("#chart");
+          const canvas = document.querySelector("#chart canvas");
+          const rect = canvas?.getBoundingClientRect();
+          return {
+            viewportWidth: window.innerWidth,
+            documentWidth: document.documentElement.scrollWidth,
+            bodyWidth: document.body.scrollWidth,
+            chartContainerWidth: container?.clientWidth || 0,
+            canvasWidth: rect?.width || 0,
+            appShellWidth: document.querySelector(".app-shell")?.getBoundingClientRect().width || 0,
+            pageHostWidth: document.querySelector(".page-host")?.getBoundingClientRect().width || 0
+          };
+        });
+        throw new Error("responsive chart wait failed: " + JSON.stringify(diagnostics) + "; " + error.message);
+      }
       const layout = await page.evaluate(() => {
         const container = document.querySelector("#chart");
         const canvas = document.querySelector("#chart canvas");
