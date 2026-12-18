@@ -162,7 +162,7 @@ def _host_origin_reason(handler, expected):
             if (parsed_ref.scheme != "https"
                     or parsed_ref.netloc.casefold() != expected.casefold()
                     or parsed_ref.username or parsed_ref.password
-                    or parsed_ref.path not in {"", "/"}
+                    or parsed_ref.path not in {"", "/", "/_hes/login"}
                     or parsed_ref.query or parsed_ref.fragment):
                 return "origin_null_referer_mismatch"
         else:
