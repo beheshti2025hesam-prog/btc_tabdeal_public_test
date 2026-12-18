@@ -126,6 +126,8 @@ const server=http.createServer((req,res)=>{
   assert.equal(marketNumbers.direction,"ltr"); assert.equal(marketNumbers.whiteSpace,"nowrap");
   await page.screenshot({path:path.join(root,"artifacts/universal-indicator-dashboard-mobile-rtl.png"),fullPage:true});
   await page.screenshot({path:path.join(root,"artifacts/visual-first-mobile-viewport.png")});
+  await page.locator('.section-nav a[data-page="analysis"]').click();
+  await page.locator("#technicalIntelligencePanel").waitFor({state:"visible",timeout:10000});
   failTechnical=true;await page.click("#technicalRefresh");
   await page.waitForFunction(()=>document.querySelector("#technicalStatus")?.textContent==="BLOCKED");
   assert.ok((await page.locator("#technicalProvenance").textContent()).includes("FAIL CLOSED"));
