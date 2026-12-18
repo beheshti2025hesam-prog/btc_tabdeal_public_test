@@ -36,6 +36,23 @@ class AndroidRoundIconTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             configure_manifest(self.manifest, check_only=True)
 
+    def test_logo_artwork_stays_inside_android_adaptive_icon_safe_square(self):
+        # Android's foreground safe zone is 66/108 of the canvas.
+        import xml.etree.ElementTree as ET
+        icon = Path(__file__).parents[1] / "assets" / "hes-app-icon.svg"
+        root = ET.parse(icon).getroot()
+        image = root.find("{http://www.w3.org/2000/svg}image")
+        self.assertIsNotNone(image)
+        x, y = float(image.get("x")), float(image.get("y"))
+        width, height = float(image.get("width")), float(image.get("height"))
+        safe_min, safe_max = 512 * (21 / 108), 512 * (87 / 108)
+        self.assertGreaterEqual(x, safe_min)
+        self.assertGreaterEqual(y, safe_min)
+        self.assertLessEqual(x + width, safe_max)
+        self.assertLessEqual(y + height, safe_max)
+        self.assertLessEqual(width, safe_max - safe_min)
+        self.assertLessEqual(height, safe_max - safe_min)
+
     def test_missing_application_is_rejected(self):
         self.manifest.write_text('<manifest/>', encoding="utf-8")
         with self.assertRaises(ValueError):
