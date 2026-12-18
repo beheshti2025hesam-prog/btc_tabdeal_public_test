@@ -866,6 +866,13 @@ function gridTrackCount(value) {
     const chatToken = process.env.HES_MOTHER_CHAT_TOKEN;
     assert.ok(typeof chatToken === "string" && chatToken.length >= 32, "ephemeral browser-test chat token is missing");
     assert.equal(await page.locator("#motherChatPanel").count(), 1, "Mother Command Center panel is missing");
+    await page.locator('.section-nav a[data-page="ai"]').click();
+    await page.waitForFunction(() => {
+      const panel = document.querySelector("#motherChatPanel");
+      return panel && !panel.hidden;
+    });
+    assert.ok(await page.locator('.section-nav a[data-page="ai"]').evaluate(el => el.classList.contains("is-active")),
+      "HES AI page navigation did not activate its page");
     await page.locator("#motherChatToken").fill(chatToken);
     const loginResponsePromise = page.waitForResponse(response => {
       try { return new URL(response.url()).pathname === "/api/mother-chat/session"; } catch (_) { return false; }
