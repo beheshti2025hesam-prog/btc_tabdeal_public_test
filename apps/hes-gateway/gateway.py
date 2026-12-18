@@ -656,13 +656,15 @@ class Handler(BaseHTTPRequestHandler):
             response_headers = [
                 (n, v) for n, v in response.getheaders()
                 if (
-                    n.casefold() == "location"
-                    or (
-                        n.casefold() == "set-cookie"
-                        and v.split("=", 1)[0].strip().casefold() != SESSION_COOKIE
+                    (
+                        n.casefold() == "location"
+                        or (
+                            n.casefold() == "set-cookie"
+                            and v.split("=", 1)[0].strip().casefold() != SESSION_COOKIE
+                        )
                     )
-                    or (not (method == "GET" and path == "/")
-                        or n.casefold() != "referrer-policy")
+                    and not (method == "GET" and path == "/"
+                             and n.casefold() == "referrer-policy")
                 )
             ]
             if method == "GET" and path == "/":
