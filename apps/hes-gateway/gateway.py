@@ -6,15 +6,16 @@ from collections import defaultdict, deque
 from http.client import HTTPConnection
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler
-import base64, hashlib, hmac, ipaddress, json, os, secrets, socket, socketserver, stat, struct, sys, time
+import base64, hashlib, hmac, ipaddress, json, os, secrets, socket, socketserver, stat, struct, sys, time, sqlite3
 from pathlib import Path
 from threading import BoundedSemaphore, RLock
+from contextlib import contextmanager
 from urllib.parse import parse_qsl, urlsplit
 
 DEFAULT_SOCKET_PATH = "/run/hes-gateway/ingress.sock"
 UPSTREAM_HOST, UPSTREAM_PORT = "127.0.0.1", 8765
 SESSION_COOKIE = "hes_gateway_session"
-SESSION_TTL = 8 * 60 * 60
+SESSION_TTL = 365 * 24 * 60 * 60
 MAX_BODY, MAX_RESPONSE = 64 * 1024, 12 * 1024 * 1024
 STATIC_GET = {
     "/", "/static/dashboard.css", "/static/dashboard-visual-first.css",
@@ -38,6 +39,7 @@ INTERVALS = {"1m", "15m", "1h", "4h"}
 LANGUAGES = {"fa", "en", "de", "fr"}
 LOCK = RLock()
 SESSIONS = {}
+DEFAULT_SESSION_DB = "/var/lib/hes-gateway/sessions.sqlite3"
 REQUEST_EVENTS = defaultdict(deque)
 LOGIN_SEMAPHORE = BoundedSemaphore(1)
 LOGIN_EVENTS = defaultdict(deque)
@@ -171,17 +173,101 @@ def _host_origin_ok(handler, expected):
     return _host_origin_reason(handler, expected) == "ok"
 
 
+def _session_db_path():
+    return os.environ.get("HES_GATEWAY_SESSION_DB", DEFAULT_SESSION_DB)
+
+
+@contextmanager
+def _session_db():
+    path = _session_db_path()
+    parent = os.path.dirname(path)
+    if not parent or not os.path.isdir(parent):
+        raise RuntimeError("gateway_session_state_directory_unavailable")
+    parent_info = os.stat(parent)
+    if parent_info.st_uid != os.geteuid() or stat.S_IMODE(parent_info.st_mode) & 0o077:
+        raise RuntimeError("gateway_session_state_directory_permissions_invalid")
+    if os.path.lexists(path):
+        info = os.lstat(path)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) & 0o077:
+            raise RuntimeError("gateway_session_database_permissions_invalid")
+    conn = sqlite3.connect(path, timeout=5)
+    conn.execute("PRAGMA busy_timeout=5000")
+    conn.execute("PRAGMA journal_mode=DELETE")
+    try:
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS device_sessions ("
+            "token_hash TEXT PRIMARY KEY, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, "
+            "password_fingerprint TEXT NOT NULL DEFAULT '')"
+        )
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(device_sessions)")}
+        if "password_fingerprint" not in columns:
+            conn.execute("ALTER TABLE device_sessions ADD COLUMN password_fingerprint TEXT NOT NULL DEFAULT ''")
+        conn.commit()
+        os.chmod(path, 0o600)
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _password_fingerprint():
+    encoded = os.environ.get("HES_GATEWAY_PASSWORD_HASH", "")
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest() if encoded else ""
+
+
+def _store_session(key, now):
+    fingerprint = _password_fingerprint()
+    if not fingerprint:
+        raise RuntimeError("gateway_password_configuration_missing")
+    with _session_db() as conn:
+        conn.execute(
+            "INSERT INTO device_sessions(token_hash, created_at, expires_at, password_fingerprint) VALUES(?,?,?,?)",
+            (key, int(now), int(now + SESSION_TTL), fingerprint),
+        )
+
+
+def _refresh_session(token):
+    key, now = _digest(token), int(time.time())
+    fingerprint = _password_fingerprint()
+    with _session_db() as conn:
+        conn.execute(
+            "UPDATE device_sessions SET expires_at=?, password_fingerprint=? WHERE token_hash=?",
+            (now + SESSION_TTL, fingerprint, key),
+        )
+    return "%s=%s; Max-Age=%d; Path=/; Secure; HttpOnly; SameSite=Strict" % (
+        SESSION_COOKIE, token, SESSION_TTL
+    )
+
+
+def _revoke_session(key):
+    with _session_db() as conn:
+        conn.execute("DELETE FROM device_sessions WHERE token_hash=?", (key,))
+    with LOCK:
+        REQUEST_EVENTS.pop(key, None)
+
+
 def _session_valid(token):
     if not token or len(token) > 128:
         return False
-    key, now = _digest(token), time.monotonic()
-    with LOCK:
-        record = SESSIONS.get(key)
-        if not record or record["expires"] <= now:
-            SESSIONS.pop(key, None)
-            REQUEST_EVENTS.pop(key, None)
-            return False
-        return True
+    key, now = _digest(token), int(time.time())
+    try:
+        with _session_db() as conn:
+            row = conn.execute(
+                "SELECT expires_at, password_fingerprint FROM device_sessions WHERE token_hash=?", (key,)
+            ).fetchone()
+            fingerprint = _password_fingerprint()
+            if (row is None or int(row[0]) <= now or not fingerprint
+                    or not hmac.compare_digest(str(row[1]), fingerprint)):
+                conn.execute("DELETE FROM device_sessions WHERE token_hash=?", (key,))
+                with LOCK:
+                    REQUEST_EVENTS.pop(key, None)
+                return False
+            return True
+    except (OSError, sqlite3.Error, RuntimeError):
+        return False
 
 
 def _rate_ok(key, limit):
@@ -417,6 +503,7 @@ class Handler(BaseHTTPRequestHandler):
         token = self.authenticated_token()
         if not token:
             return self.send_body(303, headers=[("Location", "/_hes/login")])
+        self._device_cookie_refresh = _refresh_session(token)
         self.proxy("GET", parsed.path, parsed.query, token)
 
     def do_POST(self):
@@ -453,11 +540,11 @@ class Handler(BaseHTTPRequestHandler):
         token = self.authenticated_token()
         if not token:
             return self.error(401, "session_required")
+        self._device_cookie_refresh = _refresh_session(token)
         if parsed.path == "/_hes/logout" and not parsed.query:
             key = _digest(token)
-            with LOCK:
-                SESSIONS.pop(key, None)
-                REQUEST_EVENTS.pop(key, None)
+            _revoke_session(key)
+            self._device_cookie_refresh = None
             cookies = [
                 ("Set-Cookie", SESSION_COOKIE + "=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Strict"),
                 ("Set-Cookie", "hes_mother_session=; Max-Age=0; Path=/api/mother-chat; Secure; HttpOnly; SameSite=Strict"),
@@ -487,16 +574,11 @@ class Handler(BaseHTTPRequestHandler):
                 time.sleep(0.25)
                 return self.error(401, "authentication_failed")
             token = secrets.token_urlsafe(32)
-            key, now = _digest(token), time.monotonic()
-            with LOCK:
-                for old in [k for k, v in SESSIONS.items() if v["expires"] <= now]:
-                    SESSIONS.pop(old, None)
-                    REQUEST_EVENTS.pop(old, None)
-                while len(SESSIONS) >= 8:
-                    oldest = min(SESSIONS, key=lambda k: SESSIONS[k]["created"])
-                    SESSIONS.pop(oldest, None)
-                    REQUEST_EVENTS.pop(oldest, None)
-                SESSIONS[key] = {"created": now, "expires": now + SESSION_TTL}
+            key, now = _digest(token), time.time()
+            try:
+                _store_session(key, now)
+            except (OSError, sqlite3.Error, RuntimeError):
+                return self.error(503, "session_store_unavailable")
             cookie = "%s=%s; Max-Age=%d; Path=/; Secure; HttpOnly; SameSite=Strict" % (SESSION_COOKIE, token, SESSION_TTL)
             self.send_body(303, headers=[
                 ("Location", "https://" + expected),
@@ -565,6 +647,8 @@ class Handler(BaseHTTPRequestHandler):
                     )
                 )
             ]
+            if getattr(self, "_device_cookie_refresh", None):
+                response_headers.append(("Set-Cookie", self._device_cookie_refresh))
             # Keep the dashboard's own same-origin CSS/JS/images available through
             # the gateway while retaining a restrictive, self-only content policy.
             response_headers.append((
@@ -621,6 +705,11 @@ def main():
     trusted_cgroup = os.environ.get("HES_GATEWAY_TRUSTED_PEER_CGROUP", "").strip()
     if not trusted_cgroup:
         raise SystemExit("HES_GATEWAY_TRUSTED_PEER_CGROUP is required.")
+    try:
+        with _session_db():
+            pass
+    except (OSError, sqlite3.Error, RuntimeError) as exc:
+        raise SystemExit("Persistent device-session storage is unavailable or unsafe.") from exc
     server = BoundedUnixHTTPServer(socket_path, Handler, expected_cgroup=trusted_cgroup)
     try:
         server.serve_forever()

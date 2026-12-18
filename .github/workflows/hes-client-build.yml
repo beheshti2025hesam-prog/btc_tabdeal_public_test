@@ -14,6 +14,12 @@ on:
       - "apps/hes-gateway/gateway.py"
       - "apps/hes-gateway/test_gateway.py"
       - "deploy/systemd/hes-gateway.service"
+      - "web/dashboard.py"
+      - "web/mother_chat_v1.py"
+      - "web/static/dashboard.js"
+      - "web/static/dashboard.css"
+      - "tests/test_mother_chat_v1.py"
+      - "tests/test_dashboard_localization_v1.py"
       - ".github/workflows/hes-client-build.yml"
 
 permissions:
@@ -37,8 +43,12 @@ jobs:
         with:
           toolchain: "1.100.1"
           components: rustfmt
+      - name: Install Python test dependencies
+        run: python3 -m pip install --disable-pip-version-check -r requirements.txt pytest
       - name: Gateway security policy tests
         run: python3 -B -m unittest discover -s apps/hes-gateway -p 'test_*.py'
+      - name: HES AI authentication and dashboard UI tests
+        run: python3 -m pytest -q tests/test_mother_chat_v1.py tests/test_dashboard_localization_v1.py
       - name: JavaScript syntax check
         run: node --check --input-type=module < apps/hes-client/src/main.js
       - name: Client URL policy tests

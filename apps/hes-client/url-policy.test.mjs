@@ -182,6 +182,20 @@ test("bootstrap wires language selection and secure connection submission", asyn
     assert.equal(invokeCalls.length, 1);
     assert.equal(button.disabled, false);
     assert.match(status.textContent, /approved HES HTTPS origin/);
+    const bootstrap = readFileSync(resolve(appRoot, "src/main.js"), "utf8");
+    assert.match(bootstrap, /queueMicrotask/);
+    assert.ok(bootstrap.includes("window.localStorage.getItem(STORAGE_KEY)"));
+    storage.set("hes.client.server-origin", "https://" + host + ":8443");
+    const autoModule = resolve(appRoot, "src/main.flow-test.mjs");
+    writeFileSync(autoModule, readFileSync(resolve(appRoot, "src/main.js"), "utf8"));
+    try {
+      await import(new URL("./src/main.flow-test.mjs?auto-connect", import.meta.url));
+      await new Promise((resolvePromise) => setImmediate(resolvePromise));
+    } finally {
+      unlinkSync(autoModule);
+    }
+    assert.equal(invokeCalls.length, 2, "saved server origin reconnects automatically on app launch");
+    assert.equal(invokeCalls[1].args.serverUrl, "https://" + host + ":8443");
   } finally {
     if (previousWindow === undefined) delete globalThis.window;
     else globalThis.window = previousWindow;

@@ -5,6 +5,7 @@ import os
 import socket
 import tempfile
 import threading
+import time
 from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
@@ -128,6 +129,49 @@ class GatewayPolicyTests(unittest.TestCase):
         with patch.dict(os.environ, env, clear=True), patch.object(gateway.sys, "argv", ["gateway.py"]):
             with self.assertRaisesRegex(SystemExit, "HES_GATEWAY_TRUSTED_PEER_CGROUP is required"):
                 gateway.main()
+    def test_device_session_persists_in_database_and_is_revocable(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            os.environ, {"HES_GATEWAY_SESSION_DB": str(Path(directory) / "sessions.sqlite3"),
+                         "HES_GATEWAY_PASSWORD_HASH": gateway.password_hash("unit test password long enough")}
+        ):
+            token = "device-session-token-value-long-enough"
+            key = gateway._digest(token)
+            gateway._store_session(key, 1_900_000_000)
+            with patch.object(gateway.time, "time", return_value=1_900_000_001):
+                self.assertTrue(gateway._session_valid(token))
+            gateway._revoke_session(key)
+            self.assertFalse(gateway._session_valid(token))
+
+    def test_password_rotation_revokes_existing_device_sessions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            first_hash = gateway.password_hash("first long test password")
+            with patch.dict(os.environ, {
+                "HES_GATEWAY_SESSION_DB": str(Path(directory) / "sessions.sqlite3"),
+                "HES_GATEWAY_PASSWORD_HASH": first_hash,
+            }):
+                token = "device-session-password-rotation-long-enough"
+                gateway._store_session(gateway._digest(token), time.time())
+                self.assertTrue(gateway._session_valid(token))
+                with patch.dict(os.environ, {"HES_GATEWAY_PASSWORD_HASH": gateway.password_hash("second long test password")}):
+                    self.assertFalse(gateway._session_valid(token))
+
+    def test_device_session_expiry_is_checked_against_wall_clock(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            os.environ, {"HES_GATEWAY_SESSION_DB": str(Path(directory) / "sessions.sqlite3"),
+                         "HES_GATEWAY_PASSWORD_HASH": gateway.password_hash("unit test password long enough")}
+        ):
+            token = "device-session-token-expired-long-enough"
+            key = gateway._digest(token)
+            gateway._store_session(key, 1_900_000_000)
+            with patch.object(gateway.time, "time", return_value=1_900_000_000 + gateway.SESSION_TTL + 1):
+                self.assertFalse(gateway._session_valid(token))
+
+    def test_systemd_unit_provisions_private_persistent_session_storage(self):
+        unit = (Path(__file__).parents[2] / "deploy" / "systemd" / "hes-gateway.service").read_text()
+        self.assertIn("StateDirectory=hes-gateway", unit)
+        self.assertIn("StateDirectoryMode=0700", unit)
+        self.assertIn("HES_GATEWAY_SESSION_DB=/var/lib/hes-gateway/sessions.sqlite3", unit)
+
     def test_password_hash_verifies_and_is_salted(self):
         first = gateway.password_hash("correct horse battery staple 2026")
         second = gateway.password_hash("correct horse battery staple 2026")
@@ -175,21 +219,23 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
         self.gateway_thread = threading.Thread(target=self.gateway.serve_forever, daemon=True)
         self.upstream_thread.start()
         self.gateway_thread.start()
+        self.session_dir = tempfile.TemporaryDirectory()
         self.env = patch.dict(os.environ, {
             "HES_GATEWAY_PUBLIC_HOST": self.host,
             "HES_GATEWAY_PASSWORD_HASH": gateway.password_hash(self.password),
+            "HES_GATEWAY_SESSION_DB": str(Path(self.session_dir.name) / "sessions.sqlite3"),
         })
         self.env.start()
         self.port_patch = patch.object(gateway, "UPSTREAM_PORT", self.upstream.server_port)
         self.port_patch.start()
         with gateway.LOCK:
-            gateway.SESSIONS.clear()
             gateway.REQUEST_EVENTS.clear()
             gateway.LOGIN_EVENTS.clear()
 
     def tearDown(self):
         self.port_patch.stop()
         self.env.stop()
+        self.session_dir.cleanup()
         self.gateway.shutdown()
         self.upstream.shutdown()
         self.gateway.server_close()
@@ -207,7 +253,7 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
         conn.request(method, path, body=body, headers=merged)
         response = conn.getresponse()
         payload = response.read()
-        result = (response.status, dict(response.getheaders()), payload)
+        result = (response.status, response.msg, payload)
         conn.close()
         return result
 
@@ -249,7 +295,16 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
         self.assertIn("Secure", cookie)
         self.assertIn("HttpOnly", cookie)
         self.assertIn("SameSite=Strict", cookie)
+        self.assertIn("Max-Age=" + str(gateway.SESSION_TTL), cookie)
         token = cookie.split(";", 1)[0]
+        self.assertTrue(gateway._session_valid(token.split("=", 1)[1]))
+        db_path = Path(os.environ["HES_GATEWAY_SESSION_DB"])
+        self.assertEqual(db_path.stat().st_mode & 0o777, 0o600)
+        import sqlite3
+        with sqlite3.connect(db_path) as db:
+            stored = db.execute("SELECT token_hash FROM device_sessions").fetchone()[0]
+        self.assertNotEqual(stored, token.split("=", 1)[1])
+        self.assertIn("Max-Age=" + str(gateway.SESSION_TTL), headers.get("Set-Cookie", ""))
 
         status, headers, body = self.request(
             "GET", "/", headers={"Cookie": token, "Origin": "https://" + self.host}
@@ -257,9 +312,13 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(headers.get("Cache-Control"), "no-store")
         self.assertIn("خروج / Sign out".encode("utf-8"), body)
+        self.assertTrue(any("Max-Age=" + str(gateway.SESSION_TTL) in value
+                            for value in headers.get_all("Set-Cookie", [])))
         self.assertIn("default-src 'self'", headers.get("Content-Security-Policy", ""))
         self.assertIn("frame-ancestors 'none'", headers.get("Content-Security-Policy", ""))
-        self.assertNotIn("hes_gateway_session", headers.get("Set-Cookie", ""))
+        refreshed_cookies = headers.get_all("Set-Cookie", [])
+        self.assertTrue(any("hes_gateway_session=" in value for value in refreshed_cookies))
+        self.assertFalse(any("upstream-forgery" in value for value in refreshed_cookies))
         self.assertEqual(self.upstream.seen_host, self.host)
         self.assertEqual(self.upstream.seen_origin, "https://" + self.host)
 

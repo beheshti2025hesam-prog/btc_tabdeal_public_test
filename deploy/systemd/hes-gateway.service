@@ -17,6 +17,9 @@ Environment=HES_GATEWAY_TRUSTED_PEER_GID=0
 RuntimeDirectory=hes-gateway
 RuntimeDirectoryMode=0700
 RuntimeDirectoryPreserve=no
+StateDirectory=hes-gateway
+StateDirectoryMode=0700
+Environment=HES_GATEWAY_SESSION_DB=/var/lib/hes-gateway/sessions.sqlite3
 ExecStart=/usr/bin/python3 -B /opt/hes-gateway/gateway.py
 Restart=on-failure
 RestartSec=3

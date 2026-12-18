@@ -11,6 +11,7 @@ from web.mother_chat_v1 import (
     COOKIE_NAME,
     MotherChatError,
     MotherChatSecurityV1,
+    SESSION_MAX_AGE_SECONDS,
     build_chat_response,
     classify_intent,
     read_json_body,
@@ -195,6 +196,8 @@ def test_token_file_permissions_and_session_lifecycle(tmp_path):
     assert not security.has_valid_session({"Cookie": cookie_value + "tampered"})
     assert "HttpOnly" in cookie_header
     assert "SameSite=Strict" in cookie_header
+    assert f"Max-Age={SESSION_MAX_AGE_SECONDS}" in cookie_header
+    assert SESSION_MAX_AGE_SECONDS == 365 * 24 * 60 * 60
     assert "Secure" not in cookie_header
 
 
@@ -485,7 +488,7 @@ def test_session_cookie_expiry_and_secure_transport_flag(tmp_path, monkeypatch):
     cookie_value = secure_cookie.split(";", 1)[0]
     import web.mother_chat_v1 as chat_module
     real_time = chat_module.time.time
-    monkeypatch.setattr(chat_module.time, "time", lambda: real_time() + 1801)
+    monkeypatch.setattr(chat_module.time, "time", lambda: real_time() + SESSION_MAX_AGE_SECONDS + 1)
     assert not security.has_valid_session({"Cookie": cookie_value})
 
 
@@ -710,3 +713,17 @@ def test_specialist_context_message_keeps_generic_followup_on_prior_target():
     assert result["status"] == "OK"
     assert len(specialist_claims) == 1
     assert specialist_claims[0]["label"] == "Mother specialist risk"
+
+
+def test_dashboard_has_page_first_icon_first_navigation_and_ai_session_restore():
+    from pathlib import Path
+    from web import dashboard
+    from web.mother_chat_v1 import SESSION_MAX_AGE_SECONDS
+    assert 'data-page="market"' in dashboard.HTML
+    assert 'data-page="analysis"' in dashboard.HTML
+    assert 'data-page="ai"' in dashboard.HTML
+    script = (Path(__file__).parents[1] / "web" / "static" / "dashboard.js").read_text()
+    assert "function initHESPageShell" in script
+    assert "showWorkspace();return;" in script
+    assert "api/mother-chat/history" in script
+    assert SESSION_MAX_AGE_SECONDS >= 365 * 24 * 60 * 60

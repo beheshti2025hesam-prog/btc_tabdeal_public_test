@@ -11,7 +11,7 @@ A small, single-user, standard-library Python gateway for the existing read-only
 - **PROXY protocol v2 is removed.** A loopback TCP address is not process identity, and a local process must never be allowed to invent a client IP.
 - After SO_PEERCRED/cgroup verification, the gateway trusts only the single canonical X-Forwarded-For value set by Tailscale's reverse proxy. Tailscale overwrites client-supplied XFF with its observed source address. Missing, invalid or multi-value headers use a global fallback bucket. Login throttling is 10 attempts per 10 minutes per source IP, with the global fallback for invalid/missing values. Per-session request limits remain.
 - Every dashboard request requires a separate HES gateway password session. The password is stored as a PBKDF2-HMAC-SHA256 hash, not plaintext.
-- Sessions are random, in-memory, eight-hour cookies with Secure, HttpOnly and SameSite=Strict. Restarting the process revokes all sessions.
+- Each browser/app installation receives its own random, persistent rolling 365-day Secure, HttpOnly and SameSite=Strict cookie (refreshed on authenticated requests). Only SHA-256 token digests and expiry metadata are stored in a private SQLite database under /var/lib/hes-gateway; raw session tokens and passwords are never stored. Sessions survive gateway restarts; explicit logout revokes that device session. The database binds each device session to the current password-hash fingerprint, so password rotation revokes every existing device session.
 - Strict exact-path/method/query allowlist; no health, retired signal, admin, execution or unknown routes.
 - Request body and response limits; bounded concurrency and timeouts.
 - Tailscale's Unix-socket proxy sets backend Host to localhost and overwrites X-Forwarded-Host with the original public Host. The gateway requires exactly Host=localhost and X-Forwarded-Host=HES_GATEWAY_PUBLIC_HOST, validates Origin, then restores the public Host when forwarding to the dashboard. It does not read or store the separate Mother Chat application token.
@@ -19,6 +19,14 @@ A small, single-user, standard-library Python gateway for the existing read-only
 - No CORS, WebSocket, uploads, arbitrary proxy targets or order routes.
 
 The trust boundary assumes the host root account and the Tailscale daemon's systemd cgroup are trusted. A root-compromised host is outside this local-process threat model. The real Funnel staging test remains a separate release gate.
+
+## Per-device app sign-in
+
+- The native client stores only the approved HTTPS origin in its own local app storage and reconnects automatically on the next launch.
+- The first visit on each device asks for the HES gateway password. The gateway issues a random HttpOnly/Secure/SameSite=Strict device cookie, stores only its SHA-256 digest in the private SQLite state directory, and refreshes its rolling one-year expiry during authenticated use.
+- The HES Trade AI unlock is separate on first use of that device. Its signed HttpOnly cookie is valid for one year and is checked automatically before showing the unlock form on later visits.
+- Explicit gateway sign-out revokes that device's gateway session and clears both gateway and HES AI cookies. Rotating the gateway password hash revokes every gateway device session.
+- Clearing app data, removing cookies, changing browser profiles, or using another device intentionally requires a new sign-in. Never store either password in localStorage or inside the APK.
 
 ## Local validation
 
@@ -41,7 +49,7 @@ HES_GATEWAY_PASSWORD_HASH=<generated-pbkdf2-hash>
 HES_GATEWAY_PUBLIC_HOST=<device-name>.<tailnet-name>.ts.net:8443
 ```
 
-The systemd unit supplies the transport, socket path, trusted Tailscale cgroup and peer UID/GID. On the current HES VPS, read-only inspection confirmed tailscaled runs as root in /system.slice/tailscaled.service. If the service's ControlGroup differs on another host, update the unit only after verifying the exact value with systemctl show tailscaled.service -p ControlGroup.
+The systemd unit supplies the transport, socket path, trusted Tailscale cgroup and peer UID/GID, and must create /var/lib/hes-gateway as a private persistent StateDirectory owned by the service user with StateDirectoryMode=0700. On the current HES VPS, read-only inspection confirmed tailscaled runs as root in /system.slice/tailscaled.service. If the service's ControlGroup differs on another host, update the unit only after verifying the exact value with systemctl show tailscaled.service -p ControlGroup.
 
 Do not put the password/hash in Git, chat, shell history, logs or the native client.
 

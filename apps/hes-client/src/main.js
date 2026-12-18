@@ -88,6 +88,7 @@ const messages = {
 };
 
 let language = "fa";
+let savedServerUrl = "";
 function setLanguage(next) {
   language = Object.prototype.hasOwnProperty.call(messages, next) ? next : "fa";
   const rtl = language === "fa";
@@ -107,9 +108,9 @@ function setLanguage(next) {
 try {
   const savedLanguage = window.localStorage.getItem(LANGUAGE_KEY);
   setLanguage(savedLanguage || "fa");
-  const savedServer = window.localStorage.getItem(STORAGE_KEY);
-  if (savedServer) {
-    input.value = savedServer;
+  savedServerUrl = window.localStorage.getItem(STORAGE_KEY) || "";
+  if (savedServerUrl) {
+    input.value = savedServerUrl;
     status.textContent = messages[language].savedStatus;
   }
 } catch {
@@ -126,29 +127,17 @@ languagePicker.addEventListener("change", handleLanguageChange);
 // Some Android WebView versions dispatch input before change for native selects.
 languagePicker.addEventListener("input", handleLanguageChange);
 
-form.addEventListener("submit", async (event) => {
-  event.preventDefault();
+async function connectToServer(rawAddress, { automatic = false } = {}) {
   status.textContent = messages[language].connecting;
   button.disabled = true;
-
   try {
-    const serverUrl = normalizeApprovedServerOrigin(input.value);
+    const serverUrl = normalizeApprovedServerOrigin(rawAddress);
     const invoke = window.__TAURI__?.core?.invoke;
-    if (typeof invoke !== "function") {
-      throw new Error(messages[language].bridgeError);
-    }
-
-    try {
-      // Save on the local bootstrap origin before native navigation changes the webview origin.
-      window.localStorage.setItem(STORAGE_KEY, serverUrl);
-    } catch {
-      // The address is non-secret; failure to persist must not block this connection.
-    }
+    if (typeof invoke !== "function") throw new Error(messages[language].bridgeError);
+    try { window.localStorage.setItem(STORAGE_KEY, serverUrl); } catch { /* Continue this connection if storage is unavailable. */ }
+    savedServerUrl = serverUrl;
     await invoke("connect_to_server", { serverUrl });
     status.textContent = messages[language].navigationPending;
-    // A successful native command should immediately navigate away from this
-    // local bootstrap page. If it does not, surface a visible diagnostic rather
-    // than leaving the user with a disabled button and no feedback.
     window.setTimeout(() => {
       const current = new URL(window.location.href);
       if (current.protocol === "tauri:" || current.hostname === "tauri.localhost") {
@@ -159,5 +148,19 @@ form.addEventListener("submit", async (event) => {
   } catch (error) {
     status.textContent = error instanceof Error ? error.message : messages[language].connectionError;
     button.disabled = false;
+    if (automatic) input.focus();
   }
+}
+
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  await connectToServer(input.value);
 });
+
+// Each installation remembers its own non-secret HTTPS origin and reconnects
+// automatically. The gateway asks for its password only on first use of a device.
+if (savedServerUrl) {
+  button.disabled = true;
+  status.textContent = messages[language].connecting;
+  queueMicrotask(() => connectToServer(savedServerUrl, { automatic: true }));
+}
