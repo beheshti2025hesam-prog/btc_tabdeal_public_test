@@ -186,7 +186,10 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
         def do_GET(self):
             self.server.seen_host = self.headers.get("Host")
             self.server.seen_origin = self.headers.get("Origin")
-            body = b"<html><header>HES</header></html>"
+            body = (
+                b'<html><header><div class="brand-lockup">HES</div>'
+                b'<div class="header-actions"><span>actions</span></div></header></html>'
+            )
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'")
