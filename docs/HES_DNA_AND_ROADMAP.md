@@ -293,3 +293,18 @@ Implementation has started on branch feat/hes-cross-platform-client-v1-20261215.
 APP0 inventory is complete. APP1 secure gateway design and APP2 client prototype are in progress. Do not expose port 8765 or replace Tailscale Serve on port 443 until the public HTTPS edge, complete API authentication, coexistence and rollback are proven. Existing P0 trading-evidence, capital-protection and security gates retain precedence. No live trading permission changes are authorized.
 
 Canonical architecture: docs/architecture/HES_CROSS_PLATFORM_STANDALONE_APPLICATION_V1.md.
+
+
+## Mandatory product roadmap: signed auto-update and anti-regression release lifecycle — 2026-12-18
+
+**Priority:** release-blocking prerequisite before the protected stable baseline is locked.
+
+1. Permanent key custody: Android release keystore and Tauri desktop updater key; encrypted backups, recorded public fingerprints/key IDs, least-privilege access, and tested recovery. Never commit private material.
+2. Release identity: immutable Android package ID and signing certificate, immutable updater public key, monotonic Android versionCode and application version.
+3. CI/CD: signed Android release APK/AAB and signed Windows/macOS updater bundles from immutable reviewed commits; fail closed if secrets, signatures, tests, provenance or identity checks are missing.
+4. Update clients: background availability/download checks, cryptographic verification, safe install UX, bounded retry/backoff, clear failure states and preservation of the installed working version.
+5. Acceptance: upgrade from previous signed release on real devices, settings/session preservation, corrupted/unsigned/downgrade rejection, interrupted download recovery and rollback/hotfix drill.
+6. Evidence: immutable release ledger with version, commit SHA, package IDs, signer fingerprints/key ID, CI run, artifact SHA-256, test results and recovery evidence.
+7. Baseline lock only after all gates pass. No debug/ephemeral stable signing, no key rotation without a documented migration, no forced downgrade. Android may require user confirmation for APK installation; silent installation is not assumed.
+
+Canonical contract: `docs/release/HES_UPDATE_AND_RELEASE_GOVERNANCE_V1.md`. Current status: NOT RELEASE-READY; key/secret custody, signed workflows and real-device acceptance remain open. No production deployment is implied.

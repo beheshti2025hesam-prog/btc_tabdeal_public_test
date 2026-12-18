@@ -34,3 +34,17 @@ The dashboard is the shared UI foundation for installable Windows, macOS and And
 - APP5: real-device acceptance, independent review, controlled release and rollback.
 
 See the canonical cross-platform architecture: ../architecture/HES_CROSS_PLATFORM_STANDALONE_APPLICATION_V1.md
+
+
+## Signed auto-update and stable identity — mandatory
+
+- One-time install/migration, then safe update-in-place without uninstalling the previous application. Preserve app data, settings and valid device sessions.
+- Android uses native package installation with the same package ID and permanent signing certificate; download can be automatic, while OS confirmation may be required. Do not promise silent install on ordinary devices.
+- Windows/macOS use signed Tauri v2 updater packages and pinned public verification keys. Desktop updater support must not be assumed for Android.
+- Reject invalid signatures, wrong identity, corrupt/incomplete packages and downgrade attempts. Failed updates leave the installed version usable.
+- Defer restart during critical activity; expose update status, size/version, verification and actionable failure states.
+- Keep private signing keys outside Git and logs; use approved secret storage and encrypted recovery backups.
+- Release evidence includes exact source commit, version, signer fingerprint/key ID, CI run, artifact SHA-256, test and recovery evidence.
+- Stable baseline cannot be locked until signed upgrade, settings/session preservation and recovery pass on real target devices.
+
+Canonical release contract: `../release/HES_UPDATE_AND_RELEASE_GOVERNANCE_V1.md`.
