@@ -59,3 +59,109 @@ jobs:
           name: hes-client-cargo-lockfile-bootstrap
           path: apps/hes-client/src-tauri/Cargo.lock
           if-no-files-found: error
+
+  windows-build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: "1.100.1"
+      - name: Install Tauri CLI
+        run: npm install --global @tauri-apps/cli@2.13.1
+      - name: Generate application icons
+        working-directory: apps/hes-client
+        run: tauri icon assets/hes-app-icon.svg
+      - name: Build Windows bundle
+        working-directory: apps/hes-client
+        run: tauri build
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hes-client-windows
+          path: apps/hes-client/src-tauri/target/release/bundle/**
+  macos-build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: "1.100.1"
+      - name: Install Tauri CLI
+        run: npm install --global @tauri-apps/cli@2.13.1
+      - name: Generate application icons
+        working-directory: apps/hes-client
+        run: tauri icon assets/hes-app-icon.svg
+      - name: Build macOS bundle
+        working-directory: apps/hes-client
+        run: tauri build
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hes-client-macos
+          path: apps/hes-client/src-tauri/target/release/bundle/**
+  android-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - name: Install Android SDK and NDK
+        run: |
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: "1.100.1"
+          targets: aarch64-linux-android
+      - name: Install Tauri CLI
+        run: npm install --global @tauri-apps/cli@2.13.1
+      - name: Generate application icons
+        working-directory: apps/hes-client
+        run: tauri icon assets/hes-app-icon.svg
+      - name: Initialize Android project
+        working-directory: apps/hes-client
+        run: tauri android init --ci
+      - name: Verify branded Android launcher icons
+        working-directory: apps/hes-client
+        shell: bash
+        run: |
+          RES="src-tauri/gen/android/app/src/main/res"
+          test -s assets/hes-app-icon.svg
+          test -n "$(find "$RES" -type f -name 'ic_launcher.png' -print -quit)"
+          test -n "$(find "$RES" -type f -name 'ic_launcher_round.png' -print -quit)"
+          MANIFEST="src-tauri/gen/android/app/src/main/AndroidManifest.xml"
+          test -s "$MANIFEST"
+          grep -Eq 'android:icon="@mipmap/ic_launcher"' "$MANIFEST"
+      - name: Build compact ARM64 debug APK
+        working-directory: apps/hes-client
+        env:
+          CARGO_PROFILE_DEV_DEBUG: "0"
+        run: tauri android build --apk --debug --ci --target aarch64
+      - name: Verify APK architecture and size
+        working-directory: apps/hes-client
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t APKS < <(find src-tauri/gen/android/app/build/outputs/apk -type f -name '*.apk')
+          test "${#APKS[@]}" -eq 1
+          APK="${APKS[0]}"
+          SIZE="$(stat -c '%s' "$APK")"
+          echo "APK=$APK SIZE_BYTES=$SIZE"
+          test "$SIZE" -lt 100000000
+          unzip -Z1 "$APK" | grep -Fxq 'lib/arm64-v8a/libhes_client.so'
+          if unzip -Z1 "$APK" | grep -Eq '^lib/(armeabi-v7a|x86|x86_64)/'; then
+            echo "Unexpected non-ARM64 native library found" >&2
+            exit 1
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hes-client-android-arm64-debug-apk
+          path: apps/hes-client/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
