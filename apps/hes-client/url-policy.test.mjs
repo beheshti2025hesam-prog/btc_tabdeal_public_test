@@ -84,6 +84,9 @@ test("launcher icon uses the official interwoven HES mark", () => {
   assert.match(androidJob, /EXPECTED_ICON_SHA/);
   assert.match(icon, /<title id="title">HES monogram<\/title>/);
   assert.match(icon, /fill="#0d1626"/);
+  assert.match(icon, /<circle cx="256" cy="256" r="256"/);
+  assert.match(icon, /clipPath id="icon-circle"/);
+  assert.match(icon, /clip-path="url\(#icon-circle\)"/);
   const logo = readFileSync(resolve(appRoot, "src/hes-official-logo.png"));
   const embedded = /href="data:image\/png;base64,([A-Za-z0-9+/=]+)"/;
   assert.equal(Buffer.from(icon.match(embedded)[1], "base64").toString("hex"),

@@ -1,3 +1,4 @@
+document.addEventListener('submit',async event=>{const form=event.target.closest('form[data-hes-logout]');if(!form)return;event.preventDefault();const button=form.querySelector('button');if(button)button.disabled=true;try{const response=await fetch('/_hes/logout',{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'follow'});if(!response.ok)throw new Error('logout_failed');window.location.replace('/_hes/login');}catch(_){if(button)button.disabled=false;const status=document.getElementById('hesLogoutStatus');if(status)status.textContent='خروج انجام نشد؛ اتصال امن را بررسی کنید.';}});
 const $=id=>document.getElementById(id);const API_REQUEST_TIMEOUT_MS=12000;
 async function fetchWithTimeout(url,options={},timeoutMs=API_REQUEST_TIMEOUT_MS){
  const controller=new AbortController();
