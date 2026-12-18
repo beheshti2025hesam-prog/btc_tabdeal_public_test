@@ -41,7 +41,7 @@ CI currently builds desktop bundles and an Android ARM64 debug APK. These are va
 
 ## Update architecture
 
-- The desktop updater dependency is pinned as an optional desktop-only Cargo dependency and is compile-checked in CI.
+- The desktop updater crate `tauri-plugin-updater` is pinned at `2.14.1` as an optional desktop-only Cargo dependency; CI compile-checks it. It is not registered in the app until the real public key and HTTPS endpoint are configured.
 - The updater is intentionally not activated yet: a real updater public key, HTTPS endpoint, protected signing-key custody and signed release workflow must exist first. No placeholder key or endpoint is shipped.
 - The Android adapter is separate because `tauri-plugin-updater` does not install Android packages. Before stable Android release, choose either Google Play-managed updates or direct APK delivery through Android's PackageInstaller with user approval where required.
 - The source Cargo.lock is committed and must be regenerated only when dependencies change.
