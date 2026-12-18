@@ -10,7 +10,16 @@ const MAX_CANDLE_AGE_SECONDS=Object.freeze({"1m":120,"15m":1080,"1h":3780,"4h":1
 if(window.LightweightCharts){chart=LightweightCharts.createChart($('chart'),{width:$('chart').clientWidth,height:$('chart').clientHeight,layout:{background:{type:'solid',color:'#121c2c'},textColor:'#91a2ba'},grid:{vertLines:{color:'#27364b'},horzLines:{color:'#27364b'}},rightPriceScale:{borderColor:'#27364b'},timeScale:{borderColor:'#27364b',timeVisible:true,secondsVisible:false},localization:{locale:'en-US'},crosshair:{vertLine:{color:'#526783'},horzLine:{color:'#526783'}}});candleSeries=chart.addSeries(LightweightCharts.CandlestickSeries,{upColor:'#36c98f',downColor:'#f16b75',borderVisible:false,wickUpColor:'#36c98f',wickDownColor:'#f16b75'});emaLineSeries=chart.addSeries(LightweightCharts.LineSeries,{color:'#f2bf58',lineWidth:2,title:'EMA 20',priceScaleId:'right',lastValueVisible:true,priceLineVisible:false,crosshairMarkerVisible:false});vwapLineSeries=chart.addSeries(LightweightCharts.LineSeries,{color:'#56c7d7',lineWidth:2,title:'VWAP 20',priceScaleId:'right',lastValueVisible:true,priceLineVisible:false,crosshairMarkerVisible:false});}
 function applyChartIndicatorVisibility(){if(emaLineSeries)emaLineSeries.applyOptions({visible:$('showEma')?.checked===true});if(vwapLineSeries)vwapLineSeries.applyOptions({visible:$('showVwap')?.checked===true});}
 function clearChartIndicatorSeries(){emaOverlayData=[];vwapOverlayData=[];if(emaLineSeries)emaLineSeries.setData([]);if(vwapLineSeries)vwapLineSeries.setData([]);}
-window.addEventListener('resize',()=>{if(chart){const el=$('chart');chart.resize(Math.max(1,el.clientWidth),Math.max(1,el.clientHeight));}});
+// Resize from the chart container after layout settles, not from the window event
+// before CSS grid/flex breakpoints have finished recalculating the page width.
+function resizeMarketChart(){if(!chart)return;const el=$('chart');chart.resize(Math.max(1,el.clientWidth),Math.max(1,el.clientHeight));}
+let chartResizeObserver=null;
+if(chart&&typeof ResizeObserver!=='undefined'){
+ chartResizeObserver=new ResizeObserver(()=>resizeMarketChart());
+ chartResizeObserver.observe($('chart'));
+}else{
+ window.addEventListener('resize',()=>window.requestAnimationFrame(resizeMarketChart));
+}
 function draw(){if(!candleSeries){$('message').textContent='FAIL CLOSED · chart library did not load; check network/CDN policy';return}candleSeries.setData(bars.map(b=>({time:Math.floor(b.open_time/1000),open:Number(b.open),high:Number(b.high),low:Number(b.low),close:Number(b.close)})));if(bars.length)chart.timeScale().fitContent()}
 function updateIndicators(j){
  const ids=['indicatorEma','indicatorVwap','indicatorAtr','indicatorVolatility','indicatorVolumeRatio','indicatorRegime'];
