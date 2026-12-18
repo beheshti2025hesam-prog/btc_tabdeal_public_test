@@ -338,6 +338,13 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(asset_headers.get("Cache-Control"), "private, max-age=3600")
 
+        status, css_headers, _ = self.request(
+            "GET", "/static/dashboard.css",
+            headers={"Cookie": token, "Origin": "https://" + self.host},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(css_headers.get("Cache-Control"), "private, max-age=60")
+
         chat_body = '{"token":"not-a-real-chat-token"}'
         status, chat_headers, chat_payload = self.request(
             "POST", "/api/mother-chat/session", body=chat_body,
