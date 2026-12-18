@@ -1,0 +1,47 @@
+[Unit]
+Description=HES single-user secure dashboard gateway
+After=network-online.target tailscaled.service hes-readonly-dashboard.service
+Wants=network-online.target
+Requires=hes-readonly-dashboard.service tailscaled.service
+
+[Service]
+Type=simple
+DynamicUser=yes
+WorkingDirectory=/opt/hes-gateway
+EnvironmentFile=/etc/hes-gateway.env
+Environment=HES_GATEWAY_TRANSPORT=unix
+Environment=HES_GATEWAY_SOCKET_PATH=/run/hes-gateway/ingress.sock
+Environment=HES_GATEWAY_TRUSTED_PEER_CGROUP=/system.slice/tailscaled.service
+Environment=HES_GATEWAY_TRUSTED_PEER_UID=0
+Environment=HES_GATEWAY_TRUSTED_PEER_GID=0
+RuntimeDirectory=hes-gateway
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=no
+StateDirectory=hes-gateway
+StateDirectoryMode=0700
+Environment=HES_GATEWAY_SESSION_DB=/var/lib/hes-gateway/sessions.sqlite3
+ExecStart=/usr/bin/python3 -B /opt/hes-gateway/gateway.py
+Restart=on-failure
+RestartSec=3
+UMask=0077
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectHostname=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=any
+IPAddressAllow=127.0.0.0/8
+
+[Install]
+WantedBy=multi-user.target
