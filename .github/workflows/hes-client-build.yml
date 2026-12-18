@@ -211,14 +211,7 @@ jobs:
           done
           # Android/Gradle may package ABI-specific third-party runtime libraries.
           # The application Rust binary itself must be ARM64-only.
-          APP_NATIVE_LIBS="$(unzip -Z1 "$APK" | grep -E '^lib/(armeabi-v7a|x86|x86_64)/libhes_client\\.so
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: hes-client-android-arm64-debug-apk
-          path: apps/hes-client/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
-          if-no-files-found: error
- || true)"
+          APP_NATIVE_LIBS="$(unzip -Z1 "$APK" | grep -E '^lib/(armeabi-v7a|x86|x86_64)/libhes_client[.]so$' || true)"
           if [[ -n "$APP_NATIVE_LIBS" ]]; then
             echo "Unexpected non-ARM64 HES application library found: $APP_NATIVE_LIBS" >&2
             exit 1
