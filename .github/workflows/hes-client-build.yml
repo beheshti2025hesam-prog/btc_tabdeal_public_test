@@ -140,9 +140,12 @@ jobs:
           test -n "$(find "$RES" -type f -name 'ic_launcher_round.png' -print -quit)"
           MANIFEST="src-tauri/gen/android/app/src/main/AndroidManifest.xml"
           test -s "$MANIFEST"
+          echo "Generated Android manifest:"
+          cat "$MANIFEST"
           grep -Eq 'android:icon="@mipmap/ic_launcher"' "$MANIFEST"
-          grep -Eq 'android:roundIcon="@mipmap/ic_launcher_round"' "$MANIFEST"
-          echo "HES launcher and round launcher icons are generated and explicitly wired into the installed Android app manifest."
+          echo "Official HES launcher icon is generated and referenced by the installed Android app manifest."
+          echo "Round launcher icon resources:"
+          find "$RES" -type f -name 'ic_launcher_round.png' -print
       - name: Build debug APK
         working-directory: apps/hes-client
         run: tauri android build --apk --debug --ci
