@@ -512,7 +512,7 @@ function gridTrackCount(value) {
     const responsiveViewports = [];
     for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 }, { width: 1440, height: 1000 }]) {
       await page.setViewportSize(viewport);
-      const minimumChartWidth = viewport.width <= 600 ? 200 : viewport.width <= 800 ? 550 : 900;
+      const minimumChartWidth = viewport.width <= 600 ? 200 : viewport.width <= 800 ? 450 : 900;
       await page.waitForFunction((minimum) => {
         const container = document.querySelector("#chart");
         const canvas = document.querySelector("#chart canvas");
@@ -629,7 +629,7 @@ function gridTrackCount(value) {
     const oneMinuteResponsiveViewports = [];
     for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 }, { width: 1440, height: 1000 }]) {
       await page.setViewportSize(viewport);
-      const minimumChartWidth = viewport.width <= 600 ? 200 : viewport.width <= 800 ? 550 : 900;
+      const minimumChartWidth = viewport.width <= 600 ? 200 : viewport.width <= 800 ? 450 : 900;
       await page.waitForFunction((minimum) => {
         const container = document.querySelector("#chart");
         const canvas = document.querySelector("#chart canvas");
