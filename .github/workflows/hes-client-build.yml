@@ -196,6 +196,8 @@ jobs:
           # Tauri embeds the local frontend in the Android native library.
           # These sentinels prevent shipping an APK with the connect form or
           # its JavaScript module silently omitted from the package.
+          echo "Inspecting packaged client strings for connect bootstrap sentinels"
+          strings "$CLIENT_SO" | grep -E 'hes\.client\.server-origin|normalizeApprovedServerOrigin|Connect to HES|server-origin|Connect' | head -40 || true
           strings "$CLIENT_SO" | grep -Fq 'hes.client.server-origin'
           strings "$CLIENT_SO" | grep -Fq 'normalizeApprovedServerOrigin'
           strings "$CLIENT_SO" | grep -Fq 'Connect to HES'
@@ -212,6 +214,7 @@ jobs:
             exit 1
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
         with:
           name: hes-client-android-arm64-debug-apk
           path: apps/hes-client/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
