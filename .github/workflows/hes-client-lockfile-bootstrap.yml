@@ -1,0 +1,40 @@
+name: HES client lockfile bootstrap
+
+on:
+  push:
+    branches:
+      - feat/hes-client-clean-main-20261218
+    paths:
+      - apps/hes-client/src-tauri/Cargo.toml
+      - .github/workflows/hes-client-lockfile-bootstrap.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  generate-lockfile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: feat/hes-client-clean-main-20261218
+          persist-credentials: true
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: "1.100.1"
+      - name: Generate and verify Cargo.lock
+        run: |
+          cargo generate-lockfile --manifest-path apps/hes-client/src-tauri/Cargo.toml
+          test -s apps/hes-client/src-tauri/Cargo.lock
+          grep -q '^version = 4$' apps/hes-client/src-tauri/Cargo.lock
+          cargo metadata --locked --no-deps --format-version 1 --manifest-path apps/hes-client/src-tauri/Cargo.toml >/dev/null
+      - name: Commit only the generated lockfile
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps/hes-client/src-tauri/Cargo.lock
+          git diff --cached --quiet && exit 0
+          git commit -m "build(client): pin verified Cargo dependency lock"
+          git push origin HEAD:feat/hes-client-clean-main-20261218
