@@ -365,6 +365,15 @@ const dashboardBaseUrl = process.env.HES_DASHBOARD_SMOKE_BASE_URL || "http://127
     await page.setViewportSize({ width: 1440, height: 1000 });
     const desktopNewsColumns = await page.locator("#newsItems .news-interpretation-row").first().evaluate(el =>
       getComputedStyle(el).gridTemplateColumns.trim().split(/\s+/).length);
+    console.log("NEWS_ROW_LAYOUT_DEBUG", JSON.stringify(await page.locator("#newsItems .news-interpretation-row").first().evaluate(el => ({
+      gridTemplateColumns: getComputedStyle(el).gridTemplateColumns,
+      display: getComputedStyle(el).display,
+      className: el.className,
+      childCount: el.children.length,
+      childTags: [...el.children].map(child => child.tagName),
+      parentClass: el.parentElement?.className,
+      outerHTML: el.outerHTML
+    }))));
     assert.equal(desktopNewsColumns, 2, "news education rows must use the two-column desktop layout");
     assert.equal(await page.locator("#newsItems .news-interpretation-row").first().locator("strong").textContent(), newsLocales.en.labels.what);
     assert.equal((await page.locator(".chart-overlays-label").textContent()).trim(), "Chart overlays");
