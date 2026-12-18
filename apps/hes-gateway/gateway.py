@@ -650,7 +650,7 @@ class Handler(BaseHTTPRequestHandler):
             response = conn.getresponse()
             payload = response.read(MAX_RESPONSE + 1)
             if method == "GET" and path == "/":
-                payload = payload.replace(b"</header>", '<details class="hes-account-menu"><summary>حساب کاربری</summary><form method="post" action="/_hes/logout" data-hes-logout><button type="submit">خروج از حساب / Sign out</button></form></details></header>'.encode("utf-8"), 1)
+                payload = payload.replace(b"</div></header>", '<details class="hes-account-menu"><summary>حساب کاربری</summary><form method="post" action="/_hes/logout" data-hes-logout><button type="submit">خروج از حساب / Sign out</button></form></details></div></header>'.encode("utf-8"), 1)
             if len(payload) > MAX_RESPONSE:
                 return self.error(502, "upstream_response_too_large")
             response_headers = [
