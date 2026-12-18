@@ -52,18 +52,25 @@ test("Tauri frontend packages every local import and HTML asset", () => {
   const localAssets = [...html.matchAll(/(?:src|href)=["']\.\/([^"']+)["']/g)].map((match) => match[1]);
   assert.ok(localAssets.includes("main.js"));
   assert.ok(localAssets.includes("style.css"));
-  assert.ok(localAssets.includes("hes-official-logo.webp"));
+  assert.ok(localAssets.includes("hes-official-logo.svg"));
   for (const asset of localAssets) {
     assert.ok(existsSync(resolve(sourceDir, asset)), "missing packaged frontend asset: " + asset);
   }
 });
 
-test("bootstrap uses the exact official logo asset used by the dashboard footer", () => {
-  const logo = readFileSync(resolve(appRoot, "src/hes-official-logo.webp"));
+test("bootstrap and dashboard use the same official HES logo bytes", () => {
+  const logo = readFileSync(resolve(appRoot, "src/hes-official-logo.png"));
   const sha256 = createHash("sha256").update(logo).digest("hex");
-  assert.equal(sha256, "32b5017e589180878abbfcf08ff70c69ef352d6b0591b9562966fddf3225bb0e");
+  assert.equal(sha256, "823a499332d81205d7018a29dc9dab40f272c9807c77e192c52dc2aeb137c39d");
+  const frontendSvg = readFileSync(resolve(appRoot, "src/hes-official-logo.svg"), "utf8");
+  const dashboardSvg = readFileSync(resolve(appRoot, "../../web/static/hes-mark.svg"), "utf8");
+  const embedded = /href="data:image\/png;base64,([A-Za-z0-9+/=]+)"/;
+  assert.equal(Buffer.from(frontendSvg.match(embedded)[1], "base64").toString("hex"),
+    Buffer.from(logo).toString("hex"));
+  assert.equal(Buffer.from(dashboardSvg.match(embedded)[1], "base64").toString("hex"),
+    Buffer.from(logo).toString("hex"));
   const html = readFileSync(resolve(appRoot, "src/index.html"), "utf8");
-  assert.match(html, /src="\.\/hes-official-logo\.webp"/);
+  assert.match(html, /src="\.\/hes-official-logo\.svg"/);
 });
 
 test("launcher icon uses the official interwoven HES mark", () => {
@@ -75,11 +82,12 @@ test("launcher icon uses the official interwoven HES mark", () => {
   const androidIconGeneration = androidJob.indexOf("run: tauri icon assets/hes-app-icon.svg");
   assert.ok(androidInit >= 0 && androidIconGeneration > androidInit, "Android icons must be regenerated after Android project initialization");
   assert.match(androidJob, /EXPECTED_ICON_SHA/);
-  assert.match(icon, /M60 175 C35 175/);
-  assert.match(icon, /stroke="#39c99a"/);
-  assert.match(icon, /stroke="#f07882"/);
-  assert.match(icon, /<rect x="0" y="0" width="340" height="340"/);
-  assert.doesNotMatch(icon, /M128 145h54/);
+  assert.match(icon, /<title id="title">HES monogram<\/title>/);
+  assert.match(icon, /fill="#0d1626"/);
+  const logo = readFileSync(resolve(appRoot, "src/hes-official-logo.png"));
+  const embedded = /href="data:image\/png;base64,([A-Za-z0-9+/=]+)"/;
+  assert.equal(Buffer.from(icon.match(embedded)[1], "base64").toString("hex"),
+    Buffer.from(logo).toString("hex"));
 });
 
 
