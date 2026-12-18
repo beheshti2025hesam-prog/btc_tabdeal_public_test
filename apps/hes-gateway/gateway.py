@@ -150,10 +150,26 @@ def _host_origin_reason(handler, expected):
     origin = origin_headers[0] if origin_headers else None
     fetch_site = handler.headers.get("Sec-Fetch-Site", "")
     if origin:
-        try: parsed = urlsplit(origin)
-        except ValueError: return "origin_malformed"
-        if parsed.scheme != "https" or parsed.netloc.casefold() != expected.casefold(): return "origin_mismatch"
-        if parsed.path not in {"", "/"} or parsed.query or parsed.fragment: return "origin_components"
+        if origin == "null":
+            # Android WebView can serialize a same-origin form POST's Origin as
+            # the opaque value "null". Accept it only with Fetch Metadata proving
+            # same-origin AND a strict HTTPS Referer for this exact public host.
+            if fetch_site != "same-origin":
+                return "origin_null_without_same_origin_metadata"
+            referer = handler.headers.get("Referer", "")
+            try: parsed_ref = urlsplit(referer)
+            except ValueError: return "referer_malformed"
+            if (parsed_ref.scheme != "https"
+                    or parsed_ref.netloc.casefold() != expected.casefold()
+                    or parsed_ref.username or parsed_ref.password
+                    or parsed_ref.path not in {"", "/"}
+                    or parsed_ref.query or parsed_ref.fragment):
+                return "origin_null_referer_mismatch"
+        else:
+            try: parsed = urlsplit(origin)
+            except ValueError: return "origin_malformed"
+            if parsed.scheme != "https" or parsed.netloc.casefold() != expected.casefold(): return "origin_mismatch"
+            if parsed.path not in {"", "/"} or parsed.query or parsed.fragment: return "origin_components"
     else:
         # Some browsers omit Origin on native form POST. Accept only a strict,
         # same-origin HTTPS Referer together with Sec-Fetch-Site=same-origin.
@@ -645,8 +661,15 @@ class Handler(BaseHTTPRequestHandler):
                         n.casefold() == "set-cookie"
                         and v.split("=", 1)[0].strip().casefold() != SESSION_COOKIE
                     )
+                    or (not (method == "GET" and path == "/")
+                        or n.casefold() != "referrer-policy")
                 )
             ]
+            if method == "GET" and path == "/":
+                # Same-origin referrers are sent only back to this same origin.
+                # This lets WebViews with Origin: null prove the dashboard form
+                # POST is same-origin without weakening the CSRF boundary.
+                response_headers.append(("Referrer-Policy", "same-origin"))
             if getattr(self, "_device_cookie_refresh", None):
                 response_headers.append(("Set-Cookie", self._device_cookie_refresh))
             # Keep the dashboard's own same-origin CSS/JS/images available through
