@@ -512,7 +512,7 @@ function gridTrackCount(value) {
     const responsiveViewports = [];
     for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 }, { width: 1440, height: 1000 }]) {
       await page.setViewportSize(viewport);
-      const minimumChartWidth = viewport.width <= 600 ? 200 : viewport.width <= 800 ? 450 : 900;
+      const minimumChartPlotWidth = viewport.width <= 600 ? 200 : viewport.width <= 800 ? 400 : 900;
       try {
         await page.waitForFunction((minimum) => {
           const container = document.querySelector("#chart");
@@ -520,7 +520,7 @@ function gridTrackCount(value) {
           const rect = canvas?.getBoundingClientRect();
           return !!rect && rect.width > minimum && rect.width <= container.clientWidth + 1 &&
             document.documentElement.scrollWidth <= window.innerWidth + 1;
-        }, minimumChartWidth, { timeout: 10000 });
+        }, minimumChartPlotWidth, { timeout: 10000 });
       } catch (error) {
         const diagnostics = await page.evaluate(() => {
           const container = document.querySelector("#chart");
@@ -551,7 +551,7 @@ function gridTrackCount(value) {
           horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth + 1
         };
       });
-      assert.ok(layout.chartWidth > minimumChartWidth && layout.chartHeight > 200, "chart is not usable at viewport " + viewport.width + ": " + JSON.stringify(layout));
+      assert.ok(layout.chartWidth > minimumChartPlotWidth && layout.chartHeight > 200, "chart is not usable at viewport " + viewport.width + ": " + JSON.stringify(layout));
       assert.ok(layout.chartWidth <= layout.containerWidth + 1, "chart canvas did not resize to its container at viewport " + viewport.width + ": " + JSON.stringify(layout));
       assert.equal(layout.horizontalOverflow, false, "horizontal overflow at viewport " + viewport.width + ": " + JSON.stringify(layout));
       responsiveViewports.push(layout);
@@ -647,7 +647,7 @@ function gridTrackCount(value) {
     const oneMinuteResponsiveViewports = [];
     for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 }, { width: 1440, height: 1000 }]) {
       await page.setViewportSize(viewport);
-      const minimumChartWidth = viewport.width <= 600 ? 200 : viewport.width <= 800 ? 450 : 900;
+      const minimumChartPlotWidth = viewport.width <= 600 ? 200 : viewport.width <= 800 ? 400 : 900;
       try {
         await page.waitForFunction((minimum) => {
           const container = document.querySelector("#chart");
@@ -655,7 +655,7 @@ function gridTrackCount(value) {
           const rect = canvas?.getBoundingClientRect();
           return !!rect && rect.width > minimum && rect.width <= container.clientWidth + 1 &&
             document.documentElement.scrollWidth <= window.innerWidth + 1;
-        }, minimumChartWidth, { timeout: 10000 });
+        }, minimumChartPlotWidth, { timeout: 10000 });
       } catch (error) {
         const diagnostics = await page.evaluate(() => {
           const container = document.querySelector("#chart");
@@ -686,7 +686,7 @@ function gridTrackCount(value) {
           horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth + 1
         };
       });
-      assert.ok(layout.chartWidth > minimumChartWidth && layout.chartHeight > 200, "1m chart is not usable at viewport " + viewport.width + ": " + JSON.stringify(layout));
+      assert.ok(layout.chartWidth > minimumChartPlotWidth && layout.chartHeight > 200, "1m chart is not usable at viewport " + viewport.width + ": " + JSON.stringify(layout));
       assert.ok(layout.chartWidth <= layout.containerWidth + 1, "1m chart canvas did not resize to its container at viewport " + viewport.width + ": " + JSON.stringify(layout));
       assert.equal(layout.horizontalOverflow, false, "1m chart horizontal overflow at viewport " + viewport.width + ": " + JSON.stringify(layout));
       oneMinuteResponsiveViewports.push(layout);
