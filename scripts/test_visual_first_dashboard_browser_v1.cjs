@@ -85,6 +85,8 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>document.querySelector("#technicalProvenance").textContent.includes("BTC_USDT"));
   await page.selectOption("#languageSelect","fa");
   await page.waitForFunction(()=>document.documentElement.dir==="rtl");
+  await page.locator('.section-nav a[data-page="docs"]').click();
+  await page.locator("#documentationPanel").waitFor({state:"visible",timeout:10000});
   const expectedDocumentationVersion = JSON.parse(fs.readFileSync(path.join(root,"docs/documentation/catalog.v1.json"),"utf8")).version;
   await page.waitForFunction(version=>document.querySelector("#documentationTitle")?.textContent==="مستندات"&&document.querySelectorAll("#documentationIndex button").length===13&&document.querySelector("#documentationStatus")?.textContent.includes(version),expectedDocumentationVersion);
   assert.ok((await page.locator("#documentationArticle").textContent()).includes("DNA"));
