@@ -35,7 +35,6 @@ jobs:
           test -s apps/hes-client/src-tauri/Cargo.lock
           grep -q '^version = 4
       - name: Commit only the generated lockfile
-        if: always()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
