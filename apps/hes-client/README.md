@@ -34,8 +34,12 @@ Android debug build:
 
 ~~~bash
 tauri android init
+python3 scripts/configure_android_round_icon.py src-tauri/gen/android/app/src/main/AndroidManifest.xml
+tauri icon assets/hes-app-icon.svg
 tauri android build --apk --debug
 ~~~
+
+The Android build explicitly maps `android:roundIcon` to the generated circular HES launcher asset. The CI gate checks the round icon at every density, the manifest mapping, and the final APK manifest.
 
 CI currently builds desktop bundles and an Android ARM64 debug APK. These are validation artifacts, not signed stable releases.
 
