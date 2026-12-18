@@ -1,6 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <rect x="24" y="24" width="464" height="464" rx="112" fill="#111827"/>
-  <path d="M128 145h54v83h148v-83h54v222h-54v-88H182v88h-54z" fill="#e5edf7"/>
-  <path d="M128 402h256" stroke="#27c4b8" stroke-width="18" stroke-linecap="round"/>
-  <circle cx="384" cy="145" r="20" fill="#27c4b8"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 340 340" role="img" aria-labelledby="title desc">
+  <rect x="0" y="0" width="340" height="340" rx="72" fill="#111827"/>
+  <title id="title">HES monogram</title>
+  <desc id="desc">The original interwoven HES monogram supplied by the owner.</desc>
+  <g fill="none" stroke="#fff" stroke-width="30" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M60 175 C35 175 15 160 15 135 V55 C15 32 32 15 55 15 C78 15 95 32 95 55 V150"/>
+    <path d="M95 150 V310"/>
+    <path d="M240 30 V150"/>
+    <path d="M95 165 H270 C295 165 315 185 315 210 V270 C315 295 295 315 270 315 C245 315 225 295 225 270 V195"/>
+  </g>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <path d="M145 60V85M145 111V137" stroke="#39c99a" stroke-width="7"/>
+    <rect x="132" y="85" width="26" height="26" rx="5" fill="#39c99a"/>
+    <path d="M190 195V218M190 244V267" stroke="#f07882" stroke-width="7"/>
+    <rect x="177" y="218" width="26" height="26" rx="5" fill="#f07882"/>
+  </g>
 </svg>

@@ -10,7 +10,7 @@ This is the first shared Tauri 2 client shell for Windows, macOS and Android. It
 - The client stores only the non-secret server origin in local browser storage.
 - No password, API token, Tailscale key, SSH key or exchange key is collected or embedded.
 - The remote HES dashboard is not granted filesystem, shell, credential-store or trading permissions.
-- The secure public gateway is not deployed yet, so the prototype cannot connect to the live HES dashboard until the gateway and free Funnel route pass the separate security gate.
+- On the current HES VPS, the gateway service is active and the approved HTTPS origin on port 8443 redirects browser-style unauthenticated requests to the HES login page. A valid HES gateway password is still required; this client does not bypass authentication. Verify reachability from an external network before distribution.
 
 ## Local development
 
@@ -41,7 +41,7 @@ The repository CI builds Windows and macOS bundles and an unsigned/debug Android
 
 ## Free public access path
 
-The intended no-domain-cost public HTTPS option is Tailscale Funnel, which provides a stable `ts.net` hostname and is available on all Tailscale plans. Funnel is not enabled by this repository change. It must be staged on a separate local gateway port, with the current tailnet-only dashboard access preserved, and only after the gateway independently authenticates every dashboard/API route. Funnel has bandwidth limits and is currently beta. See the [official Funnel documentation](https://tailscale.com/docs/features/tailscale-funnel).
+The intended no-domain-cost public HTTPS option is Tailscale Funnel, which provides a stable `ts.net` hostname and is available on all Tailscale plans. This repository does not enable or configure Funnel. The current VPS gateway process is active, but external-network reachability and the full login/dashboard flow must be independently verified before distribution. Any Funnel change must preserve the current tailnet-only dashboard access and expose only the authenticated gateway. Funnel has bandwidth limits and is currently beta. See the [official Funnel documentation](https://tailscale.com/docs/features/tailscale-funnel).
 
 ## Security notes
 
@@ -54,7 +54,7 @@ The intended no-domain-cost public HTTPS option is Tailscale Funnel, which provi
 
 ## Native IPC boundary
 
-The only custom native command is connect_to_server. Its permission is granted only to the local bootstrap capability. No remote dashboard origin is granted Tauri IPC permissions. The remote dashboard is intended to remain a presentation-only web surface. This must be confirmed by adversarial tests on Windows, macOS and Android before release.
+The only custom native command is connect_to_server. Its permission is granted only to the local bootstrap capability. No remote dashboard origin is granted Tauri IPC permissions. The remote dashboard is intended to remain a presentation-only web surface. CI must verify the exact frontend package, URL policy, native builds and launcher assets. Real-device Android smoke testing and external-network login validation remain required before production release.
 
 ## Navigation policy
 
