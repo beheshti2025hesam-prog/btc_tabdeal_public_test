@@ -200,6 +200,8 @@ def _envelope(record: Mapping[str, Any], label: str, required: set[str]) -> tupl
     return recorded, observed
 
 
+# This writer-timestamped event anchors the split, roster, source manifest and cost model
+# before the V2 writer accepts any Candidate or standalone Mother NO_TRADE record.
 def validate_preregistration_record(record: Mapping[str, Any]) -> None:
     """Validate an immutable split/roster event before any Candidate or NO_TRADE."""
     item = _require_mapping(record, "PREREGISTRATION")
