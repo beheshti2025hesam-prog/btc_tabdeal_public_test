@@ -60,7 +60,7 @@ def test_no_trade_is_first_class_and_has_no_direction_or_geometry():
 
 
 @pytest.mark.parametrize("direction,geometry", [
-    ("LONG", {"entry": 100, "stop_loss": 110, "take_profit": 130, "rr": 3}),
+    ("LONG", {"entry": 100, "stop_loss": 90, "take_profit": 130, "rr": 3}),
     ("SHORT", {"entry": 100, "stop_loss": 90, "take_profit": 70, "rr": 3}),
 ])
 def test_candidate_directional_geometry_is_enforced(direction, geometry):
