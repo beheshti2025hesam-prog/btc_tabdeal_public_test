@@ -117,16 +117,18 @@ def test_indicator_candidate_keeps_engine_and_parent_policy_identity(monkeypatch
         feature_snapshot={"adx_14": 24.0, "rsi_14": 60.0},
     )
     monkeypatch.setattr(adapter, "evaluate_indicator_family", lambda *args, **kwargs: [candidate])
-    result = _evaluate(structure={"status": "OBSERVED", "regime": "UPTREND",
-                                  "events": ["BOS_BULLISH"]})
+    data = _data()
+    result = _evaluate(data=data, structure={"status": "OBSERVED", "regime": "UPTREND",
+                                             "events": ["BOS_BULLISH"]})
     row = next(item for item in result["family_results"]
                if item["variant_id"] == "trend_confirmation")
     assert row["state"] == "CANDIDATE"
     assert row["family_id"] == "indicator_strategy"
     assert row["engine_id"] == "indicator_strategy"
     assert row["parent_family_id"] == "trend_breakout"
+    entry = data["timeframes"]["15m"][-1]["close"]
     assert row["geometry"] == {
-        "entry": 100.0, "stop_loss": 90.0, "take_profit": 130.0, "rr": 3.0,
+        "entry": entry, "stop_loss": entry - 10.0, "take_profit": entry + 30.0, "rr": 3.0,
     }
     assert row["mother_decision_authority"] is False
     assert row["confirmation_approved"] is False
