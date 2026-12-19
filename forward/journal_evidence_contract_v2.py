@@ -140,11 +140,11 @@ def _assignment(
             raise ValueError(f"{label}:OOS_MUST_BE_LOCKED_BEFORE_PROSPECTIVE_WINDOW")
     elif item["role"] == "TRAIN":
         if mode == "HISTORICAL_REPLAY":
-            if evaluation_started > oos_start or end + timedelta(seconds=item["purge_gap_seconds"]) > oos_start:
+            if evaluation_started >= oos_start or end + timedelta(seconds=item["purge_gap_seconds"]) > oos_start:
                 raise ValueError(f"{label}:HISTORICAL_TRAIN_REPLAY_LEAKAGE_OR_PURGE_GAP")
         elif evaluation_started > observed_at:
             raise ValueError(f"{label}:LIVE_TRAIN_EVALUATION_AFTER_OBSERVATION")
-    elif mode == "HISTORICAL_REPLAY" and evaluation_started > oos_start:
+    elif mode == "HISTORICAL_REPLAY" and evaluation_started >= oos_start:
         raise ValueError(f"{label}:QUARANTINED_REPLAY_AFTER_OOS_START")
 
 
