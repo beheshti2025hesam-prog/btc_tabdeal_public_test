@@ -28,11 +28,13 @@
       "required_fields": [
         "schema", "contract_version", "event_id", "event_type", "recorded_at",
         "candidate_event_id", "candidate_record_sha256", "candidate_observed_at", "resolved_at",
-        "outcome_class", "outcome_snapshot", "resolution_evidence",
+        "outcome_class", "outcome_semantics", "paper_fill_confirmed",
+        "performance_eligible", "training_label_eligible", "outcome_snapshot", "resolution_evidence",
         "cost_evidence", "dataset_assignment", "candidate_assignment_sha256",
         "source_manifest_sha256"
       ],
-      "outcome_class": ["TRADE_SUCCESS", "TRADE_FAILURE", "TRADE_NEUTRAL", "BLOCKED"]
+      "outcome_class": ["TRADE_SUCCESS", "TRADE_FAILURE", "TRADE_NEUTRAL", "BLOCKED"],
+      "outcome_semantics": ["PAPER_FILL_CONFIRMED", "SHADOW_OHLC_RESEARCH_PROXY", "COUNTERFACTUAL_RESEARCH_ONLY", "RESEARCH_OBSERVATION_ONLY"]
     }
   },
   "snapshot_required": ["artifact_id", "sha256", "captured_at", "media_type", "locator"],
@@ -57,6 +59,10 @@
     "Historical rows without contemporaneous evidence are not backfilled, relabelled or promoted into V2.",
     "Cost evidence is always captured. UNVERIFIED costs cannot be represented as verified; VERIFIED requires fee-schedule and slippage-model hashes.",
     "NOT_APPLICABLE costs require a captured evidence artifact and explicit rationale in the evidence payload.",
+    "Shadow OHLC and counterfactual research outcomes can never qualify as Paper performance or training labels.",
+    "A confirmed Paper fill requires explicitly verified fee and slippage evidence.",
+    "Official performance eligibility requires a confirmed Paper fill assigned prospectively to OOS.",
+    "Training-label eligibility requires a confirmed Paper fill assigned prospectively to TRAIN.",
     "Unknown, missing, malformed, future-dated or conflicting required evidence fails closed.",
     "The contract and validator do not create candidates, approve gates, authorize Paper, place orders, or change strategy thresholds.",
     "V1 files and records remain untouched; V2 is additive and independently versioned."
