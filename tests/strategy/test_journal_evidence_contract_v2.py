@@ -232,6 +232,7 @@ def test_outcome_cannot_change_candidate_train_oos_assignment():
     candidate = _candidate()
     outcome = _outcome(candidate)
     outcome["dataset_assignment"]["role"] = "TRAIN"
+    outcome["dataset_assignment"]["assignment_sha256"] = "a" * 64
     from forward.journal_evidence_contract_v2 import canonical_record_sha256
     outcome["candidate_record_sha256"] = canonical_record_sha256(candidate)
     with pytest.raises(ValueError, match="TRAIN_OOS_ASSIGNMENT_CHANGED"):
