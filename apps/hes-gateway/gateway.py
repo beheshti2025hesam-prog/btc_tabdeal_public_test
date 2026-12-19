@@ -370,11 +370,13 @@ def is_trusted_tailscale_peer(conn, expected_cgroup=None, proc_root="/proc"):
 
 LOGIN_HTML = """<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>ورود امن | HES</title>
-<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b1220;color:#e5edf7;font-family:system-ui,sans-serif;padding:20px}main{width:min(100%,420px);padding:30px;border:1px solid #29384d;border-radius:20px;background:#111b2b}h1{font-size:22px}p,small{color:#a9b8cb;line-height:1.7}label{display:block;margin:22px 0 8px}input,button{width:100%;height:50px;border-radius:10px;font:inherit}input{padding:0 12px;border:1px solid #40516a;background:#0c1626;color:white}button{margin-top:14px;border:0;background:#38c8bd;color:#07151b;font-weight:800}</style>
+<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b1220;color:#e5edf7;font-family:system-ui,sans-serif;padding:20px}main{width:min(100%,420px);padding:30px;border:1px solid #29384d;border-radius:20px;background:#111b2b}h1{font-size:22px}p,small{color:#a9b8cb;line-height:1.7}label{display:block;margin:22px 0 8px}input,button{width:100%;height:50px;border-radius:10px;font:inherit}input{padding:0 12px;border:1px solid #40516a;background:#0c1626;color:white}button{margin-top:14px;border:0;background:#38c8bd;color:#07151b;font-weight:800}.password-field{position:relative}.password-field input{padding-inline-end:54px}.password-toggle{position:absolute;inset-inline-end:8px;top:7px;width:36px;height:36px;margin:0;padding:7px;border:0;background:transparent;color:#a9b8cb;display:grid;place-items:center;cursor:pointer}.password-toggle svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.password-toggle:focus-visible{outline:2px solid #38c8bd;outline-offset:2px}</style>
 <main><h1>HES Trade Agent</h1><p>برای دسترسی به داشبورد، رمز عبور اختصاصی HES را وارد کنید.</p>
 <form method="post" action="/_hes/login"><label for="password">رمز عبور</label>
-<input id="password" name="password" type="password" minlength="20" maxlength="256" autocomplete="current-password" required autofocus>
-<button type="submit">ورود امن</button></form><small>اتصال رمزگذاری‌شده · دسترسی فقط‌خواندنی · بدون امکان ثبت سفارش</small></main></html>""".encode("utf-8")
+<div class="password-field"><input id="password" name="password" type="password" minlength="20" maxlength="256" autocomplete="current-password" required autofocus>
+<button id="password-toggle" class="password-toggle" type="button" aria-label="نمایش رمز عبور" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+<button type="submit">ورود امن</button></form><small>اتصال رمزگذاری‌شده · دسترسی فقط‌خواندنی · بدون امکان ثبت سفارش</small></main>
+<script nonce="__HES_CSP_NONCE__">(()=>{const input=document.getElementById("password");const toggle=document.getElementById("password-toggle");if(!input||!toggle)return;const eye='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';const eyeOff='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 3 18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.2A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a16 16 0 0 1-3.1 3.8M6.2 6.2C3.5 8 2 12 2 12s3.6 7 10 7a10 10 0 0 0 4-.8"/></svg>';toggle.addEventListener("click",()=>{const start=input.selectionStart;const end=input.selectionEnd;const visible=input.type==="password";input.type=visible?"text":"password";toggle.setAttribute("aria-pressed",String(visible));toggle.setAttribute("aria-label",visible?"مخفی کردن رمز عبور":"نمایش رمز عبور");toggle.innerHTML=visible?eyeOff:eye;input.focus();if(start!==null&&end!==null)input.setSelectionRange(start,end);});})();</script></html>""".encode("utf-8")
 
 
 class BoundedUnixHTTPServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
@@ -514,8 +516,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.error(400, "invalid_url")
         if parsed.path == "/_hes/login" and not parsed.query:
             # Permit a same-origin Referer fallback for browsers that omit Origin on form POST.
-            return self.send_body(200, LOGIN_HTML, "text/html; charset=utf-8",
-                                  [("Referrer-Policy", "same-origin")])
+            # A per-response nonce keeps the tiny visibility control compatible with a strict CSP.
+            nonce = secrets.token_urlsafe(18)
+            page = LOGIN_HTML.replace(b"__HES_CSP_NONCE__", nonce.encode("ascii"))
+            csp = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-%s'; "
+                   "form-action 'self'; base-uri 'none'; frame-ancestors 'none'") % nonce
+            return self.send_body(200, page, "text/html; charset=utf-8",
+                                  [("Referrer-Policy", "same-origin"),
+                                   ("Content-Security-Policy", csp)])
         token = self.authenticated_token()
         if not token:
             return self.send_body(303, headers=[("Location", "/_hes/login")])
