@@ -48,6 +48,10 @@ _SOURCE_MANIFEST = {
 def source_manifest() -> tuple[dict[str, Any], str]:
     """Return the immutable source identity and its canonical digest."""
     value = json.loads(json.dumps(_SOURCE_MANIFEST, sort_keys=True))
+    reader_path = Path(__file__).with_name("global_market_data_reader_v1.py")
+    if reader_path.is_symlink() or not reader_path.is_file():
+        raise ValueError("SOURCE_READER_CONTRACT_UNAVAILABLE")
+    value["reader_contract_sha256"] = hashlib.sha256(reader_path.read_bytes()).hexdigest()
     return value, canonical_record_sha256(value)
 
 
