@@ -118,6 +118,16 @@ def test_tampering_with_evidence_or_authority_is_detected():
     assert validate_family_result(altered) == (False, "FAMILY_RESULT_DIGEST_MISMATCH")
 
 
+
+def test_rehashed_but_semantically_invalid_geometry_is_rejected():
+    result = _build()
+    result["geometry"]["stop_loss"] = 90.0
+    result["result_sha256"] = canonical_sha256({
+        key: value for key, value in result.items() if key != "result_sha256"
+    })
+    assert validate_family_result(result) == (False, "FAMILY_RESULT_SEMANTIC_VALIDATION_FAILED")
+
+
 def test_rehashed_authority_violation_is_still_rejected():
     result = _build()
     result["execution_enabled"] = True
