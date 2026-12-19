@@ -189,6 +189,13 @@ def _no_trade():
     record = _candidate()
     record.pop("family")
     record.pop("candidate_evidence")
+    record["family_evaluations"] = {
+        "strategy_proposal": {"decision": "NO_TRADE", "reason_codes": ["NO_CANDIDATE"]},
+        "paper_lane": {"status": "NO_CANDIDATE", "research_families": {}},
+        "stage_attribution": [],
+        "consensus": {},
+        "evidence_snapshot": _snapshot("no-trade-family-evaluations"),
+    }
     record["event_id"] = "no-trade-v2-001"
     record["event_type"] = "NO_TRADE"
     record["mother_decision"]["decision_id"] = "mother-no-trade-001"
@@ -723,6 +730,14 @@ def _writer_candidate(prereg):
 def _writer_no_trade(prereg):
     record = _writer_candidate(prereg)
     record.pop("family")
+    record.pop("candidate_evidence")
+    record["family_evaluations"] = {
+        "strategy_proposal": {"decision": "NO_TRADE", "reason_codes": ["NO_CANDIDATE"]},
+        "paper_lane": {"status": "NO_CANDIDATE", "research_families": {}},
+        "stage_attribution": [],
+        "consensus": {},
+        "evidence_snapshot": _snapshot("writer-no-trade-family-evaluations"),
+    }
     record["event_id"] = "no-trade-v2-writer-001"
     record["event_type"] = "NO_TRADE"
     record["mother_decision"]["decision_id"] = "mother-no-trade-writer-001"
