@@ -224,6 +224,12 @@ class MotherRuntimeSpecialistsTests(TestCase):
         self.assertEqual(result["decision"], "NO_TRADE")
         self.assertEqual(result["registered_count"], 7)
         self.assertEqual(result["executed_count"], 7)
+        self.assertEqual(result["mother_family_evaluation"]["status"], "READY")
+        self.assertEqual(result["mother_family_evaluation"]["family_result_count"], 4)
+        self.assertEqual(result["mother_family_arbitration"]["decision_class"], "NO_TRADE")
+        self.assertEqual(
+            result["mother_family_arbitration"]["consumed_family_result_count"], 4
+        )
         self.assertEqual(result["consensus"]["decision"], "LONG")
         self.assertEqual(result["consensus"]["conflict_class"], "CONSENSUS")
         self.assertEqual(len(result["consensus"]["audit_sha256"]), 64)
