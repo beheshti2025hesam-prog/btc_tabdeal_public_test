@@ -65,10 +65,14 @@ def arbitrate_mother_family_results_v1(
                  "context_sha256": news.get("context_sha256")},
         "confirmation": {"status": confirmation_state,
                          "reason_codes": list(confirm.get("reason_codes", []))
-                         if isinstance(confirm.get("reason_codes", []), (list, tuple)) else ["CONFIRMATION_EVIDENCE_INVALID"]},
+                         if isinstance(confirm.get("reason_codes", []), (list, tuple)) else ["CONFIRMATION_EVIDENCE_INVALID"],
+                         "candidate_result_sha256": confirm.get("candidate_result_sha256"),
+                         "input_manifest_sha256": confirm.get("input_manifest_sha256")},
         "risk": {"status": risk_state,
                  "reason_codes": list(risk_data.get("reason_codes", []))
-                 if isinstance(risk_data.get("reason_codes", []), (list, tuple)) else ["RISK_EVIDENCE_INVALID"]},
+                 if isinstance(risk_data.get("reason_codes", []), (list, tuple)) else ["RISK_EVIDENCE_INVALID"],
+                 "candidate_result_sha256": risk_data.get("candidate_result_sha256"),
+                 "input_manifest_sha256": risk_data.get("input_manifest_sha256")},
         "precision": {"status": precision_status,
                       "reason": precision_data.get("reason")},
     }
@@ -101,8 +105,14 @@ def arbitrate_mother_family_results_v1(
             gate_failures.append("MOTHER_NEWS_VETO")
         if confirmation_state != f"CONFIRMED_{direction}":
             gate_failures.append("MOTHER_CONFIRMATION_VETO")
+        if (confirm.get("candidate_result_sha256") != candidate["result_sha256"]
+                or confirm.get("input_manifest_sha256") != packet["input_manifest_sha256"]):
+            gate_failures.append("MOTHER_CONFIRMATION_EVIDENCE_NOT_CANDIDATE_BOUND")
         if risk_state != "RISK_APPROVED":
             gate_failures.append("MOTHER_RISK_VETO")
+        if (risk_data.get("candidate_result_sha256") != candidate["result_sha256"]
+                or risk_data.get("input_manifest_sha256") != packet["input_manifest_sha256"]):
+            gate_failures.append("MOTHER_RISK_EVIDENCE_NOT_CANDIDATE_BOUND")
         if precision_status != "READY":
             gate_failures.append("MOTHER_PRECISION_GATE_NOT_READY")
         if gate_failures:
