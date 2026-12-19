@@ -387,3 +387,82 @@ def test_mother_v2_adapter_requires_exact_preregistration_before_capture(tmp_pat
             mother, data_root=data_root, v2_journal_path=tmp_path / "empty-v2.jsonl",
             artifact_root=artifacts, preregistration_id="mother-adapter-test",
         )
+
+
+
+def test_mother_v2_no_trade_artifact_preserves_complete_family_arbitration_roster(tmp_path):
+    data_root, v2_path, prereg, mother, artifacts = _fixture(tmp_path, with_candidate=False)
+    packet_base = {
+        "schema": "hes_mother_arbitration_input_v1",
+        "contract_version": "hes-mother-arbitration-input-v1.0.0",
+        "source": "gateio_public_spot",
+        "symbol": "BTC_USDT",
+        "timeframe": "15m",
+        "observed_at": mother["observed_at"],
+        "input_manifest_sha256": "f" * 64,
+        "family_result_count": 2,
+        "candidate_result_sha256s": ["a" * 64],
+        "no_trade_result_sha256s": ["b" * 64],
+        "family_results": [
+            {
+                "family_id": "trend_breakout", "family_version": "2.0.0",
+                "engine_id": "strategy_policy_v2", "engine_version": "v2",
+                "variant_id": "mtf_confirmed_breakout", "state": "CANDIDATE",
+                "direction": "LONG", "first_failure_gate": "NONE",
+                "reason_codes": ["SETUP_FOUND"], "result_sha256": "a" * 64,
+            },
+            {
+                "family_id": "range_mean_reversion", "family_version": "2.0.0-research",
+                "engine_id": "range_strategy_engine_v2", "engine_version": "v2",
+                "variant_id": "range_v2", "state": "NO_TRADE",
+                "direction": "NONE", "first_failure_gate": "SETUP",
+                "reason_codes": ["NO_RANGE_SETUP"], "result_sha256": "b" * 64,
+            },
+        ],
+        "mother_decision_authority": False,
+        "confirmation_approval": False,
+        "risk_approval": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+    packet = {
+        **packet_base,
+        "arbitration_input_sha256": canonical_record_sha256(packet_base),
+    }
+    arbitration = {
+        "schema": "hes_mother_family_arbitration_result_v1",
+        "version": "hes-mother-family-arbitration-decision-v1.0.0",
+        "arbitration_input": packet,
+        "decision": {
+            "decision_class": "NO_TRADE",
+            "reason_codes": ["NO_FAMILY_CANDIDATE_HAS_MOTHER_PAPER_AUTHORITY"],
+            "consumed_family_result_sha256s": ["a" * 64, "b" * 64],
+            "selected_family_result_sha256": None,
+        },
+        "validation": {"status": "VALID", "reason": None},
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+    arbitration_digest = canonical_record_sha256(arbitration)
+    mother["gate_evidence"]["stages"].append({
+        "agent": "decision",
+        "state": "DECIDED",
+        "reason_codes": ["NO_FAMILY_CANDIDATE_HAS_MOTHER_PAPER_AUTHORITY"],
+        "evidence_refs": [
+            "mother_family_arbitration_result_sha256:" + arbitration_digest,
+        ],
+        "mother_family_arbitration": arbitration,
+    })
+
+    records = build_mother_v2_records(
+        mother, data_root=data_root, artifact_root=artifacts,
+        preregistration_event=prereg,
+    )
+    no_trade = next(row for row in records if row["event_type"] == "NO_TRADE")
+    family_evaluations = no_trade["family_evaluations"]
+    assert family_evaluations["mother_family_arbitration"]["decision"]["decision_class"] == "NO_TRADE"
+    assert [row["state"] for row in family_evaluations["family_result_roster"]] == [
+        "CANDIDATE", "NO_TRADE",
+    ]
+    assert family_evaluations["family_result_roster"][0]["engine_id"] == "strategy_policy_v2"
+    assert family_evaluations["family_result_roster"][1]["engine_id"] == "range_strategy_engine_v2"
