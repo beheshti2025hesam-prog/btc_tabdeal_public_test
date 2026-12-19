@@ -784,6 +784,17 @@ def test_v2_writer_persists_preregistration_candidate_no_trade_and_outcome(tmp_p
     assert v1_path.read_text() == '{"event_id":"legacy-v1-event","decision":"NO_TRADE"}\\n'
 
 
+def test_v2_writer_rejects_family_variant_outside_persisted_roster(tmp_path):
+    from forward.journal_evidence_writer_v2 import JournalEvidenceWriterV2
+    writer = JournalEvidenceWriterV2(tmp_path / "journal-v2.jsonl")
+    prereg = _writer_preregistration(writer)
+    candidate = _writer_candidate(prereg)
+    candidate["family"]["variant_id"] = "unregistered-variant"
+    candidate["candidate_evidence"]["variant_id"] = "unregistered-variant"
+    with pytest.raises(ValueError, match="FAMILY_VARIANT_NOT_IN_PREREGISTERED_ROSTER"):
+        writer.append_candidate(candidate)
+
+
 def test_v2_writer_rejects_candidate_without_persisted_preregistration(tmp_path):
     from forward.journal_evidence_writer_v2 import JournalEvidenceWriterV2
     writer = JournalEvidenceWriterV2(tmp_path / "journal-v2.jsonl")
