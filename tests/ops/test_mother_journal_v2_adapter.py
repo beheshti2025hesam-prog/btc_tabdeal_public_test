@@ -178,13 +178,30 @@ def _fixture(tmp_path, *, with_candidate=True):
                 "timeframes": timeframe_meta,
             },
             "news_context": {"status": "READY", "snapshot_sha256": "b" * 64, "brief_sha256": "c" * 64},
+            "strategy_proposal": {
+                "decision": "NO_TRADE", "direction": "NONE",
+                "policy_version": "hes-btcusdt-mtf-confirmed-breakout-v2.0.0",
+                "quality_score": 0.0, "reason_codes": ["NO_CONFIRMED_20_BAR_BREAKOUT"],
+            },
+            "consensus": {
+                "decision": "NO_TRADE", "direction": "NONE",
+                "conflict_class": "NO_CONFIRMED_SETUP", "reason_codes": ["NO_CONFIRMED_20_BAR_BREAKOUT"],
+            },
             "stages": [
                 {"agent": "confirmation", "state": "UNCONFIRMED", "reason_codes": ["NEWS_REQUIRES_CONFIRMATION"]},
                 {"agent": "risk", "state": "REJECTED", "reason_codes": ["CONFIRMATION_NOT_VALID"]},
             ],
             "strategy_family_paper_lane": {
                 "status": "CANDIDATE_OBSERVED" if selected else "NO_CANDIDATE",
+                "candidate_count": 1 if selected else 0,
+                "reason_codes": [] if selected else ["NO_CANDIDATE"],
                 "selected_candidate": selected,
+                "research_families": {
+                    "range_mean_reversion": {
+                        "status": "NO_CANDIDATE",
+                        "reason_codes": ["RANGE_RESEARCH_NOT_READY"],
+                    }
+                },
             },
         },
     }
