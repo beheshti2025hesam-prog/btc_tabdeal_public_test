@@ -6,7 +6,8 @@
   "compatibility": {
     "v1_mutation": false,
     "historical_backfill": false,
-    "retroactive_train_oos_assignment": false,
+    "retroactive_oos_assignment": false,
+
     "v1_reader_replacement": false,
     "execution_authority": false
   },
@@ -21,6 +22,18 @@
       "family_required": ["family_id", "family_version", "variant_id"],
       "mother_decision_required": ["decision_id", "decision_class", "decision_sha256"],
       "decision_class": ["APPROVED", "BLOCKED", "NO_TRADE"],
+      "gate_evidence_required": ["news", "confirmation", "risk"],
+      "gate_item_required": ["status", "evidence_snapshot"]
+    },
+    "NO_TRADE": {
+      "required_fields": [
+        "schema", "contract_version", "event_id", "event_type", "recorded_at",
+        "observed_at", "symbol", "timeframe", "source", "mother_decision",
+        "gate_evidence", "market_snapshot", "raw_inputs", "cost_evidence",
+        "dataset_assignment", "source_manifest_sha256"
+      ],
+      "mother_decision_required": ["decision_id", "decision_class", "decision_sha256"],
+      "decision_class": ["NO_TRADE"],
       "gate_evidence_required": ["news", "confirmation", "risk"],
       "gate_item_required": ["status", "evidence_snapshot"]
     },
@@ -45,7 +58,8 @@
   "cost_status": ["VERIFIED", "UNVERIFIED", "NOT_APPLICABLE"],
   "train_oos_assignment_required": [
     "role", "preregistration_id", "preregistration_sha256", "assigned_at",
-    "window_start", "window_end", "purge_gap_seconds", "assignment_sha256"
+    "window_start", "window_end", "purge_gap_seconds", "assignment_sha256",
+    "evaluation_mode", "evaluation_started_at", "oos_window_start"
   ],
   "train_oos_roles": ["TRAIN", "OOS", "QUARANTINED"],
   "invariants": [
@@ -56,7 +70,10 @@
     "Evidence captured after recorded_at is rejected.",
     "Outcome references the exact Candidate event ID and immutable Candidate record digest; it never edits the Candidate.",
     "Outcome repeats the original TRAIN/OOS assignment digest; a changed assignment is rejected.",
-    "TRAIN/OOS assignment is preregistered and timestamped before the Candidate observation; out-of-window observations are rejected.",
+    "LIVE_PROSPECTIVE assignments are timestamped before market observation; OOS assignments are frozen before the OOS window starts.",
+    "HISTORICAL_REPLAY is permitted only for TRAIN (or quarantined) data, with preregistration before replay and a purge gap before the future OOS boundary.",
+    "A standalone NO_TRADE event records Mother decisions even when no directional Candidate or strategy family exists.",
+    "Out-of-window observations, retrospective OOS assignment, and historical replay after the OOS boundary are rejected.",
     "Historical rows without contemporaneous evidence are not backfilled, relabelled or promoted into V2.",
     "Cost evidence is always captured. UNVERIFIED costs cannot be represented as verified; VERIFIED requires fee-schedule and slippage-model hashes.",
     "NOT_APPLICABLE costs require a captured evidence artifact and explicit rationale in the evidence payload.",
