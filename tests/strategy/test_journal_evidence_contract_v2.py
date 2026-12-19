@@ -207,6 +207,53 @@ def test_each_preregistration_payload_field_is_enforced(field):
         validate_preregistration_record(record)
 
 
+@pytest.mark.parametrize("field", [
+    "venue", "product", "symbol", "timeframes", "source_manifest_sha256",
+])
+def test_each_preregistration_data_source_field_is_enforced(field):
+    record = _preregistration_record()
+    del record["preregistration"]["data_source"][field]
+    from forward.journal_evidence_contract_v2 import canonical_record_sha256
+    record["preregistration_sha256"] = canonical_record_sha256(record["preregistration"])
+    with pytest.raises(ValueError):
+        validate_preregistration_record(record)
+
+
+@pytest.mark.parametrize("field", [
+    "venue", "product", "symbol", "cost_status", "fee_schedule_sha256",
+    "slippage_model_sha256", "fee_assumption_bps_per_side",
+    "slippage_assumption_bps_per_side", "funding_treatment",
+])
+def test_each_preregistration_execution_cost_field_is_enforced(field):
+    record = _preregistration_record()
+    del record["preregistration"]["execution_instrument"][field]
+    from forward.journal_evidence_contract_v2 import canonical_record_sha256
+    record["preregistration_sha256"] = canonical_record_sha256(record["preregistration"])
+    with pytest.raises(ValueError):
+        validate_preregistration_record(record)
+
+
+def test_verified_preregistration_costs_require_both_evidence_hashes():
+    record = _preregistration_record()
+    execution = record["preregistration"]["execution_instrument"]
+    execution["cost_status"] = "VERIFIED"
+    execution["fee_schedule_sha256"] = HASH
+    execution["slippage_model_sha256"] = None
+    from forward.journal_evidence_contract_v2 import canonical_record_sha256
+    record["preregistration_sha256"] = canonical_record_sha256(record["preregistration"])
+    with pytest.raises(ValueError, match="INVALID_SHA256"):
+        validate_preregistration_record(record)
+
+
+def test_unverified_preregistration_costs_cannot_claim_evidence_hashes():
+    record = _preregistration_record()
+    record["preregistration"]["execution_instrument"]["fee_schedule_sha256"] = HASH
+    from forward.journal_evidence_contract_v2 import canonical_record_sha256
+    record["preregistration_sha256"] = canonical_record_sha256(record["preregistration"])
+    with pytest.raises(ValueError, match="UNVERIFIED_COST_HASH_MUST_NOT_BE_CLAIMED"):
+        validate_preregistration_record(record)
+
+
 def test_preregistration_payload_digest_is_verified():
     record = _preregistration_record()
     record["preregistration"]["families"][0]["variant_ids"] = ["tampered"]
