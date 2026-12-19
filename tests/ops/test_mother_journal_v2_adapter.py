@@ -186,6 +186,23 @@ def test_mother_v2_adapter_records_candidate_and_no_trade_separately(tmp_path):
     assert result["execution_enabled"] is False and result["orders_placed"] is False
 
 
+def test_mother_v2_adapter_replay_is_idempotent_and_artifacts_are_immutable(tmp_path):
+    data_root, v2_path, prereg, mother, artifacts = _fixture(tmp_path)
+    first = capture_mother_event_v2(
+        mother, data_root=data_root, v2_journal_path=v2_path,
+        artifact_root=artifacts, preregistration_id="mother-adapter-test",
+    )
+    before = v2_path.read_bytes()
+    second = capture_mother_event_v2(
+        mother, data_root=data_root, v2_journal_path=v2_path,
+        artifact_root=artifacts, preregistration_id="mother-adapter-test",
+    )
+    assert first["status"] == "RECORDED"
+    assert second["status"] == "ALREADY_RECORDED"
+    assert v2_path.read_bytes() == before
+    assert len(list(artifacts.glob("*.json"))) == 6
+
+
 def test_mother_v2_adapter_records_directionless_no_trade_without_fake_family(tmp_path):
     data_root, v2_path, prereg, mother, artifacts = _fixture(tmp_path, with_candidate=False)
     records = build_mother_v2_records(
