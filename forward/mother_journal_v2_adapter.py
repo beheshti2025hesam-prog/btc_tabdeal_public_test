@@ -419,6 +419,22 @@ def build_mother_v2_records(
         variant_id = selected.get("variant_id")
         if not all(isinstance(v, str) and v for v in (family_id, family_version, variant_id)):
             raise ValueError("MOTHER_FAMILY_ID_VERSION_OR_VARIANT_ID_MISSING")
+        route = selected.get("strategy_family_route")
+        if (
+            selected.get("paper_candidate_generation_authorized") is not True
+            or selected.get("decision_authority") is not False
+            or selected.get("risk_gate_bypass") is not False
+            or selected.get("execution_enabled") is not False
+            or selected.get("orders_placed") is not False
+            or not isinstance(route, Mapping)
+            or route.get("family_id") != family_id
+            or route.get("family_version") != family_version
+            or route.get("paper_candidate_generation_authorized") is not True
+            or route.get("candidate_generation_authorized") is not False
+            or route.get("execution_enabled") is not False
+            or route.get("orders_placed") is not False
+        ):
+            raise ValueError("MOTHER_SELECTED_CANDIDATE_AUTHORITY_BOUNDARY_INVALID")
         roster = prereg_payload.get("families", [])
         if not any(
             row.get("family_id") == family_id
@@ -437,6 +453,7 @@ def build_mother_v2_records(
                 "family_version": family_version,
                 "variant_id": variant_id,
             },
+            "candidate_evidence": dict(selected),
         })
     elif decision in {"LONG", "SHORT"}:
         raise ValueError("DIRECTIONAL_MOTHER_DECISION_WITHOUT_FAMILY_CANDIDATE")
