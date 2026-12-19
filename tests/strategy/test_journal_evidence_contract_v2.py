@@ -127,7 +127,10 @@ def test_each_required_candidate_field_is_enforced(field):
 
 @pytest.mark.parametrize("field", sorted(OUTCOME_REQUIRED))
 def test_each_required_outcome_field_is_enforced(field):
-    outcome = _outcome()
+    candidate = _candidate()
+    outcome = _outcome(candidate)
+    from forward.journal_evidence_contract_v2 import canonical_record_sha256
+    outcome["candidate_record_sha256"] = canonical_record_sha256(candidate)
     del outcome[field]
     with pytest.raises(ValueError, match="MISSING_FIELDS"):
         validate_outcome_record(outcome, candidate_record=candidate)
@@ -229,8 +232,10 @@ def test_outcome_cannot_change_candidate_train_oos_assignment():
     candidate = _candidate()
     outcome = _outcome(candidate)
     outcome["dataset_assignment"]["role"] = "TRAIN"
+    from forward.journal_evidence_contract_v2 import canonical_record_sha256
+    outcome["candidate_record_sha256"] = canonical_record_sha256(candidate)
     with pytest.raises(ValueError, match="TRAIN_OOS_ASSIGNMENT_CHANGED"):
-        validate_outcome_record(outcome, candidate_record=_candidate())
+        validate_outcome_record(outcome, candidate_record=candidate)
 
 
 def test_outcome_must_reference_exact_candidate_digest():
@@ -264,7 +269,7 @@ def test_outcome_can_resolve_after_oos_window_without_relabelling_candidate():
     outcome["resolution_evidence"][0]["captured_at"] = outcome["recorded_at"]
     outcome["cost_evidence"]["captured_at"] = outcome["recorded_at"]
     outcome["cost_evidence"]["evidence_snapshot"]["captured_at"] = outcome["recorded_at"]
-    validate_outcome_record(outcome)
+    validate_outcome_record(outcome, candidate_record=candidate)
 
 
 def test_contract_json_and_runtime_required_fields_stay_in_sync():
