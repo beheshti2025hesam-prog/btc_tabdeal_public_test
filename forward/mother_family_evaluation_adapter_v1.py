@@ -194,6 +194,8 @@ def evaluate_mother_family_results(
                 "engine_id": ENGINE_ID_INDICATOR, "variant_id": variant,
             },
             "            "variant_output_count": variant_counts[variant],
+            "parent_policy_route": route.as_dict(),
+            "parent_policy_version": route.family_version,
         }
         if candidate is not None and trend_route_reason:
             candidate = None
@@ -209,7 +211,8 @@ def evaluate_mother_family_results(
                 observed_at=observed, manifest_sha256=manifest_sha, regime=regime,
                 state="NO_TRADE", direction="NONE", first_failure_gate=gate,
                 reason_codes=[reason],
-                evidence={**variant_evidence, "engine_emitted_candidate": False,
+                evidence={**variant_evidence,
+                          "engine_emitted_candidate": variant_counts[variant] > 0,
                           "candidate_generation_authorized": False},
             ))
             continue
