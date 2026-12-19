@@ -2,7 +2,7 @@
   "schema": "hes_journal_evidence_contract_v2",
   "contract_version": "2.0.0",
   "status": "ADDITIVE_CONTRACT_AND_VALIDATOR",
-  "purpose": "Independent, append-only evidence envelope for Candidate and later Outcome events. V1 is preserved and remains readable without migration.",
+  "purpose": "Independent, append-only evidence envelope for Candidate, standalone Mother NO_TRADE, and later Outcome events. V1 is preserved and remains readable without migration.",
   "compatibility": {
     "v1_mutation": false,
     "historical_backfill": false,
