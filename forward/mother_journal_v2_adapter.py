@@ -1,0 +1,477 @@
+"""Opt-in bridge from witnessed Mother V1 decisions to the independent V2 evidence stream.
+
+This module is deliberately not called by the V1 runtime writer or a scheduler.
+It only appends to an explicitly supplied V2 journal after a frozen
+preregistration exists. V1 is read-only and remains the source of Mother decisions.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+from typing import Any, Mapping
+
+from .forward_journal_v1 import ForwardJournalV1
+from .global_market_data_reader_v1 import (
+    SPECS,
+    SYMBOL,
+    SOURCE,
+    canonical_market_batch_sha256,
+)
+from .journal_evidence_contract_v2 import canonical_record_sha256
+from .journal_evidence_writer_v2 import JournalEvidenceWriterV2
+from .sealed_jsonl_segments_v1 import read_jsonl_records
+
+TIMEFRAMES = ("15m", "1h", "4h")
+ARTIFACT_SCHEMA = "hes_journal_evidence_artifact_v2"
+_SOURCE_MANIFEST = {
+    "schema": "hes_market_source_manifest_v2",
+    "venue": "gateio",
+    "product": "spot",
+    "source": SOURCE,
+    "symbol": SYMBOL,
+    "timeframes": list(TIMEFRAMES),
+    "candle_schema": "hes_global_candle_v1",
+    "reader_contract": "global_market_data_reader_v1",
+    "ledger_paths": {tf: SPECS[tf][1] for tf in TIMEFRAMES},
+    "batch_semantics": "last_240_closed_candles_at_mother_observation",
+}
+
+
+def source_manifest() -> tuple[dict[str, Any], str]:
+    """Return the immutable source identity and its canonical digest."""
+    value = json.loads(json.dumps(_SOURCE_MANIFEST, sort_keys=True))
+    return value, canonical_record_sha256(value)
+
+
+def _utc(value: Any, label: str) -> datetime:
+    if not isinstance(value, str):
+        raise ValueError(label + ":TIMESTAMP_REQUIRED")
+    try:
+        result = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError(label + ":TIMESTAMP_INVALID") from exc
+    if result.tzinfo is None or result.utcoffset() is None:
+        raise ValueError(label + ":TIMEZONE_REQUIRED")
+    return result.astimezone(timezone.utc)
+
+
+def _canonical_bytes(value: Any) -> bytes:
+    return json.dumps(
+        value, sort_keys=True, separators=(",", ":"),
+        ensure_ascii=True, allow_nan=False,
+    ).encode("utf-8")
+
+
+def _safe_artifact_token(value: str) -> str:
+    token = re.sub(r"[^A-Za-z0-9._-]+", "-", value).strip(".-")
+    if not token:
+        raise ValueError("ARTIFACT_ID_INVALID")
+    return token[:180]
+
+
+def _write_artifact(
+    artifact_root: Path,
+    *,
+    artifact_id: str,
+    captured_at: str,
+    payload: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Write immutable JSON evidence once; same bytes are idempotent, changes conflict."""
+    artifact_root = artifact_root.expanduser()
+    if artifact_root.exists() and artifact_root.is_symlink():
+        raise ValueError("ARTIFACT_ROOT_SYMLINK_REJECTED")
+    artifact_root.mkdir(parents=True, exist_ok=True)
+    root = artifact_root.resolve()
+    body = {
+        "schema": ARTIFACT_SCHEMA,
+        "artifact_id": artifact_id,
+        "captured_at": captured_at,
+        "payload": dict(payload),
+    }
+    raw = _canonical_bytes(body) + b"\n"
+    digest = hashlib.sha256(raw).hexdigest()
+    target = root / (_safe_artifact_token(artifact_id) + ".json")
+    if target.exists():
+        if target.is_symlink() or target.read_bytes() != raw:
+            raise ValueError("ARTIFACT_ID_IMMUTABLE_CONFLICT")
+    else:
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+        fd = os.open(target, flags, 0o600)
+        try:
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(raw)
+                stream.flush()
+                os.fsync(stream.fileno())
+        except Exception:
+            try:
+                target.unlink(missing_ok=True)
+            finally:
+                raise
+    return {
+        "artifact_id": artifact_id,
+        "sha256": digest,
+        "captured_at": captured_at,
+        "media_type": "application/json",
+        "locator": target.resolve().as_uri(),
+    }
+
+
+def _read_exact_market_batches(
+    data_root: Path,
+    mother_event: Mapping[str, Any],
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    gate = mother_event.get("gate_evidence")
+    provenance = gate.get("market_data_provenance") if isinstance(gate, Mapping) else None
+    if not isinstance(provenance, Mapping):
+        raise ValueError("MOTHER_MARKET_PROVENANCE_MISSING")
+    if provenance.get("source") != SOURCE or provenance.get("symbol") != SYMBOL:
+        raise ValueError("MOTHER_MARKET_PROVENANCE_IDENTITY_INVALID")
+    timeframe_meta = provenance.get("timeframes")
+    if not isinstance(timeframe_meta, Mapping):
+        raise ValueError("MOTHER_MARKET_TIMEFRAMES_MISSING")
+
+    observed = _utc(mother_event.get("observed_at"), "MOTHER_OBSERVED_AT")
+    observed_s = int(observed.timestamp())
+    raw_artifacts: list[dict[str, Any]] = []
+    summaries: dict[str, Any] = {}
+    for timeframe in TIMEFRAMES:
+        detail = timeframe_meta.get(timeframe)
+        if not isinstance(detail, Mapping):
+            raise ValueError("MOTHER_TIMEFRAME_PROVENANCE_MISSING:" + timeframe)
+        expected_hash = detail.get("input_batch_sha256")
+        expected_close = detail.get("last_closed_candle_time", detail.get("latest_close_time"))
+        if not isinstance(expected_hash, str) or len(expected_hash) != 64:
+            raise ValueError("MOTHER_TIMEFRAME_HASH_MISSING:" + timeframe)
+        if isinstance(expected_close, bool) or not isinstance(expected_close, int):
+            raise ValueError("MOTHER_TIMEFRAME_CLOSE_TIME_MISSING:" + timeframe)
+        seconds, relative = SPECS[timeframe]
+        path = data_root / relative
+        if path.is_symlink() or not path.is_file():
+            raise ValueError("MARKET_LEDGER_UNAVAILABLE:" + timeframe)
+        rows = read_jsonl_records(path, limit=5000, allow_final_no_newline=True)
+        eligible = [
+            row for row in rows
+            if isinstance(row, Mapping)
+            and type(row.get("close_time")) is int
+            and row["close_time"] <= expected_close
+        ]
+        if not eligible or eligible[-1].get("close_time") != expected_close:
+            raise ValueError("EXACT_MOTHER_CANDLE_BATCH_NOT_FOUND:" + timeframe)
+        batch = eligible[-240:]
+        if len(batch) != 240:
+            raise ValueError("EXACT_MOTHER_CANDLE_BATCH_INCOMPLETE:" + timeframe)
+        if any(
+            row.get("source") != SOURCE
+            or row.get("symbol") != SYMBOL
+            or row.get("timeframe") != timeframe
+            or row.get("closed") is not True
+            for row in batch
+        ):
+            raise ValueError("RAW_CANDLE_IDENTITY_INVALID:" + timeframe)
+        actual_hash = canonical_market_batch_sha256(batch, limit=240)
+        if actual_hash != expected_hash:
+            raise ValueError("RAW_CANDLE_BATCH_HASH_MISMATCH:" + timeframe)
+        if int(batch[-1]["close_time"]) > observed_s:
+            raise ValueError("RAW_CANDLE_CLOSE_AFTER_MOTHER_OBSERVATION:" + timeframe)
+        payload = {
+            "schema": "hes_mother_raw_market_input_v2",
+            "source": SOURCE,
+            "symbol": SYMBOL,
+            "timeframe": timeframe,
+            "ledger_relative_path": relative,
+            "batch_limit": 240,
+            "batch_sha256": actual_hash,
+            "first_open_time": batch[0]["open_time"],
+            "last_close_time": batch[-1]["close_time"],
+            "rows": batch,
+        }
+        summaries[timeframe] = {
+            "batch_sha256": actual_hash,
+            "candle_count": len(batch),
+            "first_open_time": batch[0]["open_time"],
+            "last_close_time": batch[-1]["close_time"],
+        }
+        raw_artifacts.append({
+            "timeframe": timeframe,
+            "captured_at": observed.isoformat(),
+            "payload": payload,
+        })
+    return summaries, raw_artifacts
+
+
+def _assignment(
+    preregistration_event: Mapping[str, Any],
+    observed_at: str,
+) -> dict[str, Any]:
+    payload = preregistration_event["preregistration"]
+    observed = _utc(observed_at, "MOTHER_OBSERVED_AT")
+    prereg_recorded = _utc(preregistration_event["recorded_at"], "PREREGISTRATION_RECORDED_AT")
+    if observed < prereg_recorded:
+        raise ValueError("MOTHER_EVENT_PRECEDES_PREREGISTRATION")
+    train = payload["train_window"]
+    oos = payload["oos_window"]
+    train_start, train_end = _utc(train["start"], "TRAIN_START"), _utc(train["end"], "TRAIN_END")
+    oos_start, oos_end = _utc(oos["start"], "OOS_START"), _utc(oos["end"], "OOS_END")
+    if train_start <= observed <= train_end:
+        role, window = "TRAIN", train
+    elif oos_start <= observed <= oos_end:
+        role, window = "OOS", oos
+    else:
+        raise ValueError("MOTHER_EVENT_OUTSIDE_PREREGISTERED_WINDOWS")
+    result = {
+        "role": role,
+        "preregistration_id": preregistration_event["preregistration_id"],
+        "preregistration_event_id": preregistration_event["event_id"],
+        "preregistration_sha256": preregistration_event["preregistration_sha256"],
+        "assigned_at": preregistration_event["recorded_at"],
+        "window_start": window["start"],
+        "window_end": window["end"],
+        "purge_gap_seconds": payload["purge_gap_seconds"],
+        "evaluation_mode": "LIVE_PROSPECTIVE",
+        "evaluation_started_at": observed.isoformat(),
+        "oos_window_start": oos["start"],
+    }
+    result["assignment_sha256"] = canonical_record_sha256(result)
+    return result
+
+
+def _gate_snapshots(
+    mother_event: Mapping[str, Any],
+    artifact_root: Path,
+    *,
+    event_token: str,
+    captured_at: str,
+) -> dict[str, Any]:
+    evidence = mother_event.get("gate_evidence")
+    if not isinstance(evidence, Mapping):
+        raise ValueError("MOTHER_GATE_EVIDENCE_MISSING")
+    stages = evidence.get("stages")
+    stage_map = {
+        row.get("agent"): row for row in stages if isinstance(row, Mapping)
+    } if isinstance(stages, list) else {}
+    news = evidence.get("news_context")
+    news = news if isinstance(news, Mapping) else {}
+    gate_payloads = {
+        "news": {"news_context": dict(news), "reason_codes": list(news.get("veto_flags", []))},
+        "confirmation": {"stage": dict(stage_map.get("confirmation", {})), "consensus": evidence.get("consensus")},
+        "risk": {"stage": dict(stage_map.get("risk", {})), "consensus": evidence.get("consensus")},
+    }
+    result = {}
+    for name, payload in gate_payloads.items():
+        status = payload["stage"].get("state") if name != "news" else news.get("status", "UNAVAILABLE")
+        if not isinstance(status, str) or not status:
+            status = "UNAVAILABLE"
+        snapshot = _write_artifact(
+            artifact_root,
+            artifact_id=f"{event_token}-{name}-evidence",
+            captured_at=captured_at,
+            payload=payload,
+        )
+        result[name] = {"status": status, "evidence_snapshot": snapshot}
+    return result
+
+
+def build_mother_v2_records(
+    mother_event: Mapping[str, Any],
+    *,
+    data_root: str | Path,
+    artifact_root: str | Path,
+    preregistration_event: Mapping[str, Any],
+    recorded_at: datetime | None = None,
+) -> list[dict[str, Any]]:
+    """Build V2 records from one immutable V1 Mother event; never mutates V1."""
+    if mother_event.get("schema") != "hes_mother_decision_journal_event_v1":
+        raise ValueError("MOTHER_V1_EVENT_SCHEMA_INVALID")
+    if mother_event.get("witness_verified") is not True:
+        raise ValueError("MOTHER_WITNESS_NOT_VERIFIED")
+    if any(mother_event.get(key) is not False for key in ("execution_enabled", "orders_placed", "outcomes_inferred")):
+        raise ValueError("MOTHER_SAFETY_BOUNDARY_VIOLATION")
+    if mother_event.get("source") != SOURCE or mother_event.get("symbol") != SYMBOL:
+        raise ValueError("MOTHER_MARKET_SCOPE_INVALID")
+    if mother_event.get("timeframe") != "15m":
+        raise ValueError("MOTHER_TIMEFRAME_INVALID")
+    decision = mother_event.get("decision")
+    if decision not in {"LONG", "SHORT", "NO_TRADE"}:
+        raise ValueError("MOTHER_DECISION_INVALID")
+    observed_at = _utc(mother_event.get("observed_at"), "MOTHER_OBSERVED_AT").isoformat()
+    manifest, manifest_sha = source_manifest()
+    prereg_payload = preregistration_event.get("preregistration")
+    if not isinstance(prereg_payload, Mapping):
+        raise ValueError("PREREGISTRATION_PAYLOAD_MISSING")
+    data_source = prereg_payload.get("data_source")
+    if not isinstance(data_source, Mapping) or data_source.get("source_manifest_sha256") != manifest_sha:
+        raise ValueError("PREREGISTRATION_SOURCE_MANIFEST_MISMATCH")
+    if data_source.get("timeframes") != list(TIMEFRAMES):
+        raise ValueError("PREREGISTRATION_TIMEFRAME_ROSTER_MISMATCH")
+    assignment = _assignment(preregistration_event, observed_at)
+
+    root = Path(data_root).expanduser().resolve()
+    artifacts = Path(artifact_root).expanduser()
+    event_token = _safe_artifact_token(str(mother_event.get("event_id") or "mother-event"))
+    summaries, raw_payloads = _read_exact_market_batches(root, mother_event)
+    raw_refs = []
+    for item in raw_payloads:
+        raw_refs.append(_write_artifact(
+            artifacts,
+            artifact_id=f"{event_token}-raw-{item['timeframe']}",
+            captured_at=item["captured_at"],
+            payload=item["payload"],
+        ))
+    market_payload = {
+        "schema": "hes_mother_market_snapshot_v2",
+        "mother_event_id": mother_event["event_id"],
+        "observed_at": observed_at,
+        "mother_snapshot_sha256": mother_event.get("source_hashes", {}).get("mother_snapshot_sha256"),
+        "source_manifest": manifest,
+        "source_manifest_sha256": manifest_sha,
+        "timeframe_batches": summaries,
+        "raw_input_artifacts": raw_refs,
+        "market_regime": mother_event.get("market_regime"),
+    }
+    market_snapshot = _write_artifact(
+        artifacts,
+        artifact_id=f"{event_token}-market-snapshot",
+        captured_at=observed_at,
+        payload=market_payload,
+    )
+    recorded = (recorded_at or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    recorded_iso = recorded.isoformat()
+    gates = _gate_snapshots(
+        mother_event, artifacts, event_token=event_token, captured_at=observed_at,
+    )
+    execution = prereg_payload.get("execution_instrument", {})
+    cost_payload = {
+        "status": "UNVERIFIED",
+        "reason": "NO_VERIFIED_EXECUTION_FEE_OR_SLIPPAGE_EVIDENCE_IN_MOTHER_EVENT",
+        "execution_venue_selected": execution.get("venue") not in {"unselected", "UNSELECTED", None},
+        "paper_fill_confirmed": False,
+        "performance_eligible": False,
+        "training_label_eligible": False,
+    }
+    cost_snapshot = _write_artifact(
+        artifacts,
+        artifact_id=f"{event_token}-cost-evidence",
+        captured_at=recorded_iso,
+        payload=cost_payload,
+    )
+    cost_evidence = {
+        "status": "UNVERIFIED",
+        "venue": execution.get("venue"),
+        "instrument": f"{execution.get('symbol')}_{execution.get('product')}",
+        "method": "mother_capture_has_no_verified_execution_fee_or_slippage_artifact",
+        "captured_at": recorded_iso,
+        "evidence_snapshot": cost_snapshot,
+        "fee_schedule_sha256": None,
+        "slippage_model_sha256": None,
+    }
+    decision_evidence = {
+        "decision_id": str(mother_event["event_id"]),
+        "decision_class": "APPROVED" if decision in {"LONG", "SHORT"} else "NO_TRADE",
+        "decision_sha256": canonical_record_sha256(dict(mother_event)),
+    }
+    common = {
+        "schema": "hes_journal_evidence_contract_v2",
+        "contract_version": "2.0.0",
+        "recorded_at": recorded_iso,
+        "observed_at": observed_at,
+        "symbol": SYMBOL,
+        "timeframe": "15m",
+        "source": SOURCE,
+        "mother_decision": decision_evidence,
+        "gate_evidence": gates,
+        "market_snapshot": market_snapshot,
+        "raw_inputs": raw_refs,
+        "cost_evidence": cost_evidence,
+        "dataset_assignment": assignment,
+        "source_manifest_sha256": manifest_sha,
+    }
+    result: list[dict[str, Any]] = []
+    lane = mother_event.get("gate_evidence", {}).get("strategy_family_paper_lane", {})
+    selected = lane.get("selected_candidate") if isinstance(lane, Mapping) else None
+    if selected is not None:
+        if not isinstance(selected, Mapping):
+            raise ValueError("MOTHER_SELECTED_CANDIDATE_INVALID")
+        family_id = mother_event.get("strategy_family_id")
+        family_version = mother_event.get("strategy_family_version")
+        variant_id = selected.get("variant_id")
+        if not all(isinstance(v, str) and v for v in (family_id, family_version, variant_id)):
+            raise ValueError("MOTHER_FAMILY_ID_VERSION_OR_VARIANT_ID_MISSING")
+        roster = prereg_payload.get("families", [])
+        if not any(
+            row.get("family_id") == family_id
+            and row.get("family_version") == family_version
+            and variant_id in row.get("variant_ids", [])
+            for row in roster if isinstance(row, Mapping)
+        ):
+            raise ValueError("MOTHER_FAMILY_VARIANT_NOT_IN_PREREGISTERED_ROSTER")
+        candidate_id = f"candidate-v2:{event_token}"
+        result.append({
+            **common,
+            "event_id": candidate_id,
+            "event_type": "CANDIDATE",
+            "family": {
+                "family_id": family_id,
+                "family_version": family_version,
+                "variant_id": variant_id,
+            },
+        })
+    elif decision in {"LONG", "SHORT"}:
+        raise ValueError("DIRECTIONAL_MOTHER_DECISION_WITHOUT_FAMILY_CANDIDATE")
+
+    if decision == "NO_TRADE":
+        no_trade = {
+            **common,
+            "event_id": f"no-trade-v2:{event_token}",
+            "event_type": "NO_TRADE",
+        }
+        result.append(no_trade)
+    if not result:
+        raise ValueError("MOTHER_EVENT_HAS_NO_V2_RESEARCH_RECORD")
+    return result
+
+
+def capture_mother_event_v2(
+    mother_event: Mapping[str, Any],
+    *,
+    data_root: str | Path,
+    v2_journal_path: str | Path,
+    artifact_root: str | Path,
+    preregistration_id: str,
+) -> dict[str, Any]:
+    """Append one V1 Mother event to the separate V2 stream after preregistration."""
+    writer = JournalEvidenceWriterV2(v2_journal_path)
+    persisted = writer._read_events()
+    matches = [
+        row for row in persisted
+        if row.get("event_type") == "PREREGISTRATION"
+        and row.get("preregistration_id") == preregistration_id
+    ]
+    if len(matches) != 1:
+        raise ValueError("MOTHER_V2_PREREGISTRATION_NOT_PERSISTED")
+    records = build_mother_v2_records(
+        mother_event,
+        data_root=data_root,
+        artifact_root=artifact_root,
+        preregistration_event=matches[0],
+    )
+    appended = []
+    for record in records:
+        if record["event_type"] == "CANDIDATE":
+            appended.append(writer.append_candidate(record))
+        else:
+            appended.append(writer.append_no_trade(record))
+    return {
+        "schema": "hes_mother_journal_v2_adapter_result",
+        "status": "RECORDED" if any(appended) else "ALREADY_RECORDED",
+        "mother_event_id": mother_event["event_id"],
+        "v2_event_ids": [row["event_id"] for row in records],
+        "event_types": [row["event_type"] for row in records],
+        "appended": appended,
+        "v1_mutated": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
