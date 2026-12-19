@@ -168,6 +168,9 @@ def _fixture(tmp_path, *, with_candidate=True):
         "orders_placed": False,
         "outcomes_inferred": False,
         "gate_evidence": {
+            "snapshot_sha256": "a" * 64,
+            "audit_sha256": "d" * 64,
+            "trace_id": "e" * 64,
             "market_data_provenance": {
                 "source": "gateio_public_spot", "symbol": "BTC_USDT",
                 "timeframes": timeframe_meta,
