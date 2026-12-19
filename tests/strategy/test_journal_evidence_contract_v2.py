@@ -561,7 +561,15 @@ def _writer_candidate(prereg):
         gate["evidence_snapshot"]["captured_at"] = capture
     for raw in candidate["raw_inputs"]:
         raw["captured_at"] = capture
-    candidate["cost_evidence"]["captured_at"] = capture
+    candidate["cost_evidence"].update({
+        "status": "UNVERIFIED",
+        "venue": "tabdeal",
+        "instrument": "BTC_USDT_FAPI",
+        "method": "account_fee_tier_and_historical_slippage_unverified",
+        "fee_schedule_sha256": None,
+        "slippage_model_sha256": None,
+        "captured_at": capture,
+    })
     candidate["cost_evidence"]["evidence_snapshot"]["captured_at"] = capture
     candidate["dataset_assignment"].update({
         "role": "TRAIN",
@@ -601,6 +609,18 @@ def _writer_outcome(candidate):
     outcome["candidate_record_sha256"] = canonical_record_sha256(candidate)
     outcome["candidate_assignment_sha256"] = candidate["dataset_assignment"]["assignment_sha256"]
     outcome["dataset_assignment"] = copy.deepcopy(candidate["dataset_assignment"])
+    outcome["outcome_semantics"] = "SHADOW_OHLC_RESEARCH_PROXY"
+    outcome["paper_fill_confirmed"] = False
+    outcome["performance_eligible"] = False
+    outcome["training_label_eligible"] = False
+    outcome["cost_evidence"].update({
+        "status": "UNVERIFIED",
+        "venue": "tabdeal",
+        "instrument": "BTC_USDT_FAPI",
+        "method": "account_fee_tier_and_historical_slippage_unverified",
+        "fee_schedule_sha256": None,
+        "slippage_model_sha256": None,
+    })
     outcome["outcome_snapshot"]["captured_at"] = resolved
     outcome["resolution_evidence"][0]["captured_at"] = resolved
     outcome["cost_evidence"]["captured_at"] = resolved
