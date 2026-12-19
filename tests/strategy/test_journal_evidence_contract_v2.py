@@ -246,6 +246,23 @@ def test_verified_preregistration_costs_require_both_evidence_hashes():
         validate_preregistration_record(record)
 
 
+def test_unverified_preregistration_allows_explicitly_unknown_cost_assumptions():
+    record = _preregistration_record()
+    execution = record["preregistration"]["execution_instrument"]
+    execution["fee_assumption_bps_per_side"] = None
+    execution["slippage_assumption_bps_per_side"] = None
+    from forward.journal_evidence_contract_v2 import canonical_record_sha256
+    record["preregistration_sha256"] = canonical_record_sha256(record["preregistration"])
+    validate_preregistration_record(record)
+
+
+def test_assignment_payload_digest_is_verified():
+    record = _candidate()
+    record["dataset_assignment"]["window_end"] = (NOW + timedelta(days=31)).isoformat()
+    with pytest.raises(ValueError, match="ASSIGNMENT_DIGEST_MISMATCH"):
+        validate_candidate_record(record)
+
+
 def test_unverified_preregistration_costs_cannot_claim_evidence_hashes():
     record = _preregistration_record()
     record["preregistration"]["execution_instrument"]["fee_schedule_sha256"] = HASH
