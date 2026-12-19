@@ -334,12 +334,110 @@ def _family_evaluation_payload(mother_event: Mapping[str, Any]) -> dict[str, Any
     lane = gate.get("strategy_family_paper_lane")
     stages = gate.get("stages")
     consensus = gate.get("consensus")
+    decision_stage = next(
+        (row for row in stages if isinstance(row, Mapping) and row.get("agent") == "decision"),
+        {},
+    ) if isinstance(stages, list) else {}
+    family_arbitration = decision_stage.get("mother_family_arbitration")
+    if isinstance(family_arbitration, Mapping):
+        arbitration = dict(family_arbitration)
+        arbitration_ref = "mother_family_arbitration_result_sha256:" + canonical_record_sha256(arbitration)
+        refs = decision_stage.get("evidence_refs", [])
+        if not isinstance(refs, list) or arbitration_ref not in refs:
+            raise ValueError("MOTHER_FAMILY_ARBITRATION_EVIDENCE_DIGEST_MISMATCH")
+        packet = arbitration.get("arbitration_input")
+        decision = arbitration.get("decision")
+        if not isinstance(packet, Mapping) or not isinstance(decision, Mapping):
+            raise ValueError("MOTHER_FAMILY_ARBITRATION_PACKET_MISSING")
+        packet_base = dict(packet)
+        packet_digest = packet_base.pop("arbitration_input_sha256", None)
+        if not isinstance(packet_digest, str) or canonical_record_sha256(packet_base) != packet_digest:
+            raise ValueError("MOTHER_FAMILY_ARBITRATION_INPUT_DIGEST_MISMATCH")
+        family_rows = packet.get("family_results")
+        if not isinstance(family_rows, list) or not family_rows or packet.get("family_result_count") != len(family_rows):
+            raise ValueError("MOTHER_FAMILY_RESULT_ROSTER_INVALID")
+        expected_hashes = []
+        candidate_hashes = []
+        no_trade_hashes = []
+        for family_row in family_rows:
+            if not isinstance(family_row, Mapping):
+                raise ValueError("MOTHER_FAMILY_RESULT_ROSTER_ROW_INVALID")
+            result_payload = dict(family_row)
+            result_digest = result_payload.pop("result_sha256", None)
+            if not isinstance(result_digest, str) or canonical_record_sha256(result_payload) != result_digest:
+                raise ValueError("MOTHER_FAMILY_RESULT_DIGEST_MISMATCH")
+            expected_hashes.append(result_digest)
+            if family_row.get("state") == "CANDIDATE":
+                candidate_hashes.append(result_digest)
+            elif family_row.get("state") == "NO_TRADE":
+                no_trade_hashes.append(result_digest)
+            else:
+                raise ValueError("MOTHER_FAMILY_RESULT_STATE_INVALID")
+        if packet.get("candidate_result_sha256s") != candidate_hashes:
+            raise ValueError("MOTHER_FAMILY_CANDIDATE_ROSTER_MISMATCH")
+        if packet.get("no_trade_result_sha256s") != no_trade_hashes:
+            raise ValueError("MOTHER_FAMILY_NO_TRADE_ROSTER_MISMATCH")
+        if any(packet.get(key) is not False for key in (
+            "mother_decision_authority", "confirmation_approval", "risk_approval",
+            "execution_enabled", "orders_placed",
+        )):
+            raise ValueError("MOTHER_FAMILY_INPUT_AUTHORITY_BOUNDARY_INVALID")
+        if decision.get("consumed_family_result_sha256s") != expected_hashes:
+            raise ValueError("MOTHER_FAMILY_RESULT_ROSTER_NOT_FULLY_CONSUMED")
+        if mother_event.get("decision") == "NO_TRADE" and decision.get("decision_class") != "NO_TRADE":
+            raise ValueError("MOTHER_FINAL_DECISION_ARBITRATION_MISMATCH")
+        family_roster = [
+            {
+                key: row.get(key)
+                for key in ("family_id", "family_version", "engine_id", "engine_version",
+                            "variant_id", "state", "direction", "first_failure_gate",
+                            "reason_codes", "result_sha256")
+            }
+            for row in family_rows if isinstance(row, Mapping)
+        ]
+    else:
+        arbitration = {
+            "status": "UNAVAILABLE",
+            "reason_codes": ["FAMILY_ARBITRATION_NOT_PRESENT_IN_V1_EVENT"],
+            "execution_enabled": False,
+            "orders_placed": False,
+        }
+        family_roster = []
     return {
         "strategy_proposal": dict(proposal) if isinstance(proposal, Mapping) else {},
         "paper_lane": dict(lane) if isinstance(lane, Mapping) else {},
         "stage_attribution": [dict(row) for row in stages if isinstance(row, Mapping)] if isinstance(stages, list) else [],
         "consensus": dict(consensus) if isinstance(consensus, Mapping) else {},
+        "mother_family_arbitration": arbitration,
+        "family_result_roster": family_roster,
     }
+
+
+def _validate_family_result_roster(
+    family_evaluations: Mapping[str, Any],
+    preregistration_payload: Mapping[str, Any],
+) -> None:
+    family_rows = family_evaluations.get("family_result_roster", [])
+    if not isinstance(family_rows, list):
+        raise ValueError("MOTHER_FAMILY_RESULT_ROSTER_INVALID")
+    preregistered = preregistration_payload.get("families", [])
+    if not isinstance(preregistered, list):
+        raise ValueError("MOTHER_PREREGISTERED_FAMILY_ROSTER_INVALID")
+    for row in family_rows:
+        if not isinstance(row, Mapping):
+            raise ValueError("MOTHER_FAMILY_RESULT_ROSTER_ROW_INVALID")
+        family_id = row.get("family_id")
+        family_version = row.get("family_version")
+        variant_id = row.get("variant_id")
+        if not any(
+            isinstance(registered, Mapping)
+            and registered.get("family_id") == family_id
+            and registered.get("family_version") == family_version
+            and isinstance(registered.get("variant_ids"), list)
+            and variant_id in registered["variant_ids"]
+            for registered in preregistered
+        ):
+            raise ValueError("MOTHER_FAMILY_VARIANT_NOT_IN_PREREGISTERED_ROSTER")
 
 
 def build_mother_v2_records(
@@ -577,6 +675,7 @@ def build_mother_v2_records(
 
     if decision == "NO_TRADE":
         family_evaluations = _family_evaluation_payload(mother_event)
+        _validate_family_result_roster(family_evaluations, prereg_payload)
         family_evaluations["evidence_snapshot"] = _write_artifact(
             artifacts,
             artifact_id=f"{event_token}-family-evaluations",
