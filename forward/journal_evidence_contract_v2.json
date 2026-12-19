@@ -27,7 +27,7 @@
     "OUTCOME": {
       "required_fields": [
         "schema", "contract_version", "event_id", "event_type", "recorded_at",
-        "candidate_event_id", "candidate_record_sha256", "resolved_at",
+        "candidate_event_id", "candidate_record_sha256", "candidate_observed_at", "resolved_at",
         "outcome_class", "outcome_snapshot", "resolution_evidence",
         "cost_evidence", "dataset_assignment", "candidate_assignment_sha256",
         "source_manifest_sha256"
