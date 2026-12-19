@@ -178,8 +178,30 @@ def validate_family_result(result: Any) -> tuple[bool, str | None]:
         return False, "FAMILY_RESULT_NOT_CANONICAL"
     if any(result.get(key) is not False for key in _AUTHORITY_FALSE_FIELDS):
         return False, "FAMILY_RESULT_AUTHORITY_BOUNDARY_VIOLATION"
-    if result.get("state") == "NO_TRADE" and result.get("direction") != "NONE":
-        return False, "NO_TRADE_DIRECTION_INVALID"
-    if result.get("state") == "CANDIDATE" and result.get("direction") not in ALLOWED_DIRECTIONS:
-        return False, "CANDIDATE_DIRECTION_INVALID"
+    try:
+        observed = datetime.fromisoformat(str(result["observed_at"]).replace("Z", "+00:00"))
+        rebuilt = build_family_result(
+            family_id=result["family_id"],
+            family_version=result["family_version"],
+            engine_id=result["engine_id"],
+            engine_version=result["engine_version"],
+            variant_id=result["variant_id"],
+            parent_family_id=result.get("parent_family_id"),
+            source=result["source"],
+            symbol=result["symbol"],
+            timeframe=result["timeframe"],
+            regime=result["regime"],
+            observed_at=observed,
+            input_manifest_sha256=result["input_manifest_sha256"],
+            state=result["state"],
+            direction=result["direction"],
+            first_failure_gate=result["first_failure_gate"],
+            reason_codes=result["reason_codes"],
+            evidence=result["evidence"],
+            geometry=result.get("geometry"),
+        )
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return False, "FAMILY_RESULT_SEMANTIC_VALIDATION_FAILED"
+    if rebuilt != result:
+        return False, "FAMILY_RESULT_SEMANTIC_VALIDATION_FAILED"
     return True, None
