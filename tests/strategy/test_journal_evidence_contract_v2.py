@@ -111,7 +111,10 @@ def _outcome(candidate=None):
 def test_valid_candidate_and_outcome_contracts_pass():
     candidate = _candidate()
     validate_candidate_record(candidate)
-    validate_outcome_record(_outcome(candidate))
+    outcome = _outcome(candidate)
+    from forward.journal_evidence_contract_v2 import canonical_record_sha256
+    outcome["candidate_record_sha256"] = canonical_record_sha256(candidate)
+    validate_outcome_record(outcome, candidate_record=candidate)
 
 
 @pytest.mark.parametrize("field", sorted(CANDIDATE_REQUIRED))
@@ -127,7 +130,7 @@ def test_each_required_outcome_field_is_enforced(field):
     outcome = _outcome()
     del outcome[field]
     with pytest.raises(ValueError, match="MISSING_FIELDS"):
-        validate_outcome_record(outcome)
+        validate_outcome_record(outcome, candidate_record=candidate)
 
 
 @pytest.mark.parametrize("field", ["artifact_id", "sha256", "captured_at", "media_type", "locator"])
@@ -227,14 +230,14 @@ def test_outcome_cannot_change_candidate_train_oos_assignment():
     outcome = _outcome(candidate)
     outcome["dataset_assignment"]["role"] = "TRAIN"
     with pytest.raises(ValueError, match="TRAIN_OOS_ASSIGNMENT_CHANGED"):
-        validate_outcome_record(outcome)
+        validate_outcome_record(outcome, candidate_record=_candidate())
 
 
 def test_outcome_must_reference_exact_candidate_digest():
     outcome = _outcome()
     outcome["candidate_record_sha256"] = "bad"
     with pytest.raises(ValueError, match="INVALID_SHA256"):
-        validate_outcome_record(outcome)
+        validate_outcome_record(outcome, candidate_record=_candidate())
 
 
 def test_invalid_event_class_fails_closed():
@@ -253,6 +256,8 @@ def test_v2_validator_does_not_mutate_input_record():
 def test_outcome_can_resolve_after_oos_window_without_relabelling_candidate():
     candidate = _candidate()
     outcome = _outcome(candidate)
+    from forward.journal_evidence_contract_v2 import canonical_record_sha256
+    outcome["candidate_record_sha256"] = canonical_record_sha256(candidate)
     outcome["resolved_at"] = (NOW + timedelta(days=31)).isoformat()
     outcome["recorded_at"] = outcome["resolved_at"]
     outcome["outcome_snapshot"]["captured_at"] = outcome["recorded_at"]
@@ -271,3 +276,13 @@ def test_contract_json_and_runtime_required_fields_stay_in_sync():
     )
     assert set(contract["event_types"]["CANDIDATE"]["required_fields"]) == CANDIDATE_REQUIRED
     assert set(contract["event_types"]["OUTCOME"]["required_fields"]) == OUTCOME_REQUIRED
+
+def test_outcome_rejects_candidate_payload_digest_mismatch():
+    candidate = _candidate()
+    outcome = _outcome(candidate)
+    from forward.journal_evidence_contract_v2 import canonical_record_sha256
+    outcome["candidate_record_sha256"] = canonical_record_sha256(candidate)
+    changed = copy.deepcopy(candidate)
+    changed["family"]["variant_id"] = "tampered-variant"
+    with pytest.raises(ValueError, match="CANDIDATE_RECORD_DIGEST_MISMATCH"):
+        validate_outcome_record(outcome, candidate_record=changed)
