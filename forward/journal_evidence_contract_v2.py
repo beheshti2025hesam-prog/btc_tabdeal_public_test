@@ -29,7 +29,8 @@ CANDIDATE_REQUIRED = {
 OUTCOME_REQUIRED = {
     "schema", "contract_version", "event_id", "event_type", "recorded_at",
     "candidate_event_id", "candidate_record_sha256", "candidate_observed_at", "resolved_at",
-    "outcome_class", "outcome_snapshot", "resolution_evidence",
+    "outcome_class", "outcome_semantics", "paper_fill_confirmed",
+    "performance_eligible", "training_label_eligible", "outcome_snapshot", "resolution_evidence",
     "cost_evidence", "dataset_assignment", "candidate_assignment_sha256",
     "source_manifest_sha256",
 }
@@ -128,6 +129,8 @@ def _cost(value: Any, recorded_at: datetime, label: str) -> None:
         _hash(slip_hash, f"{label}.slippage_model_sha256")
     elif fee_hash is not None or slip_hash is not None:
         raise ValueError(f"{label}:UNVERIFIED_COST_HASH_MUST_NOT_BE_CLAIMED")
+    if item["status"] == "NOT_APPLICABLE":
+        _text(item.get("not_applicable_reason"), f"{label}.not_applicable_reason")
 
 
 def _envelope(record: Mapping[str, Any], label: str, required: set[str]) -> tuple[datetime, datetime]:
@@ -209,6 +212,26 @@ def validate_outcome_record(
     _hash(item["candidate_assignment_sha256"], "candidate_assignment_sha256")
     if item["outcome_class"] not in _OUTCOMES:
         raise ValueError("outcome_class:INVALID")
+    semantics = item["outcome_semantics"]
+    if semantics not in {"PAPER_FILL_CONFIRMED", "SHADOW_OHLC_RESEARCH_PROXY", "COUNTERFACTUAL_RESEARCH_ONLY", "RESEARCH_OBSERVATION_ONLY"}:
+        raise ValueError("outcome_semantics:INVALID")
+    for key in ("paper_fill_confirmed", "performance_eligible", "training_label_eligible"):
+        if type(item[key]) is not bool:
+            raise ValueError(f"{key}:BOOLEAN_REQUIRED")
+    if item["paper_fill_confirmed"] is True:
+        if semantics != "PAPER_FILL_CONFIRMED":
+            raise ValueError("OUTCOME:PAPER_FILL_SEMANTICS_MISMATCH")
+        if item["cost_evidence"].get("status") != "VERIFIED":
+            raise ValueError("OUTCOME:PAPER_FILL_REQUIRES_VERIFIED_COSTS")
+    else:
+        if item["performance_eligible"] or item["training_label_eligible"]:
+            raise ValueError("OUTCOME:NON_PAPER_EVENT_CANNOT_QUALIFY")
+    if item["outcome_class"] == "BLOCKED" and semantics != "COUNTERFACTUAL_RESEARCH_ONLY":
+        raise ValueError("OUTCOME:BLOCKED_MUST_BE_COUNTERFACTUAL")
+    if item["performance_eligible"] and (not item["paper_fill_confirmed"] or item["dataset_assignment"]["role"] != "OOS"):
+        raise ValueError("OUTCOME:PERFORMANCE_REQUIRES_CONFIRMED_OOS_PAPER_FILL")
+    if item["training_label_eligible"] and (not item["paper_fill_confirmed"] or item["dataset_assignment"]["role"] != "TRAIN"):
+        raise ValueError("OUTCOME:TRAINING_LABEL_REQUIRES_CONFIRMED_TRAIN_PAPER_FILL")
     _snapshot(item["outcome_snapshot"], "outcome_snapshot", recorded)
     evidence = item["resolution_evidence"]
     if not isinstance(evidence, list) or not evidence:
