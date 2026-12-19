@@ -67,11 +67,23 @@ def _fixture(tmp_path, *, with_candidate=True):
         }
 
     manifest, manifest_sha = source_manifest()
-    family = {
-        "family_id": "trend_breakout",
-        "family_version": "2.0.0",
-        "variant_ids": ["trend-breakout-cost-aware"],
-    }
+    families = [
+        {
+            "family_id": "trend_breakout",
+            "family_version": "hes-btcusdt-mtf-confirmed-breakout-v2.0.0",
+            "variant_ids": ["trend-breakout-cost-aware", "mtf_confirmed_breakout"],
+        },
+        {
+            "family_id": "indicator_strategy",
+            "family_version": "hes-indicator-strategy-family-v1.0.0",
+            "variant_ids": ["trend_confirmation", "momentum_breakout"],
+        },
+        {
+            "family_id": "range_mean_reversion",
+            "family_version": "hes-range-mean-reversion-v2.0.0-research",
+            "variant_ids": ["HES_RANGE_BOUNDARY_SWEEP_RECLAIM_V2", "range_v2"],
+        },
+    ]
     prereg_payload = {
         "data_source": {
             "venue": "gateio", "product": "spot", "symbol": "BTC_USDT",
@@ -86,7 +98,7 @@ def _fixture(tmp_path, *, with_candidate=True):
             "slippage_assumption_bps_per_side": None,
             "funding_treatment": "UNVERIFIED_NO_EXECUTION_VENUE_SELECTED",
         },
-        "families": [family],
+        "families": families,
         "train_window": {
             "start": (observed - timedelta(minutes=1)).isoformat(),
             "end": (observed + timedelta(days=1)).isoformat(),
@@ -134,7 +146,7 @@ def _fixture(tmp_path, *, with_candidate=True):
             "regime_consensus": {"status": "ALIGNED", "direction": "SHORT"},
             "strategy_family_route": {
                 "family_id": "trend_breakout",
-                "family_version": "2.0.0",
+                "family_version": "hes-btcusdt-mtf-confirmed-breakout-v2.0.0",
                 "paper_candidate_generation_authorized": True,
                 "candidate_generation_authorized": False,
                 "execution_enabled": False,
@@ -157,7 +169,7 @@ def _fixture(tmp_path, *, with_candidate=True):
         "direction": "NONE",
         "market_regime": "DOWNTREND",
         "strategy_family_id": "trend_breakout" if selected else None,
-        "strategy_family_version": "2.0.0" if selected else None,
+        "strategy_family_version": "hes-btcusdt-mtf-confirmed-breakout-v2.0.0" if selected else None,
         "candidate_event_id": selected["event_id"] if selected else None,
         "witness_verified": True,
         "source_hashes": {
@@ -405,14 +417,14 @@ def test_mother_v2_no_trade_artifact_preserves_complete_family_arbitration_roste
         "no_trade_result_sha256s": ["b" * 64],
         "family_results": [
             {
-                "family_id": "trend_breakout", "family_version": "2.0.0",
+                "family_id": "trend_breakout", "family_version": "hes-btcusdt-mtf-confirmed-breakout-v2.0.0",
                 "engine_id": "strategy_policy_v2", "engine_version": "v2",
                 "variant_id": "mtf_confirmed_breakout", "state": "CANDIDATE",
                 "direction": "LONG", "first_failure_gate": "NONE",
                 "reason_codes": ["SETUP_FOUND"], "result_sha256": "a" * 64,
             },
             {
-                "family_id": "range_mean_reversion", "family_version": "2.0.0-research",
+                "family_id": "range_mean_reversion", "family_version": "hes-range-mean-reversion-v2.0.0-research",
                 "engine_id": "range_strategy_engine_v2", "engine_version": "v2",
                 "variant_id": "range_v2", "state": "NO_TRADE",
                 "direction": "NONE", "first_failure_gate": "SETUP",
