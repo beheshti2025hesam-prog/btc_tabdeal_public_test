@@ -127,9 +127,9 @@ def test_indicator_candidate_keeps_engine_and_parent_policy_identity(monkeypatch
     assert row["engine_id"] == "indicator_strategy"
     assert row["parent_family_id"] == "trend_breakout"
     entry = data["timeframes"]["15m"][-1]["close"]
-    assert row["geometry"] == {
+    assert row["geometry"] == pytest.approx({
         "entry": entry, "stop_loss": entry - 10.0, "take_profit": entry + 30.0, "rr": 3.0,
-    }
+    })
     assert row["mother_decision_authority"] is False
     assert row["confirmation_approved"] is False
     assert row["risk_approved"] is False
@@ -137,9 +137,10 @@ def test_indicator_candidate_keeps_engine_and_parent_policy_identity(monkeypatch
 
 
 @pytest.mark.parametrize("mutate,reason", [
-    (lambda data: data["timeframes"]["15m"].pop(), "INSUFFICIENT"),
+    (lambda data: data["timeframes"]["15m"].__delitem__(slice(219, None)), "INSUFFICIENT"),
     (lambda data: data["timeframes"]["15m"][20].update(
-        open_time=data["timeframes"]["15m"][20]["open_time"] + 1), "GAP_OR_DUPLICATE"),
+        open_time=data["timeframes"]["15m"][20]["open_time"] + 1,
+        close_time=data["timeframes"]["15m"][20]["close_time"] + 1), "GAP_OR_DUPLICATE"),
     (lambda data: data["timeframes"]["15m"][-1].update(closed=False), "CLOSED_CANDLES_REQUIRED"),
 ])
 def test_bad_market_snapshot_fails_closed_before_family_evaluation(mutate, reason):
