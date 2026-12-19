@@ -376,11 +376,12 @@ def validate_candidate_record(record: Mapping[str, Any]) -> None:
     if not math.isclose(numeric["rr"], expected_rr, rel_tol=1e-6, abs_tol=1e-6):
         raise ValueError("candidate_evidence.RR_GEOMETRY_MISMATCH")
     decision = _require_mapping(item["mother_decision"], "mother_decision")
-    for key in ("decision_id", "decision_class", "decision_sha256"):
+    for key in ("decision_id", "decision_class", "decision_sha256", "evidence_snapshot"):
         if key not in decision:
             raise ValueError(f"mother_decision:MISSING_FIELDS:{key}")
     _text(decision["decision_id"], "mother_decision.decision_id")
     _hash(decision["decision_sha256"], "mother_decision.decision_sha256")
+    _snapshot(decision["evidence_snapshot"], "mother_decision.evidence_snapshot", recorded)
     if decision["decision_class"] not in _DECISIONS:
         raise ValueError("mother_decision.decision_class:INVALID")
     gates = _require_mapping(item["gate_evidence"], "gate_evidence")
@@ -406,11 +407,12 @@ def validate_no_trade_record(record: Mapping[str, Any]) -> None:
     item = _require_mapping(record, "NO_TRADE")
     recorded, observed = _envelope(item, "NO_TRADE", NO_TRADE_REQUIRED)
     decision = _require_mapping(item["mother_decision"], "mother_decision")
-    for key in ("decision_id", "decision_class", "decision_sha256"):
+    for key in ("decision_id", "decision_class", "decision_sha256", "evidence_snapshot"):
         if key not in decision:
             raise ValueError(f"mother_decision:MISSING_FIELDS:{key}")
     _text(decision["decision_id"], "mother_decision.decision_id")
     _hash(decision["decision_sha256"], "mother_decision.decision_sha256")
+    _snapshot(decision["evidence_snapshot"], "mother_decision.evidence_snapshot", recorded)
     if decision["decision_class"] != "NO_TRADE":
         raise ValueError("NO_TRADE:DECISION_CLASS_MUST_BE_NO_TRADE")
     gates = _require_mapping(item["gate_evidence"], "gate_evidence")
