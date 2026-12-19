@@ -237,6 +237,15 @@ class MotherRuntimeSpecialistsTests(TestCase):
             "data_quality", "market_structure", "signal", "confirmation",
             "risk", "decision", "evaluation",
         ])
+        decision_stage = next(row for row in result["stages"] if row["agent"] == "decision")
+        self.assertEqual(
+            decision_stage["mother_family_arbitration"]["decision"]["decision_class"],
+            "NO_TRADE",
+        )
+        self.assertEqual(
+            len(decision_stage["mother_family_arbitration"]["arbitration_input"]["family_results"]),
+            4,
+        )
         self.assertEqual(confirm_mock.call_count, 1)
         self.assertEqual(risk_mock.call_count, 1)
         self.assertTrue(result["witness"]["verified"])
