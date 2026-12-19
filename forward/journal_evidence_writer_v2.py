@@ -102,6 +102,23 @@ class JournalEvidenceWriterV2:
         if assigned < prereg_time or evaluation_started < prereg_time:
             raise ValueError("EVENT:ASSIGNMENT_OR_REPLAY_PRECEDES_PERSISTED_PREREGISTRATION")
         payload = prereg["preregistration"]
+        data_source = payload["data_source"]
+        if record.get("source_manifest_sha256") != data_source["source_manifest_sha256"]:
+            raise ValueError("EVENT:SOURCE_MANIFEST_DIFFERS_FROM_PREREGISTRATION")
+        if "symbol" in record and record["symbol"] != data_source["symbol"]:
+            raise ValueError("EVENT:SYMBOL_DIFFERS_FROM_PREREGISTRATION")
+        if "timeframe" in record and record["timeframe"] not in data_source["timeframes"]:
+            raise ValueError("EVENT:TIMEFRAME_DIFFERS_FROM_PREREGISTRATION")
+        cost = record.get("cost_evidence")
+        execution = payload["execution_instrument"]
+        if isinstance(cost, Mapping):
+            expected_instrument = f"{execution['symbol']}_{execution['product']}"
+            if (
+                cost.get("venue") != execution["venue"]
+                or cost.get("instrument") != expected_instrument
+                or cost.get("status") != execution["cost_status"]
+            ):
+                raise ValueError("EVENT:COST_EVIDENCE_DIFFERS_FROM_PREREGISTRATION")
         if assignment["oos_window_start"] != payload["oos_window"]["start"]:
             raise ValueError("EVENT:OOS_WINDOW_DIFFERS_FROM_PREREGISTRATION")
         if assignment["purge_gap_seconds"] != payload["purge_gap_seconds"]:
@@ -135,6 +152,7 @@ class JournalEvidenceWriterV2:
         """Append one final Outcome event bound to its exact Candidate payload."""
         validate_outcome_record(record, candidate_record=candidate_record)
         self._require_persisted_preregistration(candidate_record)
+        self._require_persisted_preregistration(record)
         if not self.path.exists() and not has_sealed_segments(self.path):
             raise ValueError("OUTCOME:CANDIDATE_NOT_APPENDED")
         persisted = read_jsonl_records(self.path)
