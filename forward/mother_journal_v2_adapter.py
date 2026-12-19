@@ -375,6 +375,13 @@ def build_mother_v2_records(
     data_source = prereg_payload.get("data_source")
     if not isinstance(data_source, Mapping) or data_source.get("source_manifest_sha256") != manifest_sha:
         raise ValueError("PREREGISTRATION_SOURCE_MANIFEST_MISMATCH")
+    if (
+        data_source.get("venue") != "gateio"
+        or data_source.get("product") != "spot"
+        or data_source.get("symbol") != SYMBOL
+        or data_source.get("source") != SOURCE
+    ):
+        raise ValueError("PREREGISTRATION_SOURCE_IDENTITY_MISMATCH")
     if data_source.get("timeframes") != list(TIMEFRAMES):
         raise ValueError("PREREGISTRATION_TIMEFRAME_ROSTER_MISMATCH")
     assignment = _assignment(preregistration_event, observed_at)
