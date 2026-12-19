@@ -371,6 +371,7 @@ def test_v2_writer_rejects_non_deterministic_second_outcome_id(tmp_path):
     outcome["candidate_record_sha256"] = canonical_record_sha256(candidate)
     outcome["event_id"] = "different-outcome-id"
     writer = JournalEvidenceWriterV2(tmp_path / "journal-v2.jsonl")
+    assert writer.append_candidate(candidate) is True
     with pytest.raises(ValueError, match="DETERMINISTIC_EVENT_ID_REQUIRED"):
         writer.append_outcome(outcome, candidate_record=candidate)
 
