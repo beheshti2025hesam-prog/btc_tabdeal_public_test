@@ -451,10 +451,23 @@ def build_mother_v2_records(
         "fee_schedule_sha256": None,
         "slippage_model_sha256": None,
     }
+    mother_event_snapshot = _write_artifact(
+        artifacts,
+        artifact_id=f"{event_token}-mother-decision",
+        captured_at=observed_at,
+        payload={
+            "schema": "hes_mother_v1_source_event_v2",
+            "source_schema": mother_event.get("schema"),
+            "source_event_id": mother_event.get("event_id"),
+            "source_event_sha256": canonical_record_sha256(dict(mother_event)),
+            "source_event": dict(mother_event),
+        },
+    )
     decision_evidence = {
         "decision_id": str(mother_event["event_id"]),
         "decision_class": "APPROVED" if decision in {"LONG", "SHORT"} else "NO_TRADE",
         "decision_sha256": canonical_record_sha256(dict(mother_event)),
+        "evidence_snapshot": mother_event_snapshot,
     }
     common = {
         "schema": "hes_journal_evidence_contract_v2",
