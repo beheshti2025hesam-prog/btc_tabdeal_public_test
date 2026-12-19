@@ -170,6 +170,7 @@ def _candidate():
             "decision_id": "mother-decision-001",
             "decision_class": "APPROVED",
             "decision_sha256": HASH,
+            "evidence_snapshot": _snapshot("mother-decision-source"),
         },
         "gate_evidence": {
             name: {"status": "PASS", "evidence_snapshot": _snapshot(f"{name}-evidence")}
