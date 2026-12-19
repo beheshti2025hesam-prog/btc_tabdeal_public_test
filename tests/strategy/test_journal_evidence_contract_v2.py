@@ -62,6 +62,13 @@ def _assignment():
     result["assignment_sha256"] = canonical_record_sha256(result)
     return result
 
+def _rehash_assignment(assignment):
+    from forward.journal_evidence_contract_v2 import canonical_record_sha256
+    assignment.pop("assignment_sha256", None)
+    assignment["assignment_sha256"] = canonical_record_sha256(assignment)
+    return assignment
+
+
 def _preregistration_payload(now=NOW):
     return {
         "data_source": {
@@ -443,6 +450,7 @@ def test_train_oos_assignment_must_be_prospective_and_inside_window():
     candidate["dataset_assignment"]["assigned_at"] = (
         NOW + timedelta(seconds=1)
     ).isoformat()
+    _rehash_assignment(candidate["dataset_assignment"])
     with pytest.raises(ValueError, match="ASSIGNMENT_NOT_PROSPECTIVE"):
         validate_candidate_record(candidate)
 
@@ -460,6 +468,7 @@ def test_historical_train_replay_uses_separate_market_and_evaluation_clocks():
         "oos_window_start": (NOW - timedelta(days=2)).isoformat(),
         "purge_gap_seconds": 86400,
     })
+    _rehash_assignment(assignment)
     candidate["observed_at"] = (NOW - timedelta(days=10)).isoformat()
     validate_candidate_record(candidate)
 
@@ -477,6 +486,7 @@ def test_historical_train_replay_is_blocked_if_started_at_or_after_oos():
         "oos_window_start": (NOW - timedelta(days=2)).isoformat(),
         "purge_gap_seconds": 86400,
     })
+    _rehash_assignment(assignment)
     candidate["observed_at"] = (NOW - timedelta(days=10)).isoformat()
     with pytest.raises(ValueError, match="HISTORICAL_TRAIN_REPLAY_LEAKAGE_OR_PURGE_GAP"):
         validate_candidate_record(candidate)
@@ -486,6 +496,7 @@ def test_oos_assignment_must_be_frozen_before_oos_window():
     candidate = _candidate()
     candidate["dataset_assignment"]["assigned_at"] = (NOW - timedelta(hours=12)).isoformat()
     candidate["dataset_assignment"]["evaluation_started_at"] = (NOW - timedelta(hours=1)).isoformat()
+    _rehash_assignment(candidate["dataset_assignment"])
     with pytest.raises(ValueError, match="ASSIGNMENT_NOT_PREREGISTERED_BEFORE_OOS"):
         validate_candidate_record(candidate)
 
@@ -493,6 +504,7 @@ def test_oos_assignment_must_be_frozen_before_oos_window():
 def test_historical_replay_cannot_be_used_for_oos():
     candidate = _candidate()
     candidate["dataset_assignment"]["evaluation_mode"] = "HISTORICAL_REPLAY"
+    _rehash_assignment(candidate["dataset_assignment"])
     with pytest.raises(ValueError, match="OOS_MUST_BE_LOCKED_BEFORE_PROSPECTIVE_WINDOW"):
         validate_candidate_record(candidate)
 
@@ -501,7 +513,7 @@ def test_outcome_cannot_change_candidate_train_oos_assignment():
     candidate = _candidate()
     outcome = _outcome(candidate)
     outcome["dataset_assignment"]["role"] = "TRAIN"
-    outcome["dataset_assignment"]["assignment_sha256"] = "a" * 64
+    _rehash_assignment(outcome["dataset_assignment"])
     from forward.journal_evidence_contract_v2 import canonical_record_sha256
     outcome["candidate_record_sha256"] = canonical_record_sha256(candidate)
     with pytest.raises(ValueError, match="TRAIN_OOS_ASSIGNMENT_CHANGED"):
@@ -750,6 +762,7 @@ def test_v2_writer_rejects_candidate_with_oos_window_mismatch(tmp_path):
         datetime.fromisoformat(prereg["preregistration"]["oos_window"]["start"])
         + timedelta(seconds=1)
     ).isoformat()
+    _rehash_assignment(candidate["dataset_assignment"])
     with pytest.raises(ValueError, match="OOS_WINDOW_DIFFERS_FROM_PREREGISTRATION"):
         writer.append_candidate(candidate)
 
@@ -818,6 +831,7 @@ def test_v2_writer_rejects_assignment_backdated_before_persisted_preregistration
     candidate["dataset_assignment"]["assigned_at"] = (
         datetime.fromisoformat(prereg["recorded_at"]) - timedelta(seconds=1)
     ).isoformat()
+    _rehash_assignment(candidate["dataset_assignment"])
     with pytest.raises(ValueError, match="PRECEDES_PERSISTED_PREREGISTRATION"):
         writer.append_candidate(candidate)
 
@@ -828,6 +842,7 @@ def test_v2_writer_rejects_preregistration_digest_mismatch(tmp_path):
     prereg = _writer_preregistration(writer)
     candidate = _writer_candidate(prereg)
     candidate["dataset_assignment"]["preregistration_sha256"] = "0" * 64
+    _rehash_assignment(candidate["dataset_assignment"])
     with pytest.raises(ValueError, match="PREREGISTRATION_ID_OR_DIGEST_MISMATCH"):
         writer.append_candidate(candidate)
 
