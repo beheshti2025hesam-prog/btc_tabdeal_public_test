@@ -128,6 +128,10 @@ def _assignment(
         _text(item[key], f"{label}.{key}")
     for key in ("preregistration_sha256", "assignment_sha256"):
         _hash(item[key], f"{label}.{key}")
+    assignment_payload = dict(item)
+    assignment_digest = assignment_payload.pop("assignment_sha256")
+    if canonical_record_sha256(assignment_payload) != assignment_digest:
+        raise ValueError(f"{label}:ASSIGNMENT_DIGEST_MISMATCH")
     mode = item["evaluation_mode"]
     if mode not in {"LIVE_PROSPECTIVE", "HISTORICAL_REPLAY"}:
         raise ValueError(f"{label}.evaluation_mode:INVALID")
