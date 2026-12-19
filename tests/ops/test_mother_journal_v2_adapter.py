@@ -200,7 +200,7 @@ def test_mother_v2_adapter_replay_is_idempotent_and_artifacts_are_immutable(tmp_
     assert first["status"] == "RECORDED"
     assert second["status"] == "ALREADY_RECORDED"
     assert v2_path.read_bytes() == before
-    assert len(list(artifacts.glob("*.json"))) == 6
+    assert len(list(artifacts.glob("*.json"))) == 8
 
 
 def test_mother_v2_adapter_records_directionless_no_trade_without_fake_family(tmp_path):
