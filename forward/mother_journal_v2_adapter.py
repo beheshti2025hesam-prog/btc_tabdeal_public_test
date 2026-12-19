@@ -354,11 +354,38 @@ def _family_evaluation_payload(mother_event: Mapping[str, Any]) -> dict[str, Any
         if not isinstance(packet_digest, str) or canonical_record_sha256(packet_base) != packet_digest:
             raise ValueError("MOTHER_FAMILY_ARBITRATION_INPUT_DIGEST_MISMATCH")
         family_rows = packet.get("family_results")
-        if not isinstance(family_rows, list) or packet.get("family_result_count") != len(family_rows):
+        if not isinstance(family_rows, list) or not family_rows or packet.get("family_result_count") != len(family_rows):
             raise ValueError("MOTHER_FAMILY_RESULT_ROSTER_INVALID")
-        expected_hashes = [row.get("result_sha256") for row in family_rows if isinstance(row, Mapping)]
+        expected_hashes = []
+        candidate_hashes = []
+        no_trade_hashes = []
+        for family_row in family_rows:
+            if not isinstance(family_row, Mapping):
+                raise ValueError("MOTHER_FAMILY_RESULT_ROSTER_ROW_INVALID")
+            result_payload = dict(family_row)
+            result_digest = result_payload.pop("result_sha256", None)
+            if not isinstance(result_digest, str) or canonical_record_sha256(result_payload) != result_digest:
+                raise ValueError("MOTHER_FAMILY_RESULT_DIGEST_MISMATCH")
+            expected_hashes.append(result_digest)
+            if family_row.get("state") == "CANDIDATE":
+                candidate_hashes.append(result_digest)
+            elif family_row.get("state") == "NO_TRADE":
+                no_trade_hashes.append(result_digest)
+            else:
+                raise ValueError("MOTHER_FAMILY_RESULT_STATE_INVALID")
+        if packet.get("candidate_result_sha256s") != candidate_hashes:
+            raise ValueError("MOTHER_FAMILY_CANDIDATE_ROSTER_MISMATCH")
+        if packet.get("no_trade_result_sha256s") != no_trade_hashes:
+            raise ValueError("MOTHER_FAMILY_NO_TRADE_ROSTER_MISMATCH")
+        if any(packet.get(key) is not False for key in (
+            "mother_decision_authority", "confirmation_approval", "risk_approval",
+            "execution_enabled", "orders_placed",
+        )):
+            raise ValueError("MOTHER_FAMILY_INPUT_AUTHORITY_BOUNDARY_INVALID")
         if decision.get("consumed_family_result_sha256s") != expected_hashes:
             raise ValueError("MOTHER_FAMILY_RESULT_ROSTER_NOT_FULLY_CONSUMED")
+        if mother_event.get("decision") == "NO_TRADE" and decision.get("decision_class") != "NO_TRADE":
+            raise ValueError("MOTHER_FINAL_DECISION_ARBITRATION_MISMATCH")
         family_roster = [
             {
                 key: row.get(key)
