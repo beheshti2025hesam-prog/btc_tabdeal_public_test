@@ -640,6 +640,30 @@ def test_v2_writer_rejects_candidate_without_persisted_preregistration(tmp_path)
         writer.append_candidate(_candidate())
 
 
+def test_v2_writer_preregistration_is_idempotent_for_same_payload(tmp_path):
+    from forward.journal_evidence_writer_v2 import JournalEvidenceWriterV2
+    writer = JournalEvidenceWriterV2(tmp_path / "journal-v2.jsonl")
+    payload = _preregistration_payload(datetime.now(timezone.utc))
+    first = writer.append_preregistration("writer-prereg-idempotent", payload)
+    second = writer.append_preregistration("writer-prereg-idempotent", payload)
+    assert first["event_id"] == second["event_id"]
+    assert first["recorded_at"] == second["recorded_at"]
+    assert len(writer._read_events()) == 1
+
+
+def test_v2_writer_rejects_candidate_with_oos_window_mismatch(tmp_path):
+    from forward.journal_evidence_writer_v2 import JournalEvidenceWriterV2
+    writer = JournalEvidenceWriterV2(tmp_path / "journal-v2.jsonl")
+    prereg = _writer_preregistration(writer)
+    candidate = _writer_candidate(prereg)
+    candidate["dataset_assignment"]["oos_window_start"] = (
+        datetime.fromisoformat(prereg["preregistration"]["oos_window"]["start"])
+        + timedelta(seconds=1)
+    ).isoformat()
+    with pytest.raises(ValueError, match="OOS_WINDOW_DIFFERS_FROM_PREREGISTRATION"):
+        writer.append_candidate(candidate)
+
+
 def test_v2_writer_rejects_preregistration_id_reuse_with_changed_payload(tmp_path):
     from forward.journal_evidence_writer_v2 import JournalEvidenceWriterV2
     writer = JournalEvidenceWriterV2(tmp_path / "journal-v2.jsonl")
