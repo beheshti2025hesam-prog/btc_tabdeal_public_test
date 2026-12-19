@@ -12,6 +12,7 @@ from forward.journal_evidence_contract_v2 import canonical_record_sha256
 from forward.mother_journal_v2_adapter import (
     build_mother_v2_records,
     capture_mother_event_v2,
+    capture_mother_journal_tail_v2,
     source_manifest,
 )
 
@@ -188,6 +189,39 @@ def _fixture(tmp_path, *, with_candidate=True):
         },
     }
     return data_root, v2_path, prereg, mother, tmp_path / "artifacts"
+
+
+def test_mother_v2_tail_bridge_skips_pre_preregistration_and_is_idempotent(tmp_path):
+    data_root, v2_path, prereg, mother, artifacts = _fixture(tmp_path)
+    v1_path = tmp_path / "mother-v1.jsonl"
+    older = json.loads(json.dumps(mother))
+    older["event_id"] = "hes-mother-pre-prereg-test"
+    older["observed_at"] = (
+        datetime.fromisoformat(prereg["recorded_at"]) - timedelta(seconds=1)
+    ).isoformat()
+    v1_writer = ForwardJournalV1(v1_path)
+    assert v1_writer.append_event(older) is True
+    assert v1_writer.append_event(mother) is True
+    v1_before = v1_path.read_bytes()
+
+    first = capture_mother_journal_tail_v2(
+        v1_path, data_root=data_root, v2_journal_path=v2_path,
+        artifact_root=artifacts, preregistration_id="mother-adapter-test",
+    )
+    second = capture_mother_journal_tail_v2(
+        v1_path, data_root=data_root, v2_journal_path=v2_path,
+        artifact_root=artifacts, preregistration_id="mother-adapter-test",
+    )
+    rows = [json.loads(line) for line in v2_path.read_text().splitlines()]
+    assert first["mother_rows"] == 2
+    assert first["skipped_pre_preregistration"] == 1
+    assert first["newly_recorded"] == 1
+    assert first["rejected"] == []
+    assert second["already_recorded"] == 1
+    assert second["newly_recorded"] == 0
+    assert [row["event_type"] for row in rows] == ["PREREGISTRATION", "CANDIDATE", "NO_TRADE"]
+    assert v1_path.read_bytes() == v1_before
+    assert first["v1_mutated"] is False
 
 
 def test_mother_v2_adapter_records_candidate_and_no_trade_separately(tmp_path):
