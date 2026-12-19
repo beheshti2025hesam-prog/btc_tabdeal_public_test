@@ -6,7 +6,7 @@ authority.
 """
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 import re
 import json
 import hashlib
@@ -39,6 +39,13 @@ FAMILY_REQUIRED = {"family_id", "family_version", "variant_id"}
 ASSIGNMENT_REQUIRED = {
     "role", "preregistration_id", "preregistration_sha256", "assigned_at",
     "window_start", "window_end", "purge_gap_seconds", "assignment_sha256",
+    "evaluation_mode", "evaluation_started_at", "oos_window_start",
+}
+NO_TRADE_REQUIRED = {
+    "schema", "contract_version", "event_id", "event_type", "recorded_at",
+    "observed_at", "symbol", "timeframe", "source", "mother_decision",
+    "gate_evidence", "market_snapshot", "raw_inputs", "cost_evidence",
+    "dataset_assignment", "source_manifest_sha256",
 }
 COST_REQUIRED = {
     "status", "venue", "instrument", "method", "captured_at", "evidence_snapshot",
@@ -92,7 +99,16 @@ def _snapshot(value: Any, label: str, recorded_at: datetime) -> None:
         raise ValueError(f"{label}:CAPTURE_AFTER_RECORD")
 
 
-def _assignment(value: Any, observed_at: datetime, label: str) -> None:
+def _assignment(
+    value: Any, observed_at: datetime, recorded_at: datetime, label: str
+) -> None:
+    """Validate split membership without confusing market time with replay time.
+
+    Live events must be assigned before their market observation. Historical
+    TRAIN replay may be assigned after the historical candle timestamp, but
+    only after preregistration and before both replay start and the future OOS
+    boundary. OOS is always locked before its window begins.
+    """
     item = _require_mapping(value, label)
     _required(item, ASSIGNMENT_REQUIRED, label)
     if item["role"] not in _SPLIT_ROLES:
@@ -101,15 +117,35 @@ def _assignment(value: Any, observed_at: datetime, label: str) -> None:
         _text(item[key], f"{label}.{key}")
     for key in ("preregistration_sha256", "assignment_sha256"):
         _hash(item[key], f"{label}.{key}")
+    mode = item["evaluation_mode"]
+    if mode not in {"LIVE_PROSPECTIVE", "HISTORICAL_REPLAY"}:
+        raise ValueError(f"{label}.evaluation_mode:INVALID")
     assigned = _time(item["assigned_at"], f"{label}.assigned_at")
+    evaluation_started = _time(item["evaluation_started_at"], f"{label}.evaluation_started_at")
     start = _time(item["window_start"], f"{label}.window_start")
     end = _time(item["window_end"], f"{label}.window_end")
-    if assigned > observed_at:
+    oos_start = _time(item["oos_window_start"], f"{label}.oos_window_start")
+    if assigned > observed_at and mode == "LIVE_PROSPECTIVE":
         raise ValueError(f"{label}:ASSIGNMENT_NOT_PROSPECTIVE")
+    if assigned > evaluation_started or evaluation_started > recorded_at:
+        raise ValueError(f"{label}:ASSIGNMENT_OR_EVALUATION_TIME_INVALID")
+    if assigned > oos_start:
+        raise ValueError(f"{label}:ASSIGNMENT_NOT_PREREGISTERED_BEFORE_OOS")
     if start > end or not (start <= observed_at <= end):
         raise ValueError(f"{label}:OBSERVATION_OUTSIDE_ASSIGNED_WINDOW")
     if isinstance(item["purge_gap_seconds"], bool) or not isinstance(item["purge_gap_seconds"], int) or item["purge_gap_seconds"] < 0:
         raise ValueError(f"{label}.purge_gap_seconds:INVALID")
+    if item["role"] == "OOS":
+        if mode != "LIVE_PROSPECTIVE" or start != oos_start or evaluation_started > observed_at:
+            raise ValueError(f"{label}:OOS_MUST_BE_LOCKED_BEFORE_PROSPECTIVE_WINDOW")
+    elif item["role"] == "TRAIN":
+        if mode == "HISTORICAL_REPLAY":
+            if evaluation_started > oos_start or end + timedelta(seconds=item["purge_gap_seconds"]) > oos_start:
+                raise ValueError(f"{label}:HISTORICAL_TRAIN_REPLAY_LEAKAGE_OR_PURGE_GAP")
+        elif evaluation_started > observed_at:
+            raise ValueError(f"{label}:LIVE_TRAIN_EVALUATION_AFTER_OBSERVATION")
+    elif mode == "HISTORICAL_REPLAY" and evaluation_started > oos_start:
+        raise ValueError(f"{label}:QUARANTINED_REPLAY_AFTER_OOS_START")
 
 
 def _cost(value: Any, recorded_at: datetime, label: str) -> None:
@@ -141,13 +177,14 @@ def _envelope(record: Mapping[str, Any], label: str, required: set[str]) -> tupl
     if record["event_type"] != label:
         raise ValueError(f"{label}:EVENT_TYPE_MISMATCH")
     recorded = _time(record["recorded_at"], f"{label}.recorded_at")
-    observed_key = "observed_at" if label == "CANDIDATE" else "resolved_at"
+    observed_key = "resolved_at" if label == "OUTCOME" else "observed_at"
     observed = _time(record[observed_key], f"{label}.{observed_key}")
     if observed > recorded:
         raise ValueError(f"{label}:EVIDENCE_AFTER_RECORD")
-    _text(record["symbol"], f"{label}.symbol") if label == "CANDIDATE" else None
-    _text(record["timeframe"], f"{label}.timeframe") if label == "CANDIDATE" else None
-    _text(record["source"], f"{label}.source") if label == "CANDIDATE" else None
+    if label in {"CANDIDATE", "NO_TRADE"}:
+        _text(record["symbol"], f"{label}.symbol")
+        _text(record["timeframe"], f"{label}.timeframe")
+        _text(record["source"], f"{label}.source")
     _hash(record["source_manifest_sha256"], f"{label}.source_manifest_sha256")
     return recorded, observed
 
@@ -182,7 +219,37 @@ def validate_candidate_record(record: Mapping[str, Any]) -> None:
     for index, raw in enumerate(raw_inputs):
         _snapshot(raw, f"raw_inputs[{index}]", recorded)
     _cost(item["cost_evidence"], recorded, "cost_evidence")
-    _assignment(item["dataset_assignment"], observed, "dataset_assignment")
+    _assignment(item["dataset_assignment"], observed, recorded, "dataset_assignment")
+
+
+def validate_no_trade_record(record: Mapping[str, Any]) -> None:
+    """Validate a standalone Mother NO_TRADE decision, even without a family."""
+    item = _require_mapping(record, "NO_TRADE")
+    recorded, observed = _envelope(item, "NO_TRADE", NO_TRADE_REQUIRED)
+    decision = _require_mapping(item["mother_decision"], "mother_decision")
+    for key in ("decision_id", "decision_class", "decision_sha256"):
+        if key not in decision:
+            raise ValueError(f"mother_decision:MISSING_FIELDS:{key}")
+    _text(decision["decision_id"], "mother_decision.decision_id")
+    _hash(decision["decision_sha256"], "mother_decision.decision_sha256")
+    if decision["decision_class"] != "NO_TRADE":
+        raise ValueError("NO_TRADE:DECISION_CLASS_MUST_BE_NO_TRADE")
+    gates = _require_mapping(item["gate_evidence"], "gate_evidence")
+    _required(gates, GATE_NAMES, "gate_evidence")
+    for name in GATE_NAMES:
+        gate = _require_mapping(gates[name], f"gate_evidence.{name}")
+        if "status" not in gate or "evidence_snapshot" not in gate:
+            raise ValueError(f"gate_evidence.{name}:STATUS_AND_SNAPSHOT_REQUIRED")
+        _text(gate["status"], f"gate_evidence.{name}.status")
+        _snapshot(gate["evidence_snapshot"], f"gate_evidence.{name}.evidence_snapshot", recorded)
+    _snapshot(item["market_snapshot"], "market_snapshot", recorded)
+    raw_inputs = item["raw_inputs"]
+    if not isinstance(raw_inputs, list) or not raw_inputs:
+        raise ValueError("raw_inputs:NONEMPTY_LIST_REQUIRED")
+    for index, raw in enumerate(raw_inputs):
+        _snapshot(raw, f"raw_inputs[{index}]", recorded)
+    _cost(item["cost_evidence"], recorded, "cost_evidence")
+    _assignment(item["dataset_assignment"], observed, recorded, "dataset_assignment")
 
 
 def canonical_record_sha256(record: Mapping[str, Any]) -> str:
@@ -214,7 +281,11 @@ def validate_outcome_record(
     if candidate_observed > resolved:
         raise ValueError("OUTCOME:RESOLVED_BEFORE_CANDIDATE")
     assignment = item["dataset_assignment"]
-    _assignment(assignment, candidate_observed, "dataset_assignment")
+    _assignment(
+        assignment, candidate_observed,
+        _time(candidate["recorded_at"], "candidate_recorded_at"),
+        "dataset_assignment",
+    )
     if assignment["assignment_sha256"] != item["candidate_assignment_sha256"]:
         raise ValueError("OUTCOME:TRAIN_OOS_ASSIGNMENT_CHANGED")
     if assignment != candidate["dataset_assignment"]:
