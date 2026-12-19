@@ -214,6 +214,25 @@ def test_mother_v2_adapter_records_directionless_no_trade_without_fake_family(tm
     assert "family" not in records[0]
 
 
+def test_mother_v2_adapter_captures_1m_precision_when_witnessed(tmp_path):
+    data_root, v2_path, prereg, mother, artifacts = _fixture(tmp_path)
+    rows = _market_rows("1m", _observed())
+    _, relative = SPECS["1m"]
+    path = data_root / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(row, sort_keys=True) + "\\n" for row in rows))
+    digest = canonical_market_batch_sha256(rows, limit=240)
+    mother["gate_evidence"]["stages"][0]["evidence_refs"] = [
+        f"market_batch:1m:sha256:{digest}"
+    ]
+    records = build_mother_v2_records(
+        mother, data_root=data_root, artifact_root=artifacts,
+        preregistration_event=prereg,
+    )
+    assert len(records[0]["raw_inputs"]) == 4
+    assert any(item["artifact_id"].endswith("-raw-1m") for item in records[0]["raw_inputs"])
+
+
 def test_mother_v2_adapter_rejects_raw_batch_hash_drift_before_journal_append(tmp_path):
     data_root, v2_path, prereg, mother, artifacts = _fixture(tmp_path)
     _, relative = SPECS["15m"]
