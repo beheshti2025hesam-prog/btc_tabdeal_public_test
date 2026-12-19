@@ -265,6 +265,8 @@ def validate_preregistration_record(record: Mapping[str, Any]) -> None:
     purge = payload["purge_gap_seconds"]
     if isinstance(purge, bool) or not isinstance(purge, int) or purge < 0:
         raise ValueError("preregistration.purge_gap_seconds:INVALID")
+    if recorded >= oos_start:
+        raise ValueError("PREREGISTRATION:RECORDED_AFTER_OOS_START")
     if train_end + timedelta(seconds=purge) > oos_start:
         raise ValueError("PREREGISTRATION:TRAIN_OOS_PURGE_GAP_INVALID")
     horizon = payload["outcome_horizon_seconds"]
