@@ -26,6 +26,8 @@ from .range_strategy_engine_v2 import (
     CostModel,
     evaluate_range_strategy,
 )
+from .strategy_policy_v2 import POLICY_VERSION as TREND_POLICY_VERSION, evaluate as evaluate_trend_policy
+from scripts.analyze_gateio_snapshot_v1 import snapshot as build_trend_policy_snapshot
 from .strategy_family_router_v1 import (
     CANONICAL_SOURCE,
     CANONICAL_SYMBOL,
@@ -37,6 +39,8 @@ from .mother_family_result_contract_v1 import build_family_result, validate_fami
 
 ENGINE_ID_INDICATOR = "indicator_strategy"
 ENGINE_ID_RANGE = "range_strategy_engine_v2"
+ENGINE_ID_TREND = "strategy_policy_v2"
+TREND_VARIANT_ID = "mtf_confirmed_breakout"
 ADAPTER_VERSION = "hes-mother-family-evaluation-adapter-v1.0.0"
 TIMEFRAME_SECONDS = {"15m": 900, "1h": 3600, "4h": 14400}
 INDICATOR_VARIANTS = ("trend_confirmation", "momentum_breakout")
@@ -181,6 +185,84 @@ def evaluate_mother_family_results(
         snapshots["15m"], snapshots["1h"], snapshots["4h"], close=close,
     )
     results: list[dict[str, Any]] = []
+
+    # The canonical Trend Breakout policy is a distinct producing engine.
+    # Do not relabel Indicator variants as Trend engine output.
+    trend_features = {
+        tf: build_trend_policy_snapshot(tf, list(timeframe_rows[tf]))
+        for tf in ("15m", "1h", "4h")
+    }
+    trend_proposal = evaluate_trend_policy(trend_features)
+    trend_route = route_strategy_family(
+        source=CANONICAL_SOURCE, symbol=CANONICAL_SYMBOL,
+        timeframe=SETUP_TIMEFRAME, regime=regime,
+    )
+    trend_family_id = TREND_BREAKOUT_V2.family_id
+    trend_family_version = TREND_BREAKOUT_V2.version
+    trend_engine_emitted = trend_proposal.decision in ("LONG", "SHORT") and trend_proposal.direction in ("LONG", "SHORT")
+    trend_route_eligible = trend_route.family_id == trend_family_id
+    trend_evidence = {
+        **evidence_base,
+        "producing_engine": {
+            "family_id": trend_family_id,
+            "family_version": trend_family_version,
+            "engine_id": ENGINE_ID_TREND,
+            "engine_version": TREND_POLICY_VERSION,
+            "variant_id": TREND_VARIANT_ID,
+        },
+        "strategy_policy_output": trend_proposal.as_dict(),
+        "parent_policy_route": trend_route.as_dict(),
+        "engine_emitted_candidate": trend_engine_emitted,
+        "candidate_generation_authorized": False,
+        "research_only": False,
+        "cost_model_verified": cost_model.verified,
+        "performance_eligible": False,
+    }
+    trend_direction = trend_proposal.direction
+    trend_geometry = None
+    if trend_engine_emitted:
+        trend_geometry = {
+            "entry": trend_proposal.entry,
+            "stop_loss": trend_proposal.stop_loss,
+            "take_profit": trend_proposal.take_profit,
+            "rr": trend_proposal.rr,
+        }
+    valid_trend_geometry = (
+        isinstance(trend_geometry, Mapping)
+        and all(isinstance(value, (int, float)) and math.isfinite(float(value))
+                for value in trend_geometry.values())
+    )
+    if trend_engine_emitted and not trend_route_eligible:
+        trend_state = "NO_TRADE"
+        trend_failure_gate = "REGIME"
+        trend_reasons = ["TREND_POLICY_NOT_ROUTABLE_IN_CURRENT_REGIME"]
+    elif trend_engine_emitted and valid_trend_geometry:
+        trend_state = "CANDIDATE"
+        trend_failure_gate = "NONE"
+        trend_reasons = list(trend_proposal.reasons) or ["TREND_POLICY_CANDIDATE"]
+    else:
+        trend_state = "NO_TRADE"
+        failed_checks = [name for name, state in trend_proposal.checks.items() if state != "PASS"]
+        first_failed = failed_checks[0] if failed_checks else "geometry"
+        trend_failure_gate = (
+            "DATA_QUALITY" if first_failed == "data"
+            else "REGIME" if first_failed == "htf_trend"
+            else "SETUP" if first_failed == "closed_breakout"
+            else "POLICY"
+        )
+        trend_reasons = list(trend_proposal.reasons) or ["TREND_POLICY_NO_CANDIDATE"]
+    results.append(_result(
+        family_id=trend_family_id, family_version=trend_family_version,
+        engine_id=ENGINE_ID_TREND, engine_version=TREND_POLICY_VERSION,
+        variant_id=TREND_VARIANT_ID, parent_family_id=trend_family_id,
+        observed_at=observed, manifest_sha256=manifest_sha, regime=regime,
+        state=trend_state,
+        direction=trend_direction if trend_state == "CANDIDATE" else "NONE",
+        first_failure_gate=trend_failure_gate, reason_codes=trend_reasons,
+        evidence=trend_evidence,
+        geometry=trend_geometry if trend_state == "CANDIDATE" else None,
+    ))
+
     variant_counts = {variant: sum(1 for item in indicator_candidates if item.variant_id == variant)
                       for variant in INDICATOR_VARIANTS}
     if any(count > 1 for count in variant_counts.values()):
