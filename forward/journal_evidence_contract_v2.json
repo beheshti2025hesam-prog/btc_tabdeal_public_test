@@ -32,13 +32,20 @@
         "funding_treatment"
       ],
       "family_item_required": ["family_id", "family_version", "variant_ids"],
+    "candidate_evidence_required": [
+      "event_id", "variant_id", "direction", "reference_price", "stop_loss",
+      "take_profit", "rr", "entry_semantics", "confirmation", "risk",
+      "regime_consensus", "strategy_family_route",
+      "paper_candidate_generation_authorized", "decision_authority",
+      "risk_gate_bypass", "execution_enabled", "orders_placed"
+    ],
       "writer_timestamped": true,
       "deterministic_event_id": "preregistration-v2:{preregistration_id}"
     },
     "CANDIDATE": {
       "required_fields": [
         "schema", "contract_version", "event_id", "event_type", "recorded_at",
-        "observed_at", "symbol", "timeframe", "source", "family",
+        "observed_at", "symbol", "timeframe", "source", "family", "candidate_evidence",
         "mother_decision", "gate_evidence", "market_snapshot", "raw_inputs",
         "cost_evidence", "dataset_assignment", "source_manifest_sha256"
       ],
