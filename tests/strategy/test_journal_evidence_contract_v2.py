@@ -75,6 +75,8 @@ def _preregistration_payload(now=NOW):
             "product": "FAPI",
             "symbol": "BTC_USDT",
             "cost_status": "UNVERIFIED",
+            "fee_schedule_sha256": None,
+            "slippage_model_sha256": None,
             "fee_assumption_bps_per_side": 10,
             "slippage_assumption_bps_per_side": 5,
             "funding_treatment": "UNVERIFIED_RESEARCH_ONLY",
