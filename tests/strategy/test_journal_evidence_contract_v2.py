@@ -306,7 +306,8 @@ def test_historical_train_replay_is_blocked_if_started_at_or_after_oos():
 
 def test_oos_assignment_must_be_frozen_before_oos_window():
     candidate = _candidate()
-    candidate["dataset_assignment"]["assigned_at"] = STAMP
+    candidate["dataset_assignment"]["assigned_at"] = (NOW - timedelta(hours=12)).isoformat()
+    candidate["dataset_assignment"]["evaluation_started_at"] = (NOW - timedelta(hours=1)).isoformat()
     with pytest.raises(ValueError, match="ASSIGNMENT_NOT_PREREGISTERED_BEFORE_OOS"):
         validate_candidate_record(candidate)
 
