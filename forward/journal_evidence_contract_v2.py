@@ -236,7 +236,10 @@ def validate_preregistration_record(record: Mapping[str, Any]) -> None:
         _text(execution.get(key), f"preregistration.execution_instrument.{key}")
     _required(
         execution,
-        {"cost_status", "fee_schedule_sha256", "slippage_model_sha256"},
+        {
+            "cost_status", "fee_schedule_sha256", "slippage_model_sha256",
+            "fee_assumption_bps_per_side", "slippage_assumption_bps_per_side",
+        },
         "preregistration.execution_instrument",
     )
     cost_status = execution["cost_status"]
