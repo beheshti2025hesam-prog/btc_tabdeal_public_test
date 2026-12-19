@@ -400,3 +400,41 @@ def test_v2_writer_rejects_outcome_if_persisted_candidate_differs(tmp_path):
     outcome["candidate_record_sha256"] = canonical_record_sha256(altered)
     with pytest.raises(ValueError, match="PERSISTED_CANDIDATE_NOT_FOUND_OR_MUTATED"):
         writer.append_outcome(outcome, candidate_record=altered)
+
+@pytest.mark.parametrize("field", ["decision_id", "decision_class", "decision_sha256"])
+def test_each_mother_decision_field_is_enforced(field):
+    candidate = _candidate()
+    del candidate["mother_decision"][field]
+    with pytest.raises(ValueError, match="MISSING_FIELDS"):
+        validate_candidate_record(candidate)
+
+
+@pytest.mark.parametrize("gate", ["news", "confirmation", "risk"])
+@pytest.mark.parametrize("field", ["status", "evidence_snapshot"])
+def test_each_gate_field_is_enforced(gate, field):
+    candidate = _candidate()
+    del candidate["gate_evidence"][gate][field]
+    with pytest.raises(ValueError):
+        validate_candidate_record(candidate)
+
+
+@pytest.mark.parametrize("snapshot_path", ["outcome_snapshot", "resolution_evidence"])
+@pytest.mark.parametrize("field", ["artifact_id", "sha256", "captured_at", "media_type", "locator"])
+def test_each_outcome_snapshot_field_is_enforced(snapshot_path, field):
+    candidate = _candidate()
+    outcome = _outcome(candidate)
+    from forward.journal_evidence_contract_v2 import canonical_record_sha256
+    outcome["candidate_record_sha256"] = canonical_record_sha256(candidate)
+    if snapshot_path == "outcome_snapshot":
+        del outcome[snapshot_path][field]
+    else:
+        del outcome[snapshot_path][0][field]
+    with pytest.raises(ValueError):
+        validate_outcome_record(outcome, candidate_record=candidate)
+
+
+def test_each_cost_evidence_snapshot_field_is_enforced():
+    candidate = _candidate()
+    del candidate["cost_evidence"]["evidence_snapshot"]["sha256"]
+    with pytest.raises(ValueError):
+        validate_candidate_record(candidate)
