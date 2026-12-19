@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 import re
 import json
 import hashlib
+import math
 from typing import Any, Mapping
 
 SCHEMA = "hes_journal_evidence_contract_v2"
@@ -231,7 +232,10 @@ def validate_preregistration_record(record: Mapping[str, Any]) -> None:
         raise ValueError("preregistration.execution_instrument.cost_status:INVALID")
     for key in ("fee_assumption_bps_per_side", "slippage_assumption_bps_per_side"):
         value = execution.get(key)
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
+        if (
+            isinstance(value, bool) or not isinstance(value, (int, float))
+            or not math.isfinite(float(value)) or value < 0
+        ):
             raise ValueError(f"preregistration.execution_instrument.{key}:INVALID")
 
     families = payload["families"]
