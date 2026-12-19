@@ -45,7 +45,8 @@ def _cost():
 
 
 def _assignment():
-    return {
+    from forward.journal_evidence_contract_v2 import canonical_record_sha256
+    result = {
         "role": "OOS",
         "preregistration_id": "hes-oos-prereg-2026-12",
         "preregistration_event_id": "preregistration-v2:hes-oos-prereg-2026-12",
@@ -57,9 +58,9 @@ def _assignment():
         "evaluation_mode": "LIVE_PROSPECTIVE",
         "evaluation_started_at": (NOW - timedelta(days=1)).isoformat(),
         "oos_window_start": (NOW - timedelta(days=1)).isoformat(),
-        "assignment_sha256": HASH,
     }
-
+    result["assignment_sha256"] = canonical_record_sha256(result)
+    return result
 
 def _preregistration_payload(now=NOW):
     return {
@@ -633,6 +634,9 @@ def _writer_candidate(prereg):
         "evaluation_started_at": capture,
         "oos_window_start": payload["oos_window"]["start"],
     })
+    from forward.journal_evidence_contract_v2 import canonical_record_sha256
+    candidate["dataset_assignment"].pop("assignment_sha256", None)
+    candidate["dataset_assignment"]["assignment_sha256"] = canonical_record_sha256(candidate["dataset_assignment"])
     return candidate
 
 
