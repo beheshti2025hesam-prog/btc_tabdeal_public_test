@@ -694,6 +694,52 @@ def test_v2_writer_rejects_preregistration_id_reuse_with_changed_payload(tmp_pat
         writer.append_preregistration("writer-prereg-001", changed)
 
 
+def test_v2_writer_rejects_candidate_source_manifest_mismatch(tmp_path):
+    from forward.journal_evidence_writer_v2 import JournalEvidenceWriterV2
+    writer = JournalEvidenceWriterV2(tmp_path / "journal-v2.jsonl")
+    prereg = _writer_preregistration(writer)
+    candidate = _writer_candidate(prereg)
+    candidate["source_manifest_sha256"] = "0" * 64
+    with pytest.raises(ValueError, match="SOURCE_MANIFEST_DIFFERS_FROM_PREREGISTRATION"):
+        writer.append_candidate(candidate)
+
+
+def test_v2_writer_rejects_candidate_cost_status_mismatch(tmp_path):
+    from forward.journal_evidence_writer_v2 import JournalEvidenceWriterV2
+    writer = JournalEvidenceWriterV2(tmp_path / "journal-v2.jsonl")
+    prereg = _writer_preregistration(writer)
+    candidate = _writer_candidate(prereg)
+    candidate["cost_evidence"]["status"] = "VERIFIED"
+    candidate["cost_evidence"]["fee_schedule_sha256"] = HASH
+    candidate["cost_evidence"]["slippage_model_sha256"] = HASH
+    with pytest.raises(ValueError, match="COST_EVIDENCE_DIFFERS_FROM_PREREGISTRATION"):
+        writer.append_candidate(candidate)
+
+
+def test_v2_writer_rejects_outcome_cost_status_changed_after_preregistration(tmp_path):
+    from forward.journal_evidence_writer_v2 import JournalEvidenceWriterV2
+    writer = JournalEvidenceWriterV2(tmp_path / "journal-v2.jsonl")
+    prereg = _writer_preregistration(writer)
+    candidate = _writer_candidate(prereg)
+    assert writer.append_candidate(candidate) is True
+    outcome = _writer_outcome(candidate)
+    outcome["cost_evidence"]["status"] = "VERIFIED"
+    outcome["cost_evidence"]["fee_schedule_sha256"] = HASH
+    outcome["cost_evidence"]["slippage_model_sha256"] = HASH
+    with pytest.raises(ValueError, match="COST_EVIDENCE_DIFFERS_FROM_PREREGISTRATION"):
+        writer.append_outcome(outcome, candidate_record=candidate)
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_preregistration_rejects_non_finite_cost_assumptions(value):
+    record = _preregistration_record()
+    record["preregistration"]["execution_instrument"]["fee_assumption_bps_per_side"] = value
+    from forward.journal_evidence_contract_v2 import canonical_record_sha256
+    record["preregistration_sha256"] = canonical_record_sha256(record["preregistration"])
+    with pytest.raises(ValueError, match="fee_assumption_bps_per_side:INVALID"):
+        validate_preregistration_record(record)
+
+
 def test_v2_writer_rejects_assignment_backdated_before_persisted_preregistration(tmp_path):
     from forward.journal_evidence_writer_v2 import JournalEvidenceWriterV2
     writer = JournalEvidenceWriterV2(tmp_path / "journal-v2.jsonl")
