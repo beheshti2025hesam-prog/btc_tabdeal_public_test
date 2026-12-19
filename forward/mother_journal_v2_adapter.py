@@ -334,11 +334,55 @@ def _family_evaluation_payload(mother_event: Mapping[str, Any]) -> dict[str, Any
     lane = gate.get("strategy_family_paper_lane")
     stages = gate.get("stages")
     consensus = gate.get("consensus")
+    decision_stage = next(
+        (row for row in stages if isinstance(row, Mapping) and row.get("agent") == "decision"),
+        {},
+    ) if isinstance(stages, list) else {}
+    family_arbitration = decision_stage.get("mother_family_arbitration")
+    if isinstance(family_arbitration, Mapping):
+        arbitration = dict(family_arbitration)
+        arbitration_ref = "mother_family_arbitration_result_sha256:" + canonical_record_sha256(arbitration)
+        refs = decision_stage.get("evidence_refs", [])
+        if not isinstance(refs, list) or arbitration_ref not in refs:
+            raise ValueError("MOTHER_FAMILY_ARBITRATION_EVIDENCE_DIGEST_MISMATCH")
+        packet = arbitration.get("arbitration_input")
+        decision = arbitration.get("decision")
+        if not isinstance(packet, Mapping) or not isinstance(decision, Mapping):
+            raise ValueError("MOTHER_FAMILY_ARBITRATION_PACKET_MISSING")
+        packet_base = dict(packet)
+        packet_digest = packet_base.pop("arbitration_input_sha256", None)
+        if not isinstance(packet_digest, str) or canonical_record_sha256(packet_base) != packet_digest:
+            raise ValueError("MOTHER_FAMILY_ARBITRATION_INPUT_DIGEST_MISMATCH")
+        family_rows = packet.get("family_results")
+        if not isinstance(family_rows, list) or packet.get("family_result_count") != len(family_rows):
+            raise ValueError("MOTHER_FAMILY_RESULT_ROSTER_INVALID")
+        expected_hashes = [row.get("result_sha256") for row in family_rows if isinstance(row, Mapping)]
+        if decision.get("consumed_family_result_sha256s") != expected_hashes:
+            raise ValueError("MOTHER_FAMILY_RESULT_ROSTER_NOT_FULLY_CONSUMED")
+        family_roster = [
+            {
+                key: row.get(key)
+                for key in ("family_id", "family_version", "engine_id", "engine_version",
+                            "variant_id", "state", "direction", "first_failure_gate",
+                            "reason_codes", "result_sha256")
+            }
+            for row in family_rows if isinstance(row, Mapping)
+        ]
+    else:
+        arbitration = {
+            "status": "UNAVAILABLE",
+            "reason_codes": ["FAMILY_ARBITRATION_NOT_PRESENT_IN_V1_EVENT"],
+            "execution_enabled": False,
+            "orders_placed": False,
+        }
+        family_roster = []
     return {
         "strategy_proposal": dict(proposal) if isinstance(proposal, Mapping) else {},
         "paper_lane": dict(lane) if isinstance(lane, Mapping) else {},
         "stage_attribution": [dict(row) for row in stages if isinstance(row, Mapping)] if isinstance(stages, list) else [],
         "consensus": dict(consensus) if isinstance(consensus, Mapping) else {},
+        "mother_family_arbitration": arbitration,
+        "family_result_roster": family_roster,
     }
 
 
