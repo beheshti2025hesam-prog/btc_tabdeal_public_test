@@ -289,13 +289,29 @@ class LiveMarketContextV1:
                 }
             return {}
 
-        self.mother_family_arbitration = arbitrate_mother_family_results_v1(
-            batch,
-            news_context=context.get("news_context") if isinstance(context, Mapping) else None,
-            confirmation=stage_evidence("confirmation"),
-            risk=stage_evidence("risk"),
-            precision=self.precision_1m,
-        )
+        try:
+            self.mother_family_arbitration = arbitrate_mother_family_results_v1(
+                batch,
+                news_context=context.get("news_context") if isinstance(context, Mapping) else None,
+                confirmation=stage_evidence("confirmation"),
+                risk=stage_evidence("risk"),
+                precision=self.precision_1m,
+            )
+        except Exception as exc:
+            self.mother_family_arbitration = {
+                "schema": "hes_mother_family_arbitration_result_v1",
+                "status": "BLOCKED",
+                "reason_codes": ["MOTHER_FAMILY_ARBITRATION_ERROR"],
+                "error": f"{type(exc).__name__}:{str(exc)[:180]}",
+                "decision": {
+                    "decision_class": "NO_TRADE",
+                    "reason_codes": ["MOTHER_FAMILY_ARBITRATION_ERROR"],
+                    "execution_enabled": False,
+                    "orders_placed": False,
+                },
+                "execution_enabled": False,
+                "orders_placed": False,
+            }
         return self.mother_family_arbitration
 
     def ensure_proposal(self):
