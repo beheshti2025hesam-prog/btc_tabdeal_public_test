@@ -22,6 +22,16 @@
         "oos_window", "purge_gap_seconds", "outcome_horizon_seconds",
         "entry_exit_semantics", "metrics"
       ],
+      "data_source_required": [
+        "venue", "product", "symbol", "timeframes", "source_manifest_sha256"
+      ],
+      "execution_instrument_required": [
+        "venue", "product", "symbol", "cost_status",
+        "fee_schedule_sha256", "slippage_model_sha256",
+        "fee_assumption_bps_per_side", "slippage_assumption_bps_per_side",
+        "funding_treatment"
+      ],
+      "family_item_required": ["family_id", "family_version", "variant_ids"],
       "writer_timestamped": true,
       "deterministic_event_id": "preregistration-v2:{preregistration_id}"
     },
