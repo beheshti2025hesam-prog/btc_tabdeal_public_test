@@ -123,3 +123,22 @@ def test_missing_news_context_fails_closed_even_when_candidate_is_authorized():
     )
     assert output["decision"]["decision_class"] == "BLOCKED"
     assert "MOTHER_NEWS_VETO" in output["decision"]["reason_codes"]
+
+
+def test_ready_news_context_with_explicit_veto_flag_still_blocks():
+    news, confirmation, risk, precision = _gates()
+    news = {"status": "READY", "veto_flags": ["HIGH_IMPACT_NEWS_REQUIRES_CONFIRMATION"]}
+    output = _run(
+        [_result("trend_confirmation", state="CANDIDATE", authorized=True)],
+        (news, confirmation, risk, precision),
+    )
+    assert output["decision"]["decision_class"] == "BLOCKED"
+    assert "MOTHER_NEWS_VETO" in output["decision"]["reason_codes"]
+
+
+def test_research_only_flag_blocks_even_if_candidate_authority_bit_is_forged_true():
+    output = _run([
+        _result("range_research", state="CANDIDATE", authorized=True, research_only=True),
+    ])
+    assert output["decision"]["decision_class"] == "NO_TRADE"
+    assert output["decision"]["selected_family_result_sha256"] is None
