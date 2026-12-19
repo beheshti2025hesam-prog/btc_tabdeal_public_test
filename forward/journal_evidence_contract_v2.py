@@ -6,7 +6,7 @@ authority.
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import re
 import json
 import hashlib
@@ -37,9 +37,19 @@ OUTCOME_REQUIRED = {
 SNAPSHOT_REQUIRED = {"artifact_id", "sha256", "captured_at", "media_type", "locator"}
 FAMILY_REQUIRED = {"family_id", "family_version", "variant_id"}
 ASSIGNMENT_REQUIRED = {
-    "role", "preregistration_id", "preregistration_sha256", "assigned_at",
-    "window_start", "window_end", "purge_gap_seconds", "assignment_sha256",
-    "evaluation_mode", "evaluation_started_at", "oos_window_start",
+    "role", "preregistration_id", "preregistration_event_id",
+    "preregistration_sha256", "assigned_at", "window_start", "window_end",
+    "purge_gap_seconds", "assignment_sha256", "evaluation_mode",
+    "evaluation_started_at", "oos_window_start",
+}
+PREREGISTRATION_REQUIRED = {
+    "schema", "contract_version", "event_id", "event_type", "recorded_at",
+    "preregistration_id", "preregistration", "preregistration_sha256",
+}
+PREREGISTRATION_PAYLOAD_REQUIRED = {
+    "data_source", "execution_instrument", "families", "train_window",
+    "oos_window", "purge_gap_seconds", "outcome_horizon_seconds",
+    "entry_exit_semantics", "metrics",
 }
 NO_TRADE_REQUIRED = {
     "schema", "contract_version", "event_id", "event_type", "recorded_at",
@@ -113,7 +123,7 @@ def _assignment(
     _required(item, ASSIGNMENT_REQUIRED, label)
     if item["role"] not in _SPLIT_ROLES:
         raise ValueError(f"{label}.role:INVALID")
-    for key in ("preregistration_id",):
+    for key in ("preregistration_id", "preregistration_event_id"):
         _text(item[key], f"{label}.{key}")
     for key in ("preregistration_sha256", "assignment_sha256"):
         _hash(item[key], f"{label}.{key}")
@@ -187,6 +197,85 @@ def _envelope(record: Mapping[str, Any], label: str, required: set[str]) -> tupl
         _text(record["source"], f"{label}.source")
     _hash(record["source_manifest_sha256"], f"{label}.source_manifest_sha256")
     return recorded, observed
+
+
+def validate_preregistration_record(record: Mapping[str, Any]) -> None:
+    """Validate an immutable split/roster event before any Candidate or NO_TRADE."""
+    item = _require_mapping(record, "PREREGISTRATION")
+    _required(item, PREREGISTRATION_REQUIRED, "PREREGISTRATION")
+    if item["schema"] != SCHEMA or item["contract_version"] != CONTRACT_VERSION:
+        raise ValueError("PREREGISTRATION:SCHEMA_OR_VERSION_MISMATCH")
+    if item["event_type"] != "PREREGISTRATION":
+        raise ValueError("PREREGISTRATION:EVENT_TYPE_MISMATCH")
+    _text(item["preregistration_id"], "PREREGISTRATION.preregistration_id")
+    if item["event_id"] != f"preregistration-v2:{item['preregistration_id']}":
+        raise ValueError("PREREGISTRATION:DETERMINISTIC_EVENT_ID_REQUIRED")
+    recorded = _time(item["recorded_at"], "PREREGISTRATION.recorded_at")
+    if recorded > datetime.now(timezone.utc) + timedelta(seconds=5):
+        raise ValueError("PREREGISTRATION:RECORDED_AT_FUTURE")
+    payload = _require_mapping(item["preregistration"], "preregistration")
+    _required(payload, PREREGISTRATION_PAYLOAD_REQUIRED, "preregistration")
+
+    data = _require_mapping(payload["data_source"], "preregistration.data_source")
+    for key in ("venue", "product", "symbol"):
+        _text(data.get(key), f"preregistration.data_source.{key}")
+    _hash(data.get("source_manifest_sha256"), "preregistration.data_source.source_manifest_sha256")
+    timeframes = data.get("timeframes")
+    if not isinstance(timeframes, list) or not timeframes or any(not isinstance(x, str) or not x.strip() for x in timeframes):
+        raise ValueError("preregistration.data_source.timeframes:NONEMPTY_STRING_LIST_REQUIRED")
+
+    execution = _require_mapping(payload["execution_instrument"], "preregistration.execution_instrument")
+    for key in ("venue", "product", "symbol", "funding_treatment"):
+        _text(execution.get(key), f"preregistration.execution_instrument.{key}")
+    if execution.get("cost_status") not in _COST_STATES:
+        raise ValueError("preregistration.execution_instrument.cost_status:INVALID")
+    for key in ("fee_assumption_bps_per_side", "slippage_assumption_bps_per_side"):
+        value = execution.get(key)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
+            raise ValueError(f"preregistration.execution_instrument.{key}:INVALID")
+
+    families = payload["families"]
+    if not isinstance(families, list) or not families:
+        raise ValueError("preregistration.families:NONEMPTY_LIST_REQUIRED")
+    seen_families = set()
+    for index, family_value in enumerate(families):
+        family = _require_mapping(family_value, f"preregistration.families[{index}]")
+        _required(family, {"family_id", "family_version", "variant_ids"}, f"preregistration.families[{index}]")
+        for key in ("family_id", "family_version"):
+            _text(family[key], f"preregistration.families[{index}].{key}")
+        if family["family_id"] in seen_families:
+            raise ValueError("preregistration.families:DUPLICATE_FAMILY_ID")
+        seen_families.add(family["family_id"])
+        variants = family["variant_ids"]
+        if not isinstance(variants, list) or not variants or any(not isinstance(x, str) or not x.strip() for x in variants):
+            raise ValueError(f"preregistration.families[{index}].variant_ids:NONEMPTY_STRING_LIST_REQUIRED")
+        if len(variants) != len(set(variants)):
+            raise ValueError("preregistration.families:DUPLICATE_VARIANT_ID")
+
+    train = _require_mapping(payload["train_window"], "preregistration.train_window")
+    oos = _require_mapping(payload["oos_window"], "preregistration.oos_window")
+    _required(train, {"start", "end"}, "preregistration.train_window")
+    _required(oos, {"start", "end"}, "preregistration.oos_window")
+    train_start = _time(train["start"], "preregistration.train_window.start")
+    train_end = _time(train["end"], "preregistration.train_window.end")
+    oos_start = _time(oos["start"], "preregistration.oos_window.start")
+    oos_end = _time(oos["end"], "preregistration.oos_window.end")
+    if train_start >= train_end or oos_start >= oos_end:
+        raise ValueError("PREREGISTRATION:WINDOW_BOUNDS_INVALID")
+    purge = payload["purge_gap_seconds"]
+    if isinstance(purge, bool) or not isinstance(purge, int) or purge < 0:
+        raise ValueError("preregistration.purge_gap_seconds:INVALID")
+    if train_end + timedelta(seconds=purge) > oos_start:
+        raise ValueError("PREREGISTRATION:TRAIN_OOS_PURGE_GAP_INVALID")
+    horizon = payload["outcome_horizon_seconds"]
+    if isinstance(horizon, bool) or not isinstance(horizon, int) or horizon <= 0:
+        raise ValueError("preregistration.outcome_horizon_seconds:INVALID")
+    _text(payload["entry_exit_semantics"], "preregistration.entry_exit_semantics")
+    metrics = payload["metrics"]
+    if not isinstance(metrics, list) or not metrics or any(not isinstance(x, str) or not x.strip() for x in metrics):
+        raise ValueError("preregistration.metrics:NONEMPTY_STRING_LIST_REQUIRED")
+    if canonical_record_sha256(payload) != item["preregistration_sha256"]:
+        raise ValueError("PREREGISTRATION:PAYLOAD_DIGEST_MISMATCH")
 
 
 def validate_candidate_record(record: Mapping[str, Any]) -> None:
