@@ -59,8 +59,11 @@
       "required_fields": [
         "schema", "contract_version", "event_id", "event_type", "recorded_at",
         "observed_at", "symbol", "timeframe", "source", "mother_decision",
-        "gate_evidence", "market_snapshot", "raw_inputs", "cost_evidence",
+        "gate_evidence", "family_evaluations", "market_snapshot", "raw_inputs", "cost_evidence",
         "dataset_assignment", "source_manifest_sha256"
+      ],
+      "family_evaluations_required": [
+        "strategy_proposal", "paper_lane", "stage_attribution", "consensus", "evidence_snapshot"
       ],
       "mother_decision_required": ["decision_id", "decision_class", "decision_sha256", "evidence_snapshot"],
       "decision_class": ["NO_TRADE"],
@@ -97,6 +100,7 @@
     "Every Candidate and Outcome is a separate immutable event with a unique event_id.",
     "The final Outcome event_id is deterministic: outcome-v2:{candidate_event_id}, preventing multiple final outcomes for one Candidate.",
     "Every V2 Mother decision retains the exact witnessed V1 source event as an immutable artifact with its own digest; V1 remains unchanged.",
+    "Every Mother NO_TRADE event carries structured strategy-proposal, per-family paper-lane, stage-attribution and consensus evidence; the full payload is also retained as an immutable artifact.",
     "A Candidate captures its market snapshot, raw inputs, Mother decision, full selected-family candidate, News, Confirmation and Risk evidence at record time.",
     "Candidate family route, direction, confirmed Confirmation, approved Risk, aligned regime consensus, non-authorizing flags, and risk/reward geometry must agree before the Candidate event is accepted.",
     "Every snapshot has a stable artifact_id, SHA-256, capture timestamp, media type and resolvable locator.",
