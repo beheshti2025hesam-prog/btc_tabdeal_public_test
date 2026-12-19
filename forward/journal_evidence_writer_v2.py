@@ -13,6 +13,7 @@ from .sealed_jsonl_segments_v1 import has_sealed_segments, read_jsonl_records
 from .journal_evidence_contract_v2 import canonical_record_sha256
 from .journal_evidence_contract_v2 import (
     validate_candidate_record,
+    validate_no_trade_record,
     validate_outcome_record,
 )
 
@@ -27,6 +28,11 @@ class JournalEvidenceWriterV2:
     def append_candidate(self, record: Mapping[str, Any]) -> bool:
         """Validate and append a contemporaneous Candidate event."""
         validate_candidate_record(record)
+        return self._journal.append_event(record)
+
+    def append_no_trade(self, record: Mapping[str, Any]) -> bool:
+        """Validate and append a standalone Mother NO_TRADE decision."""
+        validate_no_trade_record(record)
         return self._journal.append_event(record)
 
     def append_outcome(
