@@ -186,6 +186,7 @@ def _candidate():
 def _no_trade():
     record = _candidate()
     record.pop("family")
+    record.pop("candidate_evidence")
     record["event_id"] = "no-trade-v2-001"
     record["event_type"] = "NO_TRADE"
     record["mother_decision"]["decision_id"] = "mother-no-trade-001"
@@ -431,6 +432,27 @@ def test_each_gate_requires_status_and_captured_evidence(gate):
     candidate = _candidate()
     candidate["gate_evidence"][gate] = {"status": "PASS"}
     with pytest.raises(ValueError, match="STATUS_AND_SNAPSHOT_REQUIRED"):
+        validate_candidate_record(candidate)
+
+
+def test_candidate_evidence_cannot_bypass_authority_or_risk_gate():
+    candidate = _candidate()
+    candidate["candidate_evidence"]["risk_gate_bypass"] = True
+    with pytest.raises(ValueError, match="risk_gate_bypass:MUST_BE_FALSE"):
+        validate_candidate_record(candidate)
+
+
+def test_candidate_evidence_route_must_match_parent_family():
+    candidate = _candidate()
+    candidate["candidate_evidence"]["strategy_family_route"]["family_id"] = "range_mean_reversion"
+    with pytest.raises(ValueError, match="ROUTE_FAMILY_IDENTITY_MISMATCH"):
+        validate_candidate_record(candidate)
+
+
+def test_candidate_evidence_risk_geometry_must_be_directionally_valid():
+    candidate = _candidate()
+    candidate["candidate_evidence"]["take_profit"] = 120.0
+    with pytest.raises(ValueError, match="RISK_GEOMETRY_INVALID"):
         validate_candidate_record(candidate)
 
 
