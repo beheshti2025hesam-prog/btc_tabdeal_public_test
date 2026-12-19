@@ -352,6 +352,13 @@ def build_mother_v2_records(
         raise ValueError("MOTHER_EVENT_ID_MISSING")
     if not isinstance(mother_event.get("gate_evidence"), Mapping):
         raise ValueError("MOTHER_GATE_EVIDENCE_MISSING")
+    gate_evidence = mother_event["gate_evidence"]
+    if (
+        source_hashes["mother_snapshot_sha256"] != gate_evidence.get("snapshot_sha256")
+        or source_hashes["mother_audit_sha256"] != gate_evidence.get("audit_sha256")
+        or source_hashes["mother_trace_id"] != gate_evidence.get("trace_id")
+    ):
+        raise ValueError("MOTHER_SOURCE_HASH_BINDING_MISMATCH")
     if mother_event.get("source") != SOURCE or mother_event.get("symbol") != SYMBOL:
         raise ValueError("MOTHER_MARKET_SCOPE_INVALID")
     if mother_event.get("timeframe") != "15m":
