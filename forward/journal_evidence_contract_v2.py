@@ -251,11 +251,15 @@ def validate_preregistration_record(record: Mapping[str, Any]) -> None:
             raise ValueError("preregistration.execution_instrument.NOT_APPLICABLE_COST_HASH_MUST_NOT_BE_CLAIMED")
     for key in ("fee_assumption_bps_per_side", "slippage_assumption_bps_per_side"):
         value = execution.get(key)
+        if value is None and cost_status in {"UNVERIFIED", "NOT_APPLICABLE"}:
+            continue
         if (
             isinstance(value, bool) or not isinstance(value, (int, float))
             or not math.isfinite(float(value)) or value < 0
         ):
             raise ValueError(f"preregistration.execution_instrument.{key}:INVALID")
+        if cost_status == "VERIFIED" and value is None:
+            raise ValueError(f"preregistration.execution_instrument.{key}:VERIFIED_VALUE_REQUIRED")
 
     families = payload["families"]
     if not isinstance(families, list) or not families:
