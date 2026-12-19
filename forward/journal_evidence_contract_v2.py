@@ -224,7 +224,7 @@ def validate_preregistration_record(record: Mapping[str, Any]) -> None:
     _required(payload, PREREGISTRATION_PAYLOAD_REQUIRED, "preregistration")
 
     data = _require_mapping(payload["data_source"], "preregistration.data_source")
-    for key in ("venue", "product", "symbol"):
+    for key in ("venue", "product", "symbol", "source"):
         _text(data.get(key), f"preregistration.data_source.{key}")
     _hash(data.get("source_manifest_sha256"), "preregistration.data_source.source_manifest_sha256")
     timeframes = data.get("timeframes")
