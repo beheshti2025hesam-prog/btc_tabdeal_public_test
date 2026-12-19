@@ -251,7 +251,7 @@ def test_mother_v2_adapter_captures_1m_precision_when_witnessed(tmp_path):
     _, relative = SPECS["1m"]
     path = data_root / relative
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("".join(json.dumps(row, sort_keys=True) + "\\n" for row in rows))
+    path.write_text("".join(json.dumps(row, sort_keys=True) + "\n" for row in rows))
     digest = canonical_market_batch_sha256(rows, limit=240)
     mother["gate_evidence"]["stages"][0]["evidence_refs"] = [
         f"market_batch:1m:sha256:{digest}"
