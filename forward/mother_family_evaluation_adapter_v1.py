@@ -193,7 +193,7 @@ def evaluate_mother_family_results(
                 "family_id": INDICATOR_FAMILY_ID, "family_version": INDICATOR_FAMILY_VERSION,
                 "engine_id": ENGINE_ID_INDICATOR, "variant_id": variant,
             },
-            "            "variant_output_count": variant_counts[variant],
+            "variant_output_count": variant_counts[variant],
             "parent_policy_route": route.as_dict(),
             "parent_policy_version": route.family_version,
         }
