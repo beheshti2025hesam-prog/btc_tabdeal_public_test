@@ -228,8 +228,25 @@ def validate_preregistration_record(record: Mapping[str, Any]) -> None:
     execution = _require_mapping(payload["execution_instrument"], "preregistration.execution_instrument")
     for key in ("venue", "product", "symbol", "funding_treatment"):
         _text(execution.get(key), f"preregistration.execution_instrument.{key}")
-    if execution.get("cost_status") not in _COST_STATES:
+    _required(
+        execution,
+        {"cost_status", "fee_schedule_sha256", "slippage_model_sha256"},
+        "preregistration.execution_instrument",
+    )
+    cost_status = execution["cost_status"]
+    if cost_status not in _COST_STATES:
         raise ValueError("preregistration.execution_instrument.cost_status:INVALID")
+    fee_hash = execution["fee_schedule_sha256"]
+    slippage_hash = execution["slippage_model_sha256"]
+    if cost_status == "VERIFIED":
+        _hash(fee_hash, "preregistration.execution_instrument.fee_schedule_sha256")
+        _hash(slippage_hash, "preregistration.execution_instrument.slippage_model_sha256")
+    elif cost_status == "UNVERIFIED" and (fee_hash is not None or slippage_hash is not None):
+        raise ValueError("preregistration.execution_instrument.UNVERIFIED_COST_HASH_MUST_NOT_BE_CLAIMED")
+    elif cost_status == "NOT_APPLICABLE":
+        _text(execution.get("not_applicable_reason"), "preregistration.execution_instrument.not_applicable_reason")
+        if fee_hash is not None or slippage_hash is not None:
+            raise ValueError("preregistration.execution_instrument.NOT_APPLICABLE_COST_HASH_MUST_NOT_BE_CLAIMED")
     for key in ("fee_assumption_bps_per_side", "slippage_assumption_bps_per_side"):
         value = execution.get(key)
         if (
