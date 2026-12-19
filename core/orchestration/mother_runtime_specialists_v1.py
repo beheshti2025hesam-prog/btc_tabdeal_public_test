@@ -490,6 +490,54 @@ class LiveMarketContextV1:
             }
         if self.family_paper_lane is not None:
             result["strategy_family_paper_lane"] = self.family_paper_lane
+        family_batch = self.mother_family_result_batch
+        if isinstance(family_batch, Mapping):
+            family_rows = family_batch.get("family_results", [])
+            result["mother_family_evaluation"] = {
+                "status": "READY",
+                "family_result_count": family_batch.get("family_result_count", 0),
+                "input_manifest_sha256": family_batch.get("input_manifest_sha256"),
+                "results": [
+                    {
+                        "family_id": row.get("family_id"),
+                        "family_version": row.get("family_version"),
+                        "engine_id": row.get("engine_id"),
+                        "engine_version": row.get("engine_version"),
+                        "variant_id": row.get("variant_id"),
+                        "state": row.get("state"),
+                        "first_failure_gate": row.get("first_failure_gate"),
+                        "reason_codes": list(row.get("reason_codes", [])),
+                        "result_sha256": row.get("result_sha256"),
+                    }
+                    for row in family_rows if isinstance(row, Mapping)
+                ] if isinstance(family_rows, list) else [],
+                "candidate_count": sum(1 for row in family_rows
+                                       if isinstance(row, Mapping) and row.get("state") == "CANDIDATE")
+                if isinstance(family_rows, list) else 0,
+                "no_trade_count": sum(1 for row in family_rows
+                                      if isinstance(row, Mapping) and row.get("state") == "NO_TRADE")
+                if isinstance(family_rows, list) else 0,
+            }
+        else:
+            result["mother_family_evaluation"] = {
+                "status": "BLOCKED",
+                "reason": self.mother_family_result_error or "NOT_EVALUATED",
+                "family_result_count": 0,
+            }
+        if isinstance(self.mother_family_arbitration, Mapping):
+            arb = self.mother_family_arbitration
+            arb_decision = arb.get("decision", {}) if isinstance(arb.get("decision"), Mapping) else {}
+            result["mother_family_arbitration"] = {
+                "status": arb.get("validation", {}).get("status", arb.get("status", "UNKNOWN"))
+                if isinstance(arb.get("validation", {}), Mapping) else arb.get("status", "UNKNOWN"),
+                "decision_class": arb_decision.get("decision_class", "BLOCKED"),
+                "reason_codes": list(arb_decision.get("reason_codes", [])),
+                "consumed_family_result_count": len(arb_decision.get("consumed_family_result_sha256s", []))
+                if isinstance(arb_decision.get("consumed_family_result_sha256s", []), list) else 0,
+                "selected_family_result_sha256": arb_decision.get("selected_family_result_sha256"),
+                "execution_enabled": False,
+                "orders_placed": False,
+            }
         if self.error:
             result["data_error"] = self.error
         return result
