@@ -938,6 +938,7 @@ def test_v2_writer_rejects_outcome_if_persisted_candidate_differs(tmp_path):
     assert writer.append_candidate(candidate) is True
     altered = copy.deepcopy(candidate)
     altered["family"]["variant_id"] = "altered-after-capture"
+    altered["candidate_evidence"]["variant_id"] = "altered-after-capture"
     outcome = _writer_outcome(altered)
     with pytest.raises(ValueError, match="PERSISTED_CANDIDATE_NOT_FOUND_OR_MUTATED"):
         writer.append_outcome(outcome, candidate_record=altered)
