@@ -373,3 +373,29 @@ def test_v2_writer_rejects_non_deterministic_second_outcome_id(tmp_path):
     writer = JournalEvidenceWriterV2(tmp_path / "journal-v2.jsonl")
     with pytest.raises(ValueError, match="DETERMINISTIC_EVENT_ID_REQUIRED"):
         writer.append_outcome(outcome, candidate_record=candidate)
+
+def test_v2_writer_rejects_outcome_before_candidate_is_persisted(tmp_path):
+    from forward.journal_evidence_writer_v2 import JournalEvidenceWriterV2
+    from forward.journal_evidence_contract_v2 import canonical_record_sha256
+
+    candidate = _candidate()
+    outcome = _outcome(candidate)
+    outcome["candidate_record_sha256"] = canonical_record_sha256(candidate)
+    writer = JournalEvidenceWriterV2(tmp_path / "journal-v2.jsonl")
+    with pytest.raises(ValueError, match="CANDIDATE_NOT_APPENDED"):
+        writer.append_outcome(outcome, candidate_record=candidate)
+
+
+def test_v2_writer_rejects_outcome_if_persisted_candidate_differs(tmp_path):
+    from forward.journal_evidence_writer_v2 import JournalEvidenceWriterV2
+    from forward.journal_evidence_contract_v2 import canonical_record_sha256
+
+    candidate = _candidate()
+    writer = JournalEvidenceWriterV2(tmp_path / "journal-v2.jsonl")
+    assert writer.append_candidate(candidate) is True
+    altered = copy.deepcopy(candidate)
+    altered["family"]["variant_id"] = "altered-after-capture"
+    outcome = _outcome(altered)
+    outcome["candidate_record_sha256"] = canonical_record_sha256(altered)
+    with pytest.raises(ValueError, match="PERSISTED_CANDIDATE_NOT_FOUND_OR_MUTATED"):
+        writer.append_outcome(outcome, candidate_record=altered)
