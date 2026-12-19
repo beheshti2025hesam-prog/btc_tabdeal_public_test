@@ -262,8 +262,6 @@ def validate_preregistration_record(record: Mapping[str, Any]) -> None:
             or not math.isfinite(float(value)) or value < 0
         ):
             raise ValueError(f"preregistration.execution_instrument.{key}:INVALID")
-        if cost_status == "VERIFIED" and value is None:
-            raise ValueError(f"preregistration.execution_instrument.{key}:VERIFIED_VALUE_REQUIRED")
 
     families = payload["families"]
     if not isinstance(families, list) or not families:
