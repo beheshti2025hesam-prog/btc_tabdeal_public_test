@@ -124,18 +124,43 @@ def _write_artifact(
 def _read_exact_market_batches(
     data_root: Path,
     mother_event: Mapping[str, Any],
+    *,
+    allow_missing: bool = False,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     gate = mother_event.get("gate_evidence")
     provenance = gate.get("market_data_provenance") if isinstance(gate, Mapping) else None
+    observed = _utc(mother_event.get("observed_at"), "MOTHER_OBSERVED_AT")
     if not isinstance(provenance, Mapping):
-        raise ValueError("MOTHER_MARKET_PROVENANCE_MISSING")
+        if not allow_missing:
+            raise ValueError("MOTHER_MARKET_PROVENANCE_MISSING")
+        stages = gate.get("stages", []) if isinstance(gate, Mapping) else []
+        data_quality = next(
+            (dict(row) for row in stages if isinstance(row, Mapping) and row.get("agent") == "data_quality"),
+            {"agent": "data_quality", "state": "UNAVAILABLE", "reason_codes": ["MARKET_PROVENANCE_MISSING"]},
+        )
+        return (
+            {"status": "UNAVAILABLE", "reason": "MOTHER_MARKET_PROVENANCE_MISSING"},
+            [{
+                "timeframe": "unavailable",
+                "captured_at": observed.isoformat(),
+                "payload": {
+                    "schema": "hes_mother_raw_market_input_unavailable_v2",
+                    "status": "UNAVAILABLE",
+                    "reason": "MOTHER_MARKET_PROVENANCE_MISSING",
+                    "source": SOURCE,
+                    "symbol": SYMBOL,
+                    "observed_at": observed.isoformat(),
+                    "data_quality_evidence": data_quality,
+                    "raw_candles_included": False,
+                },
+            }],
+        )
     if provenance.get("source") != SOURCE or provenance.get("symbol") != SYMBOL:
         raise ValueError("MOTHER_MARKET_PROVENANCE_IDENTITY_INVALID")
     timeframe_meta = provenance.get("timeframes")
     if not isinstance(timeframe_meta, Mapping):
         raise ValueError("MOTHER_MARKET_TIMEFRAMES_MISSING")
 
-    observed = _utc(mother_event.get("observed_at"), "MOTHER_OBSERVED_AT")
     observed_s = int(observed.timestamp())
     stage_rows = gate.get("stages", []) if isinstance(gate.get("stages"), list) else []
     one_minute_hashes = {
@@ -330,7 +355,11 @@ def build_mother_v2_records(
     root = Path(data_root).expanduser().resolve()
     artifacts = Path(artifact_root).expanduser()
     event_token = _safe_artifact_token(str(mother_event.get("event_id") or "mother-event"))
-    summaries, raw_payloads = _read_exact_market_batches(root, mother_event)
+    lane = mother_event.get("gate_evidence", {}).get("strategy_family_paper_lane", {})
+    selected = lane.get("selected_candidate") if isinstance(lane, Mapping) else None
+    summaries, raw_payloads = _read_exact_market_batches(
+        root, mother_event, allow_missing=(decision == "NO_TRADE" and selected is None),
+    )
     raw_refs = []
     for item in raw_payloads:
         raw_refs.append(_write_artifact(
@@ -409,8 +438,6 @@ def build_mother_v2_records(
         "source_manifest_sha256": manifest_sha,
     }
     result: list[dict[str, Any]] = []
-    lane = mother_event.get("gate_evidence", {}).get("strategy_family_paper_lane", {})
-    selected = lane.get("selected_candidate") if isinstance(lane, Mapping) else None
     if selected is not None:
         if not isinstance(selected, Mapping):
             raise ValueError("MOTHER_SELECTED_CANDIDATE_INVALID")
