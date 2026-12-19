@@ -150,10 +150,26 @@ def _host_origin_reason(handler, expected):
     origin = origin_headers[0] if origin_headers else None
     fetch_site = handler.headers.get("Sec-Fetch-Site", "")
     if origin:
-        try: parsed = urlsplit(origin)
-        except ValueError: return "origin_malformed"
-        if parsed.scheme != "https" or parsed.netloc.casefold() != expected.casefold(): return "origin_mismatch"
-        if parsed.path not in {"", "/"} or parsed.query or parsed.fragment: return "origin_components"
+        if origin == "null":
+            # Android WebView can serialize a same-origin form POST's Origin as
+            # the opaque value "null". Accept it only with Fetch Metadata proving
+            # same-origin AND a strict HTTPS Referer for this exact public host.
+            if fetch_site != "same-origin":
+                return "origin_null_without_same_origin_metadata"
+            referer = handler.headers.get("Referer", "")
+            try: parsed_ref = urlsplit(referer)
+            except ValueError: return "referer_malformed"
+            if (parsed_ref.scheme != "https"
+                    or parsed_ref.netloc.casefold() != expected.casefold()
+                    or parsed_ref.username or parsed_ref.password
+                    or parsed_ref.path not in {"", "/", "/_hes/login"}
+                    or parsed_ref.query or parsed_ref.fragment):
+                return "origin_null_referer_mismatch"
+        else:
+            try: parsed = urlsplit(origin)
+            except ValueError: return "origin_malformed"
+            if parsed.scheme != "https" or parsed.netloc.casefold() != expected.casefold(): return "origin_mismatch"
+            if parsed.path not in {"", "/"} or parsed.query or parsed.fragment: return "origin_components"
     else:
         # Some browsers omit Origin on native form POST. Accept only a strict,
         # same-origin HTTPS Referer together with Sec-Fetch-Site=same-origin.
@@ -354,11 +370,13 @@ def is_trusted_tailscale_peer(conn, expected_cgroup=None, proc_root="/proc"):
 
 LOGIN_HTML = """<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>ورود امن | HES</title>
-<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b1220;color:#e5edf7;font-family:system-ui,sans-serif;padding:20px}main{width:min(100%,420px);padding:30px;border:1px solid #29384d;border-radius:20px;background:#111b2b}h1{font-size:22px}p,small{color:#a9b8cb;line-height:1.7}label{display:block;margin:22px 0 8px}input,button{width:100%;height:50px;border-radius:10px;font:inherit}input{padding:0 12px;border:1px solid #40516a;background:#0c1626;color:white}button{margin-top:14px;border:0;background:#38c8bd;color:#07151b;font-weight:800}</style>
+<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b1220;color:#e5edf7;font-family:system-ui,sans-serif;padding:20px}main{width:min(100%,420px);padding:30px;border:1px solid #29384d;border-radius:20px;background:#111b2b}h1{font-size:22px}p,small{color:#a9b8cb;line-height:1.7}label{display:block;margin:22px 0 8px}input,button{width:100%;height:50px;border-radius:10px;font:inherit}input{padding:0 12px;border:1px solid #40516a;background:#0c1626;color:white}button{margin-top:14px;border:0;background:#38c8bd;color:#07151b;font-weight:800}.password-field{position:relative}.password-field input{padding-inline-end:54px}.password-toggle{position:absolute;inset-inline-end:8px;top:7px;width:36px;height:36px;margin:0;padding:7px;border:0;background:transparent;color:#a9b8cb;display:grid;place-items:center;cursor:pointer}.password-toggle svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.password-toggle:focus-visible{outline:2px solid #38c8bd;outline-offset:2px}</style>
 <main><h1>HES Trade Agent</h1><p>برای دسترسی به داشبورد، رمز عبور اختصاصی HES را وارد کنید.</p>
 <form method="post" action="/_hes/login"><label for="password">رمز عبور</label>
-<input id="password" name="password" type="password" minlength="20" maxlength="256" autocomplete="current-password" required autofocus>
-<button type="submit">ورود امن</button></form><small>اتصال رمزگذاری‌شده · دسترسی فقط‌خواندنی · بدون امکان ثبت سفارش</small></main></html>""".encode("utf-8")
+<div class="password-field"><input id="password" name="password" type="password" minlength="20" maxlength="256" autocomplete="current-password" required autofocus>
+<button id="password-toggle" class="password-toggle" type="button" aria-label="نمایش رمز عبور" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+<button type="submit">ورود امن</button></form><small>اتصال رمزگذاری‌شده · دسترسی فقط‌خواندنی · بدون امکان ثبت سفارش</small></main>
+<script nonce="__HES_CSP_NONCE__">(()=>{const input=document.getElementById("password");const toggle=document.getElementById("password-toggle");if(!input||!toggle)return;const eye='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';const eyeOff='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 3 18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.2A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a16 16 0 0 1-3.1 3.8M6.2 6.2C3.5 8 2 12 2 12s3.6 7 10 7a10 10 0 0 0 4-.8"/></svg>';toggle.addEventListener("click",()=>{const start=input.selectionStart;const end=input.selectionEnd;const visible=input.type==="password";input.type=visible?"text":"password";toggle.setAttribute("aria-pressed",String(visible));toggle.setAttribute("aria-label",visible?"مخفی کردن رمز عبور":"نمایش رمز عبور");toggle.innerHTML=visible?eyeOff:eye;input.focus();if(start!==null&&end!==null)input.setSelectionRange(start,end);});})();</script></html>""".encode("utf-8")
 
 
 class BoundedUnixHTTPServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
@@ -498,8 +516,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.error(400, "invalid_url")
         if parsed.path == "/_hes/login" and not parsed.query:
             # Permit a same-origin Referer fallback for browsers that omit Origin on form POST.
-            return self.send_body(200, LOGIN_HTML, "text/html; charset=utf-8",
-                                  [("Referrer-Policy", "same-origin")])
+            # A per-response nonce keeps the tiny visibility control compatible with a strict CSP.
+            nonce = secrets.token_urlsafe(18)
+            page = LOGIN_HTML.replace(b"__HES_CSP_NONCE__", nonce.encode("ascii"))
+            csp = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-%s'; "
+                   "form-action 'self'; base-uri 'none'; frame-ancestors 'none'") % nonce
+            return self.send_body(200, page, "text/html; charset=utf-8",
+                                  [("Referrer-Policy", "same-origin"),
+                                   ("Content-Security-Policy", csp)])
         token = self.authenticated_token()
         if not token:
             return self.send_body(303, headers=[("Location", "/_hes/login")])
@@ -634,19 +658,28 @@ class Handler(BaseHTTPRequestHandler):
             response = conn.getresponse()
             payload = response.read(MAX_RESPONSE + 1)
             if method == "GET" and path == "/":
-                payload = payload.replace(b"</header>", '<details class="hes-account-menu"><summary>حساب کاربری</summary><form method="post" action="/_hes/logout" data-hes-logout><button type="submit">خروج از حساب / Sign out</button></form></details></header>'.encode("utf-8"), 1)
+                payload = payload.replace(b"</div></header>", '<details class="hes-account-menu"><summary>حساب کاربری</summary><form method="post" action="/_hes/logout" data-hes-logout><button type="submit">خروج از حساب / Sign out</button></form></details></div></header>'.encode("utf-8"), 1)
             if len(payload) > MAX_RESPONSE:
                 return self.error(502, "upstream_response_too_large")
             response_headers = [
                 (n, v) for n, v in response.getheaders()
                 if (
-                    n.casefold() == "location"
-                    or (
-                        n.casefold() == "set-cookie"
-                        and v.split("=", 1)[0].strip().casefold() != SESSION_COOKIE
+                    (
+                        n.casefold() == "location"
+                        or (
+                            n.casefold() == "set-cookie"
+                            and v.split("=", 1)[0].strip().casefold() != SESSION_COOKIE
+                        )
                     )
+                    and not (method == "GET" and path == "/"
+                             and n.casefold() == "referrer-policy")
                 )
             ]
+            if method == "GET" and path == "/":
+                # Same-origin referrers are sent only back to this same origin.
+                # This lets WebViews with Origin: null prove the dashboard form
+                # POST is same-origin without weakening the CSRF boundary.
+                response_headers.append(("Referrer-Policy", "same-origin"))
             if getattr(self, "_device_cookie_refresh", None):
                 response_headers.append(("Set-Cookie", self._device_cookie_refresh))
             # Keep the dashboard's own same-origin CSS/JS/images available through
@@ -661,7 +694,8 @@ class Handler(BaseHTTPRequestHandler):
             # them privately to avoid retransferring multi-megabyte brand images
             # and JavaScript on every dashboard visit. HTML/API stay no-store.
             if method == "GET" and path.startswith("/static/") and response.status == 200:
-                response_headers.append(("Cache-Control", "private, max-age=3600"))
+                cache_ttl = 60 if path == "/static/dashboard.css" else 3600
+                response_headers.append(("Cache-Control", "private, max-age=%d" % cache_ttl))
             content_type = next((v for n, v in response.getheaders()
                                  if n.casefold() == "content-type"), "application/octet-stream")
             if path == "/" or path.startswith("/static/"):

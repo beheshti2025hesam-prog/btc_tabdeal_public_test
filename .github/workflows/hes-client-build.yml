@@ -5,6 +5,7 @@ on:
   pull_request:
     branches:
       - main
+      - feat/hes-client-clean-main-20261218
     paths:
       - "apps/hes-client/src/**"
       - "apps/hes-client/src-tauri/**"
@@ -14,6 +15,7 @@ on:
       - "apps/hes-client/scripts/**"
       - "apps/hes-gateway/gateway.py"
       - "apps/hes-gateway/test_gateway.py"
+      - "apps/hes-gateway/test_session_restart.py"
       - "deploy/systemd/hes-gateway.service"
       - "web/dashboard.py"
       - "web/mother_chat_v1.py"
@@ -158,8 +160,11 @@ jobs:
         run: |
           RES="src-tauri/gen/android/app/src/main/res"
           test -s assets/hes-app-icon.svg
+          test -s src/assets/hes-app-icon.svg
+          cmp -s assets/hes-app-icon.svg src/assets/hes-app-icon.svg
           grep -q '<title id="title">HES monogram</title>' assets/hes-app-icon.svg
           grep -q '<circle cx="256" cy="256" r="248"' assets/hes-app-icon.svg
+          grep -Fq 'src="./assets/hes-app-icon.svg"' src/index.html
           grep -Eq 'border-radius: 50%' src/style.css
           SOURCE_MTIME="$(stat -c '%Y' assets/hes-app-icon.svg)"
           for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
@@ -193,14 +198,18 @@ jobs:
           unzip -Z1 "$APK" | grep -Fxq 'lib/arm64-v8a/libhes_client.so'
           CLIENT_SO="$(mktemp)"
           unzip -p "$APK" lib/arm64-v8a/libhes_client.so > "$CLIENT_SO"
-          # Tauri embeds the local frontend in the Android native library.
-          # These sentinels prevent shipping an APK with the connect form or
-          # its JavaScript module silently omitted from the package.
-          echo "Inspecting packaged client strings for connect bootstrap sentinels"
-          strings "$CLIENT_SO" | grep -E 'hes\.client\.server-origin|normalizeApprovedServerOrigin|Connect to HES|server-origin|Connect' | head -40 || true
-          strings "$CLIENT_SO" | grep -Fq 'hes.client.server-origin'
-          strings "$CLIENT_SO" | grep -Fq 'normalizeApprovedServerOrigin'
-          strings "$CLIENT_SO" | grep -Fq 'Connect to HES'
+          # Tauri compresses frontend assets into the Android native library;
+          # raw HTML/JS literals are not expected to survive as plain strings.
+          # Verify the exact frontend inputs and a packaged entry-point marker.
+          test -s src/index.html
+          test -s src/main.js
+          test -s src/url-policy.mjs
+          test -s src/assets/hes-app-icon.svg
+          cmp -s assets/hes-app-icon.svg src/assets/hes-app-icon.svg
+          grep -Fq 'src="./assets/hes-app-icon.svg"' src/index.html
+          grep -Fq 'normalizeApprovedServerOrigin' src/main.js
+          grep -Fq 'hes.client.server-origin' src/main.js
+          strings "$CLIENT_SO" | grep -Fq '/index.html'
           rm -f "$CLIENT_SO"
           RES="src-tauri/gen/android/app/src/main/res"
           for icon in ic_launcher.png ic_launcher_round.png ic_launcher_foreground.png; do
