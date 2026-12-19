@@ -221,6 +221,15 @@ def test_preregistration_train_oos_purge_gap_is_enforced():
         validate_preregistration_record(record)
 
 
+def test_preregistration_recorded_after_oos_start_is_rejected():
+    record = _preregistration_record()
+    record["preregistration"]["oos_window"]["start"] = (NOW - timedelta(seconds=1)).isoformat()
+    from forward.journal_evidence_contract_v2 import canonical_record_sha256
+    record["preregistration_sha256"] = canonical_record_sha256(record["preregistration"])
+    with pytest.raises(ValueError, match="RECORDED_AFTER_OOS_START"):
+        validate_preregistration_record(record)
+
+
 def test_preregistration_event_id_is_deterministic():
     record = _preregistration_record()
     record["event_id"] = "preregistration-v2:another-id"
