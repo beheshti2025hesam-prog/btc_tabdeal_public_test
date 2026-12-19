@@ -31,6 +31,9 @@ from forward.strategy_gate_pipeline_v1 import (
 from forward.strategy_policy_v2 import POLICY_VERSION, evaluate as evaluate_strategy
 from forward.strategy_policy_gate_v1 import GATE_VERSION, enforce_final_gates
 from forward.strategy_family_paper_lane_v1 import LANE_VERSION, evaluate_strategy_family_paper_lane
+from forward.range_strategy_engine_v2 import CostModel
+from forward.mother_family_evaluation_adapter_v1 import evaluate_mother_family_results
+from forward.mother_family_arbitration_decision_v1 import arbitrate_mother_family_results_v1
 from forward.range_research_observer_v1 import (
     build_range_input_window_provenance,
     read_range_research_observation,
@@ -111,6 +114,9 @@ class LiveMarketContextV1:
         self.family_paper_lane: dict[str, Any] | None = None
         self.family_paper_lane_news_hash: str | None = None
         self.range_research_observation: dict[str, Any] | None = None
+        self.mother_family_result_batch: dict[str, Any] | None = None
+        self.mother_family_result_error: str | None = None
+        self.mother_family_arbitration: dict[str, Any] | None = None
 
     def load(self) -> dict[str, Any]:
         if self._loaded:
@@ -226,6 +232,87 @@ class LiveMarketContextV1:
             )
             self.family_paper_lane_news_hash = cache_key
         return self.family_paper_lane
+
+    def ensure_mother_family_results(self) -> dict[str, Any] | None:
+        """Evaluate every independent family on the same closed-candle snapshot."""
+        if self.mother_family_result_batch is not None or self.mother_family_result_error is not None:
+            return self.mother_family_result_batch
+        try:
+            data = self.load()
+            latest_15m_close = int(data["timeframes"]["15m"][-1]["close_time"])
+            family_observed_at = datetime.fromtimestamp(latest_15m_close, timezone.utc)
+            structure = inspect_structure(data["timeframes"]["15m"], family_observed_at)
+            # Provisional Tabdeal FAPI round-trip cost assumption; deliberately unverified.
+            cost_model = CostModel(
+                "TABDEAL_FAPI_PROVISIONAL_30BP_UNVERIFIED",
+                0.003,
+                False,
+            )
+            self.mother_family_result_batch = evaluate_mother_family_results(
+                data=data,
+                observed_at=family_observed_at,
+                structure=structure,
+                cost_model=cost_model,
+            )
+        except Exception as exc:
+            self.mother_family_result_error = (
+                f"{type(exc).__name__}:{str(exc)[:180]}"
+            )
+        return self.mother_family_result_batch
+
+    def ensure_mother_family_arbitration(self, context: Mapping[str, Any]) -> dict[str, Any]:
+        """Run Mother arbitration over the full family roster and central gate outputs."""
+        if self.mother_family_arbitration is not None:
+            return self.mother_family_arbitration
+        batch = self.ensure_mother_family_results()
+        if not isinstance(batch, Mapping):
+            self.mother_family_arbitration = {
+                "schema": "hes_mother_family_arbitration_result_v1",
+                "status": "BLOCKED",
+                "reason_codes": ["MOTHER_FAMILY_EVALUATION_UNAVAILABLE"],
+                "error": self.mother_family_result_error or "FAMILY_BATCH_MISSING",
+                "decision": {"decision_class": "NO_TRADE", "reason_codes": [
+                    "MOTHER_FAMILY_EVALUATION_UNAVAILABLE"
+                ]},
+                "execution_enabled": False,
+                "orders_placed": False,
+            }
+            return self.mother_family_arbitration
+
+        def stage_evidence(name: str) -> dict[str, Any]:
+            stage = context.get(name) if isinstance(context, Mapping) else None
+            if isinstance(stage, AgentResult):
+                payload = stage.payload if isinstance(stage.payload, Mapping) else {}
+                return {
+                    **dict(payload),
+                    "reason_codes": list(stage.reason_codes),
+                }
+            return {}
+
+        try:
+            self.mother_family_arbitration = arbitrate_mother_family_results_v1(
+                batch,
+                news_context=context.get("news_context") if isinstance(context, Mapping) else None,
+                confirmation=stage_evidence("confirmation"),
+                risk=stage_evidence("risk"),
+                precision=self.precision_1m,
+            )
+        except Exception as exc:
+            self.mother_family_arbitration = {
+                "schema": "hes_mother_family_arbitration_result_v1",
+                "status": "BLOCKED",
+                "reason_codes": ["MOTHER_FAMILY_ARBITRATION_ERROR"],
+                "error": f"{type(exc).__name__}:{str(exc)[:180]}",
+                "decision": {
+                    "decision_class": "NO_TRADE",
+                    "reason_codes": ["MOTHER_FAMILY_ARBITRATION_ERROR"],
+                    "execution_enabled": False,
+                    "orders_placed": False,
+                },
+                "execution_enabled": False,
+                "orders_placed": False,
+            }
+        return self.mother_family_arbitration
 
     def ensure_proposal(self):
         data = self.load()
@@ -419,6 +506,54 @@ class LiveMarketContextV1:
             }
         if self.family_paper_lane is not None:
             result["strategy_family_paper_lane"] = self.family_paper_lane
+        family_batch = self.mother_family_result_batch
+        if isinstance(family_batch, Mapping):
+            family_rows = family_batch.get("family_results", [])
+            result["mother_family_evaluation"] = {
+                "status": "READY",
+                "family_result_count": family_batch.get("family_result_count", 0),
+                "input_manifest_sha256": family_batch.get("input_manifest_sha256"),
+                "results": [
+                    {
+                        "family_id": row.get("family_id"),
+                        "family_version": row.get("family_version"),
+                        "engine_id": row.get("engine_id"),
+                        "engine_version": row.get("engine_version"),
+                        "variant_id": row.get("variant_id"),
+                        "state": row.get("state"),
+                        "first_failure_gate": row.get("first_failure_gate"),
+                        "reason_codes": list(row.get("reason_codes", [])),
+                        "result_sha256": row.get("result_sha256"),
+                    }
+                    for row in family_rows if isinstance(row, Mapping)
+                ] if isinstance(family_rows, list) else [],
+                "candidate_count": sum(1 for row in family_rows
+                                       if isinstance(row, Mapping) and row.get("state") == "CANDIDATE")
+                if isinstance(family_rows, list) else 0,
+                "no_trade_count": sum(1 for row in family_rows
+                                      if isinstance(row, Mapping) and row.get("state") == "NO_TRADE")
+                if isinstance(family_rows, list) else 0,
+            }
+        else:
+            result["mother_family_evaluation"] = {
+                "status": "BLOCKED",
+                "reason": self.mother_family_result_error or "NOT_EVALUATED",
+                "family_result_count": 0,
+            }
+        if isinstance(self.mother_family_arbitration, Mapping):
+            arb = self.mother_family_arbitration
+            arb_decision = arb.get("decision", {}) if isinstance(arb.get("decision"), Mapping) else {}
+            result["mother_family_arbitration"] = {
+                "status": arb.get("validation", {}).get("status", arb.get("status", "UNKNOWN"))
+                if isinstance(arb.get("validation", {}), Mapping) else arb.get("status", "UNKNOWN"),
+                "decision_class": arb_decision.get("decision_class", "BLOCKED"),
+                "reason_codes": list(arb_decision.get("reason_codes", [])),
+                "consumed_family_result_count": len(arb_decision.get("consumed_family_result_sha256s", []))
+                if isinstance(arb_decision.get("consumed_family_result_sha256s", []), list) else 0,
+                "selected_family_result_sha256": arb_decision.get("selected_family_result_sha256"),
+                "execution_enabled": False,
+                "orders_placed": False,
+            }
         if self.error:
             result["data_error"] = self.error
         return result
@@ -478,6 +613,17 @@ class SignalSpecialistV1:
         proposal = self.market.ensure_proposal()
         lane_builder = getattr(self.market, "ensure_family_paper_lane", None)
         lane = lane_builder(context.get("news_context")) if callable(lane_builder) else {}
+        family_batch_builder = getattr(self.market, "ensure_mother_family_results", None)
+        family_batch = family_batch_builder() if callable(family_batch_builder) else None
+        family_batch_error = getattr(self.market, "mother_family_result_error", None)
+        family_batch_summary = {
+            "status": "READY" if isinstance(family_batch, Mapping) else "BLOCKED",
+            "family_result_count": family_batch.get("family_result_count", 0)
+            if isinstance(family_batch, Mapping) else 0,
+            "input_manifest_sha256": family_batch.get("input_manifest_sha256")
+            if isinstance(family_batch, Mapping) else None,
+            "reason": family_batch_error,
+        }
         selected = lane.get("selected_candidate") if isinstance(lane, Mapping) else None
         if isinstance(selected, Mapping):
             direction = selected.get("direction") if selected.get("direction") in ("LONG", "SHORT") else "NONE"
@@ -489,6 +635,8 @@ class SignalSpecialistV1:
                 "checks": {"indicator_family": "PASS", "family_candidate": "PASS"},
                 "policy_version": LANE_VERSION, "strategy_family_paper_lane": lane,
                 "legacy_breakout_policy": proposal.as_dict(),
+                "mother_family_evaluation": family_batch_summary,
+                "mother_family_evaluation_error": family_batch_error,
             }
             reasons = tuple(selected.get("reason_codes", ()))
         else:
@@ -498,11 +646,19 @@ class SignalSpecialistV1:
                 "stop_loss": proposal.stop_loss, "take_profit": proposal.take_profit,
                 "rr": proposal.rr, "checks": dict(proposal.checks),
                 "strategy_family_paper_lane": lane,
+                "mother_family_evaluation_batch": family_batch,
+                "mother_family_evaluation_error": family_batch_error,
             }
             reasons = tuple(proposal.reasons)
+        family_batch_ref = (
+            "mother_family_evaluation_batch_sha256:" + _canonical_hash(family_batch)
+            if isinstance(family_batch, Mapping)
+            else "mother_family_evaluation_unavailable:" + _canonical_hash({"error": family_batch_error})
+        )
         refs = _unique((*self.market.batch_refs(),
                         "strategy_proposal_sha256:" + _canonical_hash(proposal.as_dict()),
-                        "strategy_family_paper_lane_sha256:" + _canonical_hash(lane)))
+                        "strategy_family_paper_lane_sha256:" + _canonical_hash(lane),
+                        family_batch_ref))
         return AgentResult(self.name, "PASS", reasons, refs, payload, self.VERSION)
 
 
@@ -654,9 +810,66 @@ class DecisionSpecialistV1:
         decision["paper_execution_gate"] = self.market.paper_execution_gate()
         lane_builder = getattr(self.market, "ensure_family_paper_lane", None)
         lane = lane_builder(context.get("news_context")) if callable(lane_builder) else {}
+        arbitration_builder = getattr(self.market, "ensure_mother_family_arbitration", None)
+        arbitration = (
+            arbitration_builder(context) if callable(arbitration_builder)
+            else {"status": "BLOCKED", "decision": {"decision_class": "NO_TRADE",
+                 "reason_codes": ["MOTHER_FAMILY_ARBITRATION_UNAVAILABLE"]}}
+        )
+        arbitration_decision = arbitration.get("decision", {}) if isinstance(arbitration, Mapping) else {}
+        decision_class = arbitration_decision.get("decision_class")
+        decision["mother_family_arbitration"] = arbitration
         decision["strategy_family_paper_lane"] = lane
+        arbitration_reasons = arbitration_decision.get("reason_codes", [])
+        if decision_class == "PAPER_CANDIDATE":
+            packet = arbitration.get("arbitration_input", {}) if isinstance(arbitration, Mapping) else {}
+            selected_hash = arbitration_decision.get("selected_family_result_sha256")
+            family_rows = packet.get("family_results", []) if isinstance(packet, Mapping) else []
+            selected = next((row for row in family_rows
+                             if isinstance(row, Mapping) and row.get("result_sha256") == selected_hash), None)
+            if selected is None:
+                decision_class = "BLOCKED"
+                arbitration_reasons = ["MOTHER_SELECTED_FAMILY_RESULT_UNAVAILABLE"]
+            else:
+                geometry = selected.get("geometry", {})
+                decision.update({
+                    "decision": selected.get("direction"),
+                    "direction": selected.get("direction"),
+                    "entry": geometry.get("entry"),
+                    "stop_loss": geometry.get("stop_loss"),
+                    "take_profit": geometry.get("take_profit"),
+                    "rr": geometry.get("rr"),
+                    "family_id": selected.get("family_id"),
+                    "family_version": selected.get("family_version"),
+                    "variant_id": selected.get("variant_id"),
+                    "execution_enabled": False,
+                    "orders_placed": False,
+                })
+        if decision_class != "PAPER_CANDIDATE":
+            decision.update({
+                "decision": "NO_TRADE",
+                "direction": "NONE",
+                "execution_enabled": False,
+                "orders_placed": False,
+            })
+            existing_reasons = decision.get("reasons", [])
+            existing_reasons = existing_reasons if isinstance(existing_reasons, list) else []
+            decision["reasons"] = list(dict.fromkeys([
+                *existing_reasons,
+                *(item for item in arbitration_reasons if isinstance(item, str)),
+            ]))
+        decision["mother_family_decision_class"] = decision_class or "BLOCKED"
+        arbitration_packet = arbitration.get("arbitration_input", {}) if isinstance(arbitration, Mapping) else {}
+        arbitration_digest = arbitration_packet.get("arbitration_input_sha256") if isinstance(arbitration_packet, Mapping) else None
+        arbitration_ref = (
+            "mother_family_arbitration_input_sha256:" + arbitration_digest
+            if isinstance(arbitration_digest, str) else
+            "mother_family_arbitration_status_sha256:" + _canonical_hash(arbitration)
+        )
+        arbitration_result_ref = "mother_family_arbitration_result_sha256:" + _canonical_hash(arbitration)
         refs = _unique((*self.market.batch_refs(),
                         "strategy_family_paper_lane_sha256:" + _canonical_hash(lane),
+                        arbitration_ref, arbitration_result_ref,
                         "final_gate_sha256:" + _canonical_hash(decision)))
         return AgentResult(
             self.name, "DECIDED", tuple(decision.get("reasons", [])), refs,

@@ -313,3 +313,36 @@ def test_final_direction_must_match_signal_and_confirmation():
     result = MotherOrchestratorV1(a).run(CONTEXT)
     assert result.status == "BLOCKED_DIRECTION_CONFLICT"
     assert "FINAL_DECISION_DIRECTION_CONFLICT" in result.reason_codes
+
+
+
+def test_family_arbitration_evidence_survives_mother_serialization_and_witness():
+    family_arbitration = {
+        "schema": "hes_mother_family_arbitration_result_v1",
+        "arbitration_input": {
+            "arbitration_input_sha256": "c" * 64,
+            "family_results": [{"result_sha256": "d" * 64, "state": "NO_TRADE"}],
+        },
+        "decision": {
+            "decision_class": "NO_TRADE",
+            "consumed_family_result_sha256s": ["d" * 64],
+        },
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+    family_digest = sha256(json.dumps(
+        family_arbitration, sort_keys=True, separators=(",", ":"),
+        ensure_ascii=True, allow_nan=False,
+    ).encode("utf-8")).hexdigest()
+    result = MotherOrchestratorV1(agents(
+        decision=Stub("decision", payload={
+            "decision": "NO_TRADE",
+            "mother_family_arbitration": family_arbitration,
+        }, refs=("a" * 64, "mother_family_arbitration_result_sha256:" + family_digest))
+    )).run(CONTEXT)
+    envelope = result.as_dict()
+    decision_stage = next(row for row in envelope["stages"] if row["agent"] == "decision")
+    assert decision_stage["mother_family_arbitration"] == family_arbitration
+    assert MotherAuditWitnessV1().verify(envelope).verified is True
+    decision_stage["mother_family_arbitration"]["decision"]["decision_class"] = "PAPER_CANDIDATE"
+    assert MotherAuditWitnessV1().verify(envelope).verified is False

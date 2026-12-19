@@ -104,6 +104,8 @@ def _stable_stage_evidence(stages: list[dict[str, Any]]) -> list[dict[str, Any]]
         stable_prefixes = (
             "market_batch:", "strategy_proposal_sha256:",
             "strategy_family_paper_lane_sha256:",
+            "mother_family_arbitration_input_sha256:",
+            "mother_family_arbitration_result_sha256:",
             "news_snapshot_sha256:", "news_brief_sha256:",
         )
         refs = sorted(

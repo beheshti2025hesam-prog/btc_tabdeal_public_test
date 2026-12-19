@@ -127,6 +127,21 @@ class MotherAuditWitnessV1:
                 return self._fail("WITNESS_STAGE_EVIDENCE_MISSING:" + name)
             if len(refs) != len(set(refs)):
                 return self._fail("WITNESS_STAGE_EVIDENCE_DUPLICATED:" + name)
+            if name == "decision" and "mother_family_arbitration" in stage:
+                family_arbitration = stage.get("mother_family_arbitration")
+                if not isinstance(family_arbitration, Mapping):
+                    return self._fail("WITNESS_FAMILY_ARBITRATION_INVALID")
+                try:
+                    family_bytes = json.dumps(
+                        family_arbitration, sort_keys=True, separators=(",", ":"),
+                        ensure_ascii=True, allow_nan=False,
+                    ).encode("utf-8")
+                except (TypeError, ValueError, OverflowError):
+                    return self._fail("WITNESS_FAMILY_ARBITRATION_NOT_CANONICAL")
+                family_digest = sha256(family_bytes).hexdigest()
+                family_ref = "mother_family_arbitration_result_sha256:" + family_digest
+                if family_ref not in refs:
+                    return self._fail("WITNESS_FAMILY_ARBITRATION_DIGEST_MISMATCH")
             row_decision = stage.get("decision") if name == "decision" else None
             if name == "decision":
                 if observation and row_decision != decision:

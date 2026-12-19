@@ -54,8 +54,14 @@ def _gates():
     )
 
 
-def _run(results, gates=None):
+def _run(results, gates=None, *, bind_candidate_gates=True):
     news, confirmation, risk, precision = gates or _gates()
+    confirmation, risk = dict(confirmation), dict(risk)
+    candidate = next((item for item in results if item["state"] == "CANDIDATE"), None)
+    if bind_candidate_gates and candidate is not None:
+        for gate in (confirmation, risk):
+            gate.setdefault("candidate_result_sha256", candidate["result_sha256"])
+            gate.setdefault("input_manifest_sha256", HASH)
     return arbitrate_mother_family_results_v1(
         _batch(results), news_context=news, confirmation=confirmation,
         risk=risk, precision=precision,
@@ -142,3 +148,14 @@ def test_research_only_flag_blocks_even_if_candidate_authority_bit_is_forged_tru
     ])
     assert output["decision"]["decision_class"] == "NO_TRADE"
     assert output["decision"]["selected_family_result_sha256"] is None
+
+
+
+def test_candidate_cannot_be_approved_by_unbound_confirmation_or_risk_evidence():
+    output = _run(
+        [_result("trend_confirmation", state="CANDIDATE", authorized=True)],
+        bind_candidate_gates=False,
+    )
+    assert output["decision"]["decision_class"] == "BLOCKED"
+    assert "MOTHER_CONFIRMATION_EVIDENCE_NOT_CANDIDATE_BOUND" in output["decision"]["reason_codes"]
+    assert "MOTHER_RISK_EVIDENCE_NOT_CANDIDATE_BOUND" in output["decision"]["reason_codes"]

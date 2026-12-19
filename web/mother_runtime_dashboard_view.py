@@ -448,6 +448,8 @@ def read_mother_runtime_dashboard(
         "market_regime": summary.get("market_regime", "UNKNOWN"),
         "strategy_proposal": summary.get("strategy_proposal"),
         "strategy_family_paper_lane": summary.get("strategy_family_paper_lane"),
+        "mother_family_evaluation": summary.get("mother_family_evaluation"),
+        "mother_family_arbitration": summary.get("mother_family_arbitration"),
         "precision_entry": summary.get("precision_entry"),
         "recovery_evidence": summary.get("recovery_evidence"),
         "paper_execution_gate": summary.get("paper_execution_gate"),

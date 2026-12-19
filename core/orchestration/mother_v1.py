@@ -67,6 +67,13 @@ class OrchestrationResult:
             }
             if stage.agent == "decision":
                 row["decision"] = _safe_decision(_decision_value(stage.payload))
+                if isinstance(stage.payload, Mapping):
+                    family_arbitration = stage.payload.get("mother_family_arbitration")
+                    if isinstance(family_arbitration, Mapping):
+                        # Preserve the complete family roster for reconstruction.
+                        # The witness hashes only the canonical stage envelope above;
+                        # this additive evidence remains separately digest-bound.
+                        row["mother_family_arbitration"] = deepcopy(dict(family_arbitration))
             rows.append(row)
         return {
             "schema_version": self.schema_version,

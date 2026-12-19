@@ -159,6 +159,12 @@ def validate_mother_arbitration_decision(
             return False, "MOTHER_CONFIRMATION_VETO"
         if gates["risk"].get("status") != "RISK_APPROVED":
             return False, "MOTHER_RISK_VETO"
+        for gate_name in ("confirmation", "risk"):
+            gate = gates[gate_name]
+            if gate.get("candidate_result_sha256") != selected:
+                return False, "MOTHER_" + gate_name.upper() + "_EVIDENCE_NOT_CANDIDATE_BOUND"
+            if gate.get("input_manifest_sha256") != packet.get("input_manifest_sha256"):
+                return False, "MOTHER_" + gate_name.upper() + "_EVIDENCE_SNAPSHOT_MISMATCH"
         if gates["precision"].get("status") != "READY":
             return False, "MOTHER_PRECISION_GATE_NOT_READY"
     elif selected is not None:
