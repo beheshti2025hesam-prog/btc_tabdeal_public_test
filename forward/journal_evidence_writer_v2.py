@@ -115,6 +115,8 @@ class JournalEvidenceWriterV2:
         data_source = payload["data_source"]
         if record.get("source_manifest_sha256") != data_source["source_manifest_sha256"]:
             raise ValueError("EVENT:SOURCE_MANIFEST_DIFFERS_FROM_PREREGISTRATION")
+        if "source" in record and record["source"] != data_source["source"]:
+            raise ValueError("EVENT:SOURCE_IDENTITY_DIFFERS_FROM_PREREGISTRATION")
         if "symbol" in record and record["symbol"] != data_source["symbol"]:
             raise ValueError("EVENT:SYMBOL_DIFFERS_FROM_PREREGISTRATION")
         if "timeframe" in record and record["timeframe"] not in data_source["timeframes"]:
