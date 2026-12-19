@@ -51,14 +51,19 @@ def _evaluate(data=None, structure=None, cost=None):
     )
 
 
-def test_one_batch_emits_all_three_family_variant_results_on_same_manifest():
+def test_one_batch_emits_distinct_trend_indicator_and_range_results_on_same_manifest():
     result = _evaluate()
-    assert result["family_result_count"] == 3
+    assert result["family_result_count"] == 4
     rows = result["family_results"]
     assert {row["variant_id"] for row in rows} == {
-        "trend_confirmation", "momentum_breakout",
+        "mtf_confirmed_breakout", "trend_confirmation", "momentum_breakout",
         "HES_RANGE_BOUNDARY_SWEEP_RECLAIM_V2",
     }
+    trend = next(row for row in rows if row["variant_id"] == "mtf_confirmed_breakout")
+    assert trend["family_id"] == adapter.TREND_BREAKOUT_V2.family_id
+    assert trend["engine_id"] == "strategy_policy_v2"
+    assert trend["engine_version"] == adapter.TREND_POLICY_VERSION
+    assert trend["evidence"]["candidate_generation_authorized"] is False
     assert len({row["input_manifest_sha256"] for row in rows}) == 1
     assert all(validate_family_result(row) == (True, None) for row in rows)
     assert result["mother_arbitration_required"] is True
@@ -162,3 +167,55 @@ def test_legacy_indicator_range_is_explicitly_excluded():
     assert result["excluded_legacy_variants"]["indicator_strategy.range_mean_reversion"] == (
         "NOT_PROMOTED; distinct from Range v2"
     )
+
+
+
+def test_trend_breakout_engine_emits_its_own_candidate_without_indicator_relabeling(monkeypatch):
+    class Snapshot:
+        def __init__(self, timeframe, label):
+            self.timeframe = timeframe
+            self.regime = SimpleNamespace(label=label)
+            self.engine_version = "snapshot-test-v1"
+            self.as_of = int(OBSERVED.timestamp()) - 900
+            self.candle_count = 240
+            self.data_status = "CLOSED_BARS_ONLY"
+
+    class TrendProposal:
+        decision = "LONG"
+        direction = "LONG"
+        entry = 100.0
+        stop_loss = 90.0
+        take_profit = 130.0
+        rr = 3.0
+        reasons = ("ALL_POLICY_GATES_PASSED",)
+        checks = {"htf_trend": "PASS", "closed_breakout": "PASS",
+                  "price_location": "PASS", "momentum_flow": "PASS"}
+
+        def as_dict(self):
+            return {"decision": self.decision, "direction": self.direction,
+                    "entry": self.entry, "stop_loss": self.stop_loss,
+                    "take_profit": self.take_profit, "rr": self.rr,
+                    "reasons": list(self.reasons), "checks": dict(self.checks)}
+
+    labels = {"15m": "BULLISH", "1h": "BULLISH", "4h": "BULLISH"}
+    monkeypatch.setattr(
+        adapter, "build_snapshot",
+        lambda rows, *, timeframe, **kwargs: Snapshot(timeframe, labels[timeframe]),
+    )
+    monkeypatch.setattr(
+        adapter, "build_trend_policy_snapshot",
+        lambda timeframe, rows: {"timeframe": timeframe, "candle_closed": True},
+    )
+    monkeypatch.setattr(adapter, "evaluate_trend_policy", lambda features: TrendProposal())
+    monkeypatch.setattr(adapter, "evaluate_indicator_family", lambda *args, **kwargs: [])
+    result = _evaluate(structure={"status": "OBSERVED", "regime": "UPTREND",
+                                  "events": ["BOS_BULLISH"]})
+    row = next(item for item in result["family_results"]
+               if item["variant_id"] == "mtf_confirmed_breakout")
+    assert row["state"] == "CANDIDATE"
+    assert row["family_id"] == adapter.TREND_BREAKOUT_V2.family_id
+    assert row["engine_id"] == "strategy_policy_v2"
+    assert row["parent_family_id"] == adapter.TREND_BREAKOUT_V2.family_id
+    assert row["evidence"]["candidate_generation_authorized"] is False
+    assert row["geometry"] == {"entry": 100.0, "stop_loss": 90.0,
+                               "take_profit": 130.0, "rr": 3.0}
