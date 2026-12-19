@@ -91,7 +91,7 @@ def _outcome(candidate=None):
     return {
         "schema": "hes_journal_evidence_contract_v2",
         "contract_version": "2.0.0",
-        "event_id": "outcome-v2-001",
+        "event_id": f"outcome-v2:{candidate['event_id']}",
         "event_type": "OUTCOME",
         "recorded_at": (NOW + timedelta(hours=4)).isoformat(),
         "candidate_event_id": candidate["event_id"],
@@ -338,3 +338,38 @@ def test_not_applicable_costs_require_explicit_rationale():
     candidate["cost_evidence"]["slippage_model_sha256"] = None
     with pytest.raises(ValueError, match="not_applicable_reason"):
         validate_candidate_record(candidate)
+
+def test_v2_writer_persists_candidate_and_outcome_to_an_independent_stream(tmp_path):
+    import json
+    from forward.journal_evidence_writer_v2 import JournalEvidenceWriterV2
+    from forward.journal_evidence_contract_v2 import canonical_record_sha256
+
+    candidate = _candidate()
+    outcome = _outcome(candidate)
+    outcome["candidate_record_sha256"] = canonical_record_sha256(candidate)
+    v1_path = tmp_path / "legacy-v1.jsonl"
+    v1_path.write_text('{"event_id":"legacy-v1-event","decision":"NO_TRADE"}\\n')
+    v2_path = tmp_path / "journal-evidence-v2.jsonl"
+    writer = JournalEvidenceWriterV2(v2_path)
+
+    assert writer.append_candidate(candidate) is True
+    assert writer.append_outcome(outcome, candidate_record=candidate) is True
+    assert writer.append_candidate(candidate) is False
+    assert writer.append_outcome(outcome, candidate_record=candidate) is False
+
+    rows = [json.loads(line) for line in v2_path.read_text().splitlines()]
+    assert [row["event_type"] for row in rows] == ["CANDIDATE", "OUTCOME"]
+    assert v1_path.read_text() == '{"event_id":"legacy-v1-event","decision":"NO_TRADE"}\\n'
+
+
+def test_v2_writer_rejects_non_deterministic_second_outcome_id(tmp_path):
+    from forward.journal_evidence_writer_v2 import JournalEvidenceWriterV2
+    from forward.journal_evidence_contract_v2 import canonical_record_sha256
+
+    candidate = _candidate()
+    outcome = _outcome(candidate)
+    outcome["candidate_record_sha256"] = canonical_record_sha256(candidate)
+    outcome["event_id"] = "different-outcome-id"
+    writer = JournalEvidenceWriterV2(tmp_path / "journal-v2.jsonl")
+    with pytest.raises(ValueError, match="DETERMINISTIC_EVENT_ID_REQUIRED"):
+        writer.append_outcome(outcome, candidate_record=candidate)
