@@ -37,7 +37,7 @@ def _result(variant, *, state="NO_TRADE", authorized=False, research_only=False)
 
 def _batch(results):
     return {
-        "schema": "hes-mother-family-evaluation-batch-v1",
+        "schema": "hes_mother_family_evaluation_batch_v1",
         "source": "gateio_public_spot", "symbol": "BTC_USDT",
         "timeframe": "15m", "observed_at": STAMP,
         "input_manifest_sha256": HASH,
