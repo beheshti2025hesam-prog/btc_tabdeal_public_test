@@ -866,9 +866,10 @@ class DecisionSpecialistV1:
             if isinstance(arbitration_digest, str) else
             "mother_family_arbitration_status_sha256:" + _canonical_hash(arbitration)
         )
+        arbitration_result_ref = "mother_family_arbitration_result_sha256:" + _canonical_hash(arbitration)
         refs = _unique((*self.market.batch_refs(),
                         "strategy_family_paper_lane_sha256:" + _canonical_hash(lane),
-                        arbitration_ref,
+                        arbitration_ref, arbitration_result_ref,
                         "final_gate_sha256:" + _canonical_hash(decision)))
         return AgentResult(
             self.name, "DECIDED", tuple(decision.get("reasons", [])), refs,
