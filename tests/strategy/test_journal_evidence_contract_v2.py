@@ -8,9 +8,11 @@ from forward.journal_evidence_contract_v2 import (
     CANDIDATE_REQUIRED,
     NO_TRADE_REQUIRED,
     OUTCOME_REQUIRED,
+    PREREGISTRATION_REQUIRED,
     validate_candidate_record,
     validate_no_trade_record,
     validate_outcome_record,
+    validate_preregistration_record,
 )
 
 
@@ -46,6 +48,7 @@ def _assignment():
     return {
         "role": "OOS",
         "preregistration_id": "hes-oos-prereg-2026-12",
+        "preregistration_event_id": "preregistration-v2:hes-oos-prereg-2026-12",
         "preregistration_sha256": HASH,
         "assigned_at": (NOW - timedelta(days=1)).isoformat(),
         "window_start": (NOW - timedelta(days=1)).isoformat(),
@@ -55,6 +58,59 @@ def _assignment():
         "evaluation_started_at": (NOW - timedelta(days=1)).isoformat(),
         "oos_window_start": (NOW - timedelta(days=1)).isoformat(),
         "assignment_sha256": HASH,
+    }
+
+
+def _preregistration_payload(now=NOW):
+    return {
+        "data_source": {
+            "venue": "gateio",
+            "product": "spot",
+            "symbol": "BTC_USDT",
+            "timeframes": ["15m", "1h", "4h", "1m"],
+            "source_manifest_sha256": HASH,
+        },
+        "execution_instrument": {
+            "venue": "tabdeal",
+            "product": "FAPI",
+            "symbol": "BTC_USDT",
+            "cost_status": "UNVERIFIED",
+            "fee_assumption_bps_per_side": 10,
+            "slippage_assumption_bps_per_side": 5,
+            "funding_treatment": "UNVERIFIED_RESEARCH_ONLY",
+        },
+        "families": [{
+            "family_id": "trend_breakout",
+            "family_version": "2.0.0",
+            "variant_ids": ["trend-breakout-cost-aware"],
+        }],
+        "train_window": {
+            "start": (now - timedelta(days=30)).isoformat(),
+            "end": (now - timedelta(days=3)).isoformat(),
+        },
+        "oos_window": {
+            "start": (now + timedelta(days=1)).isoformat(),
+            "end": (now + timedelta(days=31)).isoformat(),
+        },
+        "purge_gap_seconds": 86400,
+        "outcome_horizon_seconds": 86400,
+        "entry_exit_semantics": "closed-15m-signal; first-1m-open-entry; stop-first-on-same-candle",
+        "metrics": ["candidate_yield", "net_r_expectancy", "win_rate", "max_drawdown", "tail_loss"],
+    }
+
+
+def _preregistration_record(now=NOW):
+    from forward.journal_evidence_contract_v2 import canonical_record_sha256
+    payload = _preregistration_payload(now)
+    return {
+        "schema": "hes_journal_evidence_contract_v2",
+        "contract_version": "2.0.0",
+        "event_id": "preregistration-v2:hes-oos-prereg-2026-12",
+        "event_type": "PREREGISTRATION",
+        "recorded_at": now.isoformat(),
+        "preregistration_id": "hes-oos-prereg-2026-12",
+        "preregistration": payload,
+        "preregistration_sha256": canonical_record_sha256(payload),
     }
 
 
@@ -127,6 +183,51 @@ def _outcome(candidate=None):
     }
 
 
+@pytest.mark.parametrize("field", sorted(PREREGISTRATION_REQUIRED))
+def test_each_preregistration_event_field_is_enforced(field):
+    record = _preregistration_record()
+    del record[field]
+    with pytest.raises(ValueError, match="MISSING_FIELDS"):
+        validate_preregistration_record(record)
+
+
+@pytest.mark.parametrize("field", [
+    "data_source", "execution_instrument", "families", "train_window",
+    "oos_window", "purge_gap_seconds", "outcome_horizon_seconds",
+    "entry_exit_semantics", "metrics",
+])
+def test_each_preregistration_payload_field_is_enforced(field):
+    record = _preregistration_record()
+    del record["preregistration"][field]
+    from forward.journal_evidence_contract_v2 import canonical_record_sha256
+    record["preregistration_sha256"] = canonical_record_sha256(record["preregistration"])
+    with pytest.raises(ValueError, match="MISSING_FIELDS"):
+        validate_preregistration_record(record)
+
+
+def test_preregistration_payload_digest_is_verified():
+    record = _preregistration_record()
+    record["preregistration"]["families"][0]["variant_ids"] = ["tampered"]
+    with pytest.raises(ValueError, match="PAYLOAD_DIGEST_MISMATCH"):
+        validate_preregistration_record(record)
+
+
+def test_preregistration_train_oos_purge_gap_is_enforced():
+    record = _preregistration_record()
+    record["preregistration"]["train_window"]["end"] = (NOW + timedelta(days=1)).isoformat()
+    from forward.journal_evidence_contract_v2 import canonical_record_sha256
+    record["preregistration_sha256"] = canonical_record_sha256(record["preregistration"])
+    with pytest.raises(ValueError, match="TRAIN_OOS_PURGE_GAP_INVALID"):
+        validate_preregistration_record(record)
+
+
+def test_preregistration_event_id_is_deterministic():
+    record = _preregistration_record()
+    record["event_id"] = "preregistration-v2:another-id"
+    with pytest.raises(ValueError, match="DETERMINISTIC_EVENT_ID_REQUIRED"):
+        validate_preregistration_record(record)
+
+
 def test_valid_candidate_and_outcome_contracts_pass():
     candidate = _candidate()
     validate_candidate_record(candidate)
@@ -193,8 +294,9 @@ def test_each_family_identity_field_is_enforced(field):
 
 
 @pytest.mark.parametrize("field", [
-    "role", "preregistration_id", "preregistration_sha256", "assigned_at",
-    "window_start", "window_end", "purge_gap_seconds", "assignment_sha256",
+    "role", "preregistration_id", "preregistration_event_id",
+    "preregistration_sha256", "assigned_at", "window_start", "window_end",
+    "purge_gap_seconds", "assignment_sha256",
     "evaluation_mode", "evaluation_started_at", "oos_window_start",
 ])
 def test_each_train_oos_assignment_field_is_enforced(field):
@@ -367,13 +469,14 @@ def test_outcome_can_resolve_after_oos_window_without_relabelling_candidate():
 def test_contract_json_and_runtime_required_fields_stay_in_sync():
     import json
     from pathlib import Path
-    from forward.journal_evidence_contract_v2 import CANDIDATE_REQUIRED, NO_TRADE_REQUIRED, OUTCOME_REQUIRED
+    from forward.journal_evidence_contract_v2 import CANDIDATE_REQUIRED, NO_TRADE_REQUIRED, OUTCOME_REQUIRED, PREREGISTRATION_REQUIRED
     contract = json.loads(
         (Path(__file__).parents[2] / "forward" / "journal_evidence_contract_v2.json").read_text()
     )
     assert set(contract["event_types"]["CANDIDATE"]["required_fields"]) == CANDIDATE_REQUIRED
     assert set(contract["event_types"]["NO_TRADE"]["required_fields"]) == NO_TRADE_REQUIRED
     assert set(contract["event_types"]["OUTCOME"]["required_fields"]) == OUTCOME_REQUIRED
+    assert set(contract["event_types"]["PREREGISTRATION"]["required_fields"]) == PREREGISTRATION_REQUIRED
 
 def test_outcome_rejects_candidate_payload_digest_mismatch():
     candidate = _candidate()
@@ -427,20 +530,88 @@ def test_not_applicable_costs_require_explicit_rationale():
     with pytest.raises(ValueError, match="not_applicable_reason"):
         validate_candidate_record(candidate)
 
-def test_v2_writer_persists_candidate_and_outcome_to_an_independent_stream(tmp_path):
+def _writer_preregistration(writer):
+    from datetime import datetime, timezone
+    return writer.append_preregistration(
+        "writer-prereg-001",
+        _preregistration_payload(datetime.now(timezone.utc)),
+    )
+
+
+def _writer_candidate(prereg):
+    candidate = _candidate()
+    recorded = datetime.fromisoformat(prereg["recorded_at"])
+    payload = prereg["preregistration"]
+    capture = (recorded + timedelta(seconds=1)).isoformat()
+    candidate["recorded_at"] = (recorded + timedelta(seconds=2)).isoformat()
+    candidate["observed_at"] = (
+        datetime.fromisoformat(payload["train_window"]["start"]) + timedelta(days=10)
+    ).isoformat()
+    candidate["market_snapshot"]["captured_at"] = capture
+    for gate in candidate["gate_evidence"].values():
+        gate["evidence_snapshot"]["captured_at"] = capture
+    for raw in candidate["raw_inputs"]:
+        raw["captured_at"] = capture
+    candidate["cost_evidence"]["captured_at"] = capture
+    candidate["cost_evidence"]["evidence_snapshot"]["captured_at"] = capture
+    candidate["dataset_assignment"].update({
+        "role": "TRAIN",
+        "preregistration_id": prereg["preregistration_id"],
+        "preregistration_event_id": prereg["event_id"],
+        "preregistration_sha256": prereg["preregistration_sha256"],
+        "assigned_at": prereg["recorded_at"],
+        "window_start": payload["train_window"]["start"],
+        "window_end": payload["train_window"]["end"],
+        "purge_gap_seconds": payload["purge_gap_seconds"],
+        "evaluation_mode": "HISTORICAL_REPLAY",
+        "evaluation_started_at": capture,
+        "oos_window_start": payload["oos_window"]["start"],
+    })
+    return candidate
+
+
+def _writer_no_trade(prereg):
+    record = _writer_candidate(prereg)
+    record.pop("family")
+    record["event_id"] = "no-trade-v2-writer-001"
+    record["event_type"] = "NO_TRADE"
+    record["mother_decision"]["decision_id"] = "mother-no-trade-writer-001"
+    record["mother_decision"]["decision_class"] = "NO_TRADE"
+    return record
+
+
+def _writer_outcome(candidate):
+    from forward.journal_evidence_contract_v2 import canonical_record_sha256
+    outcome = _outcome(candidate)
+    resolved = (
+        datetime.fromisoformat(candidate["recorded_at"]) + timedelta(seconds=1)
+    ).isoformat()
+    outcome["recorded_at"] = resolved
+    outcome["resolved_at"] = resolved
+    outcome["candidate_observed_at"] = candidate["observed_at"]
+    outcome["candidate_record_sha256"] = canonical_record_sha256(candidate)
+    outcome["candidate_assignment_sha256"] = candidate["dataset_assignment"]["assignment_sha256"]
+    outcome["dataset_assignment"] = copy.deepcopy(candidate["dataset_assignment"])
+    outcome["outcome_snapshot"]["captured_at"] = resolved
+    outcome["resolution_evidence"][0]["captured_at"] = resolved
+    outcome["cost_evidence"]["captured_at"] = resolved
+    outcome["cost_evidence"]["evidence_snapshot"]["captured_at"] = resolved
+    return outcome
+
+
+def test_v2_writer_persists_preregistration_candidate_no_trade_and_outcome(tmp_path):
     import json
     from forward.journal_evidence_writer_v2 import JournalEvidenceWriterV2
-    from forward.journal_evidence_contract_v2 import canonical_record_sha256
 
-    candidate = _candidate()
-    outcome = _outcome(candidate)
-    outcome["candidate_record_sha256"] = canonical_record_sha256(candidate)
     v1_path = tmp_path / "legacy-v1.jsonl"
     v1_path.write_text('{"event_id":"legacy-v1-event","decision":"NO_TRADE"}\\n')
     v2_path = tmp_path / "journal-evidence-v2.jsonl"
     writer = JournalEvidenceWriterV2(v2_path)
 
-    no_trade = _no_trade()
+    prereg = _writer_preregistration(writer)
+    candidate = _writer_candidate(prereg)
+    no_trade = _writer_no_trade(prereg)
+    outcome = _writer_outcome(candidate)
     assert writer.append_candidate(candidate) is True
     assert writer.append_no_trade(no_trade) is True
     assert writer.append_outcome(outcome, candidate_record=candidate) is True
@@ -449,46 +620,80 @@ def test_v2_writer_persists_candidate_and_outcome_to_an_independent_stream(tmp_p
     assert writer.append_outcome(outcome, candidate_record=candidate) is False
 
     rows = [json.loads(line) for line in v2_path.read_text().splitlines()]
-    assert [row["event_type"] for row in rows] == ["CANDIDATE", "NO_TRADE", "OUTCOME"]
+    assert [row["event_type"] for row in rows] == ["PREREGISTRATION", "CANDIDATE", "NO_TRADE", "OUTCOME"]
     assert v1_path.read_text() == '{"event_id":"legacy-v1-event","decision":"NO_TRADE"}\\n'
+
+
+def test_v2_writer_rejects_candidate_without_persisted_preregistration(tmp_path):
+    from forward.journal_evidence_writer_v2 import JournalEvidenceWriterV2
+    writer = JournalEvidenceWriterV2(tmp_path / "journal-v2.jsonl")
+    with pytest.raises(ValueError, match="PREREGISTRATION_NOT_APPENDED"):
+        writer.append_candidate(_candidate())
+
+
+def test_v2_writer_rejects_preregistration_id_reuse_with_changed_payload(tmp_path):
+    from forward.journal_evidence_writer_v2 import JournalEvidenceWriterV2
+    writer = JournalEvidenceWriterV2(tmp_path / "journal-v2.jsonl")
+    _writer_preregistration(writer)
+    changed = _preregistration_payload(datetime.now(timezone.utc))
+    changed["metrics"] = ["different-metric"]
+    with pytest.raises(ValueError, match="PREREGISTRATION:ID_CONFLICT"):
+        writer.append_preregistration("writer-prereg-001", changed)
+
+
+def test_v2_writer_rejects_assignment_backdated_before_persisted_preregistration(tmp_path):
+    from forward.journal_evidence_writer_v2 import JournalEvidenceWriterV2
+    writer = JournalEvidenceWriterV2(tmp_path / "journal-v2.jsonl")
+    prereg = _writer_preregistration(writer)
+    candidate = _writer_candidate(prereg)
+    candidate["dataset_assignment"]["assigned_at"] = (
+        datetime.fromisoformat(prereg["recorded_at"]) - timedelta(seconds=1)
+    ).isoformat()
+    with pytest.raises(ValueError, match="PRECEDES_PERSISTED_PREREGISTRATION"):
+        writer.append_candidate(candidate)
+
+
+def test_v2_writer_rejects_preregistration_digest_mismatch(tmp_path):
+    from forward.journal_evidence_writer_v2 import JournalEvidenceWriterV2
+    writer = JournalEvidenceWriterV2(tmp_path / "journal-v2.jsonl")
+    prereg = _writer_preregistration(writer)
+    candidate = _writer_candidate(prereg)
+    candidate["dataset_assignment"]["preregistration_sha256"] = "0" * 64
+    with pytest.raises(ValueError, match="PREREGISTRATION_ID_OR_DIGEST_MISMATCH"):
+        writer.append_candidate(candidate)
 
 
 def test_v2_writer_rejects_non_deterministic_second_outcome_id(tmp_path):
     from forward.journal_evidence_writer_v2 import JournalEvidenceWriterV2
-    from forward.journal_evidence_contract_v2 import canonical_record_sha256
-
-    candidate = _candidate()
-    outcome = _outcome(candidate)
-    outcome["candidate_record_sha256"] = canonical_record_sha256(candidate)
+    candidate_writer = JournalEvidenceWriterV2(tmp_path / "journal-v2.jsonl")
+    prereg = _writer_preregistration(candidate_writer)
+    candidate = _writer_candidate(prereg)
+    outcome = _writer_outcome(candidate)
     outcome["event_id"] = "different-outcome-id"
-    writer = JournalEvidenceWriterV2(tmp_path / "journal-v2.jsonl")
-    assert writer.append_candidate(candidate) is True
+    assert candidate_writer.append_candidate(candidate) is True
     with pytest.raises(ValueError, match="DETERMINISTIC_EVENT_ID_REQUIRED"):
-        writer.append_outcome(outcome, candidate_record=candidate)
+        candidate_writer.append_outcome(outcome, candidate_record=candidate)
+
 
 def test_v2_writer_rejects_outcome_before_candidate_is_persisted(tmp_path):
     from forward.journal_evidence_writer_v2 import JournalEvidenceWriterV2
-    from forward.journal_evidence_contract_v2 import canonical_record_sha256
-
-    candidate = _candidate()
-    outcome = _outcome(candidate)
-    outcome["candidate_record_sha256"] = canonical_record_sha256(candidate)
     writer = JournalEvidenceWriterV2(tmp_path / "journal-v2.jsonl")
+    prereg = _writer_preregistration(writer)
+    candidate = _writer_candidate(prereg)
+    outcome = _writer_outcome(candidate)
     with pytest.raises(ValueError, match="CANDIDATE_NOT_APPENDED"):
         writer.append_outcome(outcome, candidate_record=candidate)
 
 
 def test_v2_writer_rejects_outcome_if_persisted_candidate_differs(tmp_path):
     from forward.journal_evidence_writer_v2 import JournalEvidenceWriterV2
-    from forward.journal_evidence_contract_v2 import canonical_record_sha256
-
-    candidate = _candidate()
     writer = JournalEvidenceWriterV2(tmp_path / "journal-v2.jsonl")
+    prereg = _writer_preregistration(writer)
+    candidate = _writer_candidate(prereg)
     assert writer.append_candidate(candidate) is True
     altered = copy.deepcopy(candidate)
     altered["family"]["variant_id"] = "altered-after-capture"
-    outcome = _outcome(altered)
-    outcome["candidate_record_sha256"] = canonical_record_sha256(altered)
+    outcome = _writer_outcome(altered)
     with pytest.raises(ValueError, match="PERSISTED_CANDIDATE_NOT_FOUND_OR_MUTATED"):
         writer.append_outcome(outcome, candidate_record=altered)
 
