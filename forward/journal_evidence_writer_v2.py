@@ -179,6 +179,8 @@ class JournalEvidenceWriterV2:
             if row.get("event_type") == "CANDIDATE"
             and row.get("event_id") == record["candidate_event_id"]
         ]
+        if not matching:
+            raise ValueError("OUTCOME:CANDIDATE_NOT_APPENDED")
         if len(matching) != 1 or canonical_record_sha256(matching[0]) != canonical_record_sha256(candidate_record):
             raise ValueError("OUTCOME:PERSISTED_CANDIDATE_NOT_FOUND_OR_MUTATED")
         expected_event_id = f"outcome-v2:{record['candidate_event_id']}"
