@@ -117,6 +117,12 @@ class JournalEvidenceWriterV2:
                 cost.get("venue") != execution["venue"]
                 or cost.get("instrument") != expected_instrument
                 or cost.get("status") != execution["cost_status"]
+                or cost.get("fee_schedule_sha256") != execution["fee_schedule_sha256"]
+                or cost.get("slippage_model_sha256") != execution["slippage_model_sha256"]
+                or (
+                    execution["cost_status"] == "NOT_APPLICABLE"
+                    and cost.get("not_applicable_reason") != execution.get("not_applicable_reason")
+                )
             ):
                 raise ValueError("EVENT:COST_EVIDENCE_DIFFERS_FROM_PREREGISTRATION")
         if assignment["oos_window_start"] != payload["oos_window"]["start"]:
