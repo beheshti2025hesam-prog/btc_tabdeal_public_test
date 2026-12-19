@@ -74,6 +74,7 @@ def _fixture(tmp_path, *, with_candidate=True):
     prereg_payload = {
         "data_source": {
             "venue": "gateio", "product": "spot", "symbol": "BTC_USDT",
+            "source": "gateio_public_spot",
             "timeframes": ["15m", "1h", "4h"],
             "source_manifest_sha256": manifest_sha,
         },
