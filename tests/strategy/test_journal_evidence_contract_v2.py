@@ -99,6 +99,10 @@ def _outcome(candidate=None):
         "candidate_observed_at": candidate["observed_at"],
         "resolved_at": (NOW + timedelta(hours=4)).isoformat(),
         "outcome_class": "TRADE_SUCCESS",
+        "outcome_semantics": "PAPER_FILL_CONFIRMED",
+        "paper_fill_confirmed": True,
+        "performance_eligible": False,
+        "training_label_eligible": False,
         "outcome_snapshot": _snapshot("outcome-snapshot"),
         "resolution_evidence": [_snapshot("closed-outcome-candle")],
         "cost_evidence": _cost(),
@@ -292,3 +296,45 @@ def test_outcome_rejects_candidate_payload_digest_mismatch():
     changed["family"]["variant_id"] = "tampered-variant"
     with pytest.raises(ValueError, match="CANDIDATE_RECORD_DIGEST_MISMATCH"):
         validate_outcome_record(outcome, candidate_record=changed)
+
+def test_shadow_outcome_cannot_be_counted_as_paper_performance():
+    candidate = _candidate()
+    outcome = _outcome(candidate)
+    from forward.journal_evidence_contract_v2 import canonical_record_sha256
+    outcome["candidate_record_sha256"] = canonical_record_sha256(candidate)
+    outcome["outcome_semantics"] = "SHADOW_OHLC_RESEARCH_PROXY"
+    outcome["paper_fill_confirmed"] = False
+    outcome["performance_eligible"] = True
+    with pytest.raises(ValueError, match="NON_PAPER_EVENT_CANNOT_QUALIFY"):
+        validate_outcome_record(outcome, candidate_record=candidate)
+
+
+def test_confirmed_paper_fill_requires_verified_cost_evidence():
+    candidate = _candidate()
+    outcome = _outcome(candidate)
+    from forward.journal_evidence_contract_v2 import canonical_record_sha256
+    outcome["candidate_record_sha256"] = canonical_record_sha256(candidate)
+    outcome["cost_evidence"]["status"] = "UNVERIFIED"
+    outcome["cost_evidence"]["fee_schedule_sha256"] = None
+    outcome["cost_evidence"]["slippage_model_sha256"] = None
+    with pytest.raises(ValueError, match="PAPER_FILL_REQUIRES_VERIFIED_COSTS"):
+        validate_outcome_record(outcome, candidate_record=candidate)
+
+
+def test_blocked_outcome_must_be_counterfactual_research_only():
+    candidate = _candidate()
+    outcome = _outcome(candidate)
+    from forward.journal_evidence_contract_v2 import canonical_record_sha256
+    outcome["candidate_record_sha256"] = canonical_record_sha256(candidate)
+    outcome["outcome_class"] = "BLOCKED"
+    with pytest.raises(ValueError, match="BLOCKED_MUST_BE_COUNTERFACTUAL"):
+        validate_outcome_record(outcome, candidate_record=candidate)
+
+
+def test_not_applicable_costs_require_explicit_rationale():
+    candidate = _candidate()
+    candidate["cost_evidence"]["status"] = "NOT_APPLICABLE"
+    candidate["cost_evidence"]["fee_schedule_sha256"] = None
+    candidate["cost_evidence"]["slippage_model_sha256"] = None
+    with pytest.raises(ValueError, match="not_applicable_reason"):
+        validate_candidate_record(candidate)
