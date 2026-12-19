@@ -395,18 +395,6 @@ def validate_candidate_record(record: Mapping[str, Any]) -> None:
             raise ValueError(f"gate_evidence.{name}:STATUS_AND_SNAPSHOT_REQUIRED")
         _text(gate["status"], f"gate_evidence.{name}.status")
         _snapshot(gate["evidence_snapshot"], f"gate_evidence.{name}.evidence_snapshot", recorded)
-    family_evaluations = _require_mapping(item["family_evaluations"], "family_evaluations")
-    _required(
-        family_evaluations,
-        {"strategy_proposal", "paper_lane", "stage_attribution", "consensus", "evidence_snapshot"},
-        "family_evaluations",
-    )
-    _require_mapping(family_evaluations["strategy_proposal"], "family_evaluations.strategy_proposal")
-    _require_mapping(family_evaluations["paper_lane"], "family_evaluations.paper_lane")
-    if not isinstance(family_evaluations["stage_attribution"], list):
-        raise ValueError("family_evaluations.stage_attribution:MUST_BE_ARRAY")
-    _require_mapping(family_evaluations["consensus"], "family_evaluations.consensus")
-    _snapshot(family_evaluations["evidence_snapshot"], "family_evaluations.evidence_snapshot", recorded)
     _snapshot(item["market_snapshot"], "market_snapshot", recorded)
     raw_inputs = item["raw_inputs"]
     if not isinstance(raw_inputs, list) or not raw_inputs:
@@ -438,6 +426,18 @@ def validate_no_trade_record(record: Mapping[str, Any]) -> None:
             raise ValueError(f"gate_evidence.{name}:STATUS_AND_SNAPSHOT_REQUIRED")
         _text(gate["status"], f"gate_evidence.{name}.status")
         _snapshot(gate["evidence_snapshot"], f"gate_evidence.{name}.evidence_snapshot", recorded)
+    family_evaluations = _require_mapping(item["family_evaluations"], "family_evaluations")
+    _required(
+        family_evaluations,
+        {"strategy_proposal", "paper_lane", "stage_attribution", "consensus", "evidence_snapshot"},
+        "family_evaluations",
+    )
+    _require_mapping(family_evaluations["strategy_proposal"], "family_evaluations.strategy_proposal")
+    _require_mapping(family_evaluations["paper_lane"], "family_evaluations.paper_lane")
+    if not isinstance(family_evaluations["stage_attribution"], list):
+        raise ValueError("family_evaluations.stage_attribution:MUST_BE_ARRAY")
+    _require_mapping(family_evaluations["consensus"], "family_evaluations.consensus")
+    _snapshot(family_evaluations["evidence_snapshot"], "family_evaluations.evidence_snapshot", recorded)
     _snapshot(item["market_snapshot"], "market_snapshot", recorded)
     raw_inputs = item["raw_inputs"]
     if not isinstance(raw_inputs, list) or not raw_inputs:
