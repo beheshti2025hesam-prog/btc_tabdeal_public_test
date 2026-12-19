@@ -198,7 +198,7 @@ def evaluate_mother_family_results(
         timeframe=SETUP_TIMEFRAME, regime=regime,
     )
     trend_family_id = TREND_BREAKOUT_V2.family_id
-    trend_family_version = TREND_BREAKOUT_V2.family_version
+    trend_family_version = TREND_BREAKOUT_V2.version
     trend_engine_emitted = trend_proposal.decision in ("LONG", "SHORT") and trend_proposal.direction in ("LONG", "SHORT")
     trend_route_eligible = trend_route.family_id == trend_family_id
     trend_evidence = {
