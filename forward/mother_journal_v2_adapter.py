@@ -386,6 +386,33 @@ def _family_evaluation_payload(mother_event: Mapping[str, Any]) -> dict[str, Any
     }
 
 
+def _validate_family_result_roster(
+    family_evaluations: Mapping[str, Any],
+    preregistration_payload: Mapping[str, Any],
+) -> None:
+    family_rows = family_evaluations.get("family_result_roster", [])
+    if not isinstance(family_rows, list):
+        raise ValueError("MOTHER_FAMILY_RESULT_ROSTER_INVALID")
+    preregistered = preregistration_payload.get("families", [])
+    if not isinstance(preregistered, list):
+        raise ValueError("MOTHER_PREREGISTERED_FAMILY_ROSTER_INVALID")
+    for row in family_rows:
+        if not isinstance(row, Mapping):
+            raise ValueError("MOTHER_FAMILY_RESULT_ROSTER_ROW_INVALID")
+        family_id = row.get("family_id")
+        family_version = row.get("family_version")
+        variant_id = row.get("variant_id")
+        if not any(
+            isinstance(registered, Mapping)
+            and registered.get("family_id") == family_id
+            and registered.get("family_version") == family_version
+            and isinstance(registered.get("variant_ids"), list)
+            and variant_id in registered["variant_ids"]
+            for registered in preregistered
+        ):
+            raise ValueError("MOTHER_FAMILY_VARIANT_NOT_IN_PREREGISTERED_ROSTER")
+
+
 def build_mother_v2_records(
     mother_event: Mapping[str, Any],
     *,
@@ -621,6 +648,7 @@ def build_mother_v2_records(
 
     if decision == "NO_TRADE":
         family_evaluations = _family_evaluation_payload(mother_event)
+        _validate_family_result_roster(family_evaluations, prereg_payload)
         family_evaluations["evidence_snapshot"] = _write_artifact(
             artifacts,
             artifact_id=f"{event_token}-family-evaluations",
