@@ -96,6 +96,7 @@ def _outcome(candidate=None):
         "recorded_at": (NOW + timedelta(hours=4)).isoformat(),
         "candidate_event_id": candidate["event_id"],
         "candidate_record_sha256": HASH,
+        "candidate_observed_at": candidate["observed_at"],
         "resolved_at": (NOW + timedelta(hours=4)).isoformat(),
         "outcome_class": "TRADE_SUCCESS",
         "outcome_snapshot": _snapshot("outcome-snapshot"),
@@ -248,3 +249,25 @@ def test_v2_validator_does_not_mutate_input_record():
     before = copy.deepcopy(candidate)
     validate_candidate_record(candidate)
     assert candidate == before
+
+def test_outcome_can_resolve_after_oos_window_without_relabelling_candidate():
+    candidate = _candidate()
+    outcome = _outcome(candidate)
+    outcome["resolved_at"] = (NOW + timedelta(days=31)).isoformat()
+    outcome["recorded_at"] = outcome["resolved_at"]
+    outcome["outcome_snapshot"]["captured_at"] = outcome["recorded_at"]
+    outcome["resolution_evidence"][0]["captured_at"] = outcome["recorded_at"]
+    outcome["cost_evidence"]["captured_at"] = outcome["recorded_at"]
+    outcome["cost_evidence"]["evidence_snapshot"]["captured_at"] = outcome["recorded_at"]
+    validate_outcome_record(outcome)
+
+
+def test_contract_json_and_runtime_required_fields_stay_in_sync():
+    import json
+    from pathlib import Path
+    from forward.journal_evidence_contract_v2 import CANDIDATE_REQUIRED, OUTCOME_REQUIRED
+    contract = json.loads(
+        (Path(__file__).parents[2] / "forward" / "journal_evidence_contract_v2.json").read_text()
+    )
+    assert set(contract["event_types"]["CANDIDATE"]["required_fields"]) == CANDIDATE_REQUIRED
+    assert set(contract["event_types"]["OUTCOME"]["required_fields"]) == OUTCOME_REQUIRED
