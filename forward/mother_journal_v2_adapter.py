@@ -326,6 +326,22 @@ def _gate_snapshots(
     return result
 
 
+def _family_evaluation_payload(mother_event: Mapping[str, Any]) -> dict[str, Any]:
+    gate = mother_event.get("gate_evidence")
+    if not isinstance(gate, Mapping):
+        raise ValueError("MOTHER_GATE_EVIDENCE_MISSING")
+    proposal = gate.get("strategy_proposal")
+    lane = gate.get("strategy_family_paper_lane")
+    stages = gate.get("stages")
+    consensus = gate.get("consensus")
+    return {
+        "strategy_proposal": dict(proposal) if isinstance(proposal, Mapping) else {},
+        "paper_lane": dict(lane) if isinstance(lane, Mapping) else {},
+        "stage_attribution": [dict(row) for row in stages if isinstance(row, Mapping)] if isinstance(stages, list) else [],
+        "consensus": dict(consensus) if isinstance(consensus, Mapping) else {},
+    }
+
+
 def build_mother_v2_records(
     mother_event: Mapping[str, Any],
     *,
@@ -560,10 +576,18 @@ def build_mother_v2_records(
         raise ValueError("DIRECTIONAL_MOTHER_DECISION_WITHOUT_FAMILY_CANDIDATE")
 
     if decision == "NO_TRADE":
+        family_evaluations = _family_evaluation_payload(mother_event)
+        family_evaluations["evidence_snapshot"] = _write_artifact(
+            artifacts,
+            artifact_id=f"{event_token}-family-evaluations",
+            captured_at=observed_at,
+            payload=family_evaluations,
+        )
         no_trade = {
             **common,
             "event_id": f"no-trade-v2:{event_token}",
             "event_type": "NO_TRADE",
+            "family_evaluations": family_evaluations,
         }
         result.append(no_trade)
     if not result:
