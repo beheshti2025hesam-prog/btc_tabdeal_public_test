@@ -549,6 +549,9 @@ class SignalSpecialistV1:
         proposal = self.market.ensure_proposal()
         lane_builder = getattr(self.market, "ensure_family_paper_lane", None)
         lane = lane_builder(context.get("news_context")) if callable(lane_builder) else {}
+        family_batch_builder = getattr(self.market, "ensure_mother_family_results", None)
+        family_batch = family_batch_builder() if callable(family_batch_builder) else None
+        family_batch_error = getattr(self.market, "mother_family_result_error", None)
         selected = lane.get("selected_candidate") if isinstance(lane, Mapping) else None
         if isinstance(selected, Mapping):
             direction = selected.get("direction") if selected.get("direction") in ("LONG", "SHORT") else "NONE"
@@ -560,6 +563,8 @@ class SignalSpecialistV1:
                 "checks": {"indicator_family": "PASS", "family_candidate": "PASS"},
                 "policy_version": LANE_VERSION, "strategy_family_paper_lane": lane,
                 "legacy_breakout_policy": proposal.as_dict(),
+                "mother_family_evaluation_batch": family_batch,
+                "mother_family_evaluation_error": family_batch_error,
             }
             reasons = tuple(selected.get("reason_codes", ()))
         else:
@@ -569,11 +574,19 @@ class SignalSpecialistV1:
                 "stop_loss": proposal.stop_loss, "take_profit": proposal.take_profit,
                 "rr": proposal.rr, "checks": dict(proposal.checks),
                 "strategy_family_paper_lane": lane,
+                "mother_family_evaluation_batch": family_batch,
+                "mother_family_evaluation_error": family_batch_error,
             }
             reasons = tuple(proposal.reasons)
+        family_batch_ref = (
+            "mother_family_evaluation_batch_sha256:" + _canonical_hash(family_batch)
+            if isinstance(family_batch, Mapping)
+            else "mother_family_evaluation_unavailable:" + _canonical_hash({"error": family_batch_error})
+        )
         refs = _unique((*self.market.batch_refs(),
                         "strategy_proposal_sha256:" + _canonical_hash(proposal.as_dict()),
-                        "strategy_family_paper_lane_sha256:" + _canonical_hash(lane)))
+                        "strategy_family_paper_lane_sha256:" + _canonical_hash(lane),
+                        family_batch_ref))
         return AgentResult(self.name, "PASS", reasons, refs, payload, self.VERSION)
 
 
@@ -725,9 +738,65 @@ class DecisionSpecialistV1:
         decision["paper_execution_gate"] = self.market.paper_execution_gate()
         lane_builder = getattr(self.market, "ensure_family_paper_lane", None)
         lane = lane_builder(context.get("news_context")) if callable(lane_builder) else {}
+        arbitration_builder = getattr(self.market, "ensure_mother_family_arbitration", None)
+        arbitration = (
+            arbitration_builder(context) if callable(arbitration_builder)
+            else {"status": "BLOCKED", "decision": {"decision_class": "NO_TRADE",
+                 "reason_codes": ["MOTHER_FAMILY_ARBITRATION_UNAVAILABLE"]}}
+        )
+        arbitration_decision = arbitration.get("decision", {}) if isinstance(arbitration, Mapping) else {}
+        decision_class = arbitration_decision.get("decision_class")
+        decision["mother_family_arbitration"] = arbitration
         decision["strategy_family_paper_lane"] = lane
+        arbitration_reasons = arbitration_decision.get("reason_codes", [])
+        if decision_class == "PAPER_CANDIDATE":
+            packet = arbitration.get("arbitration_input", {}) if isinstance(arbitration, Mapping) else {}
+            selected_hash = arbitration_decision.get("selected_family_result_sha256")
+            family_rows = packet.get("family_results", []) if isinstance(packet, Mapping) else []
+            selected = next((row for row in family_rows
+                             if isinstance(row, Mapping) and row.get("result_sha256") == selected_hash), None)
+            if selected is None:
+                decision_class = "BLOCKED"
+                arbitration_reasons = ["MOTHER_SELECTED_FAMILY_RESULT_UNAVAILABLE"]
+            else:
+                geometry = selected.get("geometry", {})
+                decision.update({
+                    "decision": selected.get("direction"),
+                    "direction": selected.get("direction"),
+                    "entry": geometry.get("entry"),
+                    "stop_loss": geometry.get("stop_loss"),
+                    "take_profit": geometry.get("take_profit"),
+                    "rr": geometry.get("rr"),
+                    "family_id": selected.get("family_id"),
+                    "family_version": selected.get("family_version"),
+                    "variant_id": selected.get("variant_id"),
+                    "execution_enabled": False,
+                    "orders_placed": False,
+                })
+        if decision_class != "PAPER_CANDIDATE":
+            decision.update({
+                "decision": "NO_TRADE",
+                "direction": "NONE",
+                "execution_enabled": False,
+                "orders_placed": False,
+            })
+            existing_reasons = decision.get("reasons", [])
+            existing_reasons = existing_reasons if isinstance(existing_reasons, list) else []
+            decision["reasons"] = list(dict.fromkeys([
+                *existing_reasons,
+                *(item for item in arbitration_reasons if isinstance(item, str)),
+            ]))
+        decision["mother_family_decision_class"] = decision_class or "BLOCKED"
+        arbitration_packet = arbitration.get("arbitration_input", {}) if isinstance(arbitration, Mapping) else {}
+        arbitration_digest = arbitration_packet.get("arbitration_input_sha256") if isinstance(arbitration_packet, Mapping) else None
+        arbitration_ref = (
+            "mother_family_arbitration_input_sha256:" + arbitration_digest
+            if isinstance(arbitration_digest, str) else
+            "mother_family_arbitration_status_sha256:" + _canonical_hash(arbitration)
+        )
         refs = _unique((*self.market.batch_refs(),
                         "strategy_family_paper_lane_sha256:" + _canonical_hash(lane),
+                        arbitration_ref,
                         "final_gate_sha256:" + _canonical_hash(decision)))
         return AgentResult(
             self.name, "DECIDED", tuple(decision.get("reasons", [])), refs,
