@@ -75,6 +75,7 @@ def _preregistration_payload(now=NOW):
             "venue": "gateio",
             "product": "spot",
             "symbol": "BTC_USDT",
+            "source": "gateio_public_spot",
             "timeframes": ["15m", "1h", "4h", "1m"],
             "source_manifest_sha256": HASH,
         },
@@ -244,7 +245,7 @@ def test_each_preregistration_payload_field_is_enforced(field):
 
 
 @pytest.mark.parametrize("field", [
-    "venue", "product", "symbol", "timeframes", "source_manifest_sha256",
+    "venue", "product", "symbol", "source", "timeframes", "source_manifest_sha256",
 ])
 def test_each_preregistration_data_source_field_is_enforced(field):
     record = _preregistration_record()
