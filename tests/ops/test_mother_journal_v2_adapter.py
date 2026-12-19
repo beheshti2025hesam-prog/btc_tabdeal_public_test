@@ -270,6 +270,24 @@ def test_mother_v2_adapter_rejects_raw_batch_hash_drift_before_journal_append(tm
     assert len(v2_path.read_text().splitlines()) == 1
 
 
+def test_mother_v2_adapter_preserves_missing_market_evidence_for_no_trade(tmp_path):
+    data_root, v2_path, prereg, mother, artifacts = _fixture(tmp_path, with_candidate=False)
+    mother["gate_evidence"]["market_data_provenance"] = None
+    result = capture_mother_event_v2(
+        mother, data_root=data_root, v2_journal_path=v2_path,
+        artifact_root=artifacts, preregistration_id="mother-adapter-test",
+    )
+    rows = [json.loads(line) for line in v2_path.read_text().splitlines()]
+    no_trade = rows[-1]
+    assert result["status"] == "RECORDED"
+    assert no_trade["event_type"] == "NO_TRADE"
+    assert len(no_trade["raw_inputs"]) == 1
+    artifact_path = Path(no_trade["raw_inputs"][0]["locator"].replace("file://", ""))
+    artifact = json.loads(artifact_path.read_text())
+    assert artifact["payload"]["status"] == "UNAVAILABLE"
+    assert artifact["payload"]["raw_candles_included"] is False
+
+
 def test_mother_v2_adapter_rejects_unregistered_variant(tmp_path):
     data_root, v2_path, prereg, mother, artifacts = _fixture(tmp_path)
     mother["gate_evidence"]["strategy_family_paper_lane"]["selected_candidate"]["variant_id"] = "unregistered-variant"
