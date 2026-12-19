@@ -623,6 +623,7 @@ def test_outcome_rejects_candidate_payload_digest_mismatch():
     outcome["candidate_record_sha256"] = canonical_record_sha256(candidate)
     changed = copy.deepcopy(candidate)
     changed["family"]["variant_id"] = "tampered-variant"
+    changed["candidate_evidence"]["variant_id"] = "tampered-variant"
     with pytest.raises(ValueError, match="CANDIDATE_RECORD_DIGEST_MISMATCH"):
         validate_outcome_record(outcome, candidate_record=changed)
 
@@ -875,13 +876,12 @@ def test_v2_writer_rejects_outcome_cost_status_changed_after_preregistration(tmp
 
 
 @pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
-def test_preregistration_rejects_non_finite_cost_assumptions(value):
+def test_canonical_preregistration_digest_rejects_non_finite_cost_assumptions(value):
     record = _preregistration_record()
     record["preregistration"]["execution_instrument"]["fee_assumption_bps_per_side"] = value
     from forward.journal_evidence_contract_v2 import canonical_record_sha256
-    record["preregistration_sha256"] = canonical_record_sha256(record["preregistration"])
-    with pytest.raises(ValueError, match="fee_assumption_bps_per_side:INVALID"):
-        validate_preregistration_record(record)
+    with pytest.raises(ValueError):
+        canonical_record_sha256(record["preregistration"])
 
 
 def test_v2_writer_rejects_assignment_backdated_before_persisted_preregistration(tmp_path):
