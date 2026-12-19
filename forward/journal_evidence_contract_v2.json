@@ -1,0 +1,64 @@
+{
+  "schema": "hes_journal_evidence_contract_v2",
+  "contract_version": "2.0.0",
+  "status": "ADDITIVE_CONTRACT_AND_VALIDATOR",
+  "purpose": "Independent, append-only evidence envelope for Candidate and later Outcome events. V1 is preserved and remains readable without migration.",
+  "compatibility": {
+    "v1_mutation": false,
+    "historical_backfill": false,
+    "retroactive_train_oos_assignment": false,
+    "v1_reader_replacement": false,
+    "execution_authority": false
+  },
+  "event_types": {
+    "CANDIDATE": {
+      "required_fields": [
+        "schema", "contract_version", "event_id", "event_type", "recorded_at",
+        "observed_at", "symbol", "timeframe", "source", "family",
+        "mother_decision", "gate_evidence", "market_snapshot", "raw_inputs",
+        "cost_evidence", "dataset_assignment", "source_manifest_sha256"
+      ],
+      "family_required": ["family_id", "family_version", "variant_id"],
+      "mother_decision_required": ["decision_id", "decision_class", "decision_sha256"],
+      "decision_class": ["APPROVED", "BLOCKED", "NO_TRADE"],
+      "gate_evidence_required": ["news", "confirmation", "risk"],
+      "gate_item_required": ["status", "evidence_snapshot"]
+    },
+    "OUTCOME": {
+      "required_fields": [
+        "schema", "contract_version", "event_id", "event_type", "recorded_at",
+        "candidate_event_id", "candidate_record_sha256", "resolved_at",
+        "outcome_class", "outcome_snapshot", "resolution_evidence",
+        "cost_evidence", "dataset_assignment", "candidate_assignment_sha256",
+        "source_manifest_sha256"
+      ],
+      "outcome_class": ["TRADE_SUCCESS", "TRADE_FAILURE", "TRADE_NEUTRAL", "BLOCKED"]
+    }
+  },
+  "snapshot_required": ["artifact_id", "sha256", "captured_at", "media_type", "locator"],
+  "cost_evidence_required": [
+    "status", "venue", "instrument", "method", "captured_at", "evidence_snapshot",
+    "fee_schedule_sha256", "slippage_model_sha256"
+  ],
+  "cost_status": ["VERIFIED", "UNVERIFIED", "NOT_APPLICABLE"],
+  "train_oos_assignment_required": [
+    "role", "preregistration_id", "preregistration_sha256", "assigned_at",
+    "window_start", "window_end", "purge_gap_seconds", "assignment_sha256"
+  ],
+  "train_oos_roles": ["TRAIN", "OOS", "QUARANTINED"],
+  "invariants": [
+    "Every Candidate and Outcome is a separate immutable event with a unique event_id.",
+    "A Candidate captures its market snapshot, raw inputs, Mother decision, News, Confirmation and Risk evidence at record time.",
+    "Every snapshot has a stable artifact_id, SHA-256, capture timestamp, media type and resolvable locator.",
+    "Evidence captured after recorded_at is rejected.",
+    "Outcome references the exact Candidate event ID and immutable Candidate record digest; it never edits the Candidate.",
+    "Outcome repeats the original TRAIN/OOS assignment digest; a changed assignment is rejected.",
+    "TRAIN/OOS assignment is preregistered and timestamped before the Candidate observation; out-of-window observations are rejected.",
+    "Historical rows without contemporaneous evidence are not backfilled, relabelled or promoted into V2.",
+    "Cost evidence is always captured. UNVERIFIED costs cannot be represented as verified; VERIFIED requires fee-schedule and slippage-model hashes.",
+    "NOT_APPLICABLE costs require a captured evidence artifact and explicit rationale in the evidence payload.",
+    "Unknown, missing, malformed, future-dated or conflicting required evidence fails closed.",
+    "The contract and validator do not create candidates, approve gates, authorize Paper, place orders, or change strategy thresholds.",
+    "V1 files and records remain untouched; V2 is additive and independently versioned."
+  ]
+}
