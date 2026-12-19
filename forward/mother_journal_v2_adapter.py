@@ -139,7 +139,7 @@ def _read_exact_market_batches(
     observed_s = int(observed.timestamp())
     stage_rows = gate.get("stages", []) if isinstance(gate.get("stages"), list) else []
     one_minute_hashes = {
-        ref.split(":", 2)[2]
+        ref.rsplit(":", 1)[1]
         for stage in stage_rows if isinstance(stage, Mapping)
         for ref in (stage.get("evidence_refs", []) if isinstance(stage.get("evidence_refs"), list) else [])
         if isinstance(ref, str) and ref.startswith("market_batch:1m:sha256:")
