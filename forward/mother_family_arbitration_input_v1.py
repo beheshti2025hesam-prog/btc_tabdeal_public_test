@@ -144,13 +144,16 @@ def validate_mother_arbitration_decision(
         if selected not in candidates:
             return False, "MOTHER_SELECTED_NON_CANDIDATE_RESULT"
         chosen = next(item for item in packet["family_results"] if item["result_sha256"] == selected)
-        if chosen.get("evidence", {}).get("candidate_generation_authorized") is not True:
+        chosen_evidence = chosen.get("evidence", {})
+        if (chosen_evidence.get("candidate_generation_authorized") is not True
+                or chosen_evidence.get("research_only") is True):
             return False, "FAMILY_CANDIDATE_NOT_AUTHORIZED_FOR_PAPER_LANE"
         gates = decision.get("gate_evidence")
         if not isinstance(gates, Mapping) or any(not isinstance(gates.get(name), Mapping) for name in _GATE_NAMES):
             return False, "MOTHER_CENTRAL_GATE_EVIDENCE_REQUIRED"
         direction = chosen["direction"]
-        if gates["news"].get("status") != "READY":
+        if (gates["news"].get("status") != "READY"
+                or gates["news"].get("veto_flags") not in (None, [], ())):
             return False, "MOTHER_NEWS_VETO"
         if gates["confirmation"].get("status") != f"CONFIRMED_{direction}":
             return False, "MOTHER_CONFIRMATION_VETO"
