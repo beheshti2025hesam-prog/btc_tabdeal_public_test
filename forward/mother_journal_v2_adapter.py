@@ -23,7 +23,7 @@ from .global_market_data_reader_v1 import (
 )
 from .journal_evidence_contract_v2 import canonical_record_sha256
 from .journal_evidence_writer_v2 import JournalEvidenceWriterV2
-from .sealed_jsonl_segments_v1 import read_jsonl_records
+from .sealed_jsonl_segments_v1 import has_sealed_segments, read_jsonl_records
 
 TIMEFRAMES = ("15m", "1h", "4h")
 ARTIFACT_SCHEMA = "hes_journal_evidence_artifact_v2"
@@ -34,6 +34,7 @@ _SOURCE_MANIFEST = {
     "source": SOURCE,
     "symbol": SYMBOL,
     "timeframes": list(TIMEFRAMES),
+    "optional_timeframes": ["1m"],
     "candle_schema": "hes_global_candle_v1",
     "reader_contract": "global_market_data_reader_v1",
     "ledger_paths": {tf: SPECS[tf][1] for tf in TIMEFRAMES},
@@ -136,31 +137,49 @@ def _read_exact_market_batches(
 
     observed = _utc(mother_event.get("observed_at"), "MOTHER_OBSERVED_AT")
     observed_s = int(observed.timestamp())
+    stage_rows = gate.get("stages", []) if isinstance(gate.get("stages"), list) else []
+    one_minute_hashes = {
+        ref.split(":", 2)[2]
+        for stage in stage_rows if isinstance(stage, Mapping)
+        for ref in (stage.get("evidence_refs", []) if isinstance(stage.get("evidence_refs"), list) else [])
+        if isinstance(ref, str) and ref.startswith("market_batch:1m:sha256:")
+    }
+    if len(one_minute_hashes) > 1:
+        raise ValueError("MOTHER_1M_EVIDENCE_HASH_CONFLICT")
+    optional_1m_hash = next(iter(one_minute_hashes), None)
+    timeframes = (*TIMEFRAMES, *(("1m",) if optional_1m_hash else ()))
     raw_artifacts: list[dict[str, Any]] = []
     summaries: dict[str, Any] = {}
-    for timeframe in TIMEFRAMES:
-        detail = timeframe_meta.get(timeframe)
-        if not isinstance(detail, Mapping):
+    for timeframe in timeframes:
+        detail = timeframe_meta.get(timeframe) if timeframe != "1m" else None
+        if timeframe != "1m" and not isinstance(detail, Mapping):
             raise ValueError("MOTHER_TIMEFRAME_PROVENANCE_MISSING:" + timeframe)
-        expected_hash = detail.get("input_batch_sha256")
-        expected_close = detail.get("last_closed_candle_time", detail.get("latest_close_time"))
+        expected_hash = optional_1m_hash if timeframe == "1m" else detail.get("input_batch_sha256")
+        expected_close = None if timeframe == "1m" else detail.get("last_closed_candle_time", detail.get("latest_close_time"))
         if not isinstance(expected_hash, str) or len(expected_hash) != 64:
             raise ValueError("MOTHER_TIMEFRAME_HASH_MISSING:" + timeframe)
-        if isinstance(expected_close, bool) or not isinstance(expected_close, int):
+        if timeframe != "1m" and (isinstance(expected_close, bool) or not isinstance(expected_close, int)):
             raise ValueError("MOTHER_TIMEFRAME_CLOSE_TIME_MISSING:" + timeframe)
         seconds, relative = SPECS[timeframe]
         path = data_root / relative
-        if path.is_symlink() or not path.is_file():
+        try:
+            path.resolve().relative_to(data_root.resolve())
+        except ValueError as exc:
+            raise ValueError("MARKET_LEDGER_PATH_ESCAPES_DATA_ROOT:" + timeframe) from exc
+        if path.is_symlink() or not (path.is_file() or has_sealed_segments(path)):
             raise ValueError("MARKET_LEDGER_UNAVAILABLE:" + timeframe)
         rows = read_jsonl_records(path, limit=5000, allow_final_no_newline=True)
         eligible = [
             row for row in rows
             if isinstance(row, Mapping)
             and type(row.get("close_time")) is int
-            and row["close_time"] <= expected_close
+            and row["close_time"] <= (observed_s if timeframe == "1m" else expected_close)
         ]
-        if not eligible or eligible[-1].get("close_time") != expected_close:
+        if not eligible:
             raise ValueError("EXACT_MOTHER_CANDLE_BATCH_NOT_FOUND:" + timeframe)
+        if timeframe != "1m" and eligible[-1].get("close_time") != expected_close:
+            raise ValueError("EXACT_MOTHER_CANDLE_BATCH_NOT_FOUND:" + timeframe)
+        expected_close = eligible[-1]["close_time"] if timeframe == "1m" else expected_close
         batch = eligible[-240:]
         if len(batch) != 240:
             raise ValueError("EXACT_MOTHER_CANDLE_BATCH_INCOMPLETE:" + timeframe)
