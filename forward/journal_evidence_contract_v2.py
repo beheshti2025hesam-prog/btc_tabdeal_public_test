@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from datetime import datetime
 import re
+import json
+import hashlib
 from typing import Any, Mapping
 
 SCHEMA = "hes_journal_evidence_contract_v2"
@@ -180,11 +182,30 @@ def validate_candidate_record(record: Mapping[str, Any]) -> None:
     _assignment(item["dataset_assignment"], observed, "dataset_assignment")
 
 
-def validate_outcome_record(record: Mapping[str, Any]) -> None:
+def canonical_record_sha256(record: Mapping[str, Any]) -> str:
+    """Digest an exact event payload using stable canonical JSON serialization."""
+    raw = json.dumps(
+        dict(record), sort_keys=True, separators=(",", ":"),
+        ensure_ascii=True, allow_nan=False,
+    ).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def validate_outcome_record(
+    record: Mapping[str, Any], *, candidate_record: Mapping[str, Any]
+) -> None:
     item = _require_mapping(record, "OUTCOME")
     recorded, resolved = _envelope(item, "OUTCOME", OUTCOME_REQUIRED)
     _text(item["candidate_event_id"], "candidate_event_id")
     _hash(item["candidate_record_sha256"], "candidate_record_sha256")
+    candidate = _require_mapping(candidate_record, "candidate_record")
+    validate_candidate_record(candidate)
+    if item["candidate_event_id"] != candidate["event_id"]:
+        raise ValueError("OUTCOME:CANDIDATE_EVENT_ID_MISMATCH")
+    if item["candidate_record_sha256"] != canonical_record_sha256(candidate):
+        raise ValueError("OUTCOME:CANDIDATE_RECORD_DIGEST_MISMATCH")
+    if item["candidate_observed_at"] != candidate["observed_at"]:
+        raise ValueError("OUTCOME:CANDIDATE_OBSERVATION_TIME_MISMATCH")
     _hash(item["candidate_assignment_sha256"], "candidate_assignment_sha256")
     if item["outcome_class"] not in _OUTCOMES:
         raise ValueError("outcome_class:INVALID")
@@ -202,3 +223,5 @@ def validate_outcome_record(record: Mapping[str, Any]) -> None:
     _assignment(assignment, candidate_observed, "dataset_assignment")
     if assignment["assignment_sha256"] != item["candidate_assignment_sha256"]:
         raise ValueError("OUTCOME:TRAIN_OOS_ASSIGNMENT_CHANGED")
+    if assignment != candidate["dataset_assignment"]:
+        raise ValueError("OUTCOME:TRAIN_OOS_ASSIGNMENT_PAYLOAD_CHANGED")
