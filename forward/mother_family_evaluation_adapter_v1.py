@@ -181,6 +181,10 @@ def evaluate_mother_family_results(
         snapshots["15m"], snapshots["1h"], snapshots["4h"], close=close,
     )
     results: list[dict[str, Any]] = []
+    variant_counts = {variant: sum(1 for item in indicator_candidates if item.variant_id == variant)
+                      for variant in INDICATOR_VARIANTS}
+    if any(count > 1 for count in variant_counts.values()):
+        raise ValueError("DUPLICATE_INDICATOR_VARIANT_OUTPUT")
     for variant in INDICATOR_VARIANTS:
         candidate = next((item for item in indicator_candidates if item.variant_id == variant), None)
         variant_evidence = {
@@ -189,8 +193,12 @@ def evaluate_mother_family_results(
                 "family_id": INDICATOR_FAMILY_ID, "family_version": INDICATOR_FAMILY_VERSION,
                 "engine_id": ENGINE_ID_INDICATOR, "variant_id": variant,
             },
-            "variant_output_count": sum(1 for item in indicator_candidates if item.variant_id == variant),
+            "            "variant_output_count": variant_counts[variant],
         }
+        if candidate is not None and trend_route_reason:
+            candidate = None
+            variant_evidence["engine_emitted_candidate"] = True
+            variant_evidence["candidate_rejected_by_route"] = True
         if candidate is None:
             gate = "REGIME" if regime in ("UNKNOWN", "TRANSITION") or trend_route_reason else "SETUP"
             reason = trend_route_reason or "NO_VARIANT_CANDIDATE_EMITTED"
