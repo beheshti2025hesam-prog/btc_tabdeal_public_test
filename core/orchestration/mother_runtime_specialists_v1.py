@@ -616,6 +616,14 @@ class SignalSpecialistV1:
         family_batch_builder = getattr(self.market, "ensure_mother_family_results", None)
         family_batch = family_batch_builder() if callable(family_batch_builder) else None
         family_batch_error = getattr(self.market, "mother_family_result_error", None)
+        family_batch_summary = {
+            "status": "READY" if isinstance(family_batch, Mapping) else "BLOCKED",
+            "family_result_count": family_batch.get("family_result_count", 0)
+            if isinstance(family_batch, Mapping) else 0,
+            "input_manifest_sha256": family_batch.get("input_manifest_sha256")
+            if isinstance(family_batch, Mapping) else None,
+            "reason": family_batch_error,
+        }
         selected = lane.get("selected_candidate") if isinstance(lane, Mapping) else None
         if isinstance(selected, Mapping):
             direction = selected.get("direction") if selected.get("direction") in ("LONG", "SHORT") else "NONE"
@@ -627,7 +635,7 @@ class SignalSpecialistV1:
                 "checks": {"indicator_family": "PASS", "family_candidate": "PASS"},
                 "policy_version": LANE_VERSION, "strategy_family_paper_lane": lane,
                 "legacy_breakout_policy": proposal.as_dict(),
-                "mother_family_evaluation_batch": family_batch,
+                "mother_family_evaluation": family_batch_summary,
                 "mother_family_evaluation_error": family_batch_error,
             }
             reasons = tuple(selected.get("reason_codes", ()))
