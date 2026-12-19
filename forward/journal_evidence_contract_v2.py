@@ -210,6 +210,16 @@ def validate_outcome_record(
     if item["candidate_observed_at"] != candidate["observed_at"]:
         raise ValueError("OUTCOME:CANDIDATE_OBSERVATION_TIME_MISMATCH")
     _hash(item["candidate_assignment_sha256"], "candidate_assignment_sha256")
+    candidate_observed = _time(item["candidate_observed_at"], "candidate_observed_at")
+    if candidate_observed > resolved:
+        raise ValueError("OUTCOME:RESOLVED_BEFORE_CANDIDATE")
+    assignment = item["dataset_assignment"]
+    _assignment(assignment, candidate_observed, "dataset_assignment")
+    if assignment["assignment_sha256"] != item["candidate_assignment_sha256"]:
+        raise ValueError("OUTCOME:TRAIN_OOS_ASSIGNMENT_CHANGED")
+    if assignment != candidate["dataset_assignment"]:
+        raise ValueError("OUTCOME:TRAIN_OOS_ASSIGNMENT_PAYLOAD_CHANGED")
+    _cost(item["cost_evidence"], recorded, "cost_evidence")
     if item["outcome_class"] not in _OUTCOMES:
         raise ValueError("outcome_class:INVALID")
     semantics = item["outcome_semantics"]
@@ -238,13 +248,3 @@ def validate_outcome_record(
         raise ValueError("resolution_evidence:NONEMPTY_LIST_REQUIRED")
     for index, raw in enumerate(evidence):
         _snapshot(raw, f"resolution_evidence[{index}]", recorded)
-    _cost(item["cost_evidence"], recorded, "cost_evidence")
-    candidate_observed = _time(item["candidate_observed_at"], "candidate_observed_at")
-    if candidate_observed > resolved:
-        raise ValueError("OUTCOME:RESOLVED_BEFORE_CANDIDATE")
-    assignment = item["dataset_assignment"]
-    _assignment(assignment, candidate_observed, "dataset_assignment")
-    if assignment["assignment_sha256"] != item["candidate_assignment_sha256"]:
-        raise ValueError("OUTCOME:TRAIN_OOS_ASSIGNMENT_CHANGED")
-    if assignment != candidate["dataset_assignment"]:
-        raise ValueError("OUTCOME:TRAIN_OOS_ASSIGNMENT_PAYLOAD_CHANGED")
