@@ -23,7 +23,7 @@ _COST_STATES = {"VERIFIED", "UNVERIFIED", "NOT_APPLICABLE"}
 
 CANDIDATE_REQUIRED = {
     "schema", "contract_version", "event_id", "event_type", "recorded_at",
-    "observed_at", "symbol", "timeframe", "source", "family",
+    "observed_at", "symbol", "timeframe", "source", "family", "candidate_evidence",
     "mother_decision", "gate_evidence", "market_snapshot", "raw_inputs",
     "cost_evidence", "dataset_assignment", "source_manifest_sha256",
 }
@@ -316,6 +316,32 @@ def validate_candidate_record(record: Mapping[str, Any]) -> None:
     _required(family, FAMILY_REQUIRED, "family")
     for key in FAMILY_REQUIRED:
         _text(family[key], f"family.{key}")
+    candidate_evidence = _require_mapping(item["candidate_evidence"], "candidate_evidence")
+    _required(
+        candidate_evidence,
+        {
+            "event_id", "variant_id", "direction", "reference_price",
+            "stop_loss", "take_profit", "rr", "entry_semantics",
+            "confirmation", "risk", "regime_consensus", "strategy_family_route",
+            "paper_candidate_generation_authorized", "decision_authority",
+            "risk_gate_bypass", "execution_enabled", "orders_placed",
+        },
+        "candidate_evidence",
+    )
+    for key in ("event_id", "variant_id", "entry_semantics"):
+        _text(candidate_evidence[key], f"candidate_evidence.{key}")
+    if candidate_evidence["direction"] not in {"LONG", "SHORT"}:
+        raise ValueError("candidate_evidence.direction:INVALID")
+    if candidate_evidence["variant_id"] != family["variant_id"]:
+        raise ValueError("candidate_evidence.VARIANT_ID_MISMATCH")
+    for key in ("paper_candidate_generation_authorized",):
+        if candidate_evidence[key] is not True:
+            raise ValueError(f"candidate_evidence.{key}:MUST_BE_TRUE")
+    for key in ("decision_authority", "risk_gate_bypass", "execution_enabled", "orders_placed"):
+        if candidate_evidence[key] is not False:
+            raise ValueError(f"candidate_evidence.{key}:MUST_BE_FALSE")
+    for key in ("confirmation", "risk", "regime_consensus", "strategy_family_route"):
+        _require_mapping(candidate_evidence[key], f"candidate_evidence.{key}")
     decision = _require_mapping(item["mother_decision"], "mother_decision")
     for key in ("decision_id", "decision_class", "decision_sha256"):
         if key not in decision:
