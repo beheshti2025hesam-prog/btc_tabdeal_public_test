@@ -437,6 +437,20 @@ def test_mother_v2_no_trade_artifact_preserves_complete_family_arbitration_roste
         "execution_enabled": False,
         "orders_placed": False,
     }
+    for family_row in packet_base["family_results"]:
+        family_row.pop("result_sha256")
+        family_row["result_sha256"] = canonical_record_sha256(family_row)
+    packet_base["candidate_result_sha256s"] = [
+        row["result_sha256"] for row in packet_base["family_results"]
+        if row["state"] == "CANDIDATE"
+    ]
+    packet_base["no_trade_result_sha256s"] = [
+        row["result_sha256"] for row in packet_base["family_results"]
+        if row["state"] == "NO_TRADE"
+    ]
+    consumed_family_hashes = [
+        row["result_sha256"] for row in packet_base["family_results"]
+    ]
     packet = {
         **packet_base,
         "arbitration_input_sha256": canonical_record_sha256(packet_base),
@@ -448,7 +462,7 @@ def test_mother_v2_no_trade_artifact_preserves_complete_family_arbitration_roste
         "decision": {
             "decision_class": "NO_TRADE",
             "reason_codes": ["NO_FAMILY_CANDIDATE_HAS_MOTHER_PAPER_AUTHORITY"],
-            "consumed_family_result_sha256s": ["a" * 64, "b" * 64],
+            "consumed_family_result_sha256s": consumed_family_hashes,
             "selected_family_result_sha256": None,
         },
         "validation": {"status": "VALID", "reason": None},
