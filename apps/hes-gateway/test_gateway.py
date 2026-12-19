@@ -1,6 +1,7 @@
 import importlib.util
 from pathlib import Path
 import unittest
+import re
 import os
 import socket
 import tempfile
@@ -268,6 +269,17 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
         status, login_headers, page = self.request("GET", "/_hes/login", headers={"Sec-Fetch-Site": "none"})
         self.assertEqual(status, 200)
         self.assertIn("رمز عبور".encode("utf-8"), page)
+        self.assertIn(b'id="password-toggle" class="password-toggle" type="button"', page)
+        self.assertIn(b'aria-pressed="false"', page)
+        self.assertIn(b'input.type=visible?"text":"password"', page)
+        login_csp = login_headers.get("Content-Security-Policy", "")
+        nonce_match = re.search(r"script-src 'nonce-([^']+)'", login_csp)
+        script_match = re.search(rb'<script nonce="([^"]+)">', page)
+        self.assertIsNotNone(nonce_match)
+        self.assertIsNotNone(script_match)
+        self.assertEqual(script_match.group(1).decode("ascii"), nonce_match.group(1))
+        self.assertIn("form-action 'self'", login_csp)
+        self.assertIn("frame-ancestors 'none'", login_csp)
         self.assertEqual(login_headers.get("Referrer-Policy"), "same-origin")
         self.assertEqual(login_headers.get("Cache-Control"), "no-store")
 
