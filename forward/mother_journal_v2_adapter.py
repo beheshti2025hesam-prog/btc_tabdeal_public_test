@@ -338,8 +338,20 @@ def build_mother_v2_records(
         raise ValueError("MOTHER_V1_EVENT_SCHEMA_INVALID")
     if mother_event.get("witness_verified") is not True:
         raise ValueError("MOTHER_WITNESS_NOT_VERIFIED")
-    if any(mother_event.get(key) is not False for key in ("execution_enabled", "orders_placed", "outcomes_inferred")):
+    if any(mother_event.get(key) is not False for key in ("execution_enabled", "orders_placed", "outcomes_inferred", "policy_mutation_enabled")):
         raise ValueError("MOTHER_SAFETY_BOUNDARY_VIOLATION")
+    source_hashes = mother_event.get("source_hashes")
+    if not isinstance(source_hashes, Mapping) or any(
+        not isinstance(source_hashes.get(key), str)
+        or len(source_hashes[key]) != 64
+        or any(ch not in "0123456789abcdef" for ch in source_hashes[key])
+        for key in ("mother_snapshot_sha256", "mother_audit_sha256", "mother_trace_id")
+    ):
+        raise ValueError("MOTHER_SOURCE_HASHES_INVALID")
+    if not isinstance(mother_event.get("event_id"), str) or not mother_event["event_id"]:
+        raise ValueError("MOTHER_EVENT_ID_MISSING")
+    if not isinstance(mother_event.get("gate_evidence"), Mapping):
+        raise ValueError("MOTHER_GATE_EVIDENCE_MISSING")
     if mother_event.get("source") != SOURCE or mother_event.get("symbol") != SYMBOL:
         raise ValueError("MOTHER_MARKET_SCOPE_INVALID")
     if mother_event.get("timeframe") != "15m":
@@ -407,7 +419,7 @@ def build_mother_v2_records(
         "schema": "hes_mother_market_snapshot_v2",
         "mother_event_id": mother_event["event_id"],
         "observed_at": observed_at,
-        "mother_snapshot_sha256": mother_event.get("source_hashes", {}).get("mother_snapshot_sha256"),
+        "mother_snapshot_sha256": source_hashes.get("mother_snapshot_sha256"),
         "source_manifest": manifest,
         "source_manifest_sha256": manifest_sha,
         "timeframe_batches": summaries,
