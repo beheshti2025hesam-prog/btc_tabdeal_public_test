@@ -345,6 +345,17 @@ def validate_candidate_record(record: Mapping[str, Any]) -> None:
     route = candidate_evidence["strategy_family_route"]
     if route.get("family_id") != family["family_id"] or route.get("family_version") != family["family_version"]:
         raise ValueError("candidate_evidence.ROUTE_FAMILY_IDENTITY_MISMATCH")
+    if candidate_evidence.get("parent_family_id") not in (None, family["family_id"]):
+        raise ValueError("candidate_evidence.PARENT_FAMILY_IDENTITY_MISMATCH")
+    confirmation = candidate_evidence["confirmation"]
+    risk = candidate_evidence["risk"]
+    consensus = candidate_evidence["regime_consensus"]
+    if confirmation.get("state") != f"CONFIRMED_{candidate_evidence['direction']}":
+        raise ValueError("candidate_evidence.CONFIRMATION_NOT_CONFIRMED")
+    if risk.get("state") != "RISK_APPROVED":
+        raise ValueError("candidate_evidence.RISK_NOT_APPROVED")
+    if consensus.get("status") != "ALIGNED":
+        raise ValueError("candidate_evidence.REGIME_CONSENSUS_NOT_ALIGNED")
     if (
         route.get("paper_candidate_generation_authorized") is not True
         or route.get("candidate_generation_authorized") is not False
@@ -361,6 +372,9 @@ def validate_candidate_record(record: Mapping[str, Any]) -> None:
     entry, stop, target = numeric["reference_price"], numeric["stop_loss"], numeric["take_profit"]
     if not ((stop < entry < target) if candidate_evidence["direction"] == "LONG" else (target < entry < stop)):
         raise ValueError("candidate_evidence.RISK_GEOMETRY_INVALID")
+    expected_rr = abs(target - entry) / abs(entry - stop)
+    if not math.isclose(numeric["rr"], expected_rr, rel_tol=1e-6, abs_tol=1e-6):
+        raise ValueError("candidate_evidence.RR_GEOMETRY_MISMATCH")
     decision = _require_mapping(item["mother_decision"], "mother_decision")
     for key in ("decision_id", "decision_class", "decision_sha256"):
         if key not in decision:
