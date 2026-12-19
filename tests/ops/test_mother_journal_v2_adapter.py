@@ -259,6 +259,11 @@ def test_mother_v2_adapter_records_candidate_and_no_trade_separately(tmp_path):
     assert candidate["family"]["variant_id"] == "trend-breakout-cost-aware"
     assert candidate["mother_decision"]["decision_class"] == "NO_TRADE"
     assert no_trade["mother_decision"]["decision_class"] == "NO_TRADE"
+    family_eval = no_trade["family_evaluations"]
+    assert family_eval["strategy_proposal"]["reason_codes"] == ["NO_CONFIRMED_20_BAR_BREAKOUT"]
+    assert family_eval["paper_lane"]["research_families"]["range_mean_reversion"]["status"] == "NO_CANDIDATE"
+    assert len(family_eval["stage_attribution"]) == 2
+    assert family_eval["evidence_snapshot"]["sha256"]
     assert candidate["cost_evidence"]["status"] == "UNVERIFIED"
     assert candidate["cost_evidence"]["venue"] == "unselected"
     assert len(candidate["raw_inputs"]) == 3
@@ -282,7 +287,7 @@ def test_mother_v2_adapter_replay_is_idempotent_and_artifacts_are_immutable(tmp_
     assert first["status"] == "RECORDED"
     assert second["status"] == "ALREADY_RECORDED"
     assert v2_path.read_bytes() == before
-    assert len(list(artifacts.glob("*.json"))) == 9
+    assert len(list(artifacts.glob("*.json"))) == 10
 
 
 def test_mother_v2_adapter_records_directionless_no_trade_without_fake_family(tmp_path):
