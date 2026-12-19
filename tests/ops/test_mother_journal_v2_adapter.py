@@ -115,12 +115,34 @@ def _fixture(tmp_path, *, with_candidate=True):
     selected = None
     if with_candidate:
         selected = {
+            "schema": "hes_strategy_family_paper_candidate_v1",
             "event_id": "family-paper-test-001",
+            "family_id": "indicator_strategy",
+            "family_version": "hes-indicator-strategy-family-v1.0.0",
+            "parent_family_id": "trend_breakout",
             "variant_id": "trend-breakout-cost-aware",
             "direction": "SHORT",
-            "entry": 100.0,
+            "reference_price": 100.0,
             "stop_loss": 110.0,
             "take_profit": 70.0,
+            "rr": 3.0,
+            "entry_semantics": "CLOSED_15M_REFERENCE_NOT_EXECUTION_FILL",
+            "confirmation": {"state": "CONFIRMED_SHORT", "reason_codes": []},
+            "risk": {"state": "RISK_APPROVED", "reason_codes": []},
+            "regime_consensus": {"status": "ALIGNED", "direction": "SHORT"},
+            "strategy_family_route": {
+                "family_id": "trend_breakout",
+                "family_version": "2.0.0",
+                "paper_candidate_generation_authorized": True,
+                "candidate_generation_authorized": False,
+                "execution_enabled": False,
+                "orders_placed": False,
+            },
+            "paper_candidate_generation_authorized": True,
+            "decision_authority": False,
+            "risk_gate_bypass": False,
+            "execution_enabled": False,
+            "orders_placed": False,
         }
     mother = {
         "schema": "hes_mother_decision_journal_event_v1",
