@@ -102,6 +102,16 @@ class JournalEvidenceWriterV2:
         if assigned < prereg_time or evaluation_started < prereg_time:
             raise ValueError("EVENT:ASSIGNMENT_OR_REPLAY_PRECEDES_PERSISTED_PREREGISTRATION")
         payload = prereg["preregistration"]
+        if record.get("event_type") == "CANDIDATE":
+            family = record.get("family")
+            if not isinstance(family, Mapping) or not any(
+                item.get("family_id") == family.get("family_id")
+                and item.get("family_version") == family.get("family_version")
+                and family.get("variant_id") in item.get("variant_ids", [])
+                for item in payload.get("families", [])
+                if isinstance(item, Mapping)
+            ):
+                raise ValueError("EVENT:FAMILY_VARIANT_NOT_IN_PREREGISTERED_ROSTER")
         data_source = payload["data_source"]
         if record.get("source_manifest_sha256") != data_source["source_manifest_sha256"]:
             raise ValueError("EVENT:SOURCE_MANIFEST_DIFFERS_FROM_PREREGISTRATION")
