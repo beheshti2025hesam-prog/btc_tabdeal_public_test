@@ -45,6 +45,19 @@ class JournalEvidenceWriterV2:
         if not isinstance(preregistration_id, str) or not preregistration_id.strip():
             raise ValueError("PREREGISTRATION:ID_REQUIRED")
         payload = dict(preregistration)
+        payload_sha256 = canonical_record_sha256(payload)
+        persisted = self._read_events()
+        existing = [
+            row for row in persisted
+            if row.get("event_type") == "PREREGISTRATION"
+            and row.get("preregistration_id") == preregistration_id
+        ]
+        if existing:
+            if len(existing) == 1:
+                validate_preregistration_record(existing[0])
+                if canonical_record_sha256(existing[0].get("preregistration", {})) == payload_sha256:
+                    return existing[0]
+            raise ValueError("PREREGISTRATION:ID_CONFLICT")
         record = {
             "schema": "hes_journal_evidence_contract_v2",
             "contract_version": "2.0.0",
@@ -53,19 +66,9 @@ class JournalEvidenceWriterV2:
             "recorded_at": datetime.now(timezone.utc).isoformat(),
             "preregistration_id": preregistration_id,
             "preregistration": payload,
-            "preregistration_sha256": canonical_record_sha256(payload),
+            "preregistration_sha256": payload_sha256,
         }
         validate_preregistration_record(record)
-        persisted = self._read_events()
-        existing = [
-            row for row in persisted
-            if row.get("event_type") == "PREREGISTRATION"
-            and row.get("preregistration_id") == preregistration_id
-        ]
-        if existing:
-            if len(existing) == 1 and canonical_record_sha256(existing[0].get("preregistration", {})) == record["preregistration_sha256"]:
-                return existing[0]
-            raise ValueError("PREREGISTRATION:ID_CONFLICT")
         if any(
             row.get("event_type") in {"CANDIDATE", "NO_TRADE", "OUTCOME"}
             and isinstance(row.get("dataset_assignment"), Mapping)
@@ -131,6 +134,7 @@ class JournalEvidenceWriterV2:
     ) -> bool:
         """Append one final Outcome event bound to its exact Candidate payload."""
         validate_outcome_record(record, candidate_record=candidate_record)
+        self._require_persisted_preregistration(candidate_record)
         if not self.path.exists() and not has_sealed_segments(self.path):
             raise ValueError("OUTCOME:CANDIDATE_NOT_APPENDED")
         persisted = read_jsonl_records(self.path)
