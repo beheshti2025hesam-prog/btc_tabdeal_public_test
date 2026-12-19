@@ -31,6 +31,9 @@ from forward.strategy_gate_pipeline_v1 import (
 from forward.strategy_policy_v2 import POLICY_VERSION, evaluate as evaluate_strategy
 from forward.strategy_policy_gate_v1 import GATE_VERSION, enforce_final_gates
 from forward.strategy_family_paper_lane_v1 import LANE_VERSION, evaluate_strategy_family_paper_lane
+from forward.range_strategy_engine_v2 import CostModel
+from forward.mother_family_evaluation_adapter_v1 import evaluate_mother_family_results
+from forward.mother_family_arbitration_decision_v1 import arbitrate_mother_family_results_v1
 from forward.range_research_observer_v1 import (
     build_range_input_window_provenance,
     read_range_research_observation,
@@ -111,6 +114,9 @@ class LiveMarketContextV1:
         self.family_paper_lane: dict[str, Any] | None = None
         self.family_paper_lane_news_hash: str | None = None
         self.range_research_observation: dict[str, Any] | None = None
+        self.mother_family_result_batch: dict[str, Any] | None = None
+        self.mother_family_result_error: str | None = None
+        self.mother_family_arbitration: dict[str, Any] | None = None
 
     def load(self) -> dict[str, Any]:
         if self._loaded:
@@ -226,6 +232,71 @@ class LiveMarketContextV1:
             )
             self.family_paper_lane_news_hash = cache_key
         return self.family_paper_lane
+
+    def ensure_mother_family_results(self) -> dict[str, Any] | None:
+        """Evaluate every independent family on the same closed-candle snapshot."""
+        if self.mother_family_result_batch is not None or self.mother_family_result_error is not None:
+            return self.mother_family_result_batch
+        try:
+            data = self.load()
+            latest_15m_close = int(data["timeframes"]["15m"][-1]["close_time"])
+            family_observed_at = datetime.fromtimestamp(latest_15m_close, timezone.utc)
+            structure = inspect_structure(data["timeframes"]["15m"], family_observed_at)
+            # Provisional Tabdeal FAPI round-trip cost assumption; deliberately unverified.
+            cost_model = CostModel(
+                "TABDEAL_FAPI_PROVISIONAL_30BP_UNVERIFIED",
+                0.003,
+                False,
+            )
+            self.mother_family_result_batch = evaluate_mother_family_results(
+                data=data,
+                observed_at=family_observed_at,
+                structure=structure,
+                cost_model=cost_model,
+            )
+        except Exception as exc:
+            self.mother_family_result_error = (
+                f"{type(exc).__name__}:{str(exc)[:180]}"
+            )
+        return self.mother_family_result_batch
+
+    def ensure_mother_family_arbitration(self, context: Mapping[str, Any]) -> dict[str, Any]:
+        """Run Mother arbitration over the full family roster and central gate outputs."""
+        if self.mother_family_arbitration is not None:
+            return self.mother_family_arbitration
+        batch = self.ensure_mother_family_results()
+        if not isinstance(batch, Mapping):
+            self.mother_family_arbitration = {
+                "schema": "hes_mother_family_arbitration_result_v1",
+                "status": "BLOCKED",
+                "reason_codes": ["MOTHER_FAMILY_EVALUATION_UNAVAILABLE"],
+                "error": self.mother_family_result_error or "FAMILY_BATCH_MISSING",
+                "decision": {"decision_class": "NO_TRADE", "reason_codes": [
+                    "MOTHER_FAMILY_EVALUATION_UNAVAILABLE"
+                ]},
+                "execution_enabled": False,
+                "orders_placed": False,
+            }
+            return self.mother_family_arbitration
+
+        def stage_evidence(name: str) -> dict[str, Any]:
+            stage = context.get(name) if isinstance(context, Mapping) else None
+            if isinstance(stage, AgentResult):
+                payload = stage.payload if isinstance(stage.payload, Mapping) else {}
+                return {
+                    **dict(payload),
+                    "reason_codes": list(stage.reason_codes),
+                }
+            return {}
+
+        self.mother_family_arbitration = arbitrate_mother_family_results_v1(
+            batch,
+            news_context=context.get("news_context") if isinstance(context, Mapping) else None,
+            confirmation=stage_evidence("confirmation"),
+            risk=stage_evidence("risk"),
+            precision=self.precision_1m,
+        )
+        return self.mother_family_arbitration
 
     def ensure_proposal(self):
         data = self.load()
