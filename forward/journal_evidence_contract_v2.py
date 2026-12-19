@@ -26,7 +26,7 @@ CANDIDATE_REQUIRED = {
 }
 OUTCOME_REQUIRED = {
     "schema", "contract_version", "event_id", "event_type", "recorded_at",
-    "candidate_event_id", "candidate_record_sha256", "resolved_at",
+    "candidate_event_id", "candidate_record_sha256", "candidate_observed_at", "resolved_at",
     "outcome_class", "outcome_snapshot", "resolution_evidence",
     "cost_evidence", "dataset_assignment", "candidate_assignment_sha256",
     "source_manifest_sha256",
@@ -195,7 +195,10 @@ def validate_outcome_record(record: Mapping[str, Any]) -> None:
     for index, raw in enumerate(evidence):
         _snapshot(raw, f"resolution_evidence[{index}]", recorded)
     _cost(item["cost_evidence"], recorded, "cost_evidence")
+    candidate_observed = _time(item["candidate_observed_at"], "candidate_observed_at")
+    if candidate_observed > resolved:
+        raise ValueError("OUTCOME:RESOLVED_BEFORE_CANDIDATE")
     assignment = item["dataset_assignment"]
-    _assignment(assignment, resolved, "dataset_assignment")
+    _assignment(assignment, candidate_observed, "dataset_assignment")
     if assignment["assignment_sha256"] != item["candidate_assignment_sha256"]:
         raise ValueError("OUTCOME:TRAIN_OOS_ASSIGNMENT_CHANGED")
