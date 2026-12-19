@@ -21,7 +21,10 @@ from .global_market_data_reader_v1 import (
     SOURCE,
     canonical_market_batch_sha256,
 )
-from .journal_evidence_contract_v2 import canonical_record_sha256
+from .journal_evidence_contract_v2 import (
+    canonical_record_sha256,
+    validate_preregistration_record,
+)
 from .journal_evidence_writer_v2 import JournalEvidenceWriterV2
 from .sealed_jsonl_segments_v1 import has_sealed_segments, read_jsonl_records
 
@@ -342,6 +345,7 @@ def build_mother_v2_records(
         raise ValueError("MOTHER_DECISION_INVALID")
     observed_at = _utc(mother_event.get("observed_at"), "MOTHER_OBSERVED_AT").isoformat()
     manifest, manifest_sha = source_manifest()
+    validate_preregistration_record(preregistration_event)
     prereg_payload = preregistration_event.get("preregistration")
     if not isinstance(prereg_payload, Mapping):
         raise ValueError("PREREGISTRATION_PAYLOAD_MISSING")
@@ -357,9 +361,36 @@ def build_mother_v2_records(
     event_token = _safe_artifact_token(str(mother_event.get("event_id") or "mother-event"))
     lane = mother_event.get("gate_evidence", {}).get("strategy_family_paper_lane", {})
     selected = lane.get("selected_candidate") if isinstance(lane, Mapping) else None
-    summaries, raw_payloads = _read_exact_market_batches(
-        root, mother_event, allow_missing=(decision == "NO_TRADE" and selected is None),
-    )
+    allow_missing = decision == "NO_TRADE" and selected is None
+    try:
+        summaries, raw_payloads = _read_exact_market_batches(
+            root, mother_event, allow_missing=allow_missing,
+        )
+    except (OSError, ValueError) as exc:
+        if not allow_missing:
+            raise
+        data_quality = next(
+            (
+                dict(row) for row in mother_event.get("gate_evidence", {}).get("stages", [])
+                if isinstance(row, Mapping) and row.get("agent") == "data_quality"
+            ),
+            {"agent": "data_quality", "state": "UNAVAILABLE", "reason_codes": [str(exc)[:160]]},
+        )
+        summaries = {"status": "UNAVAILABLE", "reason": str(exc)[:200]}
+        raw_payloads = [{
+            "timeframe": "unavailable",
+            "captured_at": observed_at,
+            "payload": {
+                "schema": "hes_mother_raw_market_input_unavailable_v2",
+                "status": "UNAVAILABLE",
+                "reason": str(exc)[:200],
+                "source": SOURCE,
+                "symbol": SYMBOL,
+                "observed_at": observed_at,
+                "data_quality_evidence": data_quality,
+                "raw_candles_included": False,
+            },
+        }]
     raw_refs = []
     for item in raw_payloads:
         raw_refs.append(_write_artifact(
