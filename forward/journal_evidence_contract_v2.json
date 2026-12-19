@@ -50,7 +50,7 @@
         "paper_candidate_generation_authorized", "decision_authority",
         "risk_gate_bypass", "execution_enabled", "orders_placed"
       ],
-      "mother_decision_required": ["decision_id", "decision_class", "decision_sha256"],
+      "mother_decision_required": ["decision_id", "decision_class", "decision_sha256", "evidence_snapshot"],
       "decision_class": ["APPROVED", "BLOCKED", "NO_TRADE"],
       "gate_evidence_required": ["news", "confirmation", "risk"],
       "gate_item_required": ["status", "evidence_snapshot"]
@@ -62,7 +62,7 @@
         "gate_evidence", "market_snapshot", "raw_inputs", "cost_evidence",
         "dataset_assignment", "source_manifest_sha256"
       ],
-      "mother_decision_required": ["decision_id", "decision_class", "decision_sha256"],
+      "mother_decision_required": ["decision_id", "decision_class", "decision_sha256", "evidence_snapshot"],
       "decision_class": ["NO_TRADE"],
       "gate_evidence_required": ["news", "confirmation", "risk"],
       "gate_item_required": ["status", "evidence_snapshot"]
@@ -96,6 +96,7 @@
   "invariants": [
     "Every Candidate and Outcome is a separate immutable event with a unique event_id.",
     "The final Outcome event_id is deterministic: outcome-v2:{candidate_event_id}, preventing multiple final outcomes for one Candidate.",
+    "Every V2 Mother decision retains the exact witnessed V1 source event as an immutable artifact with its own digest; V1 remains unchanged.",
     "A Candidate captures its market snapshot, raw inputs, Mother decision, full selected-family candidate, News, Confirmation and Risk evidence at record time.",
     "Candidate family route, direction, confirmed Confirmation, approved Risk, aligned regime consensus, non-authorizing flags, and risk/reward geometry must agree before the Candidate event is accepted.",
     "Every snapshot has a stable artifact_id, SHA-256, capture timestamp, media type and resolvable locator.",
