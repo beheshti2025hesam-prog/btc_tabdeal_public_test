@@ -158,7 +158,12 @@ def _fixture(tmp_path, *, with_candidate=True):
         "strategy_family_version": "2.0.0" if selected else None,
         "candidate_event_id": selected["event_id"] if selected else None,
         "witness_verified": True,
-        "source_hashes": {"mother_snapshot_sha256": "a" * 64},
+        "source_hashes": {
+            "mother_snapshot_sha256": "a" * 64,
+            "mother_audit_sha256": "d" * 64,
+            "mother_trace_id": "e" * 64,
+        },
+        "policy_mutation_enabled": False,
         "execution_enabled": False,
         "orders_placed": False,
         "outcomes_inferred": False,
