@@ -612,3 +612,71 @@ def capture_mother_event_v2(
         "execution_enabled": False,
         "orders_placed": False,
     }
+
+
+def capture_mother_journal_tail_v2(
+    v1_journal_path: str | Path,
+    *,
+    data_root: str | Path,
+    v2_journal_path: str | Path,
+    artifact_root: str | Path,
+    preregistration_id: str,
+    limit: int = 500,
+) -> dict[str, Any]:
+    """Manually bridge recent V1 Mother rows; never backfill pre-preregistration events."""
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 5000:
+        raise ValueError("MOTHER_V1_TAIL_LIMIT_INVALID")
+    v2_writer = JournalEvidenceWriterV2(v2_journal_path)
+    prereg_rows = [
+        row for row in v2_writer._read_events()
+        if row.get("event_type") == "PREREGISTRATION"
+        and row.get("preregistration_id") == preregistration_id
+    ]
+    if len(prereg_rows) != 1:
+        raise ValueError("MOTHER_V2_PREREGISTRATION_NOT_PERSISTED")
+    validate_preregistration_record(prereg_rows[0])
+    prereg_recorded = _utc(prereg_rows[0]["recorded_at"], "PREREGISTRATION_RECORDED_AT")
+    v1_path = Path(v1_journal_path).expanduser()
+    if v1_path.is_symlink() or not (v1_path.is_file() or has_sealed_segments(v1_path)):
+        raise ValueError("MOTHER_V1_JOURNAL_UNAVAILABLE")
+    rows = read_jsonl_records(v1_path, limit=limit, allow_final_no_newline=True)
+    mother_rows = [
+        row for row in rows
+        if isinstance(row, Mapping)
+        and row.get("schema") == "hes_mother_decision_journal_event_v1"
+    ]
+    captured = []
+    skipped_pre_preregistration = 0
+    rejected = []
+    for row in mother_rows:
+        try:
+            observed = _utc(row.get("observed_at"), "MOTHER_OBSERVED_AT")
+            if observed < prereg_recorded:
+                skipped_pre_preregistration += 1
+                continue
+            result = capture_mother_event_v2(
+                row,
+                data_root=data_root,
+                v2_journal_path=v2_journal_path,
+                artifact_root=artifact_root,
+                preregistration_id=preregistration_id,
+            )
+            captured.append(result)
+        except (OSError, ValueError) as exc:
+            rejected.append({
+                "mother_event_id": row.get("event_id"),
+                "reason": str(exc)[:240],
+            })
+    return {
+        "schema": "hes_mother_journal_v2_tail_capture_result",
+        "scanned_rows": len(rows),
+        "mother_rows": len(mother_rows),
+        "captured_or_replayed": len(captured),
+        "newly_recorded": sum(1 for item in captured if item["status"] == "RECORDED"),
+        "already_recorded": sum(1 for item in captured if item["status"] == "ALREADY_RECORDED"),
+        "skipped_pre_preregistration": skipped_pre_preregistration,
+        "rejected": rejected,
+        "v1_mutated": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
