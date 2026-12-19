@@ -6,8 +6,10 @@ import pytest
 
 from forward.journal_evidence_contract_v2 import (
     CANDIDATE_REQUIRED,
+    NO_TRADE_REQUIRED,
     OUTCOME_REQUIRED,
     validate_candidate_record,
+    validate_no_trade_record,
     validate_outcome_record,
 )
 
@@ -49,6 +51,9 @@ def _assignment():
         "window_start": (NOW - timedelta(days=1)).isoformat(),
         "window_end": (NOW + timedelta(days=30)).isoformat(),
         "purge_gap_seconds": 900,
+        "evaluation_mode": "LIVE_PROSPECTIVE",
+        "evaluation_started_at": (NOW - timedelta(days=1)).isoformat(),
+        "oos_window_start": (NOW - timedelta(days=1)).isoformat(),
         "assignment_sha256": HASH,
     }
 
@@ -84,6 +89,16 @@ def _candidate():
         "dataset_assignment": _assignment(),
         "source_manifest_sha256": HASH,
     }
+
+
+def _no_trade():
+    record = _candidate()
+    record.pop("family")
+    record["event_id"] = "no-trade-v2-001"
+    record["event_type"] = "NO_TRADE"
+    record["mother_decision"]["decision_id"] = "mother-no-trade-001"
+    record["mother_decision"]["decision_class"] = "NO_TRADE"
+    return record
 
 
 def _outcome(candidate=None):
@@ -129,6 +144,27 @@ def test_each_required_candidate_field_is_enforced(field):
         validate_candidate_record(candidate)
 
 
+@pytest.mark.parametrize("field", sorted(NO_TRADE_REQUIRED))
+def test_each_required_standalone_no_trade_field_is_enforced(field):
+    record = _no_trade()
+    del record[field]
+    with pytest.raises(ValueError, match="MISSING_FIELDS"):
+        validate_no_trade_record(record)
+
+
+def test_standalone_no_trade_without_family_passes():
+    record = _no_trade()
+    assert "family" not in record
+    validate_no_trade_record(record)
+
+
+def test_standalone_no_trade_rejects_non_no_trade_mother_decision():
+    record = _no_trade()
+    record["mother_decision"]["decision_class"] = "APPROVED"
+    with pytest.raises(ValueError, match="DECISION_CLASS_MUST_BE_NO_TRADE"):
+        validate_no_trade_record(record)
+
+
 @pytest.mark.parametrize("field", sorted(OUTCOME_REQUIRED))
 def test_each_required_outcome_field_is_enforced(field):
     candidate = _candidate()
@@ -159,6 +195,7 @@ def test_each_family_identity_field_is_enforced(field):
 @pytest.mark.parametrize("field", [
     "role", "preregistration_id", "preregistration_sha256", "assigned_at",
     "window_start", "window_end", "purge_gap_seconds", "assignment_sha256",
+    "evaluation_mode", "evaluation_started_at", "oos_window_start",
 ])
 def test_each_train_oos_assignment_field_is_enforced(field):
     candidate = _candidate()
@@ -232,6 +269,55 @@ def test_train_oos_assignment_must_be_prospective_and_inside_window():
         validate_candidate_record(candidate)
 
 
+def test_historical_train_replay_uses_separate_market_and_evaluation_clocks():
+    candidate = _candidate()
+    assignment = candidate["dataset_assignment"]
+    assignment.update({
+        "role": "TRAIN",
+        "evaluation_mode": "HISTORICAL_REPLAY",
+        "window_start": (NOW - timedelta(days=20)).isoformat(),
+        "window_end": (NOW - timedelta(days=3)).isoformat(),
+        "assigned_at": (NOW - timedelta(days=3)).isoformat(),
+        "evaluation_started_at": (NOW - timedelta(days=2, hours=1)).isoformat(),
+        "oos_window_start": (NOW - timedelta(days=2)).isoformat(),
+        "purge_gap_seconds": 86400,
+    })
+    candidate["observed_at"] = (NOW - timedelta(days=10)).isoformat()
+    validate_candidate_record(candidate)
+
+
+def test_historical_train_replay_is_blocked_if_started_at_or_after_oos():
+    candidate = _candidate()
+    assignment = candidate["dataset_assignment"]
+    assignment.update({
+        "role": "TRAIN",
+        "evaluation_mode": "HISTORICAL_REPLAY",
+        "window_start": (NOW - timedelta(days=20)).isoformat(),
+        "window_end": (NOW - timedelta(days=3)).isoformat(),
+        "assigned_at": (NOW - timedelta(days=3)).isoformat(),
+        "evaluation_started_at": (NOW - timedelta(days=2)).isoformat(),
+        "oos_window_start": (NOW - timedelta(days=2)).isoformat(),
+        "purge_gap_seconds": 86400,
+    })
+    candidate["observed_at"] = (NOW - timedelta(days=10)).isoformat()
+    with pytest.raises(ValueError, match="HISTORICAL_TRAIN_REPLAY_LEAKAGE_OR_PURGE_GAP"):
+        validate_candidate_record(candidate)
+
+
+def test_oos_assignment_must_be_frozen_before_oos_window():
+    candidate = _candidate()
+    candidate["dataset_assignment"]["assigned_at"] = STAMP
+    with pytest.raises(ValueError, match="ASSIGNMENT_NOT_PREREGISTERED_BEFORE_OOS"):
+        validate_candidate_record(candidate)
+
+
+def test_historical_replay_cannot_be_used_for_oos():
+    candidate = _candidate()
+    candidate["dataset_assignment"]["evaluation_mode"] = "HISTORICAL_REPLAY"
+    with pytest.raises(ValueError, match="OOS_MUST_BE_LOCKED_BEFORE_PROSPECTIVE_WINDOW"):
+        validate_candidate_record(candidate)
+
+
 def test_outcome_cannot_change_candidate_train_oos_assignment():
     candidate = _candidate()
     outcome = _outcome(candidate)
@@ -280,11 +366,12 @@ def test_outcome_can_resolve_after_oos_window_without_relabelling_candidate():
 def test_contract_json_and_runtime_required_fields_stay_in_sync():
     import json
     from pathlib import Path
-    from forward.journal_evidence_contract_v2 import CANDIDATE_REQUIRED, OUTCOME_REQUIRED
+    from forward.journal_evidence_contract_v2 import CANDIDATE_REQUIRED, NO_TRADE_REQUIRED, OUTCOME_REQUIRED
     contract = json.loads(
         (Path(__file__).parents[2] / "forward" / "journal_evidence_contract_v2.json").read_text()
     )
     assert set(contract["event_types"]["CANDIDATE"]["required_fields"]) == CANDIDATE_REQUIRED
+    assert set(contract["event_types"]["NO_TRADE"]["required_fields"]) == NO_TRADE_REQUIRED
     assert set(contract["event_types"]["OUTCOME"]["required_fields"]) == OUTCOME_REQUIRED
 
 def test_outcome_rejects_candidate_payload_digest_mismatch():
@@ -352,13 +439,16 @@ def test_v2_writer_persists_candidate_and_outcome_to_an_independent_stream(tmp_p
     v2_path = tmp_path / "journal-evidence-v2.jsonl"
     writer = JournalEvidenceWriterV2(v2_path)
 
+    no_trade = _no_trade()
     assert writer.append_candidate(candidate) is True
+    assert writer.append_no_trade(no_trade) is True
     assert writer.append_outcome(outcome, candidate_record=candidate) is True
     assert writer.append_candidate(candidate) is False
+    assert writer.append_no_trade(no_trade) is False
     assert writer.append_outcome(outcome, candidate_record=candidate) is False
 
     rows = [json.loads(line) for line in v2_path.read_text().splitlines()]
-    assert [row["event_type"] for row in rows] == ["CANDIDATE", "OUTCOME"]
+    assert [row["event_type"] for row in rows] == ["CANDIDATE", "NO_TRADE", "OUTCOME"]
     assert v1_path.read_text() == '{"event_id":"legacy-v1-event","decision":"NO_TRADE"}\\n'
 
 
