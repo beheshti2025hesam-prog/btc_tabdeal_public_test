@@ -330,13 +330,19 @@ def test_family_arbitration_evidence_survives_mother_serialization_and_witness()
         "execution_enabled": False,
         "orders_placed": False,
     }
+    family_digest = sha256(json.dumps(
+        family_arbitration, sort_keys=True, separators=(",", ":"),
+        ensure_ascii=True, allow_nan=False,
+    ).encode("utf-8")).hexdigest()
     result = MotherOrchestratorV1(agents(
         decision=Stub("decision", payload={
             "decision": "NO_TRADE",
             "mother_family_arbitration": family_arbitration,
-        })
+        }, refs=("a" * 64, "mother_family_arbitration_result_sha256:" + family_digest))
     )).run(CONTEXT)
     envelope = result.as_dict()
     decision_stage = next(row for row in envelope["stages"] if row["agent"] == "decision")
     assert decision_stage["mother_family_arbitration"] == family_arbitration
     assert MotherAuditWitnessV1().verify(envelope).verified is True
+    decision_stage["mother_family_arbitration"]["decision"]["decision_class"] = "PAPER_CANDIDATE"
+    assert MotherAuditWitnessV1().verify(envelope).verified is False
