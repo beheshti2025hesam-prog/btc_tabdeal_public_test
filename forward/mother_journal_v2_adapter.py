@@ -281,7 +281,6 @@ def build_mother_v2_records(
     data_root: str | Path,
     artifact_root: str | Path,
     preregistration_event: Mapping[str, Any],
-    recorded_at: datetime | None = None,
 ) -> list[dict[str, Any]]:
     """Build V2 records from one immutable V1 Mother event; never mutates V1."""
     if mother_event.get("schema") != "hes_mother_decision_journal_event_v1":
@@ -338,8 +337,9 @@ def build_mother_v2_records(
         captured_at=observed_at,
         payload=market_payload,
     )
-    recorded = (recorded_at or datetime.now(timezone.utc)).astimezone(timezone.utc)
-    recorded_iso = recorded.isoformat()
+    # The V1 Mother observation is the immutable capture instant. Reusing it
+    # makes retries byte-identical instead of changing artifact IDs on replay.
+    recorded_iso = observed_at
     gates = _gate_snapshots(
         mother_event, artifacts, event_token=event_token, captured_at=observed_at,
     )
