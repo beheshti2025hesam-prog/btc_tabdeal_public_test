@@ -36,7 +36,7 @@ def test_hash_chain_corruption_blocks_future_append(tmp_path):
     path = tmp_path / "raw.jsonl"
     journal = RawTradeMessageJournalV1(path)
     journal.append(event())
-    path.write_text(path.read_text() + "{broken}\\n")
+    path.write_text(path.read_text() + "{broken}\n")
     with pytest.raises(RuntimeError, match="invalid JSON"):
         journal.append(event(b"next"))
 
