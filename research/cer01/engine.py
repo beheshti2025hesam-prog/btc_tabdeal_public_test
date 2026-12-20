@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+import math
 import json
 from pathlib import Path
 from typing import Iterable, Sequence
@@ -229,8 +230,20 @@ def append_research_journal(path: str | Path, records: Iterable[ResearchEvent | 
 def resolve_event(event: ResearchEvent, future_bars: Sequence[OHLCVBar], max_bars: int = 32) -> dict:
     """Resolve at most 32 post-entry closed bars; preserve unresolved events as censored."""
     if max_bars != 32:
-        raise ValueError("cer01_max_horizon_is_frozen_at_32")
-    ordered = normalize_bars(future_bars)
+        raise ValueError("cer01_max_horizon_is_frozen")
+    if event.direction not in ("LONG", "SHORT") or not all(
+        isinstance(x, (int, float)) and math.isfinite(float(x))
+        for x in (event.entry, event.stop, event.target, event.risk)
+    ):
+        raise ValueError("invalid_event_geometry")
+    if event.risk <= 0:
+        raise ValueError("invalid_event_geometry")
+    if event.direction == "LONG" and not (event.stop < event.entry < event.target):
+        raise ValueError("invalid_event_geometry")
+    if event.direction == "SHORT" and not (event.target < event.entry < event.stop):
+        raise ValueError("invalid_event_geometry")
+
+    ordered = normalize_bars(future_bars)[:32]
     if not ordered or ordered[0].timestamp != event.entry_ts:
         return {"outcome": "CENSORED", "reason": "ENTRY_BAR_MISSING"}
     if len(ordered) > 1:
@@ -240,7 +253,7 @@ def resolve_event(event: ResearchEvent, future_bars: Sequence[OHLCVBar], max_bar
         for idx in range(1, len(ordered)):
             if ordered[idx].timestamp - ordered[idx - 1].timestamp != step:
                 return {"outcome": "CENSORED", "reason": "CANDLE_GAP"}
-    for index, bar in enumerate(ordered[:32], start=1):
+    for index, bar in enumerate(ordered, start=1):
         resolved = resolve_bar(event.direction, event.stop, event.target, bar)
         if resolved is not None:
             move = (resolved["fill"] - event.entry) if event.direction == "LONG" else (event.entry - resolved["fill"])
@@ -252,4 +265,4 @@ def resolve_event(event: ResearchEvent, future_bars: Sequence[OHLCVBar], max_bar
                 "censored": False,
             }
     return {"outcome": "CENSORED", "reason": "MAX_HOLD_OR_INSUFFICIENT_FUTURE_BARS",
-            "bars_observed": min(len(ordered), 32), "censored": True}
+            "bars_observed": len(ordered), "censored": True}
