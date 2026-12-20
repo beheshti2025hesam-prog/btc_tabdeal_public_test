@@ -78,8 +78,15 @@ def arbitrate_mother_family_results_v1(
         "precision": {"status": precision_status,
                       "reason": precision_data.get("reason")},
         "paper_execution": {
-            "ready": paper_gate_data.get("ready") is True,
+            "ready": (
+                paper_gate_data.get("ready") is True
+                and paper_gate_data.get("status") == "READY"
+                and paper_gate_data.get("execution_enabled") is False
+                and paper_gate_data.get("orders_placed") is False
+            ),
             "status": paper_gate_data.get("status", "BLOCKED"),
+            "execution_enabled": paper_gate_data.get("execution_enabled"),
+            "orders_placed": paper_gate_data.get("orders_placed"),
             "reason_codes": list(paper_gate_data.get("reason_codes", []))
             if isinstance(paper_gate_data.get("reason_codes", []), (list, tuple)) else ["PAPER_GATE_EVIDENCE_INVALID"],
         },
@@ -123,7 +130,12 @@ def arbitrate_mother_family_results_v1(
             gate_failures.append("MOTHER_RISK_EVIDENCE_NOT_CANDIDATE_BOUND")
         if precision_status != "READY":
             gate_failures.append("MOTHER_PRECISION_GATE_NOT_READY")
-        if paper_gate_data.get("ready") is not True:
+        if not (
+            paper_gate_data.get("ready") is True
+            and paper_gate_data.get("status") == "READY"
+            and paper_gate_data.get("execution_enabled") is False
+            and paper_gate_data.get("orders_placed") is False
+        ):
             gate_failures.append("MOTHER_PAPER_EXECUTION_GATE_BLOCKED")
         if gate_failures:
             decision_class = "BLOCKED"
