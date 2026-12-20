@@ -1,7 +1,7 @@
 from datetime import datetime,timezone
 import pytest
 from forward.tabdeal_readonly_adapter_v1 import parse_trade_frame
-ASOF=datetime(2026,12,20,7,0,tzinfo=timezone.utc)
+ASOF=datetime(2026,10,7,7,0,tzinfo=timezone.utc)
 def base(): return {"type":"trade","symbol":"BTC_USDT","price":"100","amount":"0.1","side":"buy","sequence":7,"timestamp":1791356400000}
 def test_normalizes_frame_and_preserves_sequence_opaque():
  x=base(); x["sequence"]="not-a-counter"
