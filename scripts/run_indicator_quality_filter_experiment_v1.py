@@ -26,16 +26,21 @@ def digest(path):
 def read_jsonl(path):
  with path.open(encoding='utf-8') as s:return [json.loads(x) for x in s if x.strip()]
 
+def wilson(successes,n,z=1.959963984540054):
+ if not n:return None
+ p=successes/n;den=1+z*z/n;center=(p+z*z/(2*n))/den;half=z*((p*(1-p)/n+z*z/(4*n*n))**0.5)/den
+ return [max(0.0,center-half),min(1.0,center+half)]
+
 def summarize(rows):
- if not rows:return {"n":0}
+ if not rows:return {"n":0,"net_win_rate_wilson_95":None}
  vals=[float(r['net_r']) for r in rows];gross=[float(r['gross_r']) for r in rows]
  wins=[x for x in vals if x>0];loss=[x for x in vals if x<0]
  positive=sum(x for x in vals if x>0);negative=abs(sum(x for x in vals if x<0))
  cumulative=peak=dd=0.0
  for x in vals:cumulative+=x;peak=max(peak,cumulative);dd=max(dd,peak-cumulative)
- return {"n":len(rows),"net_win_rate":len(wins)/len(rows),"gross_win_rate":sum(x>0 for x in gross)/len(rows),
+ return {"n":len(rows),"net_win_rate":len(wins)/len(rows),"net_win_rate_wilson_95":wilson(len(wins),len(rows)),"gross_win_rate":sum(x>0 for x in gross)/len(rows),
   "mean_net_r":statistics.mean(vals),"mean_gross_r":statistics.mean(gross),"profit_factor_net":positive/negative if negative else None,
-  "max_drawdown_r":dd,"wins":len(wins),"losses":len(loss),"median_net_r":statistics.median(vals)}
+  "max_drawdown_r":dd,"wins":len(wins),"losses":len(loss),"mean_net_win_r":statistics.mean(wins) if wins else None,"mean_net_loss_r":statistics.mean(loss) if loss else None,"median_net_r":statistics.median(vals)}
 
 def main():
  ap=argparse.ArgumentParser();ap.add_argument('--repo-root',type=Path,required=True);ap.add_argument('--dataset-dir',type=Path,required=True);ap.add_argument('--release-dir',type=Path,required=True);ap.add_argument('--cost-model',type=Path,required=True);ap.add_argument('--candidate-ledger',type=Path,required=True);ap.add_argument('--outcome-ledger',type=Path,required=True);ap.add_argument('--output',type=Path,required=True);a=ap.parse_args()
