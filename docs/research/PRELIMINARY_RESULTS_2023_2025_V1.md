@@ -11,7 +11,7 @@
 - The 2021-01 through 2023-03 monthly deals archive is still being acquired and will be added before the final comparison.
 - Precomputed candidate-source manifest SHA-256: 192e501072d166810edfbfbcd80e1c6bc7745dab08aa7594f68b7d396b71ca67.
 - Evaluation dataset manifest SHA-256: 05adee3f41928e44637f2d42cedd3e08835388b61fa14c622b2cae09da3249a5.
-- Report SHA-256: f39eea618a2954cb59e8c96eaee10cfea326c8d840cf4aa85fae2529176cc7a4.
+- Report SHA-256: bed3351e5cf644933eb2ecadfe722c4507ad8890ae2692b59dd6a997032b4f7a.
 
 Persistent VPS artifacts:
 - Dataset: /opt/hes-trade-agent/data/research/gateio_spot_BTC_USDT_2023_2025_validation_v1
@@ -46,14 +46,16 @@ Range V2 and Indicator Range Mean Reversion do not meet the minimum sample/direc
 - Stop-touch exits: 1,137; target-touch exits: 407; timeout-close exits: 21.
 - The same market exit classifications were retained across the 30, 32, and 40 bps cost scenarios; changing costs did not change the market path.
 
-## Cost sensitivity
+## Gross edge and cost sensitivity
 
-| Family / variant | Mean net R at 30 bps | At 32 bps | At 40 bps |
-|---|---:|---:|---:|
-| Indicator Trend Confirmation | -0.615 | -0.660 | -0.842 |
-| Indicator Momentum Breakout | -0.611 | -0.656 | -0.839 |
-| Indicator Range Mean Reversion | -1.840 | -1.920 | -2.241 |
-| Range V2 | +1.647 | +1.546 | +1.140 |
+| Family / variant | Gross mean R | Gross PF | Fee-only 20 bps | 30 bps | 32 bps | 40 bps |
+|---|---:|---:|---:|---:|---:|---:|
+| Indicator Trend Confirmation | +0.069 | 1.095 | -0.387 | -0.615 | -0.660 | -0.842 |
+| Indicator Momentum Breakout | +0.072 | 1.099 | -0.383 | -0.611 | -0.656 | -0.839 |
+| Indicator Range Mean Reversion | -0.636 | 0.300 | -1.438 | -1.840 | -1.920 | -2.241 |
+| Range V2 | +3.170 | 7.340 | +2.155 | +1.647 | +1.546 | +1.140 |
+
+The 20 bps scenario is a theoretical lower bound: published 10 bps fee per side with zero slippage. Both sufficiently sampled Indicator variants remain negative even at this fee-only lower bound. Their gross edge is small (about +0.07R per trade) and average cost drag is about 0.73R, so slippage is not the only issue.
 
 Slippage is not measured from historical Tabdeal order books; the 5 bps and 10 bps per-side values are sensitivities. The account-specific fee tier is not independently verified. Therefore no family is marked performance-accepted.
 
