@@ -6,6 +6,9 @@ on:
     paths:
       - "research/sde_causal_regime_labeler_v1.py"
       - "tests/research/test_sde_causal_regime_labeler_v1.py"
+      - "research/sde_causal_regime_labeler_v2.py"
+      - "tests/research/test_sde_causal_regime_labeler_v2.py"
+      - "docs/research/SDE_REGIME_LABELER_02_FROZEN_POLICY_V2_2026-12-20.md"
       - "docs/research/SDE_REGIME_LABELER_01_FROZEN_POLICY_V1_2026-12-20.md"
       - ".github/workflows/sde-regime-labeler-tests.yml"
   push:
@@ -34,6 +37,6 @@ jobs:
       - name: Install test runner
         run: python -m pip install --disable-pip-version-check pytest
       - name: Run SDE regime-labeler tests
-        run: python -m pytest -q tests/research/test_sde_causal_regime_labeler_v1.py
-      - name: Compile isolated module
-        run: python -m py_compile research/sde_causal_regime_labeler_v1.py
+        run: python -m pytest -q tests/research/test_sde_causal_regime_labeler_v1.py tests/research/test_sde_causal_regime_labeler_v2.py
+      - name: Compile isolated modules
+        run: python -m py_compile research/sde_causal_regime_labeler_v1.py research/sde_causal_regime_labeler_v2.py
