@@ -37,7 +37,8 @@ The 2021-01 through 2023-03 segment is replayed from candles with the frozen cur
 - If the next open has already crossed the stop or target, the candidate is not entered.
 - If a later candle gaps through the stop, the adverse candle open is used as the stop fill.
 - If a later candle gaps through the target, the target price is used; no favorable gap improvement is credited.
-- If stop and target are both touched in one candle, STOP_FIRST is applied.
+- If stop and target are both touched in one candle, STOP_FIRST is applied; the outcome records whether a same-candle collision occurred.
+- Every resolved outcome records its fill classification: STOP_GAP, STOP_TOUCH, TARGET_GAP, TARGET_TOUCH, or TIMEOUT_CLOSE. The report summarizes collision and gap-fill counts.
 - Maximum holding horizon is 96 candles (24 hours). If neither barrier is hit after the full horizon, the trade exits at the final candle close as TIMEOUT. A shorter, incomplete horizon without an exit is CENSORED.
 - Only one position may be open at a time within a family/variant independence group. Different families are evaluated in separate cohorts, so one family's candidate does not suppress another family's candidate.
 - All resolved, censored, unscorable, and overlap-excluded records are retained in the output ledgers.
