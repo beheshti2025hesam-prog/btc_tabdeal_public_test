@@ -7,9 +7,11 @@ on:
       - "research/historical_candidate_eval_v1.py"
       - "research/cost_models/tabdeal_professional_leverage_v1.json"
       - "scripts/build_historical_candidate_dataset_v1.py"
+      - "scripts/aggregate_gateio_spot_deals_to_15m_v1.py"
       - "scripts/run_historical_candidate_evaluation_v1.py"
       - "tests/research/test_historical_candidate_eval_v1.py"
       - "tests/research/test_historical_candidate_dataset_builder_v1.py"
+      - "tests/research/test_gateio_spot_deals_archiver_v1.py"
       - "tests/research/test_historical_candidate_runner_v1.py"
       - "docs/research/HISTORICAL_CANDIDATE_EVALUATION_2021_2025_V1.md"
       - "docs/research/PRELIMINARY_RESULTS_2023_2025_V1.md"
@@ -21,9 +23,11 @@ on:
       - "research/historical_candidate_eval_v1.py"
       - "research/cost_models/tabdeal_professional_leverage_v1.json"
       - "scripts/build_historical_candidate_dataset_v1.py"
+      - "scripts/aggregate_gateio_spot_deals_to_15m_v1.py"
       - "scripts/run_historical_candidate_evaluation_v1.py"
       - "tests/research/test_historical_candidate_eval_v1.py"
       - "tests/research/test_historical_candidate_dataset_builder_v1.py"
+      - "tests/research/test_gateio_spot_deals_archiver_v1.py"
       - "tests/research/test_historical_candidate_runner_v1.py"
       - "docs/research/HISTORICAL_CANDIDATE_EVALUATION_2021_2025_V1.md"
       - "docs/research/PRELIMINARY_RESULTS_2023_2025_V1.md"
@@ -48,6 +52,6 @@ jobs:
       - name: Verify immutable workflow action references
         run: python scripts/check_workflow_action_pins.py
       - name: Run isolated evaluator and dataset-builder tests
-        run: python -m pytest -q tests/research/test_historical_candidate_eval_v1.py tests/research/test_historical_candidate_dataset_builder_v1.py tests/research/test_historical_candidate_runner_v1.py
+        run: python -m pytest -q tests/research/test_historical_candidate_eval_v1.py tests/research/test_historical_candidate_dataset_builder_v1.py tests/research/test_historical_candidate_runner_v1.py tests/research/test_gateio_spot_deals_archiver_v1.py
       - name: Compile historical replay runner
-        run: python -m py_compile scripts/build_historical_candidate_dataset_v1.py scripts/run_historical_candidate_evaluation_v1.py
+        run: python -m py_compile scripts/build_historical_candidate_dataset_v1.py scripts/run_historical_candidate_evaluation_v1.py scripts/aggregate_gateio_spot_deals_to_15m_v1.py
