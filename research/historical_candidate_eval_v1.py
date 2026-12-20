@@ -282,6 +282,8 @@ def evaluate_candidate(
         "total_cost_quote": total_cost, "net_pnl_quote": net_pnl,
         "gross_r": gross_pnl / risk_notional, "net_r": net_pnl / risk_notional,
         "bars_held": bars_held, "same_candle_collision_policy": "STOP_FIRST",
+        "same_candle_tp_sl_collision": same_candle_collision,
+        "exit_fill_type": exit_fill_type,
         "instrument_type": instrument,
         "execution_venue": costs.get("execution_venue"),
         "execution_market": costs.get("market"),
