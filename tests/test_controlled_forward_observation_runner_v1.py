@@ -169,8 +169,7 @@ def test_runner_accepts_non_contiguous_monotonic_sequence(tmp_path: Path):
 
         def run_once(self):
             for seq in (100, 102):
-                self.on_record({"symbol":"BTC_USDT","price":"100","amount":"0.1","side":"buy",
-                                "sequence":seq,"timestamp":"2026-10-07T13:00:00Z"})
+                self.on_record(raw_record(seq))
 
     runner = ControlledForwardObservationRunnerV1(
         journal_path=tmp_path / "journal.jsonl",
@@ -268,8 +267,7 @@ def test_runner_fails_closed_when_record_bound_is_exceeded(tmp_path: Path):
 
         def run_once(self):
             for seq in range(4):
-                self.on_record({"symbol":"BTC_USDT","price":"100","amount":"0.1","side":"buy",
-                                "sequence":seq,"timestamp":"2026-10-07T13:00:00Z"})
+                self.on_record(raw_record(seq))
 
     journal = tmp_path / "journal.jsonl"
     runner = ControlledForwardObservationRunnerV1(
