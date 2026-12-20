@@ -196,3 +196,36 @@ def test_cohort_accepts_raw_hes_candidate_time_and_enforces_overlap():
     assert any(x["event_id"] == "overlap" and x["reason"] == "OVERLAPPING_POSITION_WITHIN_FAMILY"
                for x in report["excluded"])
     assert report["resolved_count_by_family"]["range"] == 2
+
+
+def test_full_horizon_without_stop_or_target_is_a_resolved_timeout():
+    result = mod.evaluate_candidate(
+        candidate(), [bar(0), bar(900)], costs=spot_costs(), max_bars=2
+    )
+    assert result["status"] == "RESOLVED"
+    assert result["outcome"] == "TIMEOUT"
+    assert result["exit_price"] == 100
+    assert result["exit_timestamp"] == 1800
+    assert result["bars_held"] == 2
+
+
+def test_indicator_variants_have_separate_independence_cohorts():
+    trend = signal_record("trend", "indicator_strategy", signal_time=0)
+    trend["independence_group_id"] = "indicator_strategy:trend_confirmation"
+    trend["strategy_variant_id"] = "trend_confirmation"
+    momentum = signal_record("momentum", "indicator_strategy", signal_time=0)
+    momentum["independence_group_id"] = "indicator_strategy:momentum_breakout"
+    momentum["strategy_variant_id"] = "momentum_breakout"
+    bars = {
+        "trend": [bar(0, h=105, l=99)],
+        "momentum": [bar(0, h=105, l=99)],
+    }
+    report = mod.evaluate_independent_cohort(
+        [trend, momentum], bars, costs=spot_costs()
+    )
+    assert report["resolved_count_by_family"]["indicator_strategy"] == 2
+    assert report["resolved_count_by_independence_group"] == {
+        "indicator_strategy:momentum_breakout": 1,
+        "indicator_strategy:trend_confirmation": 1,
+    }
+    assert report["excluded"] == []
