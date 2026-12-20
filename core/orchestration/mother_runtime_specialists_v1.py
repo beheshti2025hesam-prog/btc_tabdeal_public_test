@@ -34,6 +34,10 @@ from forward.strategy_family_paper_lane_v1 import LANE_VERSION, evaluate_strateg
 from forward.range_strategy_engine_v2 import CostModel
 from forward.mother_family_evaluation_adapter_v1 import evaluate_mother_family_results
 from forward.mother_family_arbitration_decision_v1 import arbitrate_mother_family_results_v1
+from forward.mother_family_candidate_gates_v1 import (
+    evaluate_family_candidate_gates_v1,
+    evaluate_paper_gate_for_direction_v1,
+)
 from forward.range_research_observer_v1 import (
     build_range_input_window_provenance,
     read_range_research_observation,
@@ -290,12 +294,51 @@ class LiveMarketContextV1:
             return {}
 
         try:
+            family_rows = batch.get("family_results", [])
+            family_candidates = [
+                item for item in family_rows
+                if isinstance(item, Mapping) and item.get("state") == "CANDIDATE"
+            ] if isinstance(family_rows, list) else []
+            authorized_candidates = [
+                item for item in family_candidates
+                if item.get("evidence", {}).get("candidate_generation_authorized") is True
+                and item.get("evidence", {}).get("research_only") is not True
+            ]
+            candidate_for_gates = (
+                authorized_candidates[0] if len(authorized_candidates) == 1
+                else family_candidates[0] if len(authorized_candidates) == 0 and len(family_candidates) == 1
+                else None
+            )
+            if candidate_for_gates is not None:
+                data = self.load()
+                family_observed_at = datetime.fromisoformat(
+                    str(batch["observed_at"]).replace("Z", "+00:00")
+                )
+                family_structure = inspect_structure(
+                    data["timeframes"]["15m"], family_observed_at,
+                )
+                bound = evaluate_family_candidate_gates_v1(
+                    candidate=candidate_for_gates, batch=batch, data=data,
+                    structure=family_structure, precision=self.precision_1m,
+                    recovery=self.recovery_evidence, root=self.root,
+                    news_context=context.get("news_context") if isinstance(context, Mapping) else None,
+                    observed_at=family_observed_at,
+                )
+                confirmation_evidence = bound["confirmation"]
+                risk_evidence = bound["risk"]
+                candidate_paper_gate = bound["paper_execution_gate"]
+            else:
+                # Ambiguous candidate rosters cannot share one candidate-bound gate result.
+                confirmation_evidence = stage_evidence("confirmation")
+                risk_evidence = stage_evidence("risk")
+                candidate_paper_gate = self.paper_execution_gate()
             self.mother_family_arbitration = arbitrate_mother_family_results_v1(
                 batch,
                 news_context=context.get("news_context") if isinstance(context, Mapping) else None,
-                confirmation=stage_evidence("confirmation"),
-                risk=stage_evidence("risk"),
+                confirmation=confirmation_evidence,
+                risk=risk_evidence,
                 precision=self.precision_1m,
+                paper_execution_gate=candidate_paper_gate,
             )
         except Exception as exc:
             self.mother_family_arbitration = {
@@ -845,7 +888,64 @@ class DecisionSpecialistV1:
                     "execution_enabled": False,
                     "orders_placed": False,
                 })
+        # Preserve the pre-existing fully gated family paper lane while the
+        # newer immutable family-result producer remains explicitly unauthorized.
         if decision_class != "PAPER_CANDIDATE":
+            legacy_selected = lane.get("selected_candidate") if isinstance(lane, Mapping) else None
+            if isinstance(legacy_selected, Mapping):
+                legacy_confirmation = legacy_selected.get("confirmation", {})
+                legacy_risk = legacy_selected.get("risk", {})
+                legacy_news = context.get("news_context", {}) if isinstance(context, Mapping) else {}
+                legacy_direction = legacy_selected.get("direction")
+                legacy_eligible = (
+                    legacy_selected.get("status") == "CONFIRMED_RISK_APPROVED_PAPER_ONLY"
+                    and legacy_direction in ("LONG", "SHORT")
+                    and legacy_confirmation.get("state") == f"CONFIRMED_{legacy_direction}"
+                    and legacy_risk.get("state") == "RISK_APPROVED"
+                    and legacy_selected.get("paper_candidate_generation_authorized") is True
+                    and legacy_selected.get("decision_authority") is False
+                    and legacy_selected.get("precision_entry_1m_ready") is True
+                    and legacy_selected.get("news_veto_flags") == []
+                    and isinstance(legacy_news, Mapping)
+                    and legacy_news.get("status") == "READY"
+                    and not legacy_news.get("veto_flags")
+                    and legacy_selected.get("execution_enabled") is False
+                    and legacy_selected.get("orders_placed") is False
+                    and legacy_selected.get("capital_mutated") is False
+                    and legacy_selected.get("venue_adapter_called") is False
+                    and legacy_selected.get("position_created") is False
+                    and legacy_selected.get("future_outcomes_used") is False
+                )
+                if legacy_eligible:
+                    data = self.market.load()
+                    legacy_gate = evaluate_paper_gate_for_direction_v1(
+                        root=self.market.root, data=data,
+                        structure=self.market.ensure_structure(),
+                        precision=self.market.precision_1m,
+                        recovery=self.market.recovery_evidence,
+                        observed_at=self.market.observed_at,
+                        direction=legacy_direction,
+                        confirmation_state=legacy_confirmation["state"],
+                        risk_state=legacy_risk["state"],
+                    )
+                    if legacy_gate.get("ready") is True:
+                        decision_class = "LEGACY_LANE_PAPER_CANDIDATE"
+                        decision["paper_execution_gate"] = legacy_gate
+                        decision.update({
+                            "decision": legacy_direction,
+                            "direction": legacy_direction,
+                            "entry": legacy_selected.get("reference_price"),
+                            "stop_loss": legacy_selected.get("stop_loss"),
+                            "take_profit": legacy_selected.get("take_profit"),
+                            "rr": legacy_selected.get("rr"),
+                            "family_id": legacy_selected.get("family_id"),
+                            "family_version": legacy_selected.get("family_version"),
+                            "variant_id": legacy_selected.get("variant_id"),
+                            "legacy_lane_event_id": legacy_selected.get("event_id"),
+                            "execution_enabled": False,
+                            "orders_placed": False,
+                        })
+        if decision_class not in ("PAPER_CANDIDATE", "LEGACY_LANE_PAPER_CANDIDATE"):
             decision.update({
                 "decision": "NO_TRADE",
                 "direction": "NONE",

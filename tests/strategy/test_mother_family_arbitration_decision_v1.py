@@ -51,11 +51,12 @@ def _gates():
         {"upstream_state": "CONFIRMED_LONG", "reason_codes": []},
         {"upstream_state": "RISK_APPROVED", "reason_codes": []},
         {"status": "READY"},
+        {"ready": True, "status": "READY", "reason_codes": [], "execution_enabled": False, "orders_placed": False},
     )
 
 
 def _run(results, gates=None, *, bind_candidate_gates=True):
-    news, confirmation, risk, precision = gates or _gates()
+    news, confirmation, risk, precision, paper_gate = gates or _gates()
     confirmation, risk = dict(confirmation), dict(risk)
     candidate = next((item for item in results if item["state"] == "CANDIDATE"), None)
     if bind_candidate_gates and candidate is not None:
@@ -64,7 +65,7 @@ def _run(results, gates=None, *, bind_candidate_gates=True):
             gate.setdefault("input_manifest_sha256", HASH)
     return arbitrate_mother_family_results_v1(
         _batch(results), news_context=news, confirmation=confirmation,
-        risk=risk, precision=precision,
+        risk=risk, precision=precision, paper_execution_gate=paper_gate,
     )
 
 
@@ -81,12 +82,16 @@ def test_all_family_results_are_consumed_and_unauthorized_candidates_remain_no_t
     assert output["validation"]["status"] == "VALID"
 
 
-@pytest.mark.parametrize("failed", ["news", "confirmation", "risk", "precision"])
+@pytest.mark.parametrize("failed", ["news", "confirmation", "risk", "precision", "paper_execution"])
 def test_each_mother_gate_vetoes_a_candidate(failed):
     gates = list(_gates())
-    index = {"news": 0, "confirmation": 1, "risk": 2, "precision": 3}[failed]
+    index = {"news": 0, "confirmation": 1, "risk": 2, "precision": 3, "paper_execution": 4}[failed]
     gates[index] = dict(gates[index])
-    gates[index]["status" if failed in ("news", "precision") else "upstream_state"] = "BLOCKED"
+    if failed == "paper_execution":
+        gates[index]["ready"] = False
+        gates[index]["status"] = "BLOCKED"
+    else:
+        gates[index]["status" if failed in ("news", "precision") else "upstream_state"] = "BLOCKED"
     output = _run([_result("trend_confirmation", state="CANDIDATE", authorized=True)], tuple(gates))
     assert output["decision"]["decision_class"] == "BLOCKED"
     assert output["decision"]["selected_family_result_sha256"] is None
@@ -125,18 +130,18 @@ def test_research_only_range_candidate_cannot_be_promoted():
 def test_missing_news_context_fails_closed_even_when_candidate_is_authorized():
     output = _run(
         [_result("trend_confirmation", state="CANDIDATE", authorized=True)],
-        gates=({}, {"upstream_state": "CONFIRMED_LONG"}, {"upstream_state": "RISK_APPROVED"}, {"status": "READY"}),
+        gates=({}, {"upstream_state": "CONFIRMED_LONG"}, {"upstream_state": "RISK_APPROVED"}, {"status": "READY"}, {"ready": True, "status": "READY"}),
     )
     assert output["decision"]["decision_class"] == "BLOCKED"
     assert "MOTHER_NEWS_VETO" in output["decision"]["reason_codes"]
 
 
 def test_ready_news_context_with_explicit_veto_flag_still_blocks():
-    news, confirmation, risk, precision = _gates()
+    news, confirmation, risk, precision, paper_gate = _gates()
     news = {"status": "READY", "veto_flags": ["HIGH_IMPACT_NEWS_REQUIRES_CONFIRMATION"]}
     output = _run(
         [_result("trend_confirmation", state="CANDIDATE", authorized=True)],
-        (news, confirmation, risk, precision),
+        (news, confirmation, risk, precision, paper_gate),
     )
     assert output["decision"]["decision_class"] == "BLOCKED"
     assert "MOTHER_NEWS_VETO" in output["decision"]["reason_codes"]

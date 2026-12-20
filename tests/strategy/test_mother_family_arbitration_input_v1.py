@@ -85,7 +85,7 @@ def test_rejects_duplicate_family_variant_and_dropped_result():
     )
 
 
-@pytest.mark.parametrize("failed_gate", ["news", "confirmation", "risk", "precision"])
+@pytest.mark.parametrize("failed_gate", ["news", "confirmation", "risk", "precision", "paper_execution"])
 def test_candidate_decision_fails_closed_on_each_central_gate(failed_gate):
     candidate = _result("trend", "CANDIDATE")
     candidate["evidence"]["candidate_generation_authorized"] = True
@@ -97,7 +97,10 @@ def test_candidate_decision_fails_closed_on_each_central_gate(failed_gate):
         "confirmation": {"status": "CONFIRMED_LONG"},
         "risk": {"status": "RISK_APPROVED"},
         "precision": {"status": "READY"},
+        "paper_execution": {"ready": True, "status": "READY", "execution_enabled": False, "orders_placed": False},
     }
+    if failed_gate == "paper_execution":
+        gates[failed_gate]["ready"] = False
     gates[failed_gate]["status"] = "BLOCKED"
     decision = {
         "decision_class": "PAPER_CANDIDATE",
@@ -120,6 +123,7 @@ def test_candidate_decision_cannot_promote_range_research_candidate_without_auth
         "gate_evidence": {
             "news": {"status": "READY"}, "confirmation": {"status": "CONFIRMED_LONG"},
             "risk": {"status": "RISK_APPROVED"}, "precision": {"status": "READY"},
+            "paper_execution": {"ready": True, "status": "READY"},
         },
         "mother_decision_authority": True,
         "confirmation_approval": True, "risk_approval": True,
