@@ -1,0 +1,211 @@
+"""CER-01 isolated causal research detector. No Mother or execution authority."""
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+import json
+from pathlib import Path
+from typing import Iterable, Sequence
+
+from forward.universal_indicator_engine_v1 import (
+    OHLCVBar, calculate_indicators, normalize_bars,
+)
+
+ENGINE_VERSION = "cer-01.1.0"
+TIMEFRAME_SECONDS = 900
+AUTHORITY = {
+    "candidate_generation_authorized": False,
+    "mother_selection_eligible": False,
+    "execution_enabled": False,
+    "orders_placed": False,
+}
+
+
+@dataclass(frozen=True)
+class ResearchEvent:
+    schema: str
+    engine_version: str
+    episode_start_ts: int
+    expansion_ts: int
+    retest_ts: int
+    entry_ts: int
+    direction: str
+    boundary: float
+    entry: float
+    stop: float
+    target: float
+    risk: float
+    status: str = "ENTRY_DEFINED"
+    authority: dict = None
+
+    def to_record(self) -> dict:
+        row = asdict(self)
+        row["authority"] = dict(AUTHORITY)
+        return row
+
+
+@dataclass(frozen=True)
+class DetectionResult:
+    events: tuple[ResearchEvent, ...]
+    invalidations: tuple[dict, ...]
+    authority: dict
+
+
+def _atr_before(bars: Sequence[OHLCVBar], end: int) -> float | None:
+    if end < 16:
+        return None
+    values = calculate_indicators(bars[:end])
+    item = values["atr_14"]
+    return item.value if item.status == "READY" else None
+
+
+def detect_events(rows: Iterable[OHLCVBar | dict]) -> DetectionResult:
+    """Evaluate closed 15m candles only; reject gaps rather than bridge them."""
+    bars = normalize_bars(rows)
+    for i in range(1, len(bars)):
+        if bars[i].timestamp - bars[i - 1].timestamp != TIMEFRAME_SECONDS:
+            raise ValueError("candle_gap_detected")
+    events: list[ResearchEvent] = []
+    invalidations: list[dict] = []
+    i = 20
+    while i < len(bars):
+        atr = _atr_before(bars, i)
+        if atr is None or atr <= 0:
+            i += 1
+            continue
+        prior = bars[i - 20:i]
+        width = max(x.high for x in prior) - min(x.low for x in prior)
+        if width / atr > 3.0:
+            i += 1
+            continue
+
+        start = i
+        expansion_idx = None
+        direction = None
+        boundary = None
+        expansion_atr = None
+        # First qualifying expansion within the next eight closed candles.
+        for j in range(start + 1, min(start + 9, len(bars))):
+            a = _atr_before(bars, j)
+            if a is None or a <= 0:
+                continue
+            window = bars[j - 20:j]
+            upper, lower = max(x.high for x in window), min(x.low for x in window)
+            if bars[j].close >= upper + 0.10 * a:
+                expansion_idx, direction, boundary, expansion_atr = j, "LONG", upper, a
+                break
+            if bars[j].close <= lower - 0.10 * a:
+                expansion_idx, direction, boundary, expansion_atr = j, "SHORT", lower, a
+                break
+        if expansion_idx is None:
+            i += 1
+            continue
+
+        retest_idx = None
+        invalid = None
+        for k in range(expansion_idx + 1, min(expansion_idx + 6, len(bars))):
+            b = bars[k]
+            if direction == "LONG":
+                if b.close < boundary:
+                    invalid = "CLOSE_BACK_THROUGH_BOUNDARY"
+                    break
+                touched = b.low <= boundary + 0.25 * expansion_atr
+                held = b.close >= boundary
+            else:
+                if b.close > boundary:
+                    invalid = "CLOSE_BACK_THROUGH_BOUNDARY"
+                    break
+                touched = b.high >= boundary - 0.25 * expansion_atr
+                held = b.close <= boundary
+            if touched and held:
+                retest_idx = k
+                break
+        if retest_idx is None:
+            invalidations.append({
+                "episode_start_ts": bars[start].timestamp,
+                "reason": invalid or "NO_RETEST_WITHIN_5_BARS",
+            })
+            i = expansion_idx + 1
+            continue
+
+        if retest_idx + 1 >= len(bars):
+            invalidations.append({
+                "episode_start_ts": bars[start].timestamp,
+                "reason": "ENTRY_CANDLE_UNAVAILABLE",
+            })
+            i = retest_idx + 1
+            continue
+        entry_bar = bars[retest_idx + 1]
+        a = _atr_before(bars, retest_idx)
+        if a is None or a <= 0:
+            invalidations.append({
+                "episode_start_ts": bars[start].timestamp,
+                "reason": "ATR_UNAVAILABLE_AT_RETEST",
+            })
+            i = retest_idx + 1
+            continue
+        retest = bars[retest_idx]
+        stop = retest.low - 0.5 * a if direction == "LONG" else retest.high + 0.5 * a
+        entry = entry_bar.open
+        risk = entry - stop if direction == "LONG" else stop - entry
+        if risk <= 0:
+            invalidations.append({
+                "episode_start_ts": bars[start].timestamp,
+                "reason": "INVALID_RISK_GEOMETRY",
+            })
+            i = retest_idx + 1
+            continue
+        target = entry + 2.0 * risk if direction == "LONG" else entry - 2.0 * risk
+        events.append(ResearchEvent(
+            schema="hes.cer01.research_event.v1",
+            engine_version=ENGINE_VERSION,
+            episode_start_ts=bars[start].timestamp,
+            expansion_ts=bars[expansion_idx].timestamp,
+            retest_ts=retest.timestamp,
+            entry_ts=entry_bar.timestamp,
+            direction=direction,
+            boundary=float(boundary),
+            entry=float(entry),
+            stop=float(stop),
+            target=float(target),
+            risk=float(risk),
+        ))
+        # Consume this compression/breakout episode; no repeated event labels.
+        i = retest_idx + 1
+
+    return DetectionResult(tuple(events), tuple(invalidations), dict(AUTHORITY))
+
+
+def resolve_bar(direction: str, stop: float, target: float, bar: OHLCVBar) -> dict | None:
+    """Conservative OHLC resolution: stop-first on same-bar ambiguity; adverse stop gaps."""
+    if direction not in ("LONG", "SHORT"):
+        raise ValueError("invalid_direction")
+    if direction == "LONG":
+        stop_hit, target_hit = bar.low <= stop, bar.high >= target
+        if stop_hit:
+            return {"outcome": "STOP", "fill": min(bar.open, stop)}
+        if target_hit:
+            return {"outcome": "TARGET", "fill": target}
+    else:
+        stop_hit, target_hit = bar.high >= stop, bar.low <= target
+        if stop_hit:
+            return {"outcome": "STOP", "fill": max(bar.open, stop)}
+        if target_hit:
+            return {"outcome": "TARGET", "fill": target}
+    return None
+
+
+def jsonl_record(event: ResearchEvent | dict) -> str:
+    row = event.to_record() if isinstance(event, ResearchEvent) else dict(event)
+    row["authority"] = dict(AUTHORITY)
+    return json.dumps(row, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+
+def append_research_journal(path: str | Path, records: Iterable[ResearchEvent | dict]) -> int:
+    """Append deterministic records only to an explicitly supplied research path."""
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    lines = [jsonl_record(x) for x in records]
+    with target.open("a", encoding="utf-8", newline="\n") as handle:
+        for line in lines:
+            handle.write(line + "\n")
+    return len(lines)
