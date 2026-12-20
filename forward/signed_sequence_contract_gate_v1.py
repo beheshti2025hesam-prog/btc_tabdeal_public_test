@@ -61,7 +61,7 @@ def _validate_contract(envelope: dict[str, Any], raw_source_bytes: bytes, market
         "channel_or_topic": "BTC_USDT raw-text subscription",
         "message_type": "trade-envelope",
         "field_path": "trade.sequence",
-        "semantic_class": "message_sequence",
+        "semantic_class": "opaque_metadata",
     }
     if any(contract.get(key) != value for key, value in expected.items()):
         raise SequenceContractPayloadError("signed contract scope or status mismatch")
