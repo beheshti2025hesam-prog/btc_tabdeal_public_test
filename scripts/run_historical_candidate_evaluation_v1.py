@@ -247,8 +247,10 @@ def main() -> None:
         raise FileNotFoundError(f"STRATEGY_RELEASE_MISSING:{strategy_release_path}")
     sys.path.insert(0, str(strategy_release_path))
     sys.path.insert(0, str(repo_root))
-    load_package("forward", strategy_release_path / "forward")
-    load_package("core", strategy_release_path / "core")
+    forward_package = load_package("forward", strategy_release_path / "forward")
+    forward_package.__path__.append(str(repo_root / "forward"))
+    core_package = load_package("core", strategy_release_path / "core")
+    core_package.__path__.append(str(repo_root / "core"))
     load_package("scripts", repo_root / "scripts")
     family_replay = load_module(
         "scripts.strategy_family_replay_v1",
@@ -554,20 +556,27 @@ def main() -> None:
     provisional.sort(key=lambda item: item["mean_net_r"], reverse=True)
     accepted = [group for group, data in metrics.items() if data["performance_accepted"]]
     strategy_release = Path(family_replay.RELEASE)
+    def imported_file(module_name: str) -> Path:
+        module = sys.modules.get(module_name)
+        module_path = getattr(module, "__file__", None) if module else None
+        if not module_path:
+            raise RuntimeError(f"IMPORTED_SOURCE_PATH_MISSING:{module_name}")
+        return Path(module_path).resolve()
+
     source_paths = {
-        "strategy_family_replay_v1": repo_root / "scripts/strategy_family_replay_v1.py",
-        "analyze_gateio_snapshot_v1": repo_root / "scripts/analyze_gateio_snapshot_v1.py",
-        "strategy_policy_v2": strategy_release / "forward/strategy_policy_v2.py",
-        "range_opportunity_policy_v1": strategy_release / "forward/range_opportunity_policy_v1.py",
-        "range_band_reversion_policy_v1": strategy_release / "forward/range_band_reversion_policy_v1.py",
-        "candle_normalizer_v1": strategy_release / "forward/candle_normalizer_v1.py",
-        "structure_policy_v1": strategy_release / "forward/structure_policy_v1.py",
-        "market_structure_v1": strategy_release / "forward/market_structure_v1.py",
-        "opportunity_policy_v1": strategy_release / "forward/opportunity_policy_v1.py",
-        "decimal_math": strategy_release / "core/risk/decimal_math.py",
-        "range_strategy_engine_v2": args.indicator_release_dir / "forward/range_strategy_engine_v2.py",
-        "indicator_strategy_family_v1": args.indicator_release_dir / "forward/indicator_strategy_family_v1.py",
-        "universal_indicator_engine_v1": args.indicator_release_dir / "forward/universal_indicator_engine_v1.py",
+        "strategy_family_replay_v1": imported_file("scripts.strategy_family_replay_v1"),
+        "analyze_gateio_snapshot_v1": imported_file("scripts.analyze_gateio_snapshot_v1"),
+        "strategy_policy_v2": imported_file("forward.strategy_policy_v2"),
+        "range_opportunity_policy_v1": imported_file("forward.range_opportunity_policy_v1"),
+        "range_band_reversion_policy_v1": imported_file("forward.range_band_reversion_policy_v1"),
+        "candle_normalizer_v1": imported_file("forward.candle_normalizer_v1"),
+        "structure_policy_v1": imported_file("forward.structure_policy_v1"),
+        "market_structure_v1": imported_file("forward.market_structure_v1"),
+        "opportunity_policy_v1": imported_file("forward.opportunity_policy_v1"),
+        "decimal_math": imported_file("core.risk.decimal_math"),
+        "range_strategy_engine_v2": imported_file("hes_active_forward.range_strategy_engine_v2"),
+        "indicator_strategy_family_v1": imported_file("hes_active_forward.indicator_strategy_family_v1"),
+        "universal_indicator_engine_v1": imported_file("hes_active_forward.universal_indicator_engine_v1"),
         "historical_candidate_eval_v1": evaluator_path,
         "cost_model": args.cost_model,
         "historical_candidate_evaluation_runner_v1": Path(__file__).resolve(),
