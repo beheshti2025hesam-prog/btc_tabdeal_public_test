@@ -428,6 +428,7 @@ def iter_split_events(
             "take_profit": candidate["take_profit"],
             "pattern_start_index": signal["pattern_start_index"],
             "pattern_end_index": signal["pattern_end_index"],
+            "candidate_record": candidate,
         }, candidate, candle_window
 
 
@@ -506,7 +507,7 @@ def month_block_bootstrap(rows: Sequence[Mapping], *, seed: int, iterations: int
     }
 
 
-def summarize_outcomes(rows: Sequence[Mapping], *, seed: int, bootstrap_iterations: int = 5000) -> dict:
+def summarize_outcomes(rows: Sequence[Mapping], *, seed: int, bootstrap_iterations: int | None = 5000) -> dict:
     resolved = [row for row in rows if row.get("status") == "RESOLVED"]
     net_r = [float(row["net_r"]) for row in resolved]
     gross_r = [float(row.get("gross_r", 0.0)) for row in resolved]
@@ -519,7 +520,11 @@ def summarize_outcomes(rows: Sequence[Mapping], *, seed: int, bootstrap_iteratio
         cumulative += value
         peak = max(peak, cumulative)
         max_drawdown = max(max_drawdown, peak - cumulative)
-    bootstrap = month_block_bootstrap(resolved, seed=seed, iterations=bootstrap_iterations)
+    bootstrap = (
+        month_block_bootstrap(resolved, seed=seed, iterations=bootstrap_iterations)
+        if bootstrap_iterations is not None else
+        {"ci_95": None, "p_value_one_sided": None, "months": 0, "iterations": 0}
+    )
     n = len(net_r)
     return {
         "independent_resolved_positions": n,
@@ -537,28 +542,29 @@ def summarize_outcomes(rows: Sequence[Mapping], *, seed: int, bootstrap_iteratio
         "month_block_bootstrap": bootstrap,
         "sample_gate_passed": n >= 100,
         "expectancy_gate_passed": bool(n and statistics.mean(net_r) > 0),
-        "profit_factor_gate_passed": bool(negative and positive / negative > 1.0),
+        "profit_factor_gate_passed": bool(positive > 0 and positive > negative),
         "bootstrap_gate_passed": bool(bootstrap["ci_95"] and bootstrap["ci_95"][0] > 0),
     }
 
 
 def holm_bonferroni(p_values: Mapping[str, float | None], alpha: float = 0.05) -> dict:
-    valid = [(key, float(value)) for key, value in p_values.items() if value is not None]
-    ordered = sorted(valid, key=lambda item: (item[1], item[0]))
+    # Missing/underpowered hypotheses remain in the declared family with p=1.
+    items = [(key, 1.0 if value is None else float(value), value) for key, value in p_values.items()]
+    ordered = sorted(items, key=lambda item: (item[1], item[0]))
     m = len(ordered)
     adjusted = {}
     running = 0.0
-    for rank, (key, p_value) in enumerate(ordered):
+    for rank, (key, p_value, _raw) in enumerate(ordered):
         value = min(1.0, (m - rank) * p_value)
         running = max(running, value)
         adjusted[key] = running
     return {
         key: {
-            "raw_p_value": dict(valid)[key],
-            "holm_adjusted_p_value": adjusted.get(key),
-            "familywise_significant": adjusted.get(key, 1.0) <= alpha,
+            "raw_p_value": raw,
+            "holm_adjusted_p_value": adjusted[key],
+            "familywise_significant": raw is not None and adjusted[key] <= alpha,
         }
-        for key, _ in valid
+        for key, _p, raw in items
     }
 
 
