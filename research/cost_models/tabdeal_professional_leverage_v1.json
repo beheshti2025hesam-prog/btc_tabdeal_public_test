@@ -20,7 +20,9 @@
     "published_rate_is_temporary_discount": true,
     "note": "Official page currently shows 0.001 per side as a temporary promotional discount; recheck the account's live order confirmation before any future execution.",
     "source_url": "https://tabdeal.org/commissions",
-    "source_checked_at_utc": "2026-12-20"
+    "source_checked_at_utc": "2026-12-20",
+    "product_pnl_displayed_gross_excluding_fees": true,
+    "pnl_display_source_url": "https://tabdeal.org/special-margin"
   },
   "slippage": {
     "stress_bps_per_side": 5,
