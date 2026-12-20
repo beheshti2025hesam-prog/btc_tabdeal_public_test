@@ -70,17 +70,17 @@ def test_perpetual_requires_complete_funding_history_and_charges_directionally()
     )
     assert incomplete["status"] == "UNSCORABLE"
     complete = mod.evaluate_candidate(
-        candidate(), [bar(0, h=105, l=99)], costs={
+        candidate(), [bar(0), bar(900, h=105, l=99)], costs={
             **spot_costs(), "instrument_type": "PERPETUAL",
             "funding_coverage_complete": True,
-            "funding_events": [{"timestamp": 1, "rate": 0.001}],
+            "funding_events": [{"timestamp": 450, "rate": 0.001}],
         }
     )
     assert complete["funding_cost_quote"] == 0.1
-    short = mod.evaluate_candidate(candidate(direction="SHORT"), [bar(0, h=101, l=95)], costs={
+    short = mod.evaluate_candidate(candidate(direction="SHORT"), [bar(0), bar(900, h=101, l=95)], costs={
             **spot_costs(), "instrument_type": "PERPETUAL",
             "funding_coverage_complete": True,
-            "funding_events": [{"timestamp": 1, "rate": 0.001}],
+            "funding_events": [{"timestamp": 450, "rate": 0.001}],
         }
     )
     assert short["funding_cost_quote"] < 0
