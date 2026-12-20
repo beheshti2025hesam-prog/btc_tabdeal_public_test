@@ -188,7 +188,7 @@ def test_incomplete_expansion_and_retest_windows_are_censored():
     expansion_data = bars(20) + [
         OHLCVBar(20 * 900, 100, 101, 99, 100),
         OHLCVBar(21 * 900, 100, 101.4, 99.8, 101.3),
-        OHLCVBar(22 * 900, 101.5, 101.7, 101.4, 101.6),
+        OHLCVBar(22 * 900, 101.6, 101.7, 101.6, 101.65),
     ]
     pending_retest = detect_events(expansion_data)
     assert pending_retest.invalidations[0]["reason"] == "RETEST_WINDOW_INCOMPLETE"
