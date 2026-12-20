@@ -179,3 +179,11 @@ def test_split_event_stream_records_no_trade_reason_for_every_bar():
     assert all(event["status"] == "NO_TRADE" for event, _, _ in events)
     assert all(event["reason"] == "REGIME_NOT_BULL" for event, _, _ in events)
     assert all(event["research_only"] is True for event, _, _ in events)
+
+
+def test_holm_keeps_underpowered_hypothesis_in_declared_family():
+    result = mod.holm_bonferroni({"bull": 0.01, "bear": None, "range": 0.04})
+    assert result["bull"]["holm_adjusted_p_value"] == 0.03
+    assert result["range"]["holm_adjusted_p_value"] == 0.08
+    assert result["bear"]["holm_adjusted_p_value"] == 1.0
+    assert result["bear"]["familywise_significant"] is False
