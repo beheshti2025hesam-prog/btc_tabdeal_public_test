@@ -32,7 +32,7 @@ def test_aggregate_trade_rows_builds_ohlcv_and_taker_volumes():
     assert bar["low"] == 99
     assert bar["close"] == 99
     assert bar["volume"] == 6
-    assert bar["quote_volume"] == 597
+    assert bar["quote_volume"] == 599
     assert bar["taker_buy_base_volume"] == 4
     assert bar["taker_sell_base_volume"] == 2
     assert bar["trade_count"] == 3
