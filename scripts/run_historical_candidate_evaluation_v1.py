@@ -108,13 +108,23 @@ def validate_rows(rows: list[dict], timeframe: str) -> None:
         if row.get("timeframe") != timeframe or row.get("closed") is not True:
             raise ValueError(f"INVALID_TIMEFRAME_OR_OPEN_CANDLE:{timeframe}")
         open_time = int(row.get("open_time", row.get("timestamp")))
+        if open_time % step:
+            raise ValueError(f"UNALIGNED_OPEN_TIME:{timeframe}:{open_time}")
         if int(row.get("close_time", open_time + step)) != open_time + step:
             raise ValueError(f"INVALID_CLOSE_TIME:{timeframe}:{open_time}")
         if previous is not None and open_time - previous != step:
             raise ValueError(f"GAP_OR_DUPLICATE:{timeframe}:{previous}:{open_time}")
-        if not all(math.isfinite(float(row[k])) and float(row[k]) > 0
-                   for k in ("open", "high", "low", "close")):
+        values = {key: float(row[key]) for key in ("open", "high", "low", "close")}
+        if not all(math.isfinite(value) and value > 0 for value in values.values()):
             raise ValueError(f"INVALID_OHLC:{timeframe}:{open_time}")
+        if values["high"] < max(values["open"], values["close"]) or values["low"] > min(
+            values["open"], values["close"]
+        ) or values["high"] < values["low"]:
+            raise ValueError(f"INVALID_OHLC_GEOMETRY:{timeframe}:{open_time}")
+        for key in ("volume", "quote_volume"):
+            volume = float(row[key])
+            if not math.isfinite(volume) or volume < 0:
+                raise ValueError(f"INVALID_VOLUME:{timeframe}:{open_time}:{key}")
         previous = open_time
 
 
@@ -250,6 +260,13 @@ def make_candidate(*, event_id: str, family: str, group: str, variant: str | Non
 
 
 def normalize_precomputed_indicator(row: dict, evaluation_manifest_sha: str) -> dict:
+    if (row.get("source") != "gateio_public_spot" or row.get("symbol") != "BTC_USDT"
+            or row.get("timeframe") != "15m" or row.get("research_only") is not True):
+        raise ValueError("PRECOMPUTED_INDICATOR_SOURCE_OR_SCOPE_INVALID")
+    for key in ("candidate_generation_authorized", "decision_authority",
+                "risk_gate_bypass", "execution_enabled", "orders_placed"):
+        if row.get(key) is not False:
+            raise ValueError(f"PRECOMPUTED_INDICATOR_AUTHORITY_FLAG_INVALID:{key}")
     variant = str(row["strategy_variant_id"])
     return make_candidate(
         event_id=str(row["event_id"]), family="indicator_strategy",
