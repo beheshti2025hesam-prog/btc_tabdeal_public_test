@@ -1,0 +1,130 @@
+{
+  "schema": "hes.sde_existing_hypothesis_registry.v1",
+  "created_at_utc": "2026-12-20",
+  "status": "inventory_snapshot_research_only",
+  "dataset": {
+    "source": "Gate.io Spot BTC_USDT",
+    "discovery_window_utc": [
+      "2021-01-01",
+      "2024-12-31"
+    ],
+    "verified_archive_window_utc": [
+      "2021-01-01",
+      "2025-12-31"
+    ],
+    "manifest_sha256": "62f9e8303f71f814913a32370be986692f0dc5cdadf8be24ea5b04c92f0ebfab",
+    "bars": {
+      "m15": 175296,
+      "h1": 43824,
+      "h4": 10956
+    },
+    "warning": "2021-2024 is previously inspected discovery/development data; 2024 is exploratory, not pristine OOS."
+  },
+  "studies": [
+    {
+      "id": "INDICATOR_V1_TREND_CONFIRMATION",
+      "pr": 703,
+      "status": "negative_net_expectancy",
+      "summary": "1,642 resolved; mean net -0.587R at 32bps; PF 0.504."
+    },
+    {
+      "id": "INDICATOR_V1_MOMENTUM_BREAKOUT",
+      "pr": 703,
+      "status": "negative_net_expectancy",
+      "summary": "1,150 resolved; mean net -0.593R at 32bps; PF 0.503."
+    },
+    {
+      "id": "INDICATOR_V1_RANGE_MEAN_REVERSION",
+      "pr": 703,
+      "status": "insufficient_evidence",
+      "summary": "19 resolved positions."
+    },
+    {
+      "id": "RANGE_V2",
+      "pr": 703,
+      "status": "insufficient_evidence",
+      "summary": "2 resolved positions."
+    },
+    {
+      "id": "INDICATOR_EXIT_GEOMETRY",
+      "pr": 706,
+      "status": "rejected_for_promotion",
+      "summary": "102,080 outcome evaluations across 10 geometries; none achieved positive net expectancy."
+    },
+    {
+      "id": "INDICATOR_ENTRY_DIAGNOSTICS",
+      "pr": 707,
+      "status": "rejected_for_promotion",
+      "summary": "Simplifications and entry-timing variants increased opportunities but remained net-negative."
+    },
+    {
+      "id": "MSR_01_MULTI_SYMBOL_PULLBACK",
+      "pr": 708,
+      "status": "rejected_for_promotion",
+      "summary": "15-symbol replication; net expectancy negative in 2023 and 2024."
+    },
+    {
+      "id": "FBR_01_FAILED_BREAKOUT_REVERSAL",
+      "pr": 709,
+      "status": "rejected",
+      "summary": "Net expectancy negative in 2021-2023, 2024 and 2025; confidence intervals negative."
+    },
+    {
+      "id": "DST_01_DONCHIAN_SWING_TREND",
+      "pr": 710,
+      "status": "insufficient_evidence_reject_promotion",
+      "summary": "156 resolved total; 2025 mean net -0.393R; all split CIs cross zero."
+    },
+    {
+      "id": "BMR_01_BOLLINGER_REENTRY",
+      "pr": 711,
+      "status": "rejected",
+      "summary": "373/121/127 resolved in 2021-2023/2024/2025; net expectancy negative in every split."
+    },
+    {
+      "id": "LSR_01_WICK_SWEEP_REVERSAL",
+      "pr": 712,
+      "status": "rejected",
+      "summary": "3,959 and 1,494 resolved in 2021-2023 and 2024; gross edge absent/near-zero and costs overwhelm geometry."
+    },
+    {
+      "id": "LSP_01_SIMPLE_EMA_PULLBACK",
+      "pr": 713,
+      "status": "rejected",
+      "summary": "2,718 and 932 resolved in 2021-2023 and 2024; net expectancy negative."
+    }
+  ],
+  "pending_research_infrastructure": [
+    {
+      "id": "SDE_REGIME_LABELER",
+      "status": "not_implemented",
+      "note": "Causal bull/bear/range labels; must be frozen independently of strategy outcomes."
+    },
+    {
+      "id": "SDE_HYPOTHESIS_REGISTRY",
+      "status": "initial_snapshot_created",
+      "note": "Append-only registry; all future tests, including failures, must be recorded."
+    },
+    {
+      "id": "SDE_MULTIPLE_TESTING_CONTROL",
+      "status": "not_implemented",
+      "note": "Predeclare family-wise or false-discovery correction across the discovery programme."
+    },
+    {
+      "id": "SDE_LEVERAGE_MODEL",
+      "status": "blocked_pending_evidence",
+      "note": "Spot backtests are not evidence of 15x-20x execution; mark price, margin tiers, liquidation, fees and fill costs are required."
+    }
+  ],
+  "authority": {
+    "research_only": true,
+    "production_strategy_changes_authorized": false,
+    "mother_decision_authority": false,
+    "risk_gate_bypass": false,
+    "paper_activation": false,
+    "execution_enabled": false,
+    "orders_placed": false,
+    "merge_to_main": false,
+    "deployment": false
+  }
+}

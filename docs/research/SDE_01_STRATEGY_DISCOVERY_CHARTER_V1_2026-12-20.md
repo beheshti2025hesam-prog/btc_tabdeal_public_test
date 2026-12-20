@@ -1,0 +1,135 @@
+# SDE-01 — Strategy Discovery Engine Charter (V1)
+
+**Status:** Research-only charter. Created 2026-12-20 UTC. No strategy is approved or promoted by this document.
+
+## Mission
+
+Build a repeatable, auditable research process that discovers genuinely distinct trading hypotheses from Gate.io Spot BTC_USDT historical data, evaluates them across bullish, bearish, and range regimes, and rejects weak ideas without tuning them after seeing outcomes.
+
+SDE is a research coordinator and evidence registry. It does not generate production candidates, arbitrate live strategies, control Mother, bypass Risk Gate, activate Paper/Live execution, or place orders.
+
+## Why this starts with an inventory, not another strategy
+
+The repository already contains independent studies of EMA pullback, wick sweep/reversal, failed Donchian breakout, Bollinger re-entry, Donchian swing trend, multi-symbol pullback, Indicator entry/exit diagnostics, and historical candidate evaluation. SDE must reuse those artifacts and must not rename, duplicate, or silently retest rejected hypotheses.
+
+The initial registry is in `reports/research/SDE_01_EXISTING_HYPOTHESIS_REGISTRY_V1_2026-12-20.json`. Registry status is evidence status, not a promotion decision.
+
+## Data policy
+
+### Discovery dataset
+
+- Primary instrument: Gate.io Spot BTC_USDT.
+- Base interval: closed 15-minute OHLCV bars; 1h and 4h bars may be derived only by deterministic UTC-aligned aggregation from the verified 15m series.
+- Discovery window: 2021-01-01 through 2024-12-31 UTC.
+- Existing verified historical archive: 2021-01 through 2025-12, 175,296 15m bars, 43,824 1h bars, and 10,956 4h bars, with dataset manifest SHA-256 `62f9e8303f71f814913a32370be986692f0dc5cdadf8be24ea5b04c92f0ebfab`.
+- The archive combines official Gate.io monthly Spot-deals data through 2023-03 with the previously verified candle archive from 2023-04 onward. File-level provenance, continuity and hashes are documented in the historical-candidate-evaluation research.
+- The 2021–2024 window is **discovery/development data, not untouched out-of-sample validation**. 2024 has already been used by prior experiments and is exploratory only.
+
+### Holdout policy
+
+- Do not call any previously inspected 2021–2024 period a fresh validation set.
+- Do not repeatedly reuse 2025 or 2026 as a pristine global holdout: multiple existing research studies have already inspected or scored portions of those periods.
+- Every new hypothesis must have its own preregistered, hash-pinned evaluation plan and a one-time untouched final period. Prefer prospective data collected after the hypothesis, evaluator, costs, and acceptance criteria are frozen.
+- If a hypothesis has already influenced feature or rule selection through prior results, mark the relevant period contaminated/exploratory.
+- No final win-rate, expectancy, or leverage claim may be based solely on in-sample discovery.
+
+## Regime coverage
+
+Every eligible hypothesis must declare its intended regime before scoring:
+
+1. **Bull:** directional positive drift / rising structure.
+2. **Bear:** directional negative drift / falling structure.
+3. **Range:** bounded structure with low directional persistence.
+
+Regime labels must be causal and computed using only information available at the decision timestamp. The regime classifier itself must be frozen and tested for look-ahead leakage. Do not force every strategy to trade every regime: a family may specialize in one regime, while the combined research portfolio must demonstrate coverage across all three. Report regime-specific results separately; never hide a weak regime inside a pooled average.
+
+## Discovery method
+
+SDE uses a staged funnel:
+
+1. **Inventory:** map existing strategies, experiments, rejected hypotheses, datasets, costs, and known blind spots.
+2. **Hypothesis generation:** propose structurally distinct price/volatility/market-structure mechanisms. A new name or parameter change is not a new hypothesis.
+3. **Novelty check:** compare each idea against the registry and existing family rules. Reject duplicates and near-duplicates before coding.
+4. **Preregistration:** freeze the question, causal features, exact signal/entry/exit rules, regime scope, direction, sample splits, costs, event handling, sample gate, statistical tests, and rejection conditions. Hash the preregistration before outcome scoring.
+5. **Implementation:** write a deterministic, isolated research evaluator; no production imports with decision authority.
+6. **Scoring:** use closed candles only, next-contiguous-open entries, conservative stop/target collision handling, adverse stop-gap fills, chronological non-overlap, and explicit censored/unscorable/rejected event records.
+7. **Evaluation:** report gross and net results, win rate, mean R, profit factor, drawdown diagnostics, direction/regime splits, Wilson intervals, and calendar-month block-bootstrap intervals.
+8. **Decision:** ACCEPT_FOR_FURTHER_VALIDATION, REJECT, or INSUFFICIENT_EVIDENCE. Never silently retune a rejected hypothesis.
+9. **Prospective check:** only a hypothesis that passes its frozen development and exploratory gates may receive its one-time untouched final evaluation.
+
+## Initial discovery portfolio
+
+The first wave is an inventory-led programme, not an instruction to run 30 variations of one formula. The research queue should target genuinely different mechanisms:
+
+- Trend continuation after volatility compression and expansion.
+- Trend continuation after a structural pullback that does not rely on EMA reclaim.
+- Trend exhaustion / failed continuation with causal swing failure.
+- Range-edge rejection using normalized distance and close location, without Bollinger re-entry.
+- Range rotation conditioned on failed acceptance outside a value boundary.
+- Volatility-regime transition from compression to expansion.
+- Multi-timeframe structure agreement with a single executable trigger.
+- Gap/inefficiency repair only where the data resolution supports causal identification.
+- Time-of-week or liquidity-cycle effects only if a robust, preregistered market microstructure rationale and adequate sample exist.
+
+These are idea classes only, **not frozen strategies**. Each concrete hypothesis requires its own preregistration and novelty review. Do not create a 30-way parameter sweep. A target of 30 means 30 distinct, documented hypotheses over time, including rejected and underpowered hypotheses, not 30 attempts to manufacture a winner.
+
+## Statistical and economic acceptance
+
+- Minimum initial evidence gate: at least 100 independent resolved positions per claimed cohort, with direction and regime coverage reported. A 100-trade count alone is not proof of edge.
+- Require positive net expectancy after all supported costs, net profit factor greater than 1, and a calendar-month block-bootstrap 95% confidence interval whose lower bound is above zero for any promotion recommendation.
+- Report Wilson 95% intervals for win rate. Do not market a high win rate without its denominator, confidence interval, payoff ratio, and tail-loss profile.
+- Correct for multiple hypothesis testing across the discovery programme (predeclared family-wise or false-discovery procedure). Preserve every tested hypothesis in the registry, including failures.
+- Report sensitivity to realistic fee, spread, slippage, conversion and, where applicable, funding/borrow costs. Unverified stress assumptions must be labelled unverified, never represented as measured costs.
+- Separate signal edge from execution economics. A strategy with positive gross edge but negative net expectancy is not accepted.
+
+## Leverage 15x–20x: separate safety gate
+
+The Spot archive is a reference price path, not historical Tabdeal futures/Professional Leverage execution data. The existing historical evaluator explicitly uses 1x baseline and does not simulate liquidation. Therefore SDE must **not** claim that a Spot backtest proves 15x–20x tradability.
+
+Before any 15x or 20x simulation can be considered decision-grade, a separate instrument-specific model must be validated for:
+- contract/reference/mark-price differences and intrabar mark-price paths;
+- initial and maintenance margin tiers, liquidation fees, and liquidation trigger semantics;
+- isolated/cross margin behavior and available collateral;
+- exact account fee tier, spread, depth, slippage, and fill assumptions;
+- funding/renewal/borrow costs where the actual instrument charges them;
+- stop execution failure, gaps, partial fills, and adverse liquidation ordering.
+
+Until those inputs are independently evidenced, leverage results are **scenario analysis only**. No live or Paper activation follows from SDE. Any eventual risk sizing must cap loss by account equity and stop distance; leverage is not a substitute for edge or risk control.
+
+## Journal and reproducibility contract
+
+Every evaluated event must be reconstructable and append-only, including SIGNAL, NO_TRADE/REJECTED with reason, entry eligibility, overlap exclusion, resolved outcome, or censoring. Bind at minimum:
+- hypothesis ID and version;
+- preregistration hash;
+- evaluator/code hash;
+- dataset manifest and relevant candle-slice hashes;
+- regime classifier version/hash and decision-time label;
+- candidate/event ID and deterministic ordering;
+- cost-model version and each cost component;
+- entry/exit timestamps, prices, fill classifications, direction, initial risk and gross/net R;
+- all exclusion and rejection reasons;
+- authority flags proving research-only execution isolation.
+
+Use the existing Journal V2 and historical evaluator contracts where compatible; do not create a competing production journal or duplicate shared schemas. Any required schema gap must be documented and addressed in an isolated research adapter first.
+
+## Safety and change boundaries
+
+- Research-only. No production strategy changes, Mother changes, Risk Gate changes, Observer changes, production Journal mutation, execution configuration changes, scheduler/service changes, Paper activation, VPS deployment, merge to main, or live orders.
+- Do not alter or weaken frozen existing hypotheses to improve results.
+- Do not lower sample gates to reach 100 trades.
+- Do not use future candles, future regime labels, same-candle close fills, or future-derived features.
+- Keep rejected studies immutable and link new studies to their predecessors for auditability.
+
+## Immediate implementation sequence
+
+1. Preserve and validate the existing hypothesis registry.
+2. Verify the 2021–2024 archive slice against the published manifest and exact coverage before any new scoring.
+3. Build a causal, independently tested three-regime labelling module; compare labels against known market periods without tuning labels to strategy outcomes.
+4. Conduct novelty review and preregister the first structurally new hypothesis in each regime.
+5. Reuse the historical evaluator and Journal V2-compatible event contract; add only missing research-only adapters.
+6. Run focused tests and full repository regression on an isolated draft branch.
+7. Keep every result research-only until independent costs, statistical gates, and prospective validation pass.
+
+## Current decision
+
+SDE-01 charter and registry are documentation/control-plane foundations only. No new strategy has been scored, no 15x–20x leverage performance has been established, and no production authority is granted.
