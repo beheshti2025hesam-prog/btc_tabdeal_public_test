@@ -12,6 +12,7 @@ from forward.universal_indicator_engine_v1 import (
 
 ENGINE_VERSION = "cer-01.1.0"
 TIMEFRAME_SECONDS = 900
+TIMEFRAME_MILLISECONDS = 900_000
 AUTHORITY = {
     "candidate_generation_authorized": False,
     "mother_selection_eligible": False,
@@ -61,9 +62,13 @@ def _atr_before(bars: Sequence[OHLCVBar], end: int) -> float | None:
 def detect_events(rows: Iterable[OHLCVBar | dict]) -> DetectionResult:
     """Evaluate closed 15m candles only; reject gaps rather than bridge them."""
     bars = normalize_bars(rows)
-    for i in range(1, len(bars)):
-        if bars[i].timestamp - bars[i - 1].timestamp != TIMEFRAME_SECONDS:
-            raise ValueError("candle_gap_detected")
+    if len(bars) > 1:
+        step = bars[1].timestamp - bars[0].timestamp
+        if step not in (TIMEFRAME_SECONDS, TIMEFRAME_MILLISECONDS):
+            raise ValueError("unsupported_15m_timestamp_unit")
+        for i in range(1, len(bars)):
+            if bars[i].timestamp - bars[i - 1].timestamp != step:
+                raise ValueError("candle_gap_detected")
     events: list[ResearchEvent] = []
     invalidations: list[dict] = []
     i = 20
@@ -97,7 +102,18 @@ def detect_events(rows: Iterable[OHLCVBar | dict]) -> DetectionResult:
                 expansion_idx, direction, boundary, expansion_atr = j, "SHORT", lower, a
                 break
         if expansion_idx is None:
-            i += 1
+            # Consecutive compressed observations form one episode, not new trials.
+            last_compressed = start
+            while last_compressed + 1 < len(bars):
+                next_atr = _atr_before(bars, last_compressed + 1)
+                if next_atr is None or next_atr <= 0:
+                    break
+                next_prior = bars[last_compressed - 19:last_compressed + 1]
+                next_width = max(x.high for x in next_prior) - min(x.low for x in next_prior)
+                if next_width / next_atr > 3.0:
+                    break
+                last_compressed += 1
+            i = last_compressed + 1
             continue
 
         retest_idx = None
@@ -108,13 +124,13 @@ def detect_events(rows: Iterable[OHLCVBar | dict]) -> DetectionResult:
                 if b.close < boundary:
                     invalid = "CLOSE_BACK_THROUGH_BOUNDARY"
                     break
-                touched = b.low <= boundary + 0.25 * expansion_atr
+                touched = (boundary - 0.25 * expansion_atr) <= b.low <= (boundary + 0.25 * expansion_atr)
                 held = b.close >= boundary
             else:
                 if b.close > boundary:
                     invalid = "CLOSE_BACK_THROUGH_BOUNDARY"
                     break
-                touched = b.high >= boundary - 0.25 * expansion_atr
+                touched = (boundary - 0.25 * expansion_atr) <= b.high <= (boundary + 0.25 * expansion_atr)
                 held = b.close <= boundary
             if touched and held:
                 retest_idx = k
