@@ -203,6 +203,7 @@ def detect_events(rows: Iterable[OHLCVBar | dict]) -> DetectionResult:
             invalidations.append({
                 "episode_start_ts": bars[start].timestamp,
                 "reason": "ATR_UNAVAILABLE_AT_RETEST",
+                "status": "INVALIDATED",
             })
             i = episode_end + 1
             continue
@@ -214,6 +215,7 @@ def detect_events(rows: Iterable[OHLCVBar | dict]) -> DetectionResult:
             invalidations.append({
                 "episode_start_ts": bars[start].timestamp,
                 "reason": "INVALID_RISK_GEOMETRY",
+                "status": "INVALIDATED",
             })
             i = episode_end + 1
             continue
@@ -261,6 +263,17 @@ def jsonl_record(event: ResearchEvent | dict) -> str:
     row = event.to_record() if isinstance(event, ResearchEvent) else dict(event)
     row["authority"] = dict(AUTHORITY)
     return json.dumps(row, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+
+def append_research_journal(path: str | Path, records: Iterable[ResearchEvent | dict]) -> int:
+    """Append deterministic records only to an explicitly supplied research path."""
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    lines = [jsonl_record(x) for x in records]
+    with target.open("a", encoding="utf-8", newline="\\n") as handle:
+        for line in lines:
+            handle.write(line + "\\n")
+    return len(lines)
 
 
 def detection_journal_records(result: DetectionResult) -> tuple[dict, ...]:
