@@ -102,3 +102,24 @@ def test_causal_compression_expansion_retest_and_next_open_entry():
     assert event.entry_ts == 23 * 900
     assert event.entry == 101.2
     assert result.authority == AUTHORITY
+
+def test_resolution_ignores_gap_after_frozen_32_bar_horizon():
+    event = sample_event()
+    quiet = [OHLCVBar(2700 + i * 900, 101, 102, 100, 101) for i in range(32)]
+    quiet.append(OHLCVBar(2700 + 34 * 900, 101, 102, 100, 101))
+    result = resolve_event(event, quiet)
+    assert result["outcome"] == "CENSORED"
+    assert result["bars_observed"] == 32
+
+
+def test_resolution_rejects_invalid_risk_geometry():
+    event = sample_event()
+    invalid = ResearchEvent(
+        schema=event.schema, engine_version=event.engine_version,
+        episode_start_ts=event.episode_start_ts, expansion_ts=event.expansion_ts,
+        retest_ts=event.retest_ts, entry_ts=event.entry_ts,
+        direction=event.direction, boundary=event.boundary, entry=event.entry,
+        stop=event.entry + 1, target=event.target, risk=event.risk,
+    )
+    with pytest.raises(ValueError, match="invalid_event_geometry"):
+        resolve_event(invalid, [OHLCVBar(2700, 101, 102, 100, 101)])
