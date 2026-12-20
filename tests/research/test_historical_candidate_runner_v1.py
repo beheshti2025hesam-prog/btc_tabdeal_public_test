@@ -105,3 +105,39 @@ def test_validate_rows_rejects_unaligned_timestamp():
 def test_validate_rows_rejects_invalid_ohlc_geometry():
     with pytest.raises(ValueError, match="INVALID_OHLC_GEOMETRY"):
         RUNNER.validate_rows([candle(0, high=29999.0)], "15m")
+
+
+def test_barrier_diagnostics_counts_collisions_and_gap_fills():
+    rows = [
+        {"status": "RESOLVED", "exit_fill_type": "STOP_GAP",
+         "same_candle_tp_sl_collision": False},
+        {"status": "RESOLVED", "exit_fill_type": "STOP_TOUCH",
+         "same_candle_tp_sl_collision": True},
+        {"status": "RESOLVED", "exit_fill_type": "TARGET_TOUCH",
+         "same_candle_tp_sl_collision": False},
+        {"status": "CENSORED", "exit_fill_type": None,
+         "same_candle_tp_sl_collision": False},
+    ]
+    summary = RUNNER.barrier_diagnostics(rows)
+    assert summary["resolved_positions"] == 3
+    assert summary["same_candle_tp_sl_collisions"] == 1
+    assert summary["same_candle_collision_rate"] == pytest.approx(1 / 3)
+    assert summary["stop_gap_fills"] == 1
+    assert summary["stop_touch_fills"] == 1
+    assert summary["target_touch_fills"] == 1
+    assert summary["target_gap_fills"] == 0
+
+
+def test_summarize_group_reports_gross_edge_and_cost_drag():
+    rows = [
+        {"status": "RESOLVED", "net_r": 0.5, "gross_r": 0.8,
+         "direction": "LONG", "entry_timestamp": 1704067200},
+        {"status": "RESOLVED", "net_r": -0.25, "gross_r": 0.1,
+         "direction": "SHORT", "entry_timestamp": 1706745600},
+    ]
+    summary = RUNNER.summarize_group(rows)
+    assert summary["mean_gross_r"] == pytest.approx(0.45)
+    assert summary["mean_cost_drag_r"] == pytest.approx(0.325)
+    assert summary["gross_win_rate"] == pytest.approx(1.0)
+    assert summary["gross_profit_factor"] == "INF"
+    assert summary["mean_net_r"] == pytest.approx(0.125)
