@@ -213,9 +213,22 @@ def evaluate_candidate(
     exit_ts = None
     exit_candle_open_time = None
     bars_held = 0
+    same_candle_collision = False
+    exit_fill_type = None
     for index, bar in enumerate(bars, start=1):
+        stop_touched = bar.low <= stop if direction == "LONG" else bar.high >= stop
+        target_touched = bar.high >= target if direction == "LONG" else bar.low <= target
         resolved = _resolve(direction, stop, target, bar)
         if resolved:
+            same_candle_collision = bool(stop_touched and target_touched)
+            if resolved[0] == "STOP":
+                stop_gap = ((direction == "LONG" and bar.open < stop)
+                            or (direction == "SHORT" and bar.open > stop))
+                exit_fill_type = "STOP_GAP" if stop_gap else "STOP_TOUCH"
+            else:
+                target_gap = ((direction == "LONG" and bar.open > target)
+                              or (direction == "SHORT" and bar.open < target))
+                exit_fill_type = "TARGET_GAP" if target_gap else "TARGET_TOUCH"
             exit_candle_open_time = bar.timestamp
             exit_ts, bars_held = bar.timestamp + timeframe_seconds, index
             break
@@ -226,6 +239,8 @@ def evaluate_candidate(
                     "status": "CENSORED", "reason": "HORIZON_UNRESOLVED",
                     "bars_observed": len(bars), **AUTHORITY}
         outcome, exit_price = "TIMEOUT", bars[-1].close
+        exit_fill_type = "TIMEOUT_CLOSE"
+        same_candle_collision = False
         exit_candle_open_time = bars[-1].timestamp
         exit_ts, bars_held = bars[-1].timestamp + timeframe_seconds, max_bars
     else:
