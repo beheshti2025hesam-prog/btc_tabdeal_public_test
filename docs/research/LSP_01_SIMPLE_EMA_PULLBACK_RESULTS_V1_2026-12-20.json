@@ -1,0 +1,85 @@
+{
+  "2025_records_read": false,
+  "bars_read": 140256,
+  "candle_prefix_sha256_2021_2024": "84718b745bd4d371142f70ab971dcdbc294d2e387867ef86cbd56f930476f46e",
+  "cost_status": "UNVERIFIED_STRESS_ASSUMPTION",
+  "dataset_manifest_sha256": "62f9e8303f71f814913a32370be986692f0dc5cdadf8be24ea5b04c92f0ebfab",
+  "decision": "2025_NOT_OPENED_REJECT_OR_HOLD",
+  "evaluator_sha256": "2d8f77b42f68d9d523942c18f25b23c6c3f14a516e1a8a4abdb7b1526126ba87",
+  "event_ledger_path": "/opt/hes-trade-agent/data/research/lsp01_simple_ema_pullback_v1/results.events.jsonl",
+  "event_ledger_rows": 140056,
+  "event_ledger_sha256": "1250e0c558d730102f59f27d9ab82e0c0709a76499a7b91c76f7ba4f9b587cae",
+  "preregistration_sha256": "a9d59196ed1ff458ed329f76e7bf0f7a1aa2b716819073824b2a44685d72925d",
+  "primary_cost_round_trip_bps": 32,
+  "results": {
+    "DEV_2021_2023": {
+      "acceptance_gate_pass": false,
+      "directions": {
+        "LONG": 1369,
+        "SHORT": 1349
+      },
+      "exit_reasons": {
+        "STOP": 1262,
+        "STOP_FIRST": 3,
+        "TARGET": 535,
+        "TIME": 918
+      },
+      "mean_cost_r": 0.462490633605703,
+      "mean_gross_r": 0.008833778615289434,
+      "mean_net_r": -0.45365685499041364,
+      "median_cost_r": 0.3491578812495819,
+      "median_stop_bps": 91.6501948998828,
+      "month_block_bootstrap": {
+        "ci_95": [
+          -0.554230271567297,
+          -0.36577561630183314
+        ],
+        "months": 36,
+        "replicates": 5000
+      },
+      "n": 2718,
+      "net_pf": 0.4425478405891986,
+      "net_win_rate": 0.3211920529801324
+    },
+    "EXPLORATORY_2024": {
+      "acceptance_gate_pass": false,
+      "directions": {
+        "LONG": 530,
+        "SHORT": 402
+      },
+      "exit_reasons": {
+        "STOP": 408,
+        "TARGET": 193,
+        "TIME": 331
+      },
+      "mean_cost_r": 0.4715590285083003,
+      "mean_gross_r": 0.051921429828573444,
+      "mean_net_r": -0.41963759867972683,
+      "median_cost_r": 0.4168253607294317,
+      "median_stop_bps": 76.77759656790329,
+      "month_block_bootstrap": {
+        "ci_95": [
+          -0.5138263801599422,
+          -0.32506145609879894
+        ],
+        "months": 12,
+        "replicates": 5000
+      },
+      "n": 932,
+      "net_pf": 0.45870033796457016,
+      "net_win_rate": 0.3315450643776824
+    }
+  },
+  "safety": {
+    "confirmation_modified": false,
+    "deployment": false,
+    "journal_modified": false,
+    "mother_modified": false,
+    "orders_placed": false,
+    "paper_activated": false,
+    "production_strategy_modified": false,
+    "risk_gate_bypassed": false
+  },
+  "schema": "hes_lsp01_simple_ema_pullback_results_v1",
+  "status": "FROZEN_RESEARCH_ONLY"
+}
