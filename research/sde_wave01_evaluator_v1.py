@@ -343,12 +343,12 @@ def iter_split_events(
     split_start_index = bisect_left(
         [int(row["open_time"]) for row in rows_15m], split_start
     )
-    split_end_index = bisect_left(
-        [int(row["open_time"]) for row in rows_15m], split_end_exclusive
-    )
+    open_times = [int(row["open_time"]) for row in rows_15m]
+    split_end_index = bisect_left(open_times, split_end_exclusive)
+    signal_end_index = bisect_left(open_times, split_end_exclusive - TIMEFRAME_SECONDS)
     expected_regime = HYPOTHESES[hypothesis_id]["regime"]
 
-    for index in range(max(1, split_start_index), split_end_index):
+    for index in range(max(1, split_start_index), signal_end_index):
         row = rows_15m[index]
         open_time = int(row["open_time"])
         signal_time = open_time + TIMEFRAME_SECONDS
