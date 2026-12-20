@@ -11,7 +11,7 @@
 - The 2021-01 through 2023-03 monthly deals archive is still being acquired and will be added before the final comparison.
 - Precomputed candidate-source manifest SHA-256: 192e501072d166810edfbfbcd80e1c6bc7745dab08aa7594f68b7d396b71ca67.
 - Evaluation dataset manifest SHA-256: 05adee3f41928e44637f2d42cedd3e08835388b61fa14c622b2cae09da3249a5.
-- Report SHA-256: bed3351e5cf644933eb2ecadfe722c4507ad8890ae2692b59dd6a997032b4f7a.
+- Report SHA-256: ff61adc8296a45d0d80507d142d42b40afef5fe4d1c232207411068888857b3d.
 
 Persistent VPS artifacts:
 - Dataset: /opt/hes-trade-agent/data/research/gateio_spot_BTC_USDT_2023_2025_validation_v1
