@@ -13,3 +13,14 @@ def test_entry_filter_replication_report_is_research_only_and_rejects_promotion(
    assert x["n"]>=100
    assert x["mean_net_r"]<0
    assert x["net_profit_factor"]<1
+
+
+def test_simplification_report_uses_tabdeal_professional_leverage_stress_costs():
+ p=Path(__file__).parents[2]/"reports/research/INDICATOR_SIMPLIFICATION_ABLATION_V1_2026-12-20.json"
+ d=json.loads(p.read_text())
+ c=d["cost_model"]
+ assert c["instrument_type"]=="PERPETUAL"
+ assert c["execution_venue"]=="TABDEAL"
+ assert c["fee_bps_per_side"]==11
+ assert c["slippage_bps_per_side"]==5
+ assert c["round_trip_bps"]==32

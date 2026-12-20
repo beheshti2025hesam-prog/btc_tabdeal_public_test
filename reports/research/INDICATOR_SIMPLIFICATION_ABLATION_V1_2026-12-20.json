@@ -71,7 +71,12 @@
   },
   "cost_model": {
     "conversion_bps_per_side": 0,
+    "execution_venue": "TABDEAL",
     "fee_bps_per_side": 11,
+    "funding_cost_bps": 0,
+    "funding_model": "NO_HOURLY_RENEWAL_FEE",
+    "instrument_type": "PERPETUAL",
+    "market": "BTC_USDT_PERPETUAL_FUTURES",
     "round_trip_bps": 32,
     "slippage_bps_per_side": 5,
     "status": "UNVERIFIED_STRESS; official fee tier is unverified and slippage is assumed"

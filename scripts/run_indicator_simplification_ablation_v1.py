@@ -103,7 +103,7 @@ for variant in ('trend_confirmation','momentum_breakout'):
  group='indicator_strategy:'+variant;rows=[x for x in base_o if x.get('status')=='RESOLVED' and x.get('independence_group_id')==group]
  base[variant]={'frozen_candidates_2021_2024':sum(1 for x in base_c if x.get('strategy_variant_id')==variant),'by_split':{
   'DEV_2021_2023':stats(independent(rows,0,S24)),'VALIDATION_2024':stats(independent(rows,S24,E25))}}
-costs={'instrument_type':'SPOT','fee_bps_per_side':11.0,'slippage_bps_per_side':5.0,'conversion_bps_per_side':0.0,'funding_coverage_complete':True,'funding_events':[],'execution_venue':'tabdeal','market':'spot','fee_rate_status':'PUBLISHED_FEE_TIER_UNVERIFIED','slippage_status':'UNVERIFIED_STRESS_6BPS_PER_SIDE','funding_model':'SPOT_NO_FUNDING','cost_model_status':'UNVERIFIED_STRESS_32BPS','net_performance_eligible':False}
+costs={'instrument_type':'PERPETUAL','fee_bps_per_side':11.0,'slippage_bps_per_side':5.0,'conversion_bps_per_side':0.0,'funding_coverage_complete':True,'funding_events':[],'execution_venue':'TABDEAL','market':'BTC_USDT_PERPETUAL_FUTURES','fee_rate_status':'PUBLISHED_FEE_TIER_UNVERIFIED','slippage_status':'UNVERIFIED_STRESS_5BPS_PER_SIDE','funding_model':'NO_HOURLY_RENEWAL_FEE','cost_model_status':'UNVERIFIED_STRESS_32BPS','net_performance_eligible':False}
 result={}
 for name,items in signals.items():
  result[name]={'raw_candidates':raw[name],'by_split':{}}
@@ -120,7 +120,7 @@ for name,items in signals.items():
   result[name].setdefault('independent_counts',{})[split]=len(evaluated)
 report={'schema':'hes_indicator_simplification_ablation_v1','status':'RESEARCH_ONLY_2025_HOLDOUT_UNTOUCHED','dataset_manifest_sha256':manifest_sha,'dataset_window_scored':'2021-01-01 through 2024-12-31 UTC only','holdout_policy':'2025 rows were hash-verified but not parsed, used for feature generation, candidate generation or outcome evaluation.','baseline_control':base,
  'ablations':{'trend_ema20_50_only':'15m EMA20/EMA50 direction only; no regime classifier, HTF, ADX, DMI, RSI, MACD or Supertrend gates.','trend_ema20_50_plus_1h':'15m EMA20/EMA50 direction plus 1h EMA20/EMA50 direction; no 4h or other indicator gates.','breakout_donchian20_only':'close crosses prior 20-bar high/low; no HTF, ADX, ROC or MACD.','breakout_donchian20_plus_1h':'prior 20-bar high/low breakout plus 1h EMA20/EMA50 direction.'},
- 'entry_exit':'next 15m open; Wilder ATR14; 1.5 ATR stop; 3R target; 96-bar horizon; STOP_FIRST collision policy.','cost_model':{'round_trip_bps':32,'fee_bps_per_side':10,'slippage_bps_per_side':6,'conversion_bps_per_side':0,'status':'UNVERIFIED_STRESS; actual slippage and fee tier not verified'},'results':result,
+ 'entry_exit':'next 15m open; Wilder ATR14; 1.5 ATR stop; 3R target; 96-bar horizon; STOP_FIRST collision policy.','cost_model':{'round_trip_bps':32,'fee_bps_per_side':11,'slippage_bps_per_side':5,'conversion_bps_per_side':0,'status':'UNVERIFIED_STRESS; actual slippage and fee tier not verified'},'results':result,
  'safety':{'research_only':True,'production_strategy_modified':False,'mother_modified':False,'risk_gate_bypassed':False,'execution_enabled':False,'orders_placed':False}}
 OUT.parent.mkdir(parents=True,exist_ok=True);OUT.write_text(json.dumps(report,indent=2,sort_keys=True)+'\n')
 print(json.dumps({'status':report['status'],'baseline_control':base,'results':result,'output':str(OUT)},indent=2),flush=True)
