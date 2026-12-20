@@ -212,6 +212,8 @@ def main() -> None:
     parser.add_argument("--repo-root", type=Path, required=True,
                         help="Read-only checkout containing scripts/strategy_family_replay_v1.py.")
     parser.add_argument("--dataset-dir", type=Path, required=True)
+    parser.add_argument("--evaluator-path", type=Path, default=None,
+                        help="Optional exact evaluator module path; defaults to repo-root research module.")
     parser.add_argument("--cost-model", type=Path, required=True)
     parser.add_argument("--indicator-release-dir", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
@@ -225,7 +227,7 @@ def main() -> None:
     sys.path.insert(0, str(repo_root))
     import scripts.strategy_family_replay_v1 as family_replay
 
-    evaluator_path = repo_root / "research/historical_candidate_eval_v1.py"
+    evaluator_path = (args.evaluator_path or (repo_root / "research/historical_candidate_eval_v1.py")).resolve()
     evaluator = load_module("hes_historical_candidate_eval_v1", evaluator_path)
     indicator_engine, range_v2, indicator_family = load_release_package(
         args.indicator_release_dir.resolve(), "hes_active_forward"
