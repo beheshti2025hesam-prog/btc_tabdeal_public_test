@@ -493,6 +493,9 @@ def main() -> None:
             later, minimum_positions=args.minimum_independent,
             minimum_per_direction=args.minimum_per_direction,
         )
+        summary["strategy_family_id"] = family_rows[0]["strategy_family_id"] if family_rows else None
+        summary["strategy_variant_id"] = family_rows[0]["strategy_variant_id"] if family_rows else None
+        summary["strategy_family_version"] = family_rows[0]["strategy_family_version"] if family_rows else None
         summary["candidate_count"] = group_candidates[group]
         summary["status_counts"] = dict(group_status[group])
         summary["outcome_counts_all"] = dict(group_outcomes[group])
@@ -543,6 +546,9 @@ def main() -> None:
     candidates_sha = write_jsonl(args.output_dir / "candidates.jsonl", candidates)
     outcomes_sha = write_jsonl(args.output_dir / "outcomes.jsonl", outcomes)
     excluded_sha = write_jsonl(args.output_dir / "excluded.jsonl", excluded)
+    family_candidate_counts = Counter(item["strategy_family_id"] for item in candidates)
+    family_resolved_counts = Counter(row.get("strategy_family_id", "UNKNOWN")
+                                     for row in outcomes if row.get("status") == "RESOLVED")
     report = {
         "schema": "hes_historical_candidate_evaluation_report_v1",
         "status": "RESEARCH_ONLY_NO_EXECUTION",
@@ -558,6 +564,8 @@ def main() -> None:
         "candidate_count": len(candidates),
         "independent_resolved_count": sum(1 for row in outcomes if row.get("status") == "RESOLVED"),
         "overlap_excluded_count": sum(1 for row in excluded if row.get("reason") == "OVERLAPPING_POSITION_WITHIN_FAMILY"),
+        "candidate_count_by_family": dict(family_candidate_counts),
+        "resolved_count_by_family": dict(family_resolved_counts),
         "candidate_count_by_independence_group": dict(group_candidates),
         "decision_counts_by_family": {k: dict(v) for k, v in decision_counts.items()},
         "status_counts_by_independence_group": {k: dict(v) for k, v in group_status.items()},
