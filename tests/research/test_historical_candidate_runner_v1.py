@@ -91,7 +91,11 @@ def test_precomputed_indicator_is_research_only_and_cannot_gain_authority():
 ])
 def test_precomputed_indicator_rejects_authority_flags(field, value):
     with pytest.raises(ValueError, match="AUTHORITY_FLAG_INVALID"):
-        RUNNER.normalize_precomputed_indicator(indicator_row(**{field: value}), "b" * 64)
+        RUNNER.normalize_precomputed_indicator(
+            indicator_row(**{field: value}), "b" * 64,
+            "hes-indicator-strategy-family-v1.0.0",
+            {"trend_confirmation", "momentum_breakout", "range_mean_reversion"},
+        )
 
 
 def test_validate_rows_accepts_contiguous_closed_candles():
