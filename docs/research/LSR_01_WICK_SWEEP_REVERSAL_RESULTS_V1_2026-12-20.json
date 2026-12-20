@@ -1,0 +1,82 @@
+{
+  "2025_records_read": false,
+  "bars_read": 140256,
+  "candle_prefix_sha256_2021_2024": "84718b745bd4d371142f70ab971dcdbc294d2e387867ef86cbd56f930476f46e",
+  "cost_status": "UNVERIFIED_STRESS_ASSUMPTION",
+  "decision": "2025_NOT_OPENED_REJECT_OR_HOLD",
+  "evaluator_sha256": "df983ec6ba623539a527e22f9c6ede6cc41eafc7e2779d6100a2c635f04b40f2",
+  "event_ledger_path": "/opt/hes-trade-agent/data/research/lsr01_wick_sweep_reversal_v1/results.events.jsonl",
+  "event_ledger_rows": 140214,
+  "event_ledger_sha256": "a356c3062bc30c8caed4101dd020a4260549ad0c98388d8b49864bc4fe6935ff",
+  "manifest_sha256": "62f9e8303f71f814913a32370be986692f0dc5cdadf8be24ea5b04c92f0ebfab",
+  "preregistration_sha256": "b2df1b32ed5eb1ad66fb4e7a8a206b95ae095b0bb83e111f00db4f8428d9ae29",
+  "primary_cost_round_trip_bps": 32,
+  "results": {
+    "DEV_2021_2023": {
+      "acceptance_gate_pass": false,
+      "directions": {
+        "LONG": 1984,
+        "SHORT": 1975
+      },
+      "exit_reasons": {
+        "STOP": 2480,
+        "STOP_FIRST": 36,
+        "STOP_GAP": 1,
+        "TARGET": 1157,
+        "TIME": 285
+      },
+      "mean_gross_r": -0.021144335418606167,
+      "mean_net_r": -1.0770173558263858,
+      "month_block_bootstrap": {
+        "ci_95": [
+          -1.2956065412751745,
+          -0.8790502370880484
+        ],
+        "months_with_trades": 36,
+        "replicates": 5000
+      },
+      "n": 3959,
+      "net_pf": 0.23668728211505255,
+      "net_win_rate": 0.2924981055822177
+    },
+    "EXPLORATORY_2024": {
+      "acceptance_gate_pass": false,
+      "directions": {
+        "LONG": 687,
+        "SHORT": 807
+      },
+      "exit_reasons": {
+        "STOP": 937,
+        "STOP_FIRST": 4,
+        "TARGET": 464,
+        "TIME": 89
+      },
+      "mean_gross_r": 0.015841040053204716,
+      "mean_net_r": -1.1311912255982703,
+      "month_block_bootstrap": {
+        "ci_95": [
+          -1.2607191840789895,
+          -1.013907270235853
+        ],
+        "months_with_trades": 12,
+        "replicates": 5000
+      },
+      "n": 1494,
+      "net_pf": 0.20570988825519118,
+      "net_win_rate": 0.29116465863453816
+    }
+  },
+  "safety": {
+    "deployment": false,
+    "journal_modified": false,
+    "mother_modified": false,
+    "orders_placed": false,
+    "paper_activated": false,
+    "production_strategy_modified": false,
+    "research_only": true,
+    "risk_gate_bypassed": false
+  },
+  "schema": "hes_lsr01_wick_sweep_reversal_results_v1",
+  "status": "FROZEN_RESEARCH_ONLY",
+  "window": "2021-01-01..2024-12-31 UTC; 2025 sealed unless both prior splits pass"
+}
