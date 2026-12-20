@@ -1,0 +1,41 @@
+name: Indicator win-rate root-cause tests
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "scripts/analyze_indicator_winrate_root_cause_v1.py"
+      - "tests/research/test_indicator_winrate_root_cause_v1.py"
+      - "docs/research/INDICATOR_WINRATE_ROOT_CAUSE_V1_2026-12-20.md"
+      - ".github/workflows/indicator-winrate-root-cause-tests.yml"
+  push:
+    branches:
+      - "research/indicator-winrate-root-cause-v1-20261220"
+    paths:
+      - "scripts/analyze_indicator_winrate_root_cause_v1.py"
+      - "tests/research/test_indicator_winrate_root_cause_v1.py"
+      - "docs/research/INDICATOR_WINRATE_ROOT_CAUSE_V1_2026-12-20.md"
+      - ".github/workflows/indicator-winrate-root-cause-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  isolated-diagnostic-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+      - name: Install pytest
+        run: python -m pip install --disable-pip-version-check pytest
+      - name: Verify action pins
+        run: python scripts/check_workflow_action_pins.py
+      - name: Run diagnostic tests
+        run: python -m pytest -q tests/research/test_indicator_winrate_root_cause_v1.py
+      - name: Compile diagnostic
+        run: python -m py_compile scripts/analyze_indicator_winrate_root_cause_v1.py
