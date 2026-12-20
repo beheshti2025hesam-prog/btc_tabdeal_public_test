@@ -99,6 +99,7 @@ def prepare_next_open_candidate(
     candle_rows: Sequence[Mapping],
     *,
     timeframe_seconds: int = 900,
+    max_bars: int = 96,
 ) -> dict:
     """Convert a closed-candle signal into a next-contiguous-open executable entry.
 
@@ -122,7 +123,7 @@ def prepare_next_open_candidate(
         target = _finite_positive(candidate_record.get("take_profit"), "take_profit")
         reference_entry = _finite_positive(candidate_record.get("entry"), "reference_entry")
         quantity = _finite_positive(candidate_record.get("quantity", 1.0), "quantity")
-        bars = _bars(candle_rows, timeframe_seconds)
+        bars = _bars(candle_rows[:max_bars], timeframe_seconds)
     except (ValueError, KeyError, TypeError) as exc:
         return {"status": "UNSCORABLE", "reason": str(exc), **AUTHORITY}
     index = next((i for i, bar in enumerate(bars) if bar.timestamp == signal_time), None)
@@ -293,7 +294,7 @@ def evaluate_independent_cohort(
                         "reference_entry": candidate.get("entry"), "entry_price": candidate.get("entry"),
                         "entry_semantics": "EXPLICIT_ENTRY_FILL"}
         else:
-            prepared = prepare_next_open_candidate(candidate, bars, timeframe_seconds=timeframe_seconds)
+            prepared = prepare_next_open_candidate(candidate, bars, timeframe_seconds=timeframe_seconds, max_bars=max_bars)
         if prepared.get("status") != "READY":
             scored.append({"schema": SCHEMA, "event_id": event_id, "strategy_family_id": family,
                            "status": prepared.get("status"), "reason": prepared.get("reason"),
