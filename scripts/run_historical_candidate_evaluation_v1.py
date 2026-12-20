@@ -822,6 +822,7 @@ def main() -> None:
             "position_independence": "one non-overlapping open position per family/variant independence group; different families are separate cohorts",
             "funding": "Tabdeal Professional Leverage no-hourly-renewal product model; no Gate.io funding rates imported",
             "fee_and_slippage": "Fee-only theoretical lower bound: published 10 bps fee per side and zero slippage = 20 bps round trip; published fee + 5 bps slippage per side = 30 bps; stress fee 11 bps + 5 bps slippage per side = 32 bps; high-slippage sensitivity uses published 10 bps fee + 10 bps slippage per side = 40 bps. The zero-slippage case is a lower bound, not an executable assumption.",
+            "pnl_semantics": "Tabdeal states that Professional Leverage PnL shown in its product UI is gross and excludes trading fees; this evaluator separately deducts round-trip fees, slippage, and conversion costs to calculate net PnL.",
             "assumed_leverage": cost_model.get("leverage_assumption", 1.0),
             "liquidation_model": "NOT_SIMULATED_1X_BASELINE; official product is cross-margin with 0.5% maintenance margin; higher leverage requires a separate liquidation replay.",
             "statistical_validation": "Wilson 95% win-rate interval and 500-iteration month-block bootstrap 95% CI for mean net R",
