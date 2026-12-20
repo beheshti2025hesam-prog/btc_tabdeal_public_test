@@ -65,26 +65,33 @@ def _validate_contract(envelope: dict[str, Any], raw_source_bytes: bytes, market
     }
     if any(contract.get(key) != value for key, value in expected.items()):
         raise SequenceContractPayloadError("signed contract scope or status mismatch")
+    # Tabdeal support has explicitly stated that trade.sequence does not
+    # guarantee uniqueness, ordering, contiguity, or reconnect comparability.
+    # Treat it as opaque metadata; never authorize sequence-based identity,
+    # ordering, deduplication, gap detection, or completeness.
     protocol_version = contract.get("protocol_version")
-    if not isinstance(protocol_version, str) or not protocol_version.strip() or protocol_version == "unknown":
-        raise SequenceContractPayloadError("sequence protocol version must be explicitly pinned")
+    if not isinstance(protocol_version, str) or not protocol_version.strip():
+        raise SequenceContractPayloadError("protocol version must be an explicit string (unknown is allowed)")
 
     capabilities = contract.get("capabilities")
-    if not isinstance(capabilities, dict) or set(capabilities) != {
+    capability_names = {
         "unique", "ordered", "contiguous", "comparable_across_reconnect"
-    }:
+    }
+    if not isinstance(capabilities, dict) or set(capabilities) != capability_names:
         raise SequenceContractPayloadError("sequence capabilities are incomplete or unexpected")
     if any(type(capabilities[key]) is not bool for key in capabilities):
         raise SequenceContractPayloadError("sequence capabilities must be strict booleans")
-    # Minimum claims needed before this stream's sequence may be used for
-    # ordering and gap-sensitive observation. Unknown/false never pass.
     if capabilities != {
-        "unique": True,
-        "ordered": True,
-        "contiguous": True,
+        "unique": False,
+        "ordered": False,
+        "contiguous": False,
         "comparable_across_reconnect": False,
     }:
-        raise SequenceContractPayloadError("required sequence capabilities are not proven")
+        raise SequenceContractPayloadError(
+            "trade.sequence is opaque; all sequence-derived guarantees must remain disabled"
+        )
+    if contract.get("semantic_class") != "opaque_metadata":
+        raise SequenceContractPayloadError("trade.sequence semantic class must be opaque_metadata")
 
     evidence = contract.get("source_evidence")
     evidence_keys = {
