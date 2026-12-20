@@ -46,12 +46,21 @@ def summarize(rows):
  xs=[float(x['net_r']) for x in rows];gs=[float(x['gross_r']) for x in rows];wins=[x for x in xs if x>0];loss=[x for x in xs if x<0];curve=peak=dd=0
  for x in xs:curve+=x;peak=max(peak,curve);dd=max(dd,peak-curve)
  directions={d:sum(x['direction']==d for x in rows) for d in ('LONG','SHORT')}
+ def directional(items):
+  if not items:return {'n':0}
+  ns=[float(x['net_r']) for x in items];gs=[float(x['gross_r']) for x in items];ww=[x for x in ns if x>0];ll=[x for x in ns if x<0]
+  return {'n':len(items),'net_win_rate':len(ww)/len(items),'mean_gross_r':statistics.mean(gs),'mean_net_r':statistics.mean(ns),'net_profit_factor':sum(ww)/(-sum(ll)) if ll else None}
+ by_direction={d:directional([x for x in rows if x['direction']==d]) for d in ('LONG','SHORT')}
+ cost_drag=statistics.mean(float(x['gross_r'])-float(x['net_r']) for x in rows)
+ fee_only_net=[float(x['gross_r'])-(float(x['gross_r'])-float(x['net_r']))*20/32 for x in rows]
+ fee_wins=[x for x in fee_only_net if x>0];fee_losses=[x for x in fee_only_net if x<0]
+ fee_only={'mean_net_r':statistics.mean(fee_only_net),'net_win_rate':len(fee_wins)/len(rows),'net_profit_factor':sum(fee_wins)/(-sum(fee_losses)) if fee_losses else None}
  stop_pcts=[float(x['stop_distance_pct']) for x in rows if x.get('stop_distance_pct') is not None]
  if not stop_pcts:
   stop_pcts=[abs(float(x.get('entry_price',x.get('entry')))-float(x['stop_loss']))/float(x.get('entry_price',x.get('entry')))*100 for x in rows if x.get('stop_loss') is not None and x.get('entry_price',x.get('entry'))]
  return {'n':len(rows),'directions':directions,'net_win_rate':len(wins)/len(rows),'wilson_95':wilson(len(wins),len(rows)),
   'mean_gross_r':statistics.mean(gs),'mean_net_r':statistics.mean(xs),'net_profit_factor':sum(wins)/(-sum(loss)) if loss else None,
-  'mean_cost_drag_r':statistics.mean(float(x['gross_r'])-float(x['net_r']) for x in rows),
+  'mean_cost_drag_r':cost_drag,'fee_only_20bps_theoretical_lower_bound':fee_only,'by_direction':by_direction,
   'median_stop_distance_pct':statistics.median(stop_pcts) if stop_pcts else None,
   'max_drawdown_r':dd,'stop_rate':sum(x['outcome']=='STOP' for x in rows)/len(rows),'target_rate':sum(x['outcome']=='TARGET' for x in rows)/len(rows)}
 def independent(rows):
@@ -90,6 +99,7 @@ def run(output):
   else:
    ok=hi>=mid-tol and hi<=mid+tol and cl<mid and cl<float(b15[i-1]['low'])
   if not ok:counts['skipped_no_pullback_reclaim']+=1;continue
+  counts['signal_candidates']+=1
   entry_i=i+1;entry_ts=int(b15[entry_i]['open_time'])
   if entry_ts>=E25 or entry_i+96>len(b15) or int(b15[entry_i+95]['open_time'])>=E25:counts['skipped_incomplete_horizon']+=1;continue
   entry=float(b15[entry_i]['open']);risk=max(1.5*av,.011*entry)
@@ -102,7 +112,7 @@ def run(output):
   o=ev.evaluate_candidate(c,b15[entry_i:entry_i+96],costs=cost,max_bars=96)
   if o.get('status')!='RESOLVED':counts['skipped_incomplete_horizon']+=1;continue
   o['candidate_event_id']=eid;o['direction']=direction;o['stop_distance_pct']=risk/entry*100
-  scored.append(o);counts['signal_candidates']+=1;counts['resolved_before_overlap']+=1
+  scored.append(o);counts['resolved_before_overlap']+=1
  independent_rows=independent(scored)
  # Frozen Trend Confirmation baseline from the same existing outcome ledger.
  old=load(LEDGER/'outcomes_stress_32bps.jsonl','entry_timestamp')
