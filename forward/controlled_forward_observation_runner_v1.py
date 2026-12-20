@@ -16,6 +16,7 @@ from .signed_sequence_contract_gate_v1 import verify_sequence_contract_evidence
 from .observation_session_manager_v1 import ObservationSessionManagerV1
 from .sequence_integrity_diagnostic_journal_v1 import SequenceIntegrityDiagnosticJournalV1
 from .tabdeal_transport_v1 import TabdealReadOnlyTransportV1
+from .raw_trade_message_journal_v1 import RawTradeMessageJournalV1
 
 
 @dataclass(frozen=True)
@@ -47,6 +48,7 @@ class ControlledForwardObservationRunnerV1:
         ws_factory: Callable[..., Any] | None = None,
         max_runtime_seconds: float = 60.0,
         diagnostics_path: str | Path | None = None,
+        raw_journal_path: str | Path | None = None,
         max_records: int = 100_000,
         sequence_contract_envelope_path: str | Path | None = None,
         sequence_contract_key_registry_path: str | Path | None = None,
@@ -72,6 +74,7 @@ class ControlledForwardObservationRunnerV1:
         self.market_scope = market_scope
         self.evidence_max_age_seconds = evidence_max_age_seconds
         self.journal_path = Path(journal_path)
+        self.raw_journal_path = Path(raw_journal_path) if raw_journal_path is not None else self.journal_path.with_name('raw_trade_messages_v1.jsonl')
         self.session_path = Path(session_path)
         self.diagnostics_path = (
             Path(diagnostics_path) if diagnostics_path is not None
@@ -176,40 +179,16 @@ class ControlledForwardObservationRunnerV1:
 
         records: list[dict[str, Any]] = []
         record_bound_exceeded = False
-        frame_metadata_by_sequence: dict[str, list[dict[str, Any]]] = {}
-        metadata_bound_exceeded = False
-
-        def collect_frame_metadata(metadata: dict[str, Any]) -> None:
-            nonlocal metadata_bound_exceeded
-            value = metadata.get("normalized_sequence", metadata.get("sequence_value"))
-            if type(value) not in (int, str):
-                return
-            key = str(value)
-            if key not in frame_metadata_by_sequence and len(frame_metadata_by_sequence) >= 50000:
-                # Avoid raising inside a WebSocket callback, where client libraries
-                # may swallow callback exceptions and leave a partial run looking successful.
-                metadata_bound_exceeded = True
-                return
-            entries = frame_metadata_by_sequence.setdefault(key, [])
-            if len(entries) < 2:
-                entries.append(dict(metadata))
 
         def collect(record: dict[str, Any]) -> None:
             nonlocal record_bound_exceeded
             if len(records) >= self.max_records:
                 record_bound_exceeded = True
                 return
-            # Transport records are already normalized and fresh. Re-wrap only
-            # to satisfy the path adapter's explicit frame contract.
-            records.append({
-                "type": "trade",
-                **record,
-            })
-
+            records.append(dict(record))
         kwargs: dict[str, Any] = {
             "as_of_provider": lambda: datetime.now(timezone.utc),
             "on_record": collect,
-            "on_frame_metadata": collect_frame_metadata,
             "max_runtime_seconds": self.max_runtime_seconds,
         }
         kwargs["ws_factory"] = self.ws_factory
