@@ -27,6 +27,7 @@ def arbitrate_mother_family_results_v1(
     confirmation: Mapping[str, Any] | None,
     risk: Mapping[str, Any] | None,
     precision: Mapping[str, Any] | None,
+    paper_execution_gate: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Return a validated Mother decision while preserving every family result.
 
@@ -43,6 +44,7 @@ def arbitrate_mother_family_results_v1(
     confirm = _mapping(confirmation)
     risk_data = _mapping(risk)
     precision_data = _mapping(precision)
+    paper_gate_data = _mapping(paper_execution_gate)
 
     news_status = news.get("status") if news.get("status") == "READY" else "BLOCKED"
     news_vetoes = news.get("veto_flags", [])
@@ -75,6 +77,12 @@ def arbitrate_mother_family_results_v1(
                  "input_manifest_sha256": risk_data.get("input_manifest_sha256")},
         "precision": {"status": precision_status,
                       "reason": precision_data.get("reason")},
+        "paper_execution": {
+            "ready": paper_gate_data.get("ready") is True,
+            "status": paper_gate_data.get("status", "BLOCKED"),
+            "reason_codes": list(paper_gate_data.get("reason_codes", []))
+            if isinstance(paper_gate_data.get("reason_codes", []), (list, tuple)) else ["PAPER_GATE_EVIDENCE_INVALID"],
+        },
     }
 
     authorized = [
@@ -115,6 +123,8 @@ def arbitrate_mother_family_results_v1(
             gate_failures.append("MOTHER_RISK_EVIDENCE_NOT_CANDIDATE_BOUND")
         if precision_status != "READY":
             gate_failures.append("MOTHER_PRECISION_GATE_NOT_READY")
+        if paper_gate_data.get("ready") is not True:
+            gate_failures.append("MOTHER_PAPER_EXECUTION_GATE_BLOCKED")
         if gate_failures:
             decision_class = "BLOCKED"
             reasons.extend(gate_failures)
