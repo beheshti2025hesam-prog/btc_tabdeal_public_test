@@ -42,13 +42,9 @@ def to_trade_observation(record: dict[str, Any], *, as_of: datetime) -> TradeObs
         raise ValueError("future source observation")
     if record["symbol"] != "BTC_USDT":
         raise ValueError("unsupported symbol")
-    return TradeObservation(
-        symbol=record["symbol"],
-        price=Decimal(str(record["price"])),
-        amount=Decimal(str(record["amount"])),
-        side=str(record["side"]),
-        updated=updated,
-        sequence=int(record["sequence"]),
+    raise ValueError(
+        "opaque trade.sequence cannot authorize deterministic OHLC aggregation; "
+        "use exchange-provided OHLCV candles"
     )
 
 
