@@ -1,0 +1,51 @@
+name: MSR-01 Multi-Symbol Research Gate
+
+on:
+  push:
+    branches:
+      - research/multisymbol-1h4h-pullback-replication-v1-20261220
+    paths:
+      - "scripts/run_msr01_multisymbol_4h1h_pullback_v1.py"
+      - "tests/research/test_msr01_multisymbol_4h1h_pullback_v1.py"
+      - "docs/research/MSR_01_*"
+      - "reports/research/MSR_01_*"
+      - ".github/workflows/msr01-multisymbol-research-gate.yml"
+  pull_request:
+    branches:
+      - research/indicator-entry-failure-analysis-v1-20261220
+    paths:
+      - "scripts/run_msr01_multisymbol_4h1h_pullback_v1.py"
+      - "tests/research/test_msr01_multisymbol_4h1h_pullback_v1.py"
+      - "docs/research/MSR_01_*"
+      - "reports/research/MSR_01_*"
+      - ".github/workflows/msr01-multisymbol-research-gate.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: msr01-research-\${{ github.workflow }}-\${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  full-research-regression:
+    name: MSR-01 / full-research-regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout exact revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install runtime and test dependencies
+        run: |
+          python -m pip install --disable-pip-version-check --upgrade pip
+          python -m pip install --disable-pip-version-check -r requirements.txt pytest
+      - name: Compile MSR-01 evaluator
+        run: python -m py_compile scripts/run_msr01_multisymbol_4h1h_pullback_v1.py
+      - name: Run full repository regression suite
+        run: python -m pytest -q

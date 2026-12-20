@@ -1,0 +1,3591 @@
+{
+  "acceptance_gate": {
+    "DEV_2023": {
+      "mean_net_r_positive": false,
+      "month_block_ci_lower_positive": false,
+      "net_pf_above_1": false,
+      "pooled_positions": 1869,
+      "sample_gate_pass": true,
+      "statistical_screen_pass": false,
+      "symbols_with_at_least_20_positions": 15
+    },
+    "EXPLORATORY_2024": {
+      "mean_net_r_positive": false,
+      "month_block_ci_lower_positive": false,
+      "net_pf_above_1": false,
+      "pooled_positions": 1881,
+      "sample_gate_pass": true,
+      "statistical_screen_pass": false,
+      "symbols_with_at_least_20_positions": 15
+    }
+  },
+  "cost_scenarios": {
+    "20_BPS": "10 fee + 0 slippage per side",
+    "32_BPS": "11 fee + 5 slippage per side",
+    "40_BPS": "15 fee + 5 slippage per side",
+    "50_BPS": "20 fee + 5 slippage per side",
+    "status": "UNVERIFIED_STRESS_ONLY; not measured Gate Spot or Tabdeal account costs"
+  },
+  "counts": {
+    "DEV_2023": {
+      "ADA_USDT:censored_split_or_horizon": 3,
+      "ADA_USDT:no_valid_closed_htf_or_features": 149,
+      "ADA_USDT:overlap_excluded": 307,
+      "ADA_USDT:resolved": 147,
+      "ATOM_USDT:censored_split_or_horizon": 4,
+      "ATOM_USDT:no_valid_closed_htf_or_features": 149,
+      "ATOM_USDT:overlap_excluded": 255,
+      "ATOM_USDT:resolved": 116,
+      "AVAX_USDT:no_valid_closed_htf_or_features": 149,
+      "AVAX_USDT:overlap_excluded": 278,
+      "AVAX_USDT:resolved": 137,
+      "BCH_USDT:censored_split_or_horizon": 6,
+      "BCH_USDT:no_valid_closed_htf_or_features": 149,
+      "BCH_USDT:overlap_excluded": 263,
+      "BCH_USDT:resolved": 120,
+      "BNB_USDT:censored_split_or_horizon": 6,
+      "BNB_USDT:no_valid_closed_htf_or_features": 149,
+      "BNB_USDT:overlap_excluded": 266,
+      "BNB_USDT:resolved": 104,
+      "BTC_USDT:no_valid_closed_htf_or_features": 149,
+      "BTC_USDT:overlap_excluded": 353,
+      "BTC_USDT:resolved": 105,
+      "DOGE_USDT:no_valid_closed_htf_or_features": 149,
+      "DOGE_USDT:overlap_excluded": 274,
+      "DOGE_USDT:resolved": 138,
+      "DOT_USDT:censored_split_or_horizon": 12,
+      "DOT_USDT:no_valid_closed_htf_or_features": 149,
+      "DOT_USDT:overlap_excluded": 211,
+      "DOT_USDT:resolved": 122,
+      "ETC_USDT:censored_split_or_horizon": 10,
+      "ETC_USDT:no_valid_closed_htf_or_features": 149,
+      "ETC_USDT:overlap_excluded": 226,
+      "ETC_USDT:resolved": 122,
+      "ETH_USDT:censored_split_or_horizon": 8,
+      "ETH_USDT:no_valid_closed_htf_or_features": 149,
+      "ETH_USDT:overlap_excluded": 283,
+      "ETH_USDT:resolved": 117,
+      "LINK_USDT:censored_split_or_horizon": 5,
+      "LINK_USDT:no_valid_closed_htf_or_features": 149,
+      "LINK_USDT:overlap_excluded": 263,
+      "LINK_USDT:resolved": 147,
+      "LTC_USDT:censored_split_or_horizon": 7,
+      "LTC_USDT:no_valid_closed_htf_or_features": 149,
+      "LTC_USDT:overlap_excluded": 264,
+      "LTC_USDT:resolved": 124,
+      "SOL_USDT:censored_split_or_horizon": 11,
+      "SOL_USDT:no_valid_closed_htf_or_features": 149,
+      "SOL_USDT:overlap_excluded": 305,
+      "SOL_USDT:resolved": 126,
+      "TRX_USDT:censored_split_or_horizon": 12,
+      "TRX_USDT:no_valid_closed_htf_or_features": 149,
+      "TRX_USDT:overlap_excluded": 414,
+      "TRX_USDT:resolved": 126,
+      "XRP_USDT:censored_split_or_horizon": 12,
+      "XRP_USDT:no_valid_closed_htf_or_features": 149,
+      "XRP_USDT:overlap_excluded": 288,
+      "XRP_USDT:resolved": 118
+    },
+    "EXPLORATORY_2024": {
+      "ADA_USDT:overlap_excluded": 181,
+      "ADA_USDT:resolved": 126,
+      "ATOM_USDT:overlap_excluded": 210,
+      "ATOM_USDT:resolved": 106,
+      "AVAX_USDT:overlap_excluded": 218,
+      "AVAX_USDT:resolved": 130,
+      "BCH_USDT:overlap_excluded": 227,
+      "BCH_USDT:resolved": 132,
+      "BNB_USDT:censored_split_or_horizon": 11,
+      "BNB_USDT:overlap_excluded": 329,
+      "BNB_USDT:resolved": 146,
+      "BTC_USDT:overlap_excluded": 372,
+      "BTC_USDT:resolved": 117,
+      "DOGE_USDT:overlap_excluded": 290,
+      "DOGE_USDT:resolved": 123,
+      "DOT_USDT:overlap_excluded": 231,
+      "DOT_USDT:resolved": 136,
+      "ETC_USDT:overlap_excluded": 245,
+      "ETC_USDT:resolved": 123,
+      "ETH_USDT:overlap_excluded": 277,
+      "ETH_USDT:resolved": 115,
+      "LINK_USDT:overlap_excluded": 267,
+      "LINK_USDT:resolved": 144,
+      "LTC_USDT:overlap_excluded": 286,
+      "LTC_USDT:resolved": 134,
+      "SOL_USDT:overlap_excluded": 291,
+      "SOL_USDT:resolved": 122,
+      "TRX_USDT:censored_split_or_horizon": 3,
+      "TRX_USDT:overlap_excluded": 347,
+      "TRX_USDT:resolved": 106,
+      "XRP_USDT:overlap_excluded": 269,
+      "XRP_USDT:resolved": 121
+    }
+  },
+  "data_window": "2023-01-01 through 2024-12-31 UTC only",
+  "dataset_integrity_status": "PASS",
+  "dataset_manifest_sha256": "da2aadb650885f91c4fe952cd873e0f6175ec4de2ba1f1f44b5e0c7c30a2c804",
+  "evaluator_script_sha256": "8982513d9d087389b9d78dadd54686db32a0d57444c9a81f173a572bd7dfd0d5",
+  "holdout_2025": "NOT_DOWNLOADED_NOT_READ_NOT_FEATURED_NOT_SCORED",
+  "interpretation_limitations": [
+    "Long-only Spot price research; no short-side inference.",
+    "2024 is exploratory replication, not pristine out-of-sample validation.",
+    "Cost scenarios are assumptions; actual target-venue fee tier and slippage are unverified.",
+    "Pooled drawdown is a diagnostic sum, not a capital-sized portfolio drawdown.",
+    "The fixed 15-pair basket is not a full survivorship-bias-free market universe; results apply only to this prespecified sample.",
+    "Gate.io Spot candles are a price proxy, not Tabdeal contract/mark-price execution history."
+  ],
+  "per_symbol_position_counts": {
+    "ADA_USDT": {
+      "DEV_2023": 147,
+      "EXPLORATORY_2024": 126
+    },
+    "ATOM_USDT": {
+      "DEV_2023": 116,
+      "EXPLORATORY_2024": 106
+    },
+    "AVAX_USDT": {
+      "DEV_2023": 137,
+      "EXPLORATORY_2024": 130
+    },
+    "BCH_USDT": {
+      "DEV_2023": 120,
+      "EXPLORATORY_2024": 132
+    },
+    "BNB_USDT": {
+      "DEV_2023": 104,
+      "EXPLORATORY_2024": 146
+    },
+    "BTC_USDT": {
+      "DEV_2023": 105,
+      "EXPLORATORY_2024": 117
+    },
+    "DOGE_USDT": {
+      "DEV_2023": 138,
+      "EXPLORATORY_2024": 123
+    },
+    "DOT_USDT": {
+      "DEV_2023": 122,
+      "EXPLORATORY_2024": 136
+    },
+    "ETC_USDT": {
+      "DEV_2023": 122,
+      "EXPLORATORY_2024": 123
+    },
+    "ETH_USDT": {
+      "DEV_2023": 117,
+      "EXPLORATORY_2024": 115
+    },
+    "LINK_USDT": {
+      "DEV_2023": 147,
+      "EXPLORATORY_2024": 144
+    },
+    "LTC_USDT": {
+      "DEV_2023": 124,
+      "EXPLORATORY_2024": 134
+    },
+    "SOL_USDT": {
+      "DEV_2023": 126,
+      "EXPLORATORY_2024": 122
+    },
+    "TRX_USDT": {
+      "DEV_2023": 126,
+      "EXPLORATORY_2024": 106
+    },
+    "XRP_USDT": {
+      "DEV_2023": 118,
+      "EXPLORATORY_2024": 121
+    }
+  },
+  "per_symbol_results": {
+    "ADA_USDT": {
+      "DEV_2023": {
+        "20_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 38.421349984119864,
+          "mean_gross_r": 0.0470915109943893,
+          "mean_net_r": -0.0811777720958577,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.3629793014578074,
+              0.13953266770643616
+            ],
+            "months_with_trades": 12
+          },
+          "n": 147,
+          "net_profit_factor": 0.9022254581482926,
+          "net_win_rate": 0.2653061224489796,
+          "net_wins": 39,
+          "symbols": 1,
+          "wilson_95": [
+            0.20057452806194237,
+            0.3419915506576981
+          ],
+          "worst_net_r": -1.180818181818183
+        },
+        "32_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 44.066465087730165,
+          "mean_gross_r": 0.0470915109943893,
+          "mean_net_r": -0.1581393419500059,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.4575100535744899,
+              0.0659008651330544
+            ],
+            "months_with_trades": 12
+          },
+          "n": 147,
+          "net_profit_factor": 0.821833130505157,
+          "net_win_rate": 0.2653061224489796,
+          "net_wins": 39,
+          "symbols": 1,
+          "wilson_95": [
+            0.20057452806194237,
+            0.3419915506576981
+          ],
+          "worst_net_r": -1.2893090909090932
+        },
+        "40_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 48.583081359662685,
+          "mean_gross_r": 0.0470915109943893,
+          "mean_net_r": -0.2094470551861047,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.5024212499066849,
+              0.018757226618474992
+            ],
+            "months_with_trades": 12
+          },
+          "n": 147,
+          "net_profit_factor": 0.7737702016356344,
+          "net_win_rate": 0.2653061224489796,
+          "net_wins": 39,
+          "symbols": 1,
+          "wilson_95": [
+            0.20057452806194237,
+            0.3419915506576981
+          ],
+          "worst_net_r": -1.3616363636363664
+        },
+        "50_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 54.82221706022684,
+          "mean_gross_r": 0.0470915109943893,
+          "mean_net_r": -0.27358169673122823,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.5918687046384896,
+              -0.046064833538546054
+            ],
+            "months_with_trades": 12
+          },
+          "n": 147,
+          "net_profit_factor": 0.7189987209908266,
+          "net_win_rate": 0.2653061224489796,
+          "net_wins": 39,
+          "symbols": 1,
+          "wilson_95": [
+            0.20057452806194237,
+            0.3419915506576981
+          ],
+          "worst_net_r": -1.452045454545458
+        }
+      },
+      "EXPLORATORY_2024": {
+        "20_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 35.072381298284064,
+          "mean_gross_r": -0.037490712161342775,
+          "mean_net_r": -0.15227292117143412,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.5059987144627337,
+              0.1740780754294875
+            ],
+            "months_with_trades": 12
+          },
+          "n": 126,
+          "net_profit_factor": 0.8192920059564911,
+          "net_win_rate": 0.24603174603174602,
+          "net_wins": 31,
+          "symbols": 1,
+          "wilson_95": [
+            0.179083379728167,
+            0.32800780223104486
+          ],
+          "worst_net_r": -1.1808181818181827
+        },
+        "32_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 41.4208479504325,
+          "mean_gross_r": -0.037490712161342775,
+          "mean_net_r": -0.2211422465774889,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.5810310819387162,
+              0.11301406430523603
+            ],
+            "months_with_trades": 12
+          },
+          "n": 126,
+          "net_profit_factor": 0.7531489897203165,
+          "net_win_rate": 0.24603174603174602,
+          "net_wins": 31,
+          "symbols": 1,
+          "wilson_95": [
+            0.179083379728167,
+            0.32800780223104486
+          ],
+          "worst_net_r": -1.2893090909090923
+        },
+        "40_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 46.59510250495833,
+          "mean_gross_r": -0.037490712161342775,
+          "mean_net_r": -0.26705513018152544,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.636347757398815,
+              0.07697430220469696
+            ],
+            "months_with_trades": 12
+          },
+          "n": 126,
+          "net_profit_factor": 0.7132522780812821,
+          "net_win_rate": 0.24603174603174602,
+          "net_wins": 31,
+          "symbols": 1,
+          "wilson_95": [
+            0.179083379728167,
+            0.32800780223104486
+          ],
+          "worst_net_r": -1.3616363636363655
+        },
+        "50_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 53.073846690518124,
+          "mean_gross_r": -0.037490712161342775,
+          "mean_net_r": -0.32444623468657113,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.6900965205809676,
+              0.03856421281590535
+            ],
+            "months_with_trades": 12
+          },
+          "n": 126,
+          "net_profit_factor": 0.6674608770063503,
+          "net_win_rate": 0.24603174603174602,
+          "net_wins": 31,
+          "symbols": 1,
+          "wilson_95": [
+            0.179083379728167,
+            0.32800780223104486
+          ],
+          "worst_net_r": -1.4520454545454569
+        }
+      }
+    },
+    "ATOM_USDT": {
+      "DEV_2023": {
+        "20_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 37.52694729482922,
+          "mean_gross_r": -0.04581038538409191,
+          "mean_net_r": -0.16290035251152907,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.5578807398452328,
+              0.10627343336974829
+            ],
+            "months_with_trades": 11
+          },
+          "n": 116,
+          "net_profit_factor": 0.8058135482323339,
+          "net_win_rate": 0.25,
+          "net_wins": 29,
+          "symbols": 1,
+          "wilson_95": [
+            0.1800749444422751,
+            0.33595230880754423
+          ],
+          "worst_net_r": -1.180818181818183
+        },
+        "32_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 41.85010472477214,
+          "mean_gross_r": -0.04581038538409191,
+          "mean_net_r": -0.23315433278799133,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.6267438294091627,
+              0.04147883445119232
+            ],
+            "months_with_trades": 11
+          },
+          "n": 116,
+          "net_profit_factor": 0.7386801037869238,
+          "net_win_rate": 0.25,
+          "net_wins": 29,
+          "symbols": 1,
+          "wilson_95": [
+            0.1800749444422751,
+            0.33595230880754423
+          ],
+          "worst_net_r": -1.289309090909093
+        },
+        "40_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 44.732209678067434,
+          "mean_gross_r": -0.04581038538409191,
+          "mean_net_r": -0.2799903196389662,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.6968362873354211,
+              -0.007312717661589664
+            ],
+            "months_with_trades": 11
+          },
+          "n": 116,
+          "net_profit_factor": 0.698212337409389,
+          "net_win_rate": 0.25,
+          "net_wins": 29,
+          "symbols": 1,
+          "wilson_95": [
+            0.1800749444422751,
+            0.33595230880754423
+          ],
+          "worst_net_r": -1.3616363636363662
+        },
+        "50_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 48.92025832261745,
+          "mean_gross_r": -0.04581038538409191,
+          "mean_net_r": -0.33853530320268477,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.7571258481992471,
+              -0.06416174991287787
+            ],
+            "months_with_trades": 11
+          },
+          "n": 116,
+          "net_profit_factor": 0.6517899344609387,
+          "net_win_rate": 0.25,
+          "net_wins": 29,
+          "symbols": 1,
+          "wilson_95": [
+            0.1800749444422751,
+            0.33595230880754423
+          ],
+          "worst_net_r": -1.4520454545454577
+        }
+      },
+      "EXPLORATORY_2024": {
+        "20_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 35.261279101604316,
+          "mean_gross_r": -0.01167929022861558,
+          "mean_net_r": -0.12767125831609907,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.5732578772709823,
+              0.19830678685002856
+            ],
+            "months_with_trades": 12
+          },
+          "n": 106,
+          "net_profit_factor": 0.8471452395878055,
+          "net_win_rate": 0.24528301886792453,
+          "net_wins": 26,
+          "symbols": 1,
+          "wilson_95": [
+            0.17323756785734473,
+            0.3351447808498958
+          ],
+          "worst_net_r": -1.180818181818183
+        },
+        "32_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 40.21804656256688,
+          "mean_gross_r": -0.01167929022861558,
+          "mean_net_r": -0.19726643916858919,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.6489166247569477,
+              0.1312744648381618
+            ],
+            "months_with_trades": 12
+          },
+          "n": 106,
+          "net_profit_factor": 0.7778220518453595,
+          "net_win_rate": 0.24528301886792453,
+          "net_wins": 26,
+          "symbols": 1,
+          "wilson_95": [
+            0.17323756785734473,
+            0.3351447808498958
+          ],
+          "worst_net_r": -1.2893090909090927
+        },
+        "40_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 43.522558203208604,
+          "mean_gross_r": -0.01167929022861558,
+          "mean_net_r": -0.24366322640358262,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.6956725038951946,
+              0.10378223117416036
+            ],
+            "months_with_trades": 12
+          },
+          "n": 106,
+          "net_profit_factor": 0.7359988515648626,
+          "net_win_rate": 0.24528301886792453,
+          "net_wins": 26,
+          "symbols": 1,
+          "wilson_95": [
+            0.17323756785734473,
+            0.3351447808498958
+          ],
+          "worst_net_r": -1.3616363636363662
+        },
+        "50_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 47.65319775401077,
+          "mean_gross_r": -0.01167929022861558,
+          "mean_net_r": -0.30165921044732436,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.7610081477212559,
+              0.04590611407536825
+            ],
+            "months_with_trades": 12
+          },
+          "n": 106,
+          "net_profit_factor": 0.6879886759336226,
+          "net_win_rate": 0.24528301886792453,
+          "net_wins": 26,
+          "symbols": 1,
+          "wilson_95": [
+            0.17323756785734473,
+            0.3351447808498958
+          ],
+          "worst_net_r": -1.4520454545454575
+        }
+      }
+    },
+    "AVAX_USDT": {
+      "DEV_2023": {
+        "20_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 21.283641817919154,
+          "mean_gross_r": 0.19398292673570525,
+          "mean_net_r": 0.09268799820668444,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.21022836511626627,
+              0.3210523497240074
+            ],
+            "months_with_trades": 11
+          },
+          "n": 137,
+          "net_profit_factor": 1.1212931102020962,
+          "net_win_rate": 0.30656934306569344,
+          "net_wins": 42,
+          "symbols": 1,
+          "wilson_95": [
+            0.23551634078127695,
+            0.3881740097463009
+          ],
+          "worst_net_r": -1.1808181818181835
+        },
+        "32_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 26.216575990832908,
+          "mean_gross_r": 0.19398292673570525,
+          "mean_net_r": 0.03191104108927194,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.27304919501730274,
+              0.2557718010998267
+            ],
+            "months_with_trades": 11
+          },
+          "n": 137,
+          "net_profit_factor": 1.039562105035836,
+          "net_win_rate": 0.30656934306569344,
+          "net_wins": 42,
+          "symbols": 1,
+          "wilson_95": [
+            0.23551634078127695,
+            0.3881740097463009
+          ],
+          "worst_net_r": -1.2893090909090934
+        },
+        "40_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 29.62187636516596,
+          "mean_gross_r": 0.19398292673570525,
+          "mean_net_r": -0.008606930322336396,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.31539656537841143,
+              0.21619405013317602
+            ],
+            "months_with_trades": 11
+          },
+          "n": 137,
+          "net_profit_factor": 0.9896910662054517,
+          "net_win_rate": 0.30656934306569344,
+          "net_wins": 42,
+          "symbols": 1,
+          "wilson_95": [
+            0.23551634078127695,
+            0.3881740097463009
+          ],
+          "worst_net_r": -1.3616363636363669
+        },
+        "50_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 33.87850183308227,
+          "mean_gross_r": 0.19398292673570525,
+          "mean_net_r": -0.05925439458684681,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.36740171573771874,
+              0.17737372368526894
+            ],
+            "months_with_trades": 11
+          },
+          "n": 137,
+          "net_profit_factor": 0.9319124367992303,
+          "net_win_rate": 0.30656934306569344,
+          "net_wins": 42,
+          "symbols": 1,
+          "wilson_95": [
+            0.23551634078127695,
+            0.3881740097463009
+          ],
+          "worst_net_r": -1.4520454545454586
+        }
+      },
+      "EXPLORATORY_2024": {
+        "20_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 33.956176459494806,
+          "mean_gross_r": -0.14088457362238843,
+          "mean_net_r": -0.23848212134577304,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.45268713081915113,
+              -0.05600240617537062
+            ],
+            "months_with_trades": 12
+          },
+          "n": 130,
+          "net_profit_factor": 0.7202539729701486,
+          "net_win_rate": 0.2230769230769231,
+          "net_wins": 29,
+          "symbols": 1,
+          "wilson_95": [
+            0.16004939095035753,
+            0.30200070448040456
+          ],
+          "worst_net_r": -1.1808181818181829
+        },
+        "32_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 40.93477771279539,
+          "mean_gross_r": -0.14088457362238843,
+          "mean_net_r": -0.29704064997980384,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.511585624618083,
+              -0.12092118971101698
+            ],
+            "months_with_trades": 12
+          },
+          "n": 130,
+          "net_profit_factor": 0.6691602065543403,
+          "net_win_rate": 0.2230769230769231,
+          "net_wins": 29,
+          "symbols": 1,
+          "wilson_95": [
+            0.16004939095035753,
+            0.30200070448040456
+          ],
+          "worst_net_r": -1.2893090909090927
+        },
+        "40_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 45.587178548329106,
+          "mean_gross_r": -0.14088457362238843,
+          "mean_net_r": -0.3360796690691577,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.5547025318894673,
+              -0.14473777259509354
+            ],
+            "months_with_trades": 12
+          },
+          "n": 130,
+          "net_profit_factor": 0.637871388603978,
+          "net_win_rate": 0.2230769230769231,
+          "net_wins": 29,
+          "symbols": 1,
+          "wilson_95": [
+            0.16004939095035753,
+            0.30200070448040456
+          ],
+          "worst_net_r": -1.361636363636366
+        },
+        "50_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 51.40267959274628,
+          "mean_gross_r": -0.14088457362238843,
+          "mean_net_r": -0.38487844293085,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.603747400918105,
+              -0.18882736692832117
+            ],
+            "months_with_trades": 12
+          },
+          "n": 130,
+          "net_profit_factor": 0.6015145422375711,
+          "net_win_rate": 0.2230769230769231,
+          "net_wins": 29,
+          "symbols": 1,
+          "wilson_95": [
+            0.16004939095035753,
+            0.30200070448040456
+          ],
+          "worst_net_r": -1.4520454545454575
+        }
+      }
+    },
+    "BCH_USDT": {
+      "DEV_2023": {
+        "20_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 25.679647267028884,
+          "mean_gross_r": -6.450434464867668e-05,
+          "mean_net_r": -0.12604946637067221,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.39042130471509284,
+              0.1478502188225517
+            ],
+            "months_with_trades": 12
+          },
+          "n": 120,
+          "net_profit_factor": 0.8507476698105291,
+          "net_win_rate": 0.25,
+          "net_wins": 30,
+          "symbols": 1,
+          "wilson_95": [
+            0.18109821656809566,
+            0.33441136664125615
+          ],
+          "worst_net_r": -1.1808181818181829
+        },
+        "32_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 32.08743562724622,
+          "mean_gross_r": -6.450434464867668e-05,
+          "mean_net_r": -0.20164044358628636,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.4655690687427518,
+              0.06367177316692661
+            ],
+            "months_with_trades": 12
+          },
+          "n": 120,
+          "net_profit_factor": 0.7762594150554044,
+          "net_win_rate": 0.25,
+          "net_wins": 30,
+          "symbols": 1,
+          "wilson_95": [
+            0.18109821656809566,
+            0.33441136664125615
+          ],
+          "worst_net_r": -1.2893090909090925
+        },
+        "40_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 36.35929453405776,
+          "mean_gross_r": -6.450434464867668e-05,
+          "mean_net_r": -0.25203442839669576,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.5218594258426289,
+              0.008470124115005879
+            ],
+            "months_with_trades": 12
+          },
+          "n": 120,
+          "net_profit_factor": 0.7315967873999999,
+          "net_win_rate": 0.25,
+          "net_wins": 30,
+          "symbols": 1,
+          "wilson_95": [
+            0.18109821656809566,
+            0.33441136664125615
+          ],
+          "worst_net_r": -1.3616363636363658
+        },
+        "50_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 41.728401991056224,
+          "mean_gross_r": -6.450434464867668e-05,
+          "mean_net_r": -0.3150269094097075,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.5810526782557139,
+              -0.05394132330323198
+            ],
+            "months_with_trades": 12
+          },
+          "n": 120,
+          "net_profit_factor": 0.6805816070492249,
+          "net_win_rate": 0.25,
+          "net_wins": 30,
+          "symbols": 1,
+          "wilson_95": [
+            0.18109821656809566,
+            0.33441136664125615
+          ],
+          "worst_net_r": -1.452045454545457
+        }
+      },
+      "EXPLORATORY_2024": {
+        "20_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 20.087052857507597,
+          "mean_gross_r": 0.055904315775138054,
+          "mean_net_r": -0.05300525848890826,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.33494113375355716,
+              0.21201337953113683
+            ],
+            "months_with_trades": 12
+          },
+          "n": 132,
+          "net_profit_factor": 0.9342092363879974,
+          "net_win_rate": 0.2727272727272727,
+          "net_wins": 36,
+          "symbols": 1,
+          "wilson_95": [
+            0.20398542462503366,
+            0.35432320573797027
+          ],
+          "worst_net_r": -1.1808181818181833
+        },
+        "32_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 25.16906848132373,
+          "mean_gross_r": 0.055904315775138054,
+          "mean_net_r": -0.11835100304733605,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.4061573203800195,
+              0.15844875663999844
+            ],
+            "months_with_trades": 12
+          },
+          "n": 132,
+          "net_profit_factor": 0.8612042391989874,
+          "net_win_rate": 0.2727272727272727,
+          "net_wins": 36,
+          "symbols": 1,
+          "wilson_95": [
+            0.20398542462503366,
+            0.35432320573797027
+          ],
+          "worst_net_r": -1.2893090909090932
+        },
+        "40_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 30.556178022234228,
+          "mean_gross_r": 0.055904315775138054,
+          "mean_net_r": -0.16191483275295457,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.45154548683910434,
+              0.113055100467379
+            ],
+            "months_with_trades": 12
+          },
+          "n": 132,
+          "net_profit_factor": 0.8168499309598937,
+          "net_win_rate": 0.2727272727272727,
+          "net_wins": 36,
+          "symbols": 1,
+          "wilson_95": [
+            0.20398542462503366,
+            0.35432320573797027
+          ],
+          "worst_net_r": -1.3616363636363666
+        },
+        "50_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 37.29006494837233,
+          "mean_gross_r": 0.055904315775138054,
+          "mean_net_r": -0.21636961988497774,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.5101306161240854,
+              0.0658331360577046
+            ],
+            "months_with_trades": 12
+          },
+          "n": 132,
+          "net_profit_factor": 0.7656438351142547,
+          "net_win_rate": 0.2727272727272727,
+          "net_wins": 36,
+          "symbols": 1,
+          "wilson_95": [
+            0.20398542462503366,
+            0.35432320573797027
+          ],
+          "worst_net_r": -1.4520454545454582
+        }
+      }
+    },
+    "BNB_USDT": {
+      "DEV_2023": {
+        "20_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 20.461422375516825,
+          "mean_gross_r": 0.09039110800131056,
+          "mean_net_r": -0.07169827852466236,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.2886754733345496,
+              0.09367370483851774
+            ],
+            "months_with_trades": 12
+          },
+          "n": 104,
+          "net_profit_factor": 0.9108087554132805,
+          "net_win_rate": 0.3076923076923077,
+          "net_wins": 32,
+          "symbols": 1,
+          "wilson_95": [
+            0.22716461394163762,
+            0.40192052235545933
+          ],
+          "worst_net_r": -1.1808181818181829
+        },
+        "32_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 28.12381810318717,
+          "mean_gross_r": 0.09039110800131056,
+          "mean_net_r": -0.1689519104402461,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.40319710050606306,
+              -0.007523509314393298
+            ],
+            "months_with_trades": 12
+          },
+          "n": 104,
+          "net_profit_factor": 0.8061700156152733,
+          "net_win_rate": 0.28846153846153844,
+          "net_wins": 30,
+          "symbols": 1,
+          "wilson_95": [
+            0.21015909303902086,
+            0.3818345568877857
+          ],
+          "worst_net_r": -1.2893090909090923
+        },
+        "40_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 33.2468266772761,
+          "mean_gross_r": 0.09039110800131056,
+          "mean_net_r": -0.23378766505063525,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.45598810952402913,
+              -0.06710893575409727
+            ],
+            "months_with_trades": 12
+          },
+          "n": 104,
+          "net_profit_factor": 0.7452894383207308,
+          "net_win_rate": 0.27884615384615385,
+          "net_wins": 29,
+          "symbols": 1,
+          "wilson_95": [
+            0.2017228201174867,
+            0.37172508662417475
+          ],
+          "worst_net_r": -1.3616363636363653
+        },
+        "50_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 40.69152452452487,
+          "mean_gross_r": 0.09039110800131056,
+          "mean_net_r": -0.3148323583136217,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.5498257927576933,
+              -0.1478886963858014
+            ],
+            "months_with_trades": 12
+          },
+          "n": 104,
+          "net_profit_factor": 0.6774507441982066,
+          "net_win_rate": 0.27884615384615385,
+          "net_wins": 29,
+          "symbols": 1,
+          "wilson_95": [
+            0.2017228201174867,
+            0.37172508662417475
+          ],
+          "worst_net_r": -1.4520454545454569
+        }
+      },
+      "EXPLORATORY_2024": {
+        "20_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 37.60066188153227,
+          "mean_gross_r": -0.0345226397490982,
+          "mean_net_r": -0.18440764663191422,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.4452375882974826,
+              0.07130353375216145
+            ],
+            "months_with_trades": 12
+          },
+          "n": 146,
+          "net_profit_factor": 0.7837349809505458,
+          "net_win_rate": 0.2465753424657534,
+          "net_wins": 36,
+          "symbols": 1,
+          "wilson_95": [
+            0.18375484505601197,
+            0.32238984558964473
+          ],
+          "worst_net_r": -1.1808181818181833
+        },
+        "32_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 48.13687576843064,
+          "mean_gross_r": -0.0345226397490982,
+          "mean_net_r": -0.27433865076160385,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.5388528919940159,
+              -0.009961886878058053
+            ],
+            "months_with_trades": 12
+          },
+          "n": 146,
+          "net_profit_factor": 0.7018012787157156,
+          "net_win_rate": 0.2465753424657534,
+          "net_wins": 36,
+          "symbols": 1,
+          "wilson_95": [
+            0.18375484505601197,
+            0.32238984558964473
+          ],
+          "worst_net_r": -1.2893090909090934
+        },
+        "40_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 55.161018359696214,
+          "mean_gross_r": -0.0345226397490982,
+          "mean_net_r": -0.33429265351473025,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.604041450404839,
+              -0.07234933051244784
+            ],
+            "months_with_trades": 12
+          },
+          "n": 146,
+          "net_profit_factor": 0.6535281961384515,
+          "net_win_rate": 0.2465753424657534,
+          "net_wins": 36,
+          "symbols": 1,
+          "wilson_95": [
+            0.18375484505601197,
+            0.32238984558964473
+          ],
+          "worst_net_r": -1.3616363636363669
+        },
+        "50_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 63.94119659877821,
+          "mean_gross_r": -0.0345226397490982,
+          "mean_net_r": -0.40923515695613827,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.6867880745033883,
+              -0.14441624934575334
+            ],
+            "months_with_trades": 12
+          },
+          "n": 146,
+          "net_profit_factor": 0.5991528360649236,
+          "net_win_rate": 0.2465753424657534,
+          "net_wins": 36,
+          "symbols": 1,
+          "wilson_95": [
+            0.18375484505601197,
+            0.32238984558964473
+          ],
+          "worst_net_r": -1.4520454545454584
+        }
+      }
+    },
+    "BTC_USDT": {
+      "DEV_2023": {
+        "20_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 22.70638713243538,
+          "mean_gross_r": 0.1946212553924079,
+          "mean_net_r": 0.025488728890020875,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.35457984263685727,
+              0.365761100227238
+            ],
+            "months_with_trades": 12
+          },
+          "n": 105,
+          "net_profit_factor": 1.0326147119715896,
+          "net_win_rate": 0.3142857142857143,
+          "net_wins": 33,
+          "symbols": 1,
+          "wilson_95": [
+            0.2333806424862469,
+            0.408300014658851
+          ],
+          "worst_net_r": -1.180818181818183
+        },
+        "32_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 28.334100947229746,
+          "mean_gross_r": 0.1946212553924079,
+          "mean_net_r": -0.07599078701141133,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.4558949489336097,
+              0.26805431071730845
+            ],
+            "months_with_trades": 12
+          },
+          "n": 105,
+          "net_profit_factor": 0.9106322748736106,
+          "net_win_rate": 0.3142857142857143,
+          "net_wins": 33,
+          "symbols": 1,
+          "wilson_95": [
+            0.2333806424862469,
+            0.408300014658851
+          ],
+          "worst_net_r": -1.289309090909093
+        },
+        "40_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 32.11691647336004,
+          "mean_gross_r": 0.1946212553924079,
+          "mean_net_r": -0.14364379761236615,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.5341610776405803,
+              0.19322948800515813
+            ],
+            "months_with_trades": 12
+          },
+          "n": 105,
+          "net_profit_factor": 0.8397165692464471,
+          "net_win_rate": 0.3142857142857143,
+          "net_wins": 33,
+          "symbols": 1,
+          "wilson_95": [
+            0.2333806424862469,
+            0.408300014658851
+          ],
+          "worst_net_r": -1.3616363636363662
+        },
+        "50_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 37.81442956475552,
+          "mean_gross_r": 0.1946212553924079,
+          "mean_net_r": -0.22821006086355966,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.6248149344860591,
+              0.10349057794862393
+            ],
+            "months_with_trades": 12
+          },
+          "n": 105,
+          "net_profit_factor": 0.7606667360767219,
+          "net_win_rate": 0.3142857142857143,
+          "net_wins": 33,
+          "symbols": 1,
+          "wilson_95": [
+            0.2333806424862469,
+            0.408300014658851
+          ],
+          "worst_net_r": -1.4520454545454577
+        }
+      },
+      "EXPLORATORY_2024": {
+        "20_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 16.47996589502047,
+          "mean_gross_r": 0.14545004149054072,
+          "mean_net_r": -0.016309935682582637,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.24218195727744035,
+              0.25421269027428806
+            ],
+            "months_with_trades": 12
+          },
+          "n": 117,
+          "net_profit_factor": 0.9797836900668346,
+          "net_win_rate": 0.29914529914529914,
+          "net_wins": 35,
+          "symbols": 1,
+          "wilson_95": [
+            0.22364247624232672,
+            0.3874181609042414
+          ],
+          "worst_net_r": -1.1808181818181833
+        },
+        "32_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 20.878776925660095,
+          "mean_gross_r": 0.14545004149054072,
+          "mean_net_r": -0.11336592198645667,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.3302560550159162,
+              0.15178097582743638
+            ],
+            "months_with_trades": 12
+          },
+          "n": 117,
+          "net_profit_factor": 0.8704118288743741,
+          "net_win_rate": 0.29914529914529914,
+          "net_wins": 35,
+          "symbols": 1,
+          "wilson_95": [
+            0.22364247624232672,
+            0.3874181609042414
+          ],
+          "worst_net_r": -1.2893090909090932
+        },
+        "40_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 24.096695208672276,
+          "mean_gross_r": 0.14545004149054072,
+          "mean_net_r": -0.17806991285570603,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.3974286739461029,
+              0.08928872441483708
+            ],
+            "months_with_trades": 12
+          },
+          "n": 117,
+          "net_profit_factor": 0.8064837621242227,
+          "net_win_rate": 0.29914529914529914,
+          "net_wins": 35,
+          "symbols": 1,
+          "wilson_95": [
+            0.22364247624232672,
+            0.3874181609042414
+          ],
+          "worst_net_r": -1.3616363636363666
+        },
+        "50_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 31.90603298629156,
+          "mean_gross_r": 0.14545004149054072,
+          "mean_net_r": -0.2589499014422677,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.4764540694110392,
+              0.011366845287059665
+            ],
+            "months_with_trades": 12
+          },
+          "n": 117,
+          "net_profit_factor": 0.7349229802647457,
+          "net_win_rate": 0.29914529914529914,
+          "net_wins": 35,
+          "symbols": 1,
+          "wilson_95": [
+            0.22364247624232672,
+            0.3874181609042414
+          ],
+          "worst_net_r": -1.4520454545454582
+        }
+      }
+    },
+    "DOGE_USDT": {
+      "DEV_2023": {
+        "20_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 44.64981341390223,
+          "mean_gross_r": -0.05210315093948741,
+          "mean_net_r": -0.1732396590920158,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.5040301979273226,
+              0.11532690556713861
+            ],
+            "months_with_trades": 12
+          },
+          "n": 138,
+          "net_profit_factor": 0.7954637275489145,
+          "net_win_rate": 0.2391304347826087,
+          "net_wins": 33,
+          "symbols": 1,
+          "wilson_95": [
+            0.175643786286928,
+            0.31674722126032745
+          ],
+          "worst_net_r": -1.1808181818181833
+        },
+        "32_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 51.58464851744958,
+          "mean_gross_r": -0.05210315093948741,
+          "mean_net_r": -0.24592156398353285,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.6108535414149612,
+              0.038296487301497616
+            ],
+            "months_with_trades": 12
+          },
+          "n": 138,
+          "net_profit_factor": 0.7275430644008495,
+          "net_win_rate": 0.2391304347826087,
+          "net_wins": 33,
+          "symbols": 1,
+          "wilson_95": [
+            0.175643786286928,
+            0.31674722126032745
+          ],
+          "worst_net_r": -1.2893090909090932
+        },
+        "40_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 56.207871919814444,
+          "mean_gross_r": -0.05210315093948741,
+          "mean_net_r": -0.2943761672445442,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.6326983583118974,
+              -0.005723138802151378
+            ],
+            "months_with_trades": 12
+          },
+          "n": 138,
+          "net_profit_factor": 0.6867295031652166,
+          "net_win_rate": 0.2391304347826087,
+          "net_wins": 33,
+          "symbols": 1,
+          "wilson_95": [
+            0.175643786286928,
+            0.31674722126032745
+          ],
+          "worst_net_r": -1.3616363636363664
+        },
+        "50_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 62.29122443222548,
+          "mean_gross_r": -0.05210315093948741,
+          "mean_net_r": -0.3549444213208084,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.7207425947281562,
+              -0.06564669638643125
+            ],
+            "months_with_trades": 12
+          },
+          "n": 138,
+          "net_profit_factor": 0.6400291422499846,
+          "net_win_rate": 0.2391304347826087,
+          "net_wins": 33,
+          "symbols": 1,
+          "wilson_95": [
+            0.175643786286928,
+            0.31674722126032745
+          ],
+          "worst_net_r": -1.4520454545454582
+        }
+      },
+      "EXPLORATORY_2024": {
+        "20_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 15.848346073434225,
+          "mean_gross_r": 0.2969795426507834,
+          "mean_net_r": 0.19514261843236522,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.21505765810872468,
+              0.49725428520912895
+            ],
+            "months_with_trades": 12
+          },
+          "n": 123,
+          "net_profit_factor": 1.2677878019627513,
+          "net_win_rate": 0.3333333333333333,
+          "net_wins": 41,
+          "symbols": 1,
+          "wilson_95": [
+            0.2561885080903521,
+            0.42057333002475106
+          ],
+          "worst_net_r": -1.1808181818181833
+        },
+        "32_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 17.0835983134943,
+          "mean_gross_r": 0.2969795426507834,
+          "mean_net_r": 0.13404046390131424,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.278138090814015,
+              0.4420837617546236
+            ],
+            "months_with_trades": 12
+          },
+          "n": 123,
+          "net_profit_factor": 1.174287155801029,
+          "net_win_rate": 0.3333333333333333,
+          "net_wins": 41,
+          "symbols": 1,
+          "wilson_95": [
+            0.2561885080903521,
+            0.42057333002475106
+          ],
+          "worst_net_r": -1.2893090909090932
+        },
+        "40_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 18.275558766645275,
+          "mean_gross_r": 0.2969795426507834,
+          "mean_net_r": 0.09330569421394694,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.29728256928086677,
+              0.3989167848722467
+            ],
+            "months_with_trades": 12
+          },
+          "n": 123,
+          "net_profit_factor": 1.1172207042541267,
+          "net_win_rate": 0.3333333333333333,
+          "net_wins": 41,
+          "symbols": 1,
+          "wilson_95": [
+            0.2561885080903521,
+            0.42057333002475106
+          ],
+          "worst_net_r": -1.3616363636363664
+        },
+        "50_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 21.647050373306392,
+          "mean_gross_r": 0.2969795426507834,
+          "mean_net_r": 0.04238723210473782,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.3841134442660457,
+              0.34904768634237693
+            ],
+            "months_with_trades": 12
+          },
+          "n": 123,
+          "net_profit_factor": 1.0510927132195758,
+          "net_win_rate": 0.3333333333333333,
+          "net_wins": 41,
+          "symbols": 1,
+          "wilson_95": [
+            0.2561885080903521,
+            0.42057333002475106
+          ],
+          "worst_net_r": -1.452045454545458
+        }
+      }
+    },
+    "DOT_USDT": {
+      "DEV_2023": {
+        "20_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 8.943473791321772,
+          "mean_gross_r": 0.24590163934426218,
+          "mean_net_r": 0.1278203998319989,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.09184453477870914,
+              0.31503096143777026
+            ],
+            "months_with_trades": 12
+          },
+          "n": 122,
+          "net_profit_factor": 1.1662943079459955,
+          "net_win_rate": 0.3114754098360656,
+          "net_wins": 38,
+          "symbols": 1,
+          "wilson_95": [
+            0.23611488995725877,
+            0.39834580025499206
+          ],
+          "worst_net_r": -1.1808181818181829
+        },
+        "32_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 13.04765688244626,
+          "mean_gross_r": 0.24590163934426218,
+          "mean_net_r": 0.05697165612464092,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.17258727471622767,
+              0.245657514281018
+            ],
+            "months_with_trades": 12
+          },
+          "n": 122,
+          "net_profit_factor": 1.06975762143738,
+          "net_win_rate": 0.3114754098360656,
+          "net_wins": 38,
+          "symbols": 1,
+          "wilson_95": [
+            0.23611488995725877,
+            0.39834580025499206
+          ],
+          "worst_net_r": -1.2893090909090927
+        },
+        "40_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 16.059571103057824,
+          "mean_gross_r": 0.24590163934426218,
+          "mean_net_r": 0.009739160319735598,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.21334769408775878,
+              0.19608249842252629
+            ],
+            "months_with_trades": 12
+          },
+          "n": 122,
+          "net_profit_factor": 1.0114746463785835,
+          "net_win_rate": 0.3114754098360656,
+          "net_wins": 38,
+          "symbols": 1,
+          "wilson_95": [
+            0.23611488995725877,
+            0.39834580025499206
+          ],
+          "worst_net_r": -1.361636363636366
+        },
+        "50_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 19.82446387882228,
+          "mean_gross_r": 0.24590163934426218,
+          "mean_net_r": -0.04930145943639606,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.2792838822482118,
+              0.13753570640071783
+            ],
+            "months_with_trades": 12
+          },
+          "n": 122,
+          "net_profit_factor": 0.9445310761360843,
+          "net_win_rate": 0.3114754098360656,
+          "net_wins": 38,
+          "symbols": 1,
+          "wilson_95": [
+            0.23611488995725877,
+            0.39834580025499206
+          ],
+          "worst_net_r": -1.4520454545454573
+        }
+      },
+      "EXPLORATORY_2024": {
+        "20_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 21.131795346785463,
+          "mean_gross_r": 0.24928206229544406,
+          "mean_net_r": 0.13025976510496076,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.1427639165892164,
+              0.37792390983053953
+            ],
+            "months_with_trades": 12
+          },
+          "n": 136,
+          "net_profit_factor": 1.1704800719954283,
+          "net_win_rate": 0.3161764705882353,
+          "net_wins": 43,
+          "symbols": 1,
+          "wilson_95": [
+            0.24399413765382028,
+            0.39845810489529077
+          ],
+          "worst_net_r": -1.180818181818183
+        },
+        "32_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 24.77292024680696,
+          "mean_gross_r": 0.24928206229544406,
+          "mean_net_r": 0.05884638679067075,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.22001342857053932,
+              0.3094512197498743
+            ],
+            "months_with_trades": 12
+          },
+          "n": 136,
+          "net_profit_factor": 1.0724505944604275,
+          "net_win_rate": 0.3161764705882353,
+          "net_wins": 43,
+          "symbols": 1,
+          "wilson_95": [
+            0.24399413765382028,
+            0.39845810489529077
+          ],
+          "worst_net_r": -1.2893090909090932
+        },
+        "40_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 27.46615030850871,
+          "mean_gross_r": 0.24928206229544406,
+          "mean_net_r": 0.011237467914477434,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.267902839669563,
+              0.27463565584027616
+            ],
+            "months_with_trades": 12
+          },
+          "n": 136,
+          "net_profit_factor": 1.0133093494502403,
+          "net_win_rate": 0.3161764705882353,
+          "net_wins": 43,
+          "symbols": 1,
+          "wilson_95": [
+            0.24399413765382028,
+            0.39845810489529077
+          ],
+          "worst_net_r": -1.3616363636363664
+        },
+        "50_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 30.832687885635895,
+          "mean_gross_r": 0.24928206229544406,
+          "mean_net_r": -0.04827368068076421,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.3306792547529733,
+              0.21082349516010365
+            ],
+            "months_with_trades": 12
+          },
+          "n": 136,
+          "net_profit_factor": 0.9454198689264107,
+          "net_win_rate": 0.3161764705882353,
+          "net_wins": 43,
+          "symbols": 1,
+          "wilson_95": [
+            0.24399413765382028,
+            0.39845810489529077
+          ],
+          "worst_net_r": -1.4520454545454582
+        }
+      }
+    },
+    "ETC_USDT": {
+      "DEV_2023": {
+        "20_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 34.895204755209676,
+          "mean_gross_r": -0.01639344262295067,
+          "mean_net_r": -0.13971384217619745,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.4736534985470492,
+              0.20917973989120572
+            ],
+            "months_with_trades": 12
+          },
+          "n": 122,
+          "net_profit_factor": 0.8347443837715564,
+          "net_win_rate": 0.2459016393442623,
+          "net_wins": 30,
+          "symbols": 1,
+          "wilson_95": [
+            0.17802260046572874,
+            0.3292939819942614
+          ],
+          "worst_net_r": -1.1808181818181833
+        },
+        "32_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 42.032327608335514,
+          "mean_gross_r": -0.01639344262295067,
+          "mean_net_r": -0.21370608190814552,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.5579020220688466,
+              0.1281699597896789
+            ],
+            "months_with_trades": 12
+          },
+          "n": 122,
+          "net_profit_factor": 0.7626137575471835,
+          "net_win_rate": 0.2459016393442623,
+          "net_wins": 30,
+          "symbols": 1,
+          "wilson_95": [
+            0.17802260046572874,
+            0.3292939819942614
+          ],
+          "worst_net_r": -1.2893090909090932
+        },
+        "40_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 46.79040951041939,
+          "mean_gross_r": -0.01639344262295067,
+          "mean_net_r": -0.26303424172944423,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.6063858475831644,
+              0.0699092594614734
+            ],
+            "months_with_trades": 12
+          },
+          "n": 122,
+          "net_profit_factor": 0.719215476315298,
+          "net_win_rate": 0.2459016393442623,
+          "net_wins": 30,
+          "symbols": 1,
+          "wilson_95": [
+            0.17802260046572874,
+            0.3292939819942614
+          ],
+          "worst_net_r": -1.3616363636363666
+        },
+        "50_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 52.738011888024225,
+          "mean_gross_r": -0.01639344262295067,
+          "mean_net_r": -0.32469444150606763,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.6646816264971057,
+              0.00991331643822408
+            ],
+            "months_with_trades": 12
+          },
+          "n": 122,
+          "net_profit_factor": 0.6695068869716492,
+          "net_win_rate": 0.2459016393442623,
+          "net_wins": 30,
+          "symbols": 1,
+          "wilson_95": [
+            0.17802260046572874,
+            0.3292939819942614
+          ],
+          "worst_net_r": -1.452045454545458
+        }
+      },
+      "EXPLORATORY_2024": {
+        "20_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 23.56834811931901,
+          "mean_gross_r": 0.014446559113281758,
+          "mean_net_r": -0.09395337336679019,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.3835049589361236,
+              0.1035593280974122
+            ],
+            "months_with_trades": 11
+          },
+          "n": 123,
+          "net_profit_factor": 0.8843617629186038,
+          "net_win_rate": 0.2601626016260163,
+          "net_wins": 32,
+          "symbols": 1,
+          "wilson_95": [
+            0.19073163900976392,
+            0.3441207621802627
+          ],
+          "worst_net_r": -1.1808181818181827
+        },
+        "32_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 28.616498433579956,
+          "mean_gross_r": 0.014446559113281758,
+          "mean_net_r": -0.15899333285483336,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.44251511111393715,
+              0.033878779181924994
+            ],
+            "months_with_trades": 11
+          },
+          "n": 123,
+          "net_profit_factor": 0.8150696378279243,
+          "net_win_rate": 0.2601626016260163,
+          "net_wins": 32,
+          "symbols": 1,
+          "wilson_95": [
+            0.19073163900976392,
+            0.3441207621802627
+          ],
+          "worst_net_r": -1.2893090909090923
+        },
+        "40_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 32.71168766770087,
+          "mean_gross_r": 0.014446559113281758,
+          "mean_net_r": -0.20235330584686215,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.49067008234858095,
+              -0.012130566456071174
+            ],
+            "months_with_trades": 11
+          },
+          "n": 123,
+          "net_profit_factor": 0.7729583208505209,
+          "net_win_rate": 0.2601626016260163,
+          "net_wins": 32,
+          "symbols": 1,
+          "wilson_95": [
+            0.19073163900976392,
+            0.3441207621802627
+          ],
+          "worst_net_r": -1.361636363636365
+        },
+        "50_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 38.85136386696083,
+          "mean_gross_r": 0.014446559113281758,
+          "mean_net_r": -0.2565532720868981,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.5482787985131767,
+              -0.06686659254053673
+            ],
+            "months_with_trades": 11
+          },
+          "n": 123,
+          "net_profit_factor": 0.7243297003089976,
+          "net_win_rate": 0.2601626016260163,
+          "net_wins": 32,
+          "symbols": 1,
+          "wilson_95": [
+            0.19073163900976392,
+            0.3441207621802627
+          ],
+          "worst_net_r": -1.4520454545454564
+        }
+      }
+    },
+    "ETH_USDT": {
+      "DEV_2023": {
+        "20_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 29.168843342746776,
+          "mean_gross_r": -0.001566388373994178,
+          "mean_net_r": -0.1682751916113758,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.44088176897150405,
+              0.08219162235852517
+            ],
+            "months_with_trades": 12
+          },
+          "n": 117,
+          "net_profit_factor": 0.8042113126343137,
+          "net_win_rate": 0.24786324786324787,
+          "net_wins": 29,
+          "symbols": 1,
+          "wilson_95": [
+            0.17847939213759073,
+            0.3332775778974629
+          ],
+          "worst_net_r": -1.1808181818181827
+        },
+        "32_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 38.65510153639725,
+          "mean_gross_r": -0.001566388373994178,
+          "mean_net_r": -0.26830047355380476,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.5411997214317666,
+              -0.01767118508356291
+            ],
+            "months_with_trades": 12
+          },
+          "n": 117,
+          "net_profit_factor": 0.7126964713210063,
+          "net_win_rate": 0.24786324786324787,
+          "net_wins": 29,
+          "symbols": 1,
+          "wilson_95": [
+            0.17847939213759073,
+            0.3332775778974629
+          ],
+          "worst_net_r": -1.2893090909090925
+        },
+        "40_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 46.02306006055723,
+          "mean_gross_r": -0.001566388373994178,
+          "mean_net_r": -0.3349839948487574,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.5980451223660821,
+              -0.08461036391742979
+            ],
+            "months_with_trades": 12
+          },
+          "n": 117,
+          "net_profit_factor": 0.6593774587179843,
+          "net_win_rate": 0.24786324786324787,
+          "net_wins": 29,
+          "symbols": 1,
+          "wilson_95": [
+            0.17847939213759073,
+            0.3332775778974629
+          ],
+          "worst_net_r": -1.3616363636363655
+        },
+        "50_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 55.23300821575724,
+          "mean_gross_r": -0.001566388373994178,
+          "mean_net_r": -0.41833839646744825,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.6854010052712025,
+              -0.1753978178105158
+            ],
+            "months_with_trades": 12
+          },
+          "n": 117,
+          "net_profit_factor": 0.5998418932868255,
+          "net_win_rate": 0.24786324786324787,
+          "net_wins": 29,
+          "symbols": 1,
+          "wilson_95": [
+            0.17847939213759073,
+            0.3332775778974629
+          ],
+          "worst_net_r": -1.452045454545457
+        }
+      },
+      "EXPLORATORY_2024": {
+        "20_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 22.835134396741914,
+          "mean_gross_r": 0.19714861396451633,
+          "mean_net_r": 0.05088221701165971,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.325583923761622,
+              0.3861842032946675
+            ],
+            "months_with_trades": 12
+          },
+          "n": 115,
+          "net_profit_factor": 1.065448047796858,
+          "net_win_rate": 0.3217391304347826,
+          "net_wins": 37,
+          "symbols": 1,
+          "wilson_95": [
+            0.24331638964206428,
+            0.41168616243986467
+          ],
+          "worst_net_r": -1.180818181818183
+        },
+        "32_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 27.29537515274488,
+          "mean_gross_r": 0.19714861396451633,
+          "mean_net_r": -0.03687762116005425,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.4143869657691297,
+              0.30106633561502383
+            ],
+            "months_with_trades": 12
+          },
+          "n": 115,
+          "net_profit_factor": 0.9559383195980202,
+          "net_win_rate": 0.3217391304347826,
+          "net_wins": 37,
+          "symbols": 1,
+          "wilson_95": [
+            0.24331638964206428,
+            0.41168616243986467
+          ],
+          "worst_net_r": -1.2893090909090932
+        },
+        "40_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 30.268868990080193,
+          "mean_gross_r": 0.19714861396451633,
+          "mean_net_r": -0.0953841799411969,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.45967338072379904,
+              0.2399638305241283
+            ],
+            "months_with_trades": 12
+          },
+          "n": 115,
+          "net_profit_factor": 0.8912276214040861,
+          "net_win_rate": 0.3130434782608696,
+          "net_wins": 36,
+          "symbols": 1,
+          "wilson_95": [
+            0.23549389373904994,
+            0.4026795145419976
+          ],
+          "worst_net_r": -1.3616363636363664
+        },
+        "50_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 34.66503244710893,
+          "mean_gross_r": 0.19714861396451633,
+          "mean_net_r": -0.16851737841762518,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.5557819952113568,
+              0.1682150682007679
+            ],
+            "months_with_trades": 12
+          },
+          "n": 115,
+          "net_profit_factor": 0.8182009737258401,
+          "net_win_rate": 0.3130434782608696,
+          "net_wins": 36,
+          "symbols": 1,
+          "wilson_95": [
+            0.23549389373904994,
+            0.4026795145419976
+          ],
+          "worst_net_r": -1.452045454545458
+        }
+      }
+    },
+    "LINK_USDT": {
+      "DEV_2023": {
+        "20_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 28.514691521534974,
+          "mean_gross_r": 0.05860403374151684,
+          "mean_net_r": -0.059691411595560434,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.3506932524954808,
+              0.24988485323900583
+            ],
+            "months_with_trades": 12
+          },
+          "n": 147,
+          "net_profit_factor": 0.9267242665440397,
+          "net_win_rate": 0.272108843537415,
+          "net_wins": 40,
+          "symbols": 1,
+          "wilson_95": [
+            0.20665388387398315,
+            0.34917114908566776
+          ],
+          "worst_net_r": -1.1808181818181827
+        },
+        "32_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 34.22350643445597,
+          "mean_gross_r": 0.05860403374151684,
+          "mean_net_r": -0.1306686787978068,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.41345563497481647,
+              0.15964621728812345
+            ],
+            "months_with_trades": 12
+          },
+          "n": 147,
+          "net_profit_factor": 0.849225047384438,
+          "net_win_rate": 0.272108843537415,
+          "net_wins": 40,
+          "symbols": 1,
+          "wilson_95": [
+            0.20665388387398315,
+            0.34917114908566776
+          ],
+          "worst_net_r": -1.2893090909090923
+        },
+        "40_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 38.094678733561054,
+          "mean_gross_r": 0.05860403374151684,
+          "mean_net_r": -0.17798685693263772,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.4674281600002486,
+              0.12407996940414161
+            ],
+            "months_with_trades": 12
+          },
+          "n": 147,
+          "net_profit_factor": 0.8025299838563532,
+          "net_win_rate": 0.272108843537415,
+          "net_wins": 40,
+          "symbols": 1,
+          "wilson_95": [
+            0.20665388387398315,
+            0.34917114908566776
+          ],
+          "worst_net_r": -1.3616363636363653
+        },
+        "50_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 45.0206274446423,
+          "mean_gross_r": 0.05860403374151684,
+          "mean_net_r": -0.23713457960117637,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.5360650106632278,
+              0.060230346356732016
+            ],
+            "months_with_trades": 12
+          },
+          "n": 147,
+          "net_profit_factor": 0.7489835460734927,
+          "net_win_rate": 0.272108843537415,
+          "net_wins": 40,
+          "symbols": 1,
+          "wilson_95": [
+            0.20665388387398315,
+            0.34917114908566776
+          ],
+          "worst_net_r": -1.4520454545454564
+        }
+      },
+      "EXPLORATORY_2024": {
+        "20_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 47.898447768650584,
+          "mean_gross_r": -0.1266874169522089,
+          "mean_net_r": -0.2323476201133943,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.48637805016433716,
+              -0.01511147967565811
+            ],
+            "months_with_trades": 12
+          },
+          "n": 144,
+          "net_profit_factor": 0.727421433087365,
+          "net_win_rate": 0.22916666666666666,
+          "net_wins": 33,
+          "symbols": 1,
+          "wilson_95": [
+            0.1680899227321394,
+            0.30431788072033883
+          ],
+          "worst_net_r": -1.1808181818181827
+        },
+        "32_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 55.263744764347976,
+          "mean_gross_r": -0.1266874169522089,
+          "mean_net_r": -0.2957437420101055,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.5656302957017133,
+              -0.07883276212985256
+            ],
+            "months_with_trades": 12
+          },
+          "n": 144,
+          "net_profit_factor": 0.6718878949406962,
+          "net_win_rate": 0.22916666666666666,
+          "net_wins": 33,
+          "symbols": 1,
+          "wilson_95": [
+            0.1680899227321394,
+            0.30431788072033883
+          ],
+          "worst_net_r": -1.289309090909092
+        },
+        "40_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 60.25818235161444,
+          "mean_gross_r": -0.1266874169522089,
+          "mean_net_r": -0.3380078232745797,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.615936040034389,
+              -0.11181699711852951
+            ],
+            "months_with_trades": 12
+          },
+          "n": 144,
+          "net_profit_factor": 0.638099029863963,
+          "net_win_rate": 0.22916666666666666,
+          "net_wins": 33,
+          "symbols": 1,
+          "wilson_95": [
+            0.1680899227321394,
+            0.30431788072033883
+          ],
+          "worst_net_r": -1.3616363636363653
+        },
+        "50_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 66.50122933569749,
+          "mean_gross_r": -0.1266874169522089,
+          "mean_net_r": -0.3908379248551724,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.6608914178281036,
+              -0.16322368587956454
+            ],
+            "months_with_trades": 12
+          },
+          "n": 144,
+          "net_profit_factor": 0.5990440027957822,
+          "net_win_rate": 0.22916666666666666,
+          "net_wins": 33,
+          "symbols": 1,
+          "wilson_95": [
+            0.1680899227321394,
+            0.30431788072033883
+          ],
+          "worst_net_r": -1.4520454545454566
+        }
+      }
+    },
+    "LTC_USDT": {
+      "DEV_2023": {
+        "20_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 36.766765954574375,
+          "mean_gross_r": -0.0967741935483869,
+          "mean_net_r": -0.2339021582668088,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.4801511012699326,
+              -0.007534606007060461
+            ],
+            "months_with_trades": 12
+          },
+          "n": 124,
+          "net_profit_factor": 0.7334667659778408,
+          "net_win_rate": 0.22580645161290322,
+          "net_wins": 28,
+          "symbols": 1,
+          "wilson_95": [
+            0.16110095741789554,
+            0.30699021873666965
+          ],
+          "worst_net_r": -1.1808181818181833
+        },
+        "32_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 45.02682552731903,
+          "mean_gross_r": -0.0967741935483869,
+          "mean_net_r": -0.3161789370978619,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.570428231944316,
+              -0.10303580886023607
+            ],
+            "months_with_trades": 12
+          },
+          "n": 124,
+          "net_profit_factor": 0.6634960210945211,
+          "net_win_rate": 0.22580645161290322,
+          "net_wins": 28,
+          "symbols": 1,
+          "wilson_95": [
+            0.16110095741789554,
+            0.30699021873666965
+          ],
+          "worst_net_r": -1.2893090909090934
+        },
+        "40_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 50.70247564279875,
+          "mean_gross_r": -0.0967741935483869,
+          "mean_net_r": -0.37103012298523064,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.6189470745532012,
+              -0.14839078677525191
+            ],
+            "months_with_trades": 12
+          },
+          "n": 124,
+          "net_profit_factor": 0.6217648238810941,
+          "net_win_rate": 0.22580645161290322,
+          "net_wins": 28,
+          "symbols": 1,
+          "wilson_95": [
+            0.16110095741789554,
+            0.30699021873666965
+          ],
+          "worst_net_r": -1.3616363636363666
+        },
+        "50_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 58.62809455349845,
+          "mean_gross_r": -0.0967741935483869,
+          "mean_net_r": -0.4395941053444416,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.6945177184741801,
+              -0.22534866486257227
+            ],
+            "months_with_trades": 12
+          },
+          "n": 124,
+          "net_profit_factor": 0.5743007989446401,
+          "net_win_rate": 0.22580645161290322,
+          "net_wins": 28,
+          "symbols": 1,
+          "wilson_95": [
+            0.16110095741789554,
+            0.30699021873666965
+          ],
+          "worst_net_r": -1.4520454545454582
+        }
+      },
+      "EXPLORATORY_2024": {
+        "20_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 56.61841875508664,
+          "mean_gross_r": -0.20174250641809668,
+          "mean_net_r": -0.3328930709179321,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.6207309849354111,
+              -0.06125733587262683
+            ],
+            "months_with_trades": 12
+          },
+          "n": 134,
+          "net_profit_factor": 0.62673507668468,
+          "net_win_rate": 0.208955223880597,
+          "net_wins": 28,
+          "symbols": 1,
+          "wilson_95": [
+            0.14871214856400372,
+            0.2854203637633407
+          ],
+          "worst_net_r": -1.1808181818181833
+        },
+        "32_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 65.96937249212363,
+          "mean_gross_r": -0.20174250641809668,
+          "mean_net_r": -0.41158340961783335,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.7036273116390998,
+              -0.12982232021335555
+            ],
+            "months_with_trades": 12
+          },
+          "n": 134,
+          "net_profit_factor": 0.5692741533956085,
+          "net_win_rate": 0.208955223880597,
+          "net_wins": 28,
+          "symbols": 1,
+          "wilson_95": [
+            0.14871214856400372,
+            0.2854203637633407
+          ],
+          "worst_net_r": -1.2893090909090934
+        },
+        "40_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 72.20334165014827,
+          "mean_gross_r": -0.20174250641809668,
+          "mean_net_r": -0.4640436354177675,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.7612534738463389,
+              -0.16584177482714554
+            ],
+            "months_with_trades": 12
+          },
+          "n": 134,
+          "net_profit_factor": 0.535042884816178,
+          "net_win_rate": 0.208955223880597,
+          "net_wins": 28,
+          "symbols": 1,
+          "wilson_95": [
+            0.14871214856400372,
+            0.2854203637633407
+          ],
+          "worst_net_r": -1.3616363636363669
+        },
+        "50_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 79.99580309767912,
+          "mean_gross_r": -0.20174250641809668,
+          "mean_net_r": -0.5296189176676852,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.8318941000282879,
+              -0.2244219390355436
+            ],
+            "months_with_trades": 12
+          },
+          "n": 134,
+          "net_profit_factor": 0.4961444145816799,
+          "net_win_rate": 0.208955223880597,
+          "net_wins": 28,
+          "symbols": 1,
+          "wilson_95": [
+            0.14871214856400372,
+            0.2854203637633407
+          ],
+          "worst_net_r": -1.4520454545454586
+        }
+      }
+    },
+    "SOL_USDT": {
+      "DEV_2023": {
+        "20_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 21.786396953014922,
+          "mean_gross_r": 0.07097454051497637,
+          "mean_net_r": -0.028213456971742382,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.304738802712315,
+              0.20107479739878956
+            ],
+            "months_with_trades": 12
+          },
+          "n": 126,
+          "net_profit_factor": 0.9644900566141588,
+          "net_win_rate": 0.2777777777777778,
+          "net_wins": 35,
+          "symbols": 1,
+          "wilson_95": [
+            0.2070307181237154,
+            0.36167406609059494
+          ],
+          "worst_net_r": -1.1808181818181829
+        },
+        "32_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 27.07127882863348,
+          "mean_gross_r": 0.07097454051497637,
+          "mean_net_r": -0.08772625546377366,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.35847113931980007,
+              0.1400548235168213
+            ],
+            "months_with_trades": 12
+          },
+          "n": 126,
+          "net_profit_factor": 0.8953026153058569,
+          "net_win_rate": 0.2777777777777778,
+          "net_wins": 35,
+          "symbols": 1,
+          "wilson_95": [
+            0.2070307181237154,
+            0.36167406609059494
+          ],
+          "worst_net_r": -1.2893090909090925
+        },
+        "40_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 30.594533412379196,
+          "mean_gross_r": 0.07097454051497637,
+          "mean_net_r": -0.12740145445846118,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.4028980695415152,
+              0.10843287548652601
+            ],
+            "months_with_trades": 12
+          },
+          "n": 126,
+          "net_profit_factor": 0.8530248723462107,
+          "net_win_rate": 0.2777777777777778,
+          "net_wins": 35,
+          "symbols": 1,
+          "wilson_95": [
+            0.2070307181237154,
+            0.36167406609059494
+          ],
+          "worst_net_r": -1.3616363636363658
+        },
+        "50_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 35.15218979961118,
+          "mean_gross_r": 0.07097454051497637,
+          "mean_net_r": -0.17699545320182056,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.46304907204431733,
+              0.05738582219406393
+            ],
+            "months_with_trades": 12
+          },
+          "n": 126,
+          "net_profit_factor": 0.8039859891260405,
+          "net_win_rate": 0.2777777777777778,
+          "net_wins": 35,
+          "symbols": 1,
+          "wilson_95": [
+            0.2070307181237154,
+            0.36167406609059494
+          ],
+          "worst_net_r": -1.4520454545454573
+        }
+      },
+      "EXPLORATORY_2024": {
+        "20_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 16.52470789480379,
+          "mean_gross_r": 0.11475409836065668,
+          "mean_net_r": 0.007529699870418334,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.2696012916596007,
+              0.26060375873138014
+            ],
+            "months_with_trades": 12
+          },
+          "n": 122,
+          "net_profit_factor": 1.0094326081138494,
+          "net_win_rate": 0.2786885245901639,
+          "net_wins": 34,
+          "symbols": 1,
+          "wilson_95": [
+            0.2068183002106955,
+            0.36407033612542494
+          ],
+          "worst_net_r": -1.1808181818181818
+        },
+        "32_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 18.639532631686073,
+          "mean_gross_r": 0.11475409836065668,
+          "mean_net_r": -0.056804939223724676,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.3280003677149162,
+              0.198698147780798
+            ],
+            "months_with_trades": 12
+          },
+          "n": 122,
+          "net_profit_factor": 0.9327301247492102,
+          "net_win_rate": 0.2786885245901639,
+          "net_wins": 34,
+          "symbols": 1,
+          "wilson_95": [
+            0.2068183002106955,
+            0.36407033612542494
+          ],
+          "worst_net_r": -1.289309090909091
+        },
+        "40_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 20.049415789607593,
+          "mean_gross_r": 0.11475409836065668,
+          "mean_net_r": -0.09969469861982001,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.3764364867986818,
+              0.16684142643576727
+            ],
+            "months_with_trades": 12
+          },
+          "n": 122,
+          "net_profit_factor": 0.8860910685559206,
+          "net_win_rate": 0.2786885245901639,
+          "net_wins": 34,
+          "symbols": 1,
+          "wilson_95": [
+            0.2068183002106955,
+            0.36407033612542494
+          ],
+          "worst_net_r": -1.3616363636363638
+        },
+        "50_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 23.936169939398873,
+          "mean_gross_r": 0.11475409836065668,
+          "mean_net_r": -0.15330689786493917,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.4415634933387289,
+              0.10973701452095834
+            ],
+            "months_with_trades": 12
+          },
+          "n": 122,
+          "net_profit_factor": 0.8322112021685117,
+          "net_win_rate": 0.2786885245901639,
+          "net_wins": 34,
+          "symbols": 1,
+          "wilson_95": [
+            0.2068183002106955,
+            0.36407033612542494
+          ],
+          "worst_net_r": -1.4520454545454546
+        }
+      }
+    },
+    "TRX_USDT": {
+      "DEV_2023": {
+        "20_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 22.493970572416288,
+          "mean_gross_r": 0.19983543796350103,
+          "mean_net_r": 0.023709980120722625,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.27294837711580777,
+              0.2708389070882652
+            ],
+            "months_with_trades": 12
+          },
+          "n": 126,
+          "net_profit_factor": 1.0300111570624852,
+          "net_win_rate": 0.3253968253968254,
+          "net_wins": 41,
+          "symbols": 1,
+          "wilson_95": [
+            0.2498088525753281,
+            0.41131633502163006
+          ],
+          "worst_net_r": -1.180818181818183
+        },
+        "32_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 27.81731504103719,
+          "mean_gross_r": 0.19983543796350103,
+          "mean_net_r": -0.08196529458494443,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.3680104496792258,
+              0.15733175980099415
+            ],
+            "months_with_trades": 12
+          },
+          "n": 126,
+          "net_profit_factor": 0.9047168559305927,
+          "net_win_rate": 0.3253968253968254,
+          "net_wins": 41,
+          "symbols": 1,
+          "wilson_95": [
+            0.2498088525753281,
+            0.41131633502163006
+          ],
+          "worst_net_r": -1.2893090909090932
+        },
+        "40_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 32.04981926105379,
+          "mean_gross_r": 0.19983543796350103,
+          "mean_net_r": -0.1524154777220558,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.4709397410153331,
+              0.09247839303094363
+            ],
+            "months_with_trades": 12
+          },
+          "n": 126,
+          "net_profit_factor": 0.8319605356845995,
+          "net_win_rate": 0.3253968253968254,
+          "net_wins": 41,
+          "symbols": 1,
+          "wilson_95": [
+            0.2498088525753281,
+            0.41131633502163006
+          ],
+          "worst_net_r": -1.3616363636363664
+        },
+        "50_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 40.24928793636409,
+          "mean_gross_r": 0.19983543796350103,
+          "mean_net_r": -0.240478206643445,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.5566430312545071,
+              0.005574678931542932
+            ],
+            "months_with_trades": 12
+          },
+          "n": 126,
+          "net_profit_factor": 0.7510464340758923,
+          "net_win_rate": 0.31746031746031744,
+          "net_wins": 40,
+          "symbols": 1,
+          "wilson_95": [
+            0.24261260441678917,
+            0.40310918261639433
+          ],
+          "worst_net_r": -1.452045454545458
+        }
+      },
+      "EXPLORATORY_2024": {
+        "20_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 11.199057526548865,
+          "mean_gross_r": 0.3239970666222567,
+          "mean_net_r": 0.16172792652053608,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.15579141040068528,
+              0.48396799687560227
+            ],
+            "months_with_trades": 12
+          },
+          "n": 106,
+          "net_profit_factor": 1.2215974420443863,
+          "net_win_rate": 0.3584905660377358,
+          "net_wins": 38,
+          "symbols": 1,
+          "wilson_95": [
+            0.27362108379207367,
+            0.4532579988230598
+          ],
+          "worst_net_r": -1.180818181818183
+        },
+        "32_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 13.594733768274661,
+          "mean_gross_r": 0.3239970666222567,
+          "mean_net_r": 0.06436644245950372,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.24899007912997426,
+              0.38579791058122553
+            ],
+            "months_with_trades": 12
+          },
+          "n": 106,
+          "net_profit_factor": 1.081298165802292,
+          "net_win_rate": 0.3584905660377358,
+          "net_wins": 38,
+          "symbols": 1,
+          "wilson_95": [
+            0.27362108379207367,
+            0.4532579988230598
+          ],
+          "worst_net_r": -1.2893090909090932
+        },
+        "40_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 17.3933745060531,
+          "mean_gross_r": 0.3239970666222567,
+          "mean_net_r": -0.0005412135811845013,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.32902069983973337,
+              0.3204684361497263
+            ],
+            "months_with_trades": 12
+          },
+          "n": 106,
+          "net_profit_factor": 0.9993504791967941,
+          "net_win_rate": 0.3490566037735849,
+          "net_wins": 37,
+          "symbols": 1,
+          "wilson_95": [
+            0.2650369085109662,
+            0.4436341129451763
+          ],
+          "worst_net_r": -1.3616363636363664
+        },
+        "50_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 22.642567016519955,
+          "mean_gross_r": 0.3239970666222567,
+          "mean_net_r": -0.08167578363204478,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.4055818924665362,
+              0.2332650713119781
+            ],
+            "months_with_trades": 12
+          },
+          "n": 106,
+          "net_profit_factor": 0.9077836748054727,
+          "net_win_rate": 0.3490566037735849,
+          "net_wins": 37,
+          "symbols": 1,
+          "wilson_95": [
+            0.2650369085109662,
+            0.4436341129451763
+          ],
+          "worst_net_r": -1.452045454545458
+        }
+      }
+    },
+    "XRP_USDT": {
+      "DEV_2023": {
+        "20_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 13.190368809731327,
+          "mean_gross_r": 0.19682856856018782,
+          "mean_net_r": 0.06760350297023232,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.2150923041898875,
+              0.3377832344551194
+            ],
+            "months_with_trades": 11
+          },
+          "n": 118,
+          "net_profit_factor": 1.0864608943717866,
+          "net_win_rate": 0.3050847457627119,
+          "net_wins": 36,
+          "symbols": 1,
+          "wilson_95": [
+            0.2292421322359535,
+            0.3932180677219681
+          ],
+          "worst_net_r": -1.1808181818181829
+        },
+        "32_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 14.804291095769436,
+          "mean_gross_r": 0.19682856856018782,
+          "mean_net_r": -0.009931536383740974,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.3070773054524187,
+              0.26011702576055007
+            ],
+            "months_with_trades": 11
+          },
+          "n": 118,
+          "net_profit_factor": 0.9880929086055172,
+          "net_win_rate": 0.3050847457627119,
+          "net_wins": 36,
+          "symbols": 1,
+          "wilson_95": [
+            0.2292421322359535,
+            0.3932180677219681
+          ],
+          "worst_net_r": -1.2893090909090925
+        },
+        "40_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 16.57699034470891,
+          "mean_gross_r": 0.19682856856018782,
+          "mean_net_r": -0.06162156261972318,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.3539101596964363,
+              0.2051936383272641
+            ],
+            "months_with_trades": 11
+          },
+          "n": 118,
+          "net_profit_factor": 0.9291167866848263,
+          "net_win_rate": 0.2966101694915254,
+          "net_wins": 35,
+          "symbols": 1,
+          "wilson_95": [
+            0.2216657260538825,
+            0.384379699989166
+          ],
+          "worst_net_r": -1.3616363636363655
+        },
+        "50_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 20.49813852517712,
+          "mean_gross_r": 0.19682856856018782,
+          "mean_net_r": -0.12623409541470093,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.42363458677027616,
+              0.1359496497043037
+            ],
+            "months_with_trades": 11
+          },
+          "n": 118,
+          "net_profit_factor": 0.8618011501776124,
+          "net_win_rate": 0.2966101694915254,
+          "net_wins": 35,
+          "symbols": 1,
+          "wilson_95": [
+            0.2216657260538825,
+            0.384379699989166
+          ],
+          "worst_net_r": -1.4520454545454569
+        }
+      },
+      "EXPLORATORY_2024": {
+        "20_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 25.918133890384894,
+          "mean_gross_r": 0.0452655148475058,
+          "mean_net_r": -0.07773473572719557,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.47475526236372784,
+              0.3638338261317541
+            ],
+            "months_with_trades": 12
+          },
+          "n": 121,
+          "net_profit_factor": 0.9039272385644753,
+          "net_win_rate": 0.2809917355371901,
+          "net_wins": 34,
+          "symbols": 1,
+          "wilson_95": [
+            0.20859680857045193,
+            0.36686473681150134
+          ],
+          "worst_net_r": -1.1808181818181833
+        },
+        "32_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 29.631230084469674,
+          "mean_gross_r": 0.0452655148475058,
+          "mean_net_r": -0.15153488607201634,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.5354931212135409,
+              0.27264599046064203
+            ],
+            "months_with_trades": 12
+          },
+          "n": 121,
+          "net_profit_factor": 0.8244483802189877,
+          "net_win_rate": 0.2809917355371901,
+          "net_wins": 34,
+          "symbols": 1,
+          "wilson_95": [
+            0.20859680857045193,
+            0.36686473681150134
+          ],
+          "worst_net_r": -1.2893090909090934
+        },
+        "40_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 33.09876345790664,
+          "mean_gross_r": 0.0452655148475058,
+          "mean_net_r": -0.20073498630189687,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.5878425005084619,
+              0.22889260734115288
+            ],
+            "months_with_trades": 12
+          },
+          "n": 121,
+          "net_profit_factor": 0.7767723441521022,
+          "net_win_rate": 0.2809917355371901,
+          "net_wins": 34,
+          "symbols": 1,
+          "wilson_95": [
+            0.20859680857045193,
+            0.36686473681150134
+          ],
+          "worst_net_r": -1.3616363636363666
+        },
+        "50_BPS": {
+          "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+          "max_drawdown_r_diagnostic": 37.62374193752262,
+          "mean_gross_r": 0.0452655148475058,
+          "mean_net_r": -0.26223511158924756,
+          "month_block_bootstrap": {
+            "ci_95": [
+              -0.6478235033527635,
+              0.15612713093902345
+            ],
+            "months_with_trades": 12
+          },
+          "n": 121,
+          "net_profit_factor": 0.7222958005010085,
+          "net_win_rate": 0.2809917355371901,
+          "net_wins": 34,
+          "symbols": 1,
+          "wilson_95": [
+            0.20859680857045193,
+            0.36686473681150134
+          ],
+          "worst_net_r": -1.4520454545454584
+        }
+      }
+    }
+  },
+  "pooled_results": {
+    "DEV_2023": {
+      "20_BPS": {
+        "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+        "max_drawdown_r_diagnostic": 322.9441541099998,
+        "mean_gross_r": 0.0709477763351419,
+        "mean_net_r": -0.06070227834901026,
+        "month_block_bootstrap": {
+          "ci_95": [
+            -0.23574075822916835,
+            0.07966961810403132
+          ],
+          "months_with_trades": 12
+        },
+        "n": 1869,
+        "net_profit_factor": 0.9256488102921033,
+        "net_win_rate": 0.27554842161583737,
+        "net_wins": 515,
+        "symbols": 15,
+        "wilson_95": [
+          0.2557686587370511,
+          0.2962489474257747
+        ],
+        "worst_net_r": -1.1808181818181835
+      },
+      "32_BPS": {
+        "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+        "max_drawdown_r_diagnostic": 412.2960855720765,
+        "mean_gross_r": 0.0709477763351419,
+        "mean_net_r": -0.13969231115950154,
+        "month_block_bootstrap": {
+          "ci_95": [
+            -0.32098259407048185,
+            -0.0001439782263784177
+          ],
+          "months_with_trades": 12
+        },
+        "n": 1869,
+        "net_profit_factor": 0.8400355730200525,
+        "net_win_rate": 0.27447833065810595,
+        "net_wins": 513,
+        "symbols": 15,
+        "wilson_95": [
+          0.25472512556906185,
+          0.29515668848965343
+        ],
+        "worst_net_r": -1.2893090909090934
+      },
+      "40_BPS": {
+        "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+        "max_drawdown_r_diagnostic": 472.20814706323875,
+        "mean_gross_r": 0.0709477763351419,
+        "mean_net_r": -0.1923523330331624,
+        "month_block_bootstrap": {
+          "ci_95": [
+            -0.3740701819199022,
+            -0.050108074639010014
+          ],
+          "months_with_trades": 12
+        },
+        "n": 1869,
+        "net_profit_factor": 0.78891455061986,
+        "net_win_rate": 0.27340823970037453,
+        "net_wins": 511,
+        "symbols": 15,
+        "wilson_95": [
+          0.2536817378832633,
+          0.29406428407134144
+        ],
+        "worst_net_r": -1.3616363636363669
+      },
+      "50_BPS": {
+        "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+        "max_drawdown_r_diagnostic": 557.0577640852467,
+        "mean_gross_r": 0.0709477763351419,
+        "mean_net_r": -0.2581773603752385,
+        "month_block_bootstrap": {
+          "ci_95": [
+            -0.4446269461682108,
+            -0.11678084131840066
+          ],
+          "months_with_trades": 12
+        },
+        "n": 1869,
+        "net_profit_factor": 0.7307252593993502,
+        "net_win_rate": 0.27287319422150885,
+        "net_wins": 510,
+        "symbols": 15,
+        "wilson_95": [
+          0.2531600987617147,
+          0.2935180271408349
+        ],
+        "worst_net_r": -1.4520454545454586
+      }
+    },
+    "EXPLORATORY_2024": {
+      "20_BPS": {
+        "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+        "max_drawdown_r_diagnostic": 271.15918433106265,
+        "mean_gross_r": 0.05236793414051807,
+        "mean_net_r": -0.07067914848537397,
+        "month_block_bootstrap": {
+          "ci_95": [
+            -0.27935815983143686,
+            0.09999001386068002
+          ],
+          "months_with_trades": 12
+        },
+        "n": 1881,
+        "net_profit_factor": 0.9130244557027631,
+        "net_win_rate": 0.2727272727272727,
+        "net_wins": 513,
+        "symbols": 15,
+        "wilson_95": [
+          0.25307923354214973,
+          0.2933017121873888
+        ],
+        "worst_net_r": -1.1808181818181833
+      },
+      "32_BPS": {
+        "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+        "max_drawdown_r_diagnostic": 356.816744005659,
+        "mean_gross_r": 0.05236793414051807,
+        "mean_net_r": -0.1445073980609092,
+        "month_block_bootstrap": {
+          "ci_95": [
+            -0.35435837108680746,
+            0.026124070878206174
+          ],
+          "months_with_trades": 12
+        },
+        "n": 1881,
+        "net_profit_factor": 0.8331611544602167,
+        "net_win_rate": 0.2727272727272727,
+        "net_wins": 513,
+        "symbols": 15,
+        "wilson_95": [
+          0.25307923354214973,
+          0.2933017121873888
+        ],
+        "worst_net_r": -1.2893090909090934
+      },
+      "40_BPS": {
+        "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+        "max_drawdown_r_diagnostic": 436.0858162292106,
+        "mean_gross_r": 0.05236793414051807,
+        "mean_net_r": -0.19372623111126602,
+        "month_block_bootstrap": {
+          "ci_95": [
+            -0.40233358789272267,
+            -0.017387613680713707
+          ],
+          "months_with_trades": 12
+        },
+        "n": 1881,
+        "net_profit_factor": 0.7851923795707726,
+        "net_win_rate": 0.2716640085061138,
+        "net_wins": 511,
+        "symbols": 15,
+        "wilson_95": [
+          0.2520426475326543,
+          0.2922161037909407
+        ],
+        "worst_net_r": -1.3616363636363669
+      },
+      "50_BPS": {
+        "drawdown_note": "Pooled event-time sum is diagnostic only, not a sized portfolio drawdown.",
+        "max_drawdown_r_diagnostic": 535.1721565086493,
+        "mean_gross_r": 0.05236793414051807,
+        "mean_net_r": -0.25524977242421204,
+        "month_block_bootstrap": {
+          "ci_95": [
+            -0.47135751012100596,
+            -0.08162589042073458
+          ],
+          "months_with_trades": 12
+        },
+        "n": 1881,
+        "net_profit_factor": 0.7303315743057772,
+        "net_win_rate": 0.2716640085061138,
+        "net_wins": 511,
+        "symbols": 15,
+        "wilson_95": [
+          0.2520426475326543,
+          0.2922161037909407
+        ],
+        "worst_net_r": -1.4520454545454586
+      }
+    }
+  },
+  "preregistration_sha256": "866a1fdf1dd9f80edd2b43695d5d31d2db593fab3668a6f9dad44e5fa33cb213",
+  "rule": {
+    "collision": "STOP_FIRST",
+    "direction": "LONG_ONLY_SPOT",
+    "entry": "next contiguous 1h open",
+    "higher_timeframe": "last fully closed 4h EMA20 > EMA50",
+    "horizon_bars": 96,
+    "non_overlap": "one open position per symbol; chronological per symbol and split",
+    "pullback": "1h range intersects EMA20 +/- 0.25 * Wilder ATR14",
+    "reclaim": "close > EMA20 and previous 1h high",
+    "signal_timeframe": "1h",
+    "stop_distance": "max(1.5 * signal ATR14, 1.10% of entry)",
+    "stop_gap": "adverse open",
+    "target_gap": "no favorable improvement",
+    "target_r": 3
+  },
+  "safety": {
+    "execution_enabled": false,
+    "journal_modified": false,
+    "mother_modified": false,
+    "orders_placed": false,
+    "production_strategy_modified": false,
+    "research_only": true,
+    "risk_gate_bypassed": false
+  },
+  "schema": "hes_msr01_multisymbol_4h1h_results_v1",
+  "source_coverage_summary": {
+    "ADA_USDT": {
+      "1h": {
+        "duplicates": 0,
+        "errors": [],
+        "files_expected": 24,
+        "files_ok": 24,
+        "intra_file_gaps": 0,
+        "invalid_rows": 0,
+        "rows": 17544
+      },
+      "4h": {
+        "duplicates": 0,
+        "errors": [],
+        "files_expected": 24,
+        "files_ok": 24,
+        "intra_file_gaps": 0,
+        "invalid_rows": 0,
+        "rows": 4386
+      }
+    },
+    "ATOM_USDT": {
+      "1h": {
+        "duplicates": 0,
+        "errors": [],
+        "files_expected": 24,
+        "files_ok": 24,
+        "intra_file_gaps": 0,
+        "invalid_rows": 0,
+        "rows": 17544
+      },
+      "4h": {
+        "duplicates": 0,
+        "errors": [],
+        "files_expected": 24,
+        "files_ok": 24,
+        "intra_file_gaps": 0,
+        "invalid_rows": 0,
+        "rows": 4386
+      }
+    },
+    "AVAX_USDT": {
+      "1h": {
+        "duplicates": 0,
+        "errors": [],
+        "files_expected": 24,
+        "files_ok": 24,
+        "intra_file_gaps": 0,
+        "invalid_rows": 0,
+        "rows": 17544
+      },
+      "4h": {
+        "duplicates": 0,
+        "errors": [],
+        "files_expected": 24,
+        "files_ok": 24,
+        "intra_file_gaps": 0,
+        "invalid_rows": 0,
+        "rows": 4386
+      }
+    },
+    "BCH_USDT": {
+      "1h": {
+        "duplicates": 0,
+        "errors": [],
+        "files_expected": 24,
+        "files_ok": 24,
+        "intra_file_gaps": 0,
+        "invalid_rows": 0,
+        "rows": 17544
+      },
+      "4h": {
+        "duplicates": 0,
+        "errors": [],
+        "files_expected": 24,
+        "files_ok": 24,
+        "intra_file_gaps": 0,
+        "invalid_rows": 0,
+        "rows": 4386
+      }
+    },
+    "BNB_USDT": {
+      "1h": {
+        "duplicates": 0,
+        "errors": [],
+        "files_expected": 24,
+        "files_ok": 24,
+        "intra_file_gaps": 0,
+        "invalid_rows": 0,
+        "rows": 17544
+      },
+      "4h": {
+        "duplicates": 0,
+        "errors": [],
+        "files_expected": 24,
+        "files_ok": 24,
+        "intra_file_gaps": 0,
+        "invalid_rows": 0,
+        "rows": 4386
+      }
+    },
+    "BTC_USDT": {
+      "1h": {
+        "duplicates": 0,
+        "errors": [],
+        "files_expected": 24,
+        "files_ok": 24,
+        "intra_file_gaps": 0,
+        "invalid_rows": 0,
+        "rows": 17544
+      },
+      "4h": {
+        "duplicates": 0,
+        "errors": [],
+        "files_expected": 24,
+        "files_ok": 24,
+        "intra_file_gaps": 0,
+        "invalid_rows": 0,
+        "rows": 4386
+      }
+    },
+    "DOGE_USDT": {
+      "1h": {
+        "duplicates": 0,
+        "errors": [],
+        "files_expected": 24,
+        "files_ok": 24,
+        "intra_file_gaps": 0,
+        "invalid_rows": 0,
+        "rows": 17544
+      },
+      "4h": {
+        "duplicates": 0,
+        "errors": [],
+        "files_expected": 24,
+        "files_ok": 24,
+        "intra_file_gaps": 0,
+        "invalid_rows": 0,
+        "rows": 4386
+      }
+    },
+    "DOT_USDT": {
+      "1h": {
+        "duplicates": 0,
+        "errors": [],
+        "files_expected": 24,
+        "files_ok": 24,
+        "intra_file_gaps": 0,
+        "invalid_rows": 0,
+        "rows": 17544
+      },
+      "4h": {
+        "duplicates": 0,
+        "errors": [],
+        "files_expected": 24,
+        "files_ok": 24,
+        "intra_file_gaps": 0,
+        "invalid_rows": 0,
+        "rows": 4386
+      }
+    },
+    "ETC_USDT": {
+      "1h": {
+        "duplicates": 0,
+        "errors": [],
+        "files_expected": 24,
+        "files_ok": 24,
+        "intra_file_gaps": 0,
+        "invalid_rows": 0,
+        "rows": 17544
+      },
+      "4h": {
+        "duplicates": 0,
+        "errors": [],
+        "files_expected": 24,
+        "files_ok": 24,
+        "intra_file_gaps": 0,
+        "invalid_rows": 0,
+        "rows": 4386
+      }
+    },
+    "ETH_USDT": {
+      "1h": {
+        "duplicates": 0,
+        "errors": [],
+        "files_expected": 24,
+        "files_ok": 24,
+        "intra_file_gaps": 0,
+        "invalid_rows": 0,
+        "rows": 17544
+      },
+      "4h": {
+        "duplicates": 0,
+        "errors": [],
+        "files_expected": 24,
+        "files_ok": 24,
+        "intra_file_gaps": 0,
+        "invalid_rows": 0,
+        "rows": 4386
+      }
+    },
+    "LINK_USDT": {
+      "1h": {
+        "duplicates": 0,
+        "errors": [],
+        "files_expected": 24,
+        "files_ok": 24,
+        "intra_file_gaps": 0,
+        "invalid_rows": 0,
+        "rows": 17544
+      },
+      "4h": {
+        "duplicates": 0,
+        "errors": [],
+        "files_expected": 24,
+        "files_ok": 24,
+        "intra_file_gaps": 0,
+        "invalid_rows": 0,
+        "rows": 4386
+      }
+    },
+    "LTC_USDT": {
+      "1h": {
+        "duplicates": 0,
+        "errors": [],
+        "files_expected": 24,
+        "files_ok": 24,
+        "intra_file_gaps": 0,
+        "invalid_rows": 0,
+        "rows": 17544
+      },
+      "4h": {
+        "duplicates": 0,
+        "errors": [],
+        "files_expected": 24,
+        "files_ok": 24,
+        "intra_file_gaps": 0,
+        "invalid_rows": 0,
+        "rows": 4386
+      }
+    },
+    "SOL_USDT": {
+      "1h": {
+        "duplicates": 0,
+        "errors": [],
+        "files_expected": 24,
+        "files_ok": 24,
+        "intra_file_gaps": 0,
+        "invalid_rows": 0,
+        "rows": 17544
+      },
+      "4h": {
+        "duplicates": 0,
+        "errors": [],
+        "files_expected": 24,
+        "files_ok": 24,
+        "intra_file_gaps": 0,
+        "invalid_rows": 0,
+        "rows": 4386
+      }
+    },
+    "TRX_USDT": {
+      "1h": {
+        "duplicates": 0,
+        "errors": [],
+        "files_expected": 24,
+        "files_ok": 24,
+        "intra_file_gaps": 0,
+        "invalid_rows": 0,
+        "rows": 17544
+      },
+      "4h": {
+        "duplicates": 0,
+        "errors": [],
+        "files_expected": 24,
+        "files_ok": 24,
+        "intra_file_gaps": 0,
+        "invalid_rows": 0,
+        "rows": 4386
+      }
+    },
+    "XRP_USDT": {
+      "1h": {
+        "duplicates": 0,
+        "errors": [],
+        "files_expected": 24,
+        "files_ok": 24,
+        "intra_file_gaps": 0,
+        "invalid_rows": 0,
+        "rows": 17544
+      },
+      "4h": {
+        "duplicates": 0,
+        "errors": [],
+        "files_expected": 24,
+        "files_ok": 24,
+        "intra_file_gaps": 0,
+        "invalid_rows": 0,
+        "rows": 4386
+      }
+    }
+  },
+  "split_definitions": {
+    "DEV_2023": "2023-01-01 to 2024-01-01 UTC",
+    "EXPLORATORY_2024": "2024-01-01 to 2025-01-01 UTC"
+  },
+  "status": "RESEARCH_ONLY_NO_PROMOTION",
+  "universe": [
+    "BTC_USDT",
+    "ETH_USDT",
+    "BNB_USDT",
+    "XRP_USDT",
+    "ADA_USDT",
+    "DOGE_USDT",
+    "SOL_USDT",
+    "DOT_USDT",
+    "LTC_USDT",
+    "TRX_USDT",
+    "ETC_USDT",
+    "BCH_USDT",
+    "LINK_USDT",
+    "AVAX_USDT",
+    "ATOM_USDT"
+  ]
+}

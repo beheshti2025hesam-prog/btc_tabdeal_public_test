@@ -1,0 +1,76 @@
+{
+  "schema": "hes_msr01_preregistration_v1",
+  "status": "PREREGISTERED_BEFORE_SCORING",
+  "created_at_utc": "2026-12-20",
+  "universe": [
+    "BTC_USDT",
+    "ETH_USDT",
+    "BNB_USDT",
+    "XRP_USDT",
+    "ADA_USDT",
+    "DOGE_USDT",
+    "SOL_USDT",
+    "DOT_USDT",
+    "LTC_USDT",
+    "TRX_USDT",
+    "ETC_USDT",
+    "BCH_USDT",
+    "LINK_USDT",
+    "AVAX_USDT",
+    "ATOM_USDT"
+  ],
+  "data": {
+    "source": "Gate.io official historical Spot archives",
+    "timeframes": [
+      "1h",
+      "4h"
+    ],
+    "start_utc": "2023-01-01T00:00:00Z",
+    "end_utc_exclusive": "2025-01-01T00:00:00Z",
+    "development": "2023",
+    "exploratory_replication": "2024",
+    "holdout_2025": "DO_NOT_DOWNLOAD_READ_FEATURE_OR_SCORE"
+  },
+  "rule": {
+    "direction": "LONG_ONLY_SPOT",
+    "higher_timeframe": "last fully closed 4h EMA20 > EMA50",
+    "signal_timeframe": "1h",
+    "pullback": "1h range intersects EMA20 +/- 0.25 * Wilder ATR14",
+    "reclaim": "close > EMA20 and previous 1h high",
+    "entry": "next contiguous 1h open",
+    "stop_distance": "max(1.5 * signal ATR14, 1.10% of entry)",
+    "target_r": 3,
+    "horizon_bars": 96,
+    "collision": "STOP_FIRST",
+    "stop_gap": "adverse open",
+    "target_gap": "no favorable improvement",
+    "non_overlap": "one open position per symbol; chronological per symbol and split"
+  },
+  "costs_bps_round_trip": [
+    20,
+    32,
+    40,
+    50
+  ],
+  "cost_model_status": "32bps is an unverified Tabdeal stress assumption, not measured Gate Spot or account costs",
+  "acceptance": {
+    "min_pooled_positions": 100,
+    "min_symbols_with_20_positions": 5,
+    "mean_net_r_at_32bps_gt": 0,
+    "net_pf_gt": 1,
+    "month_block_bootstrap_95ci_lower_gt": 0,
+    "win_rate_alone_sufficient": false
+  },
+  "statistical": "calendar-month cluster bootstrap across symbols; Wilson 95% win-rate interval",
+  "safety": {
+    "research_only": true,
+    "production_strategy_modified": false,
+    "mother_modified": false,
+    "risk_gate_bypassed": false,
+    "journal_modified": false,
+    "execution_enabled": false,
+    "orders_placed": false,
+    "merge_main": false,
+    "deployment": false
+  }
+}
