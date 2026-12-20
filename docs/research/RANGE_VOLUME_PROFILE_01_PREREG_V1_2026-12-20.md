@@ -16,7 +16,7 @@ The profile is a candle-volume approximation, not trade-level volume-at-price or
 At each 4h signal close (t):
 
 1. The SDE-REGIME-02 V2 label at (t) must be RANGE.
-2. Build the reference profile from the 55 fully closed 4h bars immediately preceding (t), excluding signal candle (t).
+2. Build the reference profile from the 55 fully closed 4h bars ending at (t-4), i.e. bars (t-58) through (t-4). Exclude the three bars immediately preceding the signal and the signal candle itself so the tested auction cannot move its own reference value area.
 3. Set profile low/high to the minimum low and maximum high of those 55 bars. Divide this interval into exactly 20 equal-width bins.
 4. Assign each reference bar's entire quote_volume to exactly one bin using its typical price ((H+L+C)/3). A typical price at the upper endpoint is assigned to the final bin.
 5. POC is the bin with the largest assigned quote_volume; ties choose the lower-index bin.
