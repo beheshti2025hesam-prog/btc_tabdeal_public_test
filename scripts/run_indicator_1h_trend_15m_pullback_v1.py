@@ -49,7 +49,7 @@ def summarize(rows):
  return {'n':len(rows),'directions':directions,'net_win_rate':len(wins)/len(rows),'wilson_95':wilson(len(wins),len(rows)),
   'mean_gross_r':statistics.mean(gs),'mean_net_r':statistics.mean(xs),'net_profit_factor':sum(wins)/(-sum(loss)) if loss else None,
   'mean_cost_drag_r':statistics.mean(float(x['gross_r'])-float(x['net_r']) for x in rows),
-  'median_stop_distance_pct':statistics.median(float(x['stop_distance_pct']) for x in rows),
+  'median_stop_distance_pct':statistics.median(float(x.get('stop_distance_pct',abs(float(x['entry_price'])-float(x['stop_loss']))/float(x['entry_price'])*100)) for x in rows),
   'max_drawdown_r':dd,'stop_rate':sum(x['outcome']=='STOP' for x in rows)/len(rows),'target_rate':sum(x['outcome']=='TARGET' for x in rows)/len(rows)}
 def independent(rows):
  out=[];last=-1
