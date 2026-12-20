@@ -15,7 +15,7 @@ def indicator_row(**overrides):
     row = {
         "event_id": "indicator-event-1",
         "strategy_variant_id": "trend_confirmation",
-        "strategy_family_version": "indicator-v1",
+        "strategy_family_version": "hes-indicator-strategy-family-v1.0.0",
         "direction": "LONG",
         "entry_open_time": 1_700_000_100,
         "entry": 30000.0,
@@ -58,7 +58,10 @@ def candle(open_time, **overrides):
 
 
 def test_precomputed_indicator_uses_next_open_as_candidate_time():
-    candidate = RUNNER.normalize_precomputed_indicator(indicator_row(), "b" * 64)
+    candidate = RUNNER.normalize_precomputed_indicator(
+        indicator_row(), "b" * 64, "hes-indicator-strategy-family-v1.0.0",
+        {"trend_confirmation", "momentum_breakout", "range_mean_reversion"},
+    )
     assert candidate["candidate_time"] == 1_700_000_100
     assert candidate["entry"] == 30000.0
     assert candidate["independence_group_id"] == "indicator_strategy:trend_confirmation"
@@ -67,7 +70,10 @@ def test_precomputed_indicator_uses_next_open_as_candidate_time():
 
 
 def test_precomputed_indicator_is_research_only_and_cannot_gain_authority():
-    candidate = RUNNER.normalize_precomputed_indicator(indicator_row(), "b" * 64)
+    candidate = RUNNER.normalize_precomputed_indicator(
+        indicator_row(), "b" * 64, "hes-indicator-strategy-family-v1.0.0",
+        {"trend_confirmation", "momentum_breakout", "range_mean_reversion"},
+    )
     assert candidate["research_only"] is True
     assert candidate["candidate_generation_authorized"] is False
     assert candidate["decision_authority"] is False
@@ -141,3 +147,20 @@ def test_summarize_group_reports_gross_edge_and_cost_drag():
     assert summary["gross_win_rate"] == pytest.approx(1.0)
     assert summary["gross_profit_factor"] == "INF"
     assert summary["mean_net_r"] == pytest.approx(0.125)
+
+
+def test_precomputed_indicator_rejects_unknown_variant():
+    with pytest.raises(ValueError, match="VARIANT_NOT_ALLOWED"):
+        RUNNER.normalize_precomputed_indicator(
+            indicator_row(strategy_variant_id="unfrozen_variant"), "b" * 64,
+            "hes-indicator-strategy-family-v1.0.0", {"trend_confirmation"},
+        )
+
+
+def test_precomputed_indicator_rejects_family_version_mismatch():
+    with pytest.raises(ValueError, match="FAMILY_VERSION_MISMATCH"):
+        RUNNER.normalize_precomputed_indicator(
+            indicator_row(strategy_family_version="hes-indicator-strategy-family-v0.9.0"),
+            "b" * 64, "hes-indicator-strategy-family-v1.0.0",
+            {"trend_confirmation", "momentum_breakout", "range_mean_reversion"},
+        )
