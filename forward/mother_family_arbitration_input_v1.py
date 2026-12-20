@@ -167,7 +167,12 @@ def validate_mother_arbitration_decision(
                 return False, "MOTHER_" + gate_name.upper() + "_EVIDENCE_SNAPSHOT_MISMATCH"
         if gates["precision"].get("status") != "READY":
             return False, "MOTHER_PRECISION_GATE_NOT_READY"
-        if gates["paper_execution"].get("ready") is not True:
+        if not (
+            gates["paper_execution"].get("ready") is True
+            and gates["paper_execution"].get("status") == "READY"
+            and gates["paper_execution"].get("execution_enabled") is False
+            and gates["paper_execution"].get("orders_placed") is False
+        ):
             return False, "MOTHER_PAPER_EXECUTION_GATE_BLOCKED"
     elif selected is not None:
         return False, "NON_CANDIDATE_DECISION_MUST_NOT_SELECT_FAMILY_RESULT"
