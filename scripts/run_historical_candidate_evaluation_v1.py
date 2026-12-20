@@ -456,7 +456,7 @@ def main() -> None:
             if range_candidate.state == "RESEARCH_CANDIDATE":
                 item = make_candidate(
                     event_id=f"hist-range-v2-BTC_USDT-15m-{signal_time}",
-                    family="range_mean_reversion", group="range_mean_reversion_v2",
+                    family="range_mean_reversion_v2", group="range_mean_reversion_v2",
                     variant="range_v2_boundary_sweep_reclaim",
                     version=range_candidate.family_version + ":" + range_candidate.policy_version,
                     direction=range_candidate.direction, candidate_time=signal_time,
@@ -512,7 +512,7 @@ def main() -> None:
                             rel_tol=1e-9, abs_tol=1e-7):
             raise ValueError(f"PRECOMPUTED_RANGE_ENTRY_PRICE_MISMATCH:{seed['event_id']}")
         item = make_candidate(
-            event_id=str(seed["event_id"]), family="range_mean_reversion",
+            event_id=str(seed["event_id"]), family="range_mean_reversion_v2",
             group="range_mean_reversion_v2", variant="range_v2_boundary_sweep_reclaim",
             version=candidate.family_version + ":" + candidate.policy_version,
             direction=candidate.direction, candidate_time=signal_time,
