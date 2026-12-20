@@ -182,6 +182,7 @@ def main() -> None:
         "data_window": {"start_utc": "2021-01-01T00:00:00Z",
                         "end_exclusive_utc": "2026-01-01T00:00:00Z"},
         "start_open_time": START, "end_exclusive_time": END,
+        "builder_script_sha256": sha256_file(Path(__file__).resolve()),
         "provenance": {
             "2021-01_to_2023-03": {"source": "official monthly Gate.io Spot deals",
                 "manifest_path": str(args.early_deals_manifest),
