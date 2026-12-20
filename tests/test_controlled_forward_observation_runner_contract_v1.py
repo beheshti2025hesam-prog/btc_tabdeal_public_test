@@ -22,6 +22,16 @@ def test_runner_contract_requires_signed_sequence_contract_evidence():
     assert contract["fail_closed"] is True
     assert contract["sequence_contract_payload_schema_required"] is True
     assert contract["source_snapshot_digest_must_match_raw_payload"] is True
+    assert contract["sequence_semantic_class"] == "opaque_metadata"
+    assert contract["required_sequence_capabilities"] == {
+        "unique": False, "ordered": False, "contiguous": False,
+        "comparable_across_reconnect": False,
+    }
+    assert contract["sequence_based_gap_detection_enabled"] is False
+    assert contract["sequence_based_deduplication_enabled"] is False
+    assert contract["sequence_based_ordering_enabled"] is False
+    assert contract["raw_payload_hash_replay_detection_allowed"] is True
+    assert contract["collector_autostart"] is False
 
 
 def test_runner_source_contains_pre_network_signed_evidence_gate():
