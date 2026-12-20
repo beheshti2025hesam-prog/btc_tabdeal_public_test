@@ -70,7 +70,7 @@ class RawTradeMessageJournalV1:
                 }
                 row["record_sha256"] = hashlib.sha256(self._canonical(row)).hexdigest()
                 with self.path.open("a", encoding="utf-8") as handle:
-                    handle.write(json.dumps(row, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\\n")
+                    handle.write(json.dumps(row, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n")
                     handle.flush()
                     os.fsync(handle.fileno())
                 return row
