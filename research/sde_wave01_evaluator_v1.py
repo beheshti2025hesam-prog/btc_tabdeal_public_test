@@ -327,6 +327,8 @@ def iter_split_events(
     split_end_exclusive: int,
     preregistration_sha256: str,
     evaluator_sha256: str,
+    candle_15m_slice_sha256: str | None = None,
+    candle_4h_slice_sha256: str | None = None,
 ):
     """Yield one SIGNAL/NO_TRADE event per in-split closed 15m candle.
 
@@ -378,6 +380,8 @@ def iter_split_events(
             "preregistration_sha256": preregistration_sha256,
             "evaluator_sha256": evaluator_sha256,
             "data_manifest_sha256": DATA_MANIFEST_SHA256,
+            "candle_15m_slice_sha256": candle_15m_slice_sha256,
+            "candle_4h_slice_sha256": candle_4h_slice_sha256,
             "status": "NO_TRADE",
             **AUTHORITY,
         }
@@ -425,6 +429,8 @@ def iter_split_events(
             "split": split_name,
             "regime_decision_time": event_base["regime_decision_time"],
             "evaluator_sha256": evaluator_sha256,
+            "candle_15m_slice_sha256": candle_15m_slice_sha256,
+            "candle_4h_slice_sha256": candle_4h_slice_sha256,
         })
         candle_window = rows_15m[entry_index:min(split_end_index, entry_index + MAX_HOLD_BARS)]
         yield {
