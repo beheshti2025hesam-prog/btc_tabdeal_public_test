@@ -231,6 +231,28 @@ def calculate_indicators(bars:Sequence[OHLCVBar],periods:Mapping[str,Any]|None=N
  out["supertrend_direction"]=_iv(direction)
  return out
 
+
+def calculate_atr_series(bars: Sequence[OHLCVBar], period: int = 14) -> tuple[float | None, ...]:
+    """Return causal Wilder ATR values aligned to bars, matching calculate_indicators()."""
+    if isinstance(period, bool) or not isinstance(period, int) or period <= 0:
+        raise ValueError("invalid_atr_period")
+    normalized = normalize_bars(bars)
+    if not normalized:
+        return ()
+    true_ranges = [normalized[0].high - normalized[0].low]
+    for index in range(1, len(normalized)):
+        current, previous = normalized[index], normalized[index - 1]
+        true_ranges.append(max(
+            current.high - current.low,
+            abs(current.high - previous.close),
+            abs(current.low - previous.close),
+        ))
+    smoothed = _wilder(true_ranges[1:], period)
+    return (None, *(
+        None if value is None else float(value / period)
+        for value in smoothed
+    ))
+
 def assess_regime(bars,indicators,policy=None):
  cfg=dict(REGIME_POLICY);cfg.update(policy or {})
  if set(cfg)!=set(REGIME_POLICY):raise ValueError("invalid_regime_policy_keys")
