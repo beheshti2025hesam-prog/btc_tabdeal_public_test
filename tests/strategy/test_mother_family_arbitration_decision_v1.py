@@ -51,7 +51,7 @@ def _gates():
         {"upstream_state": "CONFIRMED_LONG", "reason_codes": []},
         {"upstream_state": "RISK_APPROVED", "reason_codes": []},
         {"status": "READY"},
-        {"ready": True, "status": "READY", "reason_codes": []},
+        {"ready": True, "status": "READY", "reason_codes": [], "execution_enabled": False, "orders_placed": False},
     )
 
 
