@@ -87,7 +87,7 @@ def test_each_mother_gate_vetoes_a_candidate(failed):
     gates = list(_gates())
     index = {"news": 0, "confirmation": 1, "risk": 2, "precision": 3, "paper_execution": 4}[failed]
     gates[index] = dict(gates[index])
-    if failed == "paper_execution":\n        gates[index]["ready"] = False\n        gates[index]["status"] = "BLOCKED"\n    else:\n        if failed == "paper_execution":
+    if failed == "paper_execution":
         gates[index]["ready"] = False
         gates[index]["status"] = "BLOCKED"
     else:
