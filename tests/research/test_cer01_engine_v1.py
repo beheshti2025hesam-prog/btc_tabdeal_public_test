@@ -123,3 +123,46 @@ def test_resolution_rejects_invalid_risk_geometry():
     )
     with pytest.raises(ValueError, match="invalid_event_geometry"):
         resolve_event(invalid, [OHLCVBar(2700, 101, 102, 100, 101)])
+
+def test_short_side_expansion_retest_and_next_open_entry():
+    data = bars(20)
+    data.extend([
+        OHLCVBar(20 * 900, 100, 101, 99, 100),
+        OHLCVBar(21 * 900, 100, 100.2, 98.6, 98.7),
+        OHLCVBar(22 * 900, 98.8, 99.0, 98.5, 98.8),
+        OHLCVBar(23 * 900, 98.7, 98.9, 98.4, 98.6),
+    ])
+    result = detect_events(data)
+    assert len(result.events) == 1
+    event = result.events[0]
+    assert event.direction == "SHORT"
+    assert event.expansion_ts == 21 * 900
+    assert event.retest_ts == 22 * 900
+    assert event.entry_ts == 23 * 900
+    assert event.entry == 98.7
+    assert event.target < event.entry < event.stop
+
+
+def test_expansion_threshold_is_inclusive_and_future_append_does_not_rewrite_event():
+    data = bars(20)
+    data.extend([
+        OHLCVBar(20 * 900, 100, 101, 99, 100),
+        OHLCVBar(21 * 900, 100, 101.3, 99.8, 101.2),
+        OHLCVBar(22 * 900, 101.2, 101.5, 101.0, 101.1),
+        OHLCVBar(23 * 900, 101.2, 101.6, 101.1, 101.4),
+    ])
+    first = detect_events(data)
+    extended = data + [
+        OHLCVBar(24 * 900, 101.4, 102, 101, 101.8),
+        OHLCVBar(25 * 900, 101.8, 102.2, 101.4, 102.0),
+    ]
+    second = detect_events(extended)
+    assert len(first.events) == 1
+    assert second.events[0] == first.events[0]
+
+
+def test_short_stop_first_and_adverse_gap():
+    same_bar = OHLCVBar(0, 100, 111, 89, 100)
+    assert resolve_bar("SHORT", 110, 90, same_bar) == {"outcome": "STOP", "fill": 111}
+    target_gap = OHLCVBar(0, 85, 88, 80, 84)
+    assert resolve_bar("SHORT", 110, 90, target_gap) == {"outcome": "TARGET", "fill": 90}
