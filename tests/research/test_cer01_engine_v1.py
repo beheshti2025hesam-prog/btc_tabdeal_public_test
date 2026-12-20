@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import pytest
 
+import research.cer01.engine as cer01_engine
 from forward.universal_indicator_engine_v1 import OHLCVBar, calculate_atr_series, calculate_indicators, normalize_bars
 from research.cer01.engine import (
     AUTHORITY, DetectionResult, ResearchEvent, append_detection_journal, append_research_journal, detect_events, detection_journal_records, jsonl_record, resolve_bar, resolve_event,
@@ -266,3 +267,28 @@ def test_detection_journal_fails_closed_on_corrupt_existing_file(tmp_path):
     result = DetectionResult(events=(sample_event(),), invalidations=(), authority=dict(AUTHORITY))
     with pytest.raises(ValueError, match="journal_corrupt_line:1"):
         append_detection_journal(path, result)
+
+
+
+def test_overlapping_episode_windows_do_not_duplicate_same_breakout(monkeypatch):
+    data = bars(32)
+    data[25] = OHLCVBar(25 * 900, 100.0, 102.5, 100.0, 102.0)
+    data[26] = OHLCVBar(26 * 900, 101.2, 101.6, 101.0, 101.3)
+    data[27] = OHLCVBar(27 * 900, 101.3, 101.7, 101.2, 101.5)
+
+    # Model two distinct compression onsets whose forward windows both see
+    # the same close-confirmed breakout candle at index 25.
+    ratios = {20: 4.0, 21: 2.0, 22: 4.0, 23: 2.0, 24: 4.0}
+    monkeypatch.setattr(
+        cer01_engine,
+        "_compression_ratio_at",
+        lambda _bars, _atr, index: ratios.get(index, 4.0),
+    )
+
+    result = detect_events(data)
+    assert len(result.events) == 1
+    assert result.events[0].expansion_ts == 25 * 900
+    assert any(
+        item["reason"] == "DUPLICATE_UNDERLYING_BREAKOUT_EPISODE"
+        for item in result.invalidations
+    )
