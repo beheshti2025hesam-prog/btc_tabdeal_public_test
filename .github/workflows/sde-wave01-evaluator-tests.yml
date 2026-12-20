@@ -14,6 +14,7 @@ on:
     paths:
       - "research/sde_wave01_evaluator_v1.py"
       - "tests/research/test_sde_wave01_evaluator_v1.py"
+      - "scripts/run_sde_wave01_research_v1.py"
       - ".github/workflows/sde-wave01-evaluator-tests.yml"
 
 permissions:
