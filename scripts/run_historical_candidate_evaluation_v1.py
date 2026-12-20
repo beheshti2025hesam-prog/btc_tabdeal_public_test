@@ -292,6 +292,8 @@ def main() -> None:
 
     cost_model = json.loads(args.cost_model.read_text(encoding="utf-8"))
     fee_bps = float(cost_model["fee"]["stress_fee_bps_per_side"])
+    base_fee_bps = float(cost_model["fee"].get("base_fee_bps_per_side",
+                                               cost_model["fee"]["official_product_fee_bps_per_side"]))
     slip_bps = float(cost_model["slippage"]["stress_bps_per_side"])
     conversion_bps = float(cost_model["currency_conversion"]["bps_per_side"])
     cost_status = "UNVERIFIED_STRESS"
@@ -310,7 +312,13 @@ def main() -> None:
         "cost_model_status": cost_status,
         "net_performance_eligible": False,
     }
+    base_costs = {
+        **costs,
+        "fee_bps_per_side": base_fee_bps,
+        "fee_rate_status": "PUBLISHED_10BPS_ACCOUNT_TIER_UNVERIFIED",
+    }
     round_trip_cost_fraction = 2.0 * (fee_bps + slip_bps + conversion_bps) / 10000.0
+    round_trip_base_cost_fraction = 2.0 * (base_fee_bps + slip_bps + conversion_bps) / 10000.0
 
     c15, c1, c4 = (family_replay.precompute(rows) for rows in (r15, r1, r4))
     structure_rows = family_replay.causal_structure_series(r15)
@@ -474,15 +482,31 @@ def main() -> None:
         candidates, candles_by_candidate, costs=costs,
         timeframe_seconds=900, max_bars=args.max_bars,
     )
+    cohort_base = evaluator.evaluate_independent_cohort(
+        candidates, candles_by_candidate, costs=base_costs,
+        timeframe_seconds=900, max_bars=args.max_bars,
+    )
     candidate_by_id = {item["candidate_event_id"]: item for item in candidates}
     outcomes = []
     for row in cohort["evaluated"]:
         original = candidate_by_id.get(row.get("event_id"), {})
         outcomes.append({**original, **row})
+    outcomes_base = []
+    for row in cohort_base["evaluated"]:
+        original = candidate_by_id.get(row.get("event_id"), {})
+        outcomes_base.append({**original, **row})
     excluded = []
     for row in cohort["excluded"]:
         original = candidate_by_id.get(row.get("event_id"), {})
         excluded.append({**original, **row})
+    excluded_base = [
+        {**candidate_by_id.get(row.get("event_id"), {}), **row}
+        for row in cohort_base["excluded"]
+    ]
+    if [(x.get("event_id"), x.get("reason")) for x in excluded] != [
+        (x.get("event_id"), x.get("reason")) for x in excluded_base
+    ]:
+        raise RuntimeError("COST_SCENARIOS_CHANGED_INDEPENDENT_COHORT")
 
     group_candidates = Counter(item["independence_group_id"] for item in candidates)
     group_status, group_outcomes = defaultdict(Counter), defaultdict(Counter)
@@ -546,6 +570,23 @@ def main() -> None:
         )
         metrics[group] = summary
 
+    base_outcome_groups = defaultdict(list)
+    for row in outcomes_base:
+        group = row.get("independence_group_id") or row.get("strategy_family_id") or "UNKNOWN"
+        if row.get("status") == "RESOLVED":
+            base_outcome_groups[group].append(row)
+    metrics_base = {}
+    for group in sorted(set(group_candidates) | set(base_outcome_groups)):
+        base_summary = summarize_group(
+            base_outcome_groups.get(group, []),
+            minimum_positions=args.minimum_independent,
+            minimum_per_direction=args.minimum_per_direction,
+        )
+        base_summary["candidate_count"] = group_candidates[group]
+        base_summary["costs_verified"] = False
+        base_summary["performance_accepted"] = False
+        metrics_base[group] = base_summary
+
     provisional = [
         {"independence_group_id": group, "mean_net_r": data["mean_net_r"],
          "independent_positions": data["independent_positions"]}
@@ -554,6 +595,14 @@ def main() -> None:
         and data["mean_net_r"] is not None
     ]
     provisional.sort(key=lambda item: item["mean_net_r"], reverse=True)
+    provisional_base = [
+        {"independence_group_id": group, "mean_net_r": data["mean_net_r"],
+         "independent_positions": data["independent_positions"]}
+        for group, data in metrics_base.items()
+        if data["sample_gate_passed"] and data["direction_coverage_passed"]
+        and data["mean_net_r"] is not None
+    ]
+    provisional_base.sort(key=lambda item: item["mean_net_r"], reverse=True)
     accepted = [group for group, data in metrics.items() if data["performance_accepted"]]
     strategy_release = Path(family_replay.RELEASE)
     def imported_file(module_name: str) -> Path:
@@ -584,7 +633,8 @@ def main() -> None:
     source_hashes = {name: sha256_file(path) for name, path in source_paths.items()}
     args.output_dir.mkdir(parents=True, exist_ok=True)
     candidates_sha = write_jsonl(args.output_dir / "candidates.jsonl", candidates)
-    outcomes_sha = write_jsonl(args.output_dir / "outcomes.jsonl", outcomes)
+    outcomes_sha = write_jsonl(args.output_dir / "outcomes_stress_32bps.jsonl", outcomes)
+    outcomes_base_sha = write_jsonl(args.output_dir / "outcomes_published_fee_plus_slippage_30bps.jsonl", outcomes_base)
     excluded_sha = write_jsonl(args.output_dir / "excluded.jsonl", excluded)
     family_candidate_counts = Counter(item["strategy_family_id"] for item in candidates)
     family_resolved_counts = Counter(row.get("strategy_family_id", "UNKNOWN")
@@ -614,14 +664,17 @@ def main() -> None:
             group: {reason: count for (g, reason), count in excluded_counts.items() if g == group}
             for group in sorted({g for g, _ in excluded_counts})
         },
-        "metrics_by_independence_group": metrics,
-        "provisional_ranking_under_unverified_stress_costs": provisional,
+        "metrics_by_independence_group_stress_32bps": metrics,
+        "metrics_by_independence_group_published_fee_plus_slippage_30bps": metrics_base,
+        "provisional_ranking_under_unverified_stress_costs_32bps": provisional,
+        "provisional_ranking_under_published_fee_plus_slippage_30bps": provisional_base,
         "accepted_families": accepted,
         "final_winner": accepted[0] if accepted else None,
         "minimum_independent_positions": args.minimum_independent,
         "minimum_positions_per_direction": args.minimum_per_direction,
         "cost_model": cost_model,
-        "costs_applied": costs,
+        "costs_applied_stress_32bps": costs,
+        "costs_applied_published_fee_plus_slippage_30bps": base_costs,
         "methodology": {
             "candidate_signal": "closed 15m candle only",
             "entry": "next contiguous 15m candle open; gap-through stop/target candidates are not entered",
@@ -633,7 +686,7 @@ def main() -> None:
             "position_independence": "one non-overlapping open position per family/variant independence group",
             "family_comparison": "each frozen family/variant evaluated independently; variants do not block one another",
             "funding": "Tabdeal Professional Leverage no-hourly-renewal product model; no Gate.io funding rates imported",
-            "fee_and_slippage": "11 bps fee + 5 bps slippage per side stress; 32 bps round trip before any funding",
+            "fee_and_slippage": "Published fee scenario: 10 bps fee + 5 bps slippage per side = 30 bps round trip; stress scenario: 11 bps fee + 5 bps slippage per side = 32 bps. Slippage remains a stress assumption.",
             "statistical_validation": "Wilson 95% win-rate interval and 500-iteration month-block bootstrap 95% CI for mean net R",
             "holdout_note": "2021-01 to 2023-03 was not present in the previously inspected 2023-2026 Spot replay; it is reported separately, not used to tune parameters",
         },
@@ -653,7 +706,9 @@ def main() -> None:
             "active_observer_touched": False, "mother_authority_changed": False,
             "risk_gate_bypassed": False, "execution_enabled": False, "orders_placed": False,
         },
-        "output_hashes": {"candidates_sha256": candidates_sha, "outcomes_sha256": outcomes_sha,
+        "output_hashes": {"candidates_sha256": candidates_sha,
+                          "outcomes_stress_32bps_sha256": outcomes_sha,
+                          "outcomes_base_30bps_sha256": outcomes_base_sha,
                           "excluded_sha256": excluded_sha},
     }
     report_path = args.output_dir / "report.json"
@@ -662,14 +717,22 @@ def main() -> None:
         "status": report["status"], "candidate_count": len(candidates),
         "independent_resolved_count": report["independent_resolved_count"],
         "overlap_excluded_count": report["overlap_excluded_count"],
-        "metrics_by_independence_group": {
+        "metrics_by_independence_group_stress_32bps": {
             key: {k: value for k, value in data.items()
                   if k in ("candidate_count", "independent_positions", "mean_net_r",
                            "win_rate_net", "direction_counts", "sample_gate_passed",
                            "direction_coverage_passed", "performance_accepted")}
             for key, data in metrics.items()
         },
-        "provisional_ranking": provisional, "final_winner": report["final_winner"],
+        "metrics_by_independence_group_base_30bps": {
+            key: {k: value for k, value in data.items()
+                  if k in ("candidate_count", "independent_positions", "mean_net_r",
+                           "win_rate_net", "direction_counts", "sample_gate_passed",
+                           "direction_coverage_passed", "performance_accepted")}
+            for key, data in metrics_base.items()
+        },
+        "provisional_ranking_stress": provisional, "provisional_ranking_base": provisional_base,
+        "final_winner": report["final_winner"],
         "report": str(report_path), "safety": report["safety"],
     }, indent=2))
 
