@@ -291,7 +291,10 @@ def make_candidate(*, event_id: str, family: str, group: str, variant: str | Non
     }
 
 
-def normalize_precomputed_indicator(row: dict, evaluation_manifest_sha: str) -> dict:
+def normalize_precomputed_indicator(
+    row: dict, evaluation_manifest_sha: str, expected_family_version: str,
+    allowed_variants: set[str],
+) -> dict:
     if (row.get("source") != "gateio_public_spot" or row.get("symbol") != "BTC_USDT"
             or row.get("timeframe") != "15m" or row.get("research_only") is not True):
         raise ValueError("PRECOMPUTED_INDICATOR_SOURCE_OR_SCOPE_INVALID")
@@ -300,6 +303,10 @@ def normalize_precomputed_indicator(row: dict, evaluation_manifest_sha: str) -> 
         if row.get(key) is not False:
             raise ValueError(f"PRECOMPUTED_INDICATOR_AUTHORITY_FLAG_INVALID:{key}")
     variant = str(row["strategy_variant_id"])
+    if variant not in allowed_variants:
+        raise ValueError(f"PRECOMPUTED_INDICATOR_VARIANT_NOT_ALLOWED:{variant}")
+    if str(row.get("strategy_family_version")) != expected_family_version:
+        raise ValueError("PRECOMPUTED_INDICATOR_FAMILY_VERSION_MISMATCH")
     return make_candidate(
         event_id=str(row["event_id"]), family="indicator_strategy",
         group="indicator_strategy:" + variant, variant=variant,
@@ -531,7 +538,10 @@ def main() -> None:
             continue
         if candidate_time not in open_index:
             raise ValueError(f"PRECOMPUTED_INDICATOR_ENTRY_CANDLE_MISSING:{row['event_id']}")
-        candidates.append(normalize_precomputed_indicator(row, manifest_sha))
+        candidates.append(normalize_precomputed_indicator(
+            row, manifest_sha, indicator_family.FAMILY_VERSION,
+            set(indicator_family.VARIANTS),
+        ))
         precomputed_indicator_count += 1
         decision_counts["indicator_strategy:" + str(row["strategy_variant_id"])]["PRECOMPUTED_LEDGER"] += 1
 
