@@ -51,6 +51,7 @@ The comparison uses Tabdeal Professional Leverage as the execution-cost model an
 - The same product page states there is no hourly renewal fee and supports both long and short directions: [Professional Leverage product details](https://tabdeal.org/special-margin).
 - Existing HES read-only evidence also observed 10 bps per side across six fills. The account-specific fee tier is not independently verified.
 - Slippage: 5 bps per side is a stress assumption. Historical Tabdeal order-book depth and fill-level slippage are not available in this dataset.
+- Fee-only theoretical lower bound: 10 bps fee per side and zero slippage = 20 bps round trip. This is a lower bound, not an executable assumption.
 - Published-fee scenario: 10 bps fee + 5 bps slippage per side = 30 bps round trip.
 - Conservative stress scenario: 11 bps fee + 5 bps slippage per side = 32 bps round trip.
 - High-slippage sensitivity: published 10 bps fee + 10 bps slippage per side = 40 bps round trip.
@@ -69,7 +70,7 @@ A family/variant is eligible for comparison only if it has:
 - A month-block bootstrap 95% confidence interval for mean net R whose lower bound is above zero.
 - Verified execution costs before final acceptance.
 
-The report may show a provisional ordering under the 30 bps, 32 bps, and 40 bps scenarios, but it must not declare a final winner while cost verification or sample gates fail. No thresholds are loosened to manufacture 100 trades.
+The report may show a provisional ordering under the 20 bps fee-only lower bound, 30 bps, 32 bps, and 40 bps scenarios, but it must not declare a final winner while cost verification or sample gates fail. No thresholds are loosened to manufacture 100 trades.
 
 The 2021-01 through 2023-03 segment was not present in the previously inspected 2023–2026 Spot replay. The 2023-04 through 2025-12 candidate ledgers were previously inspected; they are not untouched out-of-sample data. Neither segment is prospective live validation.
 
@@ -78,6 +79,7 @@ The 2021-01 through 2023-03 segment was not present in the previously inspected 
 The runner writes only to the explicit research output directory:
 
 - candidates.jsonl
+- outcomes_fee_only_lower_bound_20bps.jsonl
 - outcomes_published_fee_plus_slippage_30bps.jsonl
 - outcomes_stress_32bps.jsonl
 - outcomes_high_slippage_40bps.jsonl
