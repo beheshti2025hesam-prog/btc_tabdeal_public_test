@@ -20,7 +20,7 @@ Create an independent, reproducible outcome ledger for approved HES candidates u
 3. Indicator V1: momentum_breakout.
 4. Indicator V1: range_mean_reversion.
 
-The 2021-01 through 2023-03 segment is replayed from candles with the frozen current-release predicates. For 2023-04 through 2025-12, the runner reuses the already frozen Indicator V1 candidate ledger and Range V2 candidate report, pins their hashes, checks their source-manifest identity, and revalidates Range V2 seeds under the stricter 32 bps candidate cost model.
+The 2021-01 through 2023-03 segment is replayed from candles with the frozen current-release predicates. For 2023-04 through 2025-12, the runner reuses the already frozen Indicator V1 candidate ledger and Range V2 candidate report, pins their hashes, checks their source-manifest identity, and revalidates Range V2 seeds under the stricter 32 bps candidate cost model. Indicator V1 variants are compared as separate independent cohorts; no aggregate Indicator-family portfolio is invented because a frozen cross-variant arbitration rule is not available.
 
 ## Explicit exclusions
 
