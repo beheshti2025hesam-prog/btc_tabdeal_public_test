@@ -1,0 +1,48 @@
+{
+  "acceptance": {
+    "both_directions_required": true,
+    "drawdown_and_confidence_intervals_required": true,
+    "mean_net_r_gt": 0,
+    "minimum_independent_positions_per_split": 100,
+    "net_profit_factor_gt": 1,
+    "verified_fee_and_slippage_required_before_promotion": true,
+    "win_rate_alone_is_insufficient": true
+  },
+  "cost_model": {
+    "cost_drag_cap_intent": "1.10% minimum stop distance caps modeled round-trip cost drag at approximately 0.291R before any price gaps.",
+    "fee_bps_per_side": 11,
+    "funding": "NO_HOURLY_RENEWAL_FEE; no Gate.io funding imported",
+    "instrument": "TABDEAL BTC_USDT_PERPETUAL_FUTURES / PROFESSIONAL_LEVERAGE",
+    "round_trip_bps": 32,
+    "slippage_bps_per_side": 5,
+    "status": "UNVERIFIED_STRESS; account fee tier and actual slippage not verified"
+  },
+  "data_window": "2021-01-01 through 2024-12-31 UTC; 2025 untouched",
+  "development": "2021-2023",
+  "holdout_2025": "Do not read, feature, score, or inspect until the rule is frozen and all preconditions pass",
+  "name": "1h Trend + 15m EMA20 Pullback/Structure Reclaim",
+  "no_sweep_policy": "One fixed rule only. Do not tune EMA periods, tolerance, pullback window, stop floor, R multiple, or 2024 thresholds after viewing outcomes.",
+  "question": "Can one simple multi-timeframe price-action rule produce positive net expectancy after the Tabdeal Professional Leverage stress cost model?",
+  "replication": "2024 exploratory only; not pristine OOS because reused in earlier experiments",
+  "safety": {
+    "execution_enabled": false,
+    "mother_modified": false,
+    "orders_placed": false,
+    "production_strategy_modified": false,
+    "research_only": true,
+    "risk_gate_bypassed": false
+  },
+  "schema": "hes_indicator_1h_trend_15m_pullback_prereg_v1",
+  "signal": {
+    "collision": "STOP_FIRST; stop gaps fill at adverse open.",
+    "entry": "Next contiguous 15m candle open.",
+    "horizon": "96 x 15m candles.",
+    "overlap": "One position at a time; chronological non-overlap within this research family.",
+    "pullback": "On a fully closed 15m candle, test EMA20 touch within +/-0.25 x Wilder ATR14.",
+    "reclaim": "LONG: low within the EMA20 tolerance band, close above EMA20, and close above the previous closed 15m candle high. SHORT is symmetric.",
+    "stop": "Distance from entry = max(1.5 x Wilder ATR14 on signal candle, 1.10% of entry notional).",
+    "target": "3R from entry.",
+    "trend_context": "Use the most recently fully closed 1h candle; LONG only when EMA20 > EMA50, SHORT only when EMA20 < EMA50."
+  },
+  "status": "PREREGISTERED_BEFORE_SCORING"
+}
