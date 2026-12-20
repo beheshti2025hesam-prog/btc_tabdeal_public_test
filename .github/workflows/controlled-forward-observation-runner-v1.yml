@@ -14,9 +14,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Install test dependency
-        run: python -m pip install --disable-pip-version-check pytest
+        run: python -m pip install --disable-pip-version-check pytest cryptography==45.0.7
       - name: Run runner boundary tests
         run: |
           python -m pytest -q             tests/test_controlled_forward_observation_runner_v1.py             tests/test_forward_observation_path_v1.py             tests/test_observation_journal_integration_v1.py             tests/test_runtime_health_gate_v1.py \
