@@ -13,6 +13,19 @@ def bars(n=40):
     return [OHLCVBar(i * 900, 100.0, 101.0, 99.0, 100.0, closed=True) for i in range(n)]
 
 
+def seeded_compression():
+    # A wide range exits the prior Donchian window; compression is first
+    # observable at index 21, not at the left edge of the supplied history.
+    data = bars(22)
+    data[0] = OHLCVBar(0, 100.0, 110.0, 90.0, 100.0, closed=True)
+    return data
+
+
+def quiet_after_seed(count):
+    return [OHLCVBar((22 + i) * 900, 100.0, 101.0, 99.0, 100.0, closed=True)
+            for i in range(count)]
+
+
 def test_shared_normalizer_rejects_bad_ohlc():
     with pytest.raises(ValueError, match="invalid_ohlc"):
         normalize_bars([{"timestamp": 0, "open": 100, "high": 99,
@@ -86,20 +99,19 @@ def test_resolution_rejects_non_frozen_horizon():
         resolve_event(sample_event(), [], max_bars=64)
 
 def test_causal_compression_expansion_retest_and_next_open_entry():
-    data = bars(20)
+    data = seeded_compression()
     data.extend([
-        OHLCVBar(20 * 900, 100, 101, 99, 100),
-        OHLCVBar(21 * 900, 100, 101.4, 99.8, 101.3),
-        OHLCVBar(22 * 900, 101.2, 101.5, 101.0, 101.1),
-        OHLCVBar(23 * 900, 101.2, 101.6, 101.1, 101.4),
+        OHLCVBar(22 * 900, 100, 101.4, 99.8, 101.3),
+        OHLCVBar(23 * 900, 101.2, 101.5, 101.0, 101.1),
+        OHLCVBar(24 * 900, 101.2, 101.6, 101.1, 101.4),
     ])
     result = detect_events(data)
     assert len(result.events) == 1
     event = result.events[0]
     assert event.direction == "LONG"
-    assert event.expansion_ts == 21 * 900
-    assert event.retest_ts == 22 * 900
-    assert event.entry_ts == 23 * 900
+    assert event.expansion_ts == 22 * 900
+    assert event.retest_ts == 23 * 900
+    assert event.entry_ts == 24 * 900
     assert event.entry == 101.2
     assert result.authority == AUTHORITY
 
@@ -125,36 +137,34 @@ def test_resolution_rejects_invalid_risk_geometry():
         resolve_event(invalid, [OHLCVBar(2700, 101, 102, 100, 101)])
 
 def test_short_side_expansion_retest_and_next_open_entry():
-    data = bars(20)
+    data = seeded_compression()
     data.extend([
-        OHLCVBar(20 * 900, 100, 101, 99, 100),
-        OHLCVBar(21 * 900, 100, 100.2, 98.6, 98.7),
-        OHLCVBar(22 * 900, 98.8, 99.0, 98.5, 98.8),
-        OHLCVBar(23 * 900, 98.7, 98.9, 98.4, 98.6),
+        OHLCVBar(22 * 900, 100, 100.2, 98.6, 98.7),
+        OHLCVBar(23 * 900, 98.8, 99.0, 98.5, 98.8),
+        OHLCVBar(24 * 900, 98.7, 98.9, 98.4, 98.6),
     ])
     result = detect_events(data)
     assert len(result.events) == 1
     event = result.events[0]
     assert event.direction == "SHORT"
-    assert event.expansion_ts == 21 * 900
-    assert event.retest_ts == 22 * 900
-    assert event.entry_ts == 23 * 900
+    assert event.expansion_ts == 22 * 900
+    assert event.retest_ts == 23 * 900
+    assert event.entry_ts == 24 * 900
     assert event.entry == 98.7
     assert event.target < event.entry < event.stop
 
 
 def test_expansion_threshold_is_inclusive_and_future_append_does_not_rewrite_event():
-    data = bars(20)
+    data = seeded_compression()
     data.extend([
-        OHLCVBar(20 * 900, 100, 101, 99, 100),
-        OHLCVBar(21 * 900, 100, 101.3, 99.8, 101.2),
-        OHLCVBar(22 * 900, 101.2, 101.5, 101.0, 101.1),
-        OHLCVBar(23 * 900, 101.2, 101.6, 101.1, 101.4),
+        OHLCVBar(22 * 900, 100, 101.3, 99.8, 101.2),
+        OHLCVBar(23 * 900, 101.2, 101.5, 101.0, 101.1),
+        OHLCVBar(24 * 900, 101.2, 101.6, 101.1, 101.4),
     ])
     first = detect_events(data)
     extended = data + [
-        OHLCVBar(24 * 900, 101.4, 102, 101, 101.8),
-        OHLCVBar(25 * 900, 101.8, 102.2, 101.4, 102.0),
+        OHLCVBar(25 * 900, 101.4, 102, 101, 101.8),
+        OHLCVBar(26 * 900, 101.8, 102.2, 101.4, 102.0),
     ]
     second = detect_events(extended)
     assert len(first.events) == 1
@@ -181,14 +191,13 @@ def test_shared_atr_series_rejects_invalid_period():
         calculate_atr_series(bars(20), 0)
 
 def test_incomplete_expansion_and_retest_windows_are_censored():
-    no_expansion_yet = detect_events(bars(21))
+    no_expansion_yet = detect_events(seeded_compression())
     assert no_expansion_yet.invalidations[0]["reason"] == "EXPANSION_WINDOW_INCOMPLETE"
     assert no_expansion_yet.invalidations[0]["status"] == "CENSORED"
 
-    expansion_data = bars(20) + [
-        OHLCVBar(20 * 900, 100, 101, 99, 100),
-        OHLCVBar(21 * 900, 100, 101.4, 99.8, 101.3),
-        OHLCVBar(22 * 900, 101.6, 101.7, 101.6, 101.65),
+    expansion_data = seeded_compression() + [
+        OHLCVBar(22 * 900, 100, 101.4, 99.8, 101.3),
+        OHLCVBar(23 * 900, 101.6, 101.7, 101.6, 101.65),
     ]
     pending_retest = detect_events(expansion_data)
     assert pending_retest.invalidations[0]["reason"] == "RETEST_WINDOW_INCOMPLETE"
@@ -196,7 +205,7 @@ def test_incomplete_expansion_and_retest_windows_are_censored():
 
 
 def test_completed_compression_without_expansion_is_invalidated():
-    result = detect_events(bars(29))
+    result = detect_events(seeded_compression() + quiet_after_seed(8))
     assert result.invalidations[0]["reason"] == "NO_EXPANSION_WITHIN_8_BARS"
     assert result.invalidations[0]["status"] == "INVALIDATED"
 
