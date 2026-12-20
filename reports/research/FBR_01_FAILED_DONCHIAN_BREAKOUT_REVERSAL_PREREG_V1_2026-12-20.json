@@ -1,0 +1,59 @@
+{
+  "schema": "hes_fbr01_preregistration_v1",
+  "status": "PREREGISTERED_BEFORE_SCORING",
+  "created_at_utc": "2026-12-20",
+  "source": {
+    "venue": "Gate.io",
+    "market": "BTC_USDT Spot price proxy",
+    "timeframe": "15m",
+    "candles": "closed only",
+    "candidate_source": "frozen Indicator V1 momentum_breakout candidate ledger",
+    "dataset_manifest_sha256": "62f9e8303f71f814913a32370be986692f0dc5cdadf8be24ea5b04c92f0ebfab",
+    "holdout_2025": "SEALED_FOR_FBR01_SCORE_ONCE_AFTER_RULE_AND_CODE_FREEZE"
+  },
+  "splits": {
+    "development": "2021-01-01 through 2023-12-31 UTC",
+    "exploratory_replication": "2024-01-01 through 2024-12-31 UTC; not pristine OOS",
+    "hypothesis_specific_final_check": "2025-01-01 through 2025-12-31 UTC; one score only after preregistration, evaluator, tests and hashes are frozen"
+  },
+  "rule": {
+    "source_variant": "momentum_breakout",
+    "donchian_lookback_closed_bars": 20,
+    "failed_breakout_reentry_window_closed_bars": 8,
+    "opposite_structure_confirmation_window_after_reentry_bars": 4,
+    "confirmation": "failed LONG: close below prior candle low; failed SHORT: close above prior candle high",
+    "entry": "next contiguous 15m open after confirmation candle",
+    "direction": "opposite the original breakout",
+    "stop": "extreme high/low from original breakout signal candle through confirmation candle",
+    "target": "midpoint of the pre-breakout Donchian20 channel",
+    "horizon_bars": 96,
+    "collision": "STOP_FIRST",
+    "stop_gap": "adverse open",
+    "target_gap": "no favourable improvement",
+    "non_overlap": "one open position at a time, chronological within each split"
+  },
+  "costs_round_trip_bps": [20, 32, 40, 50],
+  "primary_cost_scenario_bps": 32,
+  "cost_status": "UNVERIFIED_STRESS_ASSUMPTION",
+  "acceptance": {
+    "minimum_independent_resolved_positions": 100,
+    "minimum_long": 30,
+    "minimum_short": 30,
+    "mean_net_r_gt": 0,
+    "net_profit_factor_gt": 1,
+    "month_block_bootstrap_95ci_lower_gt": 0,
+    "no_sign_reversal_in_2024_exploratory": true,
+    "win_rate_alone_sufficient": false
+  },
+  "safety": {
+    "research_only": true,
+    "production_strategy_modified": false,
+    "mother_modified": false,
+    "risk_gate_bypassed": false,
+    "journal_modified": false,
+    "execution_enabled": false,
+    "orders_placed": false,
+    "merge_main": false,
+    "deployment": false
+  }
+}
