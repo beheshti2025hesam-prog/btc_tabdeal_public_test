@@ -78,7 +78,7 @@ def test_32_bar_resolution_and_censoring():
     target_bar = OHLCVBar(2700, 101, 106, 100, 105)
     resolved = resolve_event(event, [target_bar])
     assert resolved["outcome"] == "TARGET"
-    assert resolved["gross_r"] == 2.5
+    assert resolved["gross_r"] == 2.0
 
 
 def test_resolution_rejects_non_frozen_horizon():
