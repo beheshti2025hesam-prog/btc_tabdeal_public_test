@@ -181,7 +181,7 @@ def test_runner_accepts_non_contiguous_monotonic_sequence(tmp_path: Path):
     )
     result = runner.run(started_at=datetime(2026, 10, 7, 13, 1, tzinfo=timezone.utc))
     assert result.status == "WAITING"
-    assert result.reason == "INSUFFICIENT_CLOSED_CANDLES"
+    assert result.reason == "RAW_MESSAGES_CAPTURED_NO_SEQUENCE_DERIVED_CANDLES"
     assert not (tmp_path / "journal.jsonl").exists()
 
 
