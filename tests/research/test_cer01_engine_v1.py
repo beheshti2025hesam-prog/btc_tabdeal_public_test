@@ -226,3 +226,10 @@ def test_gap_before_any_outcome_is_censored():
     result = resolve_event(event, [first, second, gap])
     assert result["outcome"] == "CENSORED"
     assert result["reason"] == "CANDLE_GAP"
+
+
+
+def test_left_censored_compression_does_not_seed_an_episode():
+    result = detect_events(bars(40))
+    assert result.events == ()
+    assert result.invalidations == ()
