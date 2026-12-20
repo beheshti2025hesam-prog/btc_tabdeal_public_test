@@ -28,17 +28,21 @@ class RawTradeMessageJournalV1:
             raise ValueError("event must be an object")
         encoded = event.get("raw_payload_b64")
         digest = event.get("raw_frame_sha256")
-        if not isinstance(encoded, str) or not isinstance(digest, str):
-            raise ValueError("raw payload and digest are required")
-        try:
-            raw = base64.b64decode(encoded, validate=True)
-        except Exception as exc:
-            raise ValueError("invalid raw payload base64") from exc
-        if not raw or len(raw) > self.max_payload_bytes:
-            raise ValueError("raw payload size outside bounds")
-        actual = hashlib.sha256(raw).hexdigest()
-        if actual != digest:
-            raise ValueError("raw payload digest mismatch")
+        if event.get("event_type") == "CONNECTION_DISCONTINUITY":
+            if encoded is not None or digest is not None:
+                raise ValueError("connection marker must not carry a raw payload")
+        else:
+            if not isinstance(encoded, str) or not isinstance(digest, str):
+                raise ValueError("raw payload and digest are required")
+            try:
+                raw = base64.b64decode(encoded, validate=True)
+            except Exception as exc:
+                raise ValueError("invalid raw payload base64") from exc
+            if len(raw) > self.max_payload_bytes:
+                raise ValueError("raw payload size outside bounds")
+            actual = hashlib.sha256(raw).hexdigest()
+            if actual != digest:
+                raise ValueError("raw payload digest mismatch")
         self.path.parent.mkdir(parents=True, exist_ok=True)
         lock_path = self.path.with_name(self.path.name + ".lock")
         with lock_path.open("a+", encoding="utf-8") as lock:
