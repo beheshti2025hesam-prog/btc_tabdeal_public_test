@@ -1,0 +1,477 @@
+"""SDE Wave 01 research evaluator adapter.
+
+Signal rules are frozen in the three preregistration documents. Trade outcome
+resolution, cost accounting and chronological non-overlap are delegated to the
+pinned historical_candidate_eval_v1 contract; this module does not fork it.
+"""
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from datetime import datetime, timezone
+import hashlib
+import importlib.util
+import json
+import math
+from pathlib import Path
+import random
+import statistics
+import sys
+from typing import Iterable, Mapping, Sequence
+
+TIMEFRAME_SECONDS = 900
+MAX_HOLD_BARS = 48
+DATA_MANIFEST_SHA256 = "62f9e8303f71f814913a32370be986692f0dc5cdadf8be24ea5b04c92f0ebfab"
+REGIME_POLICY_SHA256 = "fd7bb65c5264d6739b7ced53b80833a0b86b92568be65f324f1d7191937ebcb4"
+AUTHORITY = {
+    "research_only": True,
+    "decision_authority": False,
+    "candidate_generation_authorized": False,
+    "risk_gate_bypass": False,
+    "paper_activation": False,
+    "execution_enabled": False,
+    "orders_placed": False,
+}
+HYPOTHESES = {
+    "BULL-STRUCTURE-01": {"regime": "BULL", "direction": "LONG"},
+    "BEAR-STRUCTURE-01": {"regime": "BEAR", "direction": "SHORT"},
+    "RANGE-STRUCTURE-01": {"regime": "RANGE", "direction": "LONG_SHORT"},
+}
+COST_SCENARIOS = {
+    "fee_only_20bps": {"fee_bps_per_side": 10.0, "slippage_bps_per_side": 0.0},
+    "published_30bps": {"fee_bps_per_side": 10.0, "slippage_bps_per_side": 5.0},
+    "primary_stress_32bps": {"fee_bps_per_side": 11.0, "slippage_bps_per_side": 5.0},
+    "high_slippage_40bps": {"fee_bps_per_side": 10.0, "slippage_bps_per_side": 10.0},
+    "severe_stress_50bps": {"fee_bps_per_side": 15.0, "slippage_bps_per_side": 10.0},
+}
+
+
+def load_historical_evaluator(path: str | Path):
+    """Load the pinned, shared historical outcome evaluator without copying it."""
+    source = Path(path)
+    if not source.is_file():
+        raise FileNotFoundError(f"historical evaluator dependency missing: {source}")
+    spec = importlib.util.spec_from_file_location("hes_pinned_historical_candidate_eval_v1", source)
+    if spec is None or spec.loader is None:
+        raise ImportError("cannot load historical candidate evaluator")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    required = ("evaluate_independent_cohort", "evaluate_candidate")
+    if any(not callable(getattr(module, name, None)) for name in required):
+        raise ImportError("historical evaluator contract is incomplete")
+    return module
+
+
+def _positive(value: object, field: str) -> float:
+    if isinstance(value, bool):
+        raise ValueError(f"INVALID_{field.upper()}")
+    try:
+        result = float(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"INVALID_{field.upper()}") from None
+    if not math.isfinite(result) or result <= 0:
+        raise ValueError(f"INVALID_{field.upper()}")
+    return result
+
+
+def validate_candles(rows: Sequence[Mapping], interval_seconds: int) -> None:
+    if isinstance(interval_seconds, bool) or not isinstance(interval_seconds, int) or interval_seconds <= 0:
+        raise ValueError("INVALID_INTERVAL")
+    previous = None
+    for row in rows:
+        try:
+            timestamp = int(row["open_time"] if "open_time" in row else row["timestamp"])
+        except (KeyError, TypeError, ValueError):
+            raise ValueError("INVALID_OPEN_TIME") from None
+        if row.get("closed") is not True:
+            raise ValueError("CANDLE_NOT_CLOSED")
+        if previous is not None:
+            delta = timestamp - previous
+            if delta == 0:
+                raise ValueError("DUPLICATE_CANDLE")
+            if delta < 0:
+                raise ValueError("CANDLES_NOT_SORTED")
+            if delta != interval_seconds:
+                raise ValueError("CANDLE_GAP")
+        opening = _positive(row.get("open"), "open")
+        high = _positive(row.get("high"), "high")
+        low = _positive(row.get("low"), "low")
+        close = _positive(row.get("close"), "close")
+        if low > min(opening, close) or high < max(opening, close) or low > high:
+            raise ValueError("INVALID_OHLC_GEOMETRY")
+        previous = timestamp
+
+
+def wilder_atr14(rows: Sequence[Mapping]) -> list[float | None]:
+    """Causal Wilder ATR(14), seeded with the first 14 true ranges."""
+    if len(rows) < 14:
+        return [None] * len(rows)
+    tr_values: list[float] = []
+    previous_close = None
+    for row in rows:
+        high = _positive(row["high"], "high")
+        low = _positive(row["low"], "low")
+        close = _positive(row["close"], "close")
+        if previous_close is None:
+            tr = high - low
+        else:
+            tr = max(high - low, abs(high - previous_close), abs(low - previous_close))
+        tr_values.append(tr)
+        previous_close = close
+    result: list[float | None] = [None] * len(rows)
+    if len(rows) >= 14:
+        atr = sum(tr_values[:14]) / 14.0
+        result[13] = atr
+        for index in range(14, len(rows)):
+            atr = (atr * 13.0 + tr_values[index]) / 14.0
+            result[index] = atr
+    return result
+
+
+def _maximal_close_run(closes: Sequence[float], signal_index: int, direction: str) -> int:
+    """Count maximal strictly monotonic closes immediately before signal candle."""
+    count = 0
+    index = signal_index - 1
+    while index > 0:
+        previous, current = closes[index - 1], closes[index]
+        continues = current < previous if direction == "DOWN" else current > previous
+        if not continues:
+            break
+        count += 1
+        index -= 1
+        if count > 6:
+            break
+    return count
+
+
+def _range_crossing(
+    closes: Sequence[float], signal_index: int, midpoint: float, direction: str
+) -> int | None:
+    """Return the most recent valid crossing index for a failed midpoint acceptance."""
+    first = max(1, signal_index - 7)
+    last = signal_index - 3
+    for cross in range(last, first - 1, -1):
+        if direction == "SHORT":
+            crossed = closes[cross - 1] <= midpoint < closes[cross]
+            accepted = closes[cross + 1] > midpoint and closes[cross + 2] > midpoint
+            failed = closes[signal_index - 1] > midpoint and closes[signal_index] < midpoint
+        else:
+            crossed = closes[cross - 1] >= midpoint > closes[cross]
+            accepted = closes[cross + 1] < midpoint and closes[cross + 2] < midpoint
+            failed = closes[signal_index - 1] < midpoint and closes[signal_index] > midpoint
+        if crossed and accepted and failed:
+            return cross
+    return None
+
+
+def build_signal(
+    hypothesis_id: str,
+    rows_15m: Sequence[Mapping],
+    signal_index: int,
+    regime: str,
+    atr_values: Sequence[float | None],
+    *,
+    range_bounds: tuple[float, float] | None = None,
+) -> dict | None:
+    """Build a frozen signal at a closed 15m bar; no entry or outcome is inferred."""
+    if hypothesis_id not in HYPOTHESES:
+        raise ValueError("UNKNOWN_HYPOTHESIS")
+    if signal_index < 1 or signal_index >= len(rows_15m):
+        raise ValueError("INVALID_SIGNAL_INDEX")
+    spec = HYPOTHESES[hypothesis_id]
+    if regime != spec["regime"]:
+        return None
+    atr = atr_values[signal_index]
+    if atr is None or not math.isfinite(float(atr)) or atr <= 0:
+        return None
+
+    closes = [float(row["close"]) for row in rows_15m]
+    opens = [float(row["open"]) for row in rows_15m]
+    highs = [float(row["high"]) for row in rows_15m]
+    lows = [float(row["low"]) for row in rows_15m]
+    direction = spec["direction"]
+
+    if hypothesis_id == "BULL-STRUCTURE-01":
+        run = _maximal_close_run(closes, signal_index, "DOWN")
+        if not 2 <= run <= 6:
+            return None
+        pullback_start = signal_index - run
+        reference_start = pullback_start - 12
+        if reference_start < 0:
+            return None
+        pullback_low = min(lows[pullback_start:signal_index])
+        reference_low = min(lows[reference_start:pullback_start])
+        if not (pullback_low > reference_low and closes[signal_index] > opens[signal_index]
+                and closes[signal_index] > highs[signal_index - 1]):
+            return None
+        stop = pullback_low - 0.10 * float(atr)
+        return {"direction": "LONG", "stop_loss": stop, "target_mode": "TWO_R",
+                "pattern_start_index": pullback_start, "pattern_end_index": signal_index}
+
+    if hypothesis_id == "BEAR-STRUCTURE-01":
+        run = _maximal_close_run(closes, signal_index, "UP")
+        if not 2 <= run <= 6:
+            return None
+        pullback_start = signal_index - run
+        reference_start = pullback_start - 12
+        if reference_start < 0:
+            return None
+        pullback_high = max(highs[pullback_start:signal_index])
+        reference_high = max(highs[reference_start:pullback_start])
+        if not (pullback_high < reference_high and closes[signal_index] < opens[signal_index]
+                and closes[signal_index] < lows[signal_index - 1]):
+            return None
+        stop = pullback_high + 0.10 * float(atr)
+        return {"direction": "SHORT", "stop_loss": stop, "target_mode": "TWO_R",
+                "pattern_start_index": pullback_start, "pattern_end_index": signal_index}
+
+    if range_bounds is None:
+        return None
+    range_low, range_high = map(float, range_bounds)
+    if not (math.isfinite(range_low) and math.isfinite(range_high) and 0 < range_low < range_high):
+        return None
+    midpoint = (range_high + range_low) / 2.0
+    upper_target = range_low + 0.75 * (range_high - range_low)
+    lower_target = range_low + 0.25 * (range_high - range_low)
+    short_cross = _range_crossing(closes, signal_index, midpoint, "SHORT")
+    long_cross = _range_crossing(closes, signal_index, midpoint, "LONG")
+    if short_cross is not None:
+        stop = max(highs[short_cross:signal_index + 1]) + 0.10 * float(atr)
+        return {"direction": "SHORT", "stop_loss": stop, "take_profit": lower_target,
+                "target_mode": "LOWER_QUARTILE", "pattern_start_index": short_cross,
+                "pattern_end_index": signal_index, "range_low": range_low,
+                "range_high": range_high, "range_midpoint": midpoint}
+    if long_cross is not None:
+        stop = min(lows[long_cross:signal_index + 1]) - 0.10 * float(atr)
+        return {"direction": "LONG", "stop_loss": stop, "take_profit": upper_target,
+                "target_mode": "UPPER_QUARTILE", "pattern_start_index": long_cross,
+                "pattern_end_index": signal_index, "range_low": range_low,
+                "range_high": range_high, "range_midpoint": midpoint}
+    return None
+
+
+def make_candidate(
+    hypothesis_id: str,
+    signal_time: int,
+    entry_row: Mapping,
+    signal: Mapping,
+    *,
+    preregistration_sha256: str,
+) -> dict:
+    entry = _positive(entry_row["open"], "entry")
+    stop = _positive(signal["stop_loss"], "stop_loss")
+    direction = signal["direction"]
+    if direction == "LONG":
+        if entry <= stop:
+            raise ValueError("ENTRY_GAP_THROUGH_STOP")
+        target = float(signal.get("take_profit", entry + 2.0 * (entry - stop)))
+        if target <= entry:
+            raise ValueError("ENTRY_GAP_THROUGH_TARGET")
+    elif direction == "SHORT":
+        if entry >= stop:
+            raise ValueError("ENTRY_GAP_THROUGH_STOP")
+        target = float(signal.get("take_profit", entry - 2.0 * (stop - entry)))
+        if target <= 0 or target >= entry:
+            raise ValueError("ENTRY_GAP_THROUGH_TARGET")
+    else:
+        raise ValueError("INVALID_DIRECTION")
+    event_material = f"{hypothesis_id}|{signal_time}|{direction}".encode()
+    event_id = hashlib.sha256(event_material).hexdigest()[:24]
+    return {
+        "schema": "hes_sde_wave01_candidate_v1",
+        "candidate_event_id": event_id,
+        "strategy_family_id": hypothesis_id,
+        "independence_group_id": hypothesis_id,
+        "strategy_variant_id": hypothesis_id,
+        "strategy_family_version": "V1",
+        "candidate_time": int(signal_time),
+        "entry_timestamp": int(entry_row["open_time"] if "open_time" in entry_row else entry_row["timestamp"]),
+        "entry": entry,
+        "direction": direction,
+        "stop_loss": stop,
+        "take_profit": target,
+        "quantity": 1.0,
+        "symbol": "BTC_USDT",
+        "timeframe": "15m",
+        "market_regime": HYPOTHESES[hypothesis_id]["regime"],
+        "source": "gateio_official_spot_historical",
+        "data_manifest_sha256": DATA_MANIFEST_SHA256,
+        "regime_policy_sha256": REGIME_POLICY_SHA256,
+        "preregistration_sha256": preregistration_sha256,
+        "entry_semantics": "NEXT_CONTIGUOUS_15M_OPEN_AFTER_CLOSED_SIGNAL",
+        "research_only": True,
+        "decision_authority": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+
+
+def cost_model(name: str) -> dict:
+    if name not in COST_SCENARIOS:
+        raise ValueError("UNKNOWN_COST_SCENARIO")
+    costs = COST_SCENARIOS[name]
+    return {
+        "instrument_type": "PERPETUAL",
+        "fee_bps_per_side": costs["fee_bps_per_side"],
+        "slippage_bps_per_side": costs["slippage_bps_per_side"],
+        "conversion_bps_per_side": 0.0,
+        "funding_coverage_complete": True,
+        "funding_events": [],
+        "funding_model": "NO_HOURLY_RENEWAL_FEE",
+        "execution_venue": "TABDEAL",
+        "market": "BTC_USDT_PERPETUAL_FUTURES",
+        "fee_rate_status": "UNVERIFIED_ACCOUNT_TIER_STRESS",
+        "slippage_status": "UNVERIFIED_STRESS_ASSUMPTION",
+        "cost_model_status": "UNVERIFIED_STRESS",
+        "net_performance_eligible": False,
+    }
+
+
+def wilson_interval(wins: int, total: int, z: float = 1.959963984540054) -> list[float] | None:
+    if total <= 0:
+        return None
+    p = wins / total
+    denom = 1.0 + z * z / total
+    center = (p + z * z / (2.0 * total)) / denom
+    half = z * math.sqrt((p * (1.0 - p) / total) + (z * z / (4.0 * total * total))) / denom
+    return [max(0.0, center - half), min(1.0, center + half)]
+
+
+def _percentile(values: Sequence[float], p: float) -> float:
+    ordered = sorted(values)
+    if not ordered:
+        raise ValueError("EMPTY_PERCENTILE")
+    position = (len(ordered) - 1) * p
+    low = int(math.floor(position))
+    high = int(math.ceil(position))
+    if low == high:
+        return ordered[low]
+    return ordered[low] + (ordered[high] - ordered[low]) * (position - low)
+
+
+def month_block_bootstrap(rows: Sequence[Mapping], *, seed: int, iterations: int = 5000) -> dict:
+    resolved = [row for row in rows if row.get("status") == "RESOLVED"]
+    by_month: dict[str, list[float]] = defaultdict(list)
+    for row in resolved:
+        month = datetime.fromtimestamp(int(row["entry_timestamp"]), timezone.utc).strftime("%Y-%m")
+        by_month[month].append(float(row["net_r"]))
+    months = sorted(by_month)
+    if len(months) < 3 or not resolved:
+        return {"ci_95": None, "p_value_one_sided": None, "months": len(months), "iterations": iterations}
+    observed = statistics.mean(float(row["net_r"]) for row in resolved)
+    rng = random.Random(seed)
+    raw_means = []
+    null_means = []
+    for _ in range(iterations):
+        sample = []
+        null_sample = []
+        for _ in months:
+            block = by_month[rng.choice(months)]
+            sample.extend(block)
+            null_sample.extend(value - observed for value in block)
+        raw_means.append(statistics.mean(sample))
+        null_means.append(statistics.mean(null_sample))
+    p_value = (1 + sum(value >= observed for value in null_means)) / (iterations + 1)
+    return {
+        "ci_95": [_percentile(raw_means, 0.025), _percentile(raw_means, 0.975)],
+        "p_value_one_sided": p_value,
+        "months": len(months),
+        "iterations": iterations,
+        "seed": seed,
+    }
+
+
+def summarize_outcomes(rows: Sequence[Mapping], *, seed: int, bootstrap_iterations: int = 5000) -> dict:
+    resolved = [row for row in rows if row.get("status") == "RESOLVED"]
+    net_r = [float(row["net_r"]) for row in resolved]
+    gross_r = [float(row.get("gross_r", 0.0)) for row in resolved]
+    wins = sum(value > 0 for value in net_r)
+    losses = sum(value < 0 for value in net_r)
+    positive = sum(value for value in net_r if value > 0)
+    negative = abs(sum(value for value in net_r if value < 0))
+    cumulative = peak = max_drawdown = 0.0
+    for value in net_r:
+        cumulative += value
+        peak = max(peak, cumulative)
+        max_drawdown = max(max_drawdown, peak - cumulative)
+    bootstrap = month_block_bootstrap(resolved, seed=seed, iterations=bootstrap_iterations)
+    n = len(net_r)
+    return {
+        "independent_resolved_positions": n,
+        "wins_net": wins,
+        "losses_net": losses,
+        "flats_net": n - wins - losses,
+        "win_rate_net": wins / n if n else None,
+        "win_rate_95_ci_wilson": wilson_interval(wins, n),
+        "mean_net_r": statistics.mean(net_r) if n else None,
+        "median_net_r": statistics.median(net_r) if n else None,
+        "mean_gross_r": statistics.mean(gross_r) if n else None,
+        "profit_factor_net": positive / negative if negative else (None if positive == 0 else "INF"),
+        "max_drawdown_r_diagnostic": max_drawdown if n else None,
+        "worst_net_r": min(net_r) if n else None,
+        "month_block_bootstrap": bootstrap,
+        "sample_gate_passed": n >= 100,
+        "expectancy_gate_passed": bool(n and statistics.mean(net_r) > 0),
+        "profit_factor_gate_passed": bool(negative and positive / negative > 1.0),
+        "bootstrap_gate_passed": bool(bootstrap["ci_95"] and bootstrap["ci_95"][0] > 0),
+    }
+
+
+def holm_bonferroni(p_values: Mapping[str, float | None], alpha: float = 0.05) -> dict:
+    valid = [(key, float(value)) for key, value in p_values.items() if value is not None]
+    ordered = sorted(valid, key=lambda item: (item[1], item[0]))
+    m = len(ordered)
+    adjusted = {}
+    running = 0.0
+    for rank, (key, p_value) in enumerate(ordered):
+        value = min(1.0, (m - rank) * p_value)
+        running = max(running, value)
+        adjusted[key] = running
+    return {
+        key: {
+            "raw_p_value": dict(valid)[key],
+            "holm_adjusted_p_value": adjusted.get(key),
+            "familywise_significant": adjusted.get(key, 1.0) <= alpha,
+        }
+        for key, _ in valid
+    }
+
+
+def score_candidates(
+    candidates: Sequence[Mapping],
+    candles_by_candidate: Mapping[str, Sequence[Mapping]],
+    historical_evaluator,
+    *,
+    cost_name: str,
+) -> dict:
+    """Use the shared historical evaluator for exits, costs, and non-overlap."""
+    result = historical_evaluator.evaluate_independent_cohort(
+        candidates,
+        candles_by_candidate,
+        costs=cost_model(cost_name),
+        timeframe_seconds=TIMEFRAME_SECONDS,
+        max_bars=MAX_HOLD_BARS,
+    )
+    outcomes = []
+    for row in result.get("evaluated", []):
+        outcomes.append({
+            **row,
+            "entry_semantics": "NEXT_CONTIGUOUS_15M_OPEN_AFTER_CLOSED_SIGNAL",
+            "regime_policy_sha256": REGIME_POLICY_SHA256,
+            "data_manifest_sha256": DATA_MANIFEST_SHA256,
+            "cost_scenario": cost_name,
+            **AUTHORITY,
+        })
+    for row in result.get("excluded", []):
+        outcomes.append({
+            **row,
+            "status": "OVERLAP_EXCLUDED" if row.get("reason") == "OVERLAPPING_POSITION_WITHIN_FAMILY" else "REJECTED",
+            "cost_scenario": cost_name,
+            **AUTHORITY,
+        })
+    return {
+        "outcomes": outcomes,
+        "resolved_count": sum(row.get("status") == "RESOLVED" for row in outcomes),
+        "source_evaluator_schema": getattr(historical_evaluator, "SCHEMA", None),
+        "authority": dict(AUTHORITY),
+    }
