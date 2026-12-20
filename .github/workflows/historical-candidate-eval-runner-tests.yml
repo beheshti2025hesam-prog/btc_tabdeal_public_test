@@ -22,6 +22,7 @@ on:
       - "scripts/run_historical_candidate_evaluation_v1.py"
       - "tests/research/test_historical_candidate_eval_v1.py"
       - "tests/research/test_historical_candidate_dataset_builder_v1.py"
+      - "docs/research/HISTORICAL_CANDIDATE_EVALUATION_2021_2025_V1.md"
       - ".github/workflows/historical-candidate-eval-runner-tests.yml"
 
 permissions:
