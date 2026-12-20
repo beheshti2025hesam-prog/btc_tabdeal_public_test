@@ -38,7 +38,7 @@ def summarize(rows):
   "max_drawdown_r":dd,"wins":len(wins),"losses":len(loss),"median_net_r":statistics.median(vals)}
 
 def main():
- ap=argparse.ArgumentParser();ap.add_argument('--repo-root',type=Path,required=True);ap.add_argument('--dataset-dir',type=Path,required=True);ap.add_argument('--release-dir',type=Path,required=True);ap.add_argument('--cost-model',type=Path,required=True);ap.add_argument('--output',type=Path,required=True);a=ap.parse_args()
+ ap=argparse.ArgumentParser();ap.add_argument('--repo-root',type=Path,required=True);ap.add_argument('--dataset-dir',type=Path,required=True);ap.add_argument('--release-dir',type=Path,required=True);ap.add_argument('--cost-model',type=Path,required=True);ap.add_argument('--candidate-ledger',type=Path,required=True);ap.add_argument('--outcome-ledger',type=Path,required=True);ap.add_argument('--output',type=Path,required=True);a=ap.parse_args()
  root=a.repo_root.resolve();runner=load_module('hes_hist_runner',root/'scripts/run_historical_candidate_evaluation_v1.py');evaluator=load_module('hes_hist_eval',root/'research/historical_candidate_eval_v1.py')
  engine,range_engine,family=runner.load_active_release(a.release_dir.resolve())
  manifest_path=a.dataset_dir/'manifest.json';manifest=json.loads(manifest_path.read_text());manifest_sha=digest(manifest_path)
@@ -48,62 +48,65 @@ def main():
   if digest(path)!=item['sha256']:raise ValueError('DATA_HASH_MISMATCH:'+item['timeframe'])
   rows=runner.read_jsonl(path);runner.validate_rows(rows,item['timeframe']);frames[item['timeframe']]=rows
  r15,r1,r4=frames['15m'],frames['1h'],frames['4h']
- close1=[int(x['close_time']) for x in r1];close4=[int(x['close_time']) for x in r4]
- split_2024=int(datetime(2024,1,1,tzinfo=timezone.utc).timestamp());split_2025=int(datetime(2025,1,1,tzinfo=timezone.utc).timestamp())
+ close15=[int(x['close_time']) for x in r15];close1=[int(x['close_time']) for x in r1];close4=[int(x['close_time']) for x in r4];open15=[int(x['open_time']) for x in r15]
  bars={tf:runner.to_indicator_bars(rows,engine) for tf,rows in [('15m',r15),('1h',r1),('4h',r4)]}
- cache={};candidates=[];open_times=[int(x['open_time']) for x in r15];end_dev=bisect.bisect_left(open_times,split_2024);end_val=bisect.bisect_left(open_times,split_2025);cm=json.loads(a.cost_model.read_text());costs={'instrument_type':cm['instrument_type'],'fee_bps_per_side':float(cm['fee']['stress_fee_bps_per_side']),'slippage_bps_per_side':float(cm['slippage']['stress_bps_per_side']),'conversion_bps_per_side':float(cm['currency_conversion']['bps_per_side']),'funding_coverage_complete':True,'funding_events':[],'execution_venue':cm['execution_venue'],'market':cm['market'],'fee_rate_status':cm['fee']['status'],'slippage_status':cm['slippage']['status'],'funding_model':cm['funding']['model'],'cost_model_status':'UNVERIFIED_STRESS','net_performance_eligible':False}
- for i in range(220,len(r15)-1):
-  signal_time=int(r15[i]['close_time'])
-  if signal_time>=split_2025:break
-  j1=bisect.bisect_right(close1,signal_time)-1;j4=bisect.bisect_right(close4,signal_time)-1
-  if j1<219 or j4<219:continue
-  def snap(tf,idx):
-   cached=cache.get(tf)
-   if cached is not None and cached[0]==idx:return cached[1]
-   snapshot=engine.build_snapshot(bars[tf][max(0,idx-239):idx+1],venue='gateio',market='spot',symbol='BTC_USDT',timeframe=tf,volume_semantics_qualified=True)
-   cache[tf]=(idx,snapshot)
-   return snapshot
-  s15,s1,s4=snap('15m',i),snap('1h',j1),snap('4h',j4)
-  found=family.evaluate_indicator_family(s15,s1,s4,close=float(r15[i]['close']))
-  for c in found:
-   entry=float(r15[i+1]['open']);geo=family.geometry(c,entry)
-   if not geo:continue
-   features={k:(getattr(v,'value',None)) for k,v in s15.indicators.items()}
-   features.update({'htf_1h_adx_14':getattr(s1.indicators.get('adx_14'),'value',None),'htf_4h_adx_14':getattr(s4.indicators.get('adx_14'),'value',None),
-    'htf_1h_regime':s1.regime.label,'htf_4h_regime':s4.regime.label,'setup_regime':s15.regime.label})
-   group='indicator_strategy:'+c.variant_id
-   cid=f"quality-{c.variant_id}-BTC_USDT-15m-{signal_time}"
-   candidate={'schema':'hes_indicator_quality_candidate_v1','candidate_event_id':cid,'strategy_family_id':'indicator_strategy','independence_group_id':group,
-    'strategy_variant_id':c.variant_id,'strategy_family_version':c.family_version,'candidate_time':signal_time,'entry_timestamp':int(r15[i+1]['open_time']),
-    'direction':c.direction,'entry':entry,'stop_loss':geo['stop_loss'],'take_profit':geo['take_profit'],'quantity':1.0,'symbol':'BTC_USDT','timeframe':'15m',
-    'market_regime':c.regime,'reason_codes':list(c.reason_codes),'feature_snapshot':features,'research_only':True,'candidate_generation_authorized':False,
-    'decision_authority':False,'risk_gate_bypass':False,'execution_enabled':False,'orders_placed':False}
-   end_idx=end_dev if candidate['entry_timestamp']<split_2024 else end_val
-   start_idx=i+1; horizon=r15[start_idx:min(start_idx+96,end_idx)]
-   outcome=evaluator.evaluate_candidate(candidate,horizon,costs=costs,max_bars=96)
-   candidates.append({'candidate':candidate,'outcome':outcome,'split':'DEV_2021_2023' if candidate['entry_timestamp']<split_2024 else 'VALIDATION_2024'})
-  if i and i%20000==0:print('processed_15m',i,'candidates',len(candidates),flush=True)
-
- results={}
- for split in ('DEV_2021_2023','VALIDATION_2024'):
+ candidates=read_jsonl(a.candidate_ledger);outcomes=read_jsonl(a.outcome_ledger)
+ source_manifest_counts=dict(collections.Counter(x.get('candidate_source_data_manifest_sha256','MISSING') for x in candidates))
+ if any(x.get('candidate_source_data_manifest_sha256') not in source_manifest_counts for x in candidates):raise ValueError('CANDIDATE_SOURCE_MANIFEST_MISSING')
+ split24=int(datetime(2024,1,1,tzinfo=timezone.utc).timestamp());split25=int(datetime(2025,1,1,tzinfo=timezone.utc).timestamp())
+ # Frozen candidates are reused; outcomes are independently re-evaluated for every candidate (including previously overlapped candidates).
+ feature_by_time={}; eligible=[c for c in candidates if int(c['candidate_time'])<split25]
+ for n,ts in enumerate(sorted({int(c['candidate_time']) for c in eligible}),1):
+  i=bisect.bisect_left(close15,ts)
+  j1=bisect.bisect_right(close1,ts)-1;j4=bisect.bisect_right(close4,ts)-1
+  if i>=len(r15) or close15[i]!=ts or j1<219 or j4<219:continue
+  s15=engine.build_snapshot(bars['15m'][max(0,i-239):i+1],venue='gateio',market='spot',symbol='BTC_USDT',timeframe='15m',volume_semantics_qualified=True)
+  s1=engine.build_snapshot(bars['1h'][max(0,j1-239):j1+1],venue='gateio',market='spot',symbol='BTC_USDT',timeframe='1h',volume_semantics_qualified=True)
+  s4=engine.build_snapshot(bars['4h'][max(0,j4-239):j4+1],venue='gateio',market='spot',symbol='BTC_USDT',timeframe='4h',volume_semantics_qualified=True)
+  f={k:getattr(v,'value',None) for k,v in s15.indicators.items()}
+  f.update({'htf_1h_adx_14':getattr(s1.indicators.get('adx_14'),'value',None),'htf_4h_adx_14':getattr(s4.indicators.get('adx_14'),'value',None),
+   'htf_1h_regime':s1.regime.label,'htf_4h_regime':s4.regime.label,'setup_regime':s15.regime.label})
+  feature_by_time[ts]=f
+  if n%2000==0:print('feature_snapshots',n,'of',len({int(c['candidate_time']) for c in eligible}),flush=True)
+ cm=json.loads(a.cost_model.read_text());costs={'instrument_type':cm['instrument_type'],'fee_bps_per_side':float(cm['fee']['stress_fee_bps_per_side']),'slippage_bps_per_side':float(cm['slippage']['stress_bps_per_side']),'conversion_bps_per_side':float(cm['currency_conversion']['bps_per_side']),'funding_coverage_complete':True,'funding_events':[],'execution_venue':cm['execution_venue'],'market':cm['market'],'fee_rate_status':cm['fee']['status'],'slippage_status':cm['slippage']['status'],'funding_model':cm['funding']['model'],'cost_model_status':'UNVERIFIED_STRESS','net_performance_eligible':False}
+ outcome_by_id={}
+ for n,c in enumerate(eligible,1):
+  ts=int(c['candidate_time']);idx=bisect.bisect_left(open15,ts)
+  if idx>=len(r15) or open15[idx]!=ts:continue
+  enriched={**c,'entry_timestamp':ts}
+  if abs(float(r15[idx]['open'])-float(c['entry']))>max(1e-8,abs(float(c['entry']))*1e-8):raise ValueError('ENTRY_PRICE_MISMATCH:'+c['candidate_event_id'])
+  horizon=r15[idx:min(idx+96,len(r15))]
+  outcome_by_id[c['candidate_event_id']]=evaluator.evaluate_candidate(enriched,horizon,costs=costs,max_bars=96)
+  if n%2000==0:print('outcomes_scored',n,'of',len(eligible),flush=True)
+ results={}; counts=collections.Counter()
+ for split,lo,hi in [('DEV_2021_2023',0,split24),('VALIDATION_2024',split24,split25)]:
   results[split]={}
   for name,predicate in FILTERS.items():
    results[split][name]={}
    for variant in family.VARIANTS:
-    selected=[x for x in candidates if x['split']==split and x['candidate']['strategy_variant_id']==variant and predicate(x['candidate']['feature_snapshot'])]
-    selected.sort(key=lambda x:(x['candidate']['entry_timestamp'],x['candidate']['candidate_event_id']))
+    selected=[]
+    for c in eligible:
+     if c.get('strategy_variant_id')!=variant:continue
+     ts=int(c['candidate_time']);et=int(c.get('entry_timestamp',ts))
+     if not (lo<=et<hi):continue
+     f=feature_by_time.get(ts)
+     if f is None or not predicate(f):continue
+     o=outcome_by_id.get(c['candidate_event_id'])
+     if o is None or int(o.get('exit_timestamp',0))>=hi:continue
+     selected.append((c,o))
+    selected.sort(key=lambda z:(int(z[0].get('entry_timestamp',z[0]['candidate_time'])),z[0]['candidate_event_id']))
     accepted=[];last_exit=-1
-    for x in selected:
-     o=x['outcome'];
-     if o.get('status')!='RESOLVED':continue
-     if int(x['candidate']['entry_timestamp'])<=last_exit:continue
+    for c,o in selected:
+     if int(c.get('entry_timestamp',c['candidate_time']))<=last_exit:continue
      accepted.append(o);last_exit=int(o['exit_timestamp'])
     results[split][name][variant]={**summarize(accepted),'candidates_after_filter':len(selected),'resolved_independent':len(accepted)}
  report={'schema':'hes_indicator_quality_filter_experiment_v1','status':'RESEARCH_ONLY_2025_HOLDOUT_UNTOUCHED','dataset_manifest_sha256':manifest_sha,
-  'dataset_rows':{k:len(v) for k,v in frames.items()},'development_validation_splits':{'DEV_2021_2023':["2021-01-01","2023-12-31"], 'VALIDATION_2024':["2024-01-01","2024-12-31"]},
-  'holdout_policy':'2025 candles were not used for candidate generation or outcome evaluation in this experiment.',
-  'candidate_count_by_variant':dict(collections.Counter(x['candidate']['strategy_variant_id'] for x in candidates)),
-  'filters':list(FILTERS),'results':results,'cost_model_status':'UNVERIFIED_STRESS_32BPS','safety':{'research_only':True,'strategy_modified':False,'production_modified':False,'risk_gate_bypassed':False,'execution_enabled':False,'orders_placed':False}}
+  'dataset_rows':{k:len(v) for k,v in frames.items()},'source_candidate_ledger_sha256':digest(a.candidate_ledger),'source_outcome_ledger_sha256':digest(a.outcome_ledger),'source_candidate_manifest_counts':source_manifest_counts,'recomputed_outcome_count':len(outcome_by_id),
+  'development_validation_splits':{'DEV_2021_2023':['2021-01-01','2023-12-31'],'VALIDATION_2024':['2024-01-01','2024-12-31']},
+  'holdout_policy':'2025 candidates and outcomes were excluded from feature filtering and scoring.',
+  'candidate_count_by_variant':dict(collections.Counter(x['strategy_variant_id'] for x in eligible)),
+  'feature_snapshot_timestamps':len(feature_by_time),'filters':list(FILTERS),'results':results,'cost_model_status':'UNVERIFIED_STRESS_32BPS',
+  'safety':{'research_only':True,'strategy_modified':False,'production_modified':False,'risk_gate_bypassed':False,'execution_enabled':False,'orders_placed':False}}
  a.output.parent.mkdir(parents=True,exist_ok=True);a.output.write_text(json.dumps(report,indent=2,sort_keys=True)+'\n')
- print(json.dumps({'status':report['status'],'candidate_count':len(candidates),'results':results},indent=2),flush=True)
+ print(json.dumps({'status':report['status'],'feature_snapshot_timestamps':len(feature_by_time),'candidate_count':len(eligible),'results':results},indent=2),flush=True)
 if __name__=='__main__':main()
