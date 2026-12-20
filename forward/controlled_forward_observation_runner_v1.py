@@ -197,13 +197,35 @@ class ControlledForwardObservationRunnerV1:
             transport = self.transport_factory(**kwargs)
             transport.run_once()
         except Exception as exc:
+            observed_at = datetime.now(timezone.utc)
+            raw_journal = RawTradeMessageJournalV1(self.raw_journal_path)
+            persisted = 0
+            try:
+                for record in records:
+                    raw_journal.append(record)
+                    persisted += 1
+                raw_journal.append({
+                    'event_type': 'CONNECTION_DISCONTINUITY',
+                    "run_id": session.run_id,
+                    "observed_at_utc": observed_at.isoformat(),
+                    "reason": "TRANSPORT_ERROR",
+                    "error_type": type(exc).__name__,
+                    "trade_sequence_semantics": "opaque_metadata",
+                    "exact_replay_guaranteed": False,
+                    "rest_reconciliation": "APPROXIMATE_REQUIRED",
+                })
+            except Exception as journal_exc:
+                return ControlledObservationRunnerResult(
+                    run_id=session.run_id, status="BLOCKED", records_received=persisted,
+                    journal_path=str(self.raw_journal_path),
+                    reason=f"TRANSPORT_AND_JOURNAL_ERROR:{type(journal_exc).__name__}", snapshot_id=None,
+                    diagnostics=({"transport_error": type(exc).__name__, "persisted_records": persisted},),
+                )
             return ControlledObservationRunnerResult(
-                run_id=session.run_id,
-                status="BLOCKED",
-                records_received=len(records),
-                journal_path=str(self.journal_path),
-                reason=f"TRANSPORT_ERROR:{type(exc).__name__}",
-                snapshot_id=None,
+                run_id=session.run_id, status="BLOCKED", records_received=persisted,
+                journal_path=str(self.raw_journal_path),
+                reason=f"TRANSPORT_ERROR:{type(exc).__name__}", snapshot_id=None,
+                diagnostics=({"connection_boundary_recorded": True, "rest_reconciliation": "APPROXIMATE_REQUIRED"},),
             )
 
         if record_bound_exceeded:
