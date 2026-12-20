@@ -6,6 +6,7 @@ on:
     paths:
       - "research/sde_wave01_evaluator_v1.py"
       - "tests/research/test_sde_wave01_evaluator_v1.py"
+      - "scripts/run_sde_wave01_research_v1.py"
       - ".github/workflows/sde-wave01-evaluator-tests.yml"
   push:
     branches:
@@ -39,5 +40,7 @@ jobs:
         run: python -m pip install --disable-pip-version-check pytest
       - name: Run SDE and shared evaluator tests
         run: python -m pytest -q tests/research/test_sde_wave01_evaluator_v1.py deps/historical-evaluator/tests/research/test_historical_candidate_eval_v1.py
-      - name: Compile SDE evaluator
-        run: python -m py_compile research/sde_wave01_evaluator_v1.py
+      - name: Compile SDE evaluator and runner
+        run: python -m py_compile research/sde_wave01_evaluator_v1.py scripts/run_sde_wave01_research_v1.py
+      - name: Validate runner CLI
+        run: python scripts/run_sde_wave01_research_v1.py --help
