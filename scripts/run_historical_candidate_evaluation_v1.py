@@ -377,8 +377,8 @@ def main() -> None:
         )
         if pair:
             for family_id, candidate in (
-                ("range_sweep_reclaim", pair[0]),
-                ("range_band_reentry", pair[1]),
+                ("range_sweep_reclaim", family_replay.evaluate_range_candidate(pair[0])),
+                ("range_band_reentry", family_replay.evaluate_range_band_candidate(pair[1])),
             ):
                 decision_counts[family_id][str(candidate.state)] += 1
                 if candidate.state != "CANDIDATE":
