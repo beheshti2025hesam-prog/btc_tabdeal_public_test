@@ -5,7 +5,7 @@ import pytest
 
 from forward.universal_indicator_engine_v1 import OHLCVBar, normalize_bars
 from research.cer01.engine import (
-    AUTHORITY, append_research_journal, jsonl_record, resolve_bar,
+    AUTHORITY, ResearchEvent, append_research_journal, jsonl_record, resolve_bar, resolve_event,
 )
 
 
@@ -59,3 +59,28 @@ def test_journal_is_deterministic_and_authority_disabled(tmp_path):
     assert append_research_journal(path, [record]) == 1
     assert path.read_text().count("\n") == 1
     assert json.loads(path.read_text())["authority"]["orders_placed"] is False
+
+def sample_event():
+    return ResearchEvent(
+        schema="hes.cer01.research_event.v1", engine_version="cer-01.1.0",
+        episode_start_ts=0, expansion_ts=900, retest_ts=1800, entry_ts=2700,
+        direction="LONG", boundary=100.0, entry=101.0, stop=99.0,
+        target=105.0, risk=2.0,
+    )
+
+
+def test_32_bar_resolution_and_censoring():
+    event = sample_event()
+    quiet = [OHLCVBar(2700 + i * 900, 101, 102, 100, 101) for i in range(32)]
+    result = resolve_event(event, quiet)
+    assert result["outcome"] == "CENSORED"
+    assert result["censored"] is True
+    target_bar = OHLCVBar(2700, 101, 106, 100, 105)
+    resolved = resolve_event(event, [target_bar])
+    assert resolved["outcome"] == "TARGET"
+    assert resolved["gross_r"] == 2.5
+
+
+def test_resolution_rejects_non_frozen_horizon():
+    with pytest.raises(ValueError, match="max_horizon_is_frozen"):
+        resolve_event(sample_event(), [], max_bars=64)
