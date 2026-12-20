@@ -299,7 +299,17 @@ class LiveMarketContextV1:
                 item for item in family_rows
                 if isinstance(item, Mapping) and item.get("state") == "CANDIDATE"
             ] if isinstance(family_rows, list) else []
-            if len(family_candidates) == 1:
+            authorized_candidates = [
+                item for item in family_candidates
+                if item.get("evidence", {}).get("candidate_generation_authorized") is True
+                and item.get("evidence", {}).get("research_only") is not True
+            ]
+            candidate_for_gates = (
+                authorized_candidates[0] if len(authorized_candidates) == 1
+                else family_candidates[0] if len(authorized_candidates) == 0 and len(family_candidates) == 1
+                else None
+            )
+            if candidate_for_gates is not None:
                 data = self.load()
                 family_observed_at = datetime.fromisoformat(
                     str(batch["observed_at"]).replace("Z", "+00:00")
@@ -308,7 +318,7 @@ class LiveMarketContextV1:
                     data["timeframes"]["15m"], family_observed_at,
                 )
                 bound = evaluate_family_candidate_gates_v1(
-                    candidate=family_candidates[0], batch=batch, data=data,
+                    candidate=candidate_for_gates, batch=batch, data=data,
                     structure=family_structure, precision=self.precision_1m,
                     recovery=self.recovery_evidence, root=self.root,
                     news_context=context.get("news_context") if isinstance(context, Mapping) else None,
