@@ -1,0 +1,134 @@
+from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
+
+MODULE = Path(__file__).resolve().parents[2] / "research" / "historical_candidate_eval_v1.py"
+spec = importlib.util.spec_from_file_location("historical_candidate_eval_v1", MODULE)
+mod = importlib.util.module_from_spec(spec)
+assert spec.loader is not None
+spec.loader.exec_module(mod)
+
+
+def candidate(event_id="c1", family="range", direction="LONG", entry_ts=0):
+    return {
+        "candidate_event_id": event_id, "strategy_family_id": family,
+        "direction": direction, "entry_timestamp": entry_ts,
+        "entry": 100.0,
+        "stop_loss": 98.0 if direction == "LONG" else 102.0,
+        "take_profit": 104.0 if direction == "LONG" else 96.0,
+        "quantity": 1.0,
+    }
+
+
+def bar(ts, o=100, h=101, l=99, c=100):
+    return {"timestamp": ts, "open": o, "high": h, "low": l, "close": c}
+
+
+def spot_costs(**overrides):
+    result = {
+        "instrument_type": "SPOT", "fee_bps_per_side": 10,
+        "slippage_bps_per_side": 5, "conversion_bps_per_side": 2,
+    }
+    result.update(overrides)
+    return result
+
+
+def test_same_candle_stop_and_target_collision_is_conservatively_stop_first():
+    result = mod.evaluate_candidate(
+        candidate(), [bar(0, h=105, l=97)], costs=spot_costs()
+    )
+    assert result["outcome"] == "STOP"
+    assert result["exit_price"] == 98
+    assert result["same_candle_collision_policy"] == "STOP_FIRST"
+
+
+def test_stop_gap_fills_at_worse_open_not_ideal_stop():
+    result = mod.evaluate_candidate(
+        candidate(), [bar(0, o=95, h=101, l=94, c=96)], costs=spot_costs()
+    )
+    assert result["exit_price"] == 95
+    assert result["gross_pnl_quote"] == -5
+
+
+def test_net_result_includes_fee_slippage_and_conversion_costs():
+    result = mod.evaluate_candidate(
+        candidate(), [bar(0, h=105, l=99)], costs=spot_costs()
+    )
+    assert result["outcome"] == "TARGET"
+    assert result["fee_cost_quote"] > 0
+    assert result["slippage_cost_quote"] > 0
+    assert result["conversion_cost_quote"] > 0
+    assert result["net_pnl_quote"] < result["gross_pnl_quote"]
+
+
+def test_perpetual_requires_complete_funding_history_and_charges_directionally():
+    incomplete = mod.evaluate_candidate(
+        candidate(), [bar(0, h=105, l=99)], costs={
+            **spot_costs(), "instrument_type": "PERPETUAL"
+        }
+    )
+    assert incomplete["status"] == "UNSCORABLE"
+    complete = mod.evaluate_candidate(
+        candidate(), [bar(0, h=105, l=99)], costs={
+            **spot_costs(), "instrument_type": "PERPETUAL",
+            "funding_coverage_complete": True,
+            "funding_events": [{"timestamp": 1, "rate": 0.001}],
+        }
+    )
+    assert complete["funding_cost_quote"] == 0.1
+    short = mod.evaluate_candidate(direction="SHORT"), [bar(0, h=101, l=95)], costs={
+            **spot_costs(), "instrument_type": "PERPETUAL",
+            "funding_coverage_complete": True,
+            "funding_events": [{"timestamp": 1, "rate": 0.001}],
+        }
+    )
+    assert short["funding_cost_quote"] < 0
+
+
+def test_spot_does_not_apply_funding_even_if_metadata_is_present():
+    result = mod.evaluate_candidate(
+        candidate(), [bar(0, h=105, l=99)], costs={
+            **spot_costs(), "funding_events": [{"timestamp": 1, "rate": 0.01}]
+        }
+    )
+    assert result["funding_cost_quote"] == 0
+
+
+def test_candle_gaps_fail_closed():
+    try:
+        mod.evaluate_candidate(
+            candidate(), [bar(0), bar(1800)], costs=spot_costs()
+        )
+    except ValueError as exc:
+        assert str(exc) == "candle_gap_or_order_error"
+    else:
+        raise AssertionError("gap must not be bridged")
+
+
+def test_cohort_deduplicates_ids_and_excludes_overlapping_positions():
+    first = candidate("first", "range", entry_ts=0)
+    overlap = candidate("overlap", "range", entry_ts=900)
+    duplicate = candidate("first", "range", entry_ts=1800)
+    later = candidate("later", "range", entry_ts=3600)
+    bars = {
+        "first": [bar(0, h=105, l=99)],
+        "overlap": [bar(900, h=105, l=99)],
+        "later": [bar(3600, h=105, l=99)],
+    }
+    report = mod.evaluate_independent_cohort(
+        [first, overlap, duplicate, later], bars, costs=spot_costs()
+    )
+    reasons = {row["event_id"]: row["reason"] for row in report["excluded"]}
+    assert reasons["overlap"] == "OVERLAPPING_POSITION_WITHIN_FAMILY"
+    assert reasons["first"] == "DUPLICATE_CANDIDATE_ID"
+    assert report["resolved_count_by_family"]["range"] == 2
+
+
+def test_missing_cost_inputs_are_not_silently_zeroed():
+    try:
+        mod.evaluate_candidate(candidate(), [bar(0)], costs={"instrument_type": "SPOT"})
+    except ValueError as exc:
+        assert str(exc).startswith("missing_cost_fields:")
+    else:
+        raise AssertionError("missing costs must fail closed")
