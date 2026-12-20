@@ -43,6 +43,8 @@ def test_same_candle_stop_and_target_collision_is_conservatively_stop_first():
     assert result["outcome"] == "STOP"
     assert result["exit_price"] == 98
     assert result["same_candle_collision_policy"] == "STOP_FIRST"
+    assert result["same_candle_tp_sl_collision"] is True
+    assert result["exit_fill_type"] == "STOP_TOUCH"
 
 
 def test_stop_gap_fills_at_worse_open_not_ideal_stop():
@@ -51,6 +53,18 @@ def test_stop_gap_fills_at_worse_open_not_ideal_stop():
     )
     assert result["exit_price"] == 95
     assert result["gross_pnl_quote"] == -5
+    assert result["same_candle_tp_sl_collision"] is False
+    assert result["exit_fill_type"] == "STOP_GAP"
+
+
+def test_target_gap_fills_at_target_without_favorable_gap_improvement():
+    result = mod.evaluate_candidate(
+        candidate(), [bar(0, o=105, h=106, l=104.5, c=105.5)], costs=spot_costs()
+    )
+    assert result["outcome"] == "TARGET"
+    assert result["exit_price"] == 104
+    assert result["exit_fill_type"] == "TARGET_GAP"
+    assert result["same_candle_tp_sl_collision"] is False
 
 
 def test_net_result_includes_fee_slippage_and_conversion_costs():
@@ -207,6 +221,8 @@ def test_full_horizon_without_stop_or_target_is_a_resolved_timeout():
     assert result["exit_price"] == 100
     assert result["exit_timestamp"] == 1800
     assert result["bars_held"] == 2
+    assert result["exit_fill_type"] == "TIMEOUT_CLOSE"
+    assert result["same_candle_tp_sl_collision"] is False
 
 
 def test_indicator_variants_have_separate_independence_cohorts():
@@ -229,3 +245,13 @@ def test_indicator_variants_have_separate_independence_cohorts():
         "indicator_strategy:trend_confirmation": 1,
     }
     assert report["excluded"] == []
+
+
+def test_canonical_open_time_candle_rows_are_accepted():
+    rows = [
+        {"open_time": 0, "open": 101, "high": 102, "low": 99, "close": 101},
+        {"open_time": 900, "open": 101, "high": 105, "low": 100, "close": 104},
+    ]
+    prepared = mod.prepare_next_open_candidate(signal_record(), rows)
+    assert prepared["status"] == "READY"
+    assert prepared["candidate"]["entry"] == 101

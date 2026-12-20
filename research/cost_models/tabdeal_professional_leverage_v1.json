@@ -11,27 +11,57 @@
     "official_product_fee_bps_per_side": 10,
     "stress_fee_bps_per_side": 11,
     "status": "UNVERIFIED_STRESS",
-    "evidence": "Existing HES read-only Tabdeal FAPI fee evidence: six fills at 10 bps per side; fee tier not independently verified."
+    "evidence": "Official Tabdeal fee page currently lists 0.001 (10 bps) for Professional Leverage; existing HES read-only evidence also observed 10 bps on six fills. Account-specific tier remains unverified; 11 bps per side is the stress scenario.",
+    "base_fee_bps_per_side": 10,
+    "sources": [
+      "https://tabdeal.org/commissions",
+      "https://tabdeal.org/special-margin"
+    ],
+    "published_rate_is_temporary_discount": true,
+    "note": "Official page currently shows 0.001 per side as a temporary promotional discount; recheck the account's live order confirmation before any future execution.",
+    "source_url": "https://tabdeal.org/commissions",
+    "source_checked_at_utc": "2026-12-20",
+    "product_pnl_displayed_gross_excluding_fees": true,
+    "pnl_display_source_url": "https://tabdeal.org/special-margin"
   },
   "slippage": {
     "stress_bps_per_side": 5,
     "historical_tabdeal_orderbook_or_fill_slippage_available": false,
-    "status": "UNVERIFIED_STRESS"
+    "status": "UNVERIFIED_STRESS",
+    "base_slippage_bps_per_side": 5,
+    "sources": [],
+    "high_sensitivity_bps_per_side": 10,
+    "high_sensitivity_status": "UNVERIFIED_HIGH_SLIPPAGE_SENSITIVITY",
+    "zero_slippage_lower_bound_bps_per_side": 0,
+    "zero_slippage_lower_bound_status": "THEORETICAL_FEE_ONLY_LOWER_BOUND"
   },
   "funding": {
     "model": "NO_HOURLY_RENEWAL_FEE",
     "rate": 0,
     "status": "NOT_APPLICABLE_TO_DOCUMENTED_PROFESSIONAL_LEVERAGE_PRODUCT",
-    "evidence": "Tabdeal Professional Leverage product documentation states no hourly renewal fee. Do not import Gate.io funding rates into Tabdeal execution costs."
+    "evidence": "Tabdeal Professional Leverage product documentation states no hourly renewal fee. Do not import Gate.io funding rates into Tabdeal execution costs.",
+    "sources": [
+      "https://tabdeal.org/special-margin"
+    ],
+    "source_url": "https://tabdeal.org/special-margin",
+    "source_checked_at_utc": "2026-12-20",
+    "no_hourly_renewal_fee_confirmed": true
   },
   "currency_conversion": {
     "bps_per_side": 0,
     "status": "NOT_APPLICABLE_TO_BTC_USDT_PER_TRADE",
-    "note": "Initial fiat-to-USDT conversion/spread, if any, is outside the per-trade BTC_USDT execution model and must be modeled separately if capital is funded in fiat."
+    "note": "No per-trade conversion charge modeled for BTC_USDT Professional Leverage. Any initial fiat-to-USDT conversion spread or deposit/withdrawal bank cost is outside this trading PnL model."
   },
   "round_trip_stress_cost_bps": 32,
   "net_performance_eligible": false,
   "research_only": true,
   "execution_enabled": false,
-  "orders_placed": false
+  "orders_placed": false,
+  "round_trip_base_cost_bps": 30,
+  "leverage_assumption": 1,
+  "maintenance_margin_rate": 0.005,
+  "margin_mode": "CROSS",
+  "liquidation_model_status": "NOT_SIMULATED_1X_BASELINE",
+  "round_trip_high_slippage_cost_bps": 40,
+  "round_trip_fee_only_cost_bps": 20
 }
