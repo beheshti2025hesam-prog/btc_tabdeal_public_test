@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Iterable, Sequence
 
 from forward.universal_indicator_engine_v1 import (
-    OHLCVBar, calculate_indicators, normalize_bars,
+    OHLCVBar, calculate_atr_series, normalize_bars,
 )
 
 ENGINE_VERSION = "cer-01.1.0"
@@ -52,28 +52,26 @@ class DetectionResult:
     authority: dict
 
 
-def _atr_before(bars: Sequence[OHLCVBar], end: int) -> float | None:
-    if end < 16:
+def _atr_before(atr_series: Sequence[float | None], end: int) -> float | None:
+    if end <= 0 or end - 1 >= len(atr_series):
         return None
-    values = calculate_indicators(bars[:end])
-    item = values["atr_14"]
-    return item.value if item.status == "READY" else None
+    return atr_series[end - 1]
 
 
-def _compression_ratio_at(bars: Sequence[OHLCVBar], index: int) -> float | None:
+def _compression_ratio_at(bars: Sequence[OHLCVBar], atr_series: Sequence[float | None], index: int) -> float | None:
     if index < 20:
         return None
-    atr = _atr_before(bars, index)
+    atr = _atr_before(atr_series, index)
     if atr is None or atr <= 0:
         return None
     prior = bars[index - 20:index]
     return (max(x.high for x in prior) - min(x.low for x in prior)) / atr
 
 
-def _end_of_compression_episode(bars: Sequence[OHLCVBar], start: int) -> int:
+def _end_of_compression_episode(bars: Sequence[OHLCVBar], atr_series: Sequence[float | None], start: int) -> int:
     last = start
     while last + 1 < len(bars):
-        ratio = _compression_ratio_at(bars, last + 1)
+        ratio = _compression_ratio_at(bars, atr_series, last + 1)
         if ratio is None or ratio > 3.0:
             break
         last += 1
@@ -90,17 +88,18 @@ def detect_events(rows: Iterable[OHLCVBar | dict]) -> DetectionResult:
         for i in range(1, len(bars)):
             if bars[i].timestamp - bars[i - 1].timestamp != step:
                 raise ValueError("candle_gap_detected")
+    atr_series = calculate_atr_series(bars, 14)
     events: list[ResearchEvent] = []
     invalidations: list[dict] = []
     i = 20
     while i < len(bars):
-        ratio = _compression_ratio_at(bars, i)
+        ratio = _compression_ratio_at(bars, atr_series, i)
         if ratio is None or ratio > 3.0:
             i += 1
             continue
         # A compressed observation following another compressed observation
         # belongs to the existing episode and cannot seed a second trial.
-        previous_ratio = _compression_ratio_at(bars, i - 1) if i > 20 else None
+        previous_ratio = _compression_ratio_at(bars, atr_series, i - 1) if i > 20 else None
         if previous_ratio is not None and previous_ratio <= 3.0:
             i += 1
             continue
@@ -112,7 +111,7 @@ def detect_events(rows: Iterable[OHLCVBar | dict]) -> DetectionResult:
         expansion_atr = None
         # First qualifying expansion within the next eight closed candles.
         for j in range(start + 1, min(start + 9, len(bars))):
-            a = _atr_before(bars, j)
+            a = _atr_before(atr_series, j)
             if a is None or a <= 0:
                 continue
             window = bars[j - 20:j]
@@ -125,7 +124,7 @@ def detect_events(rows: Iterable[OHLCVBar | dict]) -> DetectionResult:
                 break
         if expansion_idx is None:
             # Consecutive compressed observations form one episode, not new trials.
-            i = _end_of_compression_episode(bars, start) + 1
+            i = _end_of_compression_episode(bars, atr_series, start) + 1
             continue
 
         retest_idx = None
@@ -163,7 +162,7 @@ def detect_events(rows: Iterable[OHLCVBar | dict]) -> DetectionResult:
             i = retest_idx + 1
             continue
         entry_bar = bars[retest_idx + 1]
-        a = _atr_before(bars, retest_idx)
+        a = _atr_before(atr_series, retest_idx)
         if a is None or a <= 0:
             invalidations.append({
                 "episode_start_ts": bars[start].timestamp,
