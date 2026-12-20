@@ -5,7 +5,6 @@
 **Created:** 2026-12-20  
 **Market:** Gate.io Public Spot BTC_USDT  
 **Signal timeframe:** 15m  
-**Context timeframe:** 1h, closed candles only  
 **Control:** Frozen Range v2 and H3-FA are controls only; neither is modified or reused as the CER-01 signal engine.
 
 ## 1. Research question
@@ -16,13 +15,13 @@ This is a new event family, not a threshold adjustment to Range v2 or H3-FA. It 
 
 ## 2. Causal event definition — frozen initial specification
 
-All features use only fully closed candles available at the decision timestamp. The 1h context candle must have closed no later than the 15m decision candle.
+All features use only fully closed 15m candles available at the decision timestamp. CER-01 has no higher-timeframe context dependency in this version; this avoids introducing a second, loosely specified filter.
 
-1. **Compression:** For each 15m decision candle, calculate ATR(14) using Wilder smoothing and the 20-bar Donchian width from the 20 candles immediately preceding the decision candle. Compression is present when the prior 20-bar high-low width divided by prior ATR(14) is at most 3.0.
-2. **Expansion:** Within the next 8 closed 15m candles after a compression observation, a candle must close at least 0.10 prior ATR beyond the relevant prior 20-bar Donchian boundary. The boundary is frozen from the 20 bars preceding the expansion candle. A wick-only break is not an event.
+1. **Compression:** For each 15m decision candle, calculate ATR(14) using Wilder smoothing and the 20-bar Donchian width from the 20 candles immediately preceding the decision candle. Compression is present when the prior 20-bar high-low width divided by prior ATR(14) is at most 3.0. A compression episode begins on the first compressed observation after a non-compressed observation; consecutive compressed observations belong to that same episode.
+2. **Expansion:** Within the next 8 closed 15m candles after the first observation of a compression episode, a candle must close at least 0.10 prior ATR beyond the relevant prior 20-bar Donchian boundary. The boundary is frozen from the 20 bars preceding the expansion candle. A wick-only break is not an event. Only the first qualifying expansion can belong to a compression episode.
 3. **Retest:** Within the next 5 closed 15m candles after expansion, price must trade back to within 0.25 prior ATR of the broken boundary and close back on the breakout side of that boundary. The expansion candle cannot also be the retest candle.
 4. **Direction:** Close above the upper boundary creates a LONG hypothesis; close below the lower boundary creates a SHORT hypothesis. The first valid retest after an expansion is the only event. Repeated touches or repeated compression observations associated with the same breakout are deduplicated.
-5. **Invalidation:** No retest within 5 bars, a close back through the opposite side of the boundary, missing/gapped data, or unavailable required 1h context invalidates the episode. Invalidated episodes cannot be relabeled later.
+5. **Invalidation:** No retest within 5 bars, a close back through the opposite side of the boundary, or missing/gapped data invalidates the episode. Invalidated episodes cannot be relabeled later.
 6. **Entry:** Next contiguous 15m candle open after the retest candle closes. No fill at signal close.
 7. **Initial risk geometry:** Stop is 0.5 ATR beyond the most extreme price recorded during the retest candle; target is fixed at 2.0R from the next-open entry. Reject non-positive or geometrically invalid risk.
 8. **Resolution:** Maximum holding period is 32 closed 15m bars after entry. Stop-first when stop and target are both touched in one candle unless complete, timestamp-aligned 1m evidence proves order. Stop gaps fill at the worse bar open; target gaps do not receive favorable price improvement. Unresolved episodes are censored, not silently counted as wins/losses.
@@ -82,7 +81,7 @@ No merge, deployment, service activation, order placement, or production journal
 1. Verify existing shared OHLCV/ATR/Donchian/context utilities and reuse them rather than creating duplicate indicator code.
 2. Implement the causal event detector and deterministic research-only JSONL journal in isolated modules.
 3. Add tests for future leakage, candle gaps, boundary inclusivity, delayed retest, duplicate episode suppression, next-open entry, stop-first ambiguity, adverse stop gaps, censoring, and disabled authority.
-4. Verify exact source manifest and obtain a fresh prospective closed-candle stream. Do not treat old overlapping historical datasets as holdout.
+4. Verify exact source manifest and obtain a fresh prospective closed-15m-candle stream. Do not treat old overlapping historical datasets as holdout.
 5. Persist the immutable preregistration and hashes before the first holdout candle is scored.
 6. Only after code tests pass and costs are evidenced, run conservative replay and holdout collection under the frozen protocol.
 
