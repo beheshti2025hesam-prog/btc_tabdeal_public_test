@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import pytest
 
-from forward.universal_indicator_engine_v1 import OHLCVBar, normalize_bars
+from forward.universal_indicator_engine_v1 import OHLCVBar, calculate_atr_series, calculate_indicators, normalize_bars
 from research.cer01.engine import (
     AUTHORITY, ResearchEvent, append_research_journal, detect_events, jsonl_record, resolve_bar, resolve_event,
 )
@@ -166,3 +166,16 @@ def test_short_stop_first_and_adverse_gap():
     assert resolve_bar("SHORT", 110, 90, same_bar) == {"outcome": "STOP", "fill": 111}
     target_gap = OHLCVBar(0, 85, 88, 80, 84)
     assert resolve_bar("SHORT", 110, 90, target_gap) == {"outcome": "TARGET", "fill": 90}
+
+def test_shared_atr_series_matches_existing_indicator_snapshots():
+    data = bars(60)
+    series = calculate_atr_series(data, 14)
+    for end in (15, 16, 20, 32, 60):
+        expected = calculate_indicators(data[:end])["atr_14"]
+        assert expected.status == "READY"
+        assert series[end - 1] == pytest.approx(expected.value)
+
+
+def test_shared_atr_series_rejects_invalid_period():
+    with pytest.raises(ValueError, match="invalid_atr_period"):
+        calculate_atr_series(bars(20), 0)
