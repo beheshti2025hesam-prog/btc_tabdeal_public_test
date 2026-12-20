@@ -224,7 +224,7 @@ def make_candidate(*, event_id: str, family: str, group: str, variant: str | Non
                    version: str, direction: str, candidate_time: int, entry: float,
                    stop: float, target: float, regime: str, reasons: list[str],
                    evaluation_manifest_sha: str, source_manifest_sha: str,
-                   generation_method: str) -> dict:
+                   generation_method: str, entry_reference_type: str) -> dict:
     if direction not in ("LONG", "SHORT") or not all(
         math.isfinite(float(x)) and float(x) > 0 for x in (entry, stop, target)
     ):
@@ -239,6 +239,7 @@ def make_candidate(*, event_id: str, family: str, group: str, variant: str | Non
         "candidate_time": int(candidate_time),
         "direction": direction,
         "entry": float(entry),
+        "entry_reference_type": entry_reference_type,
         "stop_loss": float(stop),
         "take_profit": float(target),
         "quantity": 1.0,
@@ -278,6 +279,7 @@ def normalize_precomputed_indicator(row: dict, evaluation_manifest_sha: str) -> 
         evaluation_manifest_sha=evaluation_manifest_sha,
         source_manifest_sha=str(row["data_manifest_sha256"]),
         generation_method="PRECOMPUTED_FROZEN_INDICATOR_LEDGER",
+        entry_reference_type="NEXT_OPEN",
     )
 
 
@@ -437,6 +439,7 @@ def main() -> None:
                 reasons=list(candidate.reason_codes),
                 evaluation_manifest_sha=manifest_sha, source_manifest_sha=manifest_sha,
                 generation_method="REPLAYED_EARLY_2021_2023Q1_SEGMENT",
+                entry_reference_type="NEXT_OPEN",
             )
             if item:
                 candidates.append(item)
@@ -462,6 +465,7 @@ def main() -> None:
                     regime="RANGE", reasons=list(range_candidate.reason_codes),
                     evaluation_manifest_sha=manifest_sha, source_manifest_sha=manifest_sha,
                     generation_method="REPLAYED_EARLY_2021_2023Q1_SEGMENT",
+                    entry_reference_type="SIGNAL_CLOSE",
                 )
                 if item:
                     candidates.append(item)
@@ -510,6 +514,7 @@ def main() -> None:
             reasons=list(candidate.reason_codes),
             evaluation_manifest_sha=manifest_sha, source_manifest_sha=precomputed_source_manifest_sha,
             generation_method="PRECOMPUTED_RANGE_V2_SEED_REVALIDATED_AT_32BPS",
+            entry_reference_type="SIGNAL_CLOSE",
         )
         if item:
             candidates.append(item)
@@ -521,6 +526,13 @@ def main() -> None:
     candles_by_candidate = {}
     for item in candidates:
         index = open_index.get(int(item["candidate_time"]))
+        if index is None:
+            raise ValueError(f"CANDIDATE_ENTRY_CANDLE_MISSING:{item['candidate_event_id']}")
+        if item.get("entry_reference_type") == "NEXT_OPEN":
+            actual_open = float(r15[index]["open"])
+            reference_open = float(item["entry"])
+            if not math.isclose(actual_open, reference_open, rel_tol=1e-9, abs_tol=1e-7):
+                raise ValueError(f"PRECOMPUTED_ENTRY_PRICE_MISMATCH:{item['candidate_event_id']}")
         candles_by_candidate[item["candidate_event_id"]] = (
             r15[index:index + args.max_bars] if index is not None else []
         )
