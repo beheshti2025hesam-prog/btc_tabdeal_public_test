@@ -166,13 +166,14 @@ def process_month(month: str, raw_dir: Path, output_dir: Path,
     start = int(datetime(year, mon, 1, tzinfo=timezone.utc).timestamp())
     record = {
         "month": month,
-        "raw_file": str(raw_path),
+        "url": f"https://download.gatedata.org/spot/deals/{month}/BTC_USDT-{month}.csv.gz",
+        "raw_file": raw_path.name,
         "raw_compressed_sha256": raw_hash,
         "raw_compressed_bytes": raw_path.stat().st_size,
         "trade_rows_accepted": trade_count,
         "expected_candle_count": expected,
         "candle_count": len(buckets),
-        "candles_file": str(candle_path),
+        "candles_file": str(candle_path.relative_to(output_dir)),
         "candles_sha256": candle_hash,
         "first_trade_time_utc": datetime.fromtimestamp(
             float(min_timestamp), timezone.utc
