@@ -199,3 +199,20 @@ def test_completed_compression_without_expansion_is_invalidated():
     result = detect_events(bars(29))
     assert result.invalidations[0]["reason"] == "NO_EXPANSION_WITHIN_8_BARS"
     assert result.invalidations[0]["status"] == "INVALIDATED"
+
+def test_outcome_before_later_gap_is_not_censored():
+    event = sample_event()
+    target = OHLCVBar(2700, 101, 106, 100, 105)
+    later_gap = OHLCVBar(2700 + 2 * 900, 101, 102, 100, 101)
+    result = resolve_event(event, [target, later_gap])
+    assert result["outcome"] == "TARGET"
+    assert result["bars_held"] == 1
+
+
+def test_gap_before_any_outcome_is_censored():
+    event = sample_event()
+    first = OHLCVBar(2700, 101, 102, 100, 101)
+    gap = OHLCVBar(2700 + 2 * 900, 101, 106, 100, 105)
+    result = resolve_event(event, [first, gap])
+    assert result["outcome"] == "CENSORED"
+    assert result["reason"] == "CANDLE_GAP"
