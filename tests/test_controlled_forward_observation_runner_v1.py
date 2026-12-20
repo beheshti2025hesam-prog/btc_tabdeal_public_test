@@ -51,9 +51,9 @@ def signed_gate_kwargs(tmp_path: Path):
             "message_type": "trade-envelope",
             "field_path": "trade.sequence",
             "protocol_version": "synthetic-test-protocol-v1",
-            "semantic_class": "message_sequence",
+            "semantic_class": "opaque_metadata",
             "capabilities": {
-                "unique": True, "ordered": True, "contiguous": True,
+                "unique": False, "ordered": False, "contiguous": False,
                 "comparable_across_reconnect": False,
             },
             "source_evidence": {
@@ -126,9 +126,9 @@ def test_runner_uses_transport_and_writes_observation(tmp_path: Path):
     evidence = session_record["sequence_contract_evidence"]
     assert evidence["status"] == "VERIFIED"
     assert evidence["sequence_contract_schema"] == "hes_sequence_contract_attestation_v1"
-    assert evidence["sequence_contract_semantic_class"] == "message_sequence"
+    assert evidence["sequence_contract_semantic_class"] == "opaque_metadata"
     assert json.loads(evidence["sequence_contract_capabilities_json"]) == {
-        "unique": True, "ordered": True, "contiguous": True,
+        "unique": False, "ordered": False, "contiguous": False,
         "comparable_across_reconnect": False,
     }
     assert evidence["source_snapshot_sha256"] == hashlib.sha256(
