@@ -71,10 +71,7 @@ def main():
     args = parser.parse_args()
 
     if args.output_dir.exists():
-        if any(args.output_dir.iterdir()):
-            raise FileExistsError("OUTPUT_DIR_NOT_EMPTY; never overwrite a prior research run")
-        raise FileExistsError("OUTPUT_DIR_ALREADY_EXISTS; choose a new immutable run directory")
-    args.output_dir.mkdir(parents=True, exist_ok=False)
+        raise FileExistsError("OUTPUT_DIR_ALREADY_EXISTS; never overwrite or reuse a research run directory")
 
     manifest_path = args.dataset_dir / "manifest.json"
     manifest_bytes = manifest_path.read_bytes()
@@ -118,6 +115,7 @@ def main():
     regime_labels = labeler.label(rows4h)
     atr_values = sde.wilder_atr14(rows15)
 
+    args.output_dir.mkdir(parents=True, exist_ok=False)
     dataset_audit = {
         "source": "Gate.io official Spot BTC_USDT",
         "manifest_sha256": manifest_sha,
