@@ -242,7 +242,16 @@ def evaluate_candidate(
         "total_cost_quote": total_cost, "net_pnl_quote": net_pnl,
         "gross_r": gross_pnl / risk_notional, "net_r": net_pnl / risk_notional,
         "bars_held": bars_held, "same_candle_collision_policy": "STOP_FIRST",
-        "instrument_type": instrument, **AUTHORITY,
+        "instrument_type": instrument,
+        "execution_venue": costs.get("execution_venue"),
+        "execution_market": costs.get("market"),
+        "fee_rate_status": costs.get("fee_rate_status", "UNVERIFIED"),
+        "slippage_status": costs.get("slippage_status", "UNVERIFIED"),
+        "funding_model": costs.get("funding_model", "UNVERIFIED"),
+        "cost_model_status": costs.get("cost_model_status", "UNVERIFIED"),
+        "net_performance_eligible": bool(costs.get("net_performance_eligible", False)),
+        "round_trip_cost_bps_ex_funding": 2.0 * (fee_bps + slip_bps + conversion_bps),
+        **AUTHORITY,
     }
 
 
