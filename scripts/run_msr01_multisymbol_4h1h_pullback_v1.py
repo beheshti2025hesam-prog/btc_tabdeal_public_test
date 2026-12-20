@@ -144,12 +144,19 @@ def month_block_ci(rows, seed=20261220, reps=5000):
     by_month = defaultdict(list)
     for r in rows:
         by_month[month_key(int(r["entry_timestamp"]))].append(float(r["net_r"]))
-    monthly = [statistics.mean(v) for _, v in sorted(by_month.items()) if v]
-    if len(monthly) < 2:
-        return {"months_with_trades": len(monthly), "ci_95": None}
+    clusters = [v for _, v in sorted(by_month.items()) if v]
+    if len(clusters) < 2:
+        return {"months_with_trades": len(clusters), "ci_95": None}
     rng = random.Random(seed)
-    n = len(monthly)
-    vals = [statistics.mean(monthly[rng.randrange(n)] for _ in range(n)) for _ in range(reps)]
+    n = len(clusters)
+    cluster_sums = [sum(v) for v in clusters]
+    cluster_counts = [len(v) for v in clusters]
+    vals = []
+    for _ in range(reps):
+        indices = [rng.randrange(n) for _ in range(n)]
+        total = sum(cluster_sums[i] for i in indices)
+        count = sum(cluster_counts[i] for i in indices)
+        vals.append(total / count)
     vals.sort()
     return {"months_with_trades": n, "ci_95": [vals[int(0.025 * reps)], vals[min(reps - 1, int(0.975 * reps))]]}
 
@@ -303,6 +310,7 @@ def generate_and_score(prereg, manifest, manifest_sha):
             "2024 is exploratory replication, not pristine out-of-sample validation.",
             "Cost scenarios are assumptions; actual target-venue fee tier and slippage are unverified.",
             "Pooled drawdown is a diagnostic sum, not a capital-sized portfolio drawdown.",
+            "The fixed 15-pair basket is not a full survivorship-bias-free market universe; results apply only to this prespecified sample.",
             "Gate.io Spot candles are a price proxy, not Tabdeal contract/mark-price execution history."
         ],
         "counts": {split: dict(counts[split]) for split in SPLITS}, "safety": AUTHORITY,

@@ -6,7 +6,7 @@ Research only. No strategy promoted. 2025 remains untouched.
 - Data: Gate.io official Spot 1h/4h archives, 2023–2024 UTC only.
 - Dataset SHA-256: da2aadb650885f91c4fe952cd873e0f6175ec4de2ba1f1f44b5e0c7c30a2c804
 - Preregistration SHA-256: 866a1fdf1dd9f80edd2b43695d5d31d2db593fab3668a6f9dad44e5fa33cb213
-- Evaluator script SHA-256: 77e19671ced6ae331f5c29acacfaaa1a682b9fc0d3cb1f28a2bd3edf05850967
+- Evaluator script SHA-256: 8982513d9d087389b9d78dadd54686db32a0d57444c9a81f173a572bd7dfd0d5
 
 ## Pooled results
 
@@ -14,10 +14,10 @@ Research only. No strategy promoted. 2025 remains untouched.
 
 | Cost | N | Net win | Mean net R | Net PF | Month-block 95% CI |
 |---|---:|---:|---:|---:|---|
-| 20_BPS | 1869 | 0.27554842161583737 | -0.06070227834901026 | 0.9256488102921033 | [-0.3733083918103922, 0.03522862928798882] |
-| 32_BPS | 1869 | 0.27447833065810595 | -0.13969231115950154 | 0.8400355730200525 | [-0.46434462952496053, -0.048145505612832956] |
-| 40_BPS | 1869 | 0.27340823970037453 | -0.1923523330331624 | 0.78891455061986 | [-0.5217899840155913, -0.10287910253047221] |
-| 50_BPS | 1869 | 0.27287319422150885 | -0.2581773603752385 | 0.7307252593993502 | [-0.6083061191831934, -0.16747891055048672] |
+| 20_BPS | 1869 | 0.27554842161583737 | -0.06070227834901026 | 0.9256488102921033 | [-0.23574075822916835, 0.07966961810403132] |
+| 32_BPS | 1869 | 0.27447833065810595 | -0.13969231115950154 | 0.8400355730200525 | [-0.32098259407048185, -0.0001439782263784177] |
+| 40_BPS | 1869 | 0.27340823970037453 | -0.1923523330331624 | 0.78891455061986 | [-0.3740701819199022, -0.050108074639010014] |
+| 50_BPS | 1869 | 0.27287319422150885 | -0.2581773603752385 | 0.7307252593993502 | [-0.4446269461682108, -0.11678084131840066] |
 
 Acceptance gate at 32 bps: {'pooled_positions': 1869, 'symbols_with_at_least_20_positions': 15, 'mean_net_r_positive': False, 'net_pf_above_1': False, 'month_block_ci_lower_positive': False, 'sample_gate_pass': True, 'statistical_screen_pass': False}
 
@@ -25,10 +25,10 @@ Acceptance gate at 32 bps: {'pooled_positions': 1869, 'symbols_with_at_least_20_
 
 | Cost | N | Net win | Mean net R | Net PF | Month-block 95% CI |
 |---|---:|---:|---:|---:|---|
-| 20_BPS | 1881 | 0.2727272727272727 | -0.07067914848537397 | 0.9130244557027631 | [-0.32747395450714156, 0.009284276938388757] |
-| 32_BPS | 1881 | 0.2727272727272727 | -0.1445073980609092 | 0.8331611544602167 | [-0.40365722921066693, -0.06190879827187565] |
-| 40_BPS | 1881 | 0.2716640085061138 | -0.19372623111126602 | 0.7851923795707726 | [-0.45294488656706156, -0.11217287071084577] |
-| 50_BPS | 1881 | 0.2716640085061138 | -0.25524977242421204 | 0.7303315743057772 | [-0.5243793217175544, -0.17797609710902873] |
+| 20_BPS | 1881 | 0.2727272727272727 | -0.07067914848537397 | 0.9130244557027631 | [-0.27935815983143686, 0.09999001386068002] |
+| 32_BPS | 1881 | 0.2727272727272727 | -0.1445073980609092 | 0.8331611544602167 | [-0.35435837108680746, 0.026124070878206174] |
+| 40_BPS | 1881 | 0.2716640085061138 | -0.19372623111126602 | 0.7851923795707726 | [-0.40233358789272267, -0.017387613680713707] |
+| 50_BPS | 1881 | 0.2716640085061138 | -0.25524977242421204 | 0.7303315743057772 | [-0.47135751012100596, -0.08162589042073458] |
 
 Acceptance gate at 32 bps: {'pooled_positions': 1881, 'symbols_with_at_least_20_positions': 15, 'mean_net_r_positive': False, 'net_pf_above_1': False, 'month_block_ci_lower_positive': False, 'sample_gate_pass': True, 'statistical_screen_pass': False}
 
@@ -57,6 +57,7 @@ Acceptance gate at 32 bps: {'pooled_positions': 1881, 'symbols_with_at_least_20_
 - 2024 is exploratory replication, not pristine out-of-sample validation.
 - Cost scenarios are assumptions; actual target-venue fee tier and slippage are unverified.
 - Pooled drawdown is a diagnostic sum, not a capital-sized portfolio drawdown.
+- The fixed 15-pair basket is not a full survivorship-bias-free market universe; results apply only to this prespecified sample.
 - Gate.io Spot candles are a price proxy, not Tabdeal contract/mark-price execution history.
 
 ## Safety

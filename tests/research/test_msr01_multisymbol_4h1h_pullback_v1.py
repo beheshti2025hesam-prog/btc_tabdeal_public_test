@@ -81,6 +81,8 @@ def test_scored_results_reject_promotion_and_preserve_2025_holdout():
     assert report["status"] == "RESEARCH_ONLY_NO_PROMOTION"
     assert report["holdout_2025"] == "NOT_DOWNLOADED_NOT_READ_NOT_FEATURED_NOT_SCORED"
     assert report["dataset_manifest_sha256"] == hashlib.sha256(manifest_path.read_bytes()).hexdigest()
+    assert report["evaluator_script_sha256"] == hashlib.sha256(SCRIPT.read_bytes()).hexdigest()
+    assert any("survivorship-bias-free" in item for item in report["interpretation_limitations"])
     assert manifest["integrity_status"] == "PASS"
     assert len(manifest["files"]) == 720
     assert len(report["universe"]) == 15
