@@ -60,6 +60,26 @@ def _atr_before(bars: Sequence[OHLCVBar], end: int) -> float | None:
     return item.value if item.status == "READY" else None
 
 
+def _compression_ratio_at(bars: Sequence[OHLCVBar], index: int) -> float | None:
+    if index < 20:
+        return None
+    atr = _atr_before(bars, index)
+    if atr is None or atr <= 0:
+        return None
+    prior = bars[index - 20:index]
+    return (max(x.high for x in prior) - min(x.low for x in prior)) / atr
+
+
+def _end_of_compression_episode(bars: Sequence[OHLCVBar], start: int) -> int:
+    last = start
+    while last + 1 < len(bars):
+        ratio = _compression_ratio_at(bars, last + 1)
+        if ratio is None or ratio > 3.0:
+            break
+        last += 1
+    return last
+
+
 def detect_events(rows: Iterable[OHLCVBar | dict]) -> DetectionResult:
     """Evaluate closed 15m candles only; reject gaps rather than bridge them."""
     bars = normalize_bars(rows)
@@ -74,13 +94,14 @@ def detect_events(rows: Iterable[OHLCVBar | dict]) -> DetectionResult:
     invalidations: list[dict] = []
     i = 20
     while i < len(bars):
-        atr = _atr_before(bars, i)
-        if atr is None or atr <= 0:
+        ratio = _compression_ratio_at(bars, i)
+        if ratio is None or ratio > 3.0:
             i += 1
             continue
-        prior = bars[i - 20:i]
-        width = max(x.high for x in prior) - min(x.low for x in prior)
-        if width / atr > 3.0:
+        # A compressed observation following another compressed observation
+        # belongs to the existing episode and cannot seed a second trial.
+        previous_ratio = _compression_ratio_at(bars, i - 1) if i > 20 else None
+        if previous_ratio is not None and previous_ratio <= 3.0:
             i += 1
             continue
 
@@ -104,17 +125,7 @@ def detect_events(rows: Iterable[OHLCVBar | dict]) -> DetectionResult:
                 break
         if expansion_idx is None:
             # Consecutive compressed observations form one episode, not new trials.
-            last_compressed = start
-            while last_compressed + 1 < len(bars):
-                next_atr = _atr_before(bars, last_compressed + 1)
-                if next_atr is None or next_atr <= 0:
-                    break
-                next_prior = bars[last_compressed - 19:last_compressed + 1]
-                next_width = max(x.high for x in next_prior) - min(x.low for x in next_prior)
-                if next_width / next_atr > 3.0:
-                    break
-                last_compressed += 1
-            i = last_compressed + 1
+            i = _end_of_compression_episode(bars, start) + 1
             continue
 
         retest_idx = None
@@ -141,7 +152,7 @@ def detect_events(rows: Iterable[OHLCVBar | dict]) -> DetectionResult:
                 "episode_start_ts": bars[start].timestamp,
                 "reason": invalid or "NO_RETEST_WITHIN_5_BARS",
             })
-            i = expansion_idx + 1
+            i = max(expansion_idx + 1, _end_of_compression_episode(bars, start) + 1)
             continue
 
         if retest_idx + 1 >= len(bars):
@@ -158,7 +169,7 @@ def detect_events(rows: Iterable[OHLCVBar | dict]) -> DetectionResult:
                 "episode_start_ts": bars[start].timestamp,
                 "reason": "ATR_UNAVAILABLE_AT_RETEST",
             })
-            i = retest_idx + 1
+            i = max(retest_idx + 1, _end_of_compression_episode(bars, start) + 1)
             continue
         retest = bars[retest_idx]
         stop = retest.low - 0.5 * a if direction == "LONG" else retest.high + 0.5 * a
@@ -169,7 +180,7 @@ def detect_events(rows: Iterable[OHLCVBar | dict]) -> DetectionResult:
                 "episode_start_ts": bars[start].timestamp,
                 "reason": "INVALID_RISK_GEOMETRY",
             })
-            i = retest_idx + 1
+            i = max(retest_idx + 1, _end_of_compression_episode(bars, start) + 1)
             continue
         target = entry + 2.0 * risk if direction == "LONG" else entry - 2.0 * risk
         events.append(ResearchEvent(
@@ -187,7 +198,7 @@ def detect_events(rows: Iterable[OHLCVBar | dict]) -> DetectionResult:
             risk=float(risk),
         ))
         # Consume this compression/breakout episode; no repeated event labels.
-        i = retest_idx + 1
+        i = max(retest_idx + 1, _end_of_compression_episode(bars, start) + 1)
 
     return DetectionResult(tuple(events), tuple(invalidations), dict(AUTHORITY))
 
