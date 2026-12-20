@@ -5,44 +5,35 @@ def frame(seq, when, price):
     return {"type":"trade","symbol":"BTC_USDT","price":str(price),"amount":"0.01",
             "side":"buy","sequence":seq,"timestamp":when.isoformat()}
 
-def test_full_forward_observation_path(tmp_path):
+def test_forward_path_refuses_sequence_derived_candles(tmp_path):
     as_of=datetime(2026,10,7,12,31,tzinfo=timezone.utc)
-    frames=[frame(1,as_of-timedelta(minutes=30),100),
-            frame(2,as_of-timedelta(minutes=25),101),
-            frame(3,as_of-timedelta(minutes=15),102),
-            frame(4,as_of-timedelta(minutes=10),104)]
+    frames=[frame(i,as_of-timedelta(minutes=30-i*5),100+i) for i in range(1,5)]
     result=ForwardObservationPathV1(tmp_path/"observations.jsonl").observe(
         frames,as_of=as_of,forward_run_id="OBS-E2E-001")
-    assert result.status=="OBSERVED"
-    assert result.frames_accepted==4
-    assert result.candles==2
-    assert result.structure_bias=="UP_CONTEXT"
-    assert result.regime=="UPTREND"
-    assert result.quality=="HIGH"
-    assert result.gate_safe is True
-    assert result.snapshot_id
-    assert len(ForwardObservationPathV1(tmp_path/"observations.jsonl").journal.read())==1
+    assert result.status=="BLOCKED"
+    assert result.reason=="SEQUENCE_UNSAFE"
+    assert result.snapshot_id is None
+    assert result.candles==0
+    assert not (tmp_path/"observations.jsonl").exists()
 
-def test_non_contiguous_sequence_reaches_candle_boundary(tmp_path):
+def test_non_contiguous_sequence_does_not_authorize_candle_boundary(tmp_path):
     as_of=datetime(2026,10,7,12,31,tzinfo=timezone.utc)
-    frames=[frame(1,as_of-timedelta(minutes=30),100),
-            frame(3,as_of-timedelta(minutes=25),101)]
+    frames=[frame(1,as_of-timedelta(minutes=30),100), frame(3,as_of-timedelta(minutes=25),101)]
     result=ForwardObservationPathV1(tmp_path/"observations.jsonl").observe(
         frames,as_of=as_of,forward_run_id="OBS-E2E-MONOTONIC")
-    assert result.status=="WAITING"
-    assert result.reason=="INSUFFICIENT_CLOSED_CANDLES"
+    assert result.status=="BLOCKED"
+    assert result.reason=="SEQUENCE_UNSAFE"
     assert result.snapshot_id is None
     assert not (tmp_path/"observations.jsonl").exists()
 
-def test_open_candle_is_not_observed(tmp_path):
+def test_open_candle_input_still_cannot_bypass_opaque_sequence_gate(tmp_path):
     as_of=datetime(2026,10,7,12,10,tzinfo=timezone.utc)
-    frames=[frame(1,as_of-timedelta(minutes=2),100),
-            frame(2,as_of-timedelta(minutes=1),101)]
+    frames=[frame(1,as_of-timedelta(minutes=2),100), frame(2,as_of-timedelta(minutes=1),101)]
     result=ForwardObservationPathV1(tmp_path/"observations.jsonl").observe(
         frames,as_of=as_of,forward_run_id="OBS-E2E-OPEN")
-    assert result.status=="WAITING"
-    assert result.reason=="INSUFFICIENT_CLOSED_CANDLES"
-
+    assert result.status=="BLOCKED"
+    assert result.reason=="SEQUENCE_UNSAFE"
+    assert result.snapshot_id is None
 
 def test_path_fails_closed_before_processing_over_limit_input(tmp_path):
     as_of = datetime(2026, 10, 7, 12, 31, tzinfo=timezone.utc)
