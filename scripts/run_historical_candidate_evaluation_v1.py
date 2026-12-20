@@ -292,14 +292,16 @@ def main() -> None:
     range_cost = range_v2.CostModel("TABDEAL_PRO_STRESS_32BPS", round_trip_cost_fraction, False)
 
     def indicator_snapshot(tf: str, index: int):
-        key = (tf, index)
-        if key not in indicator_cache:
-            bars = indicator_bars[tf][max(0, index - 239):index + 1]
-            indicator_cache[key] = indicator_engine.build_snapshot(
-                bars, venue="gateio", market="spot", symbol="BTC_USDT",
-                timeframe=tf, volume_semantics_qualified=True,
-            )
-        return indicator_cache[key]
+        cached = indicator_cache.get(tf)
+        if cached is not None and cached[0] == index:
+            return cached[1]
+        bars = indicator_bars[tf][max(0, index - 239):index + 1]
+        snapshot = indicator_engine.build_snapshot(
+            bars, venue="gateio", market="spot", symbol="BTC_USDT",
+            timeframe=tf, volume_semantics_qualified=True,
+        )
+        indicator_cache[tf] = (index, snapshot)
+        return snapshot
 
     for i in range(220, len(r15) - 1):
         signal = r15[i]
@@ -358,6 +360,9 @@ def main() -> None:
                 )
                 if item:
                     candidates.append(item)
+        else:
+            decision_counts["range_sweep_reclaim"]["NO_RANGE_FEATURES"] += 1
+            decision_counts["range_band_reentry"]["NO_RANGE_FEATURES"] += 1
 
         # Current Range v2 policy, evaluated with the same explicit 32 bps stress cost.
         observed_at = datetime.fromtimestamp(signal_time, timezone.utc)
@@ -393,10 +398,13 @@ def main() -> None:
         s15 = indicator_snapshot("15m", i)
         s1 = indicator_snapshot("1h", j1)
         s4 = indicator_snapshot("4h", j4)
-        for indicator_candidate in indicator_family.evaluate_indicator_family(
+        indicator_candidates = indicator_family.evaluate_indicator_family(
             s15, s1, s4, close=float(signal["close"])
-        ):
+        )
+        seen_variants = set()
+        for indicator_candidate in indicator_candidates:
             variant = indicator_candidate.variant_id
+            seen_variants.add(variant)
             geometry = indicator_family.geometry(indicator_candidate, next_open)
             decision_counts["indicator_strategy:" + variant]["CANDIDATE"] += 1
             if not geometry:
@@ -413,6 +421,9 @@ def main() -> None:
             )
             if item:
                 candidates.append(item)
+        for variant in indicator_family.VARIANTS:
+            if variant not in seen_variants:
+                decision_counts["indicator_strategy:" + variant]["NO_CANDIDATE"] += 1
 
     event_ids = [item["candidate_event_id"] for item in candidates]
     if len(event_ids) != len(set(event_ids)):
@@ -535,6 +546,7 @@ def main() -> None:
         "independent_resolved_count": sum(1 for row in outcomes if row.get("status") == "RESOLVED"),
         "overlap_excluded_count": sum(1 for row in excluded if row.get("reason") == "OVERLAPPING_POSITION_WITHIN_FAMILY"),
         "candidate_count_by_independence_group": dict(group_candidates),
+        "decision_counts_by_family": {k: dict(v) for k, v in decision_counts.items()},
         "status_counts_by_independence_group": {k: dict(v) for k, v in group_status.items()},
         "outcome_counts_by_independence_group": {k: dict(v) for k, v in group_outcomes.items()},
         "overlap_exclusions_by_group_and_reason": {
