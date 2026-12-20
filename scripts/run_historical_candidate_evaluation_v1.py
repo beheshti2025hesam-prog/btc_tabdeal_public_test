@@ -519,16 +519,24 @@ def main() -> None:
     ]
     provisional.sort(key=lambda item: item["mean_net_r"], reverse=True)
     accepted = [group for group, data in metrics.items() if data["performance_accepted"]]
+    strategy_release = Path(family_replay.RELEASE)
     source_paths = {
         "strategy_family_replay_v1": repo_root / "scripts/strategy_family_replay_v1.py",
-        "strategy_policy_v2": Path(family_replay.RELEASE) / "forward/strategy_policy_v2.py",
-        "range_opportunity_policy_v1": Path(family_replay.RELEASE) / "forward/range_opportunity_policy_v1.py",
-        "range_band_reversion_policy_v1": Path(family_replay.RELEASE) / "forward/range_band_reversion_policy_v1.py",
+        "analyze_gateio_snapshot_v1": repo_root / "scripts/analyze_gateio_snapshot_v1.py",
+        "strategy_policy_v2": strategy_release / "forward/strategy_policy_v2.py",
+        "range_opportunity_policy_v1": strategy_release / "forward/range_opportunity_policy_v1.py",
+        "range_band_reversion_policy_v1": strategy_release / "forward/range_band_reversion_policy_v1.py",
+        "candle_normalizer_v1": strategy_release / "forward/candle_normalizer_v1.py",
+        "structure_policy_v1": strategy_release / "forward/structure_policy_v1.py",
+        "market_structure_v1": strategy_release / "forward/market_structure_v1.py",
+        "opportunity_policy_v1": strategy_release / "forward/opportunity_policy_v1.py",
+        "decimal_math": strategy_release / "core/risk/decimal_math.py",
         "range_strategy_engine_v2": args.indicator_release_dir / "forward/range_strategy_engine_v2.py",
         "indicator_strategy_family_v1": args.indicator_release_dir / "forward/indicator_strategy_family_v1.py",
         "universal_indicator_engine_v1": args.indicator_release_dir / "forward/universal_indicator_engine_v1.py",
         "historical_candidate_eval_v1": evaluator_path,
         "cost_model": args.cost_model,
+        "historical_candidate_evaluation_runner_v1": Path(__file__).resolve(),
     }
     source_hashes = {name: sha256_file(path) for name, path in source_paths.items()}
     args.output_dir.mkdir(parents=True, exist_ok=True)
@@ -544,6 +552,9 @@ def main() -> None:
         "data_manifest_sha256": manifest_sha,
         "data_quality": manifest.get("quality"),
         "source_code_sha256": source_hashes,
+        "dataset_builder_sha256": manifest.get("builder_script_sha256"),
+        "strategy_release": str(strategy_release),
+        "indicator_release": str(args.indicator_release_dir.resolve()),
         "candidate_count": len(candidates),
         "independent_resolved_count": sum(1 for row in outcomes if row.get("status") == "RESOLVED"),
         "overlap_excluded_count": sum(1 for row in excluded if row.get("reason") == "OVERLAPPING_POSITION_WITHIN_FAMILY"),
