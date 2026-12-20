@@ -18,7 +18,9 @@
       "https://tabdeal.org/special-margin"
     ],
     "published_rate_is_temporary_discount": true,
-    "note": "Official page currently shows 0.001 per side as a temporary promotional discount; recheck the account's live order confirmation before any future execution."
+    "note": "Official page currently shows 0.001 per side as a temporary promotional discount; recheck the account's live order confirmation before any future execution.",
+    "source_url": "https://tabdeal.org/commissions",
+    "source_checked_at_utc": "2026-12-20"
   },
   "slippage": {
     "stress_bps_per_side": 5,
@@ -38,7 +40,10 @@
     "evidence": "Tabdeal Professional Leverage product documentation states no hourly renewal fee. Do not import Gate.io funding rates into Tabdeal execution costs.",
     "sources": [
       "https://tabdeal.org/special-margin"
-    ]
+    ],
+    "source_url": "https://tabdeal.org/special-margin",
+    "source_checked_at_utc": "2026-12-20",
+    "no_hourly_renewal_fee_confirmed": true
   },
   "currency_conversion": {
     "bps_per_side": 0,
