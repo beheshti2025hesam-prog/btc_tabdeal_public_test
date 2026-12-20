@@ -204,6 +204,24 @@ def summarize_group(rows: list[dict], *, minimum_positions: int = 100,
     }
 
 
+def barrier_diagnostics(rows: list[dict]) -> dict:
+    resolved = [row for row in rows if row.get("status") == "RESOLVED"]
+    fills = Counter(row.get("exit_fill_type", "UNKNOWN") for row in resolved)
+    collisions = sum(bool(row.get("same_candle_tp_sl_collision")) for row in resolved)
+    count = len(resolved)
+    return {
+        "resolved_positions": count,
+        "same_candle_tp_sl_collisions": collisions,
+        "same_candle_collision_rate": collisions / count if count else None,
+        "stop_gap_fills": fills.get("STOP_GAP", 0),
+        "stop_touch_fills": fills.get("STOP_TOUCH", 0),
+        "target_gap_fills": fills.get("TARGET_GAP", 0),
+        "target_touch_fills": fills.get("TARGET_TOUCH", 0),
+        "timeout_close_fills": fills.get("TIMEOUT_CLOSE", 0),
+        "exit_fill_type_counts": dict(fills),
+    }
+
+
 def to_indicator_bars(rows: list[dict], engine):
     return [engine.OHLCVBar(
         timestamp=int(row["close_time"]), open=float(row["open"]),
@@ -587,7 +605,8 @@ def main() -> None:
     ):
         raise RuntimeError("COST_SCENARIOS_CHANGED_INDEPENDENT_COHORT")
     outcome_signature = lambda rows: [
-        (x.get("event_id"), x.get("status"), x.get("outcome"), x.get("exit_timestamp"))
+        (x.get("event_id"), x.get("status"), x.get("outcome"), x.get("exit_timestamp"),
+         x.get("exit_fill_type"), x.get("same_candle_tp_sl_collision"))
         for x in rows
     ]
     if (outcome_signature(outcomes) != outcome_signature(outcomes_base)
@@ -626,6 +645,7 @@ def main() -> None:
             summary["strategy_family_id"] = family_rows[0]["strategy_family_id"] if family_rows else None
             summary["strategy_variant_id"] = family_rows[0]["strategy_variant_id"] if family_rows else None
             summary["candidate_count"] = group_candidates[group]
+            summary["barrier_diagnostics"] = barrier_diagnostics(rows)
             summary["costs_verified"] = cost_model.get("net_performance_eligible") is True
             summary["performance_accepted"] = bool(
                 summary["sample_gate_passed"] and summary["direction_coverage_passed"]
@@ -726,6 +746,12 @@ def main() -> None:
         "decision_counts_by_family_or_variant": {k: dict(v) for k, v in decision_counts.items()},
         "status_counts_by_independence_group": {k: dict(v) for k, v in group_status.items()},
         "outcome_counts_by_independence_group": {k: dict(v) for k, v in group_outcomes.items()},
+        "barrier_diagnostics": barrier_diagnostics(outcomes),
+        "barrier_diagnostics_by_independence_group": {
+            group: barrier_diagnostics([row for row in outcomes
+                                        if row.get("independence_group_id") == group])
+            for group in sorted(group_candidates)
+        },
         "metrics_by_independence_group_stress_32bps": metrics_stress,
         "metrics_by_independence_group_published_fee_plus_slippage_30bps": metrics_base,
         "metrics_by_independence_group_high_slippage_40bps": metrics_high_slippage,
