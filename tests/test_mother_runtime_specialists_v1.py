@@ -470,3 +470,65 @@ class MotherRuntimeSpecialistsTests(TestCase):
 if __name__ == "__main__":
     import unittest
     unittest.main()
+
+
+class MotherLegacyLaneFallbackTests(TestCase):
+    def test_existing_fully_gated_lane_is_preserved_only_when_candidate_paper_gate_is_ready(self):
+        stamp = datetime(2026, 12, 20, 8, 30, tzinfo=timezone.utc)
+        selected = {
+            "status": "CONFIRMED_RISK_APPROVED_PAPER_ONLY",
+            "event_id": "legacy-lane-event-001",
+            "family_id": "trend_breakout",
+            "family_version": "v1",
+            "variant_id": "trend_confirmation",
+            "direction": "LONG",
+            "reference_price": 100.0,
+            "stop_loss": 98.0,
+            "take_profit": 106.0,
+            "rr": 3.0,
+            "confirmation": {"state": "CONFIRMED_LONG"},
+            "risk": {"state": "RISK_APPROVED"},
+            "paper_candidate_generation_authorized": True,
+            "decision_authority": False,
+            "precision_entry_1m_ready": True,
+            "news_veto_flags": [],
+            "execution_enabled": False,
+            "orders_placed": False,
+            "capital_mutated": False,
+            "venue_adapter_called": False,
+            "position_created": False,
+            "future_outcomes_used": False,
+        }
+        lane = {"status": selected["status"], "selected_candidate": selected}
+        market = SimpleNamespace(
+            ensure_final_gate=lambda: {
+                "decision": "NO_TRADE", "direction": "NONE", "reasons": [],
+                "execution_enabled": False, "orders_placed": False,
+            },
+            paper_execution_gate=lambda: {"ready": False, "status": "BLOCKED"},
+            ensure_family_paper_lane=lambda _news: lane,
+            ensure_mother_family_arbitration=lambda _context: {
+                "decision": {"decision_class": "NO_TRADE", "reason_codes": ["NO_AUTHORIZED_FAMILY_CANDIDATE"]},
+                "arbitration_input": {},
+            },
+            load=lambda: {"source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframes": {}},
+            ensure_structure=lambda: {"status": "OBSERVED", "regime": "UPTREND"},
+            precision_1m={"status": "READY"},
+            recovery_evidence={"status": "VERIFIED"},
+            observed_at=stamp,
+            root=Path("/tmp/hes-test-root"),
+            batch_refs=lambda: ("market_batch:15m:sha256:" + "a" * 64,),
+        )
+        with patch.object(runtime, "evaluate_paper_gate_for_direction_v1", return_value={
+            "ready": True, "status": "READY", "execution_enabled": False, "orders_placed": False,
+        }) as paper_gate:
+            result = runtime.DecisionSpecialistV1(market).evaluate({
+                "news_context": {"status": "READY", "veto_flags": []},
+            })
+
+        self.assertEqual(result.payload["decision"], "LONG")
+        self.assertEqual(result.payload["mother_family_decision_class"], "LEGACY_LANE_PAPER_CANDIDATE")
+        self.assertEqual(result.payload["legacy_lane_event_id"], "legacy-lane-event-001")
+        self.assertFalse(result.payload["execution_enabled"])
+        self.assertFalse(result.payload["orders_placed"])
+        paper_gate.assert_called_once()
