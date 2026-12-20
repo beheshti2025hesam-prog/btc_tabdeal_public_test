@@ -911,6 +911,10 @@ class DecisionSpecialistV1:
                     and not legacy_news.get("veto_flags")
                     and legacy_selected.get("execution_enabled") is False
                     and legacy_selected.get("orders_placed") is False
+                    and legacy_selected.get("capital_mutated") is False
+                    and legacy_selected.get("venue_adapter_called") is False
+                    and legacy_selected.get("position_created") is False
+                    and legacy_selected.get("future_outcomes_used") is False
                 )
                 if legacy_eligible:
                     data = self.market.load()
