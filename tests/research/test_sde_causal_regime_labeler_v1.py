@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import importlib.util
+import sys
 from pathlib import Path
 
 MODULE = Path(__file__).resolve().parents[2] / "research" / "sde_causal_regime_labeler_v1.py"
 spec = importlib.util.spec_from_file_location("sde_causal_regime_labeler_v1", MODULE)
 mod = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = mod
 assert spec.loader is not None
 spec.loader.exec_module(mod)
 
