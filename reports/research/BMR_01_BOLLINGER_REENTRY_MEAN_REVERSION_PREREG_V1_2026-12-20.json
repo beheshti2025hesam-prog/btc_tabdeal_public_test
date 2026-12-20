@@ -1,0 +1,12 @@
+{
+ "schema":"hes_bmr01_preregistration_v1",
+ "status":"PREREGISTERED_BEFORE_SCORING",
+ "created_at_utc":"2026-12-20",
+ "source":{"venue":"Gate.io","market":"BTC_USDT Spot-derived price proxy","timeframe":"4h","closed_candles_only":true,"dataset_manifest_sha256":"62f9e8303f71f814913a32370be986692f0dc5cdadf8be24ea5b04c92f0ebfab","candle_sha256":"80d51a713af7457df1500db302690cd050b297aa5053129cfb79dc6f525292ae"},
+ "splits":{"development":"2021-01-01..2023-12-31 UTC","exploratory":"2024-01-01..2024-12-31 UTC","one_time_hypothesis_final":"2025-01-01..2025-12-31 UTC"},
+ "rules":{"bands":"SMA20 +/- 2 population standard deviations of last 20 closed closes","long":"previous close below its lower band; current close re-enters at/above current lower band","short":"previous close above its upper band; current close re-enters at/below current upper band","entry":"next contiguous 4h open","stop":"extreme high/low across excursion and re-entry candles","target":"signal-close SMA20","horizon_bars":20,"time_exit":"next open after 20th closed bar","collision":"STOP_FIRST","stop_gap":"adverse open","target_gap":"fill target without favorable improvement","one_position_at_a_time":true},
+ "costs_round_trip_bps":[20,32,40,50],"primary_cost_bps":32,"cost_status":"UNVERIFIED_STRESS_ASSUMPTION",
+ "acceptance":{"minimum_independent_resolved":100,"minimum_long":30,"minimum_short":30,"mean_net_r_gt":0,"net_pf_gt":1,"month_block_ci_lower_gt":0,"no_sign_reversal_in_2024_or_2025":true},
+ "audit":{"append_only_event_ledger_required":true,"ledger_fields":["event_status","timestamp","reason","rule_version","preregistration_sha256","manifest_sha256","evaluator_sha256"]},
+ "safety":{"research_only":true,"production_strategy_modified":false,"mother_modified":false,"risk_gate_bypassed":false,"journal_modified":false,"execution_enabled":false,"orders_placed":false,"merge_main":false,"deployment":false}
+}
