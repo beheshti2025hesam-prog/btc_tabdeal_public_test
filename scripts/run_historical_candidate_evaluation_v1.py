@@ -687,6 +687,8 @@ def main() -> None:
             "family_comparison": "each frozen family/variant evaluated independently; variants do not block one another",
             "funding": "Tabdeal Professional Leverage no-hourly-renewal product model; no Gate.io funding rates imported",
             "fee_and_slippage": "Published fee scenario: 10 bps fee + 5 bps slippage per side = 30 bps round trip; stress scenario: 11 bps fee + 5 bps slippage per side = 32 bps. Slippage remains a stress assumption.",
+            "assumed_leverage": cost_model.get("leverage_assumption", 1.0),
+            "liquidation_model": "NOT_SIMULATED_1X_BASELINE; official product is cross-margin with 0.5% maintenance margin; higher leverage requires a separate liquidation replay.",
             "statistical_validation": "Wilson 95% win-rate interval and 500-iteration month-block bootstrap 95% CI for mean net R",
             "holdout_note": "2021-01 to 2023-03 was not present in the previously inspected 2023-2026 Spot replay; it is reported separately, not used to tune parameters",
         },
@@ -699,6 +701,7 @@ def main() -> None:
             "Tabdeal historical order-book depth/fill slippage is unavailable; 5 bps per side is a stress assumption, not measured historical slippage.",
             "Six existing Tabdeal fills show 10 bps per side, but the user's account fee tier is not independently verified; 11 bps per side is used as a stress floor.",
             "Funding is not imported from Gate.io because the execution venue is Tabdeal Professional Leverage; the documented product has no hourly renewal fee.",
+            "This comparison assumes 1x leverage and does not simulate cross-margin liquidation; Tabdeal documents a 0.5% maintenance-margin requirement, so higher leverage must not be inferred from these results.",
             "Historical replay is not proof of live performance and does not change Mother, Risk Gate, strategy authority, or execution state.",
         ],
         "safety": {
