@@ -18,6 +18,8 @@ EXPECTED_MANIFEST_SHA256 = "62f9e8303f71f814913a32370be986692f0dc5cdadf8be24ea5b
 EXPECTED_15M_SHA256 = "f19f98f929791a3c4e3bb975a7388099aa57f0c436a254d580ffb3976f7c30b0"
 EXPECTED_4H_SHA256 = "80d51a713af7457df1500db302690cd050b297aa5053129cfb79dc6f525292ae"
 EXPECTED_HISTORICAL_EVALUATOR_SHA256 = "d7792b72dff72090e406def09c1f13da8366b4542c8877460ce958da296c4e4c"
+EXPECTED_SDE_EVALUATOR_SHA256 = "d1208b952d1e99898e51e1d985ceda1fb615af41150a950b4a0b79c8a8266e2a"
+EXPECTED_REGIME_LABELER_SHA256 = "e8166509c6b5a3a0af027047378ec5b3edde88b16c69a6f666b8e8661efff0e2"
 PREREG_HASHES = {
     "BULL-STRUCTURE-01": "cbfc5eb4bd706b5e349cb5c85efd294cf2d333a5f073d29100a7aa50898ed595",
     "BEAR-STRUCTURE-01": "3be5a746f8b4e272418f47e9254274573ff4b09010a3c4f5f636191bc47483ec",
@@ -99,6 +101,10 @@ def main():
     historical = sde.load_historical_evaluator(historical_path)
     sde_sha = hashlib.sha256(args.sde_evaluator_module.read_bytes()).hexdigest()
     regime_sha = hashlib.sha256(args.regime_labeler_module.read_bytes()).hexdigest()
+    if sde_sha != EXPECTED_SDE_EVALUATOR_SHA256:
+        raise ValueError("SDE_EVALUATOR_SHA256_MISMATCH")
+    if regime_sha != EXPECTED_REGIME_LABELER_SHA256:
+        raise ValueError("REGIME_LABELER_SHA256_MISMATCH")
 
     sde.validate_candles(rows15, 900)
     sde.validate_candles(rows4h, 14400)
