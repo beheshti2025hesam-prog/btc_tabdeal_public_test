@@ -1,0 +1,64 @@
+{
+  "schema": "hes.sde_hypothesis_wave_registry.v1",
+  "created_at_utc": "2026-12-20",
+  "status": "FROZEN_BEFORE_OUTCOME_SCORING",
+  "wave_id": "SDE-WAVE-02",
+  "regime_policy": {
+    "id": "SDE-REGIME-02-v2",
+    "sha256": "fd7bb65c5264d6739b7ced53b80833a0b86b92568be65f324f1d7191937ebcb4",
+    "timeframe": "4h",
+    "window_bars": 55
+  },
+  "dataset": {
+    "manifest_sha256": "62f9e8303f71f814913a32370be986692f0dc5cdadf8be24ea5b04c92f0ebfab",
+    "development": "2021-01-01/2023-12-31",
+    "exploratory": "2024-01-01/2024-12-31",
+    "hypothesis_specific_one_time_final": "2025-01-01/2025-12-31"
+  },
+  "multiple_testing": {
+    "method": "Holm-Bonferroni",
+    "family_size": 3,
+    "alpha": 0.05,
+    "bootstrap_replicates": 5000,
+    "bootstrap_unit": "UTC calendar month",
+    "seed": 20261220
+  },
+  "hypotheses": [
+    {
+      "id": "BULL-VOLATILITY-01",
+      "name": "Four-Hour Compression-Expansion Breakout",
+      "regime": "BULL",
+      "direction": "LONG",
+      "preregistration": "docs/research/BULL_VOLATILITY_01_PREREG_V1_2026-12-20.md",
+      "status": "FROZEN_BEFORE_OUTCOME_SCORING"
+    },
+    {
+      "id": "BEAR-VOLATILITY-01",
+      "name": "Four-Hour Compression-Expansion Breakdown",
+      "regime": "BEAR",
+      "direction": "SHORT",
+      "preregistration": "docs/research/BEAR_VOLATILITY_01_PREREG_V1_2026-12-20.md",
+      "status": "FROZEN_BEFORE_OUTCOME_SCORING"
+    },
+    {
+      "id": "RANGE-VOLUME-PROFILE-01",
+      "name": "Four-Hour Value-Area Re-entry Rotation",
+      "regime": "RANGE",
+      "direction": "LONG_SHORT",
+      "preregistration": "docs/research/RANGE_VOLUME_PROFILE_01_PREREG_V1_2026-12-20.md",
+      "status": "FROZEN_BEFORE_OUTCOME_SCORING"
+    }
+  ],
+  "rationale_from_wave01": "Wave 01 15m structures failed net expectancy and showed 0.71R-1.15R mean cost drag at 32bps. Wave 02 tests distinct 4h mechanisms with wider invalidation and volume/volatility state information. Wave 01 rules remain immutable; this is not post-result threshold tuning.",
+  "authority": {
+    "research_only": true,
+    "decision_authority": false,
+    "candidate_generation_authorized": false,
+    "risk_gate_bypass": false,
+    "paper_activation": false,
+    "execution_enabled": false,
+    "orders_placed": false,
+    "deployment": false,
+    "merge_to_main": false
+  }
+}
