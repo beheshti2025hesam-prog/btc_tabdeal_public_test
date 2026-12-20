@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+import hashlib
 import math
 import json
 from pathlib import Path
@@ -41,6 +42,11 @@ class ResearchEvent:
 
     def to_record(self) -> dict:
         row = asdict(self)
+        row["record_type"] = "CANDIDATE"
+        row["record_id"] = _record_id(
+            "CANDIDATE", self.episode_start_ts,
+            f"{self.expansion_ts}:{self.direction}",
+        )
         row["authority"] = dict(AUTHORITY)
         return row
 
@@ -50,6 +56,11 @@ class DetectionResult:
     events: tuple[ResearchEvent, ...]
     invalidations: tuple[dict, ...]
     authority: dict
+
+
+def _record_id(record_type: str, episode_start_ts: int, discriminator: str) -> str:
+    payload = f"cer-01.1.0|{record_type}|{episode_start_ts}|{discriminator}"
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 def _atr_before(atr_series: Sequence[float | None], end: int) -> float | None:
@@ -91,6 +102,7 @@ def detect_events(rows: Iterable[OHLCVBar | dict]) -> DetectionResult:
     atr_series = calculate_atr_series(bars, 14)
     events: list[ResearchEvent] = []
     invalidations: list[dict] = []
+    claimed_expansions: set[int] = set()
     i = 20
     while i < len(bars):
         ratio = _compression_ratio_at(bars, atr_series, i)
@@ -107,6 +119,7 @@ def detect_events(rows: Iterable[OHLCVBar | dict]) -> DetectionResult:
             continue
 
         start = i
+        episode_end = _end_of_compression_episode(bars, atr_series, start)
         expansion_idx = None
         direction = None
         boundary = None
@@ -132,8 +145,20 @@ def detect_events(rows: Iterable[OHLCVBar | dict]) -> DetectionResult:
                 "reason": "NO_EXPANSION_WITHIN_8_BARS" if complete_window else "EXPANSION_WINDOW_INCOMPLETE",
                 "status": "INVALIDATED" if complete_window else "CENSORED",
             })
-            i = _end_of_compression_episode(bars, atr_series, start) + 1
+            i = episode_end + 1
             continue
+
+        # A breakout candle belongs to one underlying event, even when two
+        # distinct compression episodes have overlapping forward windows.
+        if expansion_idx in claimed_expansions:
+            invalidations.append({
+                "episode_start_ts": bars[start].timestamp,
+                "reason": "DUPLICATE_UNDERLYING_BREAKOUT_EPISODE",
+                "status": "INVALIDATED",
+            })
+            i = episode_end + 1
+            continue
+        claimed_expansions.add(expansion_idx)
 
         retest_idx = None
         invalid = None
@@ -161,7 +186,7 @@ def detect_events(rows: Iterable[OHLCVBar | dict]) -> DetectionResult:
                 "reason": invalid or ("NO_RETEST_WITHIN_5_BARS" if complete_window else "RETEST_WINDOW_INCOMPLETE"),
                 "status": "INVALIDATED" if invalid is not None or complete_window else "CENSORED",
             })
-            i = max(expansion_idx + 1, _end_of_compression_episode(bars, atr_series, start) + 1)
+            i = episode_end + 1
             continue
 
         if retest_idx + 1 >= len(bars):
@@ -170,7 +195,7 @@ def detect_events(rows: Iterable[OHLCVBar | dict]) -> DetectionResult:
                 "reason": "ENTRY_CANDLE_UNAVAILABLE",
                 "status": "CENSORED",
             })
-            i = retest_idx + 1
+            i = episode_end + 1
             continue
         entry_bar = bars[retest_idx + 1]
         a = _atr_before(atr_series, retest_idx)
@@ -179,7 +204,7 @@ def detect_events(rows: Iterable[OHLCVBar | dict]) -> DetectionResult:
                 "episode_start_ts": bars[start].timestamp,
                 "reason": "ATR_UNAVAILABLE_AT_RETEST",
             })
-            i = max(retest_idx + 1, _end_of_compression_episode(bars, atr_series, start) + 1)
+            i = episode_end + 1
             continue
         retest = bars[retest_idx]
         stop = retest.low - 0.5 * a if direction == "LONG" else retest.high + 0.5 * a
@@ -190,7 +215,7 @@ def detect_events(rows: Iterable[OHLCVBar | dict]) -> DetectionResult:
                 "episode_start_ts": bars[start].timestamp,
                 "reason": "INVALID_RISK_GEOMETRY",
             })
-            i = max(retest_idx + 1, _end_of_compression_episode(bars, atr_series, start) + 1)
+            i = episode_end + 1
             continue
         target = entry + 2.0 * risk if direction == "LONG" else entry - 2.0 * risk
         events.append(ResearchEvent(
@@ -208,7 +233,7 @@ def detect_events(rows: Iterable[OHLCVBar | dict]) -> DetectionResult:
             risk=float(risk),
         ))
         # Consume this compression/breakout episode; no repeated event labels.
-        i = max(retest_idx + 1, _end_of_compression_episode(bars, atr_series, start) + 1)
+        i = episode_end + 1
 
     return DetectionResult(tuple(events), tuple(invalidations), dict(AUTHORITY))
 
@@ -238,15 +263,59 @@ def jsonl_record(event: ResearchEvent | dict) -> str:
     return json.dumps(row, sort_keys=True, separators=(",", ":"), allow_nan=False)
 
 
-def append_research_journal(path: str | Path, records: Iterable[ResearchEvent | dict]) -> int:
-    """Append deterministic records only to an explicitly supplied research path."""
+def detection_journal_records(result: DetectionResult) -> tuple[dict, ...]:
+    """Serialize every detected Candidate and every episode invalidation/censoring."""
+    rows: list[dict] = []
+    for event in result.events:
+        rows.append(event.to_record())
+    for item in result.invalidations:
+        row = dict(item)
+        episode_start = row.get("episode_start_ts")
+        reason = row.get("reason")
+        if not isinstance(episode_start, int) or not isinstance(reason, str) or not reason:
+            raise ValueError("invalid_invalidation_record")
+        status = row.get("status", "INVALIDATED")
+        if status not in ("INVALIDATED", "CENSORED"):
+            raise ValueError("invalid_invalidation_status")
+        row.update({
+            "schema": "hes.cer01.research_invalidation.v1",
+            "engine_version": ENGINE_VERSION,
+            "record_type": "INVALIDATION",
+            "record_id": _record_id("INVALIDATION", episode_start, reason),
+            "status": status,
+            "authority": dict(AUTHORITY),
+        })
+        rows.append(row)
+    rows.sort(key=lambda x: (x.get("episode_start_ts", 0), x["record_type"], x["record_id"]))
+    return tuple(rows)
+
+
+def append_detection_journal(path: str | Path, result: DetectionResult) -> int:
+    """Idempotently append all Candidates and invalidations to a research-only JSONL."""
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    lines = [jsonl_record(x) for x in records]
-    with target.open("a", encoding="utf-8", newline="\n") as handle:
-        for line in lines:
-            handle.write(line + "\n")
+    existing_ids: set[str] = set()
+    if target.exists():
+        with target.open("r", encoding="utf-8") as handle:
+            for line_number, line in enumerate(handle, start=1):
+                if not line.strip():
+                    continue
+                try:
+                    record = json.loads(line)
+                except json.JSONDecodeError as exc:
+                    raise ValueError(f"journal_corrupt_line:{line_number}") from exc
+                record_id = record.get("record_id") if isinstance(record, dict) else None
+                if not isinstance(record_id, str) or not record_id:
+                    raise ValueError(f"journal_record_id_missing:{line_number}")
+                existing_ids.add(record_id)
+    pending = [row for row in detection_journal_records(result) if row["record_id"] not in existing_ids]
+    lines = [json.dumps(row, sort_keys=True, separators=(",", ":"), allow_nan=False) for row in pending]
+    if lines:
+        with target.open("a", encoding="utf-8", newline="\\n") as handle:
+            for line in lines:
+                handle.write(line + "\\n")
     return len(lines)
+
 
 def resolve_event(event: ResearchEvent, future_bars: Sequence[OHLCVBar], max_bars: int = 32) -> dict:
     """Resolve at most 32 post-entry closed bars; preserve unresolved events as censored."""
