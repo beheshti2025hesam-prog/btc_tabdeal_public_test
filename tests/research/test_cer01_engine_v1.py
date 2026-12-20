@@ -212,7 +212,8 @@ def test_outcome_before_later_gap_is_not_censored():
 def test_gap_before_any_outcome_is_censored():
     event = sample_event()
     first = OHLCVBar(2700, 101, 102, 100, 101)
-    gap = OHLCVBar(2700 + 2 * 900, 101, 106, 100, 105)
-    result = resolve_event(event, [first, gap])
+    second = OHLCVBar(2700 + 900, 101, 102, 100, 101)
+    gap = OHLCVBar(2700 + 3 * 900, 101, 106, 100, 105)
+    result = resolve_event(event, [first, second, gap])
     assert result["outcome"] == "CENSORED"
     assert result["reason"] == "CANDLE_GAP"
