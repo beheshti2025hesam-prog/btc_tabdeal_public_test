@@ -12,6 +12,7 @@ Create an independent, reproducible outcome ledger for approved HES candidates u
 - Expected coverage: 175,296 15m, 43,824 1h, and 10,956 4h candles.
 - The builder combines official monthly Gate.io Spot deals through 2023-03 with the previously verified official Spot archive from 2023-04 through 2025-12.
 - Every input month/file and every output timeframe is SHA-256 checked. Duplicate or missing 15m bars fail the build.
+- Parser cross-check: January 2021's 2,976 candles matched the existing Gate.io candle series on OHLCV and trade-volume fields; two independent archive runs for May–September 2021 also matched exactly on OHLCV, taker volumes, and trade counts.
 
 ## Families eligible for ranking
 
