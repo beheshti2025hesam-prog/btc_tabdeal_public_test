@@ -270,9 +270,9 @@ def append_research_journal(path: str | Path, records: Iterable[ResearchEvent | 
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     lines = [jsonl_record(x) for x in records]
-    with target.open("a", encoding="utf-8", newline="\\n") as handle:
+    with target.open("a", encoding="utf-8", newline="\n") as handle:
         for line in lines:
-            handle.write(line + "\\n")
+            handle.write(line + "\n")
     return len(lines)
 
 
@@ -324,9 +324,9 @@ def append_detection_journal(path: str | Path, result: DetectionResult) -> int:
     pending = [row for row in detection_journal_records(result) if row["record_id"] not in existing_ids]
     lines = [json.dumps(row, sort_keys=True, separators=(",", ":"), allow_nan=False) for row in pending]
     if lines:
-        with target.open("a", encoding="utf-8", newline="\\n") as handle:
+        with target.open("a", encoding="utf-8", newline="\n") as handle:
             for line in lines:
-                handle.write(line + "\\n")
+                handle.write(line + "\n")
     return len(lines)
 
 
