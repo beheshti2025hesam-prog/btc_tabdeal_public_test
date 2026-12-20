@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Create an independent, reproducible outcome ledger for frozen HES strategy candidates using closed Gate.io Spot BTC_USDT candles. The evaluation is research-only and does not change Mother, Risk Gate, live candidate generation, journals, or execution.
+Create an independent, reproducible outcome ledger for approved HES candidates using closed Gate.io Spot BTC_USDT candles. Research only: no change to Mother, Risk Gate, live candidate generation, production journals, or execution.
 
 ## Dataset
 
@@ -13,21 +13,22 @@ Create an independent, reproducible outcome ledger for frozen HES strategy candi
 - The builder combines official monthly Gate.io Spot deals through 2023-03 with the previously verified official Spot archive from 2023-04 through 2025-12.
 - Every input month/file and every output timeframe is SHA-256 checked. Duplicate or missing 15m bars fail the build.
 
-## Candidate families evaluated
+## Families eligible for ranking
 
-1. trend_breakout: frozen Strategy V2 proposal plus causal market-structure confirmation.
-2. range_mean_reversion_v2: current Range V2 policy.
-3. range_sweep_reclaim: frozen research Range Sweep/Reclaim policy.
-4. range_band_reentry: frozen research Range Band Re-entry policy.
-5. indicator_strategy:trend_confirmation.
-6. indicator_strategy:momentum_breakout.
-7. indicator_strategy:range_mean_reversion.
+1. Range V2: range_mean_reversion_v2.
+2. Indicator V1: trend_confirmation.
+3. Indicator V1: momentum_breakout.
+4. Indicator V1: range_mean_reversion.
 
-The following are explicitly not ranked:
-- trend_pullback: no frozen, independently reproducible predicate.
-- combined_indicator: complete historical combined-rule and News context is unavailable.
+The 2021-01 through 2023-03 segment is replayed from candles with the frozen current-release predicates. For 2023-04 through 2025-12, the runner reuses the already frozen Indicator V1 candidate ledger and Range V2 candidate report, pins their hashes, checks their source-manifest identity, and revalidates Range V2 seeds under the stricter 32 bps candidate cost model.
 
-Each indicator variant has its own independence group. One variant does not suppress another variant's candidate.
+## Explicit exclusions
+
+- trend_breakout_v2: excluded because its strategy lock disables historical inputs/performance tuning. The lock is respected and is not bypassed.
+- HES R3: a perpetual/futures family; it requires its own historical mark-price and funding dataset and is not ranked against Spot candles.
+- Combined-with-Indicator: complete historical News and combined-rule evidence is unavailable.
+- Trend Pullback: no frozen, independently reproducible predicate.
+- Legacy Range Sweep/Reclaim and Range Band Re-entry: not in the current approved family manifest; not ranked.
 
 ## Outcome semantics
 
@@ -49,13 +50,13 @@ The comparison uses Tabdeal Professional Leverage as the execution-cost model an
 - The same product page states there is no hourly renewal fee and supports both long and short directions: [Professional Leverage product details](https://tabdeal.org/special-margin).
 - Existing HES read-only evidence also observed 10 bps per side across six fills. The account-specific fee tier is not independently verified.
 - Slippage: 5 bps per side is a stress assumption. Historical Tabdeal order-book depth and fill-level slippage are not available in this dataset.
-- Base comparison: 10 bps fee + 5 bps slippage per side = 30 bps round trip.
-- Conservative stress comparison: 11 bps fee + 5 bps slippage per side = 32 bps round trip.
+- Published-fee scenario: 10 bps fee + 5 bps slippage per side = 30 bps round trip.
+- Conservative stress scenario: 11 bps fee + 5 bps slippage per side = 32 bps round trip.
 - Per-trade BTC_USDT conversion cost is modeled as zero. Any initial fiat-to-USDT conversion spread or bank/deposit/withdrawal charge is outside this trade-level model.
 - Funding is modeled as zero for the documented Tabdeal Professional Leverage product because Tabdeal states that it does not charge an hourly renewal fee. Gate.io funding rates are not imported into Tabdeal PnL.
 - Baseline leverage is 1x. The product is cross-margin and documents 0.5% maintenance margin; liquidation is not simulated in this baseline. Any higher-leverage comparison requires a separate liquidation-aware replay.
 
-Because historical slippage and the account fee tier are not fully verified, the net-performance status remains UNVERIFIED_STRESS; results are provisional and cannot be accepted as a final performance claim.
+Because historical slippage and the account fee tier are not fully verified, net-performance status remains UNVERIFIED_STRESS. Results are provisional and cannot be accepted as a final performance claim.
 
 ## Statistical and sample-size gates
 
@@ -68,7 +69,7 @@ A family/variant is eligible for comparison only if it has:
 
 The report may show a provisional ordering under the 30 bps and 32 bps scenarios, but it must not declare a final winner while cost verification or sample gates fail. No thresholds are loosened to manufacture 100 trades.
 
-The 2021-01 through 2023-03 segment is reported separately because it was not present in the previously inspected 2023–2026 Spot replay. It is a retrospective historical holdout, not prospective live validation.
+The 2021-01 through 2023-03 segment was not present in the previously inspected 2023–2026 Spot replay. The 2023-04 through 2025-12 candidate ledgers were previously inspected; they are not untouched out-of-sample data. Neither segment is prospective live validation.
 
 ## Outputs
 
