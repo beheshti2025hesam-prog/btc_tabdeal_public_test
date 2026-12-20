@@ -77,7 +77,7 @@ def test_perpetual_requires_complete_funding_history_and_charges_directionally()
         }
     )
     assert complete["funding_cost_quote"] == 0.1
-    short = mod.evaluate_candidate(direction="SHORT"), [bar(0, h=101, l=95)], costs={
+    short = mod.evaluate_candidate(candidate(direction="SHORT"), [bar(0, h=101, l=95)], costs={
             **spot_costs(), "instrument_type": "PERPETUAL",
             "funding_coverage_complete": True,
             "funding_events": [{"timestamp": 1, "rate": 0.001}],
@@ -112,7 +112,7 @@ def test_cohort_deduplicates_ids_and_excludes_overlapping_positions():
     duplicate = candidate("first", "range", entry_ts=1800)
     later = candidate("later", "range", entry_ts=3600)
     bars = {
-        "first": [bar(0, h=105, l=99)],
+        "first": [bar(0), bar(900, h=105, l=99)],
         "overlap": [bar(900, h=105, l=99)],
         "later": [bar(3600, h=105, l=99)],
     }
