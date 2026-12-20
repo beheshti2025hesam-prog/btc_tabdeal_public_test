@@ -191,6 +191,19 @@ def summarize_group(rows: list[dict], *, minimum_positions: int = 100,
         "win_rate_95_ci_wilson": wilson_interval(wins, n),
         "mean_net_r": statistics.mean(net_r) if n else None,
         "median_net_r": statistics.median(net_r) if n else None,
+        "gross_win_rate": sum(float(row.get("gross_r", 0.0)) > 0 for row in resolved) / n if n else None,
+        "mean_gross_r": statistics.mean(float(row.get("gross_r", 0.0)) for row in resolved) if n else None,
+        "mean_cost_drag_r": statistics.mean(
+            float(row.get("gross_r", 0.0)) - float(row.get("net_r", 0.0)) for row in resolved
+        ) if n else None,
+        "gross_profit_factor": (
+            sum(float(row.get("gross_r", 0.0)) for row in resolved
+                if float(row.get("gross_r", 0.0)) > 0)
+            / abs(sum(float(row.get("gross_r", 0.0)) for row in resolved
+                      if float(row.get("gross_r", 0.0)) < 0))
+            if any(float(row.get("gross_r", 0.0)) < 0 for row in resolved)
+            else (None if not any(float(row.get("gross_r", 0.0)) > 0 for row in resolved) else "INF")
+        ),
         "net_r_95_ci_month_block_bootstrap": month_block_bootstrap_ci(resolved),
         "profit_factor_net": positive / negative if negative > 0 else (None if positive == 0 else "INF"),
         "max_drawdown_r": max_dd if n else None,
@@ -373,6 +386,15 @@ def main() -> None:
         **costs,
         "fee_bps_per_side": base_fee_bps,
         "fee_rate_status": "PUBLISHED_10BPS_ACCOUNT_TIER_UNVERIFIED",
+    }
+    fee_only_costs = {
+        **base_costs,
+        "slippage_bps_per_side": float(
+            cost_model["slippage"].get("zero_slippage_lower_bound_bps_per_side", 0.0)
+        ),
+        "slippage_status": cost_model["slippage"].get(
+            "zero_slippage_lower_bound_status", "THEORETICAL_FEE_ONLY_LOWER_BOUND"
+        ),
     }
     high_slippage_bps = float(cost_model["slippage"].get("high_sensitivity_bps_per_side", 10.0))
     high_slippage_costs = {
@@ -578,6 +600,10 @@ def main() -> None:
         candidates, candles_by_candidate, costs=base_costs,
         timeframe_seconds=900, max_bars=args.max_bars,
     )
+    cohort_fee_only = evaluator.evaluate_independent_cohort(
+        candidates, candles_by_candidate, costs=fee_only_costs,
+        timeframe_seconds=900, max_bars=args.max_bars,
+    )
     cohort_high_slippage = evaluator.evaluate_independent_cohort(
         candidates, candles_by_candidate, costs=high_slippage_costs,
         timeframe_seconds=900, max_bars=args.max_bars,
@@ -587,6 +613,8 @@ def main() -> None:
                 for row in cohort["evaluated"]]
     outcomes_base = [{**candidate_by_id.get(row.get("event_id"), {}), **row}
                      for row in cohort_base["evaluated"]]
+    outcomes_fee_only = [{**candidate_by_id.get(row.get("event_id"), {}), **row}
+                         for row in cohort_fee_only["evaluated"]]
     outcomes_high_slippage = [
         {**candidate_by_id.get(row.get("event_id"), {}), **row}
         for row in cohort_high_slippage["evaluated"]
@@ -595,14 +623,16 @@ def main() -> None:
                 for row in cohort["excluded"]]
     excluded_base = [{**candidate_by_id.get(row.get("event_id"), {}), **row}
                      for row in cohort_base["excluded"]]
+    excluded_fee_only = [{**candidate_by_id.get(row.get("event_id"), {}), **row}
+                         for row in cohort_fee_only["excluded"]]
     excluded_high = [{**candidate_by_id.get(row.get("event_id"), {}), **row}
                      for row in cohort_high_slippage["excluded"]]
     exclusion_signature = lambda rows: [
         (x.get("event_id"), x.get("reason")) for x in rows
     ]
-    if exclusion_signature(excluded) != exclusion_signature(excluded_base) or (
-        exclusion_signature(excluded) != exclusion_signature(excluded_high)
-    ):
+    if (exclusion_signature(excluded) != exclusion_signature(excluded_base)
+            or exclusion_signature(excluded) != exclusion_signature(excluded_fee_only)
+            or exclusion_signature(excluded) != exclusion_signature(excluded_high)):
         raise RuntimeError("COST_SCENARIOS_CHANGED_INDEPENDENT_COHORT")
     outcome_signature = lambda rows: [
         (x.get("event_id"), x.get("status"), x.get("outcome"), x.get("exit_timestamp"),
@@ -610,6 +640,7 @@ def main() -> None:
         for x in rows
     ]
     if (outcome_signature(outcomes) != outcome_signature(outcomes_base)
+            or outcome_signature(outcomes) != outcome_signature(outcomes_fee_only)
             or outcome_signature(outcomes) != outcome_signature(outcomes_high_slippage)):
         raise RuntimeError("COST_SCENARIOS_CHANGED_MARKET_OUTCOMES")
 
@@ -683,6 +714,7 @@ def main() -> None:
 
     metrics_stress = build_metrics(outcomes, True)
     metrics_base = build_metrics(outcomes_base, False)
+    metrics_fee_only = build_metrics(outcomes_fee_only, False)
     metrics_high_slippage = build_metrics(outcomes_high_slippage, False)
 
     def ranking(metrics):
@@ -698,6 +730,7 @@ def main() -> None:
 
     provisional_stress = ranking(metrics_stress)
     provisional_base = ranking(metrics_base)
+    provisional_fee_only = ranking(metrics_fee_only)
     provisional_high_slippage = ranking(metrics_high_slippage)
     accepted = [group for group, data in metrics_stress.items() if data["performance_accepted"]]
     family_candidate_counts = Counter(item["strategy_family_id"] for item in candidates)
@@ -720,6 +753,8 @@ def main() -> None:
     outcomes_sha = write_jsonl(args.output_dir / "outcomes_stress_32bps.jsonl", outcomes)
     outcomes_base_sha = write_jsonl(
         args.output_dir / "outcomes_published_fee_plus_slippage_30bps.jsonl", outcomes_base)
+    outcomes_fee_only_sha = write_jsonl(
+        args.output_dir / "outcomes_fee_only_lower_bound_20bps.jsonl", outcomes_fee_only)
     outcomes_high_slippage_sha = write_jsonl(
         args.output_dir / "outcomes_high_slippage_40bps.jsonl", outcomes_high_slippage)
     excluded_sha = write_jsonl(args.output_dir / "excluded.jsonl", excluded)
@@ -754,9 +789,11 @@ def main() -> None:
         },
         "metrics_by_independence_group_stress_32bps": metrics_stress,
         "metrics_by_independence_group_published_fee_plus_slippage_30bps": metrics_base,
+        "metrics_by_independence_group_fee_only_lower_bound_20bps": metrics_fee_only,
         "metrics_by_independence_group_high_slippage_40bps": metrics_high_slippage,
         "provisional_ranking_under_unverified_stress_costs_32bps": provisional_stress,
         "provisional_ranking_under_published_fee_plus_slippage_30bps": provisional_base,
+        "provisional_ranking_under_fee_only_lower_bound_20bps": provisional_fee_only,
         "provisional_ranking_under_high_slippage_40bps": provisional_high_slippage,
         "accepted_families": accepted,
         "final_winner": accepted[0] if accepted else None,
@@ -765,6 +802,7 @@ def main() -> None:
         "cost_model": cost_model,
         "costs_applied_stress_32bps": costs,
         "costs_applied_published_fee_plus_slippage_30bps": base_costs,
+        "costs_applied_fee_only_lower_bound_20bps": fee_only_costs,
         "costs_applied_high_slippage_40bps": high_slippage_costs,
         "methodology": {
             "approved_families_ranked": [
@@ -783,7 +821,7 @@ def main() -> None:
             "timeout": "close of final horizon candle",
             "position_independence": "one non-overlapping open position per family/variant independence group; different families are separate cohorts",
             "funding": "Tabdeal Professional Leverage no-hourly-renewal product model; no Gate.io funding rates imported",
-            "fee_and_slippage": "Published fee + 5 bps slippage per side = 30 bps round trip; stress fee 11 bps + 5 bps slippage per side = 32 bps; high-slippage sensitivity uses published 10 bps fee + 10 bps slippage per side = 40 bps. Slippage remains unverified.",
+            "fee_and_slippage": "Fee-only theoretical lower bound: published 10 bps fee per side and zero slippage = 20 bps round trip; published fee + 5 bps slippage per side = 30 bps; stress fee 11 bps + 5 bps slippage per side = 32 bps; high-slippage sensitivity uses published 10 bps fee + 10 bps slippage per side = 40 bps. The zero-slippage case is a lower bound, not an executable assumption.",
             "assumed_leverage": cost_model.get("leverage_assumption", 1.0),
             "liquidation_model": "NOT_SIMULATED_1X_BASELINE; official product is cross-margin with 0.5% maintenance margin; higher leverage requires a separate liquidation replay.",
             "statistical_validation": "Wilson 95% win-rate interval and 500-iteration month-block bootstrap 95% CI for mean net R",
@@ -815,6 +853,7 @@ def main() -> None:
             "candidates_sha256": candidates_sha,
             "outcomes_stress_32bps_sha256": outcomes_sha,
             "outcomes_base_30bps_sha256": outcomes_base_sha,
+            "outcomes_fee_only_20bps_sha256": outcomes_fee_only_sha,
             "outcomes_high_slippage_40bps_sha256": outcomes_high_slippage_sha,
             "excluded_sha256": excluded_sha,
         },
@@ -834,6 +873,7 @@ def main() -> None:
             for key, data in metrics_stress.items()
         },
         "provisional_ranking_stress": provisional_stress,
+        "provisional_ranking_fee_only": provisional_fee_only,
         "provisional_ranking_high_slippage": provisional_high_slippage,
         "final_winner": report["final_winner"],
         "report": str(report_path), "safety": report["safety"],
