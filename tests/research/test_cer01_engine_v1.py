@@ -5,7 +5,7 @@ import pytest
 
 from forward.universal_indicator_engine_v1 import OHLCVBar, calculate_atr_series, calculate_indicators, normalize_bars
 from research.cer01.engine import (
-    AUTHORITY, ResearchEvent, append_research_journal, detect_events, jsonl_record, resolve_bar, resolve_event,
+    AUTHORITY, DetectionResult, ResearchEvent, append_detection_journal, append_research_journal, detect_events, detection_journal_records, jsonl_record, resolve_bar, resolve_event,
 )
 
 
@@ -233,3 +233,36 @@ def test_left_censored_compression_does_not_seed_an_episode():
     result = detect_events(bars(40))
     assert result.events == ()
     assert result.invalidations == ()
+
+
+
+def test_detection_journal_persists_candidates_and_invalidations_idempotently(tmp_path):
+    event = sample_event()
+    result = DetectionResult(
+        events=(event,),
+        invalidations=(
+            {"episode_start_ts": 3600, "reason": "NO_EXPANSION_WITHIN_8_BARS", "status": "INVALIDATED"},
+            {"episode_start_ts": 4500, "reason": "RETEST_WINDOW_INCOMPLETE", "status": "CENSORED"},
+        ),
+        authority=dict(AUTHORITY),
+    )
+    records = detection_journal_records(result)
+    assert [row["record_type"] for row in records].count("CANDIDATE") == 1
+    assert [row["record_type"] for row in records].count("INVALIDATION") == 2
+    assert all(row["authority"] == AUTHORITY for row in records)
+    assert len({row["record_id"] for row in records}) == 3
+
+    path = tmp_path / "cer01" / "research.jsonl"
+    assert append_detection_journal(path, result) == 3
+    assert append_detection_journal(path, result) == 0
+    rows = [json.loads(line) for line in path.read_text().splitlines()]
+    assert len(rows) == 3
+    assert {row["status"] for row in rows if row["record_type"] == "INVALIDATION"} == {"INVALIDATED", "CENSORED"}
+
+
+def test_detection_journal_fails_closed_on_corrupt_existing_file(tmp_path):
+    path = tmp_path / "corrupt.jsonl"
+    path.write_text("{not-json}\\n")
+    result = DetectionResult(events=(sample_event(),), invalidations=(), authority=dict(AUTHORITY))
+    with pytest.raises(ValueError, match="journal_corrupt_line:1"):
+        append_detection_journal(path, result)
