@@ -52,6 +52,7 @@ The comparison uses Tabdeal Professional Leverage as the execution-cost model an
 - Slippage: 5 bps per side is a stress assumption. Historical Tabdeal order-book depth and fill-level slippage are not available in this dataset.
 - Published-fee scenario: 10 bps fee + 5 bps slippage per side = 30 bps round trip.
 - Conservative stress scenario: 11 bps fee + 5 bps slippage per side = 32 bps round trip.
+- High-slippage sensitivity: published 10 bps fee + 10 bps slippage per side = 40 bps round trip.
 - Per-trade BTC_USDT conversion cost is modeled as zero. Any initial fiat-to-USDT conversion spread or bank/deposit/withdrawal charge is outside this trade-level model.
 - Funding is modeled as zero for the documented Tabdeal Professional Leverage product because Tabdeal states that it does not charge an hourly renewal fee. Gate.io funding rates are not imported into Tabdeal PnL.
 - Baseline leverage is 1x. The product is cross-margin and documents 0.5% maintenance margin; liquidation is not simulated in this baseline. Any higher-leverage comparison requires a separate liquidation-aware replay.
@@ -67,7 +68,7 @@ A family/variant is eligible for comparison only if it has:
 - A month-block bootstrap 95% confidence interval for mean net R whose lower bound is above zero.
 - Verified execution costs before final acceptance.
 
-The report may show a provisional ordering under the 30 bps and 32 bps scenarios, but it must not declare a final winner while cost verification or sample gates fail. No thresholds are loosened to manufacture 100 trades.
+The report may show a provisional ordering under the 30 bps, 32 bps, and 40 bps scenarios, but it must not declare a final winner while cost verification or sample gates fail. No thresholds are loosened to manufacture 100 trades.
 
 The 2021-01 through 2023-03 segment was not present in the previously inspected 2023–2026 Spot replay. The 2023-04 through 2025-12 candidate ledgers were previously inspected; they are not untouched out-of-sample data. Neither segment is prospective live validation.
 
@@ -78,6 +79,7 @@ The runner writes only to the explicit research output directory:
 - candidates.jsonl
 - outcomes_published_fee_plus_slippage_30bps.jsonl
 - outcomes_stress_32bps.jsonl
+- outcomes_high_slippage_40bps.jsonl
 - excluded.jsonl
 - report.json
 
