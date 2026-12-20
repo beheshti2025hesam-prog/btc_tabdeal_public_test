@@ -66,24 +66,23 @@ class TabdealReadOnlyTransportV1:
                 "timestamp": trade.get("updated"),
             }
             record = parse_trade_frame(frame, as_of=self.as_of_provider())
+            import base64
+            record.update({
+                "raw_frame_sha256": raw_frame_sha256,
+                "raw_payload_b64": base64.b64encode(raw_bytes).decode("ascii"),
+                "received_at_utc": received_at,
+                "receive_monotonic_ns": received_monotonic_ns,
+                "sequence_field_path": "trade.sequence" if "sequence" in trade else None,
+                "sequence_value_type": type(trade.get("sequence")).__name__,
+            })
             if self.on_frame_metadata is not None:
-                sequence_value = trade.get("sequence")
-                safe_sequence_value = (
-                    sequence_value if type(sequence_value) is int
-                    or (type(sequence_value) is str and len(sequence_value) <= 64)
-                    else None
-                )
                 self.on_frame_metadata({
-                    "schema": "hes_transport_frame_fingerprint_v1",
+                    "schema": "hes_transport_frame_fingerprint_v2",
                     "raw_frame_sha256": raw_frame_sha256,
                     "received_at_utc": received_at,
                     "receive_monotonic_ns": received_monotonic_ns,
-                    "outer_keys": sorted(payload.keys()) if isinstance(payload, dict) else [],
-                    "trade_keys": sorted(trade.keys()),
                     "sequence_field_path": "trade.sequence" if "sequence" in trade else None,
-                    "sequence_value_type": type(sequence_value).__name__,
-                    "sequence_value": safe_sequence_value,
-                    "normalized_sequence": record.get("sequence"),
+                    "sequence_value_type": type(trade.get("sequence")).__name__,
                 })
             self.on_record(record)
             self.records_emitted += 1
