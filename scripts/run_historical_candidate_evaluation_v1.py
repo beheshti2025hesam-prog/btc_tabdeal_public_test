@@ -460,12 +460,12 @@ def main() -> None:
                     variant="range_v2_boundary_sweep_reclaim",
                     version=range_candidate.family_version + ":" + range_candidate.policy_version,
                     direction=range_candidate.direction, candidate_time=signal_time,
-                    entry=float(range_candidate.entry_reference),
+                    entry=next_open,
                     stop=float(range_candidate.stop_loss), target=float(range_candidate.take_profit),
                     regime="RANGE", reasons=list(range_candidate.reason_codes),
                     evaluation_manifest_sha=manifest_sha, source_manifest_sha=manifest_sha,
                     generation_method="REPLAYED_EARLY_2021_2023Q1_SEGMENT",
-                    entry_reference_type="SIGNAL_CLOSE",
+                    entry_reference_type="NEXT_OPEN",
                 )
                 if item:
                     candidates.append(item)
@@ -504,17 +504,24 @@ def main() -> None:
         if candidate is None or candidate.state != "RESEARCH_CANDIDATE":
             decision_counts["range_mean_reversion_v2"]["PRECOMPUTED_REVALIDATION_REJECT"] += 1
             continue
+        next_index = open_index.get(signal_time)
+        if next_index is None or next_index + 1 > len(r15):
+            raise ValueError(f"PRECOMPUTED_RANGE_NEXT_OPEN_MISSING:{seed['event_id']}")
+        actual_next_open = float(r15[next_index]["open"])
+        if not math.isclose(actual_next_open, float(seed["entry_next_15m_open"]),
+                            rel_tol=1e-9, abs_tol=1e-7):
+            raise ValueError(f"PRECOMPUTED_RANGE_ENTRY_PRICE_MISMATCH:{seed['event_id']}")
         item = make_candidate(
             event_id=str(seed["event_id"]), family="range_mean_reversion",
             group="range_mean_reversion_v2", variant="range_v2_boundary_sweep_reclaim",
             version=candidate.family_version + ":" + candidate.policy_version,
             direction=candidate.direction, candidate_time=signal_time,
-            entry=float(candidate.entry_reference), stop=float(candidate.stop_loss),
+            entry=actual_next_open, stop=float(candidate.stop_loss),
             target=float(candidate.take_profit), regime="RANGE",
             reasons=list(candidate.reason_codes),
             evaluation_manifest_sha=manifest_sha, source_manifest_sha=precomputed_source_manifest_sha,
             generation_method="PRECOMPUTED_RANGE_V2_SEED_REVALIDATED_AT_32BPS",
-            entry_reference_type="SIGNAL_CLOSE",
+            entry_reference_type="NEXT_OPEN",
         )
         if item:
             candidates.append(item)
