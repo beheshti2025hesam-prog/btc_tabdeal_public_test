@@ -265,14 +265,19 @@ def resolve_event(event: ResearchEvent, future_bars: Sequence[OHLCVBar], max_bar
     ordered = normalize_bars(future_bars[:32])
     if not ordered or ordered[0].timestamp != event.entry_ts:
         return {"outcome": "CENSORED", "reason": "ENTRY_BAR_MISSING"}
-    if len(ordered) > 1:
-        step = ordered[1].timestamp - ordered[0].timestamp
-        if step not in (TIMEFRAME_SECONDS, TIMEFRAME_MILLISECONDS):
-            raise ValueError("unsupported_15m_timestamp_unit")
-        for idx in range(1, len(ordered)):
-            if ordered[idx].timestamp - ordered[idx - 1].timestamp != step:
-                return {"outcome": "CENSORED", "reason": "CANDLE_GAP"}
+    step = None
     for index, bar in enumerate(ordered, start=1):
+        if index == 1:
+            if bar.timestamp != event.entry_ts:
+                return {"outcome": "CENSORED", "reason": "ENTRY_BAR_MISSING"}
+        else:
+            delta = bar.timestamp - ordered[index - 2].timestamp
+            if step is None:
+                step = delta
+                if step not in (TIMEFRAME_SECONDS, TIMEFRAME_MILLISECONDS):
+                    raise ValueError("unsupported_15m_timestamp_unit")
+            elif delta != step:
+                return {"outcome": "CENSORED", "reason": "CANDLE_GAP"}
         resolved = resolve_bar(event.direction, event.stop, event.target, bar)
         if resolved is not None:
             move = (resolved["fill"] - event.entry) if event.direction == "LONG" else (event.entry - resolved["fill"])
