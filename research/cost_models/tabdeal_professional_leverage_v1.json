@@ -1,0 +1,37 @@
+{
+  "schema": "hes_historical_execution_cost_model_v1",
+  "execution_venue": "TABDEAL",
+  "market": "BTC_USDT_PERPETUAL_FUTURES",
+  "product": "PROFESSIONAL_LEVERAGE",
+  "instrument_type": "PERPETUAL",
+  "fee": {
+    "observed_fee_bps_per_side": 10,
+    "observed_fill_count": 6,
+    "account_fee_tier_verified": false,
+    "official_product_fee_bps_per_side": 10,
+    "stress_fee_bps_per_side": 11,
+    "status": "UNVERIFIED_STRESS",
+    "evidence": "Existing HES read-only Tabdeal FAPI fee evidence: six fills at 10 bps per side; fee tier not independently verified."
+  },
+  "slippage": {
+    "stress_bps_per_side": 5,
+    "historical_tabdeal_orderbook_or_fill_slippage_available": false,
+    "status": "UNVERIFIED_STRESS"
+  },
+  "funding": {
+    "model": "NO_HOURLY_RENEWAL_FEE",
+    "rate": 0,
+    "status": "NOT_APPLICABLE_TO_DOCUMENTED_PROFESSIONAL_LEVERAGE_PRODUCT",
+    "evidence": "Tabdeal Professional Leverage product documentation states no hourly renewal fee. Do not import Gate.io funding rates into Tabdeal execution costs."
+  },
+  "currency_conversion": {
+    "bps_per_side": 0,
+    "status": "NOT_APPLICABLE_TO_BTC_USDT_PER_TRADE",
+    "note": "Initial fiat-to-USDT conversion/spread, if any, is outside the per-trade BTC_USDT execution model and must be modeled separately if capital is funded in fiat."
+  },
+  "round_trip_stress_cost_bps": 32,
+  "net_performance_eligible": false,
+  "research_only": true,
+  "execution_enabled": false,
+  "orders_placed": false
+}
