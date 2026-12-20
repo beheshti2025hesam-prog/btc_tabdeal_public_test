@@ -173,6 +173,7 @@ def build_signal(
     atr_values: Sequence[float | None],
     *,
     range_bounds: tuple[float, float] | None = None,
+    price_arrays: tuple[Sequence[float], Sequence[float], Sequence[float], Sequence[float]] | None = None,
 ) -> dict | None:
     """Build a frozen signal at a closed 15m bar; no entry or outcome is inferred."""
     if hypothesis_id not in HYPOTHESES:
@@ -186,10 +187,13 @@ def build_signal(
     if atr is None or not math.isfinite(float(atr)) or atr <= 0:
         return None
 
-    closes = [float(row["close"]) for row in rows_15m]
-    opens = [float(row["open"]) for row in rows_15m]
-    highs = [float(row["high"]) for row in rows_15m]
-    lows = [float(row["low"]) for row in rows_15m]
+    if price_arrays is None:
+        closes = [float(row["close"]) for row in rows_15m]
+        opens = [float(row["open"]) for row in rows_15m]
+        highs = [float(row["high"]) for row in rows_15m]
+        lows = [float(row["low"]) for row in rows_15m]
+    else:
+        closes, opens, highs, lows = price_arrays
     direction = spec["direction"]
 
     if hypothesis_id == "BULL-STRUCTURE-01":
@@ -338,6 +342,12 @@ def iter_split_events(
     if len(atr_values) != len(rows_15m):
         raise ValueError("ATR_LENGTH_MISMATCH")
     decision_times = [int(label.decision_time) for label in regime_labels]
+    price_arrays = (
+        [float(row["close"]) for row in rows_15m],
+        [float(row["open"]) for row in rows_15m],
+        [float(row["high"]) for row in rows_15m],
+        [float(row["low"]) for row in rows_15m],
+    )
     if any(b <= a for a, b in zip(decision_times, decision_times[1:])):
         raise ValueError("REGIME_DECISION_TIMES_NOT_STRICTLY_INCREASING")
     split_start_index = bisect_left(
@@ -390,6 +400,7 @@ def iter_split_events(
         signal = build_signal(
             hypothesis_id, rows_15m, index, regime, atr_values,
             range_bounds=range_bounds,
+            price_arrays=price_arrays,
         )
         if signal is None:
             yield {**event_base, "reason": "PATTERN_NOT_PRESENT"}, None, None
