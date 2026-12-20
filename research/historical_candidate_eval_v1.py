@@ -128,11 +128,11 @@ def evaluate_candidate(
     instrument, fee_bps, slip_bps, conversion_bps = _validate_costs(costs)
     bars = _bars(candle_rows[:max_bars], timeframe_seconds)
     if not bars or bars[0].timestamp != entry_ts:
-        return {"schema": SCHEMA, "event_id": event_id, "status": "CENSORED", "reason": "ENTRY_CANDLE_MISSING", **AUTHORITY}
+        return {"schema": SCHEMA, "event_id": event_id, "strategy_family_id": family_id, "status": "CENSORED", "reason": "ENTRY_CANDLE_MISSING", **AUTHORITY}
     funding_events = costs.get("funding_events")
     if instrument == "PERPETUAL":
         if costs.get("funding_coverage_complete") is not True or not isinstance(funding_events, list):
-            return {"schema": SCHEMA, "event_id": event_id, "status": "UNSCORABLE", "reason": "FUNDING_HISTORY_INCOMPLETE", **AUTHORITY}
+            return {"schema": SCHEMA, "event_id": event_id, "strategy_family_id": family_id, "status": "UNSCORABLE", "reason": "FUNDING_HISTORY_INCOMPLETE", **AUTHORITY}
     else:
         funding_events = []
     resolved = None
@@ -144,7 +144,7 @@ def evaluate_candidate(
             exit_ts, bars_held = bar.timestamp, index
             break
     if resolved is None:
-        return {"schema": SCHEMA, "event_id": event_id, "status": "CENSORED", "reason": "HORIZON_UNRESOLVED", "bars_observed": len(bars), **AUTHORITY}
+        return {"schema": SCHEMA, "event_id": event_id, "strategy_family_id": family_id, "status": "CENSORED", "reason": "HORIZON_UNRESOLVED", "bars_observed": len(bars), **AUTHORITY}
     outcome, exit_price = resolved
     signed_move = exit_price - entry if direction == "LONG" else entry - exit_price
     gross_pnl = signed_move * quantity
@@ -217,12 +217,16 @@ def evaluate_independent_cohort(
             continue
         bars = candles_by_candidate.get(event_id)
         if bars is None:
-            scored.append({"event_id": event_id, "status": "UNSCORABLE", "reason": "CANDLES_MISSING"})
+            scored.append({"event_id": event_id, "strategy_family_id": family, "status": "UNSCORABLE", "reason": "CANDLES_MISSING"})
+            last_exit_by_family[family] = int(candidate["entry_timestamp"]) + (max_bars - 1) * timeframe_seconds
             continue
         result = evaluate_candidate(candidate, bars, costs=costs, timeframe_seconds=timeframe_seconds, max_bars=max_bars)
         scored.append(result)
         if result.get("status") == "RESOLVED":
             last_exit_by_family[family] = int(result["exit_timestamp"])
+        else:
+            # Unknown or censored duration reserves the full maximum horizon.
+            last_exit_by_family[family] = int(candidate["entry_timestamp"]) + (max_bars - 1) * timeframe_seconds
     counts: dict[str, int] = {}
     for row in scored:
         family = row.get("strategy_family_id") or next((c.get("strategy_family_id") for c in rows if (c.get("candidate_event_id") or c.get("event_id")) == row.get("event_id")), "UNKNOWN")
