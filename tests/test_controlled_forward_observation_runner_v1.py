@@ -15,6 +15,16 @@ from forward.controlled_forward_observation_runner_v1 import (
 )
 
 
+def raw_record(seq, price="100"):
+    raw = json.dumps({"trade": {"sequence": seq, "price": price}}, sort_keys=True).encode("utf-8")
+    return {
+        "symbol": "BTC_USDT", "price": price, "amount": "0.1", "side": "buy",
+        "sequence": seq, "timestamp": "2026-10-07T13:00:00Z",
+        "raw_frame_sha256": hashlib.sha256(raw).hexdigest(),
+        "raw_payload_b64": base64.b64encode(raw).decode("ascii"),
+        "received_at_utc": "2026-10-07T13:00:01+00:00",
+        "receive_monotonic_ns": 1,
+    }
 def signed_gate_kwargs(tmp_path: Path):
     """Build real synthetic Ed25519 evidence; never use a boolean as proof."""
     running_commit = subprocess.run(
@@ -120,7 +130,7 @@ def test_runner_uses_transport_and_writes_observation(tmp_path: Path):
         started_at=datetime(2026, 10, 7, 13, 1, tzinfo=timezone.utc)
     )
     assert result.status == "WAITING"
-    assert result.reason == "INSUFFICIENT_CLOSED_CANDLES"
+    assert result.reason == "RAW_MESSAGES_CAPTURED_NO_SEQUENCE_DERIVED_CANDLES"
     assert session.exists()
     session_record = json.loads(session.read_text(encoding="utf-8").splitlines()[0])
     evidence = session_record["sequence_contract_evidence"]
