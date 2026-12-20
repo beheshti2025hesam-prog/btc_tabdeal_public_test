@@ -136,11 +136,17 @@ def main():
         "all_loaded_candles_closed": True,
         "gaps_or_duplicates": 0,
     }
+    runner_sha = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+    evaluation_bundle_sha = hashlib.sha256(
+        "|".join((sde_sha, regime_sha, historical_sha, runner_sha)).encode("utf-8")
+    ).hexdigest()
     code_audit = {
         "sde_evaluator_sha256": sde_sha,
         "regime_labeler_sha256": regime_sha,
         "regime_policy_sha256": labeler.policy_sha256,
         "shared_historical_evaluator_sha256": historical_sha,
+        "runner_sha256": runner_sha,
+        "evaluation_bundle_sha256": evaluation_bundle_sha,
         "preregistration_sha256": PREREG_HASHES,
     }
 
@@ -162,7 +168,9 @@ def main():
                     split_name=split_name, split_start=split_start,
                     split_end_exclusive=split_end,
                     preregistration_sha256=PREREG_HASHES[hypothesis_id],
-                    evaluator_sha256=sde_sha,
+                    evaluator_sha256=evaluation_bundle_sha,
+                    candle_15m_slice_sha256=slice15_sha,
+                    candle_4h_slice_sha256=slice4h_sha,
                 ):
                     write_jsonl(event_stream, event)
                     counts[f"status:{event['status']}"] += 1
@@ -205,8 +213,11 @@ def main():
                         "hypothesis_id": hypothesis_id,
                         "split": split_name,
                         "preregistration_sha256": PREREG_HASHES[hypothesis_id],
-                        "evaluator_sha256": sde_sha,
+                        "evaluator_sha256": evaluation_bundle_sha,
+                        "runner_sha256": runner_sha,
                         "data_manifest_sha256": manifest_sha,
+                        "candle_15m_slice_sha256": slice15_sha,
+                        "candle_4h_slice_sha256": slice4h_sha,
                         "regime_policy_sha256": labeler.policy_sha256,
                     }
                     outcomes.append(enriched)
