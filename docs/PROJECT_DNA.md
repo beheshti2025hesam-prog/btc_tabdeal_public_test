@@ -68,3 +68,25 @@ Local full Restic same-host restore and Dropbox compact-core remote restore are 
 ## Strategy-family activation boundary
 
 Strategy families may be enabled for a dedicated PAPER_SHADOW candidate lane without being activated for live decisions. Trend-family candidates must pass the existing independent market-structure/confirmation and risk gates, the current news veto, and the closed-candle data contract. The legacy indicator-family Range variant is not admitted to Mother candidates; Range v2 remains RESEARCH_ONLY_NOT_PROMOTED until its own evidence gate passes. Shadow activation never grants decision authority, risk-gate bypass, execution, orders, or capital mutation. Live policy/ruleset activation remains a separate evidence-backed promotion decision.
+
+
+## Menu-led and simple UX extension — accepted 2026-12-20
+
+This extends (and does not replace) the existing HES minimalist visual identity policy.
+
+- **Menu-led navigation:** organize the product around clear primary navigation and meaningful grouped menus/tabs. Users must reach every major capability directly without relying on long, page-wide scrolling. Scrolling remains acceptable inside a selected workspace, chart, table or detail view; it must not be the primary information architecture.
+- **Simple, intuitive UX:** keep primary screens calm and uncluttered; use concise labels, clear hierarchy, predictable interactions and progressive disclosure. Avoid duplicate controls, dense paragraphs, ambiguous icons, competing panels and unnecessary navigation depth.
+- **Five mandatory pillars:** title-led, icon-led, chart-led, menu-led, and simple UX. Benchmark the clarity and information density of leading analytics products such as CoinGlass without copying their branding or assuming every screen needs every chart.
+- **Preserve capability:** no existing HES panel, route, agent, strategy, market view, risk control, journal, evidence, data-quality status or operational capability may be removed merely to simplify the interface. Move advanced material into clearly discoverable detail views while retaining its evidence and access path.
+- **Safety visibility:** Mother’s final decision, NO_TRADE, Risk Gate vetoes, stale/invalid data, uncertainty and source freshness must remain prominent and must never be hidden behind menus or visual polish.
+- **Responsive consistency:** the same navigation model and Design System must work on mobile, tablet and desktop, including Persian RTL and LTR languages. Use a compact/drawer menu where appropriate on narrow screens, without making important destinations hard to discover.
+- **Priority:** P1 product workstream; schedule early, immediately after protecting the active P0 trading-evidence, capital-protection and security blockers. First inventory the actual deployed dashboard and current navigation/scroll behavior, then implement the smallest safe navigation/UX slice using existing components and charting. Preserve the approved HES brand baseline.
+- **Acceptance:** every major section is reachable from primary navigation; no long landing-page scroll is required to discover core functions; key states are understandable at a glance; detailed evidence remains reachable; mobile/desktop and RTL/LTR checks pass; no capability, backend contract, strategy/risk logic, journal semantics or execution permission regresses.
+- **Status:** ACCEPTED / HIGH-PRIORITY ROADMAP — NOT YET COMPLETE. Do not mark complete until the actual implementation, exact-head visual/regression tests, review and controlled-release evidence pass.
+
+### Execution sequence
+1. UX0 — inspect the live/deployed dashboard, exact source revision, route inventory, current navigation, scroll depth, shared components and existing UX candidate/PRs; reuse before rebuilding.
+2. UX1 — map all existing capabilities into a shallow, menu-led information architecture; preserve every route and permission boundary.
+3. UX2 — refine concise headings, semantic icons, chart selection and progressive-disclosure details using the existing shared Design System.
+4. UX3 — validate all major sections, mobile/tablet/desktop, Persian RTL/LTR, accessibility, chart empty/error/stale states and no-overflow behavior.
+5. UX4 — run exact-head browser and full regression tests, compare screenshots against the locked HES visual baseline, review the diff, then use the controlled release/rollback process. No deployment or trading authority change is implied.
