@@ -1,0 +1,37 @@
+name: CER-01 isolated research tests
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "research/cer01/**"
+      - "tests/research/test_cer01_engine_v1.py"
+      - "forward/universal_indicator_engine_v1.py"
+      - ".github/workflows/cer01-research-tests.yml"
+  push:
+    branches:
+      - "research/cer-01-engine-v1-20261220"
+    paths:
+      - "research/cer01/**"
+      - "tests/research/test_cer01_engine_v1.py"
+      - "forward/universal_indicator_engine_v1.py"
+      - ".github/workflows/cer01-research-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  cer01-unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout isolated research branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install test runner
+        run: python -m pip install --upgrade pip pytest
+      - name: Run CER-01 focused tests
+        run: python -m pytest -q tests/research/test_cer01_engine_v1.py
