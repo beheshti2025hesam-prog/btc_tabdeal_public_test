@@ -407,6 +407,9 @@ def main() -> None:
         j1 = bisect.bisect_right(close1, signal_time) - 1
         j4 = bisect.bisect_right(close4, signal_time) - 1
         if j1 < 219 or j4 < 219:
+            for variant in indicator_family.VARIANTS:
+                decision_counts["indicator_strategy:" + variant]["INSUFFICIENT_WARMUP"] += 1
+            decision_counts["range_mean_reversion_v2"]["INSUFFICIENT_WARMUP"] += 1
             continue
 
         s15 = indicator_snapshot("15m", i)
