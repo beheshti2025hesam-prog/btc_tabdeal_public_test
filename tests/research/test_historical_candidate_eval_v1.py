@@ -229,3 +229,13 @@ def test_indicator_variants_have_separate_independence_cohorts():
         "indicator_strategy:trend_confirmation": 1,
     }
     assert report["excluded"] == []
+
+
+def test_canonical_open_time_candle_rows_are_accepted():
+    rows = [
+        {"open_time": 0, "open": 101, "high": 102, "low": 99, "close": 101},
+        {"open_time": 900, "open": 101, "high": 105, "low": 100, "close": 104},
+    ]
+    prepared = mod.prepare_next_open_candidate(signal_record(), rows)
+    assert prepared["status"] == "READY"
+    assert prepared["candidate"]["entry"] == 101
