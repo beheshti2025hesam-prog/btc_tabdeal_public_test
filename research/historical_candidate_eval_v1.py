@@ -144,6 +144,14 @@ def prepare_next_open_candidate(
     prepared = {
         "candidate_event_id": event_id,
         "strategy_family_id": family_id,
+        "independence_group_id": candidate_record.get("independence_group_id", family_id),
+        "strategy_variant_id": candidate_record.get("strategy_variant_id"),
+        "strategy_family_version": candidate_record.get("strategy_family_version"),
+        "market_regime": candidate_record.get("market_regime"),
+        "symbol": candidate_record.get("symbol", "BTC_USDT"),
+        "timeframe": candidate_record.get("timeframe", "15m"),
+        "source": candidate_record.get("source", "gateio_public_spot"),
+        "data_manifest_sha256": candidate_record.get("data_manifest_sha256"),
         "direction": direction,
         "entry_timestamp": signal_time,
         "entry": entry,
@@ -203,15 +211,25 @@ def evaluate_candidate(
         funding_events = []
     resolved = None
     exit_ts = None
+    exit_candle_open_time = None
     bars_held = 0
     for index, bar in enumerate(bars, start=1):
         resolved = _resolve(direction, stop, target, bar)
         if resolved:
-            exit_ts, bars_held = bar.timestamp, index
+            exit_candle_open_time = bar.timestamp
+            exit_ts, bars_held = bar.timestamp + timeframe_seconds, index
             break
     if resolved is None:
-        return {"schema": SCHEMA, "event_id": event_id, "strategy_family_id": family_id, "status": "CENSORED", "reason": "HORIZON_UNRESOLVED", "bars_observed": len(bars), **AUTHORITY}
-    outcome, exit_price = resolved
+        if len(bars) < max_bars:
+            return {"schema": SCHEMA, "event_id": event_id, "strategy_family_id": family_id,
+                    "independence_group_id": candidate.get("independence_group_id", family_id),
+                    "status": "CENSORED", "reason": "HORIZON_UNRESOLVED",
+                    "bars_observed": len(bars), **AUTHORITY}
+        outcome, exit_price = "TIMEOUT", bars[-1].close
+        exit_candle_open_time = bars[-1].timestamp
+        exit_ts, bars_held = bars[-1].timestamp + timeframe_seconds, max_bars
+    else:
+        outcome, exit_price = resolved
     signed_move = exit_price - entry if direction == "LONG" else entry - exit_price
     gross_pnl = signed_move * quantity
     entry_notional, exit_notional = entry * quantity, exit_price * quantity
@@ -233,9 +251,16 @@ def evaluate_candidate(
     net_pnl = gross_pnl - total_cost
     return {
         "schema": SCHEMA, "event_id": event_id, "candidate_event_id": event_id,
-        "strategy_family_id": family_id, "status": "RESOLVED",
-        "outcome": outcome, "direction": direction, "entry_timestamp": entry_ts,
-        "exit_timestamp": exit_ts, "entry_price": entry, "exit_price": exit_price,
+        "strategy_family_id": family_id,
+        "independence_group_id": candidate.get("independence_group_id", family_id),
+        "strategy_variant_id": candidate.get("strategy_variant_id"),
+        "strategy_family_version": candidate.get("strategy_family_version"),
+        "market_regime": candidate.get("market_regime"),
+        "symbol": candidate.get("symbol", "BTC_USDT"), "timeframe": candidate.get("timeframe", "15m"),
+        "status": "RESOLVED", "outcome": outcome, "direction": direction,
+        "entry_timestamp": entry_ts, "exit_timestamp": exit_ts,
+        "exit_candle_open_time": exit_candle_open_time,
+        "entry_price": entry, "exit_price": exit_price,
         "quantity": quantity, "gross_pnl_quote": gross_pnl,
         "fee_cost_quote": fee_cost, "slippage_cost_quote": slippage_cost,
         "conversion_cost_quote": conversion_cost, "funding_cost_quote": funding_cost,
@@ -289,14 +314,15 @@ def evaluate_independent_cohort(
             excluded.append({"event_id": event_id, "reason": "MISSING_FAMILY_ID"})
             continue
         signal_time = _signal_time(candidate)
-        previous_exit = last_exit_by_family.get(family)
+        group_id = candidate.get("independence_group_id", family)
+        previous_exit = last_exit_by_family.get(group_id)
         if previous_exit is not None and signal_time <= previous_exit:
             excluded.append({"event_id": event_id, "reason": "OVERLAPPING_POSITION_WITHIN_FAMILY"})
             continue
         bars = candles_by_candidate.get(event_id)
         if bars is None:
             scored.append({"event_id": event_id, "strategy_family_id": family, "status": "UNSCORABLE", "reason": "CANDLES_MISSING"})
-            last_exit_by_family[family] = signal_time + (max_bars - 1) * timeframe_seconds
+            last_exit_by_family[group_id] = signal_time + (max_bars - 1) * timeframe_seconds
             continue
         if "entry_timestamp" in candidate:
             prepared = {"status": "READY", "candidate": candidate, "candles": bars,
@@ -306,10 +332,12 @@ def evaluate_independent_cohort(
             prepared = prepare_next_open_candidate(candidate, bars, timeframe_seconds=timeframe_seconds, max_bars=max_bars)
         if prepared.get("status") != "READY":
             scored.append({"schema": SCHEMA, "event_id": event_id, "strategy_family_id": family,
+                           "independence_group_id": group_id,
+                           "strategy_variant_id": candidate.get("strategy_variant_id"),
                            "status": prepared.get("status"), "reason": prepared.get("reason"),
                            "entry_semantics": prepared.get("entry_semantics"), **AUTHORITY})
             if prepared.get("reason") in ("NEXT_OPEN_CANDLE_MISSING", "CANDLES_MISSING"):
-                last_exit_by_family[family] = signal_time + (max_bars - 1) * timeframe_seconds
+                last_exit_by_family[group_id] = signal_time + (max_bars - 1) * timeframe_seconds
             continue
         result = evaluate_candidate(prepared["candidate"], prepared["candles"], costs=costs,
                                     timeframe_seconds=timeframe_seconds, max_bars=max_bars)
@@ -318,17 +346,22 @@ def evaluate_independent_cohort(
         result["entry_semantics"] = prepared.get("entry_semantics")
         scored.append(result)
         if result.get("status") == "RESOLVED":
-            last_exit_by_family[family] = int(result["exit_timestamp"])
+            last_exit_by_family[group_id] = int(result["exit_timestamp"])
         else:
             # Unknown or censored duration reserves the full maximum horizon.
-            last_exit_by_family[family] = signal_time + (max_bars - 1) * timeframe_seconds
+            last_exit_by_family[group_id] = signal_time + (max_bars - 1) * timeframe_seconds
     counts: dict[str, int] = {}
+    group_counts: dict[str, int] = {}
     for row in scored:
-        family = row.get("strategy_family_id") or next((c.get("strategy_family_id") for c in rows if (c.get("candidate_event_id") or c.get("event_id")) == row.get("event_id")), "UNKNOWN")
-        counts[family] = counts.get(family, 0) + (1 if row.get("status") == "RESOLVED" else 0)
+        family_id = row.get("strategy_family_id") or "UNKNOWN"
+        group_id = row.get("independence_group_id") or family_id
+        resolved = 1 if row.get("status") == "RESOLVED" else 0
+        counts[family_id] = counts.get(family_id, 0) + resolved
+        group_counts[group_id] = group_counts.get(group_id, 0) + resolved
     return {
         "schema": SCHEMA, "evaluated": scored, "excluded": excluded,
         "resolved_count_by_family": counts,
+        "resolved_count_by_independence_group": group_counts,
         "minimum_independent_positions": 100,
         "target_window_utc": ["2021-01-01T00:00:00Z", "2026-01-01T00:00:00Z"],
         "authority": dict(AUTHORITY),
