@@ -179,12 +179,15 @@ def test_split_event_stream_records_no_trade_reason_for_every_bar():
         "BULL-STRUCTURE-01", rows15, rows4h, labels, [1.0]*len(rows15),
         split_name="TEST", split_start=0, split_end_exclusive=792000,
         preregistration_sha256="pre", evaluator_sha256="eval",
+        candle_15m_slice_sha256="slice15", candle_4h_slice_sha256="slice4h",
     ))
     assert len(events) == 878
     assert all(candidate is None and bars is None for _, candidate, bars in events)
     assert all(event["status"] == "NO_TRADE" for event, _, _ in events)
     assert all(event["reason"] == "REGIME_NOT_BULL" for event, _, _ in events)
     assert all(event["research_only"] is True for event, _, _ in events)
+    assert all(event["candle_15m_slice_sha256"] == "slice15" for event, _, _ in events)
+    assert all(event["candle_4h_slice_sha256"] == "slice4h" for event, _, _ in events)
 
 
 def test_holm_keeps_underpowered_hypothesis_in_declared_family():
