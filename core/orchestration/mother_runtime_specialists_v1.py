@@ -390,8 +390,14 @@ class LiveMarketContextV1:
             return {"status": "INVALID"}
         return dict(value) if isinstance(value, Mapping) else {"status": "INVALID"}
 
-    def paper_execution_gate(self) -> dict[str, Any]:
-        if self.paper_gate is not None:
+    def paper_execution_gate(
+        self,
+        candidate: Mapping[str, Any] | None = None,
+        *,
+        confirmation_state: str | None = None,
+        risk_state: str | None = None,
+    ) -> dict[str, Any]:
+        if candidate is None and self.paper_gate is not None:
             return self.paper_gate
         try:
             data = self.load()
@@ -421,6 +427,26 @@ class LiveMarketContextV1:
             )
             policy = self._read_activation_map(self.root / "forward/strategy_policy_v2_activation.json")
             ruleset = self._read_activation_map(self.root / "forward/strategy_policy_v2_ruleset.json")
+            # A candidate passed by Mother takes precedence. Bind the Paper
+            # readiness check to that exact selected result and its central gate
+            # states; never accidentally check a different legacy/lane proposal.
+            if isinstance(candidate, Mapping):
+                gate_proposal_decision = candidate.get("direction", "NO_TRADE")
+                gate_confirmation_state = confirmation_state or "NOT_EVALUATED"
+                gate_risk_state = risk_state or "NOT_EVALUATED"
+            else:
+                lane = self.family_paper_lane if isinstance(self.family_paper_lane, Mapping) else {}
+                selected_lane_candidate = lane.get("selected_candidate")
+                if isinstance(selected_lane_candidate, Mapping):
+                    lane_confirmation = selected_lane_candidate.get("confirmation", {})
+                    lane_risk = selected_lane_candidate.get("risk", {})
+                    gate_proposal_decision = selected_lane_candidate.get("direction", "NO_TRADE")
+                    gate_confirmation_state = lane_confirmation.get("state", "NOT_EVALUATED") if isinstance(lane_confirmation, Mapping) else "NOT_EVALUATED"
+                    gate_risk_state = lane_risk.get("state", "NOT_EVALUATED") if isinstance(lane_risk, Mapping) else "NOT_EVALUATED"
+                else:
+                    gate_proposal_decision = proposal.decision if proposal else "NO_TRADE"
+                    gate_confirmation_state = confirmation.state if confirmation else "NOT_EVALUATED"
+                    gate_risk_state = risk.state if risk else "NOT_EVALUATED"
             result = PaperExecutionGateV1().evaluate(
                 policy=policy,
                 ruleset=ruleset,
@@ -430,15 +456,17 @@ class LiveMarketContextV1:
                 clock_safe=clock_safe,
                 health_safe=health_safe,
                 recovery_safe=self.recovery_evidence.get("status") == "VERIFIED",
-                proposal_decision=proposal.decision if proposal else "NO_TRADE",
-                confirmation_state=confirmation.state if confirmation else "NOT_EVALUATED",
-                risk_state=risk.state if risk else "NOT_EVALUATED",
+                proposal_decision=gate_proposal_decision,
+                confirmation_state=gate_confirmation_state,
+                risk_state=gate_risk_state,
                 precision_entry_ready=self.precision_1m.get("status") == "READY",
                 execution_enabled=False,
                 historical_inputs_allowed=False,
                 future_outcomes_allowed=False,
             )
-            self.paper_gate = result.as_dict()
+            computed_gate = result.as_dict()
+            self.paper_gate = computed_gate
+            return computed_gate
         except Exception as exc:
             self.paper_gate = {
                 "schema": "hes.paper_execution_gate.v1",
@@ -806,10 +834,11 @@ class DecisionSpecialistV1:
         self.market = market
 
     def evaluate(self, context: Mapping[str, Any]) -> AgentResult:
-        decision = self.market.ensure_final_gate()
-        decision["paper_execution_gate"] = self.market.paper_execution_gate()
+        # Resolve the lane first so the Paper gate evaluates the same selected
+        # candidate that Mother is about to arbitrate, not a legacy proposal.
         lane_builder = getattr(self.market, "ensure_family_paper_lane", None)
         lane = lane_builder(context.get("news_context")) if callable(lane_builder) else {}
+        decision = self.market.ensure_final_gate()
         arbitration_builder = getattr(self.market, "ensure_mother_family_arbitration", None)
         arbitration = (
             arbitration_builder(context) if callable(arbitration_builder)
@@ -821,12 +850,35 @@ class DecisionSpecialistV1:
         decision["mother_family_arbitration"] = arbitration
         decision["strategy_family_paper_lane"] = lane
         arbitration_reasons = arbitration_decision.get("reason_codes", [])
+        packet = arbitration.get("arbitration_input", {}) if isinstance(arbitration, Mapping) else {}
+        selected_hash = arbitration_decision.get("selected_family_result_sha256")
+        family_rows = packet.get("family_results", []) if isinstance(packet, Mapping) else []
+        selected_for_gate = next((row for row in family_rows
+                                  if isinstance(row, Mapping) and row.get("result_sha256") == selected_hash), None)
+        gate_evidence = arbitration_decision.get("gate_evidence", {}) if isinstance(arbitration_decision, Mapping) else {}
+        confirmation_gate = gate_evidence.get("confirmation", {}) if isinstance(gate_evidence, Mapping) else {}
+        risk_gate = gate_evidence.get("risk", {}) if isinstance(gate_evidence, Mapping) else {}
         if decision_class == "PAPER_CANDIDATE":
-            packet = arbitration.get("arbitration_input", {}) if isinstance(arbitration, Mapping) else {}
-            selected_hash = arbitration_decision.get("selected_family_result_sha256")
-            family_rows = packet.get("family_results", []) if isinstance(packet, Mapping) else []
-            selected = next((row for row in family_rows
-                             if isinstance(row, Mapping) and row.get("result_sha256") == selected_hash), None)
+            paper_gate = self.market.paper_execution_gate(
+                candidate=selected_for_gate if isinstance(selected_for_gate, Mapping) else {},
+                confirmation_state=confirmation_gate.get("status") if isinstance(confirmation_gate, Mapping) else None,
+                risk_state=risk_gate.get("status") if isinstance(risk_gate, Mapping) else None,
+            )
+        else:
+            paper_gate = self.market.paper_execution_gate()
+        decision["paper_execution_gate"] = paper_gate
+        if decision_class == "PAPER_CANDIDATE" and not (
+            isinstance(paper_gate, Mapping)
+            and paper_gate.get("status") == "READY"
+            and paper_gate.get("ready") is True
+        ):
+            decision_class = "BLOCKED"
+            arbitration_reasons = list(dict.fromkeys([
+                "MOTHER_PAPER_EXECUTION_GATE_NOT_READY",
+                *(item for item in arbitration_reasons if isinstance(item, str)),
+            ]))
+        if decision_class == "PAPER_CANDIDATE":
+            selected = selected_for_gate
             if selected is None:
                 decision_class = "BLOCKED"
                 arbitration_reasons = ["MOTHER_SELECTED_FAMILY_RESULT_UNAVAILABLE"]

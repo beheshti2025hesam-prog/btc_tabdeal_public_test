@@ -467,6 +467,197 @@ class MotherRuntimeSpecialistsTests(TestCase):
         self.assertEqual(result, lane_result)
         self.assertFalse(observer["candidate_generation_authorized"])
 
+    def test_paper_execution_gate_uses_selected_lane_candidate_gates(self):
+        market = runtime.LiveMarketContextV1(data_root=self.temp.name, observed_at=self.now)
+        market._loaded = True
+        market.market_input = self.data
+        market.structure = {"status": "OBSERVED", "regime": "UPTREND"}
+        market.proposal = SimpleNamespace(decision="NO_TRADE")
+        market.confirmation_bundle = {"confirmation": SimpleNamespace(state="UNCONFIRMED")}
+        market.risk_bundle = {"risk": SimpleNamespace(state="RISK_REJECTED")}
+        market.precision_1m = {"status": "READY"}
+        market.recovery_evidence = {"status": "VERIFIED"}
+        market.family_paper_lane = {
+            "selected_candidate": {
+                "direction": "SHORT",
+                "confirmation": {"state": "CONFIRMED_SHORT"},
+                "risk": {"state": "RISK_APPROVED"},
+            }
+        }
+        captured = {}
+        class Gate:
+            def evaluate(self, **kwargs):
+                captured.update(kwargs)
+                return SimpleNamespace(as_dict=lambda: {
+                    "schema": "hes.paper_execution_gate.v1", "status": "READY",
+                    "ready": True, "execution_enabled": False, "orders_placed": False,
+                })
+        with patch.object(runtime, "PaperExecutionGateV1", Gate):
+            result = market.paper_execution_gate()
+        self.assertEqual(result["status"], "READY")
+        self.assertEqual(captured["proposal_decision"], "SHORT")
+        self.assertEqual(captured["confirmation_state"], "CONFIRMED_SHORT")
+        self.assertEqual(captured["risk_state"], "RISK_APPROVED")
+        self.assertFalse(result["execution_enabled"])
+        self.assertFalse(result["orders_placed"])
+
+    def test_paper_execution_gate_binds_exact_arbitrated_candidate_not_other_lane_candidate(self):
+        market = runtime.LiveMarketContextV1(data_root=self.temp.name, observed_at=self.now)
+        market._loaded = True
+        market.market_input = self.data
+        market.structure = {"status": "OBSERVED", "regime": "UPTREND"}
+        market.proposal = SimpleNamespace(decision="NO_TRADE")
+        market.confirmation_bundle = {"confirmation": SimpleNamespace(state="UNCONFIRMED")}
+        market.risk_bundle = {"risk": SimpleNamespace(state="RISK_REJECTED")}
+        market.precision_1m = {"status": "READY"}
+        market.recovery_evidence = {"status": "VERIFIED"}
+        market.family_paper_lane = {
+            "selected_candidate": {
+                "direction": "SHORT",
+                "confirmation": {"state": "CONFIRMED_SHORT"},
+                "risk": {"state": "RISK_APPROVED"},
+            }
+        }
+        captured = {}
+        class Gate:
+            def evaluate(self, **kwargs):
+                captured.update(kwargs)
+                return SimpleNamespace(as_dict=lambda: {
+                    "schema": "hes.paper_execution_gate.v1", "status": "READY",
+                    "ready": True, "execution_enabled": False, "orders_placed": False,
+                })
+        with patch.object(runtime, "PaperExecutionGateV1", Gate):
+            result = market.paper_execution_gate(
+                candidate={"direction": "LONG"},
+                confirmation_state="CONFIRMED_LONG", risk_state="RISK_APPROVED",
+            )
+        self.assertEqual(result["status"], "READY")
+        self.assertEqual(captured["proposal_decision"], "LONG")
+        self.assertEqual(captured["confirmation_state"], "CONFIRMED_LONG")
+        self.assertEqual(captured["risk_state"], "RISK_APPROVED")
+
+    def test_mother_never_reports_paper_candidate_when_paper_gate_not_ready(self):
+        family_result = {
+            "result_sha256": "f" * 64, "direction": "LONG",
+            "geometry": {"entry": 100.0, "stop_loss": 98.0,
+                         "take_profit": 106.0, "rr": 3.0},
+        }
+        arbitration = {
+            "status": "READY",
+            "arbitration_input": {"family_results": [family_result]},
+            "decision": {
+                "decision_class": "PAPER_CANDIDATE",
+                "selected_family_result_sha256": "f" * 64,
+                "reason_codes": ["UNIQUE_AUTHORIZED_CANDIDATE_PASSED_ALL_MOTHER_GATES"],
+                "gate_evidence": {
+                    "confirmation": {"status": "CONFIRMED_LONG"},
+                    "risk": {"status": "RISK_APPROVED"},
+                },
+            },
+        }
+        class Market:
+            def ensure_family_paper_lane(self, news):
+                return {"selected_candidate": {"direction": "LONG"}}
+            def ensure_final_gate(self):
+                return {"decision": "NO_TRADE", "direction": "NONE", "reasons": [],
+                        "execution_enabled": False, "orders_placed": False}
+            def paper_execution_gate(self, candidate=None, *, confirmation_state=None, risk_state=None):
+                self.paper_gate_args = (candidate, confirmation_state, risk_state)
+                return {"status": "BLOCKED", "ready": False,
+                        "reason_codes": ["RECOVERY_UNSAFE"],
+                        "execution_enabled": False, "orders_placed": False}
+            def ensure_mother_family_arbitration(self, context):
+                return arbitration
+            def batch_refs(self): return ()
+        market = Market()
+        result = runtime.DecisionSpecialistV1(market).evaluate({"news_context": {"status": "READY"}})
+        self.assertEqual(market.paper_gate_args, (family_result, "CONFIRMED_LONG", "RISK_APPROVED"))
+        self.assertEqual(result.payload["decision"], "NO_TRADE")
+        self.assertEqual(result.payload["direction"], "NONE")
+        self.assertEqual(result.payload["mother_family_decision_class"], "BLOCKED")
+        self.assertIn("MOTHER_PAPER_EXECUTION_GATE_NOT_READY", result.payload["reasons"])
+        self.assertFalse(result.payload["execution_enabled"])
+        self.assertFalse(result.payload["orders_placed"])
+
+    def test_mother_never_reports_paper_candidate_when_paper_gate_unknown(self):
+        family_result = {
+            "result_sha256": "e" * 64, "direction": "SHORT",
+            "geometry": {"entry": 100.0, "stop_loss": 102.0,
+                         "take_profit": 94.0, "rr": 3.0},
+        }
+        arbitration = {
+            "status": "READY",
+            "arbitration_input": {"family_results": [family_result]},
+            "decision": {
+                "decision_class": "PAPER_CANDIDATE",
+                "selected_family_result_sha256": "e" * 64,
+                "reason_codes": ["UNIQUE_AUTHORIZED_CANDIDATE_PASSED_ALL_MOTHER_GATES"],
+                "gate_evidence": {
+                    "confirmation": {"status": "CONFIRMED_SHORT"},
+                    "risk": {"status": "RISK_APPROVED"},
+                },
+            },
+        }
+        class Market:
+            def ensure_family_paper_lane(self, news):
+                return {"selected_candidate": {"direction": "SHORT"}}
+            def ensure_final_gate(self):
+                return {"decision": "NO_TRADE", "direction": "NONE", "reasons": [],
+                        "execution_enabled": False, "orders_placed": False}
+            def paper_execution_gate(self, candidate=None, *, confirmation_state=None, risk_state=None):
+                return {"status": "UNKNOWN", "ready": False,
+                        "execution_enabled": False, "orders_placed": False}
+            def ensure_mother_family_arbitration(self, context):
+                return arbitration
+            def batch_refs(self): return ()
+        result = runtime.DecisionSpecialistV1(Market()).evaluate({"news_context": {"status": "READY"}})
+        self.assertEqual(result.payload["decision"], "NO_TRADE")
+        self.assertEqual(result.payload["mother_family_decision_class"], "BLOCKED")
+        self.assertIn("MOTHER_PAPER_EXECUTION_GATE_NOT_READY", result.payload["reasons"])
+        self.assertFalse(result.payload["execution_enabled"])
+        self.assertFalse(result.payload["orders_placed"])
+
+    def test_mother_accepts_arbitrated_candidate_only_when_paper_gate_ready(self):
+        family_result = {
+            "result_sha256": "f" * 64, "direction": "LONG",
+            "geometry": {"entry": 100.0, "stop_loss": 98.0,
+                         "take_profit": 106.0, "rr": 3.0},
+        }
+        arbitration = {
+            "status": "READY",
+            "arbitration_input": {"family_results": [family_result]},
+            "decision": {
+                "decision_class": "PAPER_CANDIDATE",
+                "selected_family_result_sha256": "f" * 64,
+                "reason_codes": ["UNIQUE_AUTHORIZED_CANDIDATE_PASSED_ALL_MOTHER_GATES"],
+                "gate_evidence": {
+                    "confirmation": {"status": "CONFIRMED_LONG"},
+                    "risk": {"status": "RISK_APPROVED"},
+                },
+            },
+        }
+        class Market:
+            def ensure_family_paper_lane(self, news):
+                return {"selected_candidate": {"direction": "LONG"}}
+            def ensure_final_gate(self):
+                return {"decision": "NO_TRADE", "direction": "NONE", "reasons": [],
+                        "execution_enabled": False, "orders_placed": False}
+            def paper_execution_gate(self, candidate=None, *, confirmation_state=None, risk_state=None):
+                self.paper_gate_args = (candidate, confirmation_state, risk_state)
+                return {"status": "READY", "ready": True,
+                        "execution_enabled": False, "orders_placed": False}
+            def ensure_mother_family_arbitration(self, context):
+                return arbitration
+            def batch_refs(self): return ()
+        market = Market()
+        result = runtime.DecisionSpecialistV1(market).evaluate({"news_context": {"status": "READY"}})
+        self.assertEqual(market.paper_gate_args, (family_result, "CONFIRMED_LONG", "RISK_APPROVED"))
+        self.assertEqual(result.payload["decision"], "LONG")
+        self.assertEqual(result.payload["mother_family_decision_class"], "PAPER_CANDIDATE")
+        self.assertEqual(result.payload["entry"], 100.0)
+        self.assertFalse(result.payload["execution_enabled"])
+        self.assertFalse(result.payload["orders_placed"])
+
 if __name__ == "__main__":
     import unittest
     unittest.main()
