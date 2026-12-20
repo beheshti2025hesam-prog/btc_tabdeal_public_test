@@ -153,7 +153,7 @@ def prepare_next_open_candidate(
     return {
         "status": "READY", "candidate": prepared, "candles": candle_rows[index:],
         "signal_timestamp": signal_time, "reference_entry": reference_entry,
-        "entry_price": entry, "entry_gap_pct": (entry / reference_entry - 1.0) * 100.0,
+        "entry_price": entry, "entry_gap_pct": round((entry / reference_entry - 1.0) * 100.0, 10),
         "entry_semantics": "NEXT_CONTIGUOUS_15M_OPEN_AFTER_CLOSED_SIGNAL",
         **AUTHORITY,
     }
