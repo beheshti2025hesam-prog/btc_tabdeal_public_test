@@ -2,7 +2,7 @@ name: SDE causal regime labeler tests
 
 on:
   pull_request:
-    branches: [main]
+    branches: [research/sde-01-discovery-charter-v1-20261220]
     paths:
       - "research/sde_causal_regime_labeler_v1.py"
       - "tests/research/test_sde_causal_regime_labeler_v1.py"
@@ -17,6 +17,9 @@ on:
     paths:
       - "research/sde_causal_regime_labeler_v1.py"
       - "tests/research/test_sde_causal_regime_labeler_v1.py"
+      - "research/sde_causal_regime_labeler_v2.py"
+      - "tests/research/test_sde_causal_regime_labeler_v2.py"
+      - "docs/research/SDE_REGIME_LABELER_02_FROZEN_POLICY_V2_2026-12-20.md"
       - "docs/research/SDE_REGIME_LABELER_01_FROZEN_POLICY_V1_2026-12-20.md"
       - ".github/workflows/sde-regime-labeler-tests.yml"
 
