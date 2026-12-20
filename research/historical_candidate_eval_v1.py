@@ -93,13 +93,78 @@ def _resolve(direction: str, stop: float, target: float, bar: Bar) -> tuple[str,
     return None
 
 
+
+def prepare_next_open_candidate(
+    candidate_record: Mapping,
+    candle_rows: Sequence[Mapping],
+    *,
+    timeframe_seconds: int = 900,
+) -> dict:
+    """Convert a closed-candle signal into a next-contiguous-open executable entry.
+
+    HES candidate_time is the signal candle close time. The candle opening at that
+    timestamp is the first permissible fill; the signal candle close is not a fill.
+    If that next open has already crossed TP or SL, the candidate is not entered.
+    """
+    event_id = candidate_record.get("candidate_event_id") or candidate_record.get("event_id")
+    family_id = candidate_record.get("strategy_family_id")
+    direction = candidate_record.get("direction")
+    signal_time = candidate_record.get("candidate_time")
+    if signal_time is None:
+        signal_time = candidate_record.get("input_15m_close_time")
+    if not isinstance(event_id, str) or not event_id or not isinstance(family_id, str) or not family_id:
+        return {"status": "UNSCORABLE", "reason": "CANDIDATE_ID_OR_FAMILY_MISSING", **AUTHORITY}
+    if direction not in ("LONG", "SHORT") or signal_time is None:
+        return {"status": "UNSCORABLE", "reason": "DIRECTION_OR_SIGNAL_TIME_MISSING", **AUTHORITY}
+    try:
+        signal_time = int(signal_time)
+        stop = _finite_positive(candidate_record.get("stop_loss"), "stop_loss")
+        target = _finite_positive(candidate_record.get("take_profit"), "take_profit")
+        reference_entry = _finite_positive(candidate_record.get("entry"), "reference_entry")
+        quantity = _finite_positive(candidate_record.get("quantity", 1.0), "quantity")
+        bars = _bars(candle_rows, timeframe_seconds)
+    except (ValueError, KeyError, TypeError) as exc:
+        return {"status": "UNSCORABLE", "reason": str(exc), **AUTHORITY}
+    index = next((i for i, bar in enumerate(bars) if bar.timestamp == signal_time), None)
+    if index is None:
+        return {"status": "CENSORED", "reason": "NEXT_OPEN_CANDLE_MISSING", "event_id": event_id, **AUTHORITY}
+    entry_bar = bars[index]
+    entry = entry_bar.open
+    if direction == "LONG":
+        if entry <= stop:
+            return {"status": "UNSCORABLE", "reason": "ENTRY_GAP_THROUGH_STOP", "event_id": event_id, **AUTHORITY}
+        if entry >= target:
+            return {"status": "UNSCORABLE", "reason": "ENTRY_GAP_THROUGH_TARGET", "event_id": event_id, **AUTHORITY}
+    else:
+        if entry >= stop:
+            return {"status": "UNSCORABLE", "reason": "ENTRY_GAP_THROUGH_STOP", "event_id": event_id, **AUTHORITY}
+        if entry <= target:
+            return {"status": "UNSCORABLE", "reason": "ENTRY_GAP_THROUGH_TARGET", "event_id": event_id, **AUTHORITY}
+    prepared = {
+        "candidate_event_id": event_id,
+        "strategy_family_id": family_id,
+        "direction": direction,
+        "entry_timestamp": signal_time,
+        "entry": entry,
+        "stop_loss": stop,
+        "take_profit": target,
+        "quantity": quantity,
+    }
+    return {
+        "status": "READY", "candidate": prepared, "candles": candle_rows[index:],
+        "signal_timestamp": signal_time, "reference_entry": reference_entry,
+        "entry_price": entry, "entry_gap_pct": (entry / reference_entry - 1.0) * 100.0,
+        "entry_semantics": "NEXT_CONTIGUOUS_15M_OPEN_AFTER_CLOSED_SIGNAL",
+        **AUTHORITY,
+    }
+
 def evaluate_candidate(
     candidate: Mapping,
     candle_rows: Sequence[Mapping],
     *,
     costs: Mapping,
     timeframe_seconds: int = 900,
-    max_bars: int = 32,
+    max_bars: int = 96,
 ) -> dict:
     """Score one immutable candidate against closed OHLC bars and explicit cost inputs.
 
@@ -194,7 +259,9 @@ def evaluate_independent_cohort(
     Independence is per family/symbol stream, not a claim of statistical independence
     between correlated market regimes or different families.
     """
-    rows = sorted(candidates, key=lambda x: (int(x["entry_timestamp"]), str(x.get("candidate_event_id") or x.get("event_id") or "")))
+    def _signal_time(row):
+        return int(row.get("entry_timestamp", row.get("candidate_time", row.get("input_15m_close_time", 0))))
+    rows = sorted(candidates, key=lambda x: (_signal_time(x), str(x.get("candidate_event_id") or x.get("event_id") or "")))
     seen: set[str] = set()
     last_exit_by_family: dict[str, int] = {}
     scored, excluded = [], []
@@ -211,22 +278,40 @@ def evaluate_independent_cohort(
         if not isinstance(family, str) or not family:
             excluded.append({"event_id": event_id, "reason": "MISSING_FAMILY_ID"})
             continue
+        signal_time = _signal_time(candidate)
         previous_exit = last_exit_by_family.get(family)
-        if previous_exit is not None and int(candidate["entry_timestamp"]) <= previous_exit:
+        if previous_exit is not None and signal_time <= previous_exit:
             excluded.append({"event_id": event_id, "reason": "OVERLAPPING_POSITION_WITHIN_FAMILY"})
             continue
         bars = candles_by_candidate.get(event_id)
         if bars is None:
             scored.append({"event_id": event_id, "strategy_family_id": family, "status": "UNSCORABLE", "reason": "CANDLES_MISSING"})
-            last_exit_by_family[family] = int(candidate["entry_timestamp"]) + (max_bars - 1) * timeframe_seconds
+            last_exit_by_family[family] = signal_time + (max_bars - 1) * timeframe_seconds
             continue
-        result = evaluate_candidate(candidate, bars, costs=costs, timeframe_seconds=timeframe_seconds, max_bars=max_bars)
+        if "entry_timestamp" in candidate:
+            prepared = {"status": "READY", "candidate": candidate, "candles": bars,
+                        "reference_entry": candidate.get("entry"), "entry_price": candidate.get("entry"),
+                        "entry_semantics": "EXPLICIT_ENTRY_FILL"}
+        else:
+            prepared = prepare_next_open_candidate(candidate, bars, timeframe_seconds=timeframe_seconds)
+        if prepared.get("status") != "READY":
+            scored.append({"schema": SCHEMA, "event_id": event_id, "strategy_family_id": family,
+                           "status": prepared.get("status"), "reason": prepared.get("reason"),
+                           "entry_semantics": prepared.get("entry_semantics"), **AUTHORITY})
+            if prepared.get("reason") in ("NEXT_OPEN_CANDLE_MISSING", "CANDLES_MISSING"):
+                last_exit_by_family[family] = signal_time + (max_bars - 1) * timeframe_seconds
+            continue
+        result = evaluate_candidate(prepared["candidate"], prepared["candles"], costs=costs,
+                                    timeframe_seconds=timeframe_seconds, max_bars=max_bars)
+        result["reference_entry"] = prepared.get("reference_entry")
+        result["entry_gap_pct"] = prepared.get("entry_gap_pct", 0.0)
+        result["entry_semantics"] = prepared.get("entry_semantics")
         scored.append(result)
         if result.get("status") == "RESOLVED":
             last_exit_by_family[family] = int(result["exit_timestamp"])
         else:
             # Unknown or censored duration reserves the full maximum horizon.
-            last_exit_by_family[family] = int(candidate["entry_timestamp"]) + (max_bars - 1) * timeframe_seconds
+            last_exit_by_family[family] = signal_time + (max_bars - 1) * timeframe_seconds
     counts: dict[str, int] = {}
     for row in scored:
         family = row.get("strategy_family_id") or next((c.get("strategy_family_id") for c in rows if (c.get("candidate_event_id") or c.get("event_id")) == row.get("event_id")), "UNKNOWN")
