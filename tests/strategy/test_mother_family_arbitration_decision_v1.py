@@ -51,6 +51,7 @@ def _gates():
         {"upstream_state": "CONFIRMED_LONG", "reason_codes": []},
         {"upstream_state": "RISK_APPROVED", "reason_codes": []},
         {"status": "READY"},
+        {"ready": True, "status": "READY", "reason_codes": []},
     )
 
 
@@ -64,7 +65,7 @@ def _run(results, gates=None, *, bind_candidate_gates=True):
             gate.setdefault("input_manifest_sha256", HASH)
     return arbitrate_mother_family_results_v1(
         _batch(results), news_context=news, confirmation=confirmation,
-        risk=risk, precision=precision,
+        risk=risk, precision=precision, paper_execution_gate=paper_gate,
     )
 
 
@@ -86,7 +87,11 @@ def test_each_mother_gate_vetoes_a_candidate(failed):
     gates = list(_gates())
     index = {"news": 0, "confirmation": 1, "risk": 2, "precision": 3, "paper_execution": 4}[failed]
     gates[index] = dict(gates[index])
-    if failed == "paper_execution":\n        gates[index]["ready"] = False\n        gates[index]["status"] = "BLOCKED"\n    else:\n        gates[index]["status" if failed in ("news", "precision") else "upstream_state"] = "BLOCKED"
+    if failed == "paper_execution":\n        gates[index]["ready"] = False\n        gates[index]["status"] = "BLOCKED"\n    else:\n        if failed == "paper_execution":
+        gates[index]["ready"] = False
+        gates[index]["status"] = "BLOCKED"
+    else:
+        gates[index]["status" if failed in ("news", "precision") else "upstream_state"] = "BLOCKED"
     output = _run([_result("trend_confirmation", state="CANDIDATE", authorized=True)], tuple(gates))
     assert output["decision"]["decision_class"] == "BLOCKED"
     assert output["decision"]["selected_family_result_sha256"] is None
