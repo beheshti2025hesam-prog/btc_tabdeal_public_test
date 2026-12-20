@@ -1,0 +1,210 @@
+{
+  "schema": "hes.sde_wave01_results.v1",
+  "run_id": "sde_wave01_v1_20261220_run02",
+  "run_status": "COMPLETED_RESEARCH_ONLY",
+  "output_path": "/opt/hes-trade-agent/data/research/sde_wave01_v1_20261220_run02",
+  "completed_at_utc": "2026-12-20",
+  "data": {
+    "source": "Gate.io official Spot BTC_USDT",
+    "manifest_sha256": "62f9e8303f71f814913a32370be986692f0dc5cdadf8be24ea5b04c92f0ebfab",
+    "window_utc": [
+      "2021-01-01",
+      "2024-12-31"
+    ],
+    "rows_15m": 140256,
+    "rows_4h": 8766,
+    "slice_sha256_15m": "84718b745bd4d371142f70ab971dcdbc294d2e387867ef86cbd56f930476f46e",
+    "slice_sha256_4h": "424b1f8a2f65420be010d40ed6dd141a4d002ede7c4caf90dbfce6de176ef1ab",
+    "full_15m_file_sha256": "f19f98f929791a3c4e3bb975a7388099aa57f0c436a254d580ffb3976f7c30b0",
+    "full_4h_file_sha256": "80d51a713af7457df1500db302690cd050b297aa5053129cfb79dc6f525292ae",
+    "2025_candles_read": false,
+    "2025_candles_scored": false,
+    "gaps_or_duplicates": 0
+  },
+  "code": {
+    "sde_evaluator_sha256": "4b6ca79c0f6bbfbba0b3c8d34404a6b4fdbe60546be474c21eca15cbf5e6c594",
+    "regime_labeler_sha256": "e8166509c6b5a3a0af027047378ec5b3edde88b16c69a6f666b8e8661efff0e2",
+    "regime_policy_sha256": "fd7bb65c5264d6739b7ced53b80833a0b86b92568be65f324f1d7191937ebcb4",
+    "shared_historical_evaluator_sha256": "d7792b72dff72090e406def09c1f13da8366b4542c8877460ce958da296c4e4c",
+    "runner_sha256": "efdf63b24ec93c44f9852ac6e51ccfdac2adfcaac0d6fb6e38539f2c386ebe9e",
+    "evaluation_bundle_sha256": "34f9a638d62fbd3d042923b5b1235eb79b92a674de56fba7d72b040b7eea8167",
+    "preregistration_sha256": {
+      "BULL-STRUCTURE-01": "cbfc5eb4bd706b5e349cb5c85efd294cf2d333a5f073d29100a7aa50898ed595",
+      "BEAR-STRUCTURE-01": "3be5a746f8b4e272418f47e9254274573ff4b09010a3c4f5f636191bc47483ec",
+      "RANGE-STRUCTURE-01": "0205bec67d22bd43b35c73e6b59f75b602c5687156f4028c0c32b315431080f4"
+    }
+  },
+  "splits": {
+    "2024": {
+      "BULL-STRUCTURE-01": {
+        "candidates": 229,
+        "resolved": 190,
+        "win_rate": 0.3315789474,
+        "win_rate_wilson_95": [
+          0.2685586272,
+          0.4012746459
+        ],
+        "mean_gross_r": 0.0452401375,
+        "mean_net_r_20bps": -0.6728017845,
+        "mean_net_r_32bps": -1.1036269377,
+        "net_pf_32bps": 0.2383055921,
+        "bootstrap_ci_95_32bps": [
+          -1.4803201678,
+          -0.7482847885
+        ],
+        "holm_adjusted_p": 1,
+        "decision": "REJECT"
+      },
+      "BEAR-STRUCTURE-01": {
+        "candidates": 72,
+        "resolved": 63,
+        "win_rate": 0.2857142857,
+        "win_rate_wilson_95": [
+          0.1890319199,
+          0.4070271657
+        ],
+        "mean_gross_r": -0.0733655177,
+        "mean_net_r_20bps": -0.7392817348,
+        "mean_net_r_32bps": -1.1388314651,
+        "net_pf_32bps": 0.1823191935,
+        "bootstrap_ci_95_32bps": [
+          -1.6258589019,
+          -0.6120512614
+        ],
+        "holm_adjusted_p": 1,
+        "decision": "INSUFFICIENT_EVIDENCE"
+      },
+      "RANGE-STRUCTURE-01": {
+        "candidates": 52,
+        "resolved": 27,
+        "win_rate": 0.2592592593,
+        "win_rate_wilson_95": [
+          0.1317037456,
+          0.4467857131
+        ],
+        "mean_gross_r": -0.0847891606,
+        "mean_net_r_20bps": -0.6248805422,
+        "mean_net_r_32bps": -0.9489353712,
+        "net_pf_32bps": 0.3352334388,
+        "bootstrap_ci_95_32bps": [
+          -1.9769078158,
+          -0.1769483409
+        ],
+        "holm_adjusted_p": 1,
+        "decision": "INSUFFICIENT_EVIDENCE"
+      }
+    },
+    "2021_2023": {
+      "BULL-STRUCTURE-01": {
+        "candidates": 497,
+        "resolved": 380,
+        "win_rate": 0.2973684211,
+        "win_rate_wilson_95": [
+          0.2536232732,
+          0.3451694146
+        ],
+        "mean_gross_r": -0.0606126274,
+        "mean_net_r_20bps": -0.6181409733,
+        "mean_net_r_32bps": -0.9526579808,
+        "net_pf_32bps": 0.2662194327,
+        "bootstrap_ci_95_32bps": [
+          -1.2268594716,
+          -0.6897650385
+        ],
+        "holm_adjusted_p": 1,
+        "decision": "REJECT"
+      },
+      "BEAR-STRUCTURE-01": {
+        "candidates": 382,
+        "resolved": 302,
+        "win_rate": 0.3344370861,
+        "win_rate_wilson_95": [
+          0.2836005694,
+          0.3894326407
+        ],
+        "mean_gross_r": 0.0788338053,
+        "mean_net_r_20bps": -0.4315819093,
+        "mean_net_r_32bps": -0.737831338,
+        "net_pf_32bps": 0.3845934656,
+        "bootstrap_ci_95_32bps": [
+          -1.0878392303,
+          -0.4384184326
+        ],
+        "holm_adjusted_p": 1,
+        "decision": "REJECT"
+      },
+      "RANGE-STRUCTURE-01": {
+        "candidates": 166,
+        "resolved": 92,
+        "win_rate": 0.1956521739,
+        "win_rate_wilson_95": [
+          0.1274984317,
+          0.2882032835
+        ],
+        "mean_gross_r": -0.2604605622,
+        "mean_net_r_20bps": -0.7040715503,
+        "mean_net_r_32bps": -0.9702381432,
+        "net_pf_32bps": 0.225583754,
+        "bootstrap_ci_95_32bps": [
+          -1.3235014655,
+          -0.6000297151
+        ],
+        "holm_adjusted_p": 1,
+        "decision": "INSUFFICIENT_EVIDENCE"
+      }
+    }
+  },
+  "cost_drag_diagnostic": {
+    "mean_cost_drag_r_32bps": {
+      "2024": {
+        "BULL-STRUCTURE-01": 1.1488670752,
+        "BEAR-STRUCTURE-01": 1.0654659473,
+        "RANGE-STRUCTURE-01": 0.8641462105
+      },
+      "2021_2023": {
+        "BULL-STRUCTURE-01": 0.8920453533,
+        "BEAR-STRUCTURE-01": 0.8166651432,
+        "RANGE-STRUCTURE-01": 0.709777581
+      }
+    },
+    "median_stop_distance_pct": {
+      "2024": {
+        "BULL-STRUCTURE-01": 0.3377548399,
+        "BEAR-STRUCTURE-01": 0.3173447591,
+        "RANGE-STRUCTURE-01": 0.5241737385
+      },
+      "2021_2023": {
+        "BULL-STRUCTURE-01": 0.4125409627,
+        "BEAR-STRUCTURE-01": 0.5509923773,
+        "RANGE-STRUCTURE-01": 0.5886827755
+      }
+    }
+  },
+  "artifacts": {
+    "full_report_sha256": "5c83b2cdb8a24964267eb2a78eeff2d03d86bca33f23d101ad290437693f3195",
+    "2021_2023_events_sha256": "423a9329d1ff745721da54a673eaa6de20acef00db8c5edbc7f073d873ba48b2",
+    "2021_2023_candidates_sha256": "a2d82bb60d77d9c8dc579438861bff33d59c358f6fa28ae75d2159bc19c69efc",
+    "2021_2023_primary_outcomes_sha256": "49a440be6682d1cc617f9fbe534c22a3a9fbbb6778ff870edde0356d9d732ca9",
+    "2024_events_sha256": "958aba3ba67a776f19274e55c1a3b2682c832a24b398ec491d7f304c50b3ed62",
+    "2024_candidates_sha256": "ff8ac08aac50ecab99354d57761904aafe73742c51979a9d35bfb3cf74e27b79",
+    "2024_primary_outcomes_sha256": "e345b8cfd8c14ff8ab48031a7546b092771a4985ce087391b50b5ad9238a566f"
+  },
+  "decisions": {
+    "BULL-STRUCTURE-01": "REJECT",
+    "BEAR-STRUCTURE-01": "REJECT",
+    "RANGE-STRUCTURE-01": "INSUFFICIENT_EVIDENCE",
+    "2025_final_check": "SEALED_NOT_SCORED",
+    "15x_20x_leverage": "NOT_SIMULATED",
+    "production_promotion": false
+  },
+  "safety": {
+    "research_only": true,
+    "mother_decision_authority": false,
+    "risk_gate_bypass": false,
+    "paper_activation": false,
+    "execution_enabled": false,
+    "orders_placed": false,
+    "deployment": false,
+    "merge_to_main": false
+  }
+}

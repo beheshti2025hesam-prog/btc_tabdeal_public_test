@@ -1,0 +1,59 @@
+{
+  "schema": "hes.sde_wave01_outcome_registry.v1",
+  "wave_id": "SDE-WAVE-01",
+  "source_registry": "reports/research/SDE_WAVE_01_HYPOTHESIS_REGISTRY_V1_2026-12-20.json",
+  "result_report": "reports/research/SDE_WAVE_01_RESULTS_2021_2024_V1_2026-12-20.json",
+  "run_id": "sde_wave01_v1_20261220_run02",
+  "run_status": "COMPLETED_RESEARCH_ONLY",
+  "decisions": {
+    "BULL-STRUCTURE-01": {
+      "status": "REJECT",
+      "dev": "REJECT",
+      "exploratory_2024": "REJECT",
+      "reason": "Negative net expectancy, PF below 1 and bootstrap CI below zero in both splits."
+    },
+    "BEAR-STRUCTURE-01": {
+      "status": "REJECT",
+      "dev": "REJECT",
+      "exploratory_2024": "INSUFFICIENT_EVIDENCE",
+      "reason": "Positive gross edge in development was erased by costs; negative net expectancy and PF below 1 in both splits."
+    },
+    "RANGE-STRUCTURE-01": {
+      "status": "INSUFFICIENT_EVIDENCE",
+      "dev": "INSUFFICIENT_EVIDENCE",
+      "exploratory_2024": "INSUFFICIENT_EVIDENCE",
+      "reason": "Resolved samples below 100 in both splits; observed net expectancy negative."
+    }
+  },
+  "sealed_data": {
+    "2025": "SEALED_NOT_READ_NOT_SCORED",
+    "15x_20x_leverage": "NOT_SIMULATED",
+    "prospective_validation": "NOT_STARTED"
+  },
+  "integrity": {
+    "2021_2023_candidate_count": 1045,
+    "2021_2023_resolved_independent": 774,
+    "2021_2023_overlap_excluded": 271,
+    "2024_candidate_count": 353,
+    "2024_resolved_independent": 280,
+    "2024_overlap_excluded": 73,
+    "event_ids_unique": true,
+    "signal_ids_match_candidate_ledger": true,
+    "2025_timestamps_in_outputs": 0
+  },
+  "next_action": {
+    "id": "SDE-WAVE-02",
+    "status": "NOT_STARTED",
+    "policy": "Do not alter Wave 01. Generate structurally distinct hypotheses with net-cost and stop-distance economics considered at preregistration. Treat 2021-2024 as development data; require prospective or genuinely untouched validation before promotion."
+  },
+  "authority": {
+    "research_only": true,
+    "mother_decision_authority": false,
+    "risk_gate_bypass": false,
+    "paper_activation": false,
+    "execution_enabled": false,
+    "orders_placed": false,
+    "deployment": false,
+    "merge_to_main": false
+  }
+}
