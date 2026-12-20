@@ -1,0 +1,61 @@
+from __future__ import annotations
+
+import json
+import pytest
+
+from forward.universal_indicator_engine_v1 import OHLCVBar, normalize_bars
+from research.cer01.engine import (
+    AUTHORITY, append_research_journal, jsonl_record, resolve_bar,
+)
+
+
+def bars(n=40):
+    return [OHLCVBar(i * 900, 100.0, 101.0, 99.0, 100.0, closed=True) for i in range(n)]
+
+
+def test_shared_normalizer_rejects_bad_ohlc():
+    with pytest.raises(ValueError, match="invalid_ohlc"):
+        normalize_bars([{"timestamp": 0, "open": 100, "high": 99,
+                         "low": 98, "close": 100, "closed": True}])
+
+
+def test_shared_normalizer_ignores_open_candle():
+    data = bars(20) + [OHLCVBar(20 * 900, 100, 101, 99, 100, closed=False)]
+    assert len(normalize_bars(data)) == 20
+
+
+def test_detector_fails_closed_on_gap():
+    from research.cer01.engine import detect_events
+    data = bars(30)
+    data[10] = OHLCVBar(10 * 900 + 1, 100, 101, 99, 100)
+    with pytest.raises(ValueError, match="candle_gap_detected"):
+        detect_events(data)
+
+
+def test_stop_first_on_same_bar_long():
+    b = OHLCVBar(0, 100, 111, 89, 100)
+    assert resolve_bar("LONG", 90, 110, b) == {"outcome": "STOP", "fill": 90}
+
+
+def test_stop_gap_fills_adversely_long_and_short():
+    long_bar = OHLCVBar(0, 85, 92, 80, 90)
+    short_bar = OHLCVBar(0, 115, 120, 108, 110)
+    assert resolve_bar("LONG", 90, 110, long_bar)["fill"] == 85
+    assert resolve_bar("SHORT", 110, 90, short_bar)["fill"] == 115
+
+
+def test_target_gap_never_improves_fill():
+    b = OHLCVBar(0, 115, 120, 112, 118)
+    assert resolve_bar("LONG", 90, 110, b) == {"outcome": "TARGET", "fill": 110}
+
+
+def test_journal_is_deterministic_and_authority_disabled(tmp_path):
+    record = {"event_id": "x", "authority": {"execution_enabled": True}}
+    first = jsonl_record(record)
+    assert first == jsonl_record(record)
+    payload = json.loads(first)
+    assert payload["authority"] == AUTHORITY
+    path = tmp_path / "research" / "events.jsonl"
+    assert append_research_journal(path, [record]) == 1
+    assert path.read_text().count("\n") == 1
+    assert json.loads(path.read_text())["authority"]["orders_placed"] is False
