@@ -1,0 +1,37 @@
+name: Historical candidate evaluator isolated tests
+
+on:
+  pull_request:
+    branches: [research/cer01-overlap-journal-v1-20261220]
+    paths:
+      - "research/historical_candidate_eval_v1.py"
+      - "tests/research/test_historical_candidate_eval_v1.py"
+      - ".github/workflows/historical-candidate-eval-tests.yml"
+  push:
+    branches:
+      - "research/historical-candidate-eval-v1-20261220"
+    paths:
+      - "research/historical_candidate_eval_v1.py"
+      - "tests/research/test_historical_candidate_eval_v1.py"
+      - ".github/workflows/historical-candidate-eval-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  historical-candidate-evaluator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout isolated research branch
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+      - name: Install test runner
+        run: python -m pip install --disable-pip-version-check pytest
+      - name: Verify immutable workflow action references
+        run: python scripts/check_workflow_action_pins.py
+      - name: Run historical evaluator focused tests
+        run: python -m pytest -q tests/research/test_historical_candidate_eval_v1.py
