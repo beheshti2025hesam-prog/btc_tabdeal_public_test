@@ -100,7 +100,9 @@ def detect_events(rows: Iterable[OHLCVBar | dict]) -> DetectionResult:
         # A compressed observation following another compressed observation
         # belongs to the existing episode and cannot seed a second trial.
         previous_ratio = _compression_ratio_at(bars, atr_series, i - 1) if i > 20 else None
-        if previous_ratio is not None and previous_ratio <= 3.0:
+        # The first available compressed observation may be left-censored:
+        # without a known prior non-compressed state, it cannot seed an episode.
+        if previous_ratio is None or previous_ratio <= 3.0:
             i += 1
             continue
 
