@@ -56,9 +56,9 @@ def signed_gate_kwargs(tmp_path: Path):
             "message_type": "trade-envelope",
             "field_path": "trade.sequence",
             "protocol_version": "synthetic-test-protocol-v1",
-            "semantic_class": "message_sequence",
+            "semantic_class": "opaque_metadata",
             "capabilities": {
-                "unique": True, "ordered": True, "contiguous": True,
+                "unique": False, "ordered": False, "contiguous": False,
                 "comparable_across_reconnect": False,
             },
             "source_evidence": {
