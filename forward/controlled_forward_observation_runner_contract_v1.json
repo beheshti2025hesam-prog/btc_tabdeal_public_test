@@ -1,7 +1,7 @@
 {
   "schema": "hes_controlled_forward_observation_runner_v1",
   "status": "ACTIVE_FAIL_CLOSED",
-  "purpose": "Prevent live observation from starting while upstream trade.sequence semantics are unverified",
+  "purpose": "Prevent unsupported sequence semantics from being used as trade identity, ordering, deduplication, gap detection, or completeness evidence",
   "sequence_contract_verified_default": false,
   "sequence_contract_envelope_required": true,
   "sequence_contract_key_registry_required": true,
@@ -19,13 +19,19 @@
   "fail_closed": true,
   "sequence_contract_payload_schema_required": true,
   "source_snapshot_digest_must_match_raw_payload": true,
-  "protocol_version_must_be_pinned": true,
+  "protocol_version_must_be_pinned": false,
   "required_sequence_capabilities": {
-    "unique": true,
-    "ordered": true,
-    "contiguous": true,
+    "unique": false,
+    "ordered": false,
+    "contiguous": false,
     "comparable_across_reconnect": false
   },
   "source_evidence_host": "docs.tabdeal.org",
-  "session_records_verified_capabilities": true
+  "session_records_verified_capabilities": true,
+  "sequence_semantic_class": "opaque_metadata",
+  "sequence_based_gap_detection_enabled": false,
+  "sequence_based_deduplication_enabled": false,
+  "sequence_based_ordering_enabled": false,
+  "raw_payload_hash_replay_detection_allowed": true,
+  "reconnect_recovery": "REST reconciliation is approximate; exact replay/completeness is not guaranteed"
 }
