@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Replay frozen HES strategy families on verified historical Gate.io Spot candles.
+"""Replay approved HES families with independent candle-based outcome accounting.
 
-Research only: no Mother authority, no live candidate generation, no order placement,
-no production journal writes. Each family/variant has its own non-overlapping cohort.
+Only Range V2 and the three frozen Indicator V1 variants are ranked. Strategy locks
+and unavailable historical evidence are respected; no live authority is changed.
 """
 from __future__ import annotations
 
@@ -83,8 +83,10 @@ def load_package(name: str, package_dir: Path):
     return package
 
 
-def load_release_package(release_dir: Path, alias: str):
-    """Load current-release forward modules without colliding with the frozen Trend/Range package."""
+def load_active_release(release_dir: Path):
+    sys.path.insert(0, str(release_dir))
+    load_package("core", release_dir / "core")
+    alias = "hes_active_forward"
     package = types.ModuleType(alias)
     package.__path__ = [str(release_dir / "forward")]
     sys.modules[alias] = package
@@ -95,6 +97,25 @@ def load_release_package(release_dir: Path, alias: str):
     indicator_family = load_module(alias + ".indicator_strategy_family_v1",
                                     release_dir / "forward/indicator_strategy_family_v1.py")
     return engine, range_engine, indicator_family
+
+
+def validate_rows(rows: list[dict], timeframe: str) -> None:
+    step = {"15m": 900, "1h": 3600, "4h": 14400}[timeframe]
+    previous = None
+    for row in rows:
+        if row.get("source") != "gateio_public_spot" or row.get("symbol") != "BTC_USDT":
+            raise ValueError(f"INVALID_SOURCE_OR_SYMBOL:{timeframe}")
+        if row.get("timeframe") != timeframe or row.get("closed") is not True:
+            raise ValueError(f"INVALID_TIMEFRAME_OR_OPEN_CANDLE:{timeframe}")
+        open_time = int(row.get("open_time", row.get("timestamp")))
+        if int(row.get("close_time", open_time + step)) != open_time + step:
+            raise ValueError(f"INVALID_CLOSE_TIME:{timeframe}:{open_time}")
+        if previous is not None and open_time - previous != step:
+            raise ValueError(f"GAP_OR_DUPLICATE:{timeframe}:{previous}:{open_time}")
+        if not all(math.isfinite(float(row[k])) and float(row[k]) > 0
+                   for k in ("open", "high", "low", "close")):
+            raise ValueError(f"INVALID_OHLC:{timeframe}:{open_time}")
+        previous = open_time
 
 
 def percentile(values: list[float], q: float) -> float | None:
@@ -152,7 +173,7 @@ def summarize_group(rows: list[dict], *, minimum_positions: int = 100,
         peak = max(peak, cumulative)
         max_dd = max(max_dd, peak - cumulative)
     directions = Counter(row.get("direction", "UNKNOWN") for row in resolved)
-    n = len(resolved)
+    n = len(net_r)
     return {
         "independent_positions": n,
         "wins_net": wins, "losses_net": losses, "flat_net": flats,
@@ -190,9 +211,10 @@ def to_range_bars(rows: list[dict], range_engine):
 
 
 def make_candidate(*, event_id: str, family: str, group: str, variant: str | None,
-                   version: str, direction: str, signal_time: int, entry: float,
+                   version: str, direction: str, candidate_time: int, entry: float,
                    stop: float, target: float, regime: str, reasons: list[str],
-                   manifest_sha: str) -> dict:
+                   evaluation_manifest_sha: str, source_manifest_sha: str,
+                   generation_method: str) -> dict:
     if direction not in ("LONG", "SHORT") or not all(
         math.isfinite(float(x)) and float(x) > 0 for x in (entry, stop, target)
     ):
@@ -204,7 +226,7 @@ def make_candidate(*, event_id: str, family: str, group: str, variant: str | Non
         "independence_group_id": group,
         "strategy_variant_id": variant,
         "strategy_family_version": version,
-        "candidate_time": int(signal_time),
+        "candidate_time": int(candidate_time),
         "direction": direction,
         "entry": float(entry),
         "stop_loss": float(stop),
@@ -215,7 +237,9 @@ def make_candidate(*, event_id: str, family: str, group: str, variant: str | Non
         "market_regime": regime,
         "reason_codes": list(reasons),
         "source": "gateio_public_spot",
-        "data_manifest_sha256": manifest_sha,
+        "candidate_source_data_manifest_sha256": source_manifest_sha,
+        "evaluation_data_manifest_sha256": evaluation_manifest_sha,
+        "candidate_generation_method": generation_method,
         "research_only": True,
         "candidate_generation_authorized": False,
         "decision_authority": False,
@@ -225,15 +249,30 @@ def make_candidate(*, event_id: str, family: str, group: str, variant: str | Non
     }
 
 
+def normalize_precomputed_indicator(row: dict, evaluation_manifest_sha: str) -> dict:
+    variant = str(row["strategy_variant_id"])
+    return make_candidate(
+        event_id=str(row["event_id"]), family="indicator_strategy",
+        group="indicator_strategy:" + variant, variant=variant,
+        version=str(row["strategy_family_version"]), direction=str(row["direction"]),
+        candidate_time=int(row["entry_open_time"]), entry=float(row["entry"]),
+        stop=float(row["stop_loss"]), target=float(row["take_profit"]),
+        regime=str(row["market_regime"]), reasons=list(row.get("reason_codes", [])),
+        evaluation_manifest_sha=evaluation_manifest_sha,
+        source_manifest_sha=str(row["data_manifest_sha256"]),
+        generation_method="PRECOMPUTED_FROZEN_INDICATOR_LEDGER",
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--repo-root", type=Path, required=True,
-                        help="Read-only checkout containing scripts/strategy_family_replay_v1.py.")
+    parser.add_argument("--repo-root", type=Path, required=True)
     parser.add_argument("--dataset-dir", type=Path, required=True)
-    parser.add_argument("--evaluator-path", type=Path, default=None,
-                        help="Optional exact evaluator module path; defaults to repo-root research module.")
+    parser.add_argument("--evaluator-path", type=Path, default=None)
     parser.add_argument("--cost-model", type=Path, required=True)
     parser.add_argument("--indicator-release-dir", type=Path, required=True)
+    parser.add_argument("--precomputed-indicator-candidates", type=Path, required=True)
+    parser.add_argument("--precomputed-range-report", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--max-bars", type=int, default=96)
     parser.add_argument("--minimum-independent", type=int, default=100)
@@ -242,29 +281,11 @@ def main() -> None:
     args = parser.parse_args()
 
     repo_root = args.repo_root.resolve()
-    strategy_release_path = args.indicator_release_dir.resolve()
-    if not strategy_release_path.is_dir():
-        raise FileNotFoundError(f"STRATEGY_RELEASE_MISSING:{strategy_release_path}")
-    sys.path.insert(0, str(strategy_release_path))
-    sys.path.insert(0, str(repo_root))
-    forward_package = load_package("forward", strategy_release_path / "forward")
-    forward_package.__path__.append(str(repo_root / "forward"))
-    core_package = load_package("core", strategy_release_path / "core")
-    core_package.__path__.append(str(repo_root / "core"))
-    load_package("scripts", repo_root / "scripts")
-    family_replay = load_module(
-        "scripts.strategy_family_replay_v1",
-        repo_root / "scripts/strategy_family_replay_v1.py",
-    )
-    # The replay helper's default pin is historical; bind its imported family
-    # interfaces to the explicit active release supplied for this research run.
-    family_replay.RELEASE = strategy_release_path
-
-    evaluator_path = (args.evaluator_path or (repo_root / "research/historical_candidate_eval_v1.py")).resolve()
+    evaluator_path = (args.evaluator_path or
+                      (repo_root / "research/historical_candidate_eval_v1.py")).resolve()
     evaluator = load_module("hes_historical_candidate_eval_v1", evaluator_path)
-    indicator_engine, range_v2, indicator_family = load_release_package(
-        args.indicator_release_dir.resolve(), "hes_active_forward"
-    )
+    release_dir = args.indicator_release_dir.resolve()
+    indicator_engine, range_v2, indicator_family = load_active_release(release_dir)
 
     manifest_path = args.dataset_dir / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -278,17 +299,17 @@ def main() -> None:
         if len(rows) != int(item["rows"]):
             raise ValueError(f"DATA_FILE_ROW_COUNT_MISMATCH:{item['timeframe']}")
         frames[item["timeframe"]] = rows
-
     r15, r1, r4 = frames["15m"], frames["1h"], frames["4h"]
     for timeframe, rows in (("15m", r15), ("1h", r1), ("4h", r4)):
-        family_replay.validate_rows(rows, timeframe)
+        validate_rows(rows, timeframe)
+
     start = int(manifest["start_open_time"])
     end = int(manifest["end_exclusive_time"])
-    if not args.allow_partial_window:
-        expected_start = int(datetime(2021, 1, 1, tzinfo=timezone.utc).timestamp())
-        expected_end = int(datetime(2026, 1, 1, tzinfo=timezone.utc).timestamp())
-        if start != expected_start or end != expected_end:
-            raise ValueError("DATASET_WINDOW_NOT_2021_2025")
+    expected_start = int(datetime(2021, 1, 1, tzinfo=timezone.utc).timestamp())
+    expected_end = int(datetime(2026, 1, 1, tzinfo=timezone.utc).timestamp())
+    if not args.allow_partial_window and (start != expected_start or end != expected_end):
+        raise ValueError("DATASET_WINDOW_NOT_2021_2025")
+    early_end = int(datetime(2023, 4, 1, tzinfo=timezone.utc).timestamp())
 
     cost_model = json.loads(args.cost_model.read_text(encoding="utf-8"))
     fee_bps = float(cost_model["fee"]["stress_fee_bps_per_side"])
@@ -296,7 +317,6 @@ def main() -> None:
                                                cost_model["fee"]["official_product_fee_bps_per_side"]))
     slip_bps = float(cost_model["slippage"]["stress_bps_per_side"])
     conversion_bps = float(cost_model["currency_conversion"]["bps_per_side"])
-    cost_status = "UNVERIFIED_STRESS"
     costs = {
         "instrument_type": cost_model["instrument_type"],
         "fee_bps_per_side": fee_bps,
@@ -309,7 +329,7 @@ def main() -> None:
         "fee_rate_status": cost_model["fee"]["status"],
         "slippage_status": cost_model["slippage"]["status"],
         "funding_model": cost_model["funding"]["model"],
-        "cost_model_status": cost_status,
+        "cost_model_status": "UNVERIFIED_STRESS",
         "net_performance_eligible": False,
     }
     base_costs = {
@@ -317,22 +337,20 @@ def main() -> None:
         "fee_bps_per_side": base_fee_bps,
         "fee_rate_status": "PUBLISHED_10BPS_ACCOUNT_TIER_UNVERIFIED",
     }
-    round_trip_cost_fraction = 2.0 * (fee_bps + slip_bps + conversion_bps) / 10000.0
-    round_trip_base_cost_fraction = 2.0 * (base_fee_bps + slip_bps + conversion_bps) / 10000.0
+    stress_fraction = 2.0 * (fee_bps + slip_bps + conversion_bps) / 10000.0
 
-    c15, c1, c4 = (family_replay.precompute(rows) for rows in (r15, r1, r4))
-    structure_rows = family_replay.causal_structure_series(r15)
     close1 = [int(row["close_time"]) for row in r1]
     close4 = [int(row["close_time"]) for row in r4]
+    close15 = [int(row["close_time"]) for row in r15]
     open_index = {int(row["open_time"]): i for i, row in enumerate(r15)}
-    candidates: list[dict] = []
-    decision_counts: dict[str, Counter] = defaultdict(Counter)
-    indicator_cache = {}
     indicator_bars = {tf: to_indicator_bars(rows, indicator_engine)
                       for tf, rows in (("15m", r15), ("1h", r1), ("4h", r4))}
     range_bars = {tf: to_range_bars(rows, range_v2)
                   for tf, rows in (("15m", r15), ("1h", r1), ("4h", r4))}
-    range_cost = range_v2.CostModel("TABDEAL_PRO_STRESS_32BPS", round_trip_cost_fraction, False)
+    range_cost = range_v2.CostModel("TABDEAL_PRO_STRESS_32BPS", stress_fraction, False)
+    indicator_cache = {}
+    decision_counts: dict[str, Counter] = defaultdict(Counter)
+    candidates: list[dict] = []
 
     def indicator_snapshot(tf: str, index: int):
         cached = indicator_cache.get(tf)
@@ -346,7 +364,26 @@ def main() -> None:
         indicator_cache[tf] = (index, snapshot)
         return snapshot
 
-    for i in range(220, len(r15) - 1):
+    def range_candidate_at(i: int):
+        signal_time = int(r15[i]["close_time"])
+        j1 = bisect.bisect_right(close1, signal_time) - 1
+        j4 = bisect.bisect_right(close4, signal_time) - 1
+        if j1 < 219 or j4 < 219:
+            return None
+        w15 = range_bars["15m"][max(0, i - 239):i + 1]
+        w1 = range_bars["1h"][max(0, j1 - 239):j1 + 1]
+        w4 = range_bars["4h"][max(0, j4 - 239):j4 + 1]
+        if min(len(w15), len(w1), len(w4)) < 220:
+            return None
+        return range_v2.evaluate_range_strategy(
+            source="gateio_public_spot", symbol="BTC_USDT", timeframe="15m",
+            observed_at=datetime.fromtimestamp(signal_time, timezone.utc),
+            bars_15m=w15, bars_1h=w1, bars_4h=w4, cost_model=range_cost,
+        )
+
+    # Rebuild early history (2021-01 through 2023-03) from candles using frozen current-release predicates.
+    early_limit = bisect.bisect_left(close15, early_end)
+    for i in range(220, min(early_limit, len(r15) - 1)):
         signal = r15[i]
         signal_time = int(signal["close_time"])
         next_open = float(r15[i + 1]["open"])
@@ -355,69 +392,42 @@ def main() -> None:
         if j1 < 219 or j4 < 219:
             continue
 
-        # Frozen Trend V2 proposal plus causal market-structure confirmation.
-        features = family_replay.snapshot_at("15m", r15, c15, i)
-        features["snapshot_1h"] = family_replay.snapshot_at("1h", r1, c1, j1)
-        features["snapshot_4h"] = family_replay.snapshot_at("4h", r4, c4, j4)
-        proposal = family_replay.evaluate_breakout(features)
-        decision_counts["trend_breakout"][str(proposal.decision)] += 1
-        structure = structure_rows[i]
-        if (proposal.decision in ("LONG", "SHORT")
-                and structure.get("direction") == proposal.direction
-                and structure.get("event_ok")):
+        s15 = indicator_snapshot("15m", i)
+        s1 = indicator_snapshot("1h", j1)
+        s4 = indicator_snapshot("4h", j4)
+        indicator_candidates = indicator_family.evaluate_indicator_family(
+            s15, s1, s4, close=float(signal["close"])
+        )
+        seen_variants = set()
+        for candidate in indicator_candidates:
+            variant = candidate.variant_id
+            seen_variants.add(variant)
+            geometry = indicator_family.geometry(candidate, next_open)
+            decision_counts["indicator_strategy:" + variant]["CANDIDATE"] += 1
+            if not geometry:
+                decision_counts["indicator_strategy:" + variant]["INVALID_NEXT_OPEN_GEOMETRY"] += 1
+                continue
             item = make_candidate(
-                event_id=f"hist-trend-breakout-BTC_USDT-15m-{signal_time}",
-                family="trend_breakout", group="trend_breakout", variant=None,
-                version=str(getattr(proposal, "policy_version", "strategy_policy_v2")),
-                direction=proposal.direction, signal_time=signal_time,
-                entry=float(proposal.entry), stop=float(proposal.stop_loss),
-                target=float(proposal.take_profit), regime=str(structure.get("regime", "UNKNOWN")),
-                reasons=list(getattr(proposal, "reason_codes", ())), manifest_sha=manifest_sha,
+                event_id=f"hist-indicator-{variant}-BTC_USDT-15m-{signal_time}",
+                family="indicator_strategy", group="indicator_strategy:" + variant,
+                variant=variant, version=candidate.family_version,
+                direction=candidate.direction, candidate_time=signal_time,
+                entry=float(geometry["entry"]), stop=float(geometry["stop_loss"]),
+                target=float(geometry["take_profit"]), regime=candidate.regime,
+                reasons=list(candidate.reason_codes),
+                evaluation_manifest_sha=manifest_sha, source_manifest_sha=manifest_sha,
+                generation_method="REPLAYED_EARLY_2021_2023Q1_SEGMENT",
             )
             if item:
                 candidates.append(item)
-        elif proposal.decision in ("LONG", "SHORT"):
-            decision_counts["trend_breakout"]["STRUCTURE_CONFIRMATION_REJECT"] += 1
+        for variant in indicator_family.VARIANTS:
+            if variant not in seen_variants:
+                decision_counts["indicator_strategy:" + variant]["NO_CANDIDATE"] += 1
 
-        # Existing research Range Sweep/Reclaim and Band Re-entry predicates.
-        pair = family_replay.range_features(
-            r15, r1, r4, c15, c1, c4, i, j1, j4, round_trip_cost_fraction
-        )
-        if pair:
-            for family_id, candidate in (
-                ("range_sweep_reclaim", family_replay.evaluate_range_candidate(pair[0])),
-                ("range_band_reentry", family_replay.evaluate_range_band_candidate(pair[1])),
-            ):
-                decision_counts[family_id][str(candidate.state)] += 1
-                if candidate.state != "CANDIDATE":
-                    continue
-                item = make_candidate(
-                    event_id=f"hist-{family_id}-BTC_USDT-15m-{signal_time}",
-                    family=family_id, group=family_id, variant=None,
-                    version=str(getattr(candidate, "policy_version",
-                                        getattr(candidate, "engine_version", "range_research_v1"))),
-                    direction=candidate.direction, signal_time=signal_time,
-                    entry=float(candidate.entry_reference), stop=float(candidate.stop_loss),
-                    target=float(candidate.take_profit), regime="RANGE",
-                    reasons=list(getattr(candidate, "reason_codes", ())), manifest_sha=manifest_sha,
-                )
-                if item:
-                    candidates.append(item)
+        range_candidate = range_candidate_at(i)
+        if range_candidate is None:
+            decision_counts["range_mean_reversion_v2"]["INSUFFICIENT_WARMUP"] += 1
         else:
-            decision_counts["range_sweep_reclaim"]["NO_RANGE_FEATURES"] += 1
-            decision_counts["range_band_reentry"]["NO_RANGE_FEATURES"] += 1
-
-        # Current Range v2 policy, evaluated with the same explicit 32 bps stress cost.
-        observed_at = datetime.fromtimestamp(signal_time, timezone.utc)
-        w15 = range_bars["15m"][max(0, i - 239):i + 1]
-        w1 = range_bars["1h"][max(0, j1 - 239):j1 + 1]
-        w4 = range_bars["4h"][max(0, j4 - 239):j4 + 1]
-        if len(w15) >= 220 and len(w1) >= 220 and len(w4) >= 220:
-            range_candidate = range_v2.evaluate_range_strategy(
-                source="gateio_public_spot", symbol="BTC_USDT", timeframe="15m",
-                observed_at=observed_at, bars_15m=w15, bars_1h=w1, bars_4h=w4,
-                cost_model=range_cost,
-            )
             reason_key = "|".join(range_candidate.reason_codes) or range_candidate.state
             decision_counts["range_mean_reversion_v2"][reason_key] += 1
             if range_candidate.state == "RESEARCH_CANDIDATE":
@@ -426,47 +436,64 @@ def main() -> None:
                     family="range_mean_reversion", group="range_mean_reversion_v2",
                     variant="range_v2_boundary_sweep_reclaim",
                     version=range_candidate.family_version + ":" + range_candidate.policy_version,
-                    direction=range_candidate.direction, signal_time=signal_time,
+                    direction=range_candidate.direction, candidate_time=signal_time,
                     entry=float(range_candidate.entry_reference),
                     stop=float(range_candidate.stop_loss), target=float(range_candidate.take_profit),
                     regime="RANGE", reasons=list(range_candidate.reason_codes),
-                    manifest_sha=manifest_sha,
+                    evaluation_manifest_sha=manifest_sha, source_manifest_sha=manifest_sha,
+                    generation_method="REPLAYED_EARLY_2021_2023Q1_SEGMENT",
                 )
                 if item:
                     candidates.append(item)
-        else:
-            decision_counts["range_mean_reversion_v2"]["INSUFFICIENT_WARMUP"] += 1
 
-        # Frozen Indicator V1 variants. Geometry is defined from the next 15m open.
-        s15 = indicator_snapshot("15m", i)
-        s1 = indicator_snapshot("1h", j1)
-        s4 = indicator_snapshot("4h", j4)
-        indicator_candidates = indicator_family.evaluate_indicator_family(
-            s15, s1, s4, close=float(signal["close"])
+    # Reuse the already frozen Indicator V1 candidate ledger for 2023-04 through 2025-12.
+    precomputed_indicator_rows = read_jsonl(args.precomputed_indicator_candidates)
+    precomputed_manifest_shas = {str(row["data_manifest_sha256"]) for row in precomputed_indicator_rows}
+    if len(precomputed_manifest_shas) != 1:
+        raise ValueError("PRECOMPUTED_INDICATOR_MANIFEST_MISMATCH")
+    precomputed_source_manifest_sha = next(iter(precomputed_manifest_shas))
+    precomputed_indicator_count = 0
+    for row in precomputed_indicator_rows:
+        candidate_time = int(row["entry_open_time"])
+        if not (early_end <= candidate_time < end):
+            continue
+        if candidate_time not in open_index:
+            raise ValueError(f"PRECOMPUTED_INDICATOR_ENTRY_CANDLE_MISSING:{row['event_id']}")
+        candidates.append(normalize_precomputed_indicator(row, manifest_sha))
+        precomputed_indicator_count += 1
+        decision_counts["indicator_strategy:" + str(row["strategy_variant_id"])]["PRECOMPUTED_LEDGER"] += 1
+
+    # Revalidate the previously recorded Range V2 seeds at the stricter 32 bps cost model.
+    range_report = json.loads(args.precomputed_range_report.read_text(encoding="utf-8"))
+    if range_report.get("data_manifest_sha256") != precomputed_source_manifest_sha:
+        raise ValueError("PRECOMPUTED_RANGE_INDICATOR_SOURCE_MANIFEST_MISMATCH")
+    precomputed_range_count = 0
+    for seed in range_report.get("candidates", []):
+        signal_time = int(datetime.fromisoformat(seed["observed_at"]).timestamp())
+        if not (early_end <= signal_time < end):
+            continue
+        signal_open_time = signal_time - 900
+        i = open_index.get(signal_open_time)
+        if i is None:
+            raise ValueError(f"PRECOMPUTED_RANGE_SIGNAL_CANDLE_MISSING:{seed['event_id']}")
+        candidate = range_candidate_at(i)
+        if candidate is None or candidate.state != "RESEARCH_CANDIDATE":
+            decision_counts["range_mean_reversion_v2"]["PRECOMPUTED_REVALIDATION_REJECT"] += 1
+            continue
+        item = make_candidate(
+            event_id=str(seed["event_id"]), family="range_mean_reversion",
+            group="range_mean_reversion_v2", variant="range_v2_boundary_sweep_reclaim",
+            version=candidate.family_version + ":" + candidate.policy_version,
+            direction=candidate.direction, candidate_time=signal_time,
+            entry=float(candidate.entry_reference), stop=float(candidate.stop_loss),
+            target=float(candidate.take_profit), regime="RANGE",
+            reasons=list(candidate.reason_codes),
+            evaluation_manifest_sha=manifest_sha, source_manifest_sha=precomputed_source_manifest_sha,
+            generation_method="PRECOMPUTED_RANGE_V2_SEED_REVALIDATED_AT_32BPS",
         )
-        seen_variants = set()
-        for indicator_candidate in indicator_candidates:
-            variant = indicator_candidate.variant_id
-            seen_variants.add(variant)
-            geometry = indicator_family.geometry(indicator_candidate, next_open)
-            decision_counts["indicator_strategy:" + variant]["CANDIDATE"] += 1
-            if not geometry:
-                decision_counts["indicator_strategy:" + variant]["INVALID_NEXT_OPEN_GEOMETRY"] += 1
-                continue
-            item = make_candidate(
-                event_id=f"hist-indicator-{variant}-BTC_USDT-15m-{signal_time}",
-                family="indicator_strategy", group="indicator_strategy:" + variant,
-                variant=variant, version=indicator_candidate.family_version,
-                direction=indicator_candidate.direction, signal_time=signal_time,
-                entry=float(geometry["entry"]), stop=float(geometry["stop_loss"]),
-                target=float(geometry["take_profit"]), regime=indicator_candidate.regime,
-                reasons=list(indicator_candidate.reason_codes), manifest_sha=manifest_sha,
-            )
-            if item:
-                candidates.append(item)
-        for variant in indicator_family.VARIANTS:
-            if variant not in seen_variants:
-                decision_counts["indicator_strategy:" + variant]["NO_CANDIDATE"] += 1
+        if item:
+            candidates.append(item)
+            precomputed_range_count += 1
 
     event_ids = [item["candidate_event_id"] for item in candidates]
     if len(event_ids) != len(set(event_ids)):
@@ -487,22 +514,14 @@ def main() -> None:
         timeframe_seconds=900, max_bars=args.max_bars,
     )
     candidate_by_id = {item["candidate_event_id"]: item for item in candidates}
-    outcomes = []
-    for row in cohort["evaluated"]:
-        original = candidate_by_id.get(row.get("event_id"), {})
-        outcomes.append({**original, **row})
-    outcomes_base = []
-    for row in cohort_base["evaluated"]:
-        original = candidate_by_id.get(row.get("event_id"), {})
-        outcomes_base.append({**original, **row})
-    excluded = []
-    for row in cohort["excluded"]:
-        original = candidate_by_id.get(row.get("event_id"), {})
-        excluded.append({**original, **row})
-    excluded_base = [
-        {**candidate_by_id.get(row.get("event_id"), {}), **row}
-        for row in cohort_base["excluded"]
-    ]
+    outcomes = [{**candidate_by_id.get(row.get("event_id"), {}), **row}
+                for row in cohort["evaluated"]]
+    outcomes_base = [{**candidate_by_id.get(row.get("event_id"), {}), **row}
+                     for row in cohort_base["evaluated"]]
+    excluded = [{**candidate_by_id.get(row.get("event_id"), {}), **row}
+                for row in cohort["excluded"]]
+    excluded_base = [{**candidate_by_id.get(row.get("event_id"), {}), **row}
+                     for row in cohort_base["excluded"]]
     if [(x.get("event_id"), x.get("reason")) for x in excluded] != [
         (x.get("event_id"), x.get("reason")) for x in excluded_base
     ]:
@@ -529,122 +548,97 @@ def main() -> None:
          row.get("reason", "UNKNOWN")) for row in excluded
     )
 
-    metrics = {}
-    for group in sorted(set(group_candidates) | set(outcome_groups) | set(group_status)):
-        group_rows = outcome_groups.get(group, [])
-        summary = summarize_group(
-            group_rows, minimum_positions=args.minimum_independent,
-            minimum_per_direction=args.minimum_per_direction,
-        )
-        family_rows = [item for item in candidates if item["independence_group_id"] == group]
-        sample_years = defaultdict(list)
-        for row in group_rows:
-            year = datetime.fromtimestamp(int(row["entry_timestamp"]), timezone.utc).year
-            sample_years[str(year)].append(row)
-        summary["yearly"] = {
-            year: summarize_group(rows, minimum_positions=args.minimum_independent,
-                                  minimum_per_direction=args.minimum_per_direction)
-            for year, rows in sorted(sample_years.items())
-        }
-        early = [row for row in group_rows if int(row["entry_timestamp"]) < int(datetime(2023, 4, 1, tzinfo=timezone.utc).timestamp())]
-        later = [row for row in group_rows if int(row["entry_timestamp"]) >= int(datetime(2023, 4, 1, tzinfo=timezone.utc).timestamp())]
-        summary["previously_unseen_2021_to_2023q1"] = summarize_group(
-            early, minimum_positions=args.minimum_independent,
-            minimum_per_direction=args.minimum_per_direction,
-        )
-        summary["previously_inspected_2023q2_to_2025"] = summarize_group(
-            later, minimum_positions=args.minimum_independent,
-            minimum_per_direction=args.minimum_per_direction,
-        )
-        summary["strategy_family_id"] = family_rows[0]["strategy_family_id"] if family_rows else None
-        summary["strategy_variant_id"] = family_rows[0]["strategy_variant_id"] if family_rows else None
-        summary["strategy_family_version"] = family_rows[0]["strategy_family_version"] if family_rows else None
-        summary["candidate_count"] = group_candidates[group]
-        summary["status_counts"] = dict(group_status[group])
-        summary["outcome_counts_all"] = dict(group_outcomes[group])
-        summary["overlap_excluded"] = sum(
-            count for (g, reason), count in excluded_counts.items()
-            if g == group and reason == "OVERLAPPING_POSITION_WITHIN_FAMILY"
-        )
-        summary["costs_verified"] = cost_model.get("net_performance_eligible") is True
-        summary["performance_accepted"] = bool(
-            summary["sample_gate_passed"] and summary["direction_coverage_passed"]
-            and summary["costs_verified"] and summary["mean_net_r"] is not None
-            and summary["mean_net_r"] > 0
-            and summary["net_r_95_ci_month_block_bootstrap"] is not None
-            and summary["net_r_95_ci_month_block_bootstrap"][0] > 0
-        )
-        metrics[group] = summary
+    def build_metrics(source_rows: list[dict], include_slices: bool):
+        grouped = defaultdict(list)
+        for row in source_rows:
+            group = row.get("independence_group_id") or row.get("strategy_family_id") or "UNKNOWN"
+            if row.get("status") == "RESOLVED":
+                grouped[group].append(row)
+        output = {}
+        for group in sorted(set(group_candidates) | set(grouped)):
+            rows = grouped.get(group, [])
+            summary = summarize_group(
+                rows, minimum_positions=args.minimum_independent,
+                minimum_per_direction=args.minimum_per_direction,
+            )
+            family_rows = [item for item in candidates if item["independence_group_id"] == group]
+            summary["strategy_family_id"] = family_rows[0]["strategy_family_id"] if family_rows else None
+            summary["strategy_variant_id"] = family_rows[0]["strategy_variant_id"] if family_rows else None
+            summary["candidate_count"] = group_candidates[group]
+            summary["costs_verified"] = cost_model.get("net_performance_eligible") is True
+            summary["performance_accepted"] = bool(
+                summary["sample_gate_passed"] and summary["direction_coverage_passed"]
+                and summary["costs_verified"] and summary["mean_net_r"] is not None
+                and summary["mean_net_r"] > 0
+                and summary["net_r_95_ci_month_block_bootstrap"] is not None
+                and summary["net_r_95_ci_month_block_bootstrap"][0] > 0
+            )
+            if include_slices:
+                years = defaultdict(list)
+                for row in rows:
+                    year = datetime.fromtimestamp(int(row["entry_timestamp"]), timezone.utc).year
+                    years[str(year)].append(row)
+                summary["yearly"] = {
+                    year: summarize_group(part, minimum_positions=args.minimum_independent,
+                                          minimum_per_direction=args.minimum_per_direction)
+                    for year, part in sorted(years.items())
+                }
+                early = [row for row in rows if int(row["entry_timestamp"]) < early_end]
+                later = [row for row in rows if int(row["entry_timestamp"]) >= early_end]
+                summary["early_2021_to_2023q1"] = summarize_group(
+                    early, minimum_positions=args.minimum_independent,
+                    minimum_per_direction=args.minimum_per_direction)
+                summary["later_2023q2_to_2025"] = summarize_group(
+                    later, minimum_positions=args.minimum_independent,
+                    minimum_per_direction=args.minimum_per_direction)
+                summary["status_counts"] = dict(group_status[group])
+                summary["outcome_counts_all"] = dict(group_outcomes[group])
+                summary["overlap_excluded"] = sum(
+                    count for (g, reason), count in excluded_counts.items()
+                    if g == group and reason == "OVERLAPPING_POSITION_WITHIN_FAMILY"
+                )
+            output[group] = summary
+        return output
 
-    base_outcome_groups = defaultdict(list)
-    for row in outcomes_base:
-        group = row.get("independence_group_id") or row.get("strategy_family_id") or "UNKNOWN"
-        if row.get("status") == "RESOLVED":
-            base_outcome_groups[group].append(row)
-    metrics_base = {}
-    for group in sorted(set(group_candidates) | set(base_outcome_groups)):
-        base_summary = summarize_group(
-            base_outcome_groups.get(group, []),
-            minimum_positions=args.minimum_independent,
-            minimum_per_direction=args.minimum_per_direction,
-        )
-        base_summary["candidate_count"] = group_candidates[group]
-        base_summary["costs_verified"] = False
-        base_summary["performance_accepted"] = False
-        metrics_base[group] = base_summary
+    metrics_stress = build_metrics(outcomes, True)
+    metrics_base = build_metrics(outcomes_base, False)
 
-    provisional = [
-        {"independence_group_id": group, "mean_net_r": data["mean_net_r"],
-         "independent_positions": data["independent_positions"]}
-        for group, data in metrics.items()
-        if data["sample_gate_passed"] and data["direction_coverage_passed"]
-        and data["mean_net_r"] is not None
-    ]
-    provisional.sort(key=lambda item: item["mean_net_r"], reverse=True)
-    provisional_base = [
-        {"independence_group_id": group, "mean_net_r": data["mean_net_r"],
-         "independent_positions": data["independent_positions"]}
-        for group, data in metrics_base.items()
-        if data["sample_gate_passed"] and data["direction_coverage_passed"]
-        and data["mean_net_r"] is not None
-    ]
-    provisional_base.sort(key=lambda item: item["mean_net_r"], reverse=True)
-    accepted = [group for group, data in metrics.items() if data["performance_accepted"]]
-    strategy_release = Path(family_replay.RELEASE)
-    def imported_file(module_name: str) -> Path:
-        module = sys.modules.get(module_name)
-        module_path = getattr(module, "__file__", None) if module else None
-        if not module_path:
-            raise RuntimeError(f"IMPORTED_SOURCE_PATH_MISSING:{module_name}")
-        return Path(module_path).resolve()
+    def ranking(metrics):
+        rows = [
+            {"independence_group_id": group, "mean_net_r": data["mean_net_r"],
+             "independent_positions": data["independent_positions"]}
+            for group, data in metrics.items()
+            if data["sample_gate_passed"] and data["direction_coverage_passed"]
+            and data["mean_net_r"] is not None
+        ]
+        rows.sort(key=lambda item: item["mean_net_r"], reverse=True)
+        return rows
+
+    provisional_stress = ranking(metrics_stress)
+    provisional_base = ranking(metrics_base)
+    accepted = [group for group, data in metrics_stress.items() if data["performance_accepted"]]
+    family_candidate_counts = Counter(item["strategy_family_id"] for item in candidates)
+    family_resolved_counts = Counter(row.get("strategy_family_id", "UNKNOWN")
+                                     for row in outcomes if row.get("status") == "RESOLVED")
 
     source_paths = {
-        "strategy_family_replay_v1": imported_file("scripts.strategy_family_replay_v1"),
-        "analyze_gateio_snapshot_v1": imported_file("scripts.analyze_gateio_snapshot_v1"),
-        "strategy_policy_v2": imported_file("forward.strategy_policy_v2"),
-        "range_opportunity_policy_v1": imported_file("forward.range_opportunity_policy_v1"),
-        "range_band_reversion_policy_v1": imported_file("forward.range_band_reversion_policy_v1"),
-        "candle_normalizer_v1": imported_file("forward.candle_normalizer_v1"),
-        "structure_policy_v1": imported_file("forward.structure_policy_v1"),
-        "market_structure_v1": imported_file("forward.market_structure_v1"),
-        "opportunity_policy_v1": imported_file("forward.opportunity_policy_v1"),
-        "decimal_math": imported_file("core.risk.decimal_math"),
-        "range_strategy_engine_v2": imported_file("hes_active_forward.range_strategy_engine_v2"),
-        "indicator_strategy_family_v1": imported_file("hes_active_forward.indicator_strategy_family_v1"),
-        "universal_indicator_engine_v1": imported_file("hes_active_forward.universal_indicator_engine_v1"),
+        "range_strategy_engine_v2": release_dir / "forward/range_strategy_engine_v2.py",
+        "indicator_strategy_family_v1": release_dir / "forward/indicator_strategy_family_v1.py",
+        "universal_indicator_engine_v1": release_dir / "forward/universal_indicator_engine_v1.py",
         "historical_candidate_eval_v1": evaluator_path,
         "cost_model": args.cost_model,
+        "precomputed_indicator_candidates": args.precomputed_indicator_candidates,
+        "precomputed_range_report": args.precomputed_range_report,
         "historical_candidate_evaluation_runner_v1": Path(__file__).resolve(),
     }
     source_hashes = {name: sha256_file(path) for name, path in source_paths.items()}
     args.output_dir.mkdir(parents=True, exist_ok=True)
     candidates_sha = write_jsonl(args.output_dir / "candidates.jsonl", candidates)
     outcomes_sha = write_jsonl(args.output_dir / "outcomes_stress_32bps.jsonl", outcomes)
-    outcomes_base_sha = write_jsonl(args.output_dir / "outcomes_published_fee_plus_slippage_30bps.jsonl", outcomes_base)
+    outcomes_base_sha = write_jsonl(
+        args.output_dir / "outcomes_published_fee_plus_slippage_30bps.jsonl", outcomes_base)
     excluded_sha = write_jsonl(args.output_dir / "excluded.jsonl", excluded)
-    family_candidate_counts = Counter(item["strategy_family_id"] for item in candidates)
-    family_resolved_counts = Counter(row.get("strategy_family_id", "UNKNOWN")
-                                     for row in outcomes if row.get("status") == "RESOLVED")
+
     report = {
         "schema": "hes_historical_candidate_evaluation_report_v1",
         "status": "RESEARCH_ONLY_NO_EXECUTION",
@@ -654,25 +648,22 @@ def main() -> None:
         "data_manifest_sha256": manifest_sha,
         "data_quality": manifest.get("quality"),
         "source_code_sha256": source_hashes,
-        "dataset_builder_sha256": manifest.get("builder_script_sha256"),
-        "strategy_release": str(strategy_release),
-        "indicator_release": str(args.indicator_release_dir.resolve()),
+        "precomputed_source_data_manifest_sha256": precomputed_source_manifest_sha,
+        "precomputed_indicator_candidate_count_used": precomputed_indicator_count,
+        "precomputed_range_v2_candidate_count_revalidated": precomputed_range_count,
         "candidate_count": len(candidates),
         "independent_resolved_count": sum(1 for row in outcomes if row.get("status") == "RESOLVED"),
-        "overlap_excluded_count": sum(1 for row in excluded if row.get("reason") == "OVERLAPPING_POSITION_WITHIN_FAMILY"),
+        "overlap_excluded_count": sum(1 for row in excluded
+                                      if row.get("reason") == "OVERLAPPING_POSITION_WITHIN_FAMILY"),
         "candidate_count_by_family": dict(family_candidate_counts),
         "resolved_count_by_family": dict(family_resolved_counts),
         "candidate_count_by_independence_group": dict(group_candidates),
-        "decision_counts_by_family": {k: dict(v) for k, v in decision_counts.items()},
+        "decision_counts_by_family_or_variant": {k: dict(v) for k, v in decision_counts.items()},
         "status_counts_by_independence_group": {k: dict(v) for k, v in group_status.items()},
         "outcome_counts_by_independence_group": {k: dict(v) for k, v in group_outcomes.items()},
-        "overlap_exclusions_by_group_and_reason": {
-            group: {reason: count for (g, reason), count in excluded_counts.items() if g == group}
-            for group in sorted({g for g, _ in excluded_counts})
-        },
-        "metrics_by_independence_group_stress_32bps": metrics,
+        "metrics_by_independence_group_stress_32bps": metrics_stress,
         "metrics_by_independence_group_published_fee_plus_slippage_30bps": metrics_base,
-        "provisional_ranking_under_unverified_stress_costs_32bps": provisional,
+        "provisional_ranking_under_unverified_stress_costs_32bps": provisional_stress,
         "provisional_ranking_under_published_fee_plus_slippage_30bps": provisional_base,
         "accepted_families": accepted,
         "final_winner": accepted[0] if accepted else None,
@@ -682,32 +673,42 @@ def main() -> None:
         "costs_applied_stress_32bps": costs,
         "costs_applied_published_fee_plus_slippage_30bps": base_costs,
         "methodology": {
+            "approved_families_ranked": [
+                "range_mean_reversion_v2",
+                "indicator_strategy:trend_confirmation",
+                "indicator_strategy:momentum_breakout",
+                "indicator_strategy:range_mean_reversion",
+            ],
+            "candidate_generation": "Replay frozen current-release predicates on the 2021-01 to 2023-03 segment; reuse hash-pinned frozen Indicator V1 and Range V2 candidate ledgers for 2023-04 to 2025-12. Range V2 seeds are revalidated at 32 bps before scoring.",
             "candidate_signal": "closed 15m candle only",
-            "entry": "next contiguous 15m candle open; gap-through stop/target candidates are not entered",
+            "entry": "open of the next contiguous 15m candle",
             "same_candle_tp_sl": "STOP_FIRST",
             "stop_gap": "adverse next candle open fill",
             "target_gap": "target price fill; no favorable gap improvement",
             "maximum_holding_horizon_bars": args.max_bars,
             "timeout": "close of final horizon candle",
-            "position_independence": "one non-overlapping open position per family/variant independence group",
-            "family_comparison": "each frozen family/variant evaluated independently; variants do not block one another",
+            "position_independence": "one non-overlapping open position per family/variant independence group; different families are separate cohorts",
             "funding": "Tabdeal Professional Leverage no-hourly-renewal product model; no Gate.io funding rates imported",
-            "fee_and_slippage": "Published fee scenario: 10 bps fee + 5 bps slippage per side = 30 bps round trip; stress scenario: 11 bps fee + 5 bps slippage per side = 32 bps. Slippage remains a stress assumption.",
+            "fee_and_slippage": "Published fee scenario: 10 bps fee + 5 bps slippage per side = 30 bps round trip; stress scenario: 11 bps fee + 5 bps slippage per side = 32 bps. Slippage remains an assumption.",
             "assumed_leverage": cost_model.get("leverage_assumption", 1.0),
             "liquidation_model": "NOT_SIMULATED_1X_BASELINE; official product is cross-margin with 0.5% maintenance margin; higher leverage requires a separate liquidation replay.",
             "statistical_validation": "Wilson 95% win-rate interval and 500-iteration month-block bootstrap 95% CI for mean net R",
-            "holdout_note": "2021-01 to 2023-03 was not present in the previously inspected 2023-2026 Spot replay; it is reported separately, not used to tune parameters",
+            "holdout_note": "2021-01 to 2023-03 is generated independently from candles; 2023-04 to 2025-12 reuses previously inspected, hash-pinned candidate ledgers and is exploratory rather than untouched OOS.",
         },
         "not_testable_families": {
-            "trend_pullback": "NO_FROZEN_PREDICATE",
+            "trend_breakout_v2": "STRATEGY_LOCK_HISTORICAL_INPUTS_DISABLED; lock is respected and not bypassed",
+            "hes_r3": "PERPETUAL_FUTURES_FAMILY_REQUIRES_SEPARATE_MARK_PRICE_AND_FUNDING_DATASET",
             "combined_indicator": "HISTORICAL_NEWS_AND_COMBINED_RULE_EVIDENCE_MISSING",
+            "trend_pullback": "NO_FROZEN_INDEPENDENT_PREDICATE",
+            "legacy_range_sweep_reclaim": "NOT_IN_CURRENT_APPROVED_FAMILY_MANIFEST",
+            "legacy_range_band_reentry": "NOT_IN_CURRENT_APPROVED_FAMILY_MANIFEST",
         },
         "limitations": [
             "Gate.io Spot candles are the historical reference price path; Tabdeal FAPI historical OHLC/mark-price series was not available in the verified dataset.",
             "Tabdeal historical order-book depth/fill slippage is unavailable; 5 bps per side is a stress assumption, not measured historical slippage.",
-            "Six existing Tabdeal fills show 10 bps per side, but the user's account fee tier is not independently verified; 11 bps per side is used as a stress floor.",
-            "Funding is not imported from Gate.io because the execution venue is Tabdeal Professional Leverage; the documented product has no hourly renewal fee.",
-            "This comparison assumes 1x leverage and does not simulate cross-margin liquidation; Tabdeal documents a 0.5% maintenance-margin requirement, so higher leverage must not be inferred from these results.",
+            "Six existing Tabdeal fills show 10 bps per side, but the account-specific fee tier is not independently verified; 11 bps per side is used as a stress fee.",
+            "Funding is modeled as zero because Tabdeal states that Professional Leverage has no hourly renewal fee; Gate.io funding rates are not imported.",
+            "This comparison assumes 1x leverage and does not simulate cross-margin liquidation; Tabdeal documents a 0.5% maintenance-margin requirement.",
             "Historical replay is not proof of live performance and does not change Mother, Risk Gate, strategy authority, or execution state.",
         ],
         "safety": {
@@ -715,13 +716,16 @@ def main() -> None:
             "active_observer_touched": False, "mother_authority_changed": False,
             "risk_gate_bypassed": False, "execution_enabled": False, "orders_placed": False,
         },
-        "output_hashes": {"candidates_sha256": candidates_sha,
-                          "outcomes_stress_32bps_sha256": outcomes_sha,
-                          "outcomes_base_30bps_sha256": outcomes_base_sha,
-                          "excluded_sha256": excluded_sha},
+        "output_hashes": {
+            "candidates_sha256": candidates_sha,
+            "outcomes_stress_32bps_sha256": outcomes_sha,
+            "outcomes_base_30bps_sha256": outcomes_base_sha,
+            "excluded_sha256": excluded_sha,
+        },
     }
     report_path = args.output_dir / "report.json"
-    report_path.write_text(json.dumps(report, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8")
+    report_path.write_text(json.dumps(report, indent=2, sort_keys=True, allow_nan=False) + "\n",
+                            encoding="utf-8")
     print(json.dumps({
         "status": report["status"], "candidate_count": len(candidates),
         "independent_resolved_count": report["independent_resolved_count"],
@@ -731,16 +735,9 @@ def main() -> None:
                   if k in ("candidate_count", "independent_positions", "mean_net_r",
                            "win_rate_net", "direction_counts", "sample_gate_passed",
                            "direction_coverage_passed", "performance_accepted")}
-            for key, data in metrics.items()
+            for key, data in metrics_stress.items()
         },
-        "metrics_by_independence_group_base_30bps": {
-            key: {k: value for k, value in data.items()
-                  if k in ("candidate_count", "independent_positions", "mean_net_r",
-                           "win_rate_net", "direction_counts", "sample_gate_passed",
-                           "direction_coverage_passed", "performance_accepted")}
-            for key, data in metrics_base.items()
-        },
-        "provisional_ranking_stress": provisional, "provisional_ranking_base": provisional_base,
+        "provisional_ranking_stress": provisional_stress,
         "final_winner": report["final_winner"],
         "report": str(report_path), "safety": report["safety"],
     }, indent=2))
