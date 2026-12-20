@@ -151,7 +151,7 @@ def detect_events(rows: Iterable[OHLCVBar | dict]) -> DetectionResult:
                 "episode_start_ts": bars[start].timestamp,
                 "reason": invalid or "NO_RETEST_WITHIN_5_BARS",
             })
-            i = max(expansion_idx + 1, _end_of_compression_episode(bars, start) + 1)
+            i = max(expansion_idx + 1, _end_of_compression_episode(bars, atr_series, start) + 1)
             continue
 
         if retest_idx + 1 >= len(bars):
@@ -168,7 +168,7 @@ def detect_events(rows: Iterable[OHLCVBar | dict]) -> DetectionResult:
                 "episode_start_ts": bars[start].timestamp,
                 "reason": "ATR_UNAVAILABLE_AT_RETEST",
             })
-            i = max(retest_idx + 1, _end_of_compression_episode(bars, start) + 1)
+            i = max(retest_idx + 1, _end_of_compression_episode(bars, atr_series, start) + 1)
             continue
         retest = bars[retest_idx]
         stop = retest.low - 0.5 * a if direction == "LONG" else retest.high + 0.5 * a
@@ -179,7 +179,7 @@ def detect_events(rows: Iterable[OHLCVBar | dict]) -> DetectionResult:
                 "episode_start_ts": bars[start].timestamp,
                 "reason": "INVALID_RISK_GEOMETRY",
             })
-            i = max(retest_idx + 1, _end_of_compression_episode(bars, start) + 1)
+            i = max(retest_idx + 1, _end_of_compression_episode(bars, atr_series, start) + 1)
             continue
         target = entry + 2.0 * risk if direction == "LONG" else entry - 2.0 * risk
         events.append(ResearchEvent(
@@ -197,7 +197,7 @@ def detect_events(rows: Iterable[OHLCVBar | dict]) -> DetectionResult:
             risk=float(risk),
         ))
         # Consume this compression/breakout episode; no repeated event labels.
-        i = max(retest_idx + 1, _end_of_compression_episode(bars, start) + 1)
+        i = max(retest_idx + 1, _end_of_compression_episode(bars, atr_series, start) + 1)
 
     return DetectionResult(tuple(events), tuple(invalidations), dict(AUTHORITY))
 
