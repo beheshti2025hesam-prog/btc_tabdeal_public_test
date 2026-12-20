@@ -23,7 +23,9 @@
     "historical_tabdeal_orderbook_or_fill_slippage_available": false,
     "status": "UNVERIFIED_STRESS",
     "base_slippage_bps_per_side": 5,
-    "sources": []
+    "sources": [],
+    "high_sensitivity_bps_per_side": 10,
+    "high_sensitivity_status": "UNVERIFIED_HIGH_SLIPPAGE_SENSITIVITY"
   },
   "funding": {
     "model": "NO_HOURLY_RENEWAL_FEE",
@@ -48,5 +50,6 @@
   "leverage_assumption": 1,
   "maintenance_margin_rate": 0.005,
   "margin_mode": "CROSS",
-  "liquidation_model_status": "NOT_SIMULATED_1X_BASELINE"
+  "liquidation_model_status": "NOT_SIMULATED_1X_BASELINE",
+  "round_trip_high_slippage_cost_bps": 40
 }
