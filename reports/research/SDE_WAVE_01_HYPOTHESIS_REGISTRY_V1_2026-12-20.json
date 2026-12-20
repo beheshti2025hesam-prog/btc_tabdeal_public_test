@@ -1,0 +1,63 @@
+{
+  "schema": "hes.sde_hypothesis_wave_registry.v1",
+  "created_at_utc": "2026-12-20",
+  "status": "FROZEN_BEFORE_OUTCOME_SCORING",
+  "regime_policy": {
+    "id": "SDE-REGIME-02-v2",
+    "sha256": "fd7bb65c5264d6739b7ced53b80833a0b86b92568be65f324f1d7191937ebcb4",
+    "timeframe": "4h",
+    "window_bars": 55
+  },
+  "dataset": {
+    "manifest_sha256": "62f9e8303f71f814913a32370be986692f0dc5cdadf8be24ea5b04c92f0ebfab",
+    "discovery_period": "2021-01-01/2023-12-31",
+    "exploratory_period": "2024-01-01/2024-12-31",
+    "hypothesis_specific_one_time_final_period": "2025-01-01/2025-12-31"
+  },
+  "wave_id": "SDE-WAVE-01",
+  "multiple_testing": {
+    "method": "Holm-Bonferroni",
+    "family_size": 3,
+    "alpha": 0.05,
+    "bootstrap_replicates": 5000,
+    "bootstrap_unit": "UTC calendar month",
+    "seed": 20261220
+  },
+  "hypotheses": [
+    {
+      "id": "BULL-STRUCTURE-01",
+      "name": "Higher-Low Reclaim Continuation",
+      "regime": "BULL",
+      "direction": "LONG",
+      "preregistration": "docs/research/BULL_STRUCTURE_01_PREREG_V1_2026-12-20.md",
+      "status": "FROZEN_BEFORE_OUTCOME_SCORING"
+    },
+    {
+      "id": "BEAR-STRUCTURE-01",
+      "name": "Lower-High Rejection Continuation",
+      "regime": "BEAR",
+      "direction": "SHORT",
+      "preregistration": "docs/research/BEAR_STRUCTURE_01_PREREG_V1_2026-12-20.md",
+      "status": "FROZEN_BEFORE_OUTCOME_SCORING"
+    },
+    {
+      "id": "RANGE-STRUCTURE-01",
+      "name": "Failed Midpoint Acceptance Rotation",
+      "regime": "RANGE",
+      "direction": "LONG_SHORT",
+      "preregistration": "docs/research/RANGE_STRUCTURE_01_PREREG_V1_2026-12-20.md",
+      "status": "FROZEN_BEFORE_OUTCOME_SCORING"
+    }
+  ],
+  "authority": {
+    "research_only": true,
+    "decision_authority": false,
+    "candidate_generation_authorized": false,
+    "risk_gate_bypass": false,
+    "paper_activation": false,
+    "execution_enabled": false,
+    "orders_placed": false,
+    "deployment": false,
+    "merge_to_main": false
+  }
+}
