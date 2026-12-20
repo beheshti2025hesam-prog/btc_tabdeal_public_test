@@ -65,6 +65,24 @@ def load_module(name: str, path: Path):
     return module
 
 
+def load_package(name: str, package_dir: Path):
+    init = package_dir / "__init__.py"
+    if init.exists():
+        spec = importlib.util.spec_from_file_location(
+            name, init, submodule_search_locations=[str(package_dir)]
+        )
+        if spec is None or spec.loader is None:
+            raise ImportError(f"PACKAGE_LOAD_FAILED:{name}:{package_dir}")
+        package = importlib.util.module_from_spec(spec)
+        sys.modules[name] = package
+        spec.loader.exec_module(package)
+        return package
+    package = types.ModuleType(name)
+    package.__path__ = [str(package_dir)]
+    sys.modules[name] = package
+    return package
+
+
 def load_release_package(release_dir: Path, alias: str):
     """Load current-release forward modules without colliding with the frozen Trend/Range package."""
     package = types.ModuleType(alias)
@@ -224,7 +242,13 @@ def main() -> None:
     args = parser.parse_args()
 
     repo_root = args.repo_root.resolve()
+    strategy_release_path = repo_root / "releases/f5d505567522555ee1be9c260e83085347515721"
+    if not strategy_release_path.is_dir():
+        raise FileNotFoundError(f"STRATEGY_RELEASE_MISSING:{strategy_release_path}")
+    sys.path.insert(0, str(strategy_release_path))
     sys.path.insert(0, str(repo_root))
+    load_package("forward", strategy_release_path / "forward")
+    load_package("core", strategy_release_path / "core")
     import scripts.strategy_family_replay_v1 as family_replay
 
     evaluator_path = (args.evaluator_path or (repo_root / "research/historical_candidate_eval_v1.py")).resolve()
