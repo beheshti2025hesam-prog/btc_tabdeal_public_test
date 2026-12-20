@@ -48,6 +48,12 @@ def test_bull_structure_requires_higher_low_and_reclaim():
     assert signal is not None
     assert signal["direction"] == "LONG"
     assert signal["stop_loss"] < 100.5
+    arrays = (
+        [x["close"] for x in rows], [x["open"] for x in rows],
+        [x["high"] for x in rows], [x["low"] for x in rows],
+    )
+    cached = mod.build_signal("BULL-STRUCTURE-01", rows, 18, "BULL", atr, price_arrays=arrays)
+    assert cached == signal
 
 
 def test_bear_structure_requires_lower_high_and_breakdown():
