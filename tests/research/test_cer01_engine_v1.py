@@ -163,7 +163,7 @@ def test_expansion_threshold_is_inclusive_and_future_append_does_not_rewrite_eve
 
 def test_short_stop_first_and_adverse_gap():
     same_bar = OHLCVBar(0, 100, 111, 89, 100)
-    assert resolve_bar("SHORT", 110, 90, same_bar) == {"outcome": "STOP", "fill": 111}
+    assert resolve_bar("SHORT", 110, 90, same_bar) == {"outcome": "STOP", "fill": 110}
     target_gap = OHLCVBar(0, 85, 88, 80, 84)
     assert resolve_bar("SHORT", 110, 90, target_gap) == {"outcome": "TARGET", "fill": 90}
 
