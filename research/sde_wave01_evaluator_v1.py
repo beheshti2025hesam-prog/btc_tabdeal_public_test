@@ -485,18 +485,24 @@ def month_block_bootstrap(rows: Sequence[Mapping], *, seed: int, iterations: int
     if len(months) < 3 or not resolved:
         return {"ci_95": None, "p_value_one_sided": None, "months": len(months), "iterations": iterations}
     observed = statistics.mean(float(row["net_r"]) for row in resolved)
+    # Aggregate each intact month block once. Resampling block sums/counts is
+    # mathematically identical to extending every trade row, but avoids O(N)
+    # per bootstrap replicate on large cohorts.
+    block_stats = {month: (sum(values), len(values)) for month, values in by_month.items()}
     rng = random.Random(seed)
     raw_means = []
     null_means = []
     for _ in range(iterations):
-        sample = []
-        null_sample = []
+        sample_sum = 0.0
+        null_sum = 0.0
+        sample_count = 0
         for _ in months:
-            block = by_month[rng.choice(months)]
-            sample.extend(block)
-            null_sample.extend(value - observed for value in block)
-        raw_means.append(statistics.mean(sample))
-        null_means.append(statistics.mean(null_sample))
+            block_sum, block_count = block_stats[rng.choice(months)]
+            sample_sum += block_sum
+            sample_count += block_count
+            null_sum += block_sum - observed * block_count
+        raw_means.append(sample_sum / sample_count)
+        null_means.append(null_sum / sample_count)
     p_value = (1 + sum(value >= observed for value in null_means)) / (iterations + 1)
     return {
         "ci_95": [_percentile(raw_means, 0.025), _percentile(raw_means, 0.975)],
