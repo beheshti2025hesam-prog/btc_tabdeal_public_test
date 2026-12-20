@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+from types import SimpleNamespace
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -154,3 +155,27 @@ def test_validation_rejects_gap_and_open_candle():
         assert str(exc) == "CANDLE_NOT_CLOSED"
     else:
         raise AssertionError("open candle must fail closed")
+
+
+
+def test_split_event_stream_records_no_trade_reason_for_every_bar():
+    rows15 = [candle(i*900, 100, 101, 99, 100) for i in range(880)]
+    rows4h = [
+        {"open_time": i*14400, "open": 100, "high": 101, "low": 99,
+         "close": 100, "closed": True}
+        for i in range(55)
+    ]
+    labels = [
+        SimpleNamespace(open_time=i*14400, decision_time=(i+1)*14400, label="BEAR")
+        for i in range(55)
+    ]
+    events = list(mod.iter_split_events(
+        "BULL-STRUCTURE-01", rows15, rows4h, labels, [1.0]*len(rows15),
+        split_name="TEST", split_start=0, split_end_exclusive=792000,
+        preregistration_sha256="pre", evaluator_sha256="eval",
+    ))
+    assert len(events) == 879
+    assert all(candidate is None and bars is None for _, candidate, bars in events)
+    assert all(event["status"] == "NO_TRADE" for event, _, _ in events)
+    assert all(event["reason"] == "REGIME_NOT_BULL" for event, _, _ in events)
+    assert all(event["research_only"] is True for event, _, _ in events)
