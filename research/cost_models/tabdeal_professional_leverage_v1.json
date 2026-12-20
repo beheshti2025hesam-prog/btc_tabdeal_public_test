@@ -16,7 +16,9 @@
     "sources": [
       "https://tabdeal.org/commissions",
       "https://tabdeal.org/special-margin"
-    ]
+    ],
+    "published_rate_is_temporary_discount": true,
+    "note": "Official page currently shows 0.001 per side as a temporary promotional discount; recheck the account's live order confirmation before any future execution."
   },
   "slippage": {
     "stress_bps_per_side": 5,
@@ -25,7 +27,9 @@
     "base_slippage_bps_per_side": 5,
     "sources": [],
     "high_sensitivity_bps_per_side": 10,
-    "high_sensitivity_status": "UNVERIFIED_HIGH_SLIPPAGE_SENSITIVITY"
+    "high_sensitivity_status": "UNVERIFIED_HIGH_SLIPPAGE_SENSITIVITY",
+    "zero_slippage_lower_bound_bps_per_side": 0,
+    "zero_slippage_lower_bound_status": "THEORETICAL_FEE_ONLY_LOWER_BOUND"
   },
   "funding": {
     "model": "NO_HOURLY_RENEWAL_FEE",
@@ -51,5 +55,6 @@
   "maintenance_margin_rate": 0.005,
   "margin_mode": "CROSS",
   "liquidation_model_status": "NOT_SIMULATED_1X_BASELINE",
-  "round_trip_high_slippage_cost_bps": 40
+  "round_trip_high_slippage_cost_bps": 40,
+  "round_trip_fee_only_cost_bps": 20
 }
