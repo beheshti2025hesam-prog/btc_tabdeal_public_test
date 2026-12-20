@@ -243,7 +243,7 @@ def resolve_event(event: ResearchEvent, future_bars: Sequence[OHLCVBar], max_bar
     if event.direction == "SHORT" and not (event.target < event.entry < event.stop):
         raise ValueError("invalid_event_geometry")
 
-    ordered = normalize_bars(future_bars)[:32]
+    ordered = normalize_bars(future_bars[:32])
     if not ordered or ordered[0].timestamp != event.entry_ts:
         return {"outcome": "CENSORED", "reason": "ENTRY_BAR_MISSING"}
     if len(ordered) > 1:
