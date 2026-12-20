@@ -179,3 +179,23 @@ def test_shared_atr_series_matches_existing_indicator_snapshots():
 def test_shared_atr_series_rejects_invalid_period():
     with pytest.raises(ValueError, match="invalid_atr_period"):
         calculate_atr_series(bars(20), 0)
+
+def test_incomplete_expansion_and_retest_windows_are_censored():
+    no_expansion_yet = detect_events(bars(21))
+    assert no_expansion_yet.invalidations[0]["reason"] == "EXPANSION_WINDOW_INCOMPLETE"
+    assert no_expansion_yet.invalidations[0]["status"] == "CENSORED"
+
+    expansion_data = bars(20) + [
+        OHLCVBar(20 * 900, 100, 101, 99, 100),
+        OHLCVBar(21 * 900, 100, 101.4, 99.8, 101.3),
+        OHLCVBar(22 * 900, 101.5, 101.7, 101.4, 101.6),
+    ]
+    pending_retest = detect_events(expansion_data)
+    assert pending_retest.invalidations[0]["reason"] == "RETEST_WINDOW_INCOMPLETE"
+    assert pending_retest.invalidations[0]["status"] == "CENSORED"
+
+
+def test_completed_compression_without_expansion_is_invalidated():
+    result = detect_events(bars(29))
+    assert result.invalidations[0]["reason"] == "NO_EXPANSION_WITHIN_8_BARS"
+    assert result.invalidations[0]["status"] == "INVALIDATED"
