@@ -34,7 +34,7 @@ Persistent VPS artifacts:
 | Indicator Range Mean Reversion | 11 | 6 / 5 | 9.1% | -1.920 | [-2.596, -1.193] |
 | Range V2 | 2 | 0 / 2 | 50.0% | +1.546 | Not estimable |
 
-The two Indicator variants pass the minimum 100-position and 20-per-direction sample gates in this partial window. Both have negative mean net R and bootstrap confidence intervals wholly below zero.
+The two Indicator variants pass the minimum 100-position and 20-per-direction sample gates in this partial window. Both have negative mean net R and bootstrap confidence intervals wholly below zero. Variants are evaluated independently; no aggregate Indicator-family portfolio is ranked because the cross-variant arbitration policy is not frozen.
 
 Range V2 and Indicator Range Mean Reversion do not meet the minimum sample/direction gates. The two Range V2 observations are not evidence of superiority.
 
