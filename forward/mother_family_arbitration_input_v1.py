@@ -16,7 +16,7 @@ from .mother_family_result_contract_v1 import validate_family_result
 SCHEMA = "hes_mother_arbitration_input_v1"
 VERSION = "hes-mother-arbitration-input-v1.0.0"
 DECISION_CLASSES = frozenset({"NO_TRADE", "BLOCKED", "REVIEW_REQUIRED", "PAPER_CANDIDATE"})
-_GATE_NAMES = ("news", "confirmation", "risk", "precision")
+_GATE_NAMES = ("news", "confirmation", "risk", "precision", "paper_execution")
 _FALSE_AUTHORITY = ("execution_enabled", "orders_placed", "risk_gate_bypass")
 
 
@@ -167,6 +167,8 @@ def validate_mother_arbitration_decision(
                 return False, "MOTHER_" + gate_name.upper() + "_EVIDENCE_SNAPSHOT_MISMATCH"
         if gates["precision"].get("status") != "READY":
             return False, "MOTHER_PRECISION_GATE_NOT_READY"
+        if gates["paper_execution"].get("ready") is not True:
+            return False, "MOTHER_PAPER_EXECUTION_GATE_BLOCKED"
     elif selected is not None:
         return False, "NON_CANDIDATE_DECISION_MUST_NOT_SELECT_FAMILY_RESULT"
 
