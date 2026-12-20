@@ -225,3 +225,31 @@ def append_research_journal(path: str | Path, records: Iterable[ResearchEvent | 
         for line in lines:
             handle.write(line + "\n")
     return len(lines)
+
+def resolve_event(event: ResearchEvent, future_bars: Sequence[OHLCVBar], max_bars: int = 32) -> dict:
+    """Resolve at most 32 post-entry closed bars; preserve unresolved events as censored."""
+    if max_bars != 32:
+        raise ValueError("cer01_max_horizon_is_frozen_at_32")
+    ordered = normalize_bars(future_bars)
+    if not ordered or ordered[0].timestamp != event.entry_ts:
+        return {"outcome": "CENSORED", "reason": "ENTRY_BAR_MISSING"}
+    if len(ordered) > 1:
+        step = ordered[1].timestamp - ordered[0].timestamp
+        if step not in (TIMEFRAME_SECONDS, TIMEFRAME_MILLISECONDS):
+            raise ValueError("unsupported_15m_timestamp_unit")
+        for idx in range(1, len(ordered)):
+            if ordered[idx].timestamp - ordered[idx - 1].timestamp != step:
+                return {"outcome": "CENSORED", "reason": "CANDLE_GAP"}
+    for index, bar in enumerate(ordered[:32], start=1):
+        resolved = resolve_bar(event.direction, event.stop, event.target, bar)
+        if resolved is not None:
+            move = (resolved["fill"] - event.entry) if event.direction == "LONG" else (event.entry - resolved["fill"])
+            return {
+                "outcome": resolved["outcome"],
+                "fill": resolved["fill"],
+                "gross_r": move / event.risk,
+                "bars_held": index,
+                "censored": False,
+            }
+    return {"outcome": "CENSORED", "reason": "MAX_HOLD_OR_INSUFFICIENT_FUTURE_BARS",
+            "bars_observed": min(len(ordered), 32), "censored": True}
