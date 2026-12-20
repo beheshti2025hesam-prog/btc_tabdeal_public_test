@@ -507,6 +507,12 @@ def main() -> None:
         (x.get("event_id"), x.get("reason")) for x in excluded_base
     ]:
         raise RuntimeError("COST_SCENARIOS_CHANGED_INDEPENDENT_COHORT")
+    outcome_signature = lambda rows: [
+        (x.get("event_id"), x.get("status"), x.get("outcome"), x.get("exit_timestamp"))
+        for x in rows
+    ]
+    if outcome_signature(outcomes) != outcome_signature(outcomes_base):
+        raise RuntimeError("COST_SCENARIOS_CHANGED_MARKET_OUTCOMES")
 
     group_candidates = Counter(item["independence_group_id"] for item in candidates)
     group_status, group_outcomes = defaultdict(Counter), defaultdict(Counter)
