@@ -309,6 +309,127 @@ def make_candidate(
     }
 
 
+
+def iter_split_events(
+    hypothesis_id: str,
+    rows_15m: Sequence[Mapping],
+    rows_4h: Sequence[Mapping],
+    regime_labels: Sequence[object],
+    atr_values: Sequence[float | None],
+    *,
+    split_name: str,
+    split_start: int,
+    split_end_exclusive: int,
+    preregistration_sha256: str,
+    evaluator_sha256: str,
+):
+    """Yield one SIGNAL/NO_TRADE event per in-split closed 15m candle.
+
+    The caller streams each event to an append-only JSONL file and retains only
+    actual candidates plus their bounded outcome candle windows in memory.
+    """
+    from bisect import bisect_left, bisect_right
+
+    if hypothesis_id not in HYPOTHESES:
+        raise ValueError("UNKNOWN_HYPOTHESIS")
+    validate_candles(rows_15m, TIMEFRAME_SECONDS)
+    validate_candles(rows_4h, 14400)
+    if len(atr_values) != len(rows_15m):
+        raise ValueError("ATR_LENGTH_MISMATCH")
+    decision_times = [int(label.decision_time) for label in regime_labels]
+    if any(b <= a for a, b in zip(decision_times, decision_times[1:])):
+        raise ValueError("REGIME_DECISION_TIMES_NOT_STRICTLY_INCREASING")
+    split_start_index = bisect_left(
+        [int(row["open_time"]) for row in rows_15m], split_start
+    )
+    split_end_index = bisect_left(
+        [int(row["open_time"]) for row in rows_15m], split_end_exclusive
+    )
+    expected_regime = HYPOTHESES[hypothesis_id]["regime"]
+
+    for index in range(max(1, split_start_index), split_end_index):
+        row = rows_15m[index]
+        open_time = int(row["open_time"])
+        signal_time = open_time + TIMEFRAME_SECONDS
+        regime_index = bisect_right(decision_times, signal_time) - 1
+        regime = regime_labels[regime_index].label if regime_index >= 0 else INSUFFICIENT
+        event_base = {
+            "schema": "hes_sde_wave01_event_v1",
+            "hypothesis_id": hypothesis_id,
+            "split": split_name,
+            "signal_candle_open_time": open_time,
+            "signal_time": signal_time,
+            "market_regime": regime,
+            "regime_decision_time": (
+                int(regime_labels[regime_index].decision_time) if regime_index >= 0 else None
+            ),
+            "regime_policy_sha256": REGIME_POLICY_SHA256,
+            "preregistration_sha256": preregistration_sha256,
+            "evaluator_sha256": evaluator_sha256,
+            "data_manifest_sha256": DATA_MANIFEST_SHA256,
+            "status": "NO_TRADE",
+            **AUTHORITY,
+        }
+        if regime != expected_regime:
+            yield {**event_base, "reason": f"REGIME_NOT_{expected_regime}"}, None, None
+            continue
+        if atr_values[index] is None:
+            yield {**event_base, "reason": "ATR14_WARMUP"}, None, None
+            continue
+        range_bounds = None
+        if hypothesis_id == "RANGE-STRUCTURE-01":
+            if regime_index < 54:
+                yield {**event_base, "reason": "RANGE_CONTEXT_WARMUP"}, None, None
+                continue
+            context = rows_4h[regime_index - 54:regime_index + 1]
+            range_bounds = (
+                min(float(item["low"]) for item in context),
+                max(float(item["high"]) for item in context),
+            )
+        signal = build_signal(
+            hypothesis_id, rows_15m, index, regime, atr_values,
+            range_bounds=range_bounds,
+        )
+        if signal is None:
+            yield {**event_base, "reason": "PATTERN_NOT_PRESENT"}, None, None
+            continue
+        entry_index = index + 1
+        if entry_index >= split_end_index:
+            yield {**event_base, "reason": "NEXT_OPEN_OUTSIDE_SPLIT"}, None, None
+            continue
+        entry_row = rows_15m[entry_index]
+        if int(entry_row["open_time"]) != signal_time:
+            yield {**event_base, "reason": "NEXT_OPEN_NOT_CONTIGUOUS"}, None, None
+            continue
+        try:
+            candidate = make_candidate(
+                hypothesis_id, signal_time, entry_row, signal,
+                preregistration_sha256=preregistration_sha256,
+            )
+        except ValueError as exc:
+            yield {**event_base, "reason": str(exc)}, None, None
+            continue
+        candidate.update({
+            "split": split_name,
+            "regime_decision_time": event_base["regime_decision_time"],
+            "evaluator_sha256": evaluator_sha256,
+        })
+        candle_window = rows_15m[entry_index:min(split_end_index, entry_index + MAX_HOLD_BARS)]
+        yield {
+            **event_base,
+            "status": "SIGNAL",
+            "reason": None,
+            "candidate_event_id": candidate["candidate_event_id"],
+            "direction": candidate["direction"],
+            "entry_timestamp": candidate["entry_timestamp"],
+            "entry": candidate["entry"],
+            "stop_loss": candidate["stop_loss"],
+            "take_profit": candidate["take_profit"],
+            "pattern_start_index": signal["pattern_start_index"],
+            "pattern_end_index": signal["pattern_end_index"],
+        }, candidate, candle_window
+
+
 def cost_model(name: str) -> dict:
     if name not in COST_SCENARIOS:
         raise ValueError("UNKNOWN_COST_SCENARIO")
