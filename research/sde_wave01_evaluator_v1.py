@@ -235,7 +235,7 @@ def build_signal(
     lower_target = range_low + 0.25 * (range_high - range_low)
     short_cross = _range_crossing(closes, signal_index, midpoint, "SHORT")
     long_cross = _range_crossing(closes, signal_index, midpoint, "LONG")
-    if short_cross is not None:
+    if short_cross is not None and (long_cross is None or short_cross > long_cross):
         stop = max(highs[short_cross:signal_index + 1]) + 0.10 * float(atr)
         return {"direction": "SHORT", "stop_loss": stop, "take_profit": lower_target,
                 "target_mode": "LOWER_QUARTILE", "pattern_start_index": short_cross,
@@ -259,6 +259,9 @@ def make_candidate(
     preregistration_sha256: str,
 ) -> dict:
     entry = _positive(entry_row["open"], "entry")
+    entry_timestamp = int(entry_row["open_time"] if "open_time" in entry_row else entry_row["timestamp"])
+    if entry_timestamp != int(signal_time):
+        raise ValueError("NON_CONTIGUOUS_NEXT_OPEN")
     stop = _positive(signal["stop_loss"], "stop_loss")
     direction = signal["direction"]
     if direction == "LONG":
@@ -285,7 +288,7 @@ def make_candidate(
         "strategy_variant_id": hypothesis_id,
         "strategy_family_version": "V1",
         "candidate_time": int(signal_time),
-        "entry_timestamp": int(entry_row["open_time"] if "open_time" in entry_row else entry_row["timestamp"]),
+        "entry_timestamp": entry_timestamp,
         "entry": entry,
         "direction": direction,
         "stop_loss": stop,
