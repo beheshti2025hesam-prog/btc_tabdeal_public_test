@@ -11,6 +11,7 @@ on:
   push:
     branches:
       - "research/cer-01-engine-v1-20261220"
+      - "research/cer01-overlap-journal-v1-20261220"
     paths:
       - "research/cer01/**"
       - "tests/research/test_cer01_engine_v1.py"
