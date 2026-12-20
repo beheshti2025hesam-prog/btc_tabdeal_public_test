@@ -97,7 +97,7 @@ def test_candidate_decision_fails_closed_on_each_central_gate(failed_gate):
         "confirmation": {"status": "CONFIRMED_LONG"},
         "risk": {"status": "RISK_APPROVED"},
         "precision": {"status": "READY"},
-        "paper_execution": {"ready": True, "status": "READY"},
+        "paper_execution": {"ready": True, "status": "READY", "execution_enabled": False, "orders_placed": False},
     }
     if failed_gate == "paper_execution":
         gates[failed_gate]["ready"] = False
