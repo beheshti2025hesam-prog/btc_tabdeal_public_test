@@ -46,10 +46,13 @@ def summarize(rows):
  xs=[float(x['net_r']) for x in rows];gs=[float(x['gross_r']) for x in rows];wins=[x for x in xs if x>0];loss=[x for x in xs if x<0];curve=peak=dd=0
  for x in xs:curve+=x;peak=max(peak,curve);dd=max(dd,peak-curve)
  directions={d:sum(x['direction']==d for x in rows) for d in ('LONG','SHORT')}
+ stop_pcts=[float(x['stop_distance_pct']) for x in rows if x.get('stop_distance_pct') is not None]
+ if not stop_pcts:
+  stop_pcts=[abs(float(x.get('entry_price',x.get('entry')))-float(x['stop_loss']))/float(x.get('entry_price',x.get('entry')))*100 for x in rows if x.get('stop_loss') is not None and x.get('entry_price',x.get('entry'))]
  return {'n':len(rows),'directions':directions,'net_win_rate':len(wins)/len(rows),'wilson_95':wilson(len(wins),len(rows)),
   'mean_gross_r':statistics.mean(gs),'mean_net_r':statistics.mean(xs),'net_profit_factor':sum(wins)/(-sum(loss)) if loss else None,
   'mean_cost_drag_r':statistics.mean(float(x['gross_r'])-float(x['net_r']) for x in rows),
-  'median_stop_distance_pct':statistics.median(float(x.get('stop_distance_pct',abs(float(x['entry_price'])-float(x['stop_loss']))/float(x['entry_price'])*100)) for x in rows),
+  'median_stop_distance_pct':statistics.median(stop_pcts) if stop_pcts else None,
   'max_drawdown_r':dd,'stop_rate':sum(x['outcome']=='STOP' for x in rows)/len(rows),'target_rate':sum(x['outcome']=='TARGET' for x in rows)/len(rows)}
 def independent(rows):
  out=[];last=-1
