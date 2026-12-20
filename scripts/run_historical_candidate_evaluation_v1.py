@@ -249,7 +249,11 @@ def main() -> None:
     sys.path.insert(0, str(repo_root))
     load_package("forward", strategy_release_path / "forward")
     load_package("core", strategy_release_path / "core")
-    import scripts.strategy_family_replay_v1 as family_replay
+    load_package("scripts", repo_root / "scripts")
+    family_replay = load_module(
+        "scripts.strategy_family_replay_v1",
+        repo_root / "scripts/strategy_family_replay_v1.py",
+    )
     # The replay helper's default pin is historical; bind its imported family
     # interfaces to the explicit active release supplied for this research run.
     family_replay.RELEASE = strategy_release_path
