@@ -242,7 +242,7 @@ def main() -> None:
     args = parser.parse_args()
 
     repo_root = args.repo_root.resolve()
-    strategy_release_path = repo_root / "releases/f5d505567522555ee1be9c260e83085347515721"
+    strategy_release_path = args.indicator_release_dir.resolve()
     if not strategy_release_path.is_dir():
         raise FileNotFoundError(f"STRATEGY_RELEASE_MISSING:{strategy_release_path}")
     sys.path.insert(0, str(strategy_release_path))
@@ -250,6 +250,9 @@ def main() -> None:
     load_package("forward", strategy_release_path / "forward")
     load_package("core", strategy_release_path / "core")
     import scripts.strategy_family_replay_v1 as family_replay
+    # The replay helper's default pin is historical; bind its imported family
+    # interfaces to the explicit active release supplied for this research run.
+    family_replay.RELEASE = strategy_release_path
 
     evaluator_path = (args.evaluator_path or (repo_root / "research/historical_candidate_eval_v1.py")).resolve()
     evaluator = load_module("hes_historical_candidate_eval_v1", evaluator_path)
