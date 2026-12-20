@@ -71,10 +71,10 @@
   },
   "cost_model": {
     "conversion_bps_per_side": 0,
-    "fee_bps_per_side": 10,
+    "fee_bps_per_side": 11,
     "round_trip_bps": 32,
-    "slippage_bps_per_side": 6,
-    "status": "UNVERIFIED_STRESS; actual slippage and fee tier not verified"
+    "slippage_bps_per_side": 5,
+    "status": "UNVERIFIED_STRESS; official fee tier is unverified and slippage is assumed"
   },
   "dataset_manifest_sha256": "62f9e8303f71f814913a32370be986692f0dc5cdadf8be24ea5b04c92f0ebfab",
   "dataset_window_scored": "2021-01-01 through 2024-12-31 UTC only",

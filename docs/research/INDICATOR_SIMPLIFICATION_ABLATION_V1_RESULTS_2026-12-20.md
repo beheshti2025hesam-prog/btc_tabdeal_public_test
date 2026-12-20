@@ -9,7 +9,7 @@ Does removing correlated Indicator V1 entry gates improve the number and quality
 - Gate.io BTC_USDT closed candles; 15m and 1h inputs; 2021-01 through 2024-12 only. 2025 rows were not parsed or used for features, candidate generation or outcome evaluation.
 - Dataset manifest SHA-256: 62f9e8303f71f814913a32370be986692f0dc5cdadf8be24ea5b04c92f0ebfab.
 - Entry at the next 15m open; Wilder ATR(14); unchanged 1.5 ATR stop, 3R target, 96-bar horizon and conservative STOP_FIRST collision rule.
-- Costs held constant at 32 bps round trip (10 bps fee + 6 bps slippage each side; conversion 0). This remains an unverified stress assumption, not measured execution cost.
+- Costs held constant at 32 bps round trip (11 bps fee + 5 bps slippage each side; conversion 0). This remains an unverified stress assumption, not measured execution cost.
 - Chronological development: 2021–2023. Validation: 2024. No threshold optimization or promotion was performed.
 - Baseline is the frozen historical Indicator V1 ledger. Simplified variants are independent ablations; non-overlapping positions are counted within each variant and split.
 

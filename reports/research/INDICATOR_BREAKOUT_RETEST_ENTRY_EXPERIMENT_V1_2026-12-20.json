@@ -1,0 +1,109 @@
+{
+  "counts": {
+    "censored": 0,
+    "invalidated_both_stop_first": 0,
+    "invalidated_by_stop": 637,
+    "invalidated_by_target": 128,
+    "missing_signal_candle": 0,
+    "no_retest_or_pullback": 202,
+    "qualifying_retest_or_pullback": 865,
+    "resolved": 865,
+    "source_candidates": 1832
+  },
+  "dataset_manifest_sha256": "62f9e8303f71f814913a32370be986692f0dc5cdadf8be24ea5b04c92f0ebfab",
+  "fixed_rule": {
+    "collision": "STOP_FIRST",
+    "costs": "32 bps round trip: 11 bps fee + 5 bps slippage each side; unverified stress",
+    "entry": "next 15m open after first qualifying retest/reclaim candle",
+    "horizon": "96 bars",
+    "risk": "same absolute stop distance as original frozen candidate",
+    "target": "3R",
+    "tolerance": "0.25 x original stop distance / 1.5",
+    "wait_window": "up to 8 closed 15m candles after original signal"
+  },
+  "holdout_2025": "NOT READ, NOT FEATURED, NOT SCORED",
+  "hypothesis": "Donchian20 prior high/low retest and reclaim",
+  "limitations": [
+    "New research variant, not the current Indicator V1 strategy.",
+    "2024 is exploratory replication only, not pristine validation.",
+    "Net performance is not eligible for promotion; fee tier and slippage remain unverified.",
+    "OHLC simulation only; no intrabar path or order-book execution."
+  ],
+  "results": {
+    "DEV_2021_2023": {
+      "delayed_candidates_before_overlap": 604,
+      "delayed_entry_model": {
+        "max_drawdown_r": 229.20332096115231,
+        "mean_gross_r": -0.06783948072368332,
+        "mean_net_r": -0.576480985807522,
+        "n": 391,
+        "net_profit_factor": 0.49678538345278617,
+        "net_win_rate": 0.23785166240409208,
+        "stop_rate": 0.7519181585677749,
+        "target_rate": 0.22250639386189258,
+        "wilson_95": [
+          0.19832860063899063,
+          0.28247566795962475
+        ]
+      },
+      "delayed_independent_count": 391,
+      "immediate_entry_baseline": {
+        "max_drawdown_r": 368.57205417774037,
+        "mean_gross_r": -0.021439210618003867,
+        "mean_net_r": -0.5707709941326952,
+        "n": 640,
+        "net_profit_factor": 0.5105171179038285,
+        "net_win_rate": 0.246875,
+        "stop_rate": 0.75,
+        "target_rate": 0.2390625,
+        "wilson_95": [
+          0.2150444073869715,
+          0.2817261165344586
+        ]
+      }
+    },
+    "VALIDATION_2024": {
+      "delayed_candidates_before_overlap": 261,
+      "delayed_entry_model": {
+        "max_drawdown_r": 116.86708739064628,
+        "mean_gross_r": -0.07800731632677957,
+        "mean_net_r": -0.6678119279465501,
+        "n": 175,
+        "net_profit_factor": 0.44698545997153016,
+        "net_win_rate": 0.24,
+        "stop_rate": 0.76,
+        "target_rate": 0.22285714285714286,
+        "wilson_95": [
+          0.18274297918693055,
+          0.30842645881661246
+        ]
+      },
+      "delayed_independent_count": 175,
+      "immediate_entry_baseline": {
+        "max_drawdown_r": 150.8736157051589,
+        "mean_gross_r": 0.06453839319593173,
+        "mean_net_r": -0.5505731875157339,
+        "n": 272,
+        "net_profit_factor": 0.5293762039735376,
+        "net_win_rate": 0.26838235294117646,
+        "stop_rate": 0.7316176470588235,
+        "target_rate": 0.2647058823529412,
+        "wilson_95": [
+          0.21921629106224844,
+          0.3239995817848275
+        ]
+      }
+    }
+  },
+  "safety": {
+    "execution_enabled": false,
+    "mother_modified": false,
+    "orders_placed": false,
+    "research_only": true,
+    "risk_gate_bypassed": false,
+    "strategy_modified": false
+  },
+  "schema": "hes_indicator_breakout_retest_experiment_v1",
+  "status": "RESEARCH_ONLY_2025_UNTOUCHED",
+  "window": "2021-01-01 through 2024-12-31 UTC only"
+}

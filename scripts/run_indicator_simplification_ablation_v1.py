@@ -103,7 +103,7 @@ for variant in ('trend_confirmation','momentum_breakout'):
  group='indicator_strategy:'+variant;rows=[x for x in base_o if x.get('status')=='RESOLVED' and x.get('independence_group_id')==group]
  base[variant]={'frozen_candidates_2021_2024':sum(1 for x in base_c if x.get('strategy_variant_id')==variant),'by_split':{
   'DEV_2021_2023':stats(independent(rows,0,S24)),'VALIDATION_2024':stats(independent(rows,S24,E25))}}
-costs={'instrument_type':'SPOT','fee_bps_per_side':10.0,'slippage_bps_per_side':6.0,'conversion_bps_per_side':0.0,'funding_coverage_complete':True,'funding_events':[],'execution_venue':'tabdeal','market':'spot','fee_rate_status':'PUBLISHED_FEE_TIER_UNVERIFIED','slippage_status':'UNVERIFIED_STRESS_6BPS_PER_SIDE','funding_model':'SPOT_NO_FUNDING','cost_model_status':'UNVERIFIED_STRESS_32BPS','net_performance_eligible':False}
+costs={'instrument_type':'SPOT','fee_bps_per_side':11.0,'slippage_bps_per_side':5.0,'conversion_bps_per_side':0.0,'funding_coverage_complete':True,'funding_events':[],'execution_venue':'tabdeal','market':'spot','fee_rate_status':'PUBLISHED_FEE_TIER_UNVERIFIED','slippage_status':'UNVERIFIED_STRESS_6BPS_PER_SIDE','funding_model':'SPOT_NO_FUNDING','cost_model_status':'UNVERIFIED_STRESS_32BPS','net_performance_eligible':False}
 result={}
 for name,items in signals.items():
  result[name]={'raw_candidates':raw[name],'by_split':{}}
