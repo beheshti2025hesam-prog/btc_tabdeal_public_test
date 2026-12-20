@@ -356,6 +356,14 @@ def main() -> None:
         "fee_bps_per_side": base_fee_bps,
         "fee_rate_status": "PUBLISHED_10BPS_ACCOUNT_TIER_UNVERIFIED",
     }
+    high_slippage_bps = float(cost_model["slippage"].get("high_sensitivity_bps_per_side", 10.0))
+    high_slippage_costs = {
+        **base_costs,
+        "slippage_bps_per_side": high_slippage_bps,
+        "slippage_status": cost_model["slippage"].get(
+            "high_sensitivity_status", "UNVERIFIED_HIGH_SLIPPAGE_SENSITIVITY"
+        ),
+    }
     stress_fraction = 2.0 * (fee_bps + slip_bps + conversion_bps) / 10000.0
 
     close1 = [int(row["close_time"]) for row in r1]
@@ -552,24 +560,38 @@ def main() -> None:
         candidates, candles_by_candidate, costs=base_costs,
         timeframe_seconds=900, max_bars=args.max_bars,
     )
+    cohort_high_slippage = evaluator.evaluate_independent_cohort(
+        candidates, candles_by_candidate, costs=high_slippage_costs,
+        timeframe_seconds=900, max_bars=args.max_bars,
+    )
     candidate_by_id = {item["candidate_event_id"]: item for item in candidates}
     outcomes = [{**candidate_by_id.get(row.get("event_id"), {}), **row}
                 for row in cohort["evaluated"]]
     outcomes_base = [{**candidate_by_id.get(row.get("event_id"), {}), **row}
                      for row in cohort_base["evaluated"]]
+    outcomes_high_slippage = [
+        {**candidate_by_id.get(row.get("event_id"), {}), **row}
+        for row in cohort_high_slippage["evaluated"]
+    ]
     excluded = [{**candidate_by_id.get(row.get("event_id"), {}), **row}
                 for row in cohort["excluded"]]
     excluded_base = [{**candidate_by_id.get(row.get("event_id"), {}), **row}
                      for row in cohort_base["excluded"]]
-    if [(x.get("event_id"), x.get("reason")) for x in excluded] != [
-        (x.get("event_id"), x.get("reason")) for x in excluded_base
-    ]:
+    excluded_high = [{**candidate_by_id.get(row.get("event_id"), {}), **row}
+                     for row in cohort_high_slippage["excluded"]]
+    exclusion_signature = lambda rows: [
+        (x.get("event_id"), x.get("reason")) for x in rows
+    ]
+    if exclusion_signature(excluded) != exclusion_signature(excluded_base) or (
+        exclusion_signature(excluded) != exclusion_signature(excluded_high)
+    ):
         raise RuntimeError("COST_SCENARIOS_CHANGED_INDEPENDENT_COHORT")
     outcome_signature = lambda rows: [
         (x.get("event_id"), x.get("status"), x.get("outcome"), x.get("exit_timestamp"))
         for x in rows
     ]
-    if outcome_signature(outcomes) != outcome_signature(outcomes_base):
+    if (outcome_signature(outcomes) != outcome_signature(outcomes_base)
+            or outcome_signature(outcomes) != outcome_signature(outcomes_high_slippage)):
         raise RuntimeError("COST_SCENARIOS_CHANGED_MARKET_OUTCOMES")
 
     group_candidates = Counter(item["independence_group_id"] for item in candidates)
@@ -641,6 +663,7 @@ def main() -> None:
 
     metrics_stress = build_metrics(outcomes, True)
     metrics_base = build_metrics(outcomes_base, False)
+    metrics_high_slippage = build_metrics(outcomes_high_slippage, False)
 
     def ranking(metrics):
         rows = [
@@ -655,6 +678,7 @@ def main() -> None:
 
     provisional_stress = ranking(metrics_stress)
     provisional_base = ranking(metrics_base)
+    provisional_high_slippage = ranking(metrics_high_slippage)
     accepted = [group for group, data in metrics_stress.items() if data["performance_accepted"]]
     family_candidate_counts = Counter(item["strategy_family_id"] for item in candidates)
     family_resolved_counts = Counter(row.get("strategy_family_id", "UNKNOWN")
@@ -676,6 +700,8 @@ def main() -> None:
     outcomes_sha = write_jsonl(args.output_dir / "outcomes_stress_32bps.jsonl", outcomes)
     outcomes_base_sha = write_jsonl(
         args.output_dir / "outcomes_published_fee_plus_slippage_30bps.jsonl", outcomes_base)
+    outcomes_high_slippage_sha = write_jsonl(
+        args.output_dir / "outcomes_high_slippage_40bps.jsonl", outcomes_high_slippage)
     excluded_sha = write_jsonl(args.output_dir / "excluded.jsonl", excluded)
 
     report = {
@@ -702,8 +728,10 @@ def main() -> None:
         "outcome_counts_by_independence_group": {k: dict(v) for k, v in group_outcomes.items()},
         "metrics_by_independence_group_stress_32bps": metrics_stress,
         "metrics_by_independence_group_published_fee_plus_slippage_30bps": metrics_base,
+        "metrics_by_independence_group_high_slippage_40bps": metrics_high_slippage,
         "provisional_ranking_under_unverified_stress_costs_32bps": provisional_stress,
         "provisional_ranking_under_published_fee_plus_slippage_30bps": provisional_base,
+        "provisional_ranking_under_high_slippage_40bps": provisional_high_slippage,
         "accepted_families": accepted,
         "final_winner": accepted[0] if accepted else None,
         "minimum_independent_positions": args.minimum_independent,
@@ -711,6 +739,7 @@ def main() -> None:
         "cost_model": cost_model,
         "costs_applied_stress_32bps": costs,
         "costs_applied_published_fee_plus_slippage_30bps": base_costs,
+        "costs_applied_high_slippage_40bps": high_slippage_costs,
         "methodology": {
             "approved_families_ranked": [
                 "range_mean_reversion_v2",
@@ -728,7 +757,7 @@ def main() -> None:
             "timeout": "close of final horizon candle",
             "position_independence": "one non-overlapping open position per family/variant independence group; different families are separate cohorts",
             "funding": "Tabdeal Professional Leverage no-hourly-renewal product model; no Gate.io funding rates imported",
-            "fee_and_slippage": "Published fee scenario: 10 bps fee + 5 bps slippage per side = 30 bps round trip; stress scenario: 11 bps fee + 5 bps slippage per side = 32 bps. Slippage remains an assumption.",
+            "fee_and_slippage": "Published fee + 5 bps slippage per side = 30 bps round trip; stress fee 11 bps + 5 bps slippage per side = 32 bps; high-slippage sensitivity uses published 10 bps fee + 10 bps slippage per side = 40 bps. Slippage remains unverified.",
             "assumed_leverage": cost_model.get("leverage_assumption", 1.0),
             "liquidation_model": "NOT_SIMULATED_1X_BASELINE; official product is cross-margin with 0.5% maintenance margin; higher leverage requires a separate liquidation replay.",
             "statistical_validation": "Wilson 95% win-rate interval and 500-iteration month-block bootstrap 95% CI for mean net R",
@@ -744,7 +773,7 @@ def main() -> None:
         },
         "limitations": [
             "Gate.io Spot candles are the historical reference price path; Tabdeal FAPI historical OHLC/mark-price series was not available in the verified dataset.",
-            "Tabdeal historical order-book depth/fill slippage is unavailable; 5 bps per side is a stress assumption, not measured historical slippage.",
+            "Tabdeal historical order-book depth/fill slippage is unavailable; 5 bps per side is the primary stress assumption and 10 bps per side is a high-slippage sensitivity, neither is measured historical slippage.",
             "Six existing Tabdeal fills show 10 bps per side, but the account-specific fee tier is not independently verified; 11 bps per side is used as a stress fee.",
             "Funding is modeled as zero because Tabdeal states that Professional Leverage has no hourly renewal fee; Gate.io funding rates are not imported.",
             "This comparison assumes 1x leverage and does not simulate cross-margin liquidation; Tabdeal documents a 0.5% maintenance-margin requirement.",
@@ -759,6 +788,7 @@ def main() -> None:
             "candidates_sha256": candidates_sha,
             "outcomes_stress_32bps_sha256": outcomes_sha,
             "outcomes_base_30bps_sha256": outcomes_base_sha,
+            "outcomes_high_slippage_40bps_sha256": outcomes_high_slippage_sha,
             "excluded_sha256": excluded_sha,
         },
     }
@@ -777,6 +807,7 @@ def main() -> None:
             for key, data in metrics_stress.items()
         },
         "provisional_ranking_stress": provisional_stress,
+        "provisional_ranking_high_slippage": provisional_high_slippage,
         "final_winner": report["final_winner"],
         "report": str(report_path), "safety": report["safety"],
     }, indent=2))
