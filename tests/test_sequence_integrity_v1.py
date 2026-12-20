@@ -1,76 +1,39 @@
 from forward.sequence_integrity_v1 import SequenceIntegrityV1
 
-
 def rec(seq, price="100"):
     return {"sequence": seq, "symbol": "BTC_USDT", "price": price}
 
-
-def test_first_sequence_accepted():
-    s = SequenceIntegrityV1()
-    assert s.observe(rec(10)).status == "ACCEPTED"
-
-
-def test_identical_duplicate_is_idempotent():
-    s = SequenceIntegrityV1()
-    r = rec(10)
-    s.observe(r)
-    event = s.observe(dict(r))
-    assert event.status == "IDEMPOTENT_DUPLICATE"
-    assert s.last_sequence == 10
-
-
-def test_conflicting_duplicate_rejects_stream():
-    s = SequenceIntegrityV1()
-    s.observe(rec(10))
-    event = s.observe(rec(10, price="101"))
-    assert event.status == "REJECT_STREAM"
-    assert event.reason == "CONFLICTING_DUPLICATE_SEQUENCE"
-    assert s.last_sequence == 10
-
-
-def test_non_contiguous_monotonic_sequence_is_accepted():
-    s = SequenceIntegrityV1()
-    s.observe(rec(10))
-    event = s.observe(rec(12))
+def test_sequence_is_preserved_as_opaque_metadata():
+    guard = SequenceIntegrityV1()
+    event = guard.observe(rec("not-a-counter"))
     assert event.status == "ACCEPTED"
-    assert event.reason is None
-    assert s.last_sequence == 12
+    assert event.sequence == "not-a-counter"
 
+def test_equal_sequence_with_different_trade_payloads_are_not_deduplicated():
+    guard = SequenceIntegrityV1()
+    assert guard.observe(rec(10, "100")).status == "ACCEPTED"
+    assert guard.observe(rec(10, "101")).status == "ACCEPTED"
 
-def test_out_of_order_is_anomaly_and_does_not_reorder():
-    s = SequenceIntegrityV1()
-    s.observe(rec(10))
-    s.observe(rec(12))
-    event = s.observe(rec(11))
-    assert event.status == "ANOMALY"
-    assert event.reason == "OUT_OF_ORDER_SEQUENCE"
-    assert s.last_sequence == 12
+def test_sequence_regression_is_not_rejected_or_reordered():
+    guard = SequenceIntegrityV1()
+    assert guard.observe(rec(12)).status == "ACCEPTED"
+    assert guard.observe(rec(10)).status == "ACCEPTED"
 
+def test_missing_sequence_is_allowed():
+    guard = SequenceIntegrityV1()
+    assert guard.observe({"symbol": "BTC_USDT", "price": "100"}).status == "ACCEPTED"
 
-def test_reconnect_resets_continuity_without_fabrication():
-    s = SequenceIntegrityV1()
-    s.observe(rec(10))
-    s.reset_for_reconnect()
-    assert s.last_sequence is None
-    assert s.observe(rec(100)).status == "ACCEPTED"
-
-
-def test_invalid_sequence_fails_closed():
-    s = SequenceIntegrityV1()
-    try:
-        s.observe(rec("bad"))
-    except ValueError as exc:
-        assert str(exc) == "invalid sequence"
-    else:
-        raise AssertionError("invalid sequence was accepted")
-
-
-def test_unique_sequence_state_bound_fails_closed_without_growth():
-    s = SequenceIntegrityV1(max_records=2)
-    assert s.observe(rec(10)).status == "ACCEPTED"
-    assert s.observe(rec(11)).status == "ACCEPTED"
-    event = s.observe(rec(12))
+def test_observation_state_bound_is_enforced_without_sequence_semantics():
+    guard = SequenceIntegrityV1(max_records=2)
+    assert guard.observe(rec(1)).status == "ACCEPTED"
+    assert guard.observe(rec(2)).status == "ACCEPTED"
+    event = guard.observe(rec(3))
     assert event.status == "REJECT_STREAM"
-    assert event.reason == "SEQUENCE_STATE_BOUND_EXCEEDED"
+    assert event.reason == "OBSERVATION_STATE_BOUND_EXCEEDED"
     assert event.diagnostic == {"max_records": 2}
-    assert len(s._records) == 2
+
+def test_reconnect_resets_only_local_observation_bound():
+    guard = SequenceIntegrityV1(max_records=1)
+    assert guard.observe(rec(10)).status == "ACCEPTED"
+    guard.reset_for_reconnect()
+    assert guard.observe(rec(1)).status == "ACCEPTED"
