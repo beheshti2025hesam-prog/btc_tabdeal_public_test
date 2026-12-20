@@ -45,7 +45,7 @@ def _bars(rows: Sequence[Mapping], timeframe_seconds: int) -> list[Bar]:
     result = []
     for row in rows:
         bar = Bar(
-            timestamp=int(row["timestamp"]),
+            timestamp=int(row.get("timestamp", row.get("open_time"))),
             open=_finite_positive(row["open"], "open"),
             high=_finite_positive(row["high"], "high"),
             low=_finite_positive(row["low"], "low"),
