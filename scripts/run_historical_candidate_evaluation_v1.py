@@ -794,6 +794,7 @@ def main() -> None:
             "hes_r3": "PERPETUAL_FUTURES_FAMILY_REQUIRES_SEPARATE_MARK_PRICE_AND_FUNDING_DATASET",
             "combined_indicator": "HISTORICAL_NEWS_AND_COMBINED_RULE_EVIDENCE_MISSING",
             "trend_pullback": "NO_FROZEN_INDEPENDENT_PREDICATE",
+            "indicator_strategy_family_aggregate": "NO_FROZEN_CROSS_VARIANT_ARBITRATION_POLICY; variants are evaluated independently",
             "legacy_range_sweep_reclaim": "NOT_IN_CURRENT_APPROVED_FAMILY_MANIFEST",
             "legacy_range_band_reentry": "NOT_IN_CURRENT_APPROVED_FAMILY_MANIFEST",
         },
