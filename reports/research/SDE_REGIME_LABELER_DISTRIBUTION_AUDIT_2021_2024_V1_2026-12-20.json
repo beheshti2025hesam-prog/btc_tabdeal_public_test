@@ -1,0 +1,124 @@
+{
+  "schema": "hes.sde_regime_labeler_distribution_audit.v1",
+  "created_at_utc": "2026-12-20",
+  "status": "PRE_OUTCOME_REGIME_COVERAGE_AUDIT_COMPLETE",
+  "data": {
+    "source": "Gate.io official Spot BTC_USDT",
+    "manifest_path": "/opt/hes-trade-agent/data/research/gateio_spot_BTC_USDT_2021_2025_complete_v1/manifest.json",
+    "manifest_sha256": "62f9e8303f71f814913a32370be986692f0dc5cdadf8be24ea5b04c92f0ebfab",
+    "window_utc": [
+      "2021-01-01T00:00:00Z",
+      "2025-12-31T23:59:59Z"
+    ],
+    "verified_15m": {
+      "rows": 175296,
+      "sha256": "f19f98f929791a3c4e3bb975a7388099aa57f0c436a254d580ffb3976f7c30b0",
+      "gaps": 0,
+      "duplicates": 0,
+      "invalid_or_open": 0,
+      "rows_2021_2024": 140256
+    },
+    "verified_4h": {
+      "rows": 10956,
+      "sha256": "80d51a713af7457df1500db302690cd050b297aa5053129cfb79dc6f525292ae",
+      "rows_2021_2024": 8766
+    },
+    "coverage_checks": {
+      "manifest_sha256_matches_expected": true,
+      "15m_sha256_matches_manifest": true,
+      "4h_sha256_matches_manifest": true,
+      "all_candles_closed": true,
+      "contiguous_15m": true
+    }
+  },
+  "v1_15m_pilot": {
+    "module": "research/sde_causal_regime_labeler_v1.py",
+    "source_sha256": "43a8f4754254acd64f778a87e77f0819837bce804117a85c77ba5dbe823db0a6",
+    "window_bars": 96,
+    "interval_seconds": 900,
+    "trend_return_threshold": 0.015,
+    "trend_efficiency_min": 0.35,
+    "range_return_max": 0.0075,
+    "range_efficiency_max": 0.25,
+    "rows_2021_2024": 140256,
+    "labels": {
+      "BULL": 1288,
+      "BEAR": 470,
+      "RANGE": 42769,
+      "TRANSITION": 95634,
+      "INSUFFICIENT_DATA": 95
+    },
+    "decision": "PILOT_ONLY",
+    "note": "Price-only distribution diagnostic showed very low directional label coverage; V1 retained unchanged and not used as the selected strategic regime policy."
+  },
+  "v2_4h_policy": {
+    "module": "research/sde_causal_regime_labeler_v2.py",
+    "source_sha256": "e8166509c6b5a3a0af027047378ec5b3edde88b16c69a6f666b8e8661efff0e2",
+    "policy_sha256": "fd7bb65c5264d6739b7ced53b80833a0b86b92568be65f324f1d7191937ebcb4",
+    "window_bars": 55,
+    "interval_seconds": 14400,
+    "trend_return_threshold": 0.05,
+    "trend_efficiency_min": 0.2,
+    "range_return_max": 0.025,
+    "range_efficiency_max": 0.15,
+    "rows_2021_2024": 8766,
+    "warmed_up_rows": 8712,
+    "labels": {
+      "BULL": 1553,
+      "BEAR": 1001,
+      "RANGE": 2346,
+      "TRANSITION": 3812,
+      "INSUFFICIENT_DATA": 54
+    },
+    "labels_by_year": {
+      "2021": {
+        "BULL": 372,
+        "BEAR": 181,
+        "RANGE": 372,
+        "TRANSITION": 1211,
+        "INSUFFICIENT_DATA": 54
+      },
+      "2022": {
+        "BULL": 202,
+        "BEAR": 429,
+        "RANGE": 603,
+        "TRANSITION": 956
+      },
+      "2023": {
+        "BULL": 472,
+        "BEAR": 201,
+        "RANGE": 844,
+        "TRANSITION": 673
+      },
+      "2024": {
+        "BULL": 507,
+        "BEAR": 190,
+        "RANGE": 527,
+        "TRANSITION": 972
+      }
+    },
+    "decision": "FROZEN_FOR_RESEARCH_SEGMENTATION",
+    "note": "All four labels appear in every calendar year. Threshold selection used only price-distribution and coverage diagnostics; no strategy candidate, trade outcome, PnL or win-rate result was inspected."
+  },
+  "sensitivity_diagnostics": {
+    "15m_96bar_abs_return_median": 0.014639462994315178,
+    "15m_96bar_efficiency_median": 0.08698239523927576,
+    "4h_55bar_abs_return_median": 0.051873518170530764,
+    "4h_55bar_efficiency_median": 0.12955884369196832,
+    "note": "Sensitivity diagnostics are descriptive only; no strategy performance was used to select the frozen V2 policy."
+  },
+  "safety": {
+    "research_only": true,
+    "strategy_outcomes_scored": false,
+    "pnl_scored": false,
+    "win_rate_scored": false,
+    "production_strategy_changes_authorized": false,
+    "mother_decision_authority": false,
+    "risk_gate_bypass": false,
+    "paper_activation": false,
+    "execution_enabled": false,
+    "orders_placed": false,
+    "deployment": false,
+    "merge_to_main": false
+  }
+}
