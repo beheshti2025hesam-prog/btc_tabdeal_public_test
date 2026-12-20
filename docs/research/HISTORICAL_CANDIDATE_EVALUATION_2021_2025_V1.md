@@ -10,7 +10,7 @@ Create an independent, reproducible outcome ledger for approved HES candidates u
 - Base resolution: closed 15m candles.
 - 1h and 4h candles are derived from the same 15m series using UTC-aligned groups of 4 and 16 bars.
 - Expected coverage: 175,296 15m, 43,824 1h, and 10,956 4h candles.
-- The builder combines official monthly Gate.io Spot deals through 2023-03 with the previously verified official Spot archive from 2023-04 through 2025-12.
+- The builder combines Gate's documented monthly Spot deals archive through 2023-03 with the previously verified Spot archive from 2023-04 through 2025-12. Gate documents the download endpoint and CSV trade schema in its [Historical Quotation Data page](https://www.gate.com/developer/historical_quotes) and [2021 historical-data announcement](https://www.gate.com/announcements/article/21688/Gate.io-Makes-all-Historical-Data-Downloads-Available-Transactions-Depth-Contract-Snapshots-for-Quantitative-Backtesting).
 - Every input month/file and every output timeframe is SHA-256 checked. Duplicate or missing 15m bars fail the build.
 - Parser cross-check: January 2021's 2,976 candles matched the existing Gate.io candle series on OHLCV and trade-volume fields; two independent archive runs for May–September 2021 also matched exactly on OHLCV, taker volumes, and trade counts.
 
