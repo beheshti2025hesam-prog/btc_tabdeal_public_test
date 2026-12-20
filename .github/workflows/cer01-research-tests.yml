@@ -1,4 +1,5 @@
 name: CER-01 isolated research tests
+# Keep the focused gate active for the overlap/journal follow-up branch.
 
 on:
   pull_request:
