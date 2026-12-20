@@ -55,7 +55,7 @@ Range V2 and Indicator Range Mean Reversion do not meet the minimum sample/direc
 | Indicator Range Mean Reversion | -0.636 | 0.300 | -1.438 | -1.840 | -1.920 | -2.241 |
 | Range V2 | +3.170 | 7.340 | +2.155 | +1.647 | +1.546 | +1.140 |
 
-The 20 bps scenario is a theoretical lower bound: published 10 bps fee per side with zero slippage. Both sufficiently sampled Indicator variants remain negative even at this fee-only lower bound. Their gross edge is small (about +0.07R per trade) and average cost drag is about 0.73R, so slippage is not the only issue. Tabdeal states that its product UI displays gross PnL excluding trading fees; the independent evaluator subtracts fees and modeled execution costs to reconstruct net PnL.
+The 20 bps scenario is a theoretical lower bound: published 10 bps fee per side with zero slippage. Both sufficiently sampled Indicator variants remain negative even at this fee-only lower bound; their 95% month-block confidence intervals also remain below zero (Trend Confirmation [-0.514, -0.252], Momentum Breakout [-0.506, -0.259]). Their gross edge is small (about +0.07R per trade) and average cost drag is about 0.73R, so slippage is not the only issue. Tabdeal states that its product UI displays gross PnL excluding trading fees; the independent evaluator subtracts fees and modeled execution costs to reconstruct net PnL.
 
 Slippage is not measured from historical Tabdeal order books; the 5 bps and 10 bps per-side values are sensitivities. The account-specific fee tier is not independently verified. Therefore no family is marked performance-accepted.
 
