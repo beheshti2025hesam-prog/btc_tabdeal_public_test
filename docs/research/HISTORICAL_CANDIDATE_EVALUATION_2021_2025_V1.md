@@ -51,6 +51,7 @@ The comparison uses Tabdeal Professional Leverage as the execution-cost model an
 - Published Professional Leverage fee: 0.1% per side (10 bps), as shown on Tabdeal's [official fee page](https://tabdeal.org/commissions).
 - The same product page states there is no hourly renewal fee and supports both long and short directions: [Professional Leverage product details](https://tabdeal.org/special-margin).
 - Existing HES read-only evidence also observed 10 bps per side across six fills. The account-specific fee tier is not independently verified.
+- Tabdeal's Professional Leverage FAQ says the PnL shown in its product UI is gross and excludes trading fees; this evaluator reconstructs net PnL by deducting round-trip fees, slippage, and conversion costs.
 - Slippage: 5 bps per side is a stress assumption. Historical Tabdeal order-book depth and fill-level slippage are not available in this dataset.
 - Fee-only theoretical lower bound: 10 bps fee per side and zero slippage = 20 bps round trip. This is a lower bound, not an executable assumption.
 - Published-fee scenario: 10 bps fee + 5 bps slippage per side = 30 bps round trip.
