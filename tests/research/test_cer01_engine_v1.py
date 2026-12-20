@@ -5,7 +5,7 @@ import pytest
 
 from forward.universal_indicator_engine_v1 import OHLCVBar, normalize_bars
 from research.cer01.engine import (
-    AUTHORITY, ResearchEvent, append_research_journal, jsonl_record, resolve_bar, resolve_event,
+    AUTHORITY, ResearchEvent, append_research_journal, detect_events, jsonl_record, resolve_bar, resolve_event,
 )
 
 
@@ -84,3 +84,21 @@ def test_32_bar_resolution_and_censoring():
 def test_resolution_rejects_non_frozen_horizon():
     with pytest.raises(ValueError, match="max_horizon_is_frozen"):
         resolve_event(sample_event(), [], max_bars=64)
+
+def test_causal_compression_expansion_retest_and_next_open_entry():
+    data = bars(20)
+    data.extend([
+        OHLCVBar(20 * 900, 100, 101, 99, 100),
+        OHLCVBar(21 * 900, 100, 101.4, 99.8, 101.3),
+        OHLCVBar(22 * 900, 101.2, 101.5, 101.0, 101.1),
+        OHLCVBar(23 * 900, 101.2, 101.6, 101.1, 101.4),
+    ])
+    result = detect_events(data)
+    assert len(result.events) == 1
+    event = result.events[0]
+    assert event.direction == "LONG"
+    assert event.expansion_ts == 21 * 900
+    assert event.retest_ts == 22 * 900
+    assert event.entry_ts == 23 * 900
+    assert event.entry == 101.2
+    assert result.authority == AUTHORITY
