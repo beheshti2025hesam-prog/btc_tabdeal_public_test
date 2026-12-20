@@ -1,0 +1,140 @@
+{
+  "costs": "Existing frozen 32 bps stress outcome ledger; fee tier and slippage remain unverified.",
+  "data_window_scored": "2021-01-01 through 2024-12-31 UTC",
+  "dataset_manifest_sha256": "62f9e8303f71f814913a32370be986692f0dc5cdadf8be24ea5b04c92f0ebfab",
+  "holdout_2025": "NOT READ, NOT FEATURED, NOT SCORED",
+  "position_policy": "Non-overlapping resolved positions per family, chronological entry order. Wilder ATR(14) matches the diagnostic feature definition.",
+  "results": {
+    "momentum_breakout": {
+      "pre_registered_rule": "relative_volume_20 >= 2.00",
+      "splits": {
+        "DEV_2021_2023": {
+          "baseline": {
+            "max_drawdown_r": 368.57205417774037,
+            "mean_gross_r": -0.021439210618003867,
+            "mean_net_r": -0.5707709941326952,
+            "n": 640,
+            "net_profit_factor": 0.5105171179038285,
+            "net_win_rate": 0.246875,
+            "wilson_95": [
+              0.2150444073869715,
+              0.2817261165344586
+            ]
+          },
+          "filtered": {
+            "max_drawdown_r": 213.8780078015355,
+            "mean_gross_r": 0.04734141340331665,
+            "mean_net_r": -0.4842359063456948,
+            "n": 424,
+            "net_profit_factor": 0.5698872349041543,
+            "net_win_rate": 0.2665094339622642,
+            "wilson_95": [
+              0.22665864496776778,
+              0.3105531050440967
+            ]
+          },
+          "retained_fraction": 0.6625
+        },
+        "VALIDATION_2024": {
+          "baseline": {
+            "max_drawdown_r": 150.8736157051589,
+            "mean_gross_r": 0.06453839319593173,
+            "mean_net_r": -0.5505731875157339,
+            "n": 272,
+            "net_profit_factor": 0.5293762039735376,
+            "net_win_rate": 0.26838235294117646,
+            "wilson_95": [
+              0.21921629106224844,
+              0.3239995817848275
+            ]
+          },
+          "filtered": {
+            "max_drawdown_r": 93.75265625561524,
+            "mean_gross_r": 0.16692967608354303,
+            "mean_net_r": -0.4432367713516137,
+            "n": 207,
+            "net_profit_factor": 0.6034054910467224,
+            "net_win_rate": 0.2946859903381642,
+            "wilson_95": [
+              0.23677547432166318,
+              0.3600780075531394
+            ]
+          },
+          "retained_fraction": 0.7610294117647058
+        }
+      },
+      "threshold_source": "2021-2023 development bucket analysis only"
+    },
+    "trend_confirmation": {
+      "pre_registered_rule": "directional_ema20_slope4_atr >= 0.50",
+      "splits": {
+        "DEV_2021_2023": {
+          "baseline": {
+            "max_drawdown_r": 554.9764312886088,
+            "mean_gross_r": -0.02198765739849734,
+            "mean_net_r": -0.5944836614414913,
+            "n": 931,
+            "net_profit_factor": 0.4923503581108536,
+            "net_win_rate": 0.24919441460794844,
+            "wilson_95": [
+              0.22247829760008841,
+              0.27797175669133956
+            ]
+          },
+          "filtered": {
+            "max_drawdown_r": 337.1284139816575,
+            "mean_gross_r": 0.035677034397157914,
+            "mean_net_r": -0.5296605720903048,
+            "n": 620,
+            "net_profit_factor": 0.5361920668677898,
+            "net_win_rate": 0.2661290322580645,
+            "wilson_95": [
+              0.23286023068534217,
+              0.302278071042449
+            ]
+          },
+          "retained_fraction": 0.6659505907626209
+        },
+        "VALIDATION_2024": {
+          "baseline": {
+            "max_drawdown_r": 182.74626212398192,
+            "mean_gross_r": 0.1014244451866785,
+            "mean_net_r": -0.4860272928829308,
+            "n": 376,
+            "net_profit_factor": 0.5727933053929581,
+            "net_win_rate": 0.28191489361702127,
+            "wilson_95": [
+              0.23881930973032844,
+              0.32942160712699403
+            ]
+          },
+          "filtered": {
+            "max_drawdown_r": 108.93754424146769,
+            "mean_gross_r": 0.11590612073150353,
+            "mean_net_r": -0.4189905547748757,
+            "n": 260,
+            "net_profit_factor": 0.6143965439237673,
+            "net_win_rate": 0.28846153846153844,
+            "wilson_95": [
+              0.23678848080053497,
+              0.3462944793541248
+            ]
+          },
+          "retained_fraction": 0.6914893617021277
+        }
+      },
+      "threshold_source": "2021-2023 development bucket analysis only"
+    }
+  },
+  "safety": {
+    "execution_enabled": false,
+    "mother_modified": false,
+    "orders_placed": false,
+    "research_only": true,
+    "risk_gate_bypassed": false,
+    "strategy_modified": false
+  },
+  "schema": "hes_indicator_entry_filter_replication_v1",
+  "selection_policy": "Exactly one threshold per family selected from development bucket analysis. 2024 is exploratory replication only because it was used in prior research; no promotion decision.",
+  "status": "RESEARCH_ONLY_2025_UNTOUCHED"
+}

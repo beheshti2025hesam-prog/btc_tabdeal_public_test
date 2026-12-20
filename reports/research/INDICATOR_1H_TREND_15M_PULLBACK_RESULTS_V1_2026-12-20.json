@@ -1,0 +1,205 @@
+{
+  "cost_model": {
+    "execution_venue": "TABDEAL",
+    "fee_bps_per_side": 11,
+    "funding_model": "NO_HOURLY_RENEWAL_FEE",
+    "instrument_type": "PERPETUAL",
+    "market": "BTC_USDT_PERPETUAL_FUTURES",
+    "round_trip_bps": 32,
+    "slippage_bps_per_side": 5,
+    "status": "UNVERIFIED_STRESS"
+  },
+  "counts": {
+    "resolved_before_overlap": 7075,
+    "signal_candidates": 7076,
+    "skipped_incomplete_horizon": 1,
+    "skipped_no_htf": 143,
+    "skipped_no_pullback_reclaim": 132976
+  },
+  "dataset_manifest_sha256": "62f9e8303f71f814913a32370be986692f0dc5cdadf8be24ea5b04c92f0ebfab",
+  "holdout_2025": "NOT READ, NOT FEATURED, NOT SCORED",
+  "preregistration": "INDICATOR_1H_TREND_15M_PULLBACK_PREREG_V1_2026-12-20.json",
+  "results": {
+    "DEV_2021_2023": {
+      "frozen_trend_baseline": {
+        "by_direction": {
+          "LONG": {
+            "mean_gross_r": -0.048834026317814326,
+            "mean_net_r": -0.6230531051419471,
+            "n": 442,
+            "net_profit_factor": 0.4681125577352327,
+            "net_win_rate": 0.24434389140271492
+          },
+          "SHORT": {
+            "mean_gross_r": 0.002278385673768726,
+            "mean_net_r": -0.5686601560926131,
+            "n": 489,
+            "net_profit_factor": 0.5142709955914248,
+            "net_win_rate": 0.25357873210633947
+          }
+        },
+        "directions": {
+          "LONG": 442,
+          "SHORT": 489
+        },
+        "fee_only_20bps_theoretical_lower_bound": {
+          "mean_net_r": -0.37979765992536857,
+          "net_profit_factor": 0.6227660988381841,
+          "net_win_rate": 0.2502685284640172
+        },
+        "max_drawdown_r": 554.9764312886088,
+        "mean_cost_drag_r": 0.5724960040429941,
+        "mean_gross_r": -0.02198765739849734,
+        "mean_net_r": -0.5944836614414913,
+        "median_stop_distance_pct": 0.703826723183718,
+        "n": 931,
+        "net_profit_factor": 0.4923503581108536,
+        "net_win_rate": 0.24919441460794844,
+        "stop_rate": 0.7389903329752954,
+        "target_rate": 0.22986036519871106,
+        "wilson_95": [
+          0.22247829760008841,
+          0.27797175669133956
+        ]
+      },
+      "new_rule": {
+        "by_direction": {
+          "LONG": {
+            "mean_gross_r": 0.005913459667840584,
+            "mean_net_r": -0.2779544193576415,
+            "n": 770,
+            "net_profit_factor": 0.6755796053221007,
+            "net_win_rate": 0.2857142857142857
+          },
+          "SHORT": {
+            "mean_gross_r": 0.04825518176848187,
+            "mean_net_r": -0.22443723174054397,
+            "n": 748,
+            "net_profit_factor": 0.7289704390496405,
+            "net_win_rate": 0.2874331550802139
+          }
+        },
+        "directions": {
+          "LONG": 770,
+          "SHORT": 748
+        },
+        "fee_only_20bps_theoretical_lower_bound": {
+          "mean_net_r": -0.1471982082934263,
+          "net_profit_factor": 0.8085366418042085,
+          "net_win_rate": 0.29446640316205536
+        },
+        "max_drawdown_r": 385.5420480179988,
+        "mean_cost_drag_r": 0.2783611279014312,
+        "mean_gross_r": 0.026777496644968174,
+        "mean_net_r": -0.251583631256463,
+        "median_stop_distance_pct": 1.0999999999999999,
+        "n": 1518,
+        "net_profit_factor": 0.7014339104262838,
+        "net_win_rate": 0.2865612648221344,
+        "stop_rate": 0.6363636363636364,
+        "target_rate": 0.18774703557312253,
+        "wilson_95": [
+          0.2643766692440346,
+          0.30982339197512276
+        ]
+      }
+    },
+    "EXPLORATORY_2024": {
+      "frozen_trend_baseline": {
+        "by_direction": {
+          "LONG": {
+            "mean_gross_r": 0.1803723663487807,
+            "mean_net_r": -0.4516160007596003,
+            "n": 187,
+            "net_profit_factor": 0.6004950970317094,
+            "net_win_rate": 0.3048128342245989
+          },
+          "SHORT": {
+            "mean_gross_r": 0.023311951761741386,
+            "mean_net_r": -0.5200744443488715,
+            "n": 189,
+            "net_profit_factor": 0.5457298295313862,
+            "net_win_rate": 0.25925925925925924
+          }
+        },
+        "directions": {
+          "LONG": 187,
+          "SHORT": 189
+        },
+        "fee_only_20bps_theoretical_lower_bound": {
+          "mean_net_r": -0.2657328911068273,
+          "net_profit_factor": 0.7289369198317578,
+          "net_win_rate": 0.28191489361702127
+        },
+        "max_drawdown_r": 182.74626212398192,
+        "mean_cost_drag_r": 0.5874517380696093,
+        "mean_gross_r": 0.1014244451866785,
+        "mean_net_r": -0.4860272928829308,
+        "median_stop_distance_pct": 0.5959659122133177,
+        "n": 376,
+        "net_profit_factor": 0.5727933053929581,
+        "net_win_rate": 0.28191489361702127,
+        "stop_rate": 0.7180851063829787,
+        "target_rate": 0.26595744680851063,
+        "wilson_95": [
+          0.23881930973032844,
+          0.32942160712699403
+        ]
+      },
+      "new_rule": {
+        "by_direction": {
+          "LONG": {
+            "mean_gross_r": 0.09555928469465817,
+            "mean_net_r": -0.19318041839322234,
+            "n": 240,
+            "net_profit_factor": 0.7522993112492533,
+            "net_win_rate": 0.3416666666666667
+          },
+          "SHORT": {
+            "mean_gross_r": -0.09800958110575389,
+            "mean_net_r": -0.38413598488899636,
+            "n": 210,
+            "net_profit_factor": 0.5569990220538923,
+            "net_win_rate": 0.2619047619047619
+          }
+        },
+        "directions": {
+          "LONG": 240,
+          "SHORT": 210
+        },
+        "fee_only_20bps_theoretical_lower_bound": {
+          "mean_net_r": -0.17447295481160668,
+          "net_profit_factor": 0.7662504334592835,
+          "net_win_rate": 0.31333333333333335
+        },
+        "max_drawdown_r": 129.7361481501533,
+        "mean_cost_drag_r": 0.28752016341238273,
+        "mean_gross_r": 0.0052271473211325395,
+        "mean_net_r": -0.28229301609125024,
+        "median_stop_distance_pct": 1.0999999999999999,
+        "n": 450,
+        "net_profit_factor": 0.655992269377092,
+        "net_win_rate": 0.30444444444444446,
+        "stop_rate": 0.6066666666666667,
+        "target_rate": 0.14444444444444443,
+        "wilson_95": [
+          0.26373074665398116,
+          0.34846863139020295
+        ]
+      }
+    }
+  },
+  "risk": "max(1.5 x Wilder ATR14, 1.10% of entry); 3R target; 96-bar horizon; STOP_FIRST; one position at a time.",
+  "rule": "1h EMA20/50 direction; 15m EMA20 touch within +/-0.25 ATR14; close reclaims EMA20 and prior candle high/low; next-open entry.",
+  "safety": {
+    "execution_enabled": false,
+    "mother_modified": false,
+    "orders_placed": false,
+    "production_strategy_modified": false,
+    "research_only": true,
+    "risk_gate_bypassed": false
+  },
+  "schema": "hes_indicator_1h_trend_15m_pullback_results_v1",
+  "status": "RESEARCH_ONLY_2025_UNTOUCHED",
+  "window": "2021-01-01 through 2024-12-31 UTC only"
+}
