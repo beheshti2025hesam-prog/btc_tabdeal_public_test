@@ -134,3 +134,65 @@ def test_missing_cost_inputs_are_not_silently_zeroed():
         assert str(exc).startswith("missing_cost_fields:")
     else:
         raise AssertionError("missing costs must fail closed")
+
+
+def signal_record(event_id="sig1", family="range", direction="LONG", signal_time=0):
+    return {
+        "candidate_event_id": event_id, "strategy_family_id": family,
+        "direction": direction, "candidate_time": signal_time,
+        "entry": 100.0,
+        "stop_loss": 98.0 if direction == "LONG" else 102.0,
+        "take_profit": 104.0 if direction == "LONG" else 96.0,
+    }
+
+
+def test_hes_signal_uses_next_contiguous_open_not_signal_close_as_fill():
+    prepared = mod.prepare_next_open_candidate(
+        signal_record(), [bar(0, o=101, h=102, l=99), bar(900, h=105, l=100)]
+    )
+    assert prepared["status"] == "READY"
+    assert prepared["candidate"]["entry"] == 101
+    assert prepared["entry_semantics"] == "NEXT_CONTIGUOUS_15M_OPEN_AFTER_CLOSED_SIGNAL"
+    assert prepared["entry_gap_pct"] == 1.0
+    result = mod.evaluate_candidate(prepared["candidate"], prepared["candles"], costs=spot_costs())
+    assert result["outcome"] == "TARGET"
+
+
+def test_next_open_gap_through_stop_or_target_is_not_entered():
+    stop_gap = mod.prepare_next_open_candidate(
+        signal_record(), [bar(0, o=97, h=99, l=96, c=98)]
+    )
+    target_gap = mod.prepare_next_open_candidate(
+        signal_record(), [bar(0, o=105, h=106, l=104, c=105)]
+    )
+    assert stop_gap["status"] == "UNSCORABLE"
+    assert stop_gap["reason"] == "ENTRY_GAP_THROUGH_STOP"
+    assert target_gap["status"] == "UNSCORABLE"
+    assert target_gap["reason"] == "ENTRY_GAP_THROUGH_TARGET"
+
+
+def test_short_candidate_uses_next_open_and_keeps_directional_geometry():
+    prepared = mod.prepare_next_open_candidate(
+        signal_record(direction="SHORT"), [bar(0, o=99, h=101, l=98)]
+    )
+    assert prepared["status"] == "READY"
+    assert prepared["candidate"]["entry"] == 99
+    result = mod.evaluate_candidate(prepared["candidate"], prepared["candles"], costs=spot_costs())
+    assert result["status"] == "CENSORED"
+
+
+def test_cohort_accepts_raw_hes_candidate_time_and_enforces_overlap():
+    first = signal_record("first", "range", signal_time=0)
+    overlap = signal_record("overlap", "range", signal_time=900)
+    later = signal_record("later", "range", signal_time=3600)
+    bars = {
+        "first": [bar(0), bar(900, h=105, l=99)],
+        "overlap": [bar(900, h=105, l=99)],
+        "later": [bar(3600, h=105, l=99)],
+    }
+    report = mod.evaluate_independent_cohort(
+        [first, overlap, later], bars, costs=spot_costs()
+    )
+    assert any(x["event_id"] == "overlap" and x["reason"] == "OVERLAPPING_POSITION_WITHIN_FAMILY"
+               for x in report["excluded"])
+    assert report["resolved_count_by_family"]["range"] == 2
