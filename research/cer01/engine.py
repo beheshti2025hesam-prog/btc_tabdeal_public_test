@@ -123,7 +123,13 @@ def detect_events(rows: Iterable[OHLCVBar | dict]) -> DetectionResult:
                 expansion_idx, direction, boundary, expansion_atr = j, "SHORT", lower, a
                 break
         if expansion_idx is None:
-            # Consecutive compressed observations form one episode, not new trials.
+            # Do not call a truncated forward window a failed hypothesis.
+            complete_window = len(bars) - 1 >= start + 8
+            invalidations.append({
+                "episode_start_ts": bars[start].timestamp,
+                "reason": "NO_EXPANSION_WITHIN_8_BARS" if complete_window else "EXPANSION_WINDOW_INCOMPLETE",
+                "status": "INVALIDATED" if complete_window else "CENSORED",
+            })
             i = _end_of_compression_episode(bars, atr_series, start) + 1
             continue
 
@@ -147,9 +153,11 @@ def detect_events(rows: Iterable[OHLCVBar | dict]) -> DetectionResult:
                 retest_idx = k
                 break
         if retest_idx is None:
+            complete_window = len(bars) - 1 >= expansion_idx + 5
             invalidations.append({
                 "episode_start_ts": bars[start].timestamp,
-                "reason": invalid or "NO_RETEST_WITHIN_5_BARS",
+                "reason": invalid or ("NO_RETEST_WITHIN_5_BARS" if complete_window else "RETEST_WINDOW_INCOMPLETE"),
+                "status": "INVALIDATED" if invalid is not None or complete_window else "CENSORED",
             })
             i = max(expansion_idx + 1, _end_of_compression_episode(bars, atr_series, start) + 1)
             continue
@@ -158,6 +166,7 @@ def detect_events(rows: Iterable[OHLCVBar | dict]) -> DetectionResult:
             invalidations.append({
                 "episode_start_ts": bars[start].timestamp,
                 "reason": "ENTRY_CANDLE_UNAVAILABLE",
+                "status": "CENSORED",
             })
             i = retest_idx + 1
             continue
