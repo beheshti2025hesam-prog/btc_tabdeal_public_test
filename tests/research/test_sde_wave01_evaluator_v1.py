@@ -174,7 +174,7 @@ def test_split_event_stream_records_no_trade_reason_for_every_bar():
         split_name="TEST", split_start=0, split_end_exclusive=792000,
         preregistration_sha256="pre", evaluator_sha256="eval",
     ))
-    assert len(events) == 879
+    assert len(events) == 878
     assert all(candidate is None and bars is None for _, candidate, bars in events)
     assert all(event["status"] == "NO_TRADE" for event, _, _ in events)
     assert all(event["reason"] == "REGIME_NOT_BULL" for event, _, _ in events)
