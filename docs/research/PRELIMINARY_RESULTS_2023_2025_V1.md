@@ -11,7 +11,7 @@
 - The 2021-01 through 2023-03 monthly deals archive is still being acquired and will be added before the final comparison.
 - Precomputed candidate-source manifest SHA-256: 192e501072d166810edfbfbcd80e1c6bc7745dab08aa7594f68b7d396b71ca67.
 - Evaluation dataset manifest SHA-256: 05adee3f41928e44637f2d42cedd3e08835388b61fa14c622b2cae09da3249a5.
-- Report SHA-256: b0309883771e8c0a74a8874e368d474e3d7facf1e9e610ddbff1980608044fc2.
+- Report SHA-256: f39eea618a2954cb59e8c96eaee10cfea326c8d840cf4aa85fae2529176cc7a4.
 
 Persistent VPS artifacts:
 - Dataset: /opt/hes-trade-agent/data/research/gateio_spot_BTC_USDT_2023_2025_validation_v1
@@ -37,6 +37,14 @@ Persistent VPS artifacts:
 The two Indicator variants pass the minimum 100-position and 20-per-direction sample gates in this partial window. Both have negative mean net R and bootstrap confidence intervals wholly below zero.
 
 Range V2 and Indicator Range Mean Reversion do not meet the minimum sample/direction gates. The two Range V2 observations are not evidence of superiority.
+
+## TP/SL collision and fill diagnostics
+
+- Simultaneous TP and SL touches in the same 15m candle: 0 of 1,565 resolved positions in this sample.
+- The evaluator is explicitly tested with synthetic same-candle collisions and applies STOP_FIRST.
+- Stop-gap fills: 0; target-gap fills: 0.
+- Stop-touch exits: 1,137; target-touch exits: 407; timeout-close exits: 21.
+- The same market exit classifications were retained across the 30, 32, and 40 bps cost scenarios; changing costs did not change the market path.
 
 ## Cost sensitivity
 
