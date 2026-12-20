@@ -206,84 +206,38 @@ class ControlledForwardObservationRunnerV1:
                 snapshot_id=None,
             )
 
-        if metadata_bound_exceeded:
-            return ControlledObservationRunnerResult(
-                run_id=session.run_id,
-                status="BLOCKED",
-                records_received=len(records),
-                journal_path=str(self.journal_path),
-                reason="TRANSPORT_METADATA_BOUND_EXCEEDED",
-                snapshot_id=None,
-                diagnostics=({
-                    "reason": "TRANSPORT_METADATA_BOUND_EXCEEDED",
-                    "distinct_sequence_limit": 50000,
-                    "observation_written": False,
-                },),
-            )
-
-        if record_bound_exceeded:
-            return ControlledObservationRunnerResult(
-                run_id=session.run_id,
-                status="BLOCKED",
-                records_received=len(records),
-                journal_path=str(self.journal_path),
-                reason="FORWARD_RECORD_BOUND_EXCEEDED",
-                snapshot_id=None,
-                diagnostics=({"max_records": self.max_records},),
-            )
-
-        if not records:
-            return ControlledObservationRunnerResult(
-                run_id=session.run_id,
-                status="WAITING",
-                records_received=0,
-                journal_path=str(self.journal_path),
-                reason="NO_FRESH_RECORDS",
-                snapshot_id=None,
-            )
-
         observed_at = datetime.now(timezone.utc)
-        result = ForwardObservationPathV1(self.journal_path, max_records=self.max_records).observe(
-            records,
-            as_of=observed_at,
-            forward_run_id=session.run_id,
-        )
-        diagnostics = tuple(
-            {
-                **event,
-                "transport_frame_fingerprints": frame_metadata_by_sequence.get(str(event.get("sequence")), []),
-            }
-            if event.get("reason") == "CONFLICTING_DUPLICATE_SEQUENCE"
-            else event
-            for event in result.diagnostics
-        )
-        if result.status == "BLOCKED" and result.reason == "SEQUENCE_UNSAFE":
-            try:
-                persisted = SequenceIntegrityDiagnosticJournalV1(self.diagnostics_path).append_blocked_run(
-                    run_id=session.run_id,
-                    observed_at_utc=observed_at.isoformat(),
-                    reason=result.reason,
-                    diagnostics=diagnostics,
-                )
-                if persisted is not None:
-                    diagnostics = (*diagnostics, {
-                        "diagnostic_journal": str(self.diagnostics_path),
-                        "diagnostic_record_sha256": persisted["record_sha256"],
-                        "diagnostic_persistence": "PERSISTED",
-                    })
-            except Exception as exc:
-                # Preserve the safety block even if diagnostics storage is unavailable.
-                diagnostics = (*diagnostics, {
-                    "diagnostic_persistence": "FAILED",
-                    "diagnostic_error_type": type(exc).__name__,
-                })
-
+        raw_journal = RawTradeMessageJournalV1(self.raw_journal_path)
+        persisted = 0
+        try:
+            for record in records:
+                raw_journal.append(record)
+                persisted += 1
+            raw_journal.append({
+                'event_type': 'CONNECTION_DISCONTINUITY',
+                'run_id': session.run_id,
+                'observed_at_utc': observed_at.isoformat(),
+                'reason': 'BOUNDED_SOCKET_SESSION_ENDED',
+                'trade_sequence_semantics': 'opaque_metadata',
+                'exact_replay_guaranteed': False,
+                'rest_reconciliation': 'APPROXIMATE_REQUIRED',
+            })
+        except Exception as exc:
+            return ControlledObservationRunnerResult(
+                run_id=session.run_id, status='BLOCKED', records_received=persisted,
+                journal_path=str(self.raw_journal_path),
+                reason=f'RAW_JOURNAL_ERROR:{type(exc).__name__}', snapshot_id=None,
+                diagnostics=({'raw_journal_persisted_records': persisted},),
+            )
         return ControlledObservationRunnerResult(
-            run_id=session.run_id,
-            status=result.status,
-            records_received=len(records),
-            journal_path=str(self.journal_path),
-            reason=result.reason,
-            snapshot_id=result.snapshot_id,
-            diagnostics=diagnostics,
+            run_id=session.run_id, status='WAITING', records_received=persisted,
+            journal_path=str(self.raw_journal_path), snapshot_id=None,
+            reason=('RAW_MESSAGES_CAPTURED_NO_SEQUENCE_DERIVED_CANDLES' if persisted else 'NO_FRESH_RECORDS'),
+            diagnostics=({
+                'raw_journal': 'HASH_CHAINED_APPEND_ONLY',
+                'sequence_semantics': 'OPAQUE_METADATA_ONLY',
+                'connection_boundary_recorded': True,
+                'rest_reconciliation': 'APPROXIMATE_REQUIRED',
+                'strategy_or_trade_decision': False,
+            },),
         )
