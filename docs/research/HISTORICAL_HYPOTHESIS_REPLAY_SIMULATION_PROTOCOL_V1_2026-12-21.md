@@ -120,3 +120,10 @@ The first shared execution slice is implemented on Draft PR #739:
 A separate read-only temporary replay was launched on the VPS for the 2021–2023 development prefix only: 6,570 4h rows for SDE; 105,120 15m, 26,280 1h and 6,570 4h rows for the Range baseline screen. The script copies only those exact prefix counts into a temporary workspace, never reads 2024 or 2025, and removes its temporary files on completion. Results are pending and must be added as a separate evidence record after verification.
 
 Important distinction: the current Range run is a frozen Range v2 baseline screen, not yet a motif newly discovered from the historical Range feature sidecar. The next follow-up is to run the Range feature-snapshot discovery pass on development history, freeze the resulting motif registry, then replay those motifs on separate exploratory slices without promoting the same discovery window to independent OOS.
+
+
+## Range snapshot capture from shared replay
+
+The Blackbox Range v2 adapter now accepts an optional in-memory discovery sink. For every complete causal diagnostic window it emits the canonical `hes_blackbox_range_feature_snapshot_v1` record from the same Range engine evaluation used by replay, including 15m/1h/4h input-window hashes, regime, feature values and explicit research-only/no-outcome/no-authority flags. It does not write to production paths; the caller owns persistence in its isolated research workspace.
+
+The adapter accepts the canonical Blackbox discovery `feature_definition` shape directly, including discovery-window-frozen quartile cutoffs. This allows the shared replay output to feed `discover_canonical_shadow_hypotheses` without translating or recomputing a second set of Range features. Snapshot capture is covered by the focused adapter tests. It is a discovery input only, not evidence of expectancy or independent validation.
