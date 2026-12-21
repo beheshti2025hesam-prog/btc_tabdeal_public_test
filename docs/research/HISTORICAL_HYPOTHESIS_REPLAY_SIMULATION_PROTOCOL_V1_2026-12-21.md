@@ -103,3 +103,20 @@ A read-only inventory of the current canonical Gate.io forward candle files on H
 - 4h: 849 rows, 2026-10-24 through 2026-12-21.
 
 These current forward files are useful for short-window replay/integration checks but do not by themselves provide multiple years of history. The known multi-year research baseline remains the separate SDE Gate.io 4h archive for 2021–2024 described above. No 2025 row was read, parsed, hashed or sampled during this inventory. No data or service was modified.
+
+
+## Implementation status — shared runner and adapters — 2026-12-21
+
+The first shared execution slice is implemented on Draft PR #739:
+
+- Orchestrator: `research/historical_hypothesis_replay_v1.py`.
+- SDE adapter: `research/sde_blackbox_replay_adapter_v1.py`, reusing the frozen Wave02 signal functions and causal regime labeler.
+- Blackbox Range adapter: `research/blackbox_range_replay_adapter_v1.py`, invoking the canonical Range v2 engine and diagnostics on 15m/1h/4h closed candles.
+- Contracts include prefix-only dataset inventory and hashing, frozen hypothesis content addressing, explicit adapter allowlist, dataset-bound split roles, chronological purge validation, deterministic run IDs, idempotent immutable output, and hash-chained full event ledgers.
+- The SDE adapter hard-rejects timestamps at or after 2025-01-01. For mixed authorized history, development and exploratory splits are explicitly distinct; validation role cannot be inferred from a development/exploratory archive.
+- Range adapter applies the frozen discovery-window quartile definition, next-contiguous-open entry, stop-first OHLC outcome resolution, cost sensitivity as unverified assumptions, and rejects Spot SHORTs.
+- Focused exact-head CI on PR #739 head `8515cb3231573bfa211220860c0381f55bc94a80`: 22 passed in 0.20s; all adapter/core modules compiled.
+
+A separate read-only temporary replay was launched on the VPS for the 2021–2023 development prefix only: 6,570 4h rows for SDE; 105,120 15m, 26,280 1h and 6,570 4h rows for the Range baseline screen. The script copies only those exact prefix counts into a temporary workspace, never reads 2024 or 2025, and removes its temporary files on completion. Results are pending and must be added as a separate evidence record after verification.
+
+Important distinction: the current Range run is a frozen Range v2 baseline screen, not yet a motif newly discovered from the historical Range feature sidecar. The next follow-up is to run the Range feature-snapshot discovery pass on development history, freeze the resulting motif registry, then replay those motifs on separate exploratory slices without promoting the same discovery window to independent OOS.
