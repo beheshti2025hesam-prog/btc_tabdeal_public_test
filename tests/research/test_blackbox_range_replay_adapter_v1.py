@@ -1,5 +1,7 @@
 from types import SimpleNamespace
 
+import pytest
+
 from research.blackbox_range_replay_adapter_v1 import (
     _motif_matches, _resolve_long, build_blackbox_range_v2_adapter,
 )
