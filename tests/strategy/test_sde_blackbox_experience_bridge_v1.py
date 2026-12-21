@@ -160,9 +160,11 @@ def test_bridge_rejects_hash_chain_tampering_even_with_updated_file_hash(tmp_pat
     report_path, report = _fixture(tmp_path)
     relative = report["splits"]["development_2021_2023"]["BULL-VOLATILITY-01"]["ledger"]["path"]
     path = tmp_path / relative
-    row = json.loads(path.read_text())
+    lines = path.read_text().splitlines()
+    row = json.loads(lines[0])
     row["reason"] = "ALTERED"
-    payload = (json.dumps(row, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n").encode()
+    lines[0] = json.dumps(row, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    payload = ("\n".join(lines) + "\n").encode()
     path.write_bytes(payload)
     ledger = report["splits"]["development_2021_2023"]["BULL-VOLATILITY-01"]["ledger"]
     ledger["ledger_file_sha256"] = _sha(payload)
