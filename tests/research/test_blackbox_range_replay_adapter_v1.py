@@ -127,6 +127,7 @@ def test_range_adapter_emits_regime_bound_no_trade_events_with_real_candle_windo
     }}
     callback(rows15, second_hypothesis, split)
     assert len(engine_calls) == 3
+    assert len(discovery_rows) == 3
 
 
 def test_range_replay_coarse_stride_is_explicit_and_bounded():
