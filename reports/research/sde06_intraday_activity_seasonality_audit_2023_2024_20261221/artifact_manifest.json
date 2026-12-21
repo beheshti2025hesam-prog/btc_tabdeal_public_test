@@ -1,0 +1,22 @@
+{
+  "complete_daily_profiles.csv": {
+    "bytes": 1759052,
+    "sha256": "beffecc19dab4a4df2f77fc0e5d8cdaf761d4e23fe87c85de24deed27cef9f87"
+  },
+  "hour_of_day_profile.csv": {
+    "bytes": 2179,
+    "sha256": "8365ec2d98961f54e16f7bd9a790317831b405e0301d6297065590134f601411"
+  },
+  "hour_of_week_profile.csv": {
+    "bytes": 12046,
+    "sha256": "f26b4c667dd7dadc39a079d06f68d4a0fc9700a9f6c1c00a354c274ac5d511df"
+  },
+  "report.json": {
+    "bytes": 5574,
+    "sha256": "77f5660961586fb6c5b1db574bc8f49e177fe96539fe840072c14ab6f991e829"
+  },
+  "weekly_primary_effects.csv": {
+    "bytes": 11695,
+    "sha256": "367138df2e5ae196bde5958265e0770320123f21a3f8671a935d21efe955741a"
+  }
+}

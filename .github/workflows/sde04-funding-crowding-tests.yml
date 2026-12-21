@@ -9,6 +9,7 @@ on:
       - 'scripts/run_sde05_cusum_funding_context_v1.py'
       - 'scripts/verify_sde05_cusum_funding_context_report_v1.py'
       - 'scripts/run_sde06_intraday_activity_seasonality_audit_v1.py'
+      - 'scripts/verify_sde06_intraday_activity_audit_v1.py'
       - 'scripts/collect_sde05_development_data_v1.py'
       - 'tests/research/test_sde04_funding_crowding_v1.py'
       - 'tests/research/test_sde05_cusum_funding_context_v1.py'
@@ -24,6 +25,7 @@ on:
       - 'docs/research/SDE06_INTRADAY_ACTIVITY_SEASONALITY_AUDIT_PREREGISTRATION_V1_2026-12-21.md'
       - 'docs/research/SDE06_EXTERNAL_METHODS_REVIEW_V1_2026-12-21.md'
       - 'docs/research/SDE06_DATA_FREEZE_RECORD_V1_2026-12-21.md'
+      - 'docs/research/SDE06_POSTRUN_REPORT_V1_2026-12-21.md'
       - 'reports/research/sde05_cusum_funding_context_dev_2023_2024_20261221/**'
       - 'reports/research/sde06_intraday_activity_seasonality_audit_2023_2024_20261221/**'
       - 'evidence/sde05_development_2023_2024/**'
@@ -42,6 +44,7 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install --upgrade pip
       - run: python -m pip install -r requirements-research-sde04.txt
-      - run: python -m py_compile research/sde04/funding_crowding_v1.py research/sde04/shared_r3_futures_simulator_v2.py research/sde05/cusum_funding_context_v1.py scripts/run_sde04_funding_crowding_v1.py scripts/run_sde05_cusum_funding_context_v1.py scripts/collect_sde05_development_data_v1.py scripts/verify_sde05_cusum_funding_context_report_v1.py research/sde06/intraday_activity_seasonality_v1.py scripts/run_sde06_intraday_activity_seasonality_audit_v1.py
+      - run: python -m py_compile research/sde04/funding_crowding_v1.py research/sde04/shared_r3_futures_simulator_v2.py research/sde05/cusum_funding_context_v1.py scripts/run_sde04_funding_crowding_v1.py scripts/run_sde05_cusum_funding_context_v1.py scripts/collect_sde05_development_data_v1.py scripts/verify_sde05_cusum_funding_context_report_v1.py research/sde06/intraday_activity_seasonality_v1.py scripts/run_sde06_intraday_activity_seasonality_audit_v1.py scripts/verify_sde06_intraday_activity_audit_v1.py
       - run: python -m pytest -q tests/research/test_sde04_funding_crowding_v1.py tests/research/test_sde05_cusum_funding_context_v1.py tests/research/test_sde06_intraday_activity_seasonality_v1.py
       - run: python scripts/verify_sde05_cusum_funding_context_report_v1.py
+      - run: python scripts/verify_sde06_intraday_activity_audit_v1.py
