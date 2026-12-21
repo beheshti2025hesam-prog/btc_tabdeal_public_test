@@ -1,0 +1,232 @@
+"""Blackbox Range v2 adapter for the shared historical replay core.
+
+Uses the canonical Range engine on closed 15m/1h/4h Gate.io Spot candles.
+The discovered motif is a frozen, bounded feature predicate over the engine's
+decision-time snapshot. Spot SHORTs are rejected rather than inventing margin
+or derivatives economics. Outcomes are research-only, next-open and stop-first.
+"""
+from __future__ import annotations
+
+import bisect
+from datetime import datetime, timezone
+import math
+from typing import Any, Mapping, Sequence
+
+from forward.range_strategy_engine_v2 import CostModel, evaluate_range_strategy
+from forward.range_research_observer_v1 import range_input_window_sha256
+from forward.universal_indicator_engine_v1 import OHLCVBar
+
+TF_SECONDS = {"15m": 900, "1h": 3600, "4h": 14400}
+MAX_HOLD_BARS = 96
+ALLOWED_OPERATORS = frozenset({"gte", "lte", "gt", "lt", "eq", "between"})
+
+
+def _bars(rows: Sequence[Mapping[str, Any]], timeframe: str) -> list[OHLCVBar]:
+    if timeframe not in TF_SECONDS:
+        raise ValueError("RANGE_REPLAY_TIMEFRAME_INVALID")
+    result = []
+    previous = None
+    for row in rows:
+        stamp = row.get("open_time", row.get("timestamp"))
+        if isinstance(stamp, bool) or not isinstance(stamp, int):
+            raise ValueError("RANGE_REPLAY_TIMESTAMP_INVALID")
+        if row.get("closed") is not True or row.get("source") not in ("gateio_public_spot", "gateio_public_spot"):
+            raise ValueError("RANGE_REPLAY_CLOSED_GATEIO_CANDLE_REQUIRED")
+        if row.get("symbol") != "BTC_USDT" or row.get("timeframe") != timeframe:
+            raise ValueError("RANGE_REPLAY_DATA_SCOPE_MISMATCH")
+        if previous is not None and stamp - previous != TF_SECONDS[timeframe]:
+            raise ValueError("RANGE_REPLAY_GAP_OR_ORDER")
+        previous = stamp
+        result.append(OHLCVBar(
+            stamp, float(row["open"]), float(row["high"]), float(row["low"]),
+            float(row["close"]), float(row["volume"]), float(row["quote_volume"]), True,
+        ))
+    return result
+
+
+def _motif_matches(features: Mapping[str, Any], definition: Mapping[str, Any]) -> bool:
+    feature = definition.get("feature")
+    operator = definition.get("operator")
+    value = features.get(feature) if isinstance(feature, str) else None
+    if operator not in ALLOWED_OPERATORS or isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    if not math.isfinite(float(value)):
+        return False
+    threshold = definition.get("value")
+    if operator == "between":
+        if not isinstance(threshold, (list, tuple)) or len(threshold) != 2:
+            return False
+        low, high = threshold
+        if any(isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(float(x)) for x in threshold):
+            return False
+        return float(low) <= float(value) <= float(high)
+    if isinstance(threshold, bool) or not isinstance(threshold, (int, float)) or not math.isfinite(float(threshold)):
+        return False
+    return {
+        "gte": lambda: float(value) >= float(threshold),
+        "lte": lambda: float(value) <= float(threshold),
+        "gt": lambda: float(value) > float(threshold),
+        "lt": lambda: float(value) < float(threshold),
+        "eq": lambda: float(value) == float(threshold),
+    }[operator]()
+
+
+def _resolve_long(entry: float, stop: float, target: float, future: Sequence[OHLCVBar]) -> dict[str, Any]:
+    for bar in future[:MAX_HOLD_BARS]:
+        if bar.low <= stop:
+            return {"status": "RESOLVED", "exit_reason": "STOP", "exit_price": min(bar.open, stop),
+                    "exit_time": bar.timestamp + 900}
+        if bar.high >= target:
+            return {"status": "RESOLVED", "exit_reason": "TARGET", "exit_price": target,
+                    "exit_time": bar.timestamp + 900}
+    if len(future) >= MAX_HOLD_BARS:
+        last = future[MAX_HOLD_BARS - 1]
+        return {"status": "RESOLVED", "exit_reason": "TIME", "exit_price": last.close,
+                "exit_time": last.timestamp + 900}
+    return {"status": "CENSORED", "exit_reason": "INSUFFICIENT_FUTURE_BARS",
+            "exit_price": None, "exit_time": future[-1].timestamp + 900 if future else None}
+
+
+def build_blackbox_range_v2_adapter(
+    *, bars_1h_rows: Sequence[Mapping[str, Any]],
+    bars_4h_rows: Sequence[Mapping[str, Any]],
+    cost_scenarios_bps: Sequence[float] = (20.0, 30.0, 40.0, 50.0),
+):
+    """Return the explicit callback expected by run_historical_replay.
+
+    The caller must independently inventory/hash each timeframe before passing
+    these rows. This closure never opens files or discovers paths on its own.
+    """
+    h1 = _bars(bars_1h_rows, "1h")
+    h4 = _bars(bars_4h_rows, "4h")
+    h1_close = [bar.timestamp + 3600 for bar in h1]
+    h4_close = [bar.timestamp + 14400 for bar in h4]
+    if not cost_scenarios_bps or any(
+        isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(float(x)) or x < 0
+        for x in cost_scenarios_bps
+    ):
+        raise ValueError("RANGE_REPLAY_COST_SCENARIO_INVALID")
+    scenarios = tuple(float(x) for x in cost_scenarios_bps)
+
+    def adapter(rows: Sequence[Mapping[str, Any]], hypothesis: Mapping[str, Any], split):
+        if hypothesis.get("adapter_id") != "blackbox_range_v2":
+            raise ValueError("RANGE_REPLAY_HYPOTHESIS_ADAPTER_MISMATCH")
+        definition = hypothesis.get("definition", {})
+        if definition.get("family_id") not in (None, "range_mean_reversion"):
+            raise ValueError("RANGE_REPLAY_FAMILY_MISMATCH")
+        b15 = _bars(rows, "15m")
+        events: list[dict[str, Any]] = []
+        busy_until = -1
+        for i in range(len(b15)):
+            bar = b15[i]
+            observed_epoch = bar.timestamp + 900
+            n1 = bisect.bisect_right(h1_close, observed_epoch)
+            n4 = bisect.bisect_right(h4_close, observed_epoch)
+            if i + 1 < 220 or n1 < 220 or n4 < 220:
+                events.append({
+                    "event_type": "NO_TRADE", "event_time": observed_epoch,
+                    "reason_code": "INSUFFICIENT_CAUSAL_WARMUP",
+                })
+                continue
+            w15 = b15[max(0, i - 239):i + 1]
+            w1 = h1[max(0, n1 - 240):n1]
+            w4 = h4[max(0, n4 - 240):n4]
+            candidate = evaluate_range_strategy(
+                source="gateio_public_spot", symbol="BTC_USDT", timeframe="15m",
+                observed_at=datetime.fromtimestamp(observed_epoch, tz=timezone.utc),
+                bars_15m=w15, bars_1h=w1, bars_4h=w4,
+                cost_model=CostModel("ZERO_COST_SCREEN_UNVERIFIED", 0.0, False),
+            )
+            hashes = {
+                "15m": range_input_window_sha256(w15),
+                "1h": range_input_window_sha256(w1),
+                "4h": range_input_window_sha256(w4),
+            }
+            features = dict(candidate.feature_snapshot)
+            if candidate.state != "RESEARCH_CANDIDATE":
+                events.append({
+                    "event_type": "NO_TRADE", "event_time": observed_epoch,
+                    "reason_code": candidate.reason_codes[0] if candidate.reason_codes else "ENGINE_NO_CANDIDATE",
+                    "input_window_sha256": hashes,
+                })
+                continue
+            if not _motif_matches(features, definition):
+                events.append({
+                    "event_type": "NO_TRADE", "event_time": observed_epoch,
+                    "reason_code": "DISCOVERED_MOTIF_NOT_SATISFIED",
+                    "input_window_sha256": hashes,
+                })
+                continue
+            if candidate.direction != "LONG":
+                events.append({
+                    "event_type": "REJECTED", "event_time": observed_epoch,
+                    "reason_code": "SPOT_SHORT_ECONOMICS_NOT_AUTHORIZED",
+                    "input_window_sha256": hashes,
+                })
+                continue
+            if observed_epoch >= split.end_open_time_exclusive or i + 1 >= len(b15) or b15[i + 1].timestamp != observed_epoch:
+                events.append({
+                    "event_type": "REJECTED", "event_time": observed_epoch,
+                    "reason_code": "NEXT_OPEN_NOT_CONTIGUOUS_OR_OUTSIDE_SPLIT",
+                    "input_window_sha256": hashes,
+                })
+                continue
+            if i <= busy_until:
+                events.append({
+                    "event_type": "REJECTED", "event_time": observed_epoch,
+                    "reason_code": "OVERLAP_EXCLUDED",
+                    "input_window_sha256": hashes,
+                })
+                continue
+            entry_bar = b15[i + 1]
+            entry = entry_bar.open
+            stop = float(candidate.stop_loss)
+            target = float(candidate.take_profit)
+            risk = entry - stop
+            if risk <= 0 or target <= entry:
+                events.append({
+                    "event_type": "REJECTED", "event_time": observed_epoch,
+                    "reason_code": "NEXT_OPEN_INVALIDATES_LONG_GEOMETRY",
+                    "input_window_sha256": hashes,
+                })
+                continue
+            future = b15[i + 1:min(len(b15), i + 1 + MAX_HOLD_BARS)]
+            outcome = _resolve_long(entry, stop, target, future)
+            if outcome["status"] == "CENSORED":
+                busy_until = len(b15) - 1
+            else:
+                busy_until = min(len(b15) - 1, i + 1 + MAX_HOLD_BARS - 1)
+            gross_r = ((float(outcome["exit_price"]) - entry) / risk
+                       if outcome["exit_price"] is not None else None)
+            sensitivity = {}
+            for bps in scenarios:
+                round_trip_cost = entry * (bps / 10000.0)
+                net_r = ((float(outcome["exit_price"]) - entry - round_trip_cost) / (risk + round_trip_cost)
+                         if outcome["exit_price"] is not None else None)
+                sensitivity[f"{bps:g}bps_assumed"] = {
+                    "gross_r": gross_r, "net_r": net_r, "costs_verified": False,
+                }
+            events.extend([
+                {
+                    "event_type": "CANDIDATE", "event_time": observed_epoch,
+                    "direction": "LONG", "entry_reference": candidate.entry_reference,
+                    "stop_loss": stop, "take_profit": target,
+                    "input_window_sha256": hashes,
+                },
+                {
+                    "event_type": "ENTRY", "event_time": entry_bar.timestamp,
+                    "direction": "LONG", "entry_price": entry,
+                    "stop_loss": stop, "take_profit": target,
+                    "input_window_sha256": hashes,
+                },
+                {
+                    "event_type": outcome["status"], "event_time": outcome["exit_time"],
+                    "exit_reason": outcome["exit_reason"], "gross_r": gross_r,
+                    "cost_sensitivity": sensitivity,
+                    "costs_verified": False, "input_window_sha256": hashes,
+                },
+            ])
+        events.sort(key=lambda event: event["event_time"])
+        return events
+
+    return adapter
