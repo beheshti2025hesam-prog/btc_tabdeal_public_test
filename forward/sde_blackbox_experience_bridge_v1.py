@@ -268,10 +268,35 @@ def append_sde_wave02_experiences(
     """Explicitly append verified research references; never promotes their eligibility."""
     if confirm_research_only is not True:
         raise ValueError("EXPLICIT_RESEARCH_ONLY_CONFIRMATION_REQUIRED")
+    root = Path(repository_root).resolve(strict=True)
     events, summary = preview_sde_wave02_experiences(
-        repository_root, report_relative_path=report_relative_path
+        root, report_relative_path=report_relative_path
     )
-    append_result = append_experience_events(memory_path, events)
+    target = Path(memory_path)
+    if not target.is_absolute():
+        target = root / target
+    unresolved = target
+    current = root
+    try:
+        relative_target = unresolved.relative_to(root) if unresolved.is_absolute() else unresolved
+    except ValueError:
+        raise ValueError("BLACKBOX_MEMORY_PATH_OUTSIDE_REPOSITORY") from None
+    if relative_target.is_absolute() or ".." in relative_target.parts:
+        raise ValueError("BLACKBOX_MEMORY_PATH_OUTSIDE_REPOSITORY")
+    for part in relative_target.parts:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError("BLACKBOX_MEMORY_PATH_SYMLINK_FORBIDDEN")
+    resolved_target = target.resolve(strict=False)
+    try:
+        resolved_target.relative_to(root)
+    except ValueError:
+        raise ValueError("BLACKBOX_MEMORY_PATH_OUTSIDE_REPOSITORY") from None
+    source_paths = [root / report_relative_path] + [root / row["path"] for row in summary["ledger_summaries"]]
+    if resolved_target in {path.resolve(strict=True) for path in source_paths}:
+        raise ValueError("BLACKBOX_MEMORY_PATH_OVERLAPS_SDE_SOURCE")
+    resolved_target.parent.mkdir(parents=True, exist_ok=True)
+    append_result = append_experience_events(resolved_target, events)
     return {
         **summary,
         "append_performed": True,
