@@ -127,3 +127,6 @@ Important distinction: the current Range run is a frozen Range v2 baseline scree
 The Blackbox Range v2 adapter now accepts an optional in-memory discovery sink. For every complete causal diagnostic window it emits the canonical `hes_blackbox_range_feature_snapshot_v1` record from the same Range engine evaluation used by replay, including 15m/1h/4h input-window hashes, regime, feature values and explicit research-only/no-outcome/no-authority flags. It does not write to production paths; the caller owns persistence in its isolated research workspace.
 
 The adapter accepts the canonical Blackbox discovery `feature_definition` shape directly, including discovery-window-frozen quartile cutoffs. This allows the shared replay output to feed `discover_canonical_shadow_hypotheses` without translating or recomputing a second set of Range features. Snapshot capture is covered by the focused adapter tests. It is a discovery input only, not evidence of expectancy or independent validation.
+
+
+Snapshot capture also supports a streaming callback, so large historical discovery windows can be written incrementally to a temporary research ledger instead of retaining every feature row in memory. This is the preferred mode for multi-year 15m replay.
