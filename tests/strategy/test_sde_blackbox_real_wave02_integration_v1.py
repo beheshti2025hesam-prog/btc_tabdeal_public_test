@@ -6,7 +6,7 @@ running this test. Any append is confined to pytest's temporary directory.
 from pathlib import Path
 
 from forward.blackbox_experience_memory_v1 import append_experience_events, read_jsonl_records
-from forward.sde_blackbox_experience_bridge_v1 import preview_sde_wave02_experiences
+from forward.sde_blackbox_experience_bridge_v1 import (\n    preview_sde_wave02_experiences,\n    summarize_persisted_sde_research_memory,\n)
 
 
 def test_real_wave02_artifacts_bridge_and_blackbox_roundtrip_as_ineligible_research(tmp_path):
@@ -74,3 +74,17 @@ def test_real_wave02_artifacts_bridge_and_blackbox_roundtrip_as_ineligible_resea
     assert all(row["provenance_complete"] is False for row in stored)
     assert all(row["costs_verified"] is False for row in stored)
     assert all(row["net_r"] is None for row in stored)
+
+    # The strategy-brain observability path can see the persisted SDE slice,
+    # while keeping it explicitly outside canonical training/tournament intake.
+    data_root = tmp_path / "hes-data"
+    target = data_root / "data" / "forward" / "blackbox_experience_memory_v1.jsonl"
+    target.parent.mkdir(parents=True)
+    append_experience_events(target, events)
+    audit = summarize_persisted_sde_research_memory(data_root)
+    assert audit["status"] == "VERIFIED_RESEARCH_ONLY"
+    assert audit["events"] == len(events)
+    assert audit["training_eligible"] == 0
+    assert audit["research_eligible"] == 0
+    assert audit["decision_authority"] is False
+    assert audit["consumed_by_canonical_training_stream"] is False
