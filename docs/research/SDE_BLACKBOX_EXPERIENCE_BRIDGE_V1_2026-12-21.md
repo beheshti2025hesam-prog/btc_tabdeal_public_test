@@ -6,10 +6,12 @@ Wave 02 historical events may enter Blackbox only as reference-only `FAMILY_RESE
 experiences. They are not Paper fills, Shadow outcomes, TRAIN/OOS outcomes, or
 qualified strategy-performance evidence.
 
-The bridge is deliberately read-only. `preview_sde_wave02_experiences()` verifies
+The default `preview_sde_wave02_experiences()` path is read-only. It verifies
 the frozen report and all six journals, then returns experience-memory-shaped
-references. It does not append them. A separately reviewed caller may explicitly
-pass the returned events to `append_experience_events()`.
+references without appending them. The separate
+`append_sde_wave02_experiences(..., confirm_research_only=True)` operation requires
+explicit opt-in, uses the canonical idempotent Blackbox append function, and still
+cannot change any eligibility flags.
 
 ## Required source integrity
 
@@ -43,7 +45,7 @@ pollute Blackbox's verified Paper/OOS performance cohort or hypothesis acceptanc
 
 The focused test suite covers six-ledger ingestion, non-eligibility invariants,
 source-byte tampering, hash-chain tampering, authority escalation, cost/2025
-boundary mutation, and symlink rejection.
+boundary mutation, symlink rejection, explicit append opt-in, and idempotent replay.
 
 No production runtime, Mother policy, Risk Gate, Paper activation, execution,
 deployment, mainline merge or orders are changed by this bridge.
