@@ -1,0 +1,132 @@
+{
+  "acceptance_targets": {
+    "mean_net_expectancy_positive": true,
+    "minimum_resolved_positions": 100,
+    "net_profit_factor_greater_than": 1.0,
+    "net_win_rate_strictly_greater_than": 0.9,
+    "wilson_95_lower_bound_strictly_greater_than": 0.9
+  },
+  "authority": {
+    "execution_enabled": false,
+    "mother_decision_authority": false,
+    "orders_placed": false,
+    "paper_activation": false,
+    "production_authority": false,
+    "research_only": true
+  },
+  "created_at_utc": "2026-12-21T10:26:08Z",
+  "data": {
+    "2025_2026_historical_data_used": false,
+    "discovery_window_utc": [
+      "2021-03-01T00:00:00Z",
+      "2025-01-01T00:00:00Z"
+    ],
+    "excluded_bars": 8,
+    "manifest_path": "/tmp/hes_sde_flow_joined_15m_2021_2024_manifest.json",
+    "manifest_sha256": "e69e2847e3e0f7874a423534521b233776d1e8b99ee485bedc1882939f61151d",
+    "price_source": "Canonical Gate.io public spot 15m OHLC; deal-derived OHLC is diagnostic only.",
+    "quality_totals": {
+      "ambiguous_side_bars": 1,
+      "deal_archive_open_close_mismatches": 569,
+      "eligible_bars": 140248,
+      "nonzero_side_volume_delta_bars": 7,
+      "volume_reconciliation_failures": 7,
+      "warmup_only_bars": 5664
+    },
+    "scoring_window_eligible_bars": 134584,
+    "side_semantics": "REPORTED_SIDE_ONLY_ROLE_UNVERIFIED; public archive side field does not disclose maker/taker role. Never label this aggressor flow, true OFI, or absorption.",
+    "source": "Gate.io historical public SPOT deals archive joined to canonical Gate.io public spot 15m candles",
+    "symbol": "BTC_USDT",
+    "timeframe": "15m",
+    "total_bars": 140256,
+    "untouched_oos_claim": false,
+    "venue": "Gate.io Spot"
+  },
+  "decision_policy": "No threshold or parameter tuning after scoring. Each hypothesis is a separate test. Failure means reject/archive; no rescue filters or alternate thresholds.",
+  "evaluation": {
+    "bootstrap": {
+      "alternative": "mean net expectancy > 0",
+      "bonferroni_raw_p_threshold": 0.0016666666666666668,
+      "family_size": 30,
+      "familywise_alpha": 0.05,
+      "iterations": 10000,
+      "method": "calendar-month block bootstrap of equal-weighted monthly mean net_R",
+      "null": "mean net expectancy <= 0",
+      "seed": 20261221
+    },
+    "cost_model": {
+      "conversion_bps_per_side": 0,
+      "fee_bps_per_side": 10,
+      "slippage_bps_per_side_by_round_trip": {
+        "20": 0,
+        "30": 5,
+        "32": 6,
+        "40": 10,
+        "50": 15
+      },
+      "status": "ASSUMPTIONS_NOT_VERIFIED_TABDEAL_ACCOUNT_FEES_OR_ARRIVAL_TO_FILL_SLIPPAGE"
+    },
+    "cost_scenarios_round_trip_bps": [
+      20,
+      30,
+      32,
+      40,
+      50
+    ],
+    "max_bars": 8,
+    "overlap_policy": "Exclude same-hypothesis candidate if signal timestamp <= previous resolved exit timestamp; preserve exclusion reason.",
+    "primary_cost_scenario_round_trip_bps": 40,
+    "shared_evaluator": "research.historical_candidate_eval_v1.evaluate_independent_cohort",
+    "shared_evaluator_source": "PR #708 historical evaluator snapshot at /tmp/hes-historical-evaluator-708-20261221",
+    "timeframe_seconds": 900
+  },
+  "execution_geometry": {
+    "atr": "Wilder ATR14 from canonical 15m OHLC, available at signal close",
+    "entry": "Open of next contiguous 15m candle",
+    "entry_gap_through_stop_or_target": "UNSCORABLE; no entry",
+    "max_hold_bars": 8,
+    "one_position_at_a_time_per_hypothesis": true,
+    "same_candle_stop_target_collision": "STOP_FIRST",
+    "stop_distance": "3.0 * ATR14",
+    "stop_gap_fill": "Worse of candle open and stop price",
+    "target_distance": "2.0 * ATR14",
+    "target_gap_fill": "Target price"
+  },
+  "features_and_event_rule": {
+    "daily_cap": {
+      "max_signals_per_utc_day_per_hypothesis": 3,
+      "omitted_event_reason": "NO_TRADE_DAILY_CAP",
+      "ranking": "descending abs(2*reported_buy_share - 1); tie-break ascending signal_open_time"
+    },
+    "decision_timing": "Evaluate only after the 15m bar is fully closed; candidate_time is the next contiguous 15m candle open timestamp.",
+    "high_reported_buy_event": "reported_buy_share >= 0.70",
+    "high_reported_sell_event": "reported_buy_share <= 0.30",
+    "other_filters": "None. No indicators, regime, candle-shape, price-location, volume-count, news or other confirmation filters.",
+    "otherwise": "NO_TRADE_BELOW_IMBALANCE_THRESHOLD",
+    "quality_gate": "Only reported_side_quality == REPORTED_SIDE_ONLY; exclude all ambiguous-side bars and all side-volume reconciliation failures.",
+    "reported_buy_share": "reported_buy_side_base_volume / (reported_buy_side_base_volume + reported_sell_side_base_volume)"
+  },
+  "hypotheses": [
+    {
+      "direction_mapping": {
+        "high_reported_buy": "LONG",
+        "high_reported_sell": "SHORT"
+      },
+      "hypothesis": "Reported-side imbalance predicts continuation in the same direction.",
+      "id": "RDSI_CONT_01"
+    },
+    {
+      "direction_mapping": {
+        "high_reported_buy": "SHORT",
+        "high_reported_sell": "LONG"
+      },
+      "hypothesis": "Reported-side imbalance predicts a short-horizon move in the opposite direction.",
+      "id": "RDSI_INV_01"
+    }
+  ],
+  "research_id": "SDE-02",
+  "research_only": true,
+  "schema": "hes.sde_hypothesis_preregistration.v1",
+  "status": "FROZEN_BEFORE_SCORING",
+  "title": "Gate.io reported-side BTC_USDT 15m imbalance: continuation vs inverse"
+}
