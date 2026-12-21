@@ -1,0 +1,427 @@
+{
+  "conclusion": "The mismatch persists on a second date and adjacent hours. Tested event-ID versus current/update timestamp alignment and same-side versus opposite-side take semantics on 2024-12-01 00:00 and 2024-12-15 00:00; no tested alternative reconciles the streams. Do not infer a root cause or score OFI.",
+  "decision": "2024_DEPTH_ARCHIVE_QUARANTINED_NO_OFI",
+  "diagnostic_limit": "30 evenly spaced snapshots for alignment/side sensitivity; baseline replay uses 130",
+  "hours": [
+    {
+      "alignment_and_take_semantics_sensitivity": [
+        {
+          "alignment": "id",
+          "exact_top20_rate": 0.03333333333333333,
+          "exact_top20_snapshots": 1,
+          "price_level_match_rate": 0.5391666666666667,
+          "price_quantity_level_match_rate": 0.5108333333333334,
+          "sampled_snapshots": 30,
+          "take_side": "same"
+        },
+        {
+          "alignment": "id",
+          "exact_top20_rate": 0.0,
+          "exact_top20_snapshots": 0,
+          "price_level_match_rate": 0.020833333333333332,
+          "price_quantity_level_match_rate": 0.011666666666666667,
+          "sampled_snapshots": 30,
+          "take_side": "opposite"
+        },
+        {
+          "alignment": "current",
+          "exact_top20_rate": 0.0,
+          "exact_top20_snapshots": 0,
+          "price_level_match_rate": 0.44083333333333335,
+          "price_quantity_level_match_rate": 0.4025,
+          "sampled_snapshots": 30,
+          "take_side": "same"
+        },
+        {
+          "alignment": "current",
+          "exact_top20_rate": 0.0,
+          "exact_top20_snapshots": 0,
+          "price_level_match_rate": 0.013333333333333334,
+          "price_quantity_level_match_rate": 0.004166666666666667,
+          "sampled_snapshots": 30,
+          "take_side": "opposite"
+        },
+        {
+          "alignment": "update",
+          "exact_top20_rate": 0.0,
+          "exact_top20_snapshots": 0,
+          "price_level_match_rate": 0.45166666666666666,
+          "price_quantity_level_match_rate": 0.41583333333333333,
+          "sampled_snapshots": 30,
+          "take_side": "same"
+        },
+        {
+          "alignment": "update",
+          "exact_top20_rate": 0.0,
+          "exact_top20_snapshots": 0,
+          "price_level_match_rate": 0.020833333333333332,
+          "price_quantity_level_match_rate": 0.011666666666666667,
+          "sampled_snapshots": 30,
+          "take_side": "opposite"
+        }
+      ],
+      "baseline_130_snapshot_replay": {
+        "compared_levels": 5200,
+        "exact_match_rate": 0.015384615384615385,
+        "exact_top20_snapshots": 2,
+        "ordering": "snapshot id ascending; update terminal id = begin-id + merged - 1",
+        "price_and_quantity_level_match_rate": 0.5017307692307692,
+        "price_level_match_rate": 0.5298076923076923,
+        "sampled_snapshots": 130,
+        "side_semantics": "make adds and take subtracts on the same side (side 1=sell/asks; side 2=buy/bids)",
+        "unapplied_update_rows": 11165
+      },
+      "event_audit": {
+        "actions": {
+          "make": 290952,
+          "set": 42016,
+          "take": 290317
+        },
+        "event_id_backsteps": 0,
+        "malformed_rows": 0,
+        "negative_amount_rows": 0,
+        "rows": 623285,
+        "sides": {
+          "1": 229360,
+          "2": 393925
+        },
+        "timestamp_max": 1733014799,
+        "timestamp_min": 1733011200,
+        "timestamp_unit": "seconds"
+      },
+      "event_file": "BTC_USDT-2024120100.csv.gz",
+      "event_sha256": "781e80098141e8e437182defb54f5e49e5befd7363972b80567e1e91db174d86",
+      "first_snapshot": {
+        "current": 1733011201411,
+        "id": 20714921748,
+        "initial_set_vs_snapshot_top20": {
+          "compared_levels": 40,
+          "price_matches": 15,
+          "price_quantity_matches": 14
+        },
+        "update": 1733011200838
+      },
+      "hour_utc": "2024120100",
+      "initial_set_id": 20714921748,
+      "snapshot_audit": {
+        "current": {
+          "backsteps": 79,
+          "duplicates": 176,
+          "max": 1733014799506,
+          "median_delta": 1053,
+          "min": 1733011201411,
+          "unit": "milliseconds"
+        },
+        "id": {
+          "backsteps": 68,
+          "duplicates": 207,
+          "max": 20715510258,
+          "median_delta": 153,
+          "min": 20714921748,
+          "unit": "sequence_or_snapshot_identifier"
+        },
+        "median_ask_levels": 20.0,
+        "median_bid_levels": 20.0,
+        "rows": 3274,
+        "update": {
+          "backsteps": 73,
+          "duplicates": 192,
+          "max": 1733014799447,
+          "median_delta": 1056,
+          "min": 1733011200838,
+          "unit": "milliseconds"
+        }
+      },
+      "snapshot_file": "BTC_USDT-2024120100-slice.gz",
+      "snapshot_sha256": "5f6ce847bce727cdad15b912da6150cf467b6b4cdda5747afea8e3731debb071"
+    },
+    {
+      "baseline_130_snapshot_replay": {
+        "compared_levels": 5200,
+        "exact_match_rate": 0.03076923076923077,
+        "exact_top20_snapshots": 4,
+        "ordering": "snapshot id ascending; update terminal id = begin-id + merged - 1",
+        "price_and_quantity_level_match_rate": 0.5832692307692308,
+        "price_level_match_rate": 0.6086538461538461,
+        "sampled_snapshots": 130,
+        "side_semantics": "make adds and take subtracts on the same side (side 1=sell/asks; side 2=buy/bids)",
+        "unapplied_update_rows": 7509
+      },
+      "event_audit": {
+        "actions": {
+          "make": 325270,
+          "set": 42004,
+          "take": 324972
+        },
+        "event_id_backsteps": 0,
+        "malformed_rows": 0,
+        "negative_amount_rows": 0,
+        "rows": 692246,
+        "sides": {
+          "1": 258852,
+          "2": 433394
+        },
+        "timestamp_max": 1733018400,
+        "timestamp_min": 1733014800,
+        "timestamp_unit": "seconds"
+      },
+      "event_file": "BTC_USDT-2024120101.csv.gz",
+      "event_sha256": "7437f41680da2226b105fb201262ade479552d0303cae27c424807ba6880b9c8",
+      "first_snapshot": {
+        "current": 1733014803786,
+        "id": 20715510761,
+        "initial_set_vs_snapshot_top20": {
+          "compared_levels": 40,
+          "price_matches": 15,
+          "price_quantity_matches": 9
+        },
+        "update": 1733014803778
+      },
+      "hour_utc": "2024120101",
+      "initial_set_id": 20715510283,
+      "snapshot_audit": {
+        "current": {
+          "backsteps": 75,
+          "duplicates": 181,
+          "max": 1733018398354,
+          "median_delta": 1052.0,
+          "min": 1733014803786,
+          "unit": "milliseconds"
+        },
+        "id": {
+          "backsteps": 69,
+          "duplicates": 202,
+          "max": 20716167556,
+          "median_delta": 178.5,
+          "min": 20715510761,
+          "unit": "sequence_or_snapshot_identifier"
+        },
+        "median_ask_levels": 20,
+        "median_bid_levels": 20,
+        "rows": 3265,
+        "update": {
+          "backsteps": 71,
+          "duplicates": 192,
+          "max": 1733018398314,
+          "median_delta": 1058.0,
+          "min": 1733014803778,
+          "unit": "milliseconds"
+        }
+      },
+      "snapshot_file": "BTC_USDT-2024120101-slice.gz",
+      "snapshot_sha256": "c5dfb8201e8d412709f24d2c7d9e5eeeecec82e537c90059443571b224087798"
+    },
+    {
+      "alignment_and_take_semantics_sensitivity": [
+        {
+          "alignment": "id",
+          "exact_top20_rate": 0.0,
+          "exact_top20_snapshots": 0,
+          "price_level_match_rate": 0.15416666666666667,
+          "price_quantity_level_match_rate": 0.11833333333333333,
+          "sampled_snapshots": 30,
+          "take_side": "same"
+        },
+        {
+          "alignment": "id",
+          "exact_top20_rate": 0.0,
+          "exact_top20_snapshots": 0,
+          "price_level_match_rate": 0.0075,
+          "price_quantity_level_match_rate": 0.0016666666666666668,
+          "sampled_snapshots": 30,
+          "take_side": "opposite"
+        },
+        {
+          "alignment": "current",
+          "exact_top20_rate": 0.0,
+          "exact_top20_snapshots": 0,
+          "price_level_match_rate": 0.1425,
+          "price_quantity_level_match_rate": 0.105,
+          "sampled_snapshots": 30,
+          "take_side": "same"
+        },
+        {
+          "alignment": "current",
+          "exact_top20_rate": 0.0,
+          "exact_top20_snapshots": 0,
+          "price_level_match_rate": 0.0075,
+          "price_quantity_level_match_rate": 0.0016666666666666668,
+          "sampled_snapshots": 30,
+          "take_side": "opposite"
+        },
+        {
+          "alignment": "update",
+          "exact_top20_rate": 0.0,
+          "exact_top20_snapshots": 0,
+          "price_level_match_rate": 0.1425,
+          "price_quantity_level_match_rate": 0.10583333333333333,
+          "sampled_snapshots": 30,
+          "take_side": "same"
+        },
+        {
+          "alignment": "update",
+          "exact_top20_rate": 0.0,
+          "exact_top20_snapshots": 0,
+          "price_level_match_rate": 0.0075,
+          "price_quantity_level_match_rate": 0.0016666666666666668,
+          "sampled_snapshots": 30,
+          "take_side": "opposite"
+        }
+      ],
+      "baseline_130_snapshot_replay": {
+        "compared_levels": 5200,
+        "exact_match_rate": 0.007692307692307693,
+        "exact_top20_snapshots": 1,
+        "ordering": "snapshot id ascending; update terminal id = begin-id + merged - 1",
+        "price_and_quantity_level_match_rate": 0.13115384615384615,
+        "price_level_match_rate": 0.16288461538461538,
+        "sampled_snapshots": 130,
+        "side_semantics": "make adds and take subtracts on the same side (side 1=sell/asks; side 2=buy/bids)",
+        "unapplied_update_rows": 1929
+      },
+      "event_audit": {
+        "actions": {
+          "make": 155988,
+          "set": 40934,
+          "take": 156529
+        },
+        "event_id_backsteps": 0,
+        "malformed_rows": 0,
+        "negative_amount_rows": 0,
+        "rows": 353451,
+        "sides": {
+          "1": 117130,
+          "2": 236321
+        },
+        "timestamp_max": 1734224400,
+        "timestamp_min": 1734220800,
+        "timestamp_unit": "seconds"
+      },
+      "event_file": "BTC_USDT-2024121500.csv.gz",
+      "event_sha256": "ca6964de7ccc30dd3480345d9ed9005e9b4257c4286709a22653d42c9430ff20",
+      "first_snapshot": {
+        "current": 1734220801531,
+        "id": 20942091726,
+        "initial_set_vs_snapshot_top20": {
+          "compared_levels": 40,
+          "price_matches": 3,
+          "price_quantity_matches": 1
+        },
+        "update": 1734220801516
+      },
+      "hour_utc": "2024121500",
+      "initial_set_id": 20942091684,
+      "snapshot_audit": {
+        "current": {
+          "backsteps": 73,
+          "duplicates": 166,
+          "max": 1734224397632,
+          "median_delta": 1050,
+          "min": 1734220801531,
+          "unit": "milliseconds"
+        },
+        "id": {
+          "backsteps": 54,
+          "duplicates": 221,
+          "max": 20942408561,
+          "median_delta": 71,
+          "min": 20942091726,
+          "unit": "sequence_or_snapshot_identifier"
+        },
+        "median_ask_levels": 20.0,
+        "median_bid_levels": 20.0,
+        "rows": 3266,
+        "update": {
+          "backsteps": 56,
+          "duplicates": 202,
+          "max": 1734224397583,
+          "median_delta": 1060,
+          "min": 1734220801516,
+          "unit": "milliseconds"
+        }
+      },
+      "snapshot_file": "BTC_USDT-2024121500-slice.gz",
+      "snapshot_sha256": "7d4d1e7521715aed700b27a3459679bb69e94fc87ebd16110f6bbdca024f79df"
+    },
+    {
+      "baseline_130_snapshot_replay": {
+        "compared_levels": 5200,
+        "exact_match_rate": 0.0,
+        "exact_top20_snapshots": 0,
+        "ordering": "snapshot id ascending; update terminal id = begin-id + merged - 1",
+        "price_and_quantity_level_match_rate": 0.11615384615384615,
+        "price_level_match_rate": 0.1519230769230769,
+        "sampled_snapshots": 130,
+        "side_semantics": "make adds and take subtracts on the same side (side 1=sell/asks; side 2=buy/bids)",
+        "unapplied_update_rows": 5488
+      },
+      "event_audit": {
+        "actions": {
+          "make": 183010,
+          "set": 40941,
+          "take": 183336
+        },
+        "event_id_backsteps": 0,
+        "malformed_rows": 0,
+        "negative_amount_rows": 0,
+        "rows": 407287,
+        "sides": {
+          "1": 128836,
+          "2": 278451
+        },
+        "timestamp_max": 1734228000,
+        "timestamp_min": 1734224400,
+        "timestamp_unit": "seconds"
+      },
+      "event_file": "BTC_USDT-2024121501.csv.gz",
+      "event_sha256": "5232d3ee68f14451f62c7319f6ae6b33d8ba5723f20cc7084c2a0dcaa62741ea",
+      "first_snapshot": {
+        "current": 1734224401698,
+        "id": 20942408715,
+        "initial_set_vs_snapshot_top20": {
+          "compared_levels": 40,
+          "price_matches": 3,
+          "price_quantity_matches": 1
+        },
+        "update": 1734224401681
+      },
+      "hour_utc": "2024121501",
+      "initial_set_id": 20942408708,
+      "snapshot_audit": {
+        "current": {
+          "backsteps": 71,
+          "duplicates": 169,
+          "max": 1734227999317,
+          "median_delta": 1050.5,
+          "min": 1734224401698,
+          "unit": "milliseconds"
+        },
+        "id": {
+          "backsteps": 51,
+          "duplicates": 208,
+          "max": 20942782528,
+          "median_delta": 87.0,
+          "min": 20942408715,
+          "unit": "sequence_or_snapshot_identifier"
+        },
+        "median_ask_levels": 20,
+        "median_bid_levels": 20,
+        "rows": 3263,
+        "update": {
+          "backsteps": 53,
+          "duplicates": 195,
+          "max": 1734227999303,
+          "median_delta": 1061.0,
+          "min": 1734224401681,
+          "unit": "milliseconds"
+        }
+      },
+      "snapshot_file": "BTC_USDT-2024121501-slice.gz",
+      "snapshot_sha256": "fb6fb7c15443163dfcf0f06dbebdeecc986ae23b240da19416fbc3f6e292a054"
+    }
+  ],
+  "root_cause": "UNRESOLVED",
+  "schema_version": "SDE_03_GATEIO_2024_COMPAT_DIAGNOSTIC_V1",
+  "scope": "four one-hour samples on two dates (2024-12-01 and 2024-12-15), each with adjacent-hour continuity; no bulk download",
+  "source": "Gate.io public Spot orderbooks and orderbooks_slice archives"
+}
