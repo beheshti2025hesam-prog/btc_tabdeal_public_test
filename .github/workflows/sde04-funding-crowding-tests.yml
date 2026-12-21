@@ -1,15 +1,26 @@
-name: SDE-04 Funding Crowding Research Tests
+name: SDE-04 and SDE-05 Research Tests
 on:
   pull_request:
     paths:
       - 'research/sde04/**'
+      - 'research/sde05/**'
       - 'scripts/run_sde04_funding_crowding_v1.py'
+      - 'scripts/run_sde05_cusum_funding_context_v1.py'
+      - 'scripts/collect_sde05_development_data_v1.py'
       - 'tests/research/test_sde04_funding_crowding_v1.py'
+      - 'tests/research/test_sde05_cusum_funding_context_v1.py'
       - 'requirements-research-sde04.txt'
       - 'docs/research/SDE04_FUNDING_CROWDING_PREREGISTRATION_V1_2026-12-21.md'
+      - 'docs/research/SDE05_CUSUM_FUNDING_CONTEXT_PREREGISTRATION_V1_2026-12-21.md'
+      - 'docs/research/SDE05_DATA_FREEZE_RECORD_V1_2026-12-21.md'
+      - 'docs/research/SDE05_CUSUM_FUNDING_CONTEXT_NOVELTY_REVIEW_V1_2026-12-21.md'
+      - 'docs/research/SDE05_COST_FEASIBILITY_AUDIT_V1_2026-12-21.md'
+      - 'docs/research/SDE05_REPRODUCTION_GUIDE_V1_2026-12-21.md'
+      - 'evidence/sde05_development_2023_2024/**'
   push:
     branches:
       - 'research/sde04-funding-context-v1-20261221'
+      - 'research/sde05-cusum-funding-context-v1-20261221'
 jobs:
   focused-tests:
     runs-on: ubuntu-latest
@@ -20,4 +31,5 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install --upgrade pip
       - run: python -m pip install -r requirements-research-sde04.txt
-      - run: python -m pytest -q tests/research/test_sde04_funding_crowding_v1.py
+      - run: python -m py_compile research/sde04/funding_crowding_v1.py research/sde04/shared_r3_futures_simulator_v2.py research/sde05/cusum_funding_context_v1.py scripts/run_sde04_funding_crowding_v1.py scripts/run_sde05_cusum_funding_context_v1.py scripts/collect_sde05_development_data_v1.py
+      - run: python -m pytest -q tests/research/test_sde04_funding_crowding_v1.py tests/research/test_sde05_cusum_funding_context_v1.py

@@ -1,6 +1,7 @@
 # SDE-05 Data Freeze Record V1 — 2026-12-21
 
-- Frozen preregistration SHA-256: bd4888dac12c237bbaf3dfdb1741a5a10ae0b31d57361f2a9687f0293d8f56ec
+- Frozen preregistration SHA-256: d03b5a8ed1c58fe37be7c091810e0d5b88b1ce7340ae7b670371f06c3bafa0ac
+- The preregistration was clarified before any scoring to define simultaneous two-sided CUSUM crossings as NO_TRADE and freeze the 0.25% minimum-stop guard; the earlier committed draft hash was superseded before scoring.
 - Development normalized-data manifest SHA-256: bcc0c2d76f83a6060337b07bdcec40d4be290cadea6d1342880e5a81c428542a
 - Data period: 2023-01-01 through 2024-12-31 UTC only.
 - Official raw archive files verified and copied: 73.

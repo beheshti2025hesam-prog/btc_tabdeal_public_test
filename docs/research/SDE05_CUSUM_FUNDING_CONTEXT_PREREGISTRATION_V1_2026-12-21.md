@@ -54,17 +54,17 @@ Compute z = (latest_executed_rate - mean(previous_90)) / std(previous_90).
 
 - Entry: first 5m execution open at the next contiguous 4h boundary after the completed CUSUM signal candle. No same-candle close fill.
 - ATR: 14-period Wilder ATR of completed 4h bars, including the just-completed signal bar and no future bar.
-- Stop distance: 1.50 * ATR14.
+- Stop distance: 1.50 * ATR14. If the stop distance is less than 0.25% of the raw entry price, record RISK_REJECTED and do not enter.
 - Profit target distance: 1.25 * ATR14.
 - Maximum holding period: 6 completed 4h bars (24 hours), then time exit at the first available 5m open.
 - One position at a time. Every candidate while a position is open is journaled as OVERLAP_EXCLUDED.
 - Same 5m candle stop/target collision resolves stop-first. Opening gaps are resolved before intrabar high/low checks.
 - Funding cashflows are applied at actual executed settlement events while the position is open.
-- Use the shared HES-R3 simulator at 1x research leverage only; do not infer 15x/20x tradability from this test.
+- Use the shared HES-R3 simulator at 1x research leverage only, with 0.25% equity risk per trade for the research equity curve; daily-loss and cooldown guards are disabled in this isolated comparator so they cannot silently change candidate eligibility. Do not infer 15x/20x tradability from this test.
 
 ## 6. Costs
 
-Required round-trip stress sensitivities: 19 bps, 32 bps primary, and 40 bps. These are assumptions, not measured historical Tabdeal fills. Actual funding cashflows are applied separately and must not be double-counted as trading costs.
+Required round-trip stress sensitivities: 19 bps (7.5 bps fee + 2 bps slippage per side), 32 bps primary (11 bps fee + 5 bps slippage per side), and 40 bps (15 bps fee + 5 bps slippage per side). These are assumptions, not measured historical Tabdeal fills. Actual funding cashflows are applied separately and must not be double-counted as trading costs.
 
 The central Tabdeal BTC_USDT perpetual cost evidence remains UNVERIFIED. No final net-performance eligibility or promotion claim is possible until exact account fee tier and historical arrival-to-fill slippage are verified.
 

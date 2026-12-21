@@ -5,8 +5,8 @@ This is a descriptive data-resolution check only; it does not inspect strategy o
 | Signal timeframe | Bars | Median ATR / price | 32 bps cost / median ATR | 32 bps cost / 1.25 ATR target |
 |---|---:|---:|---:|---:|
 | 15m | 70,169 | 0.3090% | 1.036x | 0.828x |
-| 1h | 17,544 | 0.6456% | 0.496x | 0.397x |
-| 4h | 4,386 | 1.3590% | 0.235x | 0.188x |
+| 1h | 17,538 | 0.6460% | 0.495x | 0.396x |
+| 4h | 4,380 | 1.3610% | 0.235x | 0.188x |
 
 The 15m geometry is structurally cost-dominated at the 32 bps stress assumption: the round-trip cost is slightly larger than median 1 ATR. The 1h geometry still allocates about 40% of a 1.25 ATR target to assumed cost. On 4h, the same cost is about 19% of a 1.25 ATR target. This is the reason SDE-05 is frozen on 4h; it is not a result-driven strategy optimization.
 
