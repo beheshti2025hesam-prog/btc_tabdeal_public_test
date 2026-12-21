@@ -8,6 +8,8 @@ or derivatives economics. Outcomes are research-only, next-open and stop-first.
 from __future__ import annotations
 
 import bisect
+import hashlib
+import json
 from datetime import datetime, timezone
 import math
 from typing import Any, Callable, Mapping, Sequence
@@ -316,6 +318,12 @@ def build_blackbox_range_v2_adapter(
                 continue
             future = b15[i + 1:min(split_end_index, i + 1 + MAX_HOLD_BARS)]
             outcome = _resolve_long(entry, stop, target, future)
+            candidate_identity = json.dumps({
+                "hypothesis_id": hypothesis.get("hypothesis_id"),
+                "observed_at": observed_epoch,
+                "input_window_sha256": hashes,
+            }, sort_keys=True, separators=(",", ":")).encode("utf-8")
+            candidate_event_id = "HES-RANGE-REPLAY-" + hashlib.sha256(candidate_identity).hexdigest()[:24]
             if outcome["status"] == "CENSORED":
                 busy_until = split_end_index - 1
             else:
@@ -333,18 +341,21 @@ def build_blackbox_range_v2_adapter(
             events.extend([
                 {
                     "event_type": "CANDIDATE", "event_time": observed_epoch,
+                    "candidate_event_id": candidate_event_id,
                     "direction": "LONG", "entry_reference": candidate.entry_reference,
                     "stop_loss": stop, "take_profit": target,
                     "input_window_sha256": hashes,
                 },
                 {
                     "event_type": "ENTRY", "event_time": entry_bar.timestamp,
+                    "candidate_event_id": candidate_event_id,
                     "direction": "LONG", "entry_price": entry,
                     "stop_loss": stop, "take_profit": target,
                     "input_window_sha256": hashes,
                 },
                 {
                     "event_type": outcome["status"], "event_time": outcome["exit_event_time"],
+                    "candidate_event_id": candidate_event_id,
                     "exit_reason": outcome["exit_reason"], "gross_r": gross_r,
                     "cost_sensitivity": sensitivity,
                     "costs_verified": False, "input_window_sha256": hashes,
