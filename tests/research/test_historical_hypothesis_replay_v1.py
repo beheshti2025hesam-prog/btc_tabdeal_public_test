@@ -110,7 +110,9 @@ def test_replay_logs_no_trade_and_is_idempotent(tmp_path):
     hypothesis = _hyp()
     splits = [ChronologicalSplit("dev", rows[0]["open_time"], rows[-1]["open_time"] + 900, "DEVELOPMENT", 0)]
 
+    adapter_calls = []
     def adapter(selected, frozen, split):
+        adapter_calls.append(1)
         return [
             {"event_type": "NO_TRADE", "event_time": selected[0]["open_time"], "reason_code": "REGIME_MISMATCH"},
             {"event_type": "CANDIDATE", "event_time": selected[1]["open_time"]},
@@ -124,13 +126,23 @@ def test_replay_logs_no_trade_and_is_idempotent(tmp_path):
     )
     second = run_historical_replay(
         frozen_hypothesis=hypothesis, rows=rows, manifest=manifest,
-        splits=splits, adapters=adapters, output_dir=tmp_path / "runs",
+        splits=splits, adapters={"blackbox_range_v2": lambda *_: pytest.fail("adapter must not rerun for verified immutable output")},
+        output_dir=tmp_path / "runs",
     )
     assert first["event_counts"] == {"CANDIDATE": 1, "NO_TRADE": 1, "REJECTED": 1}
     assert second["idempotent_replay"] is True
-    events = [json.loads(line) for line in (tmp_path / "runs" / f"{first['run_id']}.events.jsonl").read_text().splitlines()]
+    assert adapter_calls == [1]
+    ledger_path = tmp_path / "runs" / f"{first['run_id']}.events.jsonl"
+    events = [json.loads(line) for line in ledger_path.read_text().splitlines()]
     assert verify_event_chain(events)[0] == 3
     assert all(e["risk_gate_bypass"] is False and e["execution_enabled"] is False for e in events)
+    ledger_path.write_text(ledger_path.read_text() + "{}\\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="REPLAY_EXISTING_LEDGER_HASH_INVALID"):
+        run_historical_replay(
+            frozen_hypothesis=hypothesis, rows=rows, manifest=manifest,
+            splits=splits, adapters={"blackbox_range_v2": lambda *_: pytest.fail("corrupt ledger must fail closed")},
+            output_dir=tmp_path / "runs",
+        )
 
 
 def test_replay_rejects_authority_escalation(tmp_path):
