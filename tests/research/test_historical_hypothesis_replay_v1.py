@@ -1,0 +1,139 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from research.historical_hypothesis_replay_v1 import (
+    ALLOWED_ADAPTERS, ChronologicalSplit, HYPOTHESIS_SCHEMA,
+    freeze_hypothesis, inventory_candle_jsonl, run_historical_replay,
+    validate_splits, verify_event_chain,
+)
+
+
+def _hyp(adapter="blackbox_range_v2"):
+    return freeze_hypothesis({
+        "schema": HYPOTHESIS_SCHEMA, "hypothesis_id": "RANGE-MOTIF-001",
+        "hypothesis_version": "1", "source_system": "BLACKBOX",
+        "adapter_id": adapter, "status": "DISCOVERED",
+        "definition": {"regime": "RANGE", "feature": "choppiness_14", "operator": "gte", "value": 58},
+        "source_hashes": {"range_snapshots": "a" * 64},
+    })
+
+
+def _write_dataset(root, rows):
+    path = root / "candles.jsonl"
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+    return path
+
+
+def _rows(n=8):
+    return [{
+        "schema": "hes_global_candle_v1", "source": "gateio_public_spot",
+        "symbol": "BTC_USDT", "timeframe": "15m", "closed": True,
+        "open_time": 1_700_000_000 + i * 900,
+        "open": 100.0, "high": 102.0, "low": 99.0, "close": 101.0, "volume": 10.0,
+    } for i in range(n)]
+
+
+def _manifest(tmp_path, rows, max_rows=8):
+    _write_dataset(tmp_path, rows)
+    return inventory_candle_jsonl(
+        tmp_path, "candles.jsonl", dataset_id="gateio-btc-15m-test",
+        venue="gateio_public_spot", market="SPOT", symbol="BTC_USDT",
+        timeframe="15m", timeframe_seconds=900, access_class="DEVELOPMENT",
+        max_rows=max_rows,
+    )
+
+
+def test_inventory_hashes_only_authorized_prefix_and_preserves_sealed_tail(tmp_path):
+    rows = _rows(9)
+    rows[8]["open_time"] = 1_735_689_600
+    _write_dataset(tmp_path, rows)
+    selected, manifest = inventory_candle_jsonl(
+        tmp_path, "candles.jsonl", dataset_id="prefix-only",
+        venue="gateio_public_spot", market="SPOT", symbol="BTC_USDT",
+        timeframe="15m", timeframe_seconds=900, access_class="DEVELOPMENT", max_rows=8,
+    )
+    assert len(selected) == manifest.row_count == 8
+    assert manifest.last_open_time == rows[7]["open_time"]
+    assert manifest.authorized_prefix_rows_only is True
+
+
+@pytest.mark.parametrize("mutation,expected", [
+    ("closed", "DATASET_UNCLOSED_CANDLE"),
+    ("gap", "DATASET_GAP_OR_NONCHRONOLOGICAL_ORDER"),
+    ("duplicate", "DATASET_DUPLICATE_CANDLE"),
+    ("bad_ohlc", "DATASET_OHLCV_INVALID"),
+])
+def test_inventory_fails_closed_on_bad_candles(tmp_path, mutation, expected):
+    rows = _rows()
+    if mutation == "closed": rows[3]["closed"] = False
+    if mutation == "gap": rows[3]["open_time"] += 900
+    if mutation == "duplicate": rows[3]["open_time"] = rows[2]["open_time"]
+    if mutation == "bad_ohlc": rows[3]["high"] = 90
+    _write_dataset(tmp_path, rows)
+    with pytest.raises(ValueError, match=expected):
+        inventory_candle_jsonl(
+            tmp_path, "candles.jsonl", dataset_id="bad",
+            venue="gateio_public_spot", market="SPOT", symbol="BTC_USDT",
+            timeframe="15m", timeframe_seconds=900, access_class="DEVELOPMENT", max_rows=8,
+        )
+
+
+def test_hypothesis_freeze_rejects_outcome_leakage_and_unknown_adapter():
+    with pytest.raises(ValueError, match="HYPOTHESIS_OUTCOME_LABEL_LEAKAGE"):
+        freeze_hypothesis({**_hyp(), "definition": {"feature": "x", "net_r": 2}})
+    with pytest.raises(ValueError, match="HYPOTHESIS_ID_OR_ADAPTER_INVALID"):
+        freeze_hypothesis({**_hyp(), "adapter_id": "python:arbitrary.import"})
+
+
+def test_adapter_allowlist_is_closed():
+    assert ALLOWED_ADAPTERS == {"sde_wave02_v2", "blackbox_range_v2", "blackbox_indicator_v1"}
+
+
+def test_split_purge_rejects_overlap():
+    with pytest.raises(ValueError, match="REPLAY_SPLIT_PURGE_OVERLAP"):
+        validate_splits([
+            ChronologicalSplit("dev", 0, 100, "DEVELOPMENT", 20),
+            ChronologicalSplit("val", 110, 200, "VALIDATION", 0),
+        ])
+
+
+def test_replay_logs_no_trade_and_is_idempotent(tmp_path):
+    rows, manifest = _manifest(tmp_path, _rows())
+    hypothesis = _hyp()
+    splits = [ChronologicalSplit("dev", rows[0]["open_time"], rows[-1]["open_time"] + 900, "DEVELOPMENT", 0)]
+
+    def adapter(selected, frozen, split):
+        return [
+            {"event_type": "NO_TRADE", "event_time": selected[0]["open_time"], "reason_code": "REGIME_MISMATCH"},
+            {"event_type": "CANDIDATE", "event_time": selected[1]["open_time"]},
+            {"event_type": "REJECTED", "event_time": selected[2]["open_time"], "reason_code": "COST_STRESS_FAIL"},
+        ]
+
+    adapters = {"blackbox_range_v2": adapter}
+    first = run_historical_replay(
+        frozen_hypothesis=hypothesis, rows=rows, manifest=manifest,
+        splits=splits, adapters=adapters, output_dir=tmp_path / "runs",
+    )
+    second = run_historical_replay(
+        frozen_hypothesis=hypothesis, rows=rows, manifest=manifest,
+        splits=splits, adapters=adapters, output_dir=tmp_path / "runs",
+    )
+    assert first["event_counts"] == {"CANDIDATE": 1, "NO_TRADE": 1, "REJECTED": 1}
+    assert second["idempotent_replay"] is True
+    events = [json.loads(line) for line in (tmp_path / "runs" / f"{first['run_id']}.events.jsonl").read_text().splitlines()]
+    assert verify_event_chain(events)[0] == 3
+    assert all(e["risk_gate_bypass"] is False and e["execution_enabled"] is False for e in events)
+
+
+def test_replay_rejects_authority_escalation(tmp_path):
+    rows, manifest = _manifest(tmp_path, _rows())
+    with pytest.raises(ValueError, match="REPLAY_AUTHORITY_ESCALATION"):
+        run_historical_replay(
+            frozen_hypothesis=_hyp(), rows=rows, manifest=manifest,
+            splits=[ChronologicalSplit("dev", rows[0]["open_time"], rows[-1]["open_time"] + 900, "DEVELOPMENT", 0)],
+            adapters={"blackbox_range_v2": lambda *_: [{
+                "event_type": "CANDIDATE", "event_time": rows[0]["open_time"], "execution_enabled": True,
+            }]}, output_dir=tmp_path / "runs",
+        )
