@@ -24,6 +24,10 @@ SECONDS = {"15m": 900, "1h": 3_600, "4h": 14_400}
 SOURCE = "gateio_public_spot"
 SYMBOL = "BTC_USDT"
 DISCOVERY_CUTOFF = 1_672_531_200  # 2023-01-01T00:00:00Z
+EXPECTED_FIRST_OPEN_TIME = 1_609_459_200  # 2021-01-01T00:00:00Z
+EXPECTED_LAST_OPEN_TIME = {
+    "15m": 1_704_066_300, "1h": 1_704_063_600, "4h": 1_704_052_800,
+}  # final 2023 candle open for each timeframe
 
 
 def _sha(path: Path) -> str:
@@ -134,6 +138,11 @@ def main() -> None:
                 timeframe_seconds=SECONDS[timeframe], access_class="DEVELOPMENT",
                 max_rows=row_cap,
             )
+            if (
+                manifests[timeframe].first_open_time != EXPECTED_FIRST_OPEN_TIME
+                or manifests[timeframe].last_open_time != EXPECTED_LAST_OPEN_TIME[timeframe]
+            ):
+                raise ValueError(f"AUTHORIZED_2021_2023_TIME_BOUNDARY_MISMATCH:{timeframe}")
 
         # SDE Wave02: all three frozen hypotheses on the authorized 2021-2023 4h slice.
         sde_source_hashes = {
