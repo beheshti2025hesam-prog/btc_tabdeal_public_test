@@ -17,7 +17,11 @@ from forward.range_strategy_diagnostics_v1 import (
     VERSION as DIAGNOSTIC_VERSION,
     diagnose_range_candidate,
 )
-from forward.range_strategy_engine_v2 import CostModel, evaluate_range_strategy
+from forward.range_strategy_engine_v2 import (
+    MAX_HTF_EMA50_SLOPE_ATR,
+    CostModel,
+    evaluate_range_strategy,
+)
 from forward.range_research_observer_v1 import build_range_observation_id, range_input_window_sha256
 from forward.sealed_jsonl_segments_v1 import logical_sha256, read_jsonl_records
 from forward.universal_indicator_engine_v1 import OHLCVBar
@@ -227,9 +231,13 @@ def main():
             checks = diagnostic.get("checks", {})
             range_regime = (
                 "RANGE"
-                if all(checks.get(name, {}).get("status") == "PASS" for name in (
-                    "range_classifier", "trend_strength", "higher_timeframe_directional_pressure"
-                ))
+                if (
+                    all(checks.get(name, {}).get("status") == "PASS" for name in (
+                        "range_classifier", "trend_strength", "higher_timeframe_directional_pressure"
+                    ))
+                    and abs(float(candidate.feature_snapshot["ema50_slope_atr_1h"])) <= MAX_HTF_EMA50_SLOPE_ATR
+                    and abs(float(candidate.feature_snapshot["ema50_slope_atr_4h"])) <= MAX_HTF_EMA50_SLOPE_ATR
+                )
                 else "NO_TRADE"
             )
             discovery_rows.append({
