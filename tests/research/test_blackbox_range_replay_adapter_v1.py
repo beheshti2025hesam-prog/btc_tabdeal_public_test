@@ -84,6 +84,8 @@ def test_range_adapter_emits_regime_bound_no_trade_events_with_real_candle_windo
             "choppiness_14": 61.0, "ema50_slope_atr_1h": 0.1, "ema50_slope_atr_4h": 0.1,
         },
         entry_reference=None, stop_loss=None, take_profit=None,
+        family_id="range_mean_reversion", family_version="hes-range-mean-reversion-v2.0.0-research",
+        policy_version="2.0.0-research",
     )
     monkeypatch.setattr(adapter_module, "evaluate_range_strategy", lambda **_: fake_candidate)
     monkeypatch.setattr(adapter_module, "diagnose_range_candidate", lambda *_: {
