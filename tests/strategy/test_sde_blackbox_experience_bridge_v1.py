@@ -4,7 +4,10 @@ from pathlib import Path
 
 import pytest
 
-from forward.sde_blackbox_experience_bridge_v1 import preview_sde_wave02_experiences
+from forward.sde_blackbox_experience_bridge_v1 import (
+    append_sde_wave02_experiences,
+    preview_sde_wave02_experiences,
+)
 
 
 def _sha(data):
@@ -180,3 +183,24 @@ def test_bridge_rejects_symlinked_source_path(tmp_path):
 
     with pytest.raises(ValueError, match="SDE_SOURCE_SYMLINK_FORBIDDEN"):
         preview_sde_wave02_experiences(tmp_path)
+
+
+
+def test_append_requires_explicit_opt_in_and_is_idempotent(tmp_path):
+    _fixture(tmp_path)
+    memory = tmp_path / "data/forward/blackbox_experience_memory_v1.jsonl"
+    memory.parent.mkdir(parents=True, exist_ok=True)
+
+    with pytest.raises(ValueError, match="EXPLICIT_RESEARCH_ONLY_CONFIRMATION_REQUIRED"):
+        append_sde_wave02_experiences(tmp_path, memory)
+
+    first = append_sde_wave02_experiences(tmp_path, memory, confirm_research_only=True)
+    second = append_sde_wave02_experiences(tmp_path, memory, confirm_research_only=True)
+
+    assert first["append_result"] == {"appended": 12, "exact_replays": 0}
+    assert second["append_result"] == {"appended": 0, "exact_replays": 12}
+    rows = [json.loads(line) for line in memory.read_text().splitlines()]
+    assert len(rows) == 12
+    assert all(row["experience_type"] == "FAMILY_RESEARCH" for row in rows)
+    assert all(row["training_eligible"] is False for row in rows)
+    assert all(row["costs_verified"] is False for row in rows)
