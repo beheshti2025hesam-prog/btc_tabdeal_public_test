@@ -150,6 +150,7 @@ def main() -> None:
             "sde_evaluator": _sha(code_root / "research/sde_wave02_evaluator_v2.py"),
             "regime_policy": _sha(code_root / "research/sde_causal_regime_labeler_v2.py"),
             "sde_replay_adapter": _sha(code_root / "research/sde_blackbox_replay_adapter_v1.py"),
+            "replay_runner": _sha(Path(__file__)),
         }
         sde_split = ChronologicalSplit(
             "development_2021_2023", manifests["4h"].first_open_time,
@@ -189,6 +190,8 @@ def main() -> None:
             "range_diagnostics": _sha(code_root / "forward/range_strategy_diagnostics_v1.py"),
             "indicator_engine": _sha(code_root / "forward/universal_indicator_engine_v1.py"),
             "range_replay_adapter": _sha(code_root / "research/blackbox_range_replay_adapter_v1.py"),
+            "blackbox_discovery": _sha(code_root / "forward/blackbox_experience_memory_v1.py"),
+            "replay_runner": _sha(Path(__file__)),
         }
         discovery_split = ChronologicalSplit(
             "range_discovery_2021_2022", manifests["15m"].first_open_time,
