@@ -12,7 +12,8 @@ from datetime import datetime, timezone
 import math
 from typing import Any, Mapping, Sequence
 
-from forward.range_strategy_engine_v2 import CostModel, evaluate_range_strategy
+from forward.range_strategy_engine_v2 import MAX_HTF_EMA50_SLOPE_ATR, CostModel, evaluate_range_strategy
+from forward.range_strategy_diagnostics_v1 import diagnose_range_candidate
 from forward.range_research_observer_v1 import range_input_window_sha256
 from forward.universal_indicator_engine_v1 import OHLCVBar
 
@@ -44,13 +45,26 @@ def _bars(rows: Sequence[Mapping[str, Any]], timeframe: str) -> list[OHLCVBar]:
     return result
 
 
-def _motif_matches(features: Mapping[str, Any], definition: Mapping[str, Any]) -> bool:
-    feature = definition.get("feature")
-    operator = definition.get("operator")
-    value = features.get(feature) if isinstance(feature, str) else None
-    if operator not in ALLOWED_OPERATORS or isinstance(value, bool) or not isinstance(value, (int, float)):
+def _motif_matches(features: Mapping[str, Any], definition: Mapping[str, Any], regime: str | None = None) -> bool:
+    if definition.get("regime") not in (None, regime):
         return False
-    if not math.isfinite(float(value)):
+    feature = definition.get("feature")
+    value = features.get(feature) if isinstance(feature, str) else None
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
+        return False
+    # Canonical Blackbox discoveries use quartile buckets frozen on the discovery window.
+    bucket = definition.get("bucket")
+    cutoffs = definition.get("quantile_cutoffs_frozen_on_discovery_window")
+    if bucket is not None:
+        if bucket not in ("Q1", "Q2", "Q3", "Q4") or not isinstance(cutoffs, list) or len(cutoffs) != 3:
+            return False
+        if any(isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(float(x)) for x in cutoffs):
+            return False
+        q1, q2, q3 = map(float, cutoffs)
+        assigned = "Q1" if float(value) <= q1 else "Q2" if float(value) <= q2 else "Q3" if float(value) <= q3 else "Q4"
+        return assigned == bucket
+    operator = definition.get("operator")
+    if operator not in ALLOWED_OPERATORS:
         return False
     threshold = definition.get("value")
     if operator == "between":
@@ -146,18 +160,38 @@ def build_blackbox_range_v2_adapter(
                 "4h": range_input_window_sha256(w4),
             }
             features = dict(candidate.feature_snapshot)
+            diagnostic = diagnose_range_candidate(candidate, w15)
+            if diagnostic.get("status") != "COMPLETE":
+                events.append({
+                    "event_type": "DATA_EXCLUDED", "event_time": observed_epoch,
+                    "reason_code": (diagnostic.get("reason_codes") or ["RANGE_DIAGNOSTIC_INCOMPLETE"])[0],
+                    "input_window_sha256": hashes,
+                })
+                continue
+            checks = diagnostic.get("checks", {})
+            regime = (
+                "RANGE"
+                if (
+                    all(checks.get(name, {}).get("status") == "PASS" for name in (
+                        "range_classifier", "trend_strength", "higher_timeframe_directional_pressure"
+                    ))
+                    and abs(float(features["ema50_slope_atr_1h"])) <= MAX_HTF_EMA50_SLOPE_ATR
+                    and abs(float(features["ema50_slope_atr_4h"])) <= MAX_HTF_EMA50_SLOPE_ATR
+                )
+                else "NO_TRADE"
+            )
+            if not _motif_matches(features, definition, regime):
+                events.append({
+                    "event_type": "NO_TRADE", "event_time": observed_epoch,
+                    "reason_code": "DISCOVERED_MOTIF_NOT_SATISFIED",
+                    "market_regime": regime, "input_window_sha256": hashes,
+                })
+                continue
             if candidate.state != "RESEARCH_CANDIDATE":
                 events.append({
                     "event_type": "NO_TRADE", "event_time": observed_epoch,
                     "reason_code": candidate.reason_codes[0] if candidate.reason_codes else "ENGINE_NO_CANDIDATE",
-                    "input_window_sha256": hashes,
-                })
-                continue
-            if not _motif_matches(features, definition):
-                events.append({
-                    "event_type": "NO_TRADE", "event_time": observed_epoch,
-                    "reason_code": "DISCOVERED_MOTIF_NOT_SATISFIED",
-                    "input_window_sha256": hashes,
+                    "market_regime": regime, "input_window_sha256": hashes,
                 })
                 continue
             if candidate.direction != "LONG":
