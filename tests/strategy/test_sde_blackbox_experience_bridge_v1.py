@@ -67,7 +67,7 @@ def _fixture(root):
             second["event_sha256"] = _sha(_canonical(second))
             rows = (first, second)
             payload = b"".join(
-                (json.dumps(row, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\\n").encode()
+                (json.dumps(row, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n").encode()
                 for row in rows
             )
             path.write_bytes(payload)
