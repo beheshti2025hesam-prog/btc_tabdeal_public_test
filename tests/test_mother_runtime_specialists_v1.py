@@ -661,3 +661,46 @@ class MotherRuntimeSpecialistsTests(TestCase):
 if __name__ == "__main__":
     import unittest
     unittest.main()
+
+    def test_candidate_specific_paper_gate_does_not_poison_default_gate_cache(self):
+        market = runtime.LiveMarketContextV1(data_root=self.temp.name, observed_at=self.now)
+        market._loaded = True
+        market.market_input = self.data
+        market.structure = {"status": "OBSERVED", "regime": "UPTREND"}
+        market.proposal = SimpleNamespace(decision="NO_TRADE")
+        market.confirmation_bundle = {"confirmation": SimpleNamespace(state="UNCONFIRMED")}
+        market.risk_bundle = {"risk": SimpleNamespace(state="RISK_REJECTED")}
+        market.precision_1m = {"status": "READY"}
+        market.recovery_evidence = {"status": "VERIFIED"}
+        market.family_paper_lane = {}
+        calls = []
+
+        class Gate:
+            def evaluate(self, **kwargs):
+                calls.append(kwargs)
+                ready = kwargs["proposal_decision"] == "LONG"
+                return SimpleNamespace(as_dict=lambda: {
+                    "schema": "hes.paper_execution_gate.v1",
+                    "status": "READY" if ready else "BLOCKED",
+                    "ready": ready,
+                    "execution_enabled": False,
+                    "orders_placed": False,
+                })
+
+        with patch.object(runtime, "PaperExecutionGateV1", Gate):
+            candidate_result = market.paper_execution_gate(
+                candidate={"direction": "LONG"},
+                confirmation_state="CONFIRMED_LONG",
+                risk_state="RISK_APPROVED",
+            )
+            self.assertEqual(candidate_result["status"], "READY")
+            self.assertIsNone(market.paper_gate)
+
+            default_result = market.paper_execution_gate()
+
+        self.assertEqual(default_result["status"], "BLOCKED")
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[0]["proposal_decision"], "LONG")
+        self.assertEqual(calls[1]["proposal_decision"], "NO_TRADE")
+        self.assertEqual(market.paper_gate["status"], "BLOCKED")
+
