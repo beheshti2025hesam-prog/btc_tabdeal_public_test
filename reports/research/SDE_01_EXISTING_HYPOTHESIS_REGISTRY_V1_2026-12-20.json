@@ -1,209 +1,25 @@
 {
-  "authority": {
-    "deployment": false,
-    "execution_enabled": false,
-    "merge_to_main": false,
-    "mother_decision_authority": false,
-    "orders_placed": false,
-    "paper_activation": false,
-    "production_strategy_changes_authorized": false,
-    "research_only": true,
-    "risk_gate_bypass": false
-  },
-  "completed_scoring_runs": [
-    {
-      "audit_report": "reports/research/SDE_01_DISCOVERY_SCORING_AUDIT_V1_2026-12-21.json",
-      "audit_report_sha256": "d3032f74070de8fd15ab2fe05b56730f64b841abebf891c7e9b890302c5e7dcf",
-      "authority": {
-        "execution_enabled": false,
-        "mother_decision_authority": false,
-        "orders_placed": false,
-        "paper_activation": false,
-        "production_authority": false,
-        "research_only": true
-      },
-      "cost_evidence_status": "PARTIAL_UNVERIFIED; scenarios are not verified realized Tabdeal costs",
-      "data_manifest_sha256": "62f9e8303f71f814913a32370be986692f0dc5cdadf8be24ea5b04c92f0ebfab",
-      "no_trade_events": 3996,
-      "overlap_exclusions": 1145,
-      "post_result_filter_sweeps": false,
-      "post_result_parameter_changes": false,
-      "preregistration_sha256": "8d16b9bc7b0f445dde4cd72ecae98ed27c5c078495b5ef5540f7d497afac2f7b",
-      "primary_cost_scenario": "TABDEAL_HIGH_SLIPPAGE_40BPS_RT",
-      "raw_trigger_events": 5844,
-      "regime_qualified_candidates": 1848,
-      "resolved_evaluations": 703,
-      "results": [
-        {
-          "id": "VCE_BULL_01",
-          "mean_net_r": -1.2596418585743028,
-          "net_profit_factor": 0.1684019392523232,
-          "net_win_rate": 0.25793650793650796,
-          "resolved": 504,
-          "status": "REJECT_CURRENT_RULE",
-          "wilson_95": [
-            0.2216729639295307,
-            0.2978621276586687
-          ]
-        },
-        {
-          "id": "SPL_BEAR_01",
-          "mean_net_r": -0.20692350566302498,
-          "net_profit_factor": 0.5281613134299483,
-          "net_win_rate": 0.3313953488372093,
-          "resolved": 172,
-          "status": "REJECT_CURRENT_RULE",
-          "wilson_95": [
-            0.26540753698010855,
-            0.4047498855698106
-          ]
-        },
-        {
-          "id": "RCL_RANGE_01",
-          "long_resolved": 12,
-          "mean_net_r": -1.1446709801615793,
-          "net_profit_factor": 0.12161219000873233,
-          "net_win_rate": 0.18518518518518517,
-          "resolved": 27,
-          "short_resolved": 15,
-          "status": "UNDERPOWERED_AND_REJECT_CURRENT_RULE",
-          "wilson_95": [
-            0.08180707142976529,
-            0.3669868361854843
-          ]
-        }
-      ],
-      "results_report": "reports/research/SDE_01_DISCOVERY_SCORING_RESULTS_V1_2026-12-21.json",
-      "results_report_sha256": "93629502be22e8da0b60ced4dc1ceb14034d3a0fb262673445b17a1bab349057",
-      "run_id": "SDE_DISCOVERY_2026-12-21_01",
-      "status": "COMPLETED_NO_HYPOTHESIS_PROMOTED",
-      "window_utc": [
-        "2021-03-01T00:00:00Z",
-        "2024-12-31T23:59:59Z"
-      ]
-    }
-  ],
+  "schema": "hes.sde_existing_hypothesis_registry.v1",
   "created_at_utc": "2026-12-20",
+  "status": "inventory_snapshot_research_only",
   "dataset": {
-    "bars": {
-      "h1": 43824,
-      "h4": 10956,
-      "m15": 175296
-    },
+    "source": "Gate.io Spot BTC_USDT",
     "discovery_window_utc": [
       "2021-01-01",
       "2024-12-31"
     ],
-    "manifest_sha256": "62f9e8303f71f814913a32370be986692f0dc5cdadf8be24ea5b04c92f0ebfab",
-    "source": "Gate.io Spot BTC_USDT",
     "verified_archive_window_utc": [
       "2021-01-01",
       "2025-12-31"
     ],
+    "manifest_sha256": "62f9e8303f71f814913a32370be986692f0dc5cdadf8be24ea5b04c92f0ebfab",
+    "bars": {
+      "m15": 175296,
+      "h1": 43824,
+      "h4": 10956
+    },
     "warning": "2021-2024 is previously inspected discovery/development data; 2024 is exploratory, not pristine OOS."
   },
-  "novelty_review_candidates": [
-    {
-      "id": "VCE_BULL_01",
-      "regime": "BULL",
-      "status": "PREREGISTERED_RESEARCH_ONLY"
-    },
-    {
-      "id": "SPL_BEAR_01",
-      "regime": "BEAR",
-      "status": "PREREGISTERED_RESEARCH_ONLY"
-    },
-    {
-      "id": "RCL_RANGE_01",
-      "regime": "RANGE",
-      "status": "PREREGISTERED_RESEARCH_ONLY"
-    }
-  ],
-  "pending_research_infrastructure": [
-    {
-      "id": "SDE_REGIME_LABELER",
-      "note": "Causal bull/bear/range labels; must be frozen independently of strategy outcomes.",
-      "status": "implemented_in_draft_pr_723"
-    },
-    {
-      "id": "SDE_HYPOTHESIS_REGISTRY",
-      "note": "Append-only registry; all future tests, including failures, must be recorded.",
-      "status": "append_only_registry_active_in_draft_pr_724"
-    },
-    {
-      "id": "SDE_MULTIPLE_TESTING_CONTROL",
-      "note": "Predeclare family-wise or false-discovery correction across the discovery programme.",
-      "status": "implemented_in_draft_pr_724"
-    },
-    {
-      "id": "SDE_COST_MODEL_VERIFICATION",
-      "note": "Six fills support a provisional 10 bps fee observation only; account fee tier/history and historical arrival-to-fill slippage remain unverified.",
-      "status": "blocked_partial_tabdeal_fee_tier_and_slippage_evidence"
-    },
-    {
-      "id": "SDE_LEVERAGE_MODEL",
-      "note": "Spot backtests are not evidence of 15x-20x execution; mark price, margin tiers, liquidation, fees and fill costs are required.",
-      "status": "blocked_pending_evidence"
-    }
-  ],
-  "preregistered_hypotheses": [
-    {
-      "id": "VCE_BULL_01",
-      "regime": "BULL",
-      "status": "PREREGISTERED_RESEARCH_ONLY",
-      "version": "1.0.0"
-    },
-    {
-      "id": "SPL_BEAR_01",
-      "regime": "BEAR",
-      "status": "PREREGISTERED_RESEARCH_ONLY",
-      "version": "1.0.0"
-    },
-    {
-      "id": "RCL_RANGE_01",
-      "regime": "RANGE",
-      "status": "PREREGISTERED_RESEARCH_ONLY",
-      "version": "1.0.0"
-    }
-  ],
-  "preregistration_file": "reports/research/SDE_01_HYPOTHESIS_PREREGISTRATION_V1_2026-12-21.json",
-  "preregistration_sha256": "8d16b9bc7b0f445dde4cd72ecae98ed27c5c078495b5ef5540f7d497afac2f7b",
-  "research_infrastructure_updates": [
-    {
-      "id": "SDE_REGIME_LABELER",
-      "report": "reports/research/SDE_01_REGIME_LABELER_SANITY_V1_2026-12-21.json",
-      "status": "implemented_in_draft_pr_723",
-      "version": "hes-sde-causal-regime-labeler-v1.2.0"
-    },
-    {
-      "id": "SDE_MULTIPLE_TESTING_CONTROL",
-      "policy": "reports/research/SDE_01_MULTIPLE_TESTING_POLICY_V1_2026-12-21.json",
-      "status": "implemented_in_draft_pr_724",
-      "version": "hes-sde-multiple-testing-control-v1.0.0"
-    },
-    {
-      "id": "SDE_HYPOTHESIS_NOVELTY_REVIEW",
-      "report": "reports/research/SDE_01_NOVELTY_REVIEW_V1_2026-12-21.json",
-      "status": "completed_research_only_not_preregistered"
-    },
-    {
-      "file": "reports/research/SDE_01_HYPOTHESIS_PREREGISTRATION_V1_2026-12-21.json",
-      "id": "SDE_HYPOTHESIS_PREREGISTRATION",
-      "status": "frozen_research_only_preregistration",
-      "version": "hes-sde-preregistration-v1.0.0"
-    },
-    {
-      "audit": "reports/research/SDE_01_DISCOVERY_SCORING_AUDIT_V1_2026-12-21.json",
-      "id": "SDE_HYPOTHESIS_DISCOVERY_SCORING",
-      "report": "reports/research/SDE_01_DISCOVERY_SCORING_RESULTS_V1_2026-12-21.json",
-      "status": "completed_no_hypothesis_promoted",
-      "version": "hes-sde-discovery-scoring-v1.0.0"
-    }
-  ],
-  "schema": "hes.sde_existing_hypothesis_registry.v1",
-  "scoring_authorized": true,
-  "scoring_scope": "Research-only discovery scoring on Gate.io public spot BTC_USDT data from 2021-03-01 through 2024-12-31; no OOS, win-rate promotion, Paper activation or production authority.",
-  "status": "inventory_snapshot_research_only",
   "studies": [
     {
       "id": "INDICATOR_V1_TREND_CONFIRMATION",
@@ -276,6 +92,190 @@
       "pr": 713,
       "status": "rejected",
       "summary": "2,718 and 932 resolved in 2021-2023 and 2024; net expectancy negative."
+    }
+  ],
+  "pending_research_infrastructure": [
+    {
+      "id": "SDE_REGIME_LABELER",
+      "status": "implemented_in_draft_pr_723",
+      "note": "Causal bull/bear/range labels; must be frozen independently of strategy outcomes."
+    },
+    {
+      "id": "SDE_HYPOTHESIS_REGISTRY",
+      "status": "append_only_registry_active_in_draft_pr_724",
+      "note": "Append-only registry; all future tests, including failures, must be recorded."
+    },
+    {
+      "id": "SDE_MULTIPLE_TESTING_CONTROL",
+      "status": "implemented_in_draft_pr_724",
+      "note": "Predeclare family-wise or false-discovery correction across the discovery programme."
+    },
+    {
+      "id": "SDE_COST_MODEL_VERIFICATION",
+      "status": "blocked_partial_tabdeal_fee_tier_and_slippage_evidence",
+      "note": "Six fills support a provisional 10 bps fee observation only; account fee tier/history and historical arrival-to-fill slippage remain unverified."
+    },
+    {
+      "id": "SDE_LEVERAGE_MODEL",
+      "status": "blocked_pending_evidence",
+      "note": "Spot backtests are not evidence of 15x-20x execution; mark price, margin tiers, liquidation, fees and fill costs are required."
+    }
+  ],
+  "research_infrastructure_updates": [
+    {
+      "id": "SDE_REGIME_LABELER",
+      "status": "implemented_in_draft_pr_723",
+      "version": "hes-sde-causal-regime-labeler-v1.2.0",
+      "report": "reports/research/SDE_01_REGIME_LABELER_SANITY_V1_2026-12-21.json"
+    },
+    {
+      "id": "SDE_MULTIPLE_TESTING_CONTROL",
+      "status": "implemented_in_draft_pr_724",
+      "version": "hes-sde-multiple-testing-control-v1.0.0",
+      "policy": "reports/research/SDE_01_MULTIPLE_TESTING_POLICY_V1_2026-12-21.json"
+    },
+    {
+      "id": "SDE_HYPOTHESIS_NOVELTY_REVIEW",
+      "status": "completed_research_only_not_preregistered",
+      "report": "reports/research/SDE_01_NOVELTY_REVIEW_V1_2026-12-21.json"
+    },
+    {
+      "id": "SDE_HYPOTHESIS_PREREGISTRATION",
+      "status": "frozen_research_only_preregistration",
+      "version": "hes-sde-preregistration-v1.0.0",
+      "file": "reports/research/SDE_01_HYPOTHESIS_PREREGISTRATION_V1_2026-12-21.json"
+    },
+    {
+      "id": "SDE_HYPOTHESIS_DISCOVERY_SCORING",
+      "status": "completed_no_hypothesis_promoted",
+      "version": "hes-sde-discovery-scoring-v1.0.0",
+      "report": "reports/research/SDE_01_DISCOVERY_SCORING_RESULTS_V1_2026-12-21.json",
+      "audit": "reports/research/SDE_01_DISCOVERY_SCORING_AUDIT_V1_2026-12-21.json"
+    }
+  ],
+  "novelty_review_candidates": [
+    {
+      "id": "VCE_BULL_01",
+      "regime": "BULL",
+      "status": "PREREGISTERED_RESEARCH_ONLY"
+    },
+    {
+      "id": "SPL_BEAR_01",
+      "regime": "BEAR",
+      "status": "PREREGISTERED_RESEARCH_ONLY"
+    },
+    {
+      "id": "RCL_RANGE_01",
+      "regime": "RANGE",
+      "status": "PREREGISTERED_RESEARCH_ONLY"
+    }
+  ],
+  "preregistered_hypotheses": [
+    {
+      "id": "VCE_BULL_01",
+      "version": "1.0.0",
+      "regime": "BULL",
+      "status": "PREREGISTERED_RESEARCH_ONLY"
+    },
+    {
+      "id": "SPL_BEAR_01",
+      "version": "1.0.0",
+      "regime": "BEAR",
+      "status": "PREREGISTERED_RESEARCH_ONLY"
+    },
+    {
+      "id": "RCL_RANGE_01",
+      "version": "1.0.0",
+      "regime": "RANGE",
+      "status": "PREREGISTERED_RESEARCH_ONLY"
+    }
+  ],
+  "preregistration_file": "reports/research/SDE_01_HYPOTHESIS_PREREGISTRATION_V1_2026-12-21.json",
+  "preregistration_sha256": "8d16b9bc7b0f445dde4cd72ecae98ed27c5c078495b5ef5540f7d497afac2f7b",
+  "scoring_authorized": true,
+  "scoring_scope": "Research-only discovery scoring on Gate.io public spot BTC_USDT data from 2021-03-01 through 2024-12-31; no OOS, win-rate promotion, Paper activation or production authority.",
+  "authority": {
+    "research_only": true,
+    "production_strategy_changes_authorized": false,
+    "mother_decision_authority": false,
+    "risk_gate_bypass": false,
+    "paper_activation": false,
+    "execution_enabled": false,
+    "orders_placed": false,
+    "merge_to_main": false,
+    "deployment": false
+  },
+  "completed_scoring_runs": [
+    {
+      "run_id": "SDE_DISCOVERY_2026-12-21_01",
+      "status": "COMPLETED_NO_HYPOTHESIS_PROMOTED",
+      "preregistration_sha256": "8d16b9bc7b0f445dde4cd72ecae98ed27c5c078495b5ef5540f7d497afac2f7b",
+      "results_report": "reports/research/SDE_01_DISCOVERY_SCORING_RESULTS_V1_2026-12-21.json",
+      "results_report_sha256": "93629502be22e8da0b60ced4dc1ceb14034d3a0fb262673445b17a1bab349057",
+      "audit_report": "reports/research/SDE_01_DISCOVERY_SCORING_AUDIT_V1_2026-12-21.json",
+      "audit_report_sha256": "d3032f74070de8fd15ab2fe05b56730f64b841abebf891c7e9b890302c5e7dcf",
+      "data_manifest_sha256": "62f9e8303f71f814913a32370be986692f0dc5cdadf8be24ea5b04c92f0ebfab",
+      "window_utc": [
+        "2021-03-01T00:00:00Z",
+        "2024-12-31T23:59:59Z"
+      ],
+      "raw_trigger_events": 5844,
+      "regime_qualified_candidates": 1848,
+      "no_trade_events": 3996,
+      "overlap_exclusions": 1145,
+      "resolved_evaluations": 703,
+      "primary_cost_scenario": "TABDEAL_HIGH_SLIPPAGE_40BPS_RT",
+      "results": [
+        {
+          "id": "VCE_BULL_01",
+          "status": "REJECT_CURRENT_RULE",
+          "resolved": 504,
+          "net_win_rate": 0.25793650793650796,
+          "mean_net_r": -1.2596418585743028,
+          "net_profit_factor": 0.1684019392523232,
+          "wilson_95": [
+            0.2216729639295307,
+            0.2978621276586687
+          ]
+        },
+        {
+          "id": "SPL_BEAR_01",
+          "status": "REJECT_CURRENT_RULE",
+          "resolved": 172,
+          "net_win_rate": 0.3313953488372093,
+          "mean_net_r": -0.20692350566302498,
+          "net_profit_factor": 0.5281613134299483,
+          "wilson_95": [
+            0.26540753698010855,
+            0.4047498855698106
+          ]
+        },
+        {
+          "id": "RCL_RANGE_01",
+          "status": "UNDERPOWERED_AND_REJECT_CURRENT_RULE",
+          "resolved": 27,
+          "long_resolved": 12,
+          "short_resolved": 15,
+          "net_win_rate": 0.18518518518518517,
+          "mean_net_r": -1.1446709801615793,
+          "net_profit_factor": 0.12161219000873233,
+          "wilson_95": [
+            0.08180707142976529,
+            0.3669868361854843
+          ]
+        }
+      ],
+      "post_result_parameter_changes": false,
+      "post_result_filter_sweeps": false,
+      "cost_evidence_status": "PARTIAL_UNVERIFIED; scenarios are not verified realized Tabdeal costs",
+      "authority": {
+        "research_only": true,
+        "production_authority": false,
+        "mother_decision_authority": false,
+        "paper_activation": false,
+        "execution_enabled": false,
+        "orders_placed": false
+      }
     }
   ]
 }
