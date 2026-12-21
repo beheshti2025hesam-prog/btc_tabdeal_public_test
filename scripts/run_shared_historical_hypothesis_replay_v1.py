@@ -91,7 +91,7 @@ def main() -> None:
         "HES_HISTORICAL_DATA_DIR",
         "/opt/hes-trade-agent/data/research/gateio_spot_BTC_USDT_2021_2025_complete_v1",
     )))
-    parser.add_argument("--minimum-support", type=int, default=100)
+    parser.add_argument("--minimum-support", type=int, default=20)
     parser.add_argument("--range-stride", type=int, choices=(1, 2, 3, 4), default=4)
     parser.add_argument("--keep-workdir", action="store_true")
     args = parser.parse_args()
@@ -213,10 +213,12 @@ def main() -> None:
                 snapshot_count += 1
 
             cache: dict[tuple[int, str, str, str], tuple[Any, Mapping[str, Any], str | None]] = {}
+            window_cache = {}
             discovery_adapter = build_blackbox_range_v2_adapter(
                 bars_1h_rows=rows["1h"], bars_4h_rows=rows["4h"],
                 bars_15m_context_rows=rows["15m"],
                 discovery_sink=write_snapshot, evaluation_cache=cache,
+                window_cache=window_cache,
             )
             baseline = freeze_hypothesis({
                 "schema": HYPOTHESIS_SCHEMA,
@@ -249,6 +251,7 @@ def main() -> None:
         screen_adapter = build_blackbox_range_v2_adapter(
             bars_1h_rows=rows["1h"], bars_4h_rows=rows["4h"],
             bars_15m_context_rows=rows["15m"], evaluation_cache=cache,
+            window_cache=window_cache,
         )
         motif_results = []
         for item in range_motifs:
