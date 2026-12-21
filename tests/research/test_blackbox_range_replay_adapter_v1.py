@@ -42,3 +42,13 @@ def test_range_adapter_requires_closed_canonical_multitimeframe_inputs():
         assert "CLOSED_GATEIO_CANDLE_REQUIRED" in str(exc)
     else:
         raise AssertionError("unclosed input must fail closed")
+
+
+def test_canonical_blackbox_quartile_motif_uses_frozen_cutoffs_and_regime():
+    definition = {
+        "regime": "RANGE", "feature": "choppiness_14", "bucket": "Q4",
+        "quantile_cutoffs_frozen_on_discovery_window": [40.0, 50.0, 60.0],
+    }
+    assert _motif_matches({"choppiness_14": 61.0}, definition, "RANGE")
+    assert not _motif_matches({"choppiness_14": 59.0}, definition, "RANGE")
+    assert not _motif_matches({"choppiness_14": 61.0}, definition, "NO_TRADE")
