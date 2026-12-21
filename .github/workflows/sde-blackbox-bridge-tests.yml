@@ -8,6 +8,9 @@ on:
       - "forward/blackbox_experience_memory_v1.py"
       - "tests/strategy/test_sde_blackbox_experience_bridge_v1.py"
       - "tests/strategy/test_sde_blackbox_real_wave02_integration_v1.py"
+      - "tests/strategy/test_blackbox_strategy_brain_v1.py"
+      - "forward/blackbox_strategy_brain_v1.py"
+      - "forward/sde_blackbox_experience_bridge_v1.py"
       - "docs/research/SDE_BLACKBOX_EXPERIENCE_BRIDGE_V1_2026-12-21.md"
       - ".github/workflows/sde-blackbox-bridge-tests.yml"
   pull_request:
@@ -17,6 +20,9 @@ on:
       - "forward/blackbox_experience_memory_v1.py"
       - "tests/strategy/test_sde_blackbox_experience_bridge_v1.py"
       - "tests/strategy/test_sde_blackbox_real_wave02_integration_v1.py"
+      - "tests/strategy/test_blackbox_strategy_brain_v1.py"
+      - "forward/blackbox_strategy_brain_v1.py"
+      - "forward/sde_blackbox_experience_bridge_v1.py"
       - ".github/workflows/sde-blackbox-bridge-tests.yml"
 
 permissions:
