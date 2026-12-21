@@ -150,3 +150,13 @@ The first bounded VPS run completed the SDE component before the full-resolution
 - RANGE-VOLUME-PROFILE-01: 6,570 rows; 74 resolved; 20bp assumed mean net R -0.0323; win rate 50%; PF 0.902.
 
 These are small-sample historical development screens with unverified assumed costs. None is performance-eligible, Paper/Live evidence, or promotion evidence. The full-resolution Range attempt produced no completed Range ledger before timeout; its temporary workspace was explicitly removed. The reusable runner therefore defaults to a bounded stride-4 coarse screen before any later full-resolution finalist pass.
+
+
+## SDE NO_TRADE reason decomposition
+
+The SDE replay adapter now preserves the frozen signal evaluator while distinguishing:
+- `REGIME_WARMUP_INSUFFICIENT_55_BARS`: true causal-label warmup.
+- `REGIME_NOT_MATCHED:<label>`: the market is warmed up but is in a regime not accepted by that hypothesis.
+- `SIGNAL_WARMUP_OR_ATR_UNAVAILABLE`: the signal-specific lookback/ATR is unavailable.
+
+On the 2021-2023 development replay, the former combined reason decomposed into 2,839 TRANSITION labels and only 54 insufficient 55-bar warmup rows. This identifies regime suitability, not data warmup, as the dominant source of this SDE NO_TRADE funnel. Do not loosen regime gates solely to increase trade count; test any alternate regime policy as a separately frozen hypothesis on chronological data.
