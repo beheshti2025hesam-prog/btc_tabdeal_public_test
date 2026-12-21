@@ -66,8 +66,19 @@ def main():
     out_mark = json.loads((args.output_root / "mark_manifest.json").read_text())
     if [x["month"] for x in out_raw["months"]] != MONTHS or [x["month"] for x in out_mark["months"]] != MONTHS:
         raise RuntimeError("development collector produced unexpected month coverage")
+    # The shared SDE-04 collector's legacy audit writer hard-codes its full-period end date.
+    # Correct only this metadata field in the SDE-05 slice; no normalized row is changed.
+    audit_path = args.output_root / "data_audit.json"
+    audit = json.loads(audit_path.read_text())
+    audit["schema"] = "hes.sde05_data_audit_v1"
+    audit["period_utc"] = ["2023-01-01", "2024-12-31"]
+    audit["historical_2025_2026_read"] = False
+    audit_path.write_text(json.dumps(audit, indent=2, sort_keys=True) + "\n")
     print(json.dumps({"months": MONTHS, "verified_copied_archives": len(copied),
-                      "period_utc": ["2023-01-01", "2024-12-31"],
+                      "period_utc": audit["period_utc"],
+                      "futures_5m_rows": audit["futures_5m_rows"],
+                      "mark_5m_rows": audit["mark_5m_rows"],
+                      "funding_rows": audit["funding_rows"],
                       "historical_2025_2026_read": False,
                       "output_root": str(args.output_root)}, indent=2))
 

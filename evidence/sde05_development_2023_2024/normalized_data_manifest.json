@@ -1,0 +1,79 @@
+{
+  "data_audit_sha256": "1a3a00ccd3af02afd49ce8a2949c7f4cd9b573e85f1f03483276f45ad11ca0c1",
+  "data_audit_summary": {
+    "common_gap_count": 5,
+    "complete_15m_bars": 70169,
+    "execution_mark_common_rows": 210517,
+    "funding_interval_counts": {
+      "28800": 2192
+    },
+    "funding_rows": 2193,
+    "futures_5m_rows": 210527,
+    "mark_5m_rows": 210517,
+    "reconstructed_5m_rows": 0
+  },
+  "gap_policy": "No interpolation, forward-fill, or synthetic reconstruction; incomplete 15m/4h buckets excluded; CUSUM state resets after any noncontiguous 4h bucket.",
+  "gap_repair_manifest_sha256": "b6aafc2c488d49cc16691c34cbfd9c2ec767415eb217d22ce25b76fe40662697",
+  "historical_2025_2026_read": false,
+  "instrument": "BTC_USDT",
+  "mark_manifest_sha256": "34793ac6b8771b8d9fc31450f3aafc02782399b7c67a8c6172aed644e8f95d2a",
+  "market": "USDT_perpetual",
+  "months": [
+    "202301",
+    "202302",
+    "202303",
+    "202304",
+    "202305",
+    "202306",
+    "202307",
+    "202308",
+    "202309",
+    "202310",
+    "202311",
+    "202312",
+    "202401",
+    "202402",
+    "202403",
+    "202404",
+    "202405",
+    "202406",
+    "202407",
+    "202408",
+    "202409",
+    "202410",
+    "202411",
+    "202412"
+  ],
+  "normalized_files": {
+    "funding_applies.csv": {
+      "bytes": 43188,
+      "first_timestamp": "1672531200",
+      "last_timestamp": "1735660800",
+      "rows": 2193,
+      "sha256": "b255303a9de5d6dd94c22a55f9441dc563ae9aa6252014766acad15b223786ea"
+    },
+    "futures_5m.csv": {
+      "bytes": 13483746,
+      "first_timestamp": "1672531200",
+      "last_timestamp": "1735689300",
+      "rows": 210527,
+      "sha256": "782e7c8a42370f835213069d0e190a227adaf432350fb470c7809fec9ab781c7"
+    },
+    "mark_5m.csv": {
+      "bytes": 9833350,
+      "first_timestamp": "1672531200",
+      "last_timestamp": "1735689300",
+      "rows": 210517,
+      "sha256": "8ee8a9f9bfb93a004097d5d9ecda2dc690a4101dd5fce7ca63ad6c95f7eaf883"
+    }
+  },
+  "period_utc": [
+    "2023-01-01",
+    "2024-12-31"
+  ],
+  "raw_archive_count": 73,
+  "raw_archives_retained_outside_git": true,
+  "raw_manifest_sha256": "d91e02212947f27f031c0ea6f1fac1b016a96083fb00fa6d902cfe8b1f8b9423",
+  "schema": "hes.sde05_development_data_manifest_v1",
+  "venue": "Gate.io"
+}

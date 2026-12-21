@@ -1,0 +1,29 @@
+{
+  "schema": "hes_sde04_gap_repair_archives_v1",
+  "months": [
+    {
+      "month": "202305",
+      "file": "candlesticks_1m_202305.csv.gz",
+      "url": "https://download.gatedata.org/futures_usdt/candlesticks_1m/202305/BTC_USDT-202305.csv.gz",
+      "sha256": "2e03e52402d6df7b6671ce84d27469acad73f83e1380cec9152fa8fbbaa8cc36",
+      "bytes": 636612,
+      "rows": 44593,
+      "first": [
+        "1682899200",
+        "802180",
+        "29238.4",
+        "29239.9",
+        "29213.4",
+        "29224.1"
+      ],
+      "last": [
+        "1685577540",
+        "165693",
+        "27195.1",
+        "27199.8",
+        "27194.8",
+        "27194.8"
+      ]
+    }
+  ]
+}

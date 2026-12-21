@@ -1,0 +1,533 @@
+{
+  "schema": "hes_sde04_gate_mark_price_archives_v1",
+  "months": [
+    {
+      "month": "202301",
+      "mark_prices": {
+        "file": "mark_prices_202301.csv.gz",
+        "url": "https://download.gatedata.org/futures_usdt/mark_prices/202301/BTC_USDT-202301.csv.gz",
+        "sha256": "094e485b6c21b810964b678d75f16ccea69e2643b2febf38fd9d642931bd8ed9",
+        "bytes": 2974328,
+        "rows": 202695,
+        "first": [
+          "1672531244.376227",
+          "16541.7",
+          "16543.35",
+          "16536.6"
+        ],
+        "last": [
+          "1675209570.251158",
+          "23126.14",
+          "23126.14",
+          "23118.1"
+        ]
+      }
+    },
+    {
+      "month": "202302",
+      "mark_prices": {
+        "file": "mark_prices_202302.csv.gz",
+        "url": "https://download.gatedata.org/futures_usdt/mark_prices/202302/BTC_USDT-202302.csv.gz",
+        "sha256": "c02dfca905419edff9ff6c8a9f6a84133038504ea23390d3eb855f8b1c03b159",
+        "bytes": 3037563,
+        "rows": 204889,
+        "first": [
+          "1675209608.072654",
+          "23128.53",
+          "23130.4",
+          "23120.7"
+        ],
+        "last": [
+          "1677628793.643325",
+          "23131.73",
+          "23131.73",
+          "23124.1"
+        ]
+      }
+    },
+    {
+      "month": "202303",
+      "mark_prices": {
+        "file": "mark_prices_202303.csv.gz",
+        "url": "https://download.gatedata.org/futures_usdt/mark_prices/202303/BTC_USDT-202303.csv.gz",
+        "sha256": "0b7bbc70008c162a96b7a48fc5631036290c943a6519975a219e61a7ba614e7a",
+        "bytes": 4660841,
+        "rows": 312540,
+        "first": [
+          "1677628800.681641",
+          "23134.78",
+          "23135.43",
+          "23132.9"
+        ],
+        "last": [
+          "1680307191.799808",
+          "28468.93",
+          "28468.93",
+          "28450.8"
+        ]
+      }
+    },
+    {
+      "month": "202304",
+      "mark_prices": {
+        "file": "mark_prices_202304.csv.gz",
+        "url": "https://download.gatedata.org/futures_usdt/mark_prices/202304/BTC_USDT-202304.csv.gz",
+        "sha256": "413719d80cfbabccbbfb370906c970af7a83e2676a3d45e704aad7fc7aaab39e",
+        "bytes": 2711896,
+        "rows": 181386,
+        "first": [
+          "1680307218.246630",
+          "28471.95",
+          "28470.84",
+          "28457.0"
+        ],
+        "last": [
+          "1682899199.899420",
+          "29226.22",
+          "29226.22",
+          "29222.0"
+        ]
+      }
+    },
+    {
+      "month": "202305",
+      "mark_prices": {
+        "file": "mark_prices_202305.csv.gz",
+        "url": "https://download.gatedata.org/futures_usdt/mark_prices/202305/BTC_USDT-202305.csv.gz",
+        "sha256": "dfbb5503903b83fbc6f399bfba8006ab4b5685626d5171bffbcba20910a7d9df",
+        "bytes": 2537192,
+        "rows": 169970,
+        "first": [
+          "1682899202.073119",
+          "29231.7",
+          "29231.99",
+          "29224.2"
+        ],
+        "last": [
+          "1685577587.480346",
+          "27210.35",
+          "27210.35",
+          "27195.1"
+        ]
+      }
+    },
+    {
+      "month": "202306",
+      "mark_prices": {
+        "file": "mark_prices_202306.csv.gz",
+        "url": "https://download.gatedata.org/futures_usdt/mark_prices/202306/BTC_USDT-202306.csv.gz",
+        "sha256": "2d31b29662e37e3681cc5f9fee3a8f32b6e8cd55b2b9b9dc65f35bf6236635f7",
+        "bytes": 2628707,
+        "rows": 175495,
+        "first": [
+          "1685577612.867054",
+          "27214.89",
+          "27216.69",
+          "27202.6"
+        ],
+        "last": [
+          "1688169570.743938",
+          "30473.8",
+          "30473.8",
+          "30468.9"
+        ]
+      }
+    },
+    {
+      "month": "202307",
+      "mark_prices": {
+        "file": "mark_prices_202307.csv.gz",
+        "url": "https://download.gatedata.org/futures_usdt/mark_prices/202307/BTC_USDT-202307.csv.gz",
+        "sha256": "66e3c93a90e7d2bf345deb3e6215e8c5372822075e8aaf67df3bd712772e24df",
+        "bytes": 1823696,
+        "rows": 123809,
+        "first": [
+          "1688169616.023693",
+          "30476.07",
+          "30476.65",
+          "30464.2"
+        ],
+        "last": [
+          "1690847987.611617",
+          "29233.15",
+          "29233.15",
+          "29217.5"
+        ]
+      }
+    },
+    {
+      "month": "202308",
+      "mark_prices": {
+        "file": "mark_prices_202308.csv.gz",
+        "url": "https://download.gatedata.org/futures_usdt/mark_prices/202308/BTC_USDT-202308.csv.gz",
+        "sha256": "2d56cf85abfb34d0fd70885ab420e732270b84aba6196783b18e29b787857ee1",
+        "bytes": 1833820,
+        "rows": 125653,
+        "first": [
+          "1690848032.786215",
+          "29230.47",
+          "29231.41",
+          "29217.5"
+        ],
+        "last": [
+          "1693526399.379950",
+          "25939.32",
+          "25939.32",
+          "25926.4"
+        ]
+      }
+    },
+    {
+      "month": "202309",
+      "mark_prices": {
+        "file": "mark_prices_202309.csv.gz",
+        "url": "https://download.gatedata.org/futures_usdt/mark_prices/202309/BTC_USDT-202309.csv.gz",
+        "sha256": "f0ea11822b4125cce73ba1c131fe34e7bb5a50a53c8f17d72042d334a2221b53",
+        "bytes": 1809582,
+        "rows": 123504,
+        "first": [
+          "1693526406.969634",
+          "25934.69",
+          "25935.08",
+          "25920"
+        ],
+        "last": [
+          "1696118389.557534",
+          "26963.42",
+          "26963.42",
+          "26952.6"
+        ]
+      }
+    },
+    {
+      "month": "202310",
+      "mark_prices": {
+        "file": "mark_prices_202310.csv.gz",
+        "url": "https://download.gatedata.org/futures_usdt/mark_prices/202310/BTC_USDT-202310.csv.gz",
+        "sha256": "d5e832810809baeb9aa1663e23b5b92a03a49cabe70f6778aedb2f8898dafb53",
+        "bytes": 3076518,
+        "rows": 206377,
+        "first": [
+          "1696118434.593868",
+          "26961.41",
+          "26959.01",
+          "26951.1"
+        ],
+        "last": [
+          "1698796776.572389",
+          "34643.77",
+          "34643.78",
+          "34636.7"
+        ]
+      }
+    },
+    {
+      "month": "202311",
+      "mark_prices": {
+        "file": "mark_prices_202311.csv.gz",
+        "url": "https://download.gatedata.org/futures_usdt/mark_prices/202311/BTC_USDT-202311.csv.gz",
+        "sha256": "456aa816fbef7db985689de69934bb443c738a3e3bdac0db58797d854fe5c5c6",
+        "bytes": 3317163,
+        "rows": 225446,
+        "first": [
+          "1698796800.836098",
+          "34639.81",
+          "34643.27",
+          "34635"
+        ],
+        "last": [
+          "1701388796.822175",
+          "37713.34",
+          "37702.7",
+          "37702.7"
+        ]
+      }
+    },
+    {
+      "month": "202312",
+      "mark_prices": {
+        "file": "mark_prices_202312.csv.gz",
+        "url": "https://download.gatedata.org/futures_usdt/mark_prices/202312/BTC_USDT-202312.csv.gz",
+        "sha256": "fbdacc13ce32402ed776bfcbd20d92c78b0411725841c4f915ac0b04d7c1405c",
+        "bytes": 3763846,
+        "rows": 265003,
+        "first": [
+          "1701388800.833769",
+          "37725.07",
+          "37707.59",
+          "37704.2"
+        ],
+        "last": [
+          "1704067199.841133",
+          "42282.64",
+          "42316.77",
+          "42316.8"
+        ]
+      }
+    },
+    {
+      "month": "202401",
+      "mark_prices": {
+        "file": "mark_prices_202401.csv.gz",
+        "url": "https://download.gatedata.org/futures_usdt/mark_prices/202401/BTC_USDT-202401.csv.gz",
+        "sha256": "d8328375a768294c5c70b11ffc47bbca8741f072e7bf31eb6b5e0f7eb83a817c",
+        "bytes": 4873368,
+        "rows": 344443,
+        "first": [
+          "1704067206.846233",
+          "42279.3",
+          "42311",
+          "42311"
+        ],
+        "last": [
+          "1706745598.844582",
+          "42581.64",
+          "42564.94",
+          "42564.9"
+        ]
+      }
+    },
+    {
+      "month": "202402",
+      "mark_prices": {
+        "file": "mark_prices_202402.csv.gz",
+        "url": "https://download.gatedata.org/futures_usdt/mark_prices/202402/BTC_USDT-202402.csv.gz",
+        "sha256": "5bfe6b8dc31ad4102158fed48a406fd6bfa6290f6d8e77c6b8dc9b3ec4db4262",
+        "bytes": 3744656,
+        "rows": 262667,
+        "first": [
+          "1706745610.841724",
+          "42575.34",
+          "42560.5",
+          "42560.5"
+        ],
+        "last": [
+          "1709251197.336330",
+          "61150.87",
+          "61191.2",
+          "61191.2"
+        ]
+      }
+    },
+    {
+      "month": "202403",
+      "mark_prices": {
+        "file": "mark_prices_202403.csv.gz",
+        "url": "https://download.gatedata.org/futures_usdt/mark_prices/202403/BTC_USDT-202403.csv.gz",
+        "sha256": "b245fd874b81fc02e006181adbdfbc08e49c28ebe946889e9a61d00e50d762d9",
+        "bytes": 7282712,
+        "rows": 500268,
+        "first": [
+          "1709251210.354468",
+          "61146.03",
+          "61199.15",
+          "61225.9"
+        ],
+        "last": [
+          "1711929598.339213",
+          "71293.23",
+          "71365.4",
+          "71365.4"
+        ]
+      }
+    },
+    {
+      "month": "202404",
+      "mark_prices": {
+        "file": "mark_prices_202404.csv.gz",
+        "url": "https://download.gatedata.org/futures_usdt/mark_prices/202404/BTC_USDT-202404.csv.gz",
+        "sha256": "44b05fa4f2171fdee93bbcc1b20cd95d9961b2797b9b8c17382d1251a6b4ab52",
+        "bytes": 5798354,
+        "rows": 394252,
+        "first": [
+          "1711929602.339196",
+          "71290.56",
+          "71375.1",
+          "71375.1"
+        ],
+        "last": [
+          "1714521591.647917",
+          "60677.51",
+          "60671.4",
+          "60671.4"
+        ]
+      }
+    },
+    {
+      "month": "202405",
+      "mark_prices": {
+        "file": "mark_prices_202405.csv.gz",
+        "url": "https://download.gatedata.org/futures_usdt/mark_prices/202405/BTC_USDT-202405.csv.gz",
+        "sha256": "c7e0d15a06d237d89d0476e4d327486317dd28d9b05374cd0b04ba483cda746b",
+        "bytes": 4201482,
+        "rows": 285484,
+        "first": [
+          "1714521604.669920",
+          "60671.94",
+          "60661.46",
+          "60658.1"
+        ],
+        "last": [
+          "1717199957.684284",
+          "67545.38",
+          "67548.1",
+          "67548.1"
+        ]
+      }
+    },
+    {
+      "month": "202406",
+      "mark_prices": {
+        "file": "mark_prices_202406.csv.gz",
+        "url": "https://download.gatedata.org/futures_usdt/mark_prices/202406/BTC_USDT-202406.csv.gz",
+        "sha256": "3cb6312cdbb14a9f85a41830efd69ae7c7c88310efba6ee347dd8dc961a94825",
+        "bytes": 3175859,
+        "rows": 216079,
+        "first": [
+          "1717200002.717967",
+          "67546.31",
+          "67551.02",
+          "67551.9"
+        ],
+        "last": [
+          "1719791980.227421",
+          "62770.95",
+          "62751.7",
+          "62751.7"
+        ]
+      }
+    },
+    {
+      "month": "202407",
+      "mark_prices": {
+        "file": "mark_prices_202407.csv.gz",
+        "url": "https://download.gatedata.org/futures_usdt/mark_prices/202407/BTC_USDT-202407.csv.gz",
+        "sha256": "32c47ff621dbaba0b055af14c29ca29e6494521065c1ae289bb417ee97519b09",
+        "bytes": 5260600,
+        "rows": 360273,
+        "first": [
+          "1719792004.247199",
+          "62786.49",
+          "62771.4",
+          "62775.4"
+        ],
+        "last": [
+          "1722470386.194747",
+          "64633.32",
+          "64616.11",
+          "64614.6"
+        ]
+      }
+    },
+    {
+      "month": "202408",
+      "mark_prices": {
+        "file": "mark_prices_202408.csv.gz",
+        "url": "https://download.gatedata.org/futures_usdt/mark_prices/202408/BTC_USDT-202408.csv.gz",
+        "sha256": "18f7ea437c728803fbb189147ff2d1fecf230a27192cb7e39d4968a73c700c37",
+        "bytes": 6604326,
+        "rows": 453629,
+        "first": [
+          "1722470406.197837",
+          "64624.5",
+          "64606.8",
+          "64606.8"
+        ],
+        "last": [
+          "1725148765.199683",
+          "58974.15",
+          "58939.78",
+          "58939.2"
+        ]
+      }
+    },
+    {
+      "month": "202409",
+      "mark_prices": {
+        "file": "mark_prices_202409.csv.gz",
+        "url": "https://download.gatedata.org/futures_usdt/mark_prices/202409/BTC_USDT-202409.csv.gz",
+        "sha256": "c071a3409da26553aff75f0bcc4c44856c854169bb965c4e179640a8d66a6a76",
+        "bytes": 4372671,
+        "rows": 297564,
+        "first": [
+          "1725148810.209746",
+          "58969.05",
+          "58933.52",
+          "58929.5"
+        ],
+        "last": [
+          "1727740798.218268",
+          "63327.52",
+          "63296.44",
+          "63293.8"
+        ]
+      }
+    },
+    {
+      "month": "202410",
+      "mark_prices": {
+        "file": "mark_prices_202410.csv.gz",
+        "url": "https://download.gatedata.org/futures_usdt/mark_prices/202410/BTC_USDT-202410.csv.gz",
+        "sha256": "79e9017542968f0f135530157d720906299dcc2a497f6e1a608dc3f1ed12615a",
+        "bytes": 4063120,
+        "rows": 277712,
+        "first": [
+          "1727740807.216787",
+          "63326.91",
+          "63306",
+          "63306"
+        ],
+        "last": [
+          "1730419177.942046",
+          "70297.52",
+          "70287.5",
+          "70287.5"
+        ]
+      }
+    },
+    {
+      "month": "202411",
+      "mark_prices": {
+        "file": "mark_prices_202411.csv.gz",
+        "url": "https://download.gatedata.org/futures_usdt/mark_prices/202411/BTC_USDT-202411.csv.gz",
+        "sha256": "490f6317a69a55cc280dee419635a42ba2bebe105d4f3b26888ba0cbbdc15aad",
+        "bytes": 7523954,
+        "rows": 513835,
+        "first": [
+          "1730419207.965126",
+          "70296.55",
+          "70286.3",
+          "70286.3"
+        ],
+        "last": [
+          "1733011194.638367",
+          "96408.76",
+          "96449.85",
+          "96453.9"
+        ]
+      }
+    },
+    {
+      "month": "202412",
+      "mark_prices": {
+        "file": "mark_prices_202412.csv.gz",
+        "url": "https://download.gatedata.org/futures_usdt/mark_prices/202412/BTC_USDT-202412.csv.gz",
+        "sha256": "862d5b39c6abed51550899d5288c624722090c2346e5d719db54d63422c55d5b",
+        "bytes": 18274532,
+        "rows": 1282583,
+        "first": [
+          "1733011204.614248",
+          "96408.99",
+          "96450.13",
+          "96458.6"
+        ],
+        "last": [
+          "1735689594.615872",
+          "93578.41",
+          "93555.16",
+          "93550.1"
+        ]
+      }
+    }
+  ]
+}
