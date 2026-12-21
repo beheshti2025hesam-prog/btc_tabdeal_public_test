@@ -50,8 +50,10 @@ boundary mutation, symlink rejection, explicit append opt-in, and idempotent rep
 The focused GitHub Actions workflow also hydrates the frozen Wave 02 report and six
 journals from exact PR #729 head `9becd771c3c069d60715325db95fd5ebf85b6d9d`
 into its ephemeral CI workspace, then runs a real-artifact integration test through
-the read-only preview. This is intentionally separate from the synthetic adversarial
-fixtures and does not append to Blackbox memory.
+the read-only preview. This is intentionally separate from the synthetic adversarial fixtures. The test
+then round-trips the resulting events through Blackbox's canonical append/read API
+inside pytest's disposable temporary directory, checking idempotent replay and
+preservation of all ineligibility flags. No persistent Blackbox memory is written.
 
 No production runtime, Mother policy, Risk Gate, Paper activation, execution,
 deployment, mainline merge or orders are changed by this bridge.
