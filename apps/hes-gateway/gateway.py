@@ -15,7 +15,8 @@ from urllib.parse import parse_qsl, urlsplit
 DEFAULT_SOCKET_PATH = "/run/hes-gateway/ingress.sock"
 UPSTREAM_HOST, UPSTREAM_PORT = "127.0.0.1", 8765
 SESSION_COOKIE = "hes_gateway_session"
-SESSION_TTL = 365 * 24 * 60 * 60
+SESSION_TTL = 7 * 24 * 60 * 60
+SESSION_ABSOLUTE_TTL = 30 * 24 * 60 * 60
 MAX_BODY, MAX_RESPONSE = 64 * 1024, 12 * 1024 * 1024
 STATIC_GET = {
     "/", "/static/dashboard.css", "/static/dashboard-visual-first.css",
@@ -233,12 +234,21 @@ def _refresh_session(token):
     key, now = _digest(token), int(time.time())
     fingerprint = _password_fingerprint()
     with _session_db() as conn:
-        conn.execute(
-            "UPDATE device_sessions SET expires_at=?, password_fingerprint=? WHERE token_hash=?",
-            (now + SESSION_TTL, fingerprint, key),
-        )
+        row = conn.execute(
+            "SELECT created_at FROM device_sessions WHERE token_hash=?", (key,)
+        ).fetchone()
+        if row is None:
+            remaining = 0
+        else:
+            absolute_expiry = int(row[0]) + SESSION_ABSOLUTE_TTL
+            expires_at = min(absolute_expiry, now + SESSION_TTL)
+            conn.execute(
+                "UPDATE device_sessions SET expires_at=?, password_fingerprint=? WHERE token_hash=?",
+                (expires_at, fingerprint, key),
+            )
+            remaining = max(0, expires_at - now)
     return "%s=%s; Max-Age=%d; Path=/; Secure; HttpOnly; SameSite=Strict" % (
-        SESSION_COOKIE, token, SESSION_TTL
+        SESSION_COOKIE, token, remaining
     )
 
 
