@@ -1,0 +1,174 @@
+{
+  "analysis": {
+    "bootstrap_resamples": 5000,
+    "bootstrap_seed": 20261221,
+    "holm_familywise_alpha": 0.05,
+    "permutation_seed": 20261222,
+    "primary_tests": 4,
+    "sign_flip_permutations": 20000
+  },
+  "candidate_generated": false,
+  "module_sha256": "d2f842da17580921437c8441008911cc2535451487b865f913b06d1ab8b8be0b",
+  "provenance": {
+    "first_timestamp": "2023-01-01 00:00:00+00:00",
+    "futures_5m_rows": 210527,
+    "futures_5m_sha256": "782e7c8a42370f835213069d0e190a227adaf432350fb470c7809fec9ab781c7",
+    "historical_2025_2026_read": false,
+    "last_timestamp": "2024-12-31 23:55:00+00:00",
+    "manifest_sha256": "bcc0c2d76f83a6060337b07bdcec40d4be290cadea6d1342880e5a81c428542a",
+    "period_utc": [
+      "2023-01-01",
+      "2024-12-31"
+    ],
+    "preregistration_sha256": "0da4e11f33a2c456502931a2d7b23789163178689c39876773e0b0774172787b"
+  },
+  "runner_sha256": "1909cf08c7df20c0e13125a0e7a37c810b2fade689739f78e6e46e35381710c7",
+  "schema": "hes_sde06_intraday_activity_seasonality_audit_v1",
+  "sde_confirmatory_hypothesis_slot_consumed": false,
+  "strategy_scored": false,
+  "study_id": "SDE06A_INTRADAY_ACTIVITY_SEASONALITY",
+  "summary": {
+    "candidate_generated": false,
+    "complete_days": 729,
+    "complete_week_blocks_primary": 103,
+    "complete_weeks": 103,
+    "decision": "ROBUST_ACTIVITY_OR_VOLATILITY_SEASONALITY_SUPPORTED",
+    "directional_returns_used": false,
+    "excluded_day_examples": [
+      {
+        "date": "2023-01-01T00:00:00+00:00",
+        "reason": "INCOMPLETE_DAY_OR_RETURN_GAP",
+        "rows": 288
+      },
+      {
+        "date": "2023-05-28T00:00:00+00:00",
+        "reason": "INCOMPLETE_DAY_OR_RETURN_GAP",
+        "rows": 287
+      }
+    ],
+    "excluded_days": 2,
+    "excluded_week_examples": [
+      {
+        "reason": "INCOMPLETE_WEEK_OR_RETURN_GAP",
+        "rows": 288,
+        "week_start": "2022-12-26T00:00:00+00:00"
+      },
+      {
+        "reason": "INCOMPLETE_WEEK_OR_RETURN_GAP",
+        "rows": 2015,
+        "week_start": "2023-05-22T00:00:00+00:00"
+      },
+      {
+        "reason": "INCOMPLETE_WEEK_OR_RETURN_GAP",
+        "rows": 576,
+        "week_start": "2024-12-30T00:00:00+00:00"
+      }
+    ],
+    "excluded_weeks": 3,
+    "primary_tests": {
+      "16UTC_REALIZED_VARIANCE_SHARE": {
+        "ci95_week_block_bootstrap": [
+          0.014658530865116823,
+          0.022798585719582154
+        ],
+        "mean_effect": 0.01848980092786232,
+        "n_week_blocks": 103,
+        "p_value_holm_4_tests": 0.000199990000499975,
+        "p_value_sign_flip_two_sided": 4.999750012499375e-05,
+        "same_direction_2023_2024": true,
+        "stable_primary_effect": true,
+        "yearly_mean_effects": {
+          "2023": 0.021579967534476177,
+          "2024": 0.015459060602144893
+        },
+        "yearly_week_block_counts": {
+          "2023": 51,
+          "2024": 52
+        }
+      },
+      "16UTC_VOLUME_SHARE": {
+        "ci95_week_block_bootstrap": [
+          0.016417346424235552,
+          0.02286463572512152
+        ],
+        "mean_effect": 0.0196264908513124,
+        "n_week_blocks": 103,
+        "p_value_holm_4_tests": 0.000199990000499975,
+        "p_value_sign_flip_two_sided": 4.999750012499375e-05,
+        "same_direction_2023_2024": true,
+        "stable_primary_effect": true,
+        "yearly_mean_effects": {
+          "2023": 0.020651579086215174,
+          "2024": 0.01862111585169622
+        },
+        "yearly_week_block_counts": {
+          "2023": 51,
+          "2024": 52
+        }
+      },
+      "WEEKEND_VS_WEEKDAY_REALIZED_VARIANCE": {
+        "ci95_week_block_bootstrap": [
+          -1.2612764503129523,
+          -0.9851202660365682
+        ],
+        "mean_effect": -1.1277817452704648,
+        "n_week_blocks": 103,
+        "p_value_holm_4_tests": 0.000199990000499975,
+        "p_value_sign_flip_two_sided": 4.999750012499375e-05,
+        "same_direction_2023_2024": true,
+        "stable_primary_effect": true,
+        "yearly_mean_effects": {
+          "2023": -1.134074899925208,
+          "2024": -1.1216096128206205
+        },
+        "yearly_week_block_counts": {
+          "2023": 51,
+          "2024": 52
+        }
+      },
+      "WEEKEND_VS_WEEKDAY_VOLUME": {
+        "ci95_week_block_bootstrap": [
+          -0.8432990095174943,
+          -0.69709151061238
+        ],
+        "mean_effect": -0.7715535755976338,
+        "n_week_blocks": 103,
+        "p_value_holm_4_tests": 0.000199990000499975,
+        "p_value_sign_flip_two_sided": 4.999750012499375e-05,
+        "same_direction_2023_2024": true,
+        "stable_primary_effect": true,
+        "yearly_mean_effects": {
+          "2023": -0.7532421373042465,
+          "2024": -0.7895128708469176
+        },
+        "yearly_week_block_counts": {
+          "2023": 51,
+          "2024": 52
+        }
+      }
+    },
+    "sde_confirmatory_hypothesis_slot_consumed": false,
+    "strategy_outcomes_used": false,
+    "strategy_scored": false,
+    "supported_primary_tests": [
+      "16UTC_VOLUME_SHARE",
+      "16UTC_REALIZED_VARIANCE_SHARE",
+      "WEEKEND_VS_WEEKDAY_VOLUME",
+      "WEEKEND_VS_WEEKDAY_REALIZED_VARIANCE"
+    ],
+    "true_liquidity_measured": false,
+    "year_summary": {
+      "2023": {
+        "complete_days": 363,
+        "mean_daily_realized_variance": 0.0005609340415531065,
+        "mean_daily_volume": 193621133.24517906
+      },
+      "2024": {
+        "complete_days": 366,
+        "mean_daily_realized_variance": 0.0007968195241463533,
+        "mean_daily_volume": 153609303.77322406
+      }
+    }
+  },
+  "true_liquidity_measured": false
+}
