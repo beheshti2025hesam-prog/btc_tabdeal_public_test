@@ -69,3 +69,20 @@ def test_research_results_grant_no_execution_or_production_authority():
     assert authority["paper_activation"] is False
     assert authority["execution_enabled"] is False
     assert authority["orders_placed"] is False
+
+
+def test_append_only_registry_records_all_failed_scoring_outcomes():
+    registry = ROOT / "reports/research/SDE_01_EXISTING_HYPOTHESIS_REGISTRY_V1_2026-12-20.json"
+    data = _read(registry)
+    runs = [x for x in data["completed_scoring_runs"] if x["run_id"] == "SDE_DISCOVERY_2026-12-21_01"]
+    assert len(runs) == 1
+    run = runs[0]
+    assert run["raw_trigger_events"] == 5844
+    assert run["regime_qualified_candidates"] == 1848
+    assert run["no_trade_events"] == 3996
+    assert run["overlap_exclusions"] == 1145
+    assert run["resolved_evaluations"] == 703
+    assert {x["id"] for x in run["results"]} == {"VCE_BULL_01", "SPL_BEAR_01", "RCL_RANGE_01"}
+    assert all(x["mean_net_r"] < 0 and x["net_profit_factor"] < 1 for x in run["results"])
+    assert run["post_result_parameter_changes"] is False
+    assert run["post_result_filter_sweeps"] is False
