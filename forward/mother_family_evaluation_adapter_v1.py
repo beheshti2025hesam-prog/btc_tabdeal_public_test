@@ -105,28 +105,25 @@ def _result(*, family_id: str, family_version: str, engine_id: str, engine_versi
     return result
 
 
-def evaluate_mother_family_results(
-    *, data: Mapping[str, Any], observed_at: datetime, structure: Mapping[str, Any],
-    cost_model: CostModel,
-) -> dict[str, Any]:
-    """Evaluate Trend/Indicator variants and Range v2 on one immutable candle set.
+def family_input_manifest_sha256(manifest: Mapping[str, Any]) -> str:
+    """Return the canonical digest for a previously built family input manifest."""
+    if not isinstance(manifest, Mapping):
+        raise ValueError("FAMILY_INPUT_MANIFEST_MAPPING_REQUIRED")
+    return _canonical_sha256(manifest)
 
-    The cost model is explicit and carried into evidence. Unverified cost inputs
-    remain unverified and cannot be treated as performance-eligible evidence.
-    """
+
+def build_family_input_manifest(
+    *, data: Mapping[str, Any], observed_at: datetime,
+) -> tuple[dict[str, Any], str, dict[str, list[OHLCVBar]]]:
+    """Normalize one canonical closed-candle snapshot and build its shared manifest."""
     if not isinstance(observed_at, datetime) or observed_at.tzinfo is None or observed_at.utcoffset() is None:
         raise ValueError("FAMILY_OBSERVED_AT_MUST_BE_TIMEZONE_AWARE")
     observed = observed_at.astimezone(timezone.utc)
     if not isinstance(data, Mapping) or data.get("source") != CANONICAL_SOURCE or data.get("symbol") != CANONICAL_SYMBOL:
         raise ValueError("FAMILY_INPUT_CANONICAL_SCOPE_REQUIRED")
-    if not isinstance(structure, Mapping) or not structure:
-        raise ValueError("FAMILY_MARKET_STRUCTURE_EVIDENCE_REQUIRED")
-    if not isinstance(cost_model, CostModel):
-        raise ValueError("FAMILY_COST_MODEL_REQUIRED")
     timeframe_rows = data.get("timeframes")
     if not isinstance(timeframe_rows, Mapping):
         raise ValueError("FAMILY_TIMEFRAME_SNAPSHOT_REQUIRED")
-
     bars = {
         tf: _normalize_rows(timeframe_rows.get(tf), tf, observed)
         for tf in ("15m", "1h", "4h")
@@ -145,7 +142,27 @@ def evaluate_mother_family_results(
             for tf, rows in bars.items()
         },
     }
-    manifest_sha = _canonical_sha256(manifest)
+    return manifest, _canonical_sha256(manifest), bars
+
+
+def evaluate_mother_family_results(
+    *, data: Mapping[str, Any], observed_at: datetime, structure: Mapping[str, Any],
+    cost_model: CostModel,
+) -> dict[str, Any]:
+    """Evaluate Trend/Indicator variants and Range v2 on one immutable candle set.
+
+    The cost model is explicit and carried into evidence. Unverified cost inputs
+    remain unverified and cannot be treated as performance-eligible evidence.
+    """
+    if not isinstance(structure, Mapping) or not structure:
+        raise ValueError("FAMILY_MARKET_STRUCTURE_EVIDENCE_REQUIRED")
+    if not isinstance(cost_model, CostModel):
+        raise ValueError("FAMILY_COST_MODEL_REQUIRED")
+    manifest, manifest_sha, bars = build_family_input_manifest(
+        data=data, observed_at=observed_at,
+    )
+    observed = observed_at.astimezone(timezone.utc)
+    timeframe_rows = data["timeframes"]
     snapshots = {
         tf: build_snapshot(
             rows, venue="gateio", market="spot", symbol=CANONICAL_SYMBOL,

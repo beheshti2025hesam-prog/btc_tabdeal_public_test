@@ -136,11 +136,17 @@ def evaluate_strategy_family_paper_lane(
     *, data: Mapping[str, Any], structure: Mapping[str, Any], observed_at: datetime,
     precision_entry_1m: Mapping[str, Any], news_context: Mapping[str, Any] | None = None,
     range_research_observation: Mapping[str, Any] | None = None,
+    input_manifest_sha256: str | None = None,
 ) -> dict[str, Any]:
     """Generate and independently gate shadow candidates from the canonical market snapshot."""
     if not isinstance(observed_at, datetime) or observed_at.tzinfo is None or observed_at.utcoffset() is None:
         raise ValueError("FAMILY_LANE_OBSERVED_AT_MUST_BE_TIMEZONE_AWARE")
     observed_at = observed_at.astimezone(timezone.utc)
+    if input_manifest_sha256 is not None and (
+        not isinstance(input_manifest_sha256, str) or len(input_manifest_sha256) != 64
+        or any(char not in "0123456789abcdef" for char in input_manifest_sha256)
+    ):
+        return _blocked("FAMILY_LANE_INPUT_MANIFEST_INVALID")
     if data.get("source") != SOURCE or data.get("symbol") != SYMBOL:
         return _blocked("NON_CANONICAL_MARKET_IDENTITY")
     rows_by_tf = data.get("timeframes")
@@ -357,6 +363,10 @@ def evaluate_strategy_family_paper_lane(
             "live_activation_state": route.get("activation_state"),
             "family_id": candidate.family_id,
             "family_version": candidate.family_version,
+            "source_engine_research_only": bool(getattr(candidate, "research_only", False)),
+            "source_engine_candidate_generation_authorized": bool(
+                getattr(candidate, "candidate_generation_authorized", False)
+            ),
             "parent_family_id": parent_family,
             "variant_id": candidate.variant_id,
             "direction": candidate.direction,
@@ -397,6 +407,7 @@ def evaluate_strategy_family_paper_lane(
             },
             "news_context_status": news_status, "news_veto_flags": vetoes,
             "precision_entry_1m_ready": precision_ready,
+            **({"input_manifest_sha256": input_manifest_sha256} if input_manifest_sha256 is not None else {}),
             "paper_candidate_generation_authorized": True,
             "decision_authority": False, "risk_gate_bypass": False,
             "execution_enabled": False, "orders_placed": False,
@@ -443,6 +454,7 @@ def evaluate_strategy_family_paper_lane(
                                  "structure_regime": structure.get("regime"),
                                  "reason_codes": regime_reasons},
             "research_families": {"range_mean_reversion": range_research},
+            **({"input_manifest_sha256": input_manifest_sha256} if input_manifest_sha256 is not None else {}),
             "paper_candidate_generation_authorized": True, "decision_authority": False,
             "execution_enabled": False, "orders_placed": False,
         }
@@ -495,6 +507,7 @@ def evaluate_strategy_family_paper_lane(
         "candidates": rows, "selected_candidate": selected,
         "selected_candidate_id": selected["event_id"] if selected else None,
         "selection_policy": selection_policy, "selection_reason_codes": selection_reasons,
+        **({"input_manifest_sha256": input_manifest_sha256} if input_manifest_sha256 is not None else {}),
         "indicator_regimes": indicator_regimes,
         "regime_consensus": selected["regime_consensus"] if selected else {"status": "AMBIGUOUS_OR_UNRESOLVED"},
         "research_families": {"range_mean_reversion": range_research},
