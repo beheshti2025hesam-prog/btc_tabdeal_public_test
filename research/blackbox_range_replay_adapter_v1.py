@@ -115,6 +115,8 @@ def build_blackbox_range_v2_adapter(
     bars_4h_rows: Sequence[Mapping[str, Any]],
     cost_scenarios_bps: Sequence[float] = (20.0, 30.0, 40.0, 50.0),
     discovery_sink: list[dict[str, Any]] | Callable[[dict[str, Any]], None] | None = None,
+    evaluation_cache: dict[tuple[int, str, str, str], tuple[Any, Mapping[str, Any], str | None]] | None = None,
+    cache_max_entries: int = 50_000,
 ):
     """Return the explicit callback expected by run_historical_replay.
 
@@ -131,6 +133,8 @@ def build_blackbox_range_v2_adapter(
     ):
         raise ValueError("RANGE_REPLAY_COST_SCENARIO_INVALID")
     scenarios = tuple(float(x) for x in cost_scenarios_bps)
+    if isinstance(cache_max_entries, bool) or not isinstance(cache_max_entries, int) or cache_max_entries < 1:
+        raise ValueError("RANGE_REPLAY_CACHE_LIMIT_INVALID")
 
     def adapter(rows: Sequence[Mapping[str, Any]], hypothesis: Mapping[str, Any], split):
         if hypothesis.get("adapter_id") != "blackbox_range_v2":
@@ -164,19 +168,43 @@ def build_blackbox_range_v2_adapter(
             w15 = b15[max(0, i - 239):i + 1]
             w1 = h1[max(0, n1 - 240):n1]
             w4 = h4[max(0, n4 - 240):n4]
-            candidate = evaluate_range_strategy(
-                source="gateio_public_spot", symbol="BTC_USDT", timeframe="15m",
-                observed_at=datetime.fromtimestamp(observed_epoch, tz=timezone.utc),
-                bars_15m=w15, bars_1h=w1, bars_4h=w4,
-                cost_model=CostModel("ZERO_COST_SCREEN_UNVERIFIED", 0.0, False),
-            )
             hashes = {
                 "15m": range_input_window_sha256(w15),
                 "1h": range_input_window_sha256(w1),
                 "4h": range_input_window_sha256(w4),
             }
-            features = dict(candidate.feature_snapshot)
-            diagnostic = diagnose_range_candidate(candidate, w15)
+            cache_key = (observed_epoch, hashes["15m"], hashes["1h"], hashes["4h"])
+            cached = evaluation_cache.get(cache_key) if evaluation_cache is not None else None
+            if cached is None:
+                candidate = evaluate_range_strategy(
+                    source="gateio_public_spot", symbol="BTC_USDT", timeframe="15m",
+                    observed_at=datetime.fromtimestamp(observed_epoch, tz=timezone.utc),
+                    bars_15m=w15, bars_1h=w1, bars_4h=w4,
+                    cost_model=CostModel("ZERO_COST_SCREEN_UNVERIFIED", 0.0, False),
+                )
+                features = dict(candidate.feature_snapshot)
+                diagnostic = diagnose_range_candidate(candidate, w15)
+                regime = None
+                if diagnostic.get("status") == "COMPLETE":
+                    checks = diagnostic.get("checks", {})
+                    regime = (
+                        "RANGE"
+                        if (
+                            all(checks.get(name, {}).get("status") == "PASS" for name in (
+                                "range_classifier", "trend_strength", "higher_timeframe_directional_pressure"
+                            ))
+                            and abs(float(features["ema50_slope_atr_1h"])) <= MAX_HTF_EMA50_SLOPE_ATR
+                            and abs(float(features["ema50_slope_atr_4h"])) <= MAX_HTF_EMA50_SLOPE_ATR
+                        )
+                        else "NO_TRADE"
+                    )
+                if evaluation_cache is not None:
+                    evaluation_cache[cache_key] = (candidate, diagnostic, regime)
+                    if len(evaluation_cache) > cache_max_entries:
+                        evaluation_cache.pop(next(iter(evaluation_cache)))
+            else:
+                candidate, diagnostic, regime = cached
+                features = dict(candidate.feature_snapshot)
             if diagnostic.get("status") != "COMPLETE":
                 events.append({
                     "event_type": "DATA_EXCLUDED", "event_time": observed_epoch,
@@ -185,18 +213,7 @@ def build_blackbox_range_v2_adapter(
                     "evaluation_stride_bars": stride,
                 })
                 continue
-            checks = diagnostic.get("checks", {})
-            regime = (
-                "RANGE"
-                if (
-                    all(checks.get(name, {}).get("status") == "PASS" for name in (
-                        "range_classifier", "trend_strength", "higher_timeframe_directional_pressure"
-                    ))
-                    and abs(float(features["ema50_slope_atr_1h"])) <= MAX_HTF_EMA50_SLOPE_ATR
-                    and abs(float(features["ema50_slope_atr_4h"])) <= MAX_HTF_EMA50_SLOPE_ATR
-                )
-                else "NO_TRADE"
-            )
+
             if discovery_sink is not None:
                 observed_at = datetime.fromtimestamp(observed_epoch, tz=timezone.utc).isoformat()
                 snapshot_row = {
