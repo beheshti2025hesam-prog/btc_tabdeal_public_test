@@ -727,3 +727,14 @@ def test_dashboard_has_page_first_icon_first_navigation_and_ai_session_restore()
     assert "showWorkspace();return;" in script
     assert "api/mother-chat/history" in script
     assert SESSION_MAX_AGE_SECONDS == 7 * 24 * 60 * 60
+
+
+def test_signed_session_is_invalid_at_exact_expiry(tmp_path, monkeypatch):
+    path, token = _token_file(tmp_path)
+    security = MotherChatSecurityV1(path)
+    created = 1_900_000_000
+    monkeypatch.setattr(time, "time", lambda: created)
+    cookie_header = security.create_session_cookie(token)
+    cookie_value = cookie_header.split(";", 1)[0]
+    monkeypatch.setattr(time, "time", lambda: created + SESSION_MAX_AGE_SECONDS)
+    assert not security.has_valid_session({"Cookie": cookie_value})
