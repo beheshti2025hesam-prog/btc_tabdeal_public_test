@@ -592,8 +592,10 @@ def _load_range_discovery_rows(path: Path) -> list[dict[str, Any]]:
             raise ValueError(f"RANGE_DISCOVERY_REGIME_INVALID:{line_no}")
         if not isinstance(row.get("family_id"), str) or not row["family_id"]:
             raise ValueError(f"RANGE_DISCOVERY_FAMILY_INVALID:{line_no}")
+        if not isinstance(row.get("observed_at"), str):
+            raise ValueError(f"RANGE_DISCOVERY_TIMESTAMP_INVALID:{line_no}")
         try:
-            _utc(row.get("observed_at"))
+            _utc(row["observed_at"])
         except (TypeError, ValueError):
             raise ValueError(f"RANGE_DISCOVERY_TIMESTAMP_INVALID:{line_no}")
         hashes = row.get("input_window_sha256")
