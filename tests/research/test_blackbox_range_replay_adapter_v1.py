@@ -241,4 +241,6 @@ def test_range_candidate_entry_and_resolved_events_share_candidate_identity(monk
     assert linked_id and entry_events[0]["candidate_event_id"] == linked_id
     assert resolved_events[0]["candidate_event_id"] == linked_id
     assert resolved_events[0]["exit_reason"] == "STOP"
+    assert resolved_events[0]["exit_time"] is not None
+    assert len(resolved_events[0]["outcome_window_sha256"]) == 64
     assert resolved_events[0]["costs_verified"] is False
