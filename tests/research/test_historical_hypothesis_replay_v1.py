@@ -81,10 +81,16 @@ def test_inventory_fails_closed_on_bad_candles(tmp_path, mutation, expected):
 
 
 def test_hypothesis_freeze_rejects_outcome_leakage_and_unknown_adapter():
+    raw = {
+        "schema": HYPOTHESIS_SCHEMA, "hypothesis_id": "RANGE-MOTIF-001",
+        "status": "DISCOVERED", "adapter_id": "blackbox_range_v2",
+        "definition": {"feature": "x", "net_r": 2},
+        "source_hashes": {"source": "a" * 64},
+    }
     with pytest.raises(ValueError, match="HYPOTHESIS_OUTCOME_LABEL_LEAKAGE"):
-        freeze_hypothesis({**_hyp(), "definition": {"feature": "x", "net_r": 2}})
+        freeze_hypothesis(raw)
     with pytest.raises(ValueError, match="HYPOTHESIS_ID_OR_ADAPTER_INVALID"):
-        freeze_hypothesis({**_hyp(), "adapter_id": "python:arbitrary.import"})
+        freeze_hypothesis({**raw, "definition": {"feature": "x"}, "adapter_id": "python:arbitrary.import"})
 
 
 def test_adapter_allowlist_is_closed():
