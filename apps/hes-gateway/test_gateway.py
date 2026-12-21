@@ -170,6 +170,38 @@ class GatewayPolicyTests(unittest.TestCase):
             with patch.object(gateway.time, "time", return_value=created + gateway.SESSION_ABSOLUTE_TTL + 1):
                 self.assertFalse(gateway._session_valid(token))
 
+    def test_device_session_refresh_cannot_resurrect_idle_expired_session(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            os.environ, {"HES_GATEWAY_SESSION_DB": str(Path(directory) / "sessions.sqlite3"),
+                         "HES_GATEWAY_PASSWORD_HASH": gateway.password_hash("unit test password long enough")}
+        ):
+            token = "device-session-idle-expiry-refresh-long-enough"
+            key = gateway._digest(token)
+            created = 1_900_000_000
+            gateway._store_session(key, created)
+            with patch.object(gateway.time, "time", return_value=created + gateway.SESSION_TTL + 1):
+                cookie = gateway._refresh_session(token)
+                self.assertIn("Max-Age=0", cookie)
+                self.assertFalse(gateway._session_valid(token))
+
+    def test_device_session_refresh_cannot_rebind_rotated_password(self):
+        with tempfile.TemporaryDirectory() as directory:
+            first_hash = gateway.password_hash("first long test password")
+            second_hash = gateway.password_hash("second long test password")
+            with patch.dict(os.environ, {
+                "HES_GATEWAY_SESSION_DB": str(Path(directory) / "sessions.sqlite3"),
+                "HES_GATEWAY_PASSWORD_HASH": first_hash,
+            }):
+                token = "device-session-password-race-long-enough"
+                key = gateway._digest(token)
+                created = 1_900_000_000
+                gateway._store_session(key, created)
+                with patch.dict(os.environ, {"HES_GATEWAY_PASSWORD_HASH": second_hash}):
+                    with patch.object(gateway.time, "time", return_value=created + 1):
+                        cookie = gateway._refresh_session(token)
+                        self.assertIn("Max-Age=0", cookie)
+                        self.assertFalse(gateway._session_valid(token))
+
     def test_device_session_expiry_is_checked_against_wall_clock(self):
         with tempfile.TemporaryDirectory() as directory, patch.dict(
             os.environ, {"HES_GATEWAY_SESSION_DB": str(Path(directory) / "sessions.sqlite3"),
