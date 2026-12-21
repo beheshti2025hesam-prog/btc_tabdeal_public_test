@@ -47,5 +47,11 @@ The focused test suite covers six-ledger ingestion, non-eligibility invariants,
 source-byte tampering, hash-chain tampering, authority escalation, cost/2025
 boundary mutation, symlink rejection, explicit append opt-in, and idempotent replay.
 
+The focused GitHub Actions workflow also hydrates the frozen Wave 02 report and six
+journals from exact PR #729 head `9becd771c3c069d60715325db95fd5ebf85b6d9d`
+into its ephemeral CI workspace, then runs a real-artifact integration test through
+the read-only preview. This is intentionally separate from the synthetic adversarial
+fixtures and does not append to Blackbox memory.
+
 No production runtime, Mother policy, Risk Gate, Paper activation, execution,
 deployment, mainline merge or orders are changed by this bridge.
