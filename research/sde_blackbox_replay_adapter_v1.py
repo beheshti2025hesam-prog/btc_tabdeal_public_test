@@ -84,10 +84,22 @@ def build_sde_wave02_adapter(
                 context[max(0, t - 63):t + 1], sort_keys=True,
                 separators=(",", ":"), allow_nan=False,
             ).encode("utf-8")).hexdigest()
-            if hid == "RANGE-VOLUME-PROFILE-01":
-                signal, reason = sde.range_signal(context, t, regime, atr)
+            if regime == "INSUFFICIENT_DATA":
+                signal, reason = None, "REGIME_WARMUP_INSUFFICIENT_55_BARS"
+            elif hid == "RANGE-VOLUME-PROFILE-01":
+                if regime != "RANGE":
+                    signal, reason = None, f"REGIME_NOT_MATCHED:{regime}"
+                elif t < 58 or atr[t] is None:
+                    signal, reason = None, "SIGNAL_WARMUP_OR_ATR_UNAVAILABLE"
+                else:
+                    signal, reason = sde.range_signal(context, t, regime, atr)
             else:
-                signal, reason = sde.compression_signal(context, t, regime, atr, expected_regime)
+                if regime != expected_regime:
+                    signal, reason = None, f"REGIME_NOT_MATCHED:{regime}"
+                elif t < 63 or atr[t] is None:
+                    signal, reason = None, "SIGNAL_WARMUP_OR_ATR_UNAVAILABLE"
+                else:
+                    signal, reason = sde.compression_signal(context, t, regime, atr, expected_regime)
             if signal is None:
                 events.append({
                     "event_type": "NO_TRADE", "event_time": signal_time,
