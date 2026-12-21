@@ -52,3 +52,56 @@ def test_canonical_blackbox_quartile_motif_uses_frozen_cutoffs_and_regime():
     assert _motif_matches({"choppiness_14": 61.0}, definition, "RANGE")
     assert not _motif_matches({"choppiness_14": 59.0}, definition, "RANGE")
     assert not _motif_matches({"choppiness_14": 61.0}, definition, "NO_TRADE")
+
+
+def test_range_adapter_emits_regime_bound_no_trade_events_with_real_candle_windows(monkeypatch):
+    import research.blackbox_range_replay_adapter_v1 as adapter_module
+
+    base = 1_700_000_000
+    # 15m decision windows begin after the full 220-bar higher-timeframe warmup.
+    observed = base + 220 * 900
+    rows15 = [{
+        "source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "15m",
+        "closed": True, "open_time": observed - 220 * 900 + i * 900,
+        "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.5,
+        "volume": 10.0, "quote_volume": 1000.0,
+    } for i in range(222)]
+    rows1h = [{
+        "source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "1h",
+        "closed": True, "open_time": observed - 3600 * (220 - i),
+        "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.5,
+        "volume": 10.0, "quote_volume": 1000.0,
+    } for i in range(220)]
+    rows4h = [{
+        "source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "4h",
+        "closed": True, "open_time": observed - 14400 * (220 - i),
+        "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.5,
+        "volume": 10.0, "quote_volume": 1000.0,
+    } for i in range(220)]
+    fake_candidate = SimpleNamespace(
+        state="NO_CANDIDATE", direction="NONE", reason_codes=("TEST_ENGINE_NO_CANDIDATE",),
+        feature_snapshot={
+            "choppiness_14": 61.0, "ema50_slope_atr_1h": 0.1, "ema50_slope_atr_4h": 0.1,
+        },
+        entry_reference=None, stop_loss=None, take_profit=None,
+    )
+    monkeypatch.setattr(adapter_module, "evaluate_range_strategy", lambda **_: fake_candidate)
+    monkeypatch.setattr(adapter_module, "diagnose_range_candidate", lambda *_: {
+        "status": "COMPLETE",
+        "checks": {
+            "range_classifier": {"status": "PASS"},
+            "trend_strength": {"status": "PASS"},
+            "higher_timeframe_directional_pressure": {"status": "PASS"},
+        },
+    })
+    callback = build_blackbox_range_v2_adapter(bars_1h_rows=rows1h, bars_4h_rows=rows4h)
+    split = SimpleNamespace(end_open_time_exclusive=observed + 10_000)
+    hypothesis = {"adapter_id": "blackbox_range_v2", "definition": {
+        "regime": "RANGE", "feature": "choppiness_14", "bucket": "Q4",
+        "quantile_cutoffs_frozen_on_discovery_window": [40.0, 50.0, 60.0],
+    }}
+    events = callback(rows15, hypothesis, split)
+    assert events
+    assert all(event["event_type"] == "NO_TRADE" for event in events)
+    assert all(event["reason_code"] == "TEST_ENGINE_NO_CANDIDATE" for event in events)
+    assert all(event["market_regime"] == "RANGE" for event in events)
