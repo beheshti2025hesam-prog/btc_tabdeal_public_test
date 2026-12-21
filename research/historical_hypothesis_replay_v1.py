@@ -339,6 +339,39 @@ def run_historical_replay(
         "splits": [asdict(s) for s in splits], "adapter_id": adapter_id,
     }
     run_id = "HES-REPLAY-" + canonical_sha256(run_material)[:24]
+    destination = Path(output_dir)
+    destination.mkdir(parents=True, exist_ok=True)
+    ledger_path = destination / f"{run_id}.events.jsonl"
+    report_path = destination / f"{run_id}.report.json"
+    if ledger_path.exists() or report_path.exists():
+        if not ledger_path.exists() or not report_path.exists():
+            raise ValueError("REPLAY_PARTIAL_OUTPUT_COLLISION")
+        existing_report = json.loads(report_path.read_text(encoding="utf-8"))
+        if any(existing_report.get(key) != value for key, value in run_material.items()):
+            raise ValueError("REPLAY_IMMUTABLE_OUTPUT_CONFLICT")
+        if (
+            existing_report.get("hypothesis_id") != frozen_hypothesis.get("hypothesis_id")
+            or existing_report.get("dataset_id") != manifest.dataset_id
+            or existing_report.get("row_count") != manifest.row_count
+            or existing_report.get("evidence_class") != "HISTORICAL_RESEARCH_SIMULATION"
+            or existing_report.get("costs_verified") is not False
+            or existing_report.get("performance_eligible") is not False
+            or any(existing_report.get(key) != value for key, value in AUTHORITY.items())
+        ):
+            raise ValueError("REPLAY_EXISTING_REPORT_AUTHORITY_OR_IDENTITY_INVALID")
+        report_digest = existing_report.get("report_sha256")
+        report_body = {key: value for key, value in existing_report.items() if key != "report_sha256"}
+        if report_digest != canonical_sha256(report_body):
+            raise ValueError("REPLAY_EXISTING_REPORT_HASH_INVALID")
+        existing_events = [
+            json.loads(line) for line in ledger_path.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+        if len(existing_events) != existing_report.get("event_count"):
+            raise ValueError("REPLAY_EXISTING_LEDGER_COUNT_INVALID")
+        if verify_event_chain(existing_events)[1] != existing_report.get("events_sha256"):
+            raise ValueError("REPLAY_EXISTING_LEDGER_HASH_INVALID")
+        return {**existing_report, "idempotent_replay": True}
     raw_events = []
     for split in splits:
         selected = [row for row in rows
@@ -373,10 +406,6 @@ def run_historical_replay(
         "performance_eligible": False, **AUTHORITY,
     }
     report["report_sha256"] = canonical_sha256(report)
-    destination = Path(output_dir)
-    destination.mkdir(parents=True, exist_ok=True)
-    ledger_path = destination / f"{run_id}.events.jsonl"
-    report_path = destination / f"{run_id}.report.json"
     ledger_bytes = "".join(json.dumps(e, sort_keys=True, ensure_ascii=False) + "\n" for e in chained).encode()
     report_bytes = (json.dumps(report, sort_keys=True, ensure_ascii=False, indent=2) + "\n").encode()
     if ledger_path.exists() or report_path.exists():
