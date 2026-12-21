@@ -58,7 +58,9 @@ def test_sde_adapter_emits_full_no_trade_funnel_inside_split():
     }
     events = adapter(rows, hypothesis, split)
     assert events
-    assert any(event["event_type"] == "NO_TRADE" for event in events)
+    no_trade_reasons = [event.get("reason_code", "") for event in events if event["event_type"] == "NO_TRADE"]
+    assert any(reason.startswith("REGIME_WARMUP_INSUFFICIENT") for reason in no_trade_reasons)
+    assert any(reason.startswith("REGIME_NOT_MATCHED:") for reason in no_trade_reasons)
     assert all(event["event_time"] < end for event in events)
     assert all(event.get("decision_window_sha256") for event in events)
     assert [event["event_time"] for event in events] == sorted(event["event_time"] for event in events)
