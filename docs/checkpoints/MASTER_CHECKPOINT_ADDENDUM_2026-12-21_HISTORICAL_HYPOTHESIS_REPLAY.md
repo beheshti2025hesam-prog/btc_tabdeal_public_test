@@ -61,3 +61,8 @@ These current forward files are useful for short-window replay/integration check
 Draft PR #739 now contains the shared replay core plus concrete SDE Wave02 and Blackbox Range v2 adapters. Exact-head focused CI passed: 22 tests in 0.20s; Python compilation passed. The implementation is research-only and does not alter Mother, Confirmation, Risk Gate, Paper/Live, execution, deployment or orders.
 
 A temporary VPS replay was launched against only the 2021–2023 development prefix with exact row caps (15m 105,120; 1h 26,280; 4h 6,570). 2024 and 2025 are excluded from the read loop. Results remain pending until the background job completes and its output is independently checked. The Range pass is currently a baseline screen; Range motif discovery and a separate exploratory replay remain follow-up work.
+
+
+### Range discovery integration update
+
+The shared Range adapter now optionally captures canonical, outcome-free feature snapshots during the same historical evaluation pass. The snapshots retain the exact 15m/1h/4h window hashes and canonical discovery schema; the adapter also accepts the existing Blackbox `feature_definition` format directly. Exact-head CI for code commit `c85653f40142b19f1ba423fe6ec1e947b402288a`: 22 passed in 0.13s and Python compilation passed. The historical VPS run launched earlier predates this optional sink and remains the baseline replay; a subsequent development-window run will use the sink to discover motifs before later chronological screening.
