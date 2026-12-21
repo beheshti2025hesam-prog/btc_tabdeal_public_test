@@ -87,10 +87,19 @@ def _validate_report(report: dict[str, Any]) -> None:
 
 
 def _event_time(row: dict[str, Any]) -> str:
-    for key in ("signal_time", "regime_decision_time", "entry_timestamp", "exit_timestamp", "resolved_at"):
-        value = row.get(key)
-        if isinstance(value, (int, float)) and not isinstance(value, bool):
-            return datetime.fromtimestamp(value, timezone.utc).isoformat()
+    candidates = [row]
+    nested = row.get("candidate_record")
+    if isinstance(nested, dict):
+        candidates.append(nested)
+    outcome = row.get("outcome")
+    if isinstance(outcome, dict):
+        candidates.append(outcome)
+    for source in candidates:
+        for key in ("signal_time", "regime_decision_time", "entry_timestamp",
+                    "candidate_time", "exit_timestamp", "resolved_at", "exit_time"):
+            value = source.get(key)
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                return datetime.fromtimestamp(value, timezone.utc).isoformat()
     raise ValueError("SDE_EVENT_TIMESTAMP_MISSING")
 
 
