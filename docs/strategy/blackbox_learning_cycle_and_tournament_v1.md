@@ -74,3 +74,22 @@ Therefore the runtime correctly reports `WAITING_FOR_VERIFIED_FAMILY_EVIDENCE` a
 ## 6. Release boundary
 
 This branch adds code and tests only. The production `/opt/hes-trade-agent` checkout is dirty and is not modified. The active immutable release and running services remain untouched. Deployment into the five-minute learning loop requires the normal release approval and exact-head CI/review gate. Until then, the current forward-paper observers continue collecting their existing research records; no claims of verified performance are made.
+
+
+## 7. Range feature discovery intake (2026-12-21)
+
+The discovery loop now has a second, independent source adapter for the Range v2
+shadow replay. The Range replay writes a deterministic JSONL sidecar
+`blackbox_range_feature_snapshots_v1.jsonl` containing every window whose independent
+multi-failure diagnostic is COMPLETE. Each row is bound to the exact closed 15m/1h/4h
+input-window hashes, observation time, family/policy version and a descriptive regime
+label: RANGE only when the Range classifier, trend-strength and higher-timeframe
+pressure checks pass; otherwise NO_TRADE. It contains no outcome or net-R label.
+
+The Blackbox discovery reader validates the row schema, unique event IDs, timestamp,
+source scope, all three input hashes, numeric feature values, and all research/authority
+flags before using the snapshots. The file is rebuilt atomically from the read-only
+candle replay; the active strategy policy, Mother routing, Confirmation, Risk Gate,
+Paper/Live state and order path are not changed. The new motifs remain DISCOVERED
+research hypotheses only and still require frozen preregistration plus independent
+chronological purged OOS evidence, verified costs and the existing tournament gates.
