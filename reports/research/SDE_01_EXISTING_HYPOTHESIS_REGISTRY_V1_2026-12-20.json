@@ -111,6 +111,11 @@
       "note": "Predeclare family-wise or false-discovery correction across the discovery programme."
     },
     {
+      "id": "SDE_COST_MODEL_VERIFICATION",
+      "status": "blocked_partial_tabdeal_fee_tier_and_slippage_evidence",
+      "note": "Six fills support a provisional 10 bps fee observation only; account fee tier/history and historical arrival-to-fill slippage remain unverified."
+    },
+    {
       "id": "SDE_LEVERAGE_MODEL",
       "status": "blocked_pending_evidence",
       "note": "Spot backtests are not evidence of 15x-20x execution; mark price, margin tiers, liquidation, fees and fill costs are required."
@@ -133,14 +138,62 @@
       "id": "SDE_HYPOTHESIS_NOVELTY_REVIEW",
       "status": "completed_research_only_not_preregistered",
       "report": "reports/research/SDE_01_NOVELTY_REVIEW_V1_2026-12-21.json"
+    },
+    {
+      "id": "SDE_HYPOTHESIS_PREREGISTRATION",
+      "status": "frozen_research_only_preregistration",
+      "version": "hes-sde-preregistration-v1.0.0",
+      "file": "reports/research/SDE_01_HYPOTHESIS_PREREGISTRATION_V1_2026-12-21.json"
+    },
+    {
+      "id": "SDE_HYPOTHESIS_DISCOVERY_SCORING",
+      "status": "completed_no_hypothesis_promoted",
+      "version": "hes-sde-discovery-scoring-v1.0.0",
+      "report": "reports/research/SDE_01_DISCOVERY_SCORING_RESULTS_V1_2026-12-21.json",
+      "audit": "reports/research/SDE_01_DISCOVERY_SCORING_AUDIT_V1_2026-12-21.json"
     }
   ],
   "novelty_review_candidates": [
-    {"id": "VCE_BULL_01", "regime": "BULL", "status": "CONDITIONALLY_DISTINCT_NOT_PREREGISTERED"},
-    {"id": "SPL_BEAR_01", "regime": "BEAR", "status": "CONDITIONALLY_DISTINCT_NOT_PREREGISTERED"},
-    {"id": "RCL_RANGE_01", "regime": "RANGE", "status": "CONDITIONALLY_DISTINCT_HIGH_OVERLAP_NOT_PREREGISTERED"}
+    {
+      "id": "VCE_BULL_01",
+      "regime": "BULL",
+      "status": "PREREGISTERED_RESEARCH_ONLY"
+    },
+    {
+      "id": "SPL_BEAR_01",
+      "regime": "BEAR",
+      "status": "PREREGISTERED_RESEARCH_ONLY"
+    },
+    {
+      "id": "RCL_RANGE_01",
+      "regime": "RANGE",
+      "status": "PREREGISTERED_RESEARCH_ONLY"
+    }
   ],
-  "scoring_authorized": false,
+  "preregistered_hypotheses": [
+    {
+      "id": "VCE_BULL_01",
+      "version": "1.0.0",
+      "regime": "BULL",
+      "status": "PREREGISTERED_RESEARCH_ONLY"
+    },
+    {
+      "id": "SPL_BEAR_01",
+      "version": "1.0.0",
+      "regime": "BEAR",
+      "status": "PREREGISTERED_RESEARCH_ONLY"
+    },
+    {
+      "id": "RCL_RANGE_01",
+      "version": "1.0.0",
+      "regime": "RANGE",
+      "status": "PREREGISTERED_RESEARCH_ONLY"
+    }
+  ],
+  "preregistration_file": "reports/research/SDE_01_HYPOTHESIS_PREREGISTRATION_V1_2026-12-21.json",
+  "preregistration_sha256": "8d16b9bc7b0f445dde4cd72ecae98ed27c5c078495b5ef5540f7d497afac2f7b",
+  "scoring_authorized": true,
+  "scoring_scope": "Research-only discovery scoring on Gate.io public spot BTC_USDT data from 2021-03-01 through 2024-12-31; no OOS, win-rate promotion, Paper activation or production authority.",
   "authority": {
     "research_only": true,
     "production_strategy_changes_authorized": false,
@@ -151,5 +204,78 @@
     "orders_placed": false,
     "merge_to_main": false,
     "deployment": false
-  }
+  },
+  "completed_scoring_runs": [
+    {
+      "run_id": "SDE_DISCOVERY_2026-12-21_01",
+      "status": "COMPLETED_NO_HYPOTHESIS_PROMOTED",
+      "preregistration_sha256": "8d16b9bc7b0f445dde4cd72ecae98ed27c5c078495b5ef5540f7d497afac2f7b",
+      "results_report": "reports/research/SDE_01_DISCOVERY_SCORING_RESULTS_V1_2026-12-21.json",
+      "results_report_sha256": "93629502be22e8da0b60ced4dc1ceb14034d3a0fb262673445b17a1bab349057",
+      "audit_report": "reports/research/SDE_01_DISCOVERY_SCORING_AUDIT_V1_2026-12-21.json",
+      "audit_report_sha256": "d3032f74070de8fd15ab2fe05b56730f64b841abebf891c7e9b890302c5e7dcf",
+      "data_manifest_sha256": "62f9e8303f71f814913a32370be986692f0dc5cdadf8be24ea5b04c92f0ebfab",
+      "window_utc": [
+        "2021-03-01T00:00:00Z",
+        "2024-12-31T23:59:59Z"
+      ],
+      "raw_trigger_events": 5844,
+      "regime_qualified_candidates": 1848,
+      "no_trade_events": 3996,
+      "overlap_exclusions": 1145,
+      "resolved_evaluations": 703,
+      "primary_cost_scenario": "TABDEAL_HIGH_SLIPPAGE_40BPS_RT",
+      "results": [
+        {
+          "id": "VCE_BULL_01",
+          "status": "REJECT_CURRENT_RULE",
+          "resolved": 504,
+          "net_win_rate": 0.25793650793650796,
+          "mean_net_r": -1.2596418585743028,
+          "net_profit_factor": 0.1684019392523232,
+          "wilson_95": [
+            0.2216729639295307,
+            0.2978621276586687
+          ]
+        },
+        {
+          "id": "SPL_BEAR_01",
+          "status": "REJECT_CURRENT_RULE",
+          "resolved": 172,
+          "net_win_rate": 0.3313953488372093,
+          "mean_net_r": -0.20692350566302498,
+          "net_profit_factor": 0.5281613134299483,
+          "wilson_95": [
+            0.26540753698010855,
+            0.4047498855698106
+          ]
+        },
+        {
+          "id": "RCL_RANGE_01",
+          "status": "UNDERPOWERED_AND_REJECT_CURRENT_RULE",
+          "resolved": 27,
+          "long_resolved": 12,
+          "short_resolved": 15,
+          "net_win_rate": 0.18518518518518517,
+          "mean_net_r": -1.1446709801615793,
+          "net_profit_factor": 0.12161219000873233,
+          "wilson_95": [
+            0.08180707142976529,
+            0.3669868361854843
+          ]
+        }
+      ],
+      "post_result_parameter_changes": false,
+      "post_result_filter_sweeps": false,
+      "cost_evidence_status": "PARTIAL_UNVERIFIED; scenarios are not verified realized Tabdeal costs",
+      "authority": {
+        "research_only": true,
+        "production_authority": false,
+        "mother_decision_authority": false,
+        "paper_activation": false,
+        "execution_enabled": false,
+        "orders_placed": false
+      }
+    }
+  ]
 }

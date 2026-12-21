@@ -262,3 +262,50 @@ freeze each exact rule, causal timing, regime hash, geometry, costs, splits,
 sample gates, rejection conditions and multiplicity treatment before any
 outcome scoring. If the range idea cannot preserve its distinguishing
 mechanism, reject it rather than relabel a duplicate.
+
+## Hypothesis preregistration checkpoint — 2026-12-21
+
+Three exact research-only hypotheses are frozen in
+**reports/research/SDE_01_HYPOTHESIS_PREREGISTRATION_V1_2026-12-21.json**:
+- VCE_BULL_01 — volatility compression-release continuation in BULL.
+- SPL_BEAR_01 — confirmed swing-structure pullback continuation in BEAR.
+- RCL_RANGE_01 — close-location rejection at a rolling range edge in RANGE;
+  this one has high overlap risk and must be rejected if it requires a sweep,
+  Bollinger, RSI/MFI or Range V2's two-sided sweep/reclaim.
+
+The exact JSON is pinned by
+**reports/research/SDE_01_HYPOTHESIS_PREREGISTRATION_V1_2026-12-21.sha256**.
+The frozen regime policy, dataset manifest, cost scenarios, stop/target/timeout
+rules, collision handling, sample gates, Bonferroni family size and final
+90%-plus Wilson acceptance gate are all included. Any post-score rule change
+requires a new hypothesis ID; no parameter sweep is permitted.
+
+Outcome evaluation must reuse the generic evaluator from PR #708 at exact
+commit **1c7d5e009bb664edef55da9565789808a9f9311a**:
+- research/historical_candidate_eval_v1.py SHA-256
+  d7792b72dff72090e406def09c1f13da8366b4542c8877460ce958da296c4e4c
+- scripts/run_historical_candidate_evaluation_v1.py SHA-256
+  bc4fb7a5b2eacd9eb9db8866bc2caf7d67357f06557370b884ca7ee6d06ba5b8
+
+Reuse its next-open preparation, independent cohort evaluation, outcome
+resolution and summary functions. Do not copy or rebuild those mechanics.
+The new month-block bootstrap p-value helper is limited to the statistical
+inference not supplied by that evaluator.
+
+Research-only historical discovery scoring is authorized after this exact
+preregistration commit. Use only 2021-03 through 2024-12; 2025/2026 historical
+data remain locked and must not be called untouched OOS. Final validation is
+prospective and blocked until Tabdeal account fees and slippage are verified.
+No Paper activation, live authority or orders.
+
+
+## Tabdeal cost-evidence gate — 2026-12-21
+
+The current Tabdeal cost record remains PARTIAL. Six fills support a provisional
+10 bps maker/taker fee observation, but the account fee tier and full fee history
+are not verified, and no historical arrival-reference-to-fill slippage series
+is available. The preregistered 20/30/32/40/50 bps round-trip values are explicit
+scenario assumptions only, not verified execution costs. The 40 bps scenario is
+the primary screening stress. No final promotion or >90% net-win-rate claim is
+valid until account fees and slippage are independently evidenced. Leverage and
+futures funding/liquidation evidence remain separate blockers.

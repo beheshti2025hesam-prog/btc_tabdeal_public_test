@@ -1,0 +1,262 @@
+{
+  "common": {
+    "acceptance_gates": {
+      "bonferroni_adjusted_one_sided_p_value_at_most": 0.05,
+      "cost_gate": "No final promotion or net-win-rate claim until Tabdeal account fee tier and slippage are verified.",
+      "net_expectancy_strictly_positive": true,
+      "net_profit_factor_strictly_above": 1.0,
+      "net_win_rate_point_estimate_strictly_above": 0.9,
+      "risk_gate": "Must pass the existing HES Risk Gate without relaxing limits.",
+      "wilson_95_lower_bound_strictly_above": 0.9
+    },
+    "authority": {
+      "execution_enabled": false,
+      "mother_decision_authority": false,
+      "orders_placed": false,
+      "paper_activation": false,
+      "production_authority": false,
+      "research_discovery_scoring_authorized": true,
+      "research_only": true
+    },
+    "cost_model": {
+      "conversion_bps_per_side": 0.0,
+      "fee_basis": "Provisional observed maker/taker fee from six fills; account tier and full history not verified.",
+      "fee_bps_per_side": 10.0,
+      "instrument_type": "SPOT",
+      "primary_screening_scenario": "TABDEAL_HIGH_SLIPPAGE_40BPS_RT",
+      "promotion_blocked_until_fee_tier_and_slippage_are_verified": true,
+      "scenarios": [
+        {
+          "conversion_bps_per_side": 0.0,
+          "fee_bps_per_side": 10.0,
+          "id": "TABDEAL_PROVISIONAL_20BPS_RT",
+          "round_trip_bps": 20.0,
+          "slippage_bps_per_side": 0.0
+        },
+        {
+          "conversion_bps_per_side": 0.0,
+          "fee_bps_per_side": 10.0,
+          "id": "TABDEAL_PROVISIONAL_30BPS_RT",
+          "round_trip_bps": 30.0,
+          "slippage_bps_per_side": 5.0
+        },
+        {
+          "conversion_bps_per_side": 0.0,
+          "fee_bps_per_side": 10.0,
+          "id": "TABDEAL_STRESS_32BPS_RT",
+          "round_trip_bps": 32.0,
+          "slippage_bps_per_side": 6.0
+        },
+        {
+          "conversion_bps_per_side": 0.0,
+          "fee_bps_per_side": 10.0,
+          "id": "TABDEAL_HIGH_SLIPPAGE_40BPS_RT",
+          "round_trip_bps": 40.0,
+          "slippage_bps_per_side": 10.0
+        },
+        {
+          "conversion_bps_per_side": 0.0,
+          "fee_bps_per_side": 10.0,
+          "id": "TABDEAL_EXTREME_50BPS_RT",
+          "round_trip_bps": 50.0,
+          "slippage_bps_per_side": 15.0
+        }
+      ],
+      "sensitivity_scenarios": [
+        "TABDEAL_PROVISIONAL_30BPS_RT",
+        "TABDEAL_STRESS_32BPS_RT",
+        "TABDEAL_EXTREME_50BPS_RT"
+      ],
+      "slippage_basis": "Assumed stress scenarios; no historical arrival-to-fill slippage series available.",
+      "status": "PARTIAL_UNVERIFIED",
+      "verified_net_performance_eligible": false
+    },
+    "data_policy": {
+      "2025_2026_historical_data_used": false,
+      "discovery_only": true,
+      "discovery_window_utc": [
+        "2021-03-01T00:00:00+00:00",
+        "2024-12-31T23:59:59+00:00"
+      ],
+      "final_validation": "Prospective forward-only validation after the rules are frozen and Tabdeal fee/slippage evidence is verified.",
+      "source": "Gate.io public spot BTC_USDT; spot research proxy only, not evidence for futures leverage or Tabdeal execution.",
+      "untouched_oos_claim": false
+    },
+    "dataset_manifest_sha256": "62f9e8303f71f814913a32370be986692f0dc5cdadf8be24ea5b04c92f0ebfab",
+    "entry_rule": "Signal is evaluated only after a fully closed 15m candle; entry is the next contiguous 15m candle open.",
+    "outcome_policy": {
+      "censored_events": "Report separately; never silently count as wins or losses.",
+      "gap_fill": "Fill at the worse available open when the stop/target is crossed by a gap.",
+      "max_holding_bars": 32,
+      "net_win_definition": "Resolved trade with net PnL > 0 after the selected fee/slippage scenario.",
+      "same_bar_stop_target_collision": "STOP_FIRST",
+      "timeout": "Exit at the close of the 32nd eligible 15m bar and count as a resolved outcome."
+    },
+    "position_policy": "One open position per hypothesis; no overlapping positions within a hypothesis.",
+    "regime_consensus_policy_sha256": "d93cae3d4d7d39524bd434c9350806595d05a2fac6bad40c8742076381cec461",
+    "regime_labeler_module_sha256": "0dc5ae047916fd2131a05b97fa0e83e2b463b0dc0f2fad6982aa4a3b532b979e",
+    "regime_labeler_version": "hes-sde-causal-regime-labeler-v1.2.0",
+    "sample_gates": {
+      "minimum_range_long_positions": 20,
+      "minimum_range_short_positions": 20,
+      "minimum_resolved_positions_for_final_validation": 100,
+      "underpowered_policy": "If a sample gate is not met, mark UNDERPOWERED; do not tune the rule or merge cohorts to force a pass."
+    },
+    "statistical_policy": {
+      "bonferroni_per_test_threshold": 0.0016666666666666668,
+      "bootstrap_module_sha256": "d252b623da08ffd7f460c99e6c5d43564fb907e594993eee0a20a48abe730578",
+      "bootstrap_version": "hes-sde-month-block-bootstrap-v1.0.0",
+      "familywise_alpha": 0.05,
+      "multiple_testing_module_sha256": "54e2b32d6f0cdb215de274f6509b4fe97bce743d7b3cb502ef73801e35983c4c",
+      "multiple_testing_policy_sha256": "ed9d79960c2515c50ccc1b8efd3ea006ae8504f4ab65b26c940d6fe9b53ac47b",
+      "multiple_testing_version": "hes-sde-multiple-testing-control-v1.0.0",
+      "no_parameter_sweeps": true,
+      "one_sided_p_value": "month-block bootstrap with equal-weighted calendar-month means, 10,000 resamples, fixed seed 20261221",
+      "planned_family_size": 30,
+      "primary_null": "net expectancy <= 0"
+    },
+    "timeframe": "15m"
+  },
+  "created_at_utc": "2026-12-21T08:01:14.949352+00:00",
+  "evaluator_dependency": {
+    "commit": "1c7d5e009bb664edef55da9565789808a9f9311a",
+    "module": "research/historical_candidate_eval_v1.py",
+    "module_sha256": "d7792b72dff72090e406def09c1f13da8366b4542c8877460ce958da296c4e4c",
+    "no_duplicate_outcome_resolution_logic": true,
+    "pr": "#708",
+    "repository_branch": "research/multisymbol-1h4h-pullback-replication-v1-20261220",
+    "reuse_functions": [
+      "prepare_next_open_candidate",
+      "evaluate_candidate",
+      "evaluate_independent_cohort",
+      "summarize_group",
+      "month_block_bootstrap_ci"
+    ],
+    "runner": "scripts/run_historical_candidate_evaluation_v1.py",
+    "runner_sha256": "bc4fb7a5b2eacd9eb9db8866bc2caf7d67357f06557370b884ca7ee6d06ba5b8"
+  },
+  "hypotheses": [
+    {
+      "direction": "LONG",
+      "entry_and_exit": {
+        "entry": "Next contiguous 15m candle open.",
+        "maximum_holding_bars": 32,
+        "overlap": "One position at a time; ignore a new signal while the previous position is unresolved.",
+        "stop": "Signal candle low - 0.25 * Wilder ATR14(15m) at signal close.",
+        "target": "Fixed 2R from actual next-open entry and frozen stop."
+      },
+      "failure_conditions": [
+        "No signal if high == low or any required prior closed bar is missing.",
+        "No signal if the regime label is not BULL.",
+        "No signal if compression or expansion values are non-finite or unavailable.",
+        "If the rule requires a price-channel breakout to work, reject as a duplicate of Momentum/DST."
+      ],
+      "hypothesis_id": "VCE_BULL_01",
+      "novelty_status": "CONDITIONALLY_DISTINCT",
+      "regime": "BULL",
+      "rule": {
+        "compression_condition": "C_t / B_t <= 0.80.",
+        "compression_reference": "C_t = median(TR_(t-20)..TR_(t-1)); B_t = median(TR_(t-120)..TR_(t-21)).",
+        "directional_close_condition": "Close-location value (close-low)/(high-low) >= 0.75, close > open, and close > previous close.",
+        "expansion_condition": "TR_t >= 1.50 * C_t.",
+        "prohibited_features": [
+          "Donchian or rolling channel breakout trigger",
+          "EMA reclaim or EMA stack",
+          "MACD",
+          "RSI",
+          "ROC",
+          "post-result added filters"
+        ],
+        "regime_condition": "The pinned SDE regime labeler must return BULL at the current closed 15m decision time.",
+        "signal": "All compression, expansion, directional-close and regime conditions are true on the same closed 15m candle.",
+        "true_range": "TR_t = max(high_t-low_t, abs(high_t-close_(t-1)), abs(low_t-close_(t-1)))."
+      },
+      "version": "1.0.0",
+      "working_name": "Bull Volatility Compression-Release Continuation"
+    },
+    {
+      "direction": "SHORT",
+      "entry_and_exit": {
+        "entry": "Next contiguous 15m candle open after the continuation trigger.",
+        "maximum_holding_bars": 32,
+        "overlap": "One position at a time; ignore a new signal while the previous position is unresolved.",
+        "stop": "H_pullback.price + 0.25 * Wilder ATR14(1h) from the latest fully closed 1h candle.",
+        "target": "Fixed 2R from actual next-open entry and frozen stop."
+      },
+      "failure_conditions": [
+        "No signal unless both lower-high and lower-low pivot sequences are confirmed causally.",
+        "No signal if the 4h regime label is not BEAR.",
+        "No signal if the 15m close is not strictly below L_base.price.",
+        "If the rule reduces to an EMA pullback or Donchian breakout, reject as a duplicate."
+      ],
+      "hypothesis_id": "SPL_BEAR_01",
+      "novelty_status": "CONDITIONALLY_DISTINCT",
+      "regime": "BEAR",
+      "rule": {
+        "continuation_trigger": "A fully closed 15m candle closes below L_base.price and closes below its own open.",
+        "pivot_definition": "A 1h swing high at index i is confirmed only when high_i is strictly greater than highs at i-2, i-1, i+1, i+2; swing low is the strict inverse. A pivot is usable only after the two right-hand 1h candles are closed.",
+        "prohibited_features": [
+          "EMA20/50/200 reclaim or pullback bands",
+          "Donchian channel or rolling-N-bar breakout",
+          "RSI",
+          "MACD",
+          "wick-sweep/liquidity-sweep trigger",
+          "post-result added filters"
+        ],
+        "regime_condition": "The pinned SDE regime labeler must return BEAR at the current closed 15m decision time.",
+        "structure_condition": "At signal time, let H_prev and H_pullback be the latest two confirmed 1h swing highs, and L_prev and L_base the latest two confirmed swing lows. Require H_pullback.index > L_base.index, H_pullback.price < H_prev.price, and L_base.price < L_prev.price."
+      },
+      "version": "1.0.0",
+      "working_name": "Bear Structural Pullback Continuation"
+    },
+    {
+      "direction": "LONG_OR_SHORT",
+      "entry_and_exit": {
+        "entry": "Next contiguous 15m candle open.",
+        "long_stop": "Signal candle low - 0.25 * Wilder ATR14(15m).",
+        "maximum_holding_bars": 32,
+        "overlap": "One position at a time; ignore a new signal while the previous position is unresolved.",
+        "short_stop": "Signal candle high + 0.25 * Wilder ATR14(15m).",
+        "target": "The frozen 1h range midpoint; if midpoint is not favourable from actual next-open entry, emit no candidate."
+      },
+      "failure_conditions": [
+        "No signal if the 4h regime label is not RANGE.",
+        "No signal if range width ratio is outside [2.0, 8.0].",
+        "No signal if the candle sweeps outside the range boundary.",
+        "No signal if close-location or ATR inputs are unavailable.",
+        "If the rule requires a sweep/reclaim, Bollinger or RSI/MFI, reject as a duplicate."
+      ],
+      "hypothesis_id": "RCL_RANGE_01",
+      "novelty_status": "CONDITIONALLY_DISTINCT_HIGH_OVERLAP",
+      "regime": "RANGE",
+      "rule": {
+        "collision": "If both long and short conditions are true on the same candle, emit no candidate.",
+        "lower_edge_long": "Require 0 <= low_t-range_low <= 0.15*ATR14(15m), low_t >= range_low (no sweep), close_t >= range_low+0.10*ATR14(15m), and close-location >= 0.75.",
+        "prohibited_features": [
+          "Bollinger bands or band re-entry",
+          "Wick sweep or liquidity-sweep/reclaim",
+          "RSI or MFI reversal confirmation",
+          "Range V2 two-sided sweep/reclaim mechanism",
+          "post-result added filters"
+        ],
+        "range_definition": "At each 15m decision time, use the last 20 fully closed 1h candles only. range_high=max(high), range_low=min(low), midpoint=(range_high+range_low)/2.",
+        "range_width_condition": "2.0 <= (range_high-range_low)/Wilder_ATR14(1h) <= 8.0.",
+        "regime_condition": "The pinned SDE regime labeler must return RANGE at the current closed 15m decision time.",
+        "upper_edge_short": "Require 0 <= range_high-high_t <= 0.15*ATR14(15m), high_t <= range_high (no sweep), close_t <= range_high-0.10*ATR14(15m), and close-location <= 0.25."
+      },
+      "version": "1.0.0",
+      "working_name": "Range Close-Location Edge Rejection"
+    }
+  ],
+  "pre_scoring_commit_required": true,
+  "preregistration_version": "hes-sde-preregistration-v1.0.0",
+  "schema": "hes.sde_hypothesis_preregistration.v1",
+  "scoring_status": {
+    "2025_2026_historical_data": "LOCKED_NOT_USED",
+    "data_window": "2021-03-01 through 2024-12-31 UTC",
+    "historical_discovery_scoring": "AUTHORIZED_AFTER_THIS_PR_COMMIT_ONLY",
+    "paper_or_live_execution": "NOT_AUTHORIZED",
+    "prospective_final_validation": "NOT_STARTED"
+  },
+  "status": "FROZEN_RESEARCH_ONLY_PRE_REGISTRATION"
+}
