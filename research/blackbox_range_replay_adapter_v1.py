@@ -175,6 +175,7 @@ def build_blackbox_range_v2_adapter(
             }
             cache_key = (observed_epoch, hashes["15m"], hashes["1h"], hashes["4h"])
             cached = evaluation_cache.get(cache_key) if evaluation_cache is not None else None
+            newly_evaluated = cached is None
             if cached is None:
                 candidate = evaluate_range_strategy(
                     source="gateio_public_spot", symbol="BTC_USDT", timeframe="15m",
@@ -214,7 +215,7 @@ def build_blackbox_range_v2_adapter(
                 })
                 continue
 
-            if discovery_sink is not None:
+            if discovery_sink is not None and newly_evaluated:
                 observed_at = datetime.fromtimestamp(observed_epoch, tz=timezone.utc).isoformat()
                 snapshot_row = {
                     "schema": "hes_blackbox_range_feature_snapshot_v1",
