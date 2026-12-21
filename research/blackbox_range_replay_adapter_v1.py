@@ -30,7 +30,7 @@ def _bars(rows: Sequence[Mapping[str, Any]], timeframe: str) -> list[OHLCVBar]:
         stamp = row.get("open_time", row.get("timestamp"))
         if isinstance(stamp, bool) or not isinstance(stamp, int):
             raise ValueError("RANGE_REPLAY_TIMESTAMP_INVALID")
-        if row.get("closed") is not True or row.get("source") not in ("gateio_public_spot", "gateio_public_spot"):
+        if row.get("closed") is not True or row.get("source") != "gateio_public_spot":
             raise ValueError("RANGE_REPLAY_CLOSED_GATEIO_CANDLE_REQUIRED")
         if row.get("symbol") != "BTC_USDT" or row.get("timeframe") != timeframe:
             raise ValueError("RANGE_REPLAY_DATA_SCOPE_MISMATCH")
@@ -75,16 +75,17 @@ def _resolve_long(entry: float, stop: float, target: float, future: Sequence[OHL
     for bar in future[:MAX_HOLD_BARS]:
         if bar.low <= stop:
             return {"status": "RESOLVED", "exit_reason": "STOP", "exit_price": min(bar.open, stop),
-                    "exit_time": bar.timestamp + 900}
+                    "exit_event_time": bar.timestamp, "exit_time": bar.timestamp + 900}
         if bar.high >= target:
             return {"status": "RESOLVED", "exit_reason": "TARGET", "exit_price": target,
-                    "exit_time": bar.timestamp + 900}
+                    "exit_event_time": bar.timestamp, "exit_time": bar.timestamp + 900}
     if len(future) >= MAX_HOLD_BARS:
         last = future[MAX_HOLD_BARS - 1]
         return {"status": "RESOLVED", "exit_reason": "TIME", "exit_price": last.close,
-                "exit_time": last.timestamp + 900}
+                "exit_event_time": last.timestamp, "exit_time": last.timestamp + 900}
     return {"status": "CENSORED", "exit_reason": "INSUFFICIENT_FUTURE_BARS",
-            "exit_price": None, "exit_time": future[-1].timestamp + 900 if future else None}
+            "exit_price": None, "exit_event_time": future[-1].timestamp if future else None,
+            "exit_time": future[-1].timestamp + 900 if future else None}
 
 
 def build_blackbox_range_v2_adapter(
@@ -120,6 +121,8 @@ def build_blackbox_range_v2_adapter(
         for i in range(len(b15)):
             bar = b15[i]
             observed_epoch = bar.timestamp + 900
+            if observed_epoch >= split.end_open_time_exclusive:
+                continue
             n1 = bisect.bisect_right(h1_close, observed_epoch)
             n4 = bisect.bisect_right(h4_close, observed_epoch)
             if i + 1 < 220 or n1 < 220 or n4 < 220:
@@ -220,7 +223,7 @@ def build_blackbox_range_v2_adapter(
                     "input_window_sha256": hashes,
                 },
                 {
-                    "event_type": outcome["status"], "event_time": outcome["exit_time"],
+                    "event_type": outcome["status"], "event_time": outcome["exit_event_time"],
                     "exit_reason": outcome["exit_reason"], "gross_r": gross_r,
                     "cost_sensitivity": sensitivity,
                     "costs_verified": False, "input_window_sha256": hashes,
