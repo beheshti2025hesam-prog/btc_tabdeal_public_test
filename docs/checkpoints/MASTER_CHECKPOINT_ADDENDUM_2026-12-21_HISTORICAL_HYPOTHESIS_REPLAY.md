@@ -75,3 +75,8 @@ The shared Range adapter now optionally captures canonical, outcome-free feature
 - Added reusable `scripts/run_shared_historical_hypothesis_replay_v1.py`. It enforces exact 2021-2023 row counts and first/last timestamps, runs SDE hypotheses, captures Range feature snapshots from 2021-2022, discovers RANGE motifs without outcomes, then screens frozen motifs on 2023. Range uses explicit stride-4 coarse screening, full 15m context for causal warmup, exact outcome-window hashes, deterministic Candidate/Entry/Outcome links, and shared window-evaluation caching across motifs.
 - Exact-head focused CI at code commit `ccf1a0a2f62380ce179895efe9983de281c39cfc`, run `50886690244`: 27 passed in 0.18s; all six Python modules/scripts compiled.
 - New bounded coarse Range + SDE runner started on the VPS as background job `job_83c904b6bfdb`. It copies only 2021-2023 prefixes and explicitly does not read 2024 or 2025. Results are pending until the job completes and its full summary is checked.
+
+
+### SDE NO_TRADE root-cause split
+
+A reason-only adapter refinement was replayed on the same authorized 2021-2023 4h development prefix; frozen signal functions were not changed. For Bull Volatility, Bear Volatility and Range Volume Profile, the former combined `REGIME_OR_WARMUP` reason is now separated into true 55-bar label warmup, warmed-up regime mismatch (with exact label), and signal/ATR warmup. Across the three ledgers, 2,839 observations were TRANSITION and only 54 were insufficient 55-bar warmup. Therefore the dominant bottleneck is regime suitability, not missing warmup data. Keep this diagnostic separate from any future policy change; do not relax gates just to create more trades.
