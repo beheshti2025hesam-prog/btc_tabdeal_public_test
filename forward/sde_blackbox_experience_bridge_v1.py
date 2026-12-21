@@ -258,6 +258,72 @@ def preview_sde_wave02_experiences(
     return events, summary
 
 
+
+def summarize_persisted_sde_research_memory(data_root: str | Path) -> dict[str, Any]:
+    """Read the persisted SDE slice for observability only; never feed training/tournament.
+
+    Canonical HES experience collection remains sourced from its seven allowlisted
+    source journals. This separate view proves whether SDE research references are
+    present in Blackbox's append-only memory without promoting them into that stream.
+    """
+    from .sealed_jsonl_segments_v1 import has_sealed_segments, read_jsonl_records
+
+    root = Path(data_root).resolve()
+    memory_path = root / "data" / "forward" / "blackbox_experience_memory_v1.jsonl"
+    if not memory_path.exists() and not has_sealed_segments(memory_path):
+        rows: list[dict[str, Any]] = []
+    else:
+        rows = read_jsonl_records(memory_path)
+
+    sde_rows = [row for row in rows if row.get("research_origin") == "SDE_WAVE_02"]
+    split_counts: dict[str, int] = {}
+    hypothesis_counts: dict[str, int] = {}
+    for index, row in enumerate(sde_rows, 1):
+        if row.get("schema") != "hes_blackbox_experience_event_v1":
+            raise ValueError(f"SDE_MEMORY_SCHEMA_INVALID:{index}")
+        if row.get("experience_type") != "FAMILY_RESEARCH":
+            raise ValueError(f"SDE_MEMORY_EXPERIENCE_TYPE_INVALID:{index}")
+        required_false = (
+            "research_eligible", "training_eligible", "matured",
+            "provenance_complete", "costs_verified", "counterfactual",
+        )
+        if any(row.get(key) is not False for key in required_false):
+            raise ValueError(f"SDE_MEMORY_ELIGIBILITY_ESCALATION:{index}")
+        if row.get("net_r") is not None or row.get("outcome_class") is not None:
+            raise ValueError(f"SDE_MEMORY_OUTCOME_LABEL_FORBIDDEN:{index}")
+        if row.get("research_split") not in ("development_2021_2023", "exploratory_2024"):
+            raise ValueError(f"SDE_MEMORY_SPLIT_INVALID:{index}")
+        hypothesis = row.get("research_hypothesis_id")
+        if hypothesis not in ("BULL-VOLATILITY-01", "BEAR-VOLATILITY-01", "RANGE-VOLUME-PROFILE-01"):
+            raise ValueError(f"SDE_MEMORY_HYPOTHESIS_INVALID:{index}")
+        for key in (
+            "research_event_sha256", "research_preregistration_sha256",
+            "research_data_manifest_sha256", "research_evaluator_sha256",
+            "research_regime_policy_sha256", "source_sha256",
+        ):
+            value = row.get(key)
+            if not isinstance(value, str) or len(value) != 64 or any(
+                char not in "0123456789abcdef" for char in value
+            ):
+                raise ValueError(f"SDE_MEMORY_PROVENANCE_INVALID:{index}:{key}")
+        split_counts[row["research_split"]] = split_counts.get(row["research_split"], 0) + 1
+        hypothesis_counts[hypothesis] = hypothesis_counts.get(hypothesis, 0) + 1
+
+    return {
+        "schema": "hes.sde_blackbox_persisted_memory_audit_v1",
+        "status": "VERIFIED_RESEARCH_ONLY" if sde_rows else "NO_SDE_RESEARCH_EXPERIENCES",
+        "events": len(sde_rows),
+        "split_counts": split_counts,
+        "hypothesis_counts": hypothesis_counts,
+        "training_eligible": 0,
+        "research_eligible": 0,
+        "decision_authority": False,
+        "paper_activation": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+        "consumed_by_canonical_training_stream": False,
+    }
+
 def append_sde_wave02_experiences(
     repository_root: str | Path,
     memory_path: str | Path,
