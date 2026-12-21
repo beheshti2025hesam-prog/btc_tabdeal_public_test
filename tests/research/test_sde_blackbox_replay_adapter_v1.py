@@ -45,3 +45,20 @@ def test_sde_adapter_reuses_only_frozen_wave02_hypothesis_ids():
     assert set(HYP) == {
         "BULL-VOLATILITY-01", "BEAR-VOLATILITY-01", "RANGE-VOLUME-PROFILE-01",
     }
+
+
+def test_sde_adapter_emits_full_no_trade_funnel_inside_split():
+    rows = _rows(100)
+    adapter = build_sde_wave02_adapter(authorized_context_rows=rows)
+    end = rows[-1]["open_time"] + TF
+    split = ChronologicalSplit("dev", rows[0]["open_time"], end, "DEVELOPMENT", 0)
+    hypothesis = {
+        "adapter_id": "sde_wave02_v2",
+        "definition": {"sde_hypothesis_id": "BULL-VOLATILITY-01"},
+    }
+    events = adapter(rows, hypothesis, split)
+    assert events
+    assert any(event["event_type"] == "NO_TRADE" for event in events)
+    assert all(event["event_time"] < end for event in events)
+    assert all(event.get("decision_window_sha256") for event in events)
+    assert [event["event_time"] for event in events] == sorted(event["event_time"] for event in events)
