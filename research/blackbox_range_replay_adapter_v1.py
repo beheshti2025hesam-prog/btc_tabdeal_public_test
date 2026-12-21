@@ -10,7 +10,7 @@ from __future__ import annotations
 import bisect
 from datetime import datetime, timezone
 import math
-from typing import Any, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 from forward.range_strategy_engine_v2 import MAX_HTF_EMA50_SLOPE_ATR, CostModel, evaluate_range_strategy
 from forward.range_strategy_diagnostics_v1 import diagnose_range_candidate
@@ -114,7 +114,7 @@ def build_blackbox_range_v2_adapter(
     *, bars_1h_rows: Sequence[Mapping[str, Any]],
     bars_4h_rows: Sequence[Mapping[str, Any]],
     cost_scenarios_bps: Sequence[float] = (20.0, 30.0, 40.0, 50.0),
-    discovery_sink: list[dict[str, Any]] | None = None,
+    discovery_sink: list[dict[str, Any]] | Callable[[dict[str, Any]], None] | None = None,
 ):
     """Return the explicit callback expected by run_historical_replay.
 
@@ -195,7 +195,7 @@ def build_blackbox_range_v2_adapter(
             )
             if discovery_sink is not None:
                 observed_at = datetime.fromtimestamp(observed_epoch, tz=timezone.utc).isoformat()
-                discovery_sink.append({
+                snapshot_row = {
                     "schema": "hes_blackbox_range_feature_snapshot_v1",
                     "event_id": "RANGE-SNAPSHOT-" + canonical_snapshot_id(observed_at, hashes),
                     "observed_at": observed_at,
@@ -218,7 +218,11 @@ def build_blackbox_range_v2_adapter(
                     "cost_model_verified": False,
                     "execution_enabled": False,
                     "orders_placed": False,
-                })
+                }
+                if callable(discovery_sink):
+                    discovery_sink(snapshot_row)
+                else:
+                    discovery_sink.append(snapshot_row)
             if not _motif_matches(features, definition, regime):
                 events.append({
                     "event_type": "NO_TRADE", "event_time": observed_epoch,
