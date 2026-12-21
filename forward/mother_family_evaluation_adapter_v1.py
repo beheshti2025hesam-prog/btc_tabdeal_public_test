@@ -193,11 +193,6 @@ def evaluate_mother_family_results(
         source=CANONICAL_SOURCE, symbol=CANONICAL_SYMBOL,
         timeframe=SETUP_TIMEFRAME, regime=regime,
     )
-    if route.family_id != TREND_BREAKOUT_V2.family_id:
-        trend_route_reason = "TREND_POLICY_NOT_ROUTABLE_IN_CURRENT_REGIME"
-    else:
-        trend_route_reason = None
-
     indicator_candidates = evaluate_indicator_family(
         snapshots["15m"], snapshots["1h"], snapshots["4h"], close=close,
     )
@@ -296,13 +291,10 @@ def evaluate_mother_family_results(
             "parent_policy_route": route.as_dict(),
             "parent_policy_version": route.family_version,
         }
-        if candidate is not None and trend_route_reason:
-            candidate = None
-            variant_evidence["engine_emitted_candidate"] = True
-            variant_evidence["candidate_rejected_by_route"] = True
         if candidate is None:
-            gate = "REGIME" if regime in ("UNKNOWN", "TRANSITION") or trend_route_reason else "SETUP"
-            reason = trend_route_reason or "NO_VARIANT_CANDIDATE_EMITTED"
+            unresolved_regime = regime in ("UNKNOWN", "TRANSITION")
+            gate = "REGIME" if unresolved_regime else "SETUP"
+            reason = "INDICATOR_REGIME_UNRESOLVED" if unresolved_regime else "NO_VARIANT_CANDIDATE_EMITTED"
             results.append(_result(
                 family_id=INDICATOR_FAMILY_ID, family_version=INDICATOR_FAMILY_VERSION,
                 engine_id=ENGINE_ID_INDICATOR, engine_version=INDICATOR_FAMILY_VERSION,
