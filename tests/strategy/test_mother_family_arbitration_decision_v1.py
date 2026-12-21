@@ -159,3 +159,27 @@ def test_candidate_cannot_be_approved_by_unbound_confirmation_or_risk_evidence()
     assert output["decision"]["decision_class"] == "BLOCKED"
     assert "MOTHER_CONFIRMATION_EVIDENCE_NOT_CANDIDATE_BOUND" in output["decision"]["reason_codes"]
     assert "MOTHER_RISK_EVIDENCE_NOT_CANDIDATE_BOUND" in output["decision"]["reason_codes"]
+
+
+@pytest.mark.parametrize(
+    "veto_flags",
+    [
+        [{"malformed": True}],
+        [7],
+        [""],
+        ["HIGH_IMPACT_NEWS", 7],
+    ],
+)
+def test_malformed_news_veto_members_fail_closed(veto_flags):
+    news, confirmation, risk, precision = _gates()
+    news = {"status": "READY", "veto_flags": veto_flags}
+    output = _run(
+        [_result("trend_confirmation", state="CANDIDATE", authorized=True)],
+        (news, confirmation, risk, precision),
+    )
+    decision = output["decision"]
+    assert decision["decision_class"] == "BLOCKED"
+    assert "MOTHER_NEWS_VETO" in decision["reason_codes"]
+    assert "NEWS_VETO_FLAGS_INVALID" in decision["gate_evidence"]["news"]["veto_flags"]
+    assert decision["execution_enabled"] is False
+    assert decision["orders_placed"] is False
