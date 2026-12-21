@@ -20,7 +20,8 @@ def test_real_wave02_artifacts_bridge_and_blackbox_roundtrip_as_ineligible_resea
         "evidence/sde_wave02_v2_final_20261221c/"
         "SDE_WAVE_02_RESULTS_2021_2024_V2.json"
     )
-    if not report.is_file():\n        pytest.skip("Frozen Wave 02 artifacts are hydrated only by the focused bridge workflow")
+    if not report.is_file():
+        pytest.skip("Frozen Wave 02 artifacts are hydrated only by the focused bridge workflow")
 
     events, summary = preview_sde_wave02_experiences(root)
 
