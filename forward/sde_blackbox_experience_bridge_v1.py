@@ -1,0 +1,235 @@
+"""Research-only adapter from frozen SDE Wave 02 journals into Blackbox experience memory.
+
+The adapter produces FAMILY_RESEARCH references only. It never writes a ledger,
+creates strategy candidates, assigns TRAIN/OOS, or grants performance eligibility.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from .blackbox_experience_memory_v1 import build_experience_event
+
+REPORT_SCHEMA = "hes.sde_wave02_evaluation.v2"
+EVENT_SCHEMA = "hes.sde_wave02_event.v2"
+ALLOWED_EVENT_TYPES = {
+    "SIGNAL", "NO_TRADE", "REJECTED", "ENTRY", "OVERLAP_EXCLUDED",
+    "RESOLVED", "CENSORED",
+}
+REGIME_MAP = {
+    "BULL": "BULLISH",
+    "BEAR": "BEARISH",
+    "RANGE": "RANGE",
+    "TRANSITION": "NO_TRADE",
+    "INSUFFICIENT_DATA": "NO_TRADE",
+}
+
+
+def _canonical_sha256(value: Any) -> str:
+    raw = json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _safe_repo_file(root: Path, relative: str) -> Path:
+    candidate = Path(relative)
+    if candidate.is_absolute() or not relative or ".." in candidate.parts:
+        raise ValueError("SDE_SOURCE_PATH_UNSAFE")
+    unresolved = root / candidate
+    current = root
+    for part in candidate.parts:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError("SDE_SOURCE_SYMLINK_FORBIDDEN")
+    resolved = unresolved.resolve(strict=True)
+    try:
+        resolved.relative_to(root)
+    except ValueError:
+        raise ValueError("SDE_SOURCE_ESCAPES_REPOSITORY") from None
+    if not resolved.is_file():
+        raise ValueError("SDE_SOURCE_NOT_REGULAR_FILE")
+    return resolved
+
+
+def _validate_report(report: dict[str, Any]) -> None:
+    if report.get("schema") != REPORT_SCHEMA:
+        raise ValueError("SDE_REPORT_SCHEMA_INVALID")
+    authority = report.get("authority")
+    if not isinstance(authority, dict) or any(
+        authority.get(key) is not False
+        for key in (
+            "candidate_generation_authorized", "decision_authority",
+            "execution_enabled", "orders_placed", "paper_activation",
+            "risk_gate_bypass",
+        )
+    ) or authority.get("research_only") is not True:
+        raise ValueError("SDE_REPORT_AUTHORITY_INVALID")
+    if report.get("costs_unverified") is not True:
+        raise ValueError("SDE_COSTS_MUST_REMAIN_UNVERIFIED")
+    if report.get("rows_2025_read") is not False or report.get("final_2025_authorized") is not False:
+        raise ValueError("SDE_2025_HOLDOUT_BOUNDARY_INVALID")
+    for key in ("data_manifest_sha256", "historical_evaluator_sha256", "policy_sha256", "registry_sha256"):
+        value = report.get(key)
+        if not isinstance(value, str) or len(value) != 64 or any(c not in "0123456789abcdef" for c in value):
+            raise ValueError(f"SDE_REPORT_HASH_INVALID:{key}")
+    if report.get("rows_2021_2024") != 8766:
+        raise ValueError("SDE_REPORT_ROW_COUNT_INVALID")
+
+
+def _event_time(row: dict[str, Any]) -> str:
+    for key in ("signal_time", "regime_decision_time", "entry_timestamp", "exit_timestamp", "resolved_at"):
+        value = row.get(key)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            return datetime.fromtimestamp(value, timezone.utc).isoformat()
+    raise ValueError("SDE_EVENT_TIMESTAMP_MISSING")
+
+
+def _verify_ledger(path: Path, expected_file_sha: str, expected: dict[str, str]) -> list[dict[str, Any]]:
+    if _file_sha256(path) != expected_file_sha:
+        raise ValueError("SDE_LEDGER_FILE_HASH_MISMATCH")
+    rows: list[dict[str, Any]] = []
+    previous = "0" * 64
+    with path.open("r", encoding="utf-8") as stream:
+        for line_no, line in enumerate(stream, 1):
+            if not line.strip():
+                raise ValueError(f"SDE_LEDGER_BLANK_LINE:{line_no}")
+            row = json.loads(line)
+            if not isinstance(row, dict) or row.get("schema") != EVENT_SCHEMA:
+                raise ValueError(f"SDE_LEDGER_EVENT_SCHEMA_INVALID:{line_no}")
+            event_hash = row.get("event_sha256")
+            material = {key: value for key, value in row.items() if key != "event_sha256"}
+            if row.get("previous_event_sha256") != previous or _canonical_sha256(material) != event_hash:
+                raise ValueError(f"SDE_LEDGER_CHAIN_INVALID:{line_no}")
+            if row.get("event_type") not in ALLOWED_EVENT_TYPES:
+                raise ValueError(f"SDE_LEDGER_EVENT_TYPE_INVALID:{line_no}")
+            if any(row.get(key) is not False for key in (
+                "candidate_generation_authorized", "decision_authority",
+                "execution_enabled", "orders_placed", "paper_activation",
+                "risk_gate_bypass",
+            )) or row.get("research_only") is not True:
+                raise ValueError(f"SDE_LEDGER_AUTHORITY_INVALID:{line_no}")
+            for key, value in expected.items():
+                if row.get(key) != value:
+                    raise ValueError(f"SDE_LEDGER_PROVENANCE_MISMATCH:{line_no}:{key}")
+            if row.get("market_regime") not in REGIME_MAP:
+                raise ValueError(f"SDE_LEDGER_REGIME_INVALID:{line_no}")
+            if not isinstance(event_hash, str) or len(event_hash) != 64:
+                raise ValueError(f"SDE_LEDGER_EVENT_HASH_INVALID:{line_no}")
+            previous = event_hash
+            rows.append(row)
+    if not rows:
+        raise ValueError("SDE_LEDGER_EMPTY")
+    return rows
+
+
+def preview_sde_wave02_experiences(
+    repository_root: str | Path,
+    report_relative_path: str = "evidence/sde_wave02_v2_final_20261221c/SDE_WAVE_02_RESULTS_2021_2024_V2.json",
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Verify all six frozen SDE journals and return non-eligible Blackbox memory references.
+
+    This is a read-only preview. The caller must explicitly decide whether to append
+    the returned FAMILY_RESEARCH events to Blackbox experience memory.
+    """
+    root = Path(repository_root).resolve(strict=True)
+    report_path = _safe_repo_file(root, report_relative_path)
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    _validate_report(report)
+    events: list[dict[str, Any]] = []
+    ledger_summaries: list[dict[str, Any]] = []
+    splits = report.get("splits")
+    if not isinstance(splits, dict) or set(splits) != {"development_2021_2023", "exploratory_2024"}:
+        raise ValueError("SDE_REPORT_SPLITS_INVALID")
+    for split_name in sorted(splits):
+        hypotheses = splits[split_name]
+        if not isinstance(hypotheses, dict) or not hypotheses:
+            raise ValueError("SDE_REPORT_HYPOTHESES_MISSING")
+        for hypothesis_id in sorted(hypotheses):
+            item = hypotheses[hypothesis_id]
+            ledger = item.get("ledger")
+            if item.get("ledger_verified") is not True or not isinstance(ledger, dict):
+                raise ValueError("SDE_LEDGER_NOT_VERIFIED")
+            relative = ledger.get("path")
+            path = _safe_repo_file(root, relative)
+            file_sha = ledger.get("ledger_file_sha256")
+            if not isinstance(file_sha, str) or len(file_sha) != 64:
+                raise ValueError("SDE_LEDGER_FILE_HASH_INVALID")
+            expected = {
+                "hypothesis_id": hypothesis_id,
+                "split": split_name,
+                "data_manifest_sha256": report["data_manifest_sha256"],
+                "evaluator_sha256": report["historical_evaluator_sha256"],
+                "regime_policy_sha256": report["policy_sha256"],
+                "preregistration_sha256": item.get("preregistration_sha256"),
+            }
+            if any(not isinstance(value, str) or not value for value in expected.values()):
+                raise ValueError("SDE_LEDGER_EXPECTED_PROVENANCE_MISSING")
+            rows = _verify_ledger(path, file_sha, expected)
+            if len(rows) != ledger.get("events") or rows[-1]["event_sha256"] != ledger.get("final_event_sha256"):
+                raise ValueError("SDE_LEDGER_SUMMARY_MISMATCH")
+            for row in rows:
+                event_type = row["event_type"]
+                event = build_experience_event(
+                    source_ref=relative,
+                    source_sha256=file_sha,
+                    source_event_id=row["event_sha256"],
+                    experience_type="FAMILY_RESEARCH",
+                    observed_at=_event_time(row),
+                    venue="gateio",
+                    market="spot",
+                    symbol="BTC_USDT",
+                    timeframe="4h",
+                    regime=REGIME_MAP[row["market_regime"]],
+                    family_id=hypothesis_id,
+                    direction=row.get("direction"),
+                    gate_decision="NO_TRADE" if event_type in ("NO_TRADE", "REJECTED") else None,
+                    matured=False,
+                    provenance_complete=False,
+                    costs_verified=False,
+                    net_r=None,
+                    counterfactual=False,
+                )
+                event.update({
+                    "research_origin": "SDE_WAVE_02",
+                    "research_split": split_name,
+                    "research_hypothesis_id": hypothesis_id,
+                    "research_event_type": event_type,
+                    "research_event_sha256": row["event_sha256"],
+                    "research_preregistration_sha256": row["preregistration_sha256"],
+                    "research_data_manifest_sha256": row["data_manifest_sha256"],
+                    "research_evaluator_sha256": row["evaluator_sha256"],
+                    "research_regime_policy_sha256": row["regime_policy_sha256"],
+                    "research_eligible": False,
+                    "training_eligible": False,
+                    "eligibility_reason": "SDE_HISTORICAL_RESEARCH_NOT_PAPER_OR_OOS",
+                })
+                events.append(event)
+            ledger_summaries.append({
+                "path": relative, "sha256": file_sha, "events": len(rows),
+                "hypothesis_id": hypothesis_id, "split": split_name,
+            })
+    summary = {
+        "schema": "hes.sde_blackbox_experience_bridge_preview_v1",
+        "source_report": report_relative_path,
+        "source_report_sha256": _file_sha256(report_path),
+        "ledger_count": len(ledger_summaries),
+        "event_count": len(events),
+        "training_eligible_count": sum(row.get("training_eligible") is True for row in events),
+        "research_eligible_count": sum(row.get("research_eligible") is True for row in events),
+        "ledger_summaries": ledger_summaries,
+        "append_performed": False,
+        "paper_activation": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+    return events, summary
