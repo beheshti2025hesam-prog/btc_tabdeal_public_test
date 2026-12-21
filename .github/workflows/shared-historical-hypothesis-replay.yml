@@ -5,13 +5,17 @@ on:
     branches: [integration/shared-historical-hypothesis-replay-v1-20261221]
     paths:
       - "research/historical_hypothesis_replay_v1.py"
+      - "research/blackbox_range_replay_adapter_v1.py"
       - "tests/research/test_historical_hypothesis_replay_v1.py"
+      - "tests/research/test_blackbox_range_replay_adapter_v1.py"
       - ".github/workflows/shared-historical-hypothesis-replay.yml"
   pull_request:
     branches: [integration/blackbox-range-hypothesis-discovery-v1-20261221]
     paths:
       - "research/historical_hypothesis_replay_v1.py"
+      - "research/blackbox_range_replay_adapter_v1.py"
       - "tests/research/test_historical_hypothesis_replay_v1.py"
+      - "tests/research/test_blackbox_range_replay_adapter_v1.py"
       - ".github/workflows/shared-historical-hypothesis-replay.yml"
 
 permissions:
@@ -27,5 +31,5 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install --disable-pip-version-check pytest
-      - run: python -m pytest -q tests/research/test_historical_hypothesis_replay_v1.py
-      - run: python -m py_compile research/historical_hypothesis_replay_v1.py
+      - run: python -m pytest -q tests/research/test_historical_hypothesis_replay_v1.py tests/research/test_blackbox_range_replay_adapter_v1.py
+      - run: python -m py_compile research/historical_hypothesis_replay_v1.py research/blackbox_range_replay_adapter_v1.py
