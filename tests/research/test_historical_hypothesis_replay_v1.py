@@ -136,8 +136,10 @@ def test_replay_logs_no_trade_and_is_idempotent(tmp_path):
     events = [json.loads(line) for line in ledger_path.read_text().splitlines()]
     assert verify_event_chain(events)[0] == 3
     assert all(e["risk_gate_bypass"] is False and e["execution_enabled"] is False for e in events)
-    ledger_path.write_text(ledger_path.read_text() + "{}\\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="REPLAY_EXISTING_LEDGER_HASH_INVALID"):
+    tampered_events = [json.loads(line) for line in ledger_path.read_text().splitlines()]
+    tampered_events[0]["reason_code"] = "TAMPERED_AFTER_COMMIT"
+    ledger_path.write_text("".join(json.dumps(event) + "\\n" for event in tampered_events), encoding="utf-8")
+    with pytest.raises(ValueError, match="REPLAY_LEDGER_EVENT_HASH_MISMATCH"):
         run_historical_replay(
             frozen_hypothesis=hypothesis, rows=rows, manifest=manifest,
             splits=splits, adapters={"blackbox_range_v2": lambda *_: pytest.fail("corrupt ledger must fail closed")},
