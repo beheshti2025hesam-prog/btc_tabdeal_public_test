@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .blackbox_experience_memory_v1 import build_experience_event
+from .blackbox_experience_memory_v1 import append_experience_events, build_experience_event
 
 REPORT_SCHEMA = "hes.sde_wave02_evaluation.v2"
 EVENT_SCHEMA = "hes.sde_wave02_event.v2"
@@ -256,3 +256,30 @@ def preview_sde_wave02_experiences(
         "orders_placed": False,
     }
     return events, summary
+
+
+def append_sde_wave02_experiences(
+    repository_root: str | Path,
+    memory_path: str | Path,
+    *,
+    confirm_research_only: bool = False,
+    report_relative_path: str = "evidence/sde_wave02_v2_final_20261221c/SDE_WAVE_02_RESULTS_2021_2024_V2.json",
+) -> dict[str, Any]:
+    """Explicitly append verified research references; never promotes their eligibility."""
+    if confirm_research_only is not True:
+        raise ValueError("EXPLICIT_RESEARCH_ONLY_CONFIRMATION_REQUIRED")
+    events, summary = preview_sde_wave02_experiences(
+        repository_root, report_relative_path=report_relative_path
+    )
+    append_result = append_experience_events(memory_path, events)
+    return {
+        **summary,
+        "append_performed": True,
+        "append_result": append_result,
+        "memory_path": str(memory_path),
+        "training_eligible_count": 0,
+        "research_eligible_count": 0,
+        "paper_activation": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
