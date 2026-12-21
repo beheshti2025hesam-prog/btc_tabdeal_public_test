@@ -10,7 +10,7 @@ Gate's historical-data documentation states that Spot order-book files are hourl
 
 ## Frozen audit protocol
 
-- Audit one representative BTC_USDT UTC hour in August 2021, April 2022, and December 2024; no full-history download.
+- Audit one representative BTC_USDT UTC hour in August 2021 and April 2022, plus two adjacent hours in December 2024; no full-history download.
 - Preserve source bytes and SHA-256; parse exact source fields and report malformed rows, action/side counts, amount sign anomalies, timestamp unit, duplicate/backstep rates for snapshot fields.
 - Replay the documented side convention as resting-book side: `make` adds and `take` subtracts at the same side/price; compare the reconstructed top-20 asks/bids with snapshots.
 - Use event `begin-id` and `merged` to derive an event's terminal ID (`begin-id + merged - 1`) and compare to snapshot IDs only where the data supports that interpretation. The replay implementation is deliberately explicit and test-covered; do not silently infer semantics from timestamps.

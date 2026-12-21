@@ -47,5 +47,6 @@ def test_frozen_audit_report_keeps_2024_compatibility_blocked():
     assert by_hour['2021080100']['replay']['exact_top20_snapshots'] == 130
     assert by_hour['2022040100']['replay']['exact_top20_snapshots'] == 129
     assert by_hour['2024120100']['replay']['exact_top20_snapshots'] == 2
+    assert by_hour['2024120101']['replay']['exact_top20_snapshots'] == 4
     assert data['decision'] == 'PARTIAL_VALIDATION_2021_2022_2024_BLOCKED'
     assert 'no OFI scoring authorized' in data['gate']

@@ -139,8 +139,8 @@ def main():
     ap.add_argument('--output', type=Path, required=True)
     args = ap.parse_args()
     rows=[]
-    for hour in ('2021080100','2022040100','2024120100'):
-        ep = args.root / ('events' if hour != '2022040100' else 'events_202204') / f'BTC_USDT-{hour}.csv.gz'
+    for hour in ('2021080100','2022040100','2024120100','2024120101'):
+        ep = args.root / ('events_202204' if hour == '2022040100' else 'events') / f'BTC_USDT-{hour}.csv.gz'
         sp = args.root / f'BTC_USDT-{hour}-slice.gz'
         rows.append(audit_hour(hour, ep, sp))
     payload={'schema_version':'SDE_03_DEPTH_AUDIT_V1','scope':'three representative UTC hours only; no full-history acquisition',

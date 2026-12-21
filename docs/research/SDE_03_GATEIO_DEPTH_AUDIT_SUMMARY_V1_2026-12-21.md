@@ -7,8 +7,9 @@
 | 2021-08-01 00:00 | 497,333 | 3,496 | 130/130 | 100.00% | 100.00% | Pass sample |
 | 2022-04-01 00:00 | 270,630 | 3,486 | 129/130 | 100.00% | 99.98% | Partial; 1 quantity mismatch |
 | 2024-12-01 00:00 | 623,285 | 3,274 | 2/130 | 52.98% | 50.17% | Fail; compatibility blocker |
+| 2024-12-01 01:00 | 692,246 | 3,265 | 4/130 | 60.87% | 58.33% | Fail; adjacent hour confirms blocker |
 
-- Source data was fetched from Gate.io's public historical Spot archive; three one-hour samples only. No full-history download.
+- Source data was fetched from Gate.io's public historical Spot archive; four one-hour samples only, including two adjacent 2024 hours. No full-history download.
 - 2021 and 2022 use epoch-second snapshot timestamps; 2024 uses epoch-millisecond snapshot timestamps. Event timestamps remain epoch seconds in these samples.
 - Snapshot `current`, `update`, and `id` contain duplicates/backsteps; they must not be blindly treated as a monotonic event cursor.
 - Strong reconstruction for 2021/2022 required ordering by snapshot/event IDs, using terminal event ID `begin-id + merged - 1`, and applying `make`/`take` on the same side (1=sell/asks, 2=buy/bids). This is consistent with Gate's documented side field.

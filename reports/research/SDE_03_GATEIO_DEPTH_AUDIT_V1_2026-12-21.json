@@ -80,7 +80,7 @@
         },
         "event_id_backsteps": 0,
         "malformed_rows": 2,
-        "negative_amount_rows": 0,
+        "negative_amount_rows": 2,
         "rows": 270630,
         "sides": {
           "1": 155604,
@@ -208,6 +208,75 @@
       },
       "snapshot_file": "BTC_USDT-2024120100-slice.gz",
       "snapshot_sha256": "5f6ce847bce727cdad15b912da6150cf467b6b4cdda5747afea8e3731debb071"
+    },
+    {
+      "event_audit": {
+        "actions": {
+          "make": 325270,
+          "set": 42004,
+          "take": 324972
+        },
+        "event_id_backsteps": 0,
+        "malformed_rows": 0,
+        "negative_amount_rows": 0,
+        "rows": 692246,
+        "sides": {
+          "1": 258852,
+          "2": 433394
+        },
+        "timestamp_max": 1733018400,
+        "timestamp_min": 1733014800,
+        "timestamp_unit": "seconds"
+      },
+      "event_file": "BTC_USDT-2024120101.csv.gz",
+      "event_sha256": "7437f41680da2226b105fb201262ade479552d0303cae27c424807ba6880b9c8",
+      "hour_utc": "2024120101",
+      "initial_set_levels": {
+        "asks": 11010,
+        "bids": 30994
+      },
+      "replay": {
+        "compared_levels": 5200,
+        "exact_match_rate": 0.03076923076923077,
+        "exact_top20_snapshots": 4,
+        "ordering": "snapshot id ascending; update terminal id = begin-id + merged - 1",
+        "price_and_quantity_level_match_rate": 0.5832692307692308,
+        "price_level_match_rate": 0.6086538461538461,
+        "sampled_snapshots": 130,
+        "side_semantics": "make adds and take subtracts on the same side (side 1=sell/asks; side 2=buy/bids)",
+        "unapplied_update_rows": 7509
+      },
+      "snapshot_audit": {
+        "current": {
+          "backsteps": 75,
+          "duplicates": 181,
+          "max": 1733018398354,
+          "median_delta": 1052.0,
+          "min": 1733014803786,
+          "unit": "milliseconds"
+        },
+        "id": {
+          "backsteps": 69,
+          "duplicates": 202,
+          "max": 20716167556,
+          "median_delta": 178.5,
+          "min": 20715510761,
+          "unit": "sequence_or_snapshot_identifier"
+        },
+        "median_ask_levels": 20,
+        "median_bid_levels": 20,
+        "rows": 3265,
+        "update": {
+          "backsteps": 71,
+          "duplicates": 192,
+          "max": 1733018398314,
+          "median_delta": 1058.0,
+          "min": 1733014803778,
+          "unit": "milliseconds"
+        }
+      },
+      "snapshot_file": "BTC_USDT-2024120101-slice.gz",
+      "snapshot_sha256": "c5dfb8201e8d412709f24d2c7d9e5eeeecec82e537c90059443571b224087798"
     }
   ],
   "sample_limit_per_hour": 130,
