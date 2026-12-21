@@ -322,7 +322,7 @@ def main():
     discovery_output.parent.mkdir(parents=True, exist_ok=True)
     with discovery_tmp.open("w", encoding="utf-8") as stream:
         for row in discovery_rows:
-            stream.write(json.dumps(row, sort_keys=True, ensure_ascii=False, allow_nan=False) + "\\n")
+            stream.write(json.dumps(row, sort_keys=True, ensure_ascii=False, allow_nan=False) + "\n")
         stream.flush()
         os.fsync(stream.fileno())
     os.replace(discovery_tmp, discovery_output)
