@@ -116,6 +116,8 @@ const server=http.createServer((req,res)=>{
   assert.ok(mobile.scrollWidth<=mobile.innerWidth+1,JSON.stringify(mobile));
   assert.ok(mobile.panelWidth<=mobile.innerWidth,JSON.stringify(mobile));
   await page.screenshot({path:path.join(root,"artifacts/universal-indicator-dashboard-mobile-rtl.png"),fullPage:true});
+  await page.locator('.section-nav a[data-page="market"]').click();
+  await page.waitForFunction(()=>document.querySelector('[data-page="market"]')?.hidden===false);
   failTechnical=true;await page.click("#technicalRefresh");
   await page.waitForFunction(()=>document.querySelector("#technicalStatus")?.textContent==="BLOCKED");
   assert.ok((await page.locator("#technicalProvenance").textContent()).includes("FAIL CLOSED"));
