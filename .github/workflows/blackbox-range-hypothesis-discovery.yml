@@ -8,6 +8,12 @@ on:
       - "scripts/run_range_strategy_forward_shadow_v2.py"
       - "tests/strategy/test_blackbox_range_hypothesis_discovery_v1.py"
       - ".github/workflows/blackbox-range-hypothesis-discovery.yml"
+      - "docs/research/HISTORICAL_HYPOTHESIS_REPLAY_SIMULATION_PROTOCOL_V1_2026-12-21.md"
+      - "docs/HES_DNA_AND_ROADMAP.md"
+      - "docs/PROJECT_DNA.md"
+      - "docs/strategy/blackbox_learning_cycle_and_tournament_v1.md"
+      - "docs/research/SDE_BLACKBOX_EXPERIENCE_BRIDGE_V1_2026-12-21.md"
+      - "docs/checkpoints/MASTER_CHECKPOINT_ADDENDUM_2026-12-21_HISTORICAL_HYPOTHESIS_REPLAY.md"
   pull_request:
     branches: [integration/sde-blackbox-research-evidence-v1-20261221]
     paths:
@@ -15,6 +21,12 @@ on:
       - "scripts/run_range_strategy_forward_shadow_v2.py"
       - "tests/strategy/test_blackbox_range_hypothesis_discovery_v1.py"
       - ".github/workflows/blackbox-range-hypothesis-discovery.yml"
+      - "docs/research/HISTORICAL_HYPOTHESIS_REPLAY_SIMULATION_PROTOCOL_V1_2026-12-21.md"
+      - "docs/HES_DNA_AND_ROADMAP.md"
+      - "docs/PROJECT_DNA.md"
+      - "docs/strategy/blackbox_learning_cycle_and_tournament_v1.md"
+      - "docs/research/SDE_BLACKBOX_EXPERIENCE_BRIDGE_V1_2026-12-21.md"
+      - "docs/checkpoints/MASTER_CHECKPOINT_ADDENDUM_2026-12-21_HISTORICAL_HYPOTHESIS_REPLAY.md"
 
 permissions:
   contents: read
