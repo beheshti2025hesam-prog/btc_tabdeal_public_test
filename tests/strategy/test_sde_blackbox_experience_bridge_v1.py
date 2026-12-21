@@ -204,3 +204,19 @@ def test_append_requires_explicit_opt_in_and_is_idempotent(tmp_path):
     assert all(row["experience_type"] == "FAMILY_RESEARCH" for row in rows)
     assert all(row["training_eligible"] is False for row in rows)
     assert all(row["costs_verified"] is False for row in rows)
+
+
+
+def test_explicit_append_rejects_paths_outside_repository_and_source_overwrite(tmp_path):
+    _fixture(tmp_path)
+    outside = tmp_path.parent / "outside-memory.jsonl"
+    with pytest.raises(ValueError, match="BLACKBOX_MEMORY_PATH_OUTSIDE_REPOSITORY"):
+        append_sde_wave02_experiences(
+            tmp_path, outside, confirm_research_only=True
+        )
+
+    report = tmp_path / "evidence/sde_wave02_v2_final_20261221c/SDE_WAVE_02_RESULTS_2021_2024_V2.json"
+    with pytest.raises(ValueError, match="BLACKBOX_MEMORY_PATH_OVERLAPS_SDE_SOURCE"):
+        append_sde_wave02_experiences(
+            tmp_path, report, confirm_research_only=True
+        )
