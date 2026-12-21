@@ -87,7 +87,8 @@ def test_range_adapter_emits_regime_bound_no_trade_events_with_real_candle_windo
         family_id="range_mean_reversion", family_version="hes-range-mean-reversion-v2.0.0-research",
         policy_version="2.0.0-research",
     )
-    monkeypatch.setattr(adapter_module, "evaluate_range_strategy", lambda **_: fake_candidate)
+    engine_calls = []
+    monkeypatch.setattr(adapter_module, "evaluate_range_strategy", lambda **_: (engine_calls.append(1) or fake_candidate))
     monkeypatch.setattr(adapter_module, "diagnose_range_candidate", lambda *_: {
         "status": "COMPLETE",
         "checks": {
@@ -97,8 +98,10 @@ def test_range_adapter_emits_regime_bound_no_trade_events_with_real_candle_windo
         },
     })
     discovery_rows = []
+    evaluation_cache = {}
     callback = build_blackbox_range_v2_adapter(
         bars_1h_rows=rows1h, bars_4h_rows=rows4h, discovery_sink=discovery_rows,
+        evaluation_cache=evaluation_cache,
     )
     split = SimpleNamespace(end_open_time_exclusive=observed + 10_000)
     hypothesis = {"adapter_id": "blackbox_range_v2", "feature_definition": {
@@ -117,6 +120,13 @@ def test_range_adapter_emits_regime_bound_no_trade_events_with_real_candle_windo
     assert all(row["training_eligible"] is False and row["execution_enabled"] is False for row in discovery_rows)
     assert all(row["input_window_sha256"].keys() == {"15m", "1h", "4h"} for row in discovery_rows)
     assert all("net_r" not in row and "outcome" not in row for row in discovery_rows)
+    assert len(engine_calls) == 3
+    second_hypothesis = {"adapter_id": "blackbox_range_v2", "feature_definition": {
+        "regime": "RANGE", "feature": "choppiness_14", "bucket": "Q3",
+        "quantile_cutoffs_frozen_on_discovery_window": [40.0, 50.0, 60.0],
+    }}
+    callback(rows15, second_hypothesis, split)
+    assert len(engine_calls) == 3
 
 
 def test_range_replay_coarse_stride_is_explicit_and_bounded():
