@@ -1,0 +1,23 @@
+name: SDE-04 Funding Crowding Research Tests
+on:
+  pull_request:
+    paths:
+      - 'research/sde04/**'
+      - 'scripts/run_sde04_funding_crowding_v1.py'
+      - 'tests/research/test_sde04_funding_crowding_v1.py'
+      - 'requirements-research-sde04.txt'
+      - 'docs/research/SDE04_FUNDING_CROWDING_PREREGISTRATION_V1_2026-12-21.md'
+  push:
+    branches:
+      - 'research/sde04-funding-context-v1-20261221'
+jobs:
+  focused-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-python@0a5c61591373683505ea898e09a3ea4f39ef2b9c # v5.0.0
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -r requirements-research-sde04.txt
+      - run: python -m pytest -q tests/research/test_sde04_funding_crowding_v1.py

@@ -1,0 +1,125 @@
+{
+  "schema": "hes_sde04_gap_repair_archives_v1",
+  "months": [
+    {
+      "month": "202305",
+      "file": "candlesticks_1m_202305.csv.gz",
+      "url": "https://download.gatedata.org/futures_usdt/candlesticks_1m/202305/BTC_USDT-202305.csv.gz",
+      "sha256": "2e03e52402d6df7b6671ce84d27469acad73f83e1380cec9152fa8fbbaa8cc36",
+      "bytes": 636612,
+      "rows": 44593,
+      "first": [
+        "1682899200",
+        "802180",
+        "29238.4",
+        "29239.9",
+        "29213.4",
+        "29224.1"
+      ],
+      "last": [
+        "1685577540",
+        "165693",
+        "27195.1",
+        "27199.8",
+        "27194.8",
+        "27194.8"
+      ]
+    },
+    {
+      "month": "202501",
+      "file": "candlesticks_1m_202501.csv.gz",
+      "url": "https://download.gatedata.org/futures_usdt/candlesticks_1m/202501/BTC_USDT-202501.csv.gz",
+      "sha256": "b606be25b801c6da4128109027cb014ec80cd90e04e82cc932f4ee78ed988fe8",
+      "bytes": 741693,
+      "rows": 44618,
+      "first": [
+        "1735689600",
+        "97614",
+        "93597.7",
+        "93597.7",
+        "93513.6",
+        "93550"
+      ],
+      "last": [
+        "1738367940",
+        "25789",
+        "102406.7",
+        "102406.8",
+        "102375.8",
+        "102406.8"
+      ]
+    },
+    {
+      "month": "202504",
+      "file": "candlesticks_1m_202504.csv.gz",
+      "url": "https://download.gatedata.org/futures_usdt/candlesticks_1m/202504/BTC_USDT-202504.csv.gz",
+      "sha256": "a3d1ccb5f2105f1c95efe55b807c9ffc06191abcfb720fef18e27af24e55038c",
+      "bytes": 712160,
+      "rows": 43163,
+      "first": [
+        "1743465600",
+        "126946",
+        "82466.4",
+        "82527.5",
+        "82446.7",
+        "82517.7"
+      ],
+      "last": [
+        "1746057540",
+        "95013",
+        "94128.5",
+        "94161.6",
+        "94125.2",
+        "94159.4"
+      ]
+    },
+    {
+      "month": "202510",
+      "file": "candlesticks_1m_202510.csv.gz",
+      "url": "https://download.gatedata.org/futures_usdt/candlesticks_1m/202510/BTC_USDT-202510.csv.gz",
+      "sha256": "1b475c173f44373c12e140bf73b8c573240839da8105a6dbc9619b6c481b693c",
+      "bytes": 759048,
+      "rows": 44631,
+      "first": [
+        "1759276800",
+        "345630",
+        "114032.9",
+        "114046.9",
+        "113993",
+        "113993"
+      ],
+      "last": [
+        "1761955140",
+        "34862",
+        "109540.3",
+        "109540.3",
+        "109540.2",
+        "109540.2"
+      ]
+    },
+    {
+      "month": "202605",
+      "file": "candlesticks_1m_202605.csv.gz",
+      "url": "https://download.gatedata.org/futures_usdt/candlesticks_1m/202605/BTC_USDT-202605.csv.gz",
+      "sha256": "667dddd17f857459cd6ac5652022b19a9749a7eafe85f9a0f0a4f754b309c412",
+      "bytes": 714906,
+      "rows": 44627,
+      "first": [
+        "1777593600",
+        "270423",
+        "76335",
+        "76335.9",
+        "76273.3",
+        "76303.5"
+      ],
+      "last": [
+        "1780271940",
+        "147779",
+        "73648.7",
+        "73648.8",
+        "73617.2",
+        "73630.4"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+--- original_r3/btc_regime_backtest_v2.py
++++ sde04/shared_r3_futures_simulator_v2.py
+@@ -217 +217,3 @@
+-                           notional=pos["notional"], risk=pos["risk"]))
++                           notional=pos["notional"], risk=pos["risk"],
++                           candidate_id=pos.get("candidate_id"), signal_time=pos.get("signal_time"),
++                           entry_time=pos.get("entry_time")))
+@@ -269 +271,4 @@
+-                                   last_funding=idx[i])
++                                   last_funding=idx[i],
++                                   candidate_id=custom.get("candidate_id") if custom is not None else None,
++                                   signal_time=custom.get("signal_time") if custom is not None else None,
++                                   entry_time=idx[i])
