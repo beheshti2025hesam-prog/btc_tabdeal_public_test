@@ -1,0 +1,57 @@
+{
+  "cross_timeframe_aggregation": {
+    "mismatch_count": 0,
+    "status": "PASS",
+    "verified_1h_groups": 43824,
+    "verified_4h_groups": 10956
+  },
+  "dataset_window_utc": {
+    "end_exclusive_utc": "2026-01-01T00:00:00Z",
+    "start_utc": "2021-01-01T00:00:00Z"
+  },
+  "discovery_window_utc": [
+    "2021-01-01T00:00:00Z",
+    "2025-01-01T00:00:00Z"
+  ],
+  "execution_enabled": false,
+  "files": [
+    {
+      "discovery_rows_2021_2024": 140256,
+      "first_open_time": 1609459200,
+      "last_open_time": 1767224700,
+      "rows": 175296,
+      "sha256": "f19f98f929791a3c4e3bb975a7388099aa57f0c436a254d580ffb3976f7c30b0",
+      "status": "PASS",
+      "timeframe": "15m"
+    },
+    {
+      "discovery_rows_2021_2024": 35064,
+      "first_open_time": 1609459200,
+      "last_open_time": 1767222000,
+      "rows": 43824,
+      "sha256": "72f533d6ffda777d3dd63a66fbcb0e61645efaa66af36549e4e56ca4e755a7c3",
+      "status": "PASS",
+      "timeframe": "1h"
+    },
+    {
+      "discovery_rows_2021_2024": 8766,
+      "first_open_time": 1609459200,
+      "last_open_time": 1767211200,
+      "rows": 10956,
+      "sha256": "80d51a713af7457df1500db302690cd050b297aa5053129cfb79dc6f525292ae",
+      "status": "PASS",
+      "timeframe": "4h"
+    }
+  ],
+  "manifest_sha256": "62f9e8303f71f814913a32370be986692f0dc5cdadf8be24ea5b04c92f0ebfab",
+  "mother_decision_authority": false,
+  "orders_placed": false,
+  "paper_activation": false,
+  "production_authority": false,
+  "research_only": true,
+  "schema": "hes.sde_gateio_archive_validation.v1",
+  "status": "PASS",
+  "validated_at_utc": "2026-12-21T07:26:24.527880+00:00",
+  "validator": "scripts/validate_sde_gateio_archive_v1.py",
+  "validator_version": "hes-sde-gateio-archive-validator-v1.0.0"
+}

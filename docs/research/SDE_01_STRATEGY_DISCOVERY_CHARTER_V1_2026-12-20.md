@@ -133,3 +133,32 @@ Use the existing Journal V2 and historical evaluator contracts where compatible;
 ## Current decision
 
 SDE-01 charter and registry are documentation/control-plane foundations only. No new strategy has been scored, no 15x–20x leverage performance has been established, and no production authority is granted.
+
+## Archive verification checkpoint — 2026-12-21
+
+The first SDE implementation step is complete. The read-only validator
+**scripts/validate_sde_gateio_archive_v1.py** verifies the exact frozen archive
+against the charter's pinned manifest SHA-256, checks each JSONL file's SHA,
+row count, first/last candle and closed-candle continuity, validates canonical
+OHLCV fields, and reconstructs every 1h and 4h bar from its 15m source rows.
+
+Verified result:
+- Manifest SHA-256: **62f9e8303f71f814913a32370be986692f0dc5cdadf8be24ea5b04c92f0ebfab** (exact match).
+- 15m: 175,296 rows; file SHA-256 **f19f98f929791a3c4e3bb975a7388099aa57f0c436a254d580ffb3976f7c30b0**.
+- 1h: 43,824 rows; file SHA-256 **72f533d6ffda777d3dd63a66fbcb0e61645efaa66af36549e4e56ca4e755a7c3**.
+- 4h: 10,956 rows; file SHA-256 **80d51a713af7457df1500db302690cd050b297aa5053129cfb79dc6f525292ae**.
+- The 2021–2024 discovery slice contains exactly 140,256 15m, 35,064 1h and 8,766 4h bars.
+- All 43,824 1h and 10,956 4h bars exactly reconcile to their 15m source aggregation within the declared numeric tolerance; zero gaps, duplicates, malformed rows or aggregation mismatches.
+
+Full machine-readable evidence is preserved in
+**reports/research/SDE_01_ARCHIVE_VALIDATION_V1_2026-12-21.json**.
+
+This proves archive integrity and time coverage only. It does not prove that
+2021–2024 is untouched OOS; those years remain previously inspected discovery
+data, and 2024 remains exploratory. No strategy was scored or promoted, and no
+production, Mother, Risk, Paper, deployment or execution authority changed.
+
+**Next SDE step:** implement and independently test a causal bull/bear/range
+regime labeler, frozen without reference to strategy outcomes. Only after its
+causality and known-period sanity checks pass should a structurally new
+hypothesis be preregistered.
