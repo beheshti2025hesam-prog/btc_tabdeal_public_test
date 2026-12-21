@@ -1,0 +1,204 @@
+{
+  "acceptance_status": "DISCOVERY_ONLY",
+  "authority": {
+    "execution_enabled": false,
+    "mother_decision_authority": false,
+    "orders_placed": false,
+    "paper_activation": false,
+    "research_only": true,
+    "risk_gate_bypass": false
+  },
+  "candidate_accounting_complete": true,
+  "candidate_events": 197,
+  "collector_sha256": "ed84a18e9ba59fc65d9db9f1c6491894b95193df71cc47061a63895863265432",
+  "complete_signal_bars_15m": 70169,
+  "cost_results": {
+    "19BPS": {
+      "bootstrap_mean_net_R_95ci": [
+        -0.1024577861981017,
+        0.17494308287747276
+      ],
+      "bootstrap_status": "COMPUTED",
+      "cost": "19BPS",
+      "distinct_entry_months": 23,
+      "exit_reasons": {
+        "gap_sl": 38,
+        "sl": 23,
+        "time": 33,
+        "tp": 62,
+        "tp_gap": 41
+      },
+      "funding_pnl_total": 0.6606395312873262,
+      "gross_negative_pnl_abs": 201.2664998545914,
+      "gross_positive_pnl": 217.2526325689351,
+      "loss_or_zero_count": 86,
+      "mean_net_R": 0.03284500097843384,
+      "profit_factor": 1.0794276877964946,
+      "split": "DEVELOPMENT_2023_2024",
+      "total_net_R": 6.470465192751467,
+      "trades": 197,
+      "win_count": 111,
+      "win_rate": 0.5634517766497462
+    },
+    "32BPS": {
+      "bootstrap_mean_net_R_95ci": [
+        -0.16300851078181736,
+        0.10425073566777245
+      ],
+      "bootstrap_status": "COMPUTED",
+      "cost": "32BPS",
+      "distinct_entry_months": 23,
+      "exit_reasons": {
+        "gap_sl": 38,
+        "sl": 23,
+        "time": 33,
+        "tp": 62,
+        "tp_gap": 41
+      },
+      "funding_pnl_total": 0.646548396678571,
+      "gross_negative_pnl_abs": 210.7768803821141,
+      "gross_positive_pnl": 194.14974040393443,
+      "loss_or_zero_count": 89,
+      "mean_net_R": -0.03326967018970849,
+      "profit_factor": 0.921114972628703,
+      "split": "DEVELOPMENT_2023_2024",
+      "total_net_R": -6.554125027372573,
+      "trades": 197,
+      "win_count": 108,
+      "win_rate": 0.5482233502538071
+    },
+    "40BPS": {
+      "bootstrap_mean_net_R_95ci": [
+        -0.20263698558850568,
+        0.06243651273236918
+      ],
+      "bootstrap_status": "COMPUTED",
+      "cost": "40BPS",
+      "distinct_entry_months": 23,
+      "exit_reasons": {
+        "gap_sl": 38,
+        "sl": 23,
+        "time": 33,
+        "tp": 62,
+        "tp_gap": 41
+      },
+      "funding_pnl_total": 0.6454759234349875,
+      "gross_negative_pnl_abs": 218.54783496726472,
+      "gross_positive_pnl": 182.38249592148586,
+      "loss_or_zero_count": 89,
+      "mean_net_R": -0.07313535654216802,
+      "profit_factor": 0.8345198018035919,
+      "split": "DEVELOPMENT_2023_2024",
+      "total_net_R": -14.4076652388071,
+      "trades": 197,
+      "win_count": 108,
+      "win_rate": 0.5482233502538071
+    }
+  },
+  "decision_events": 4385,
+  "decision_journal": {
+    "file": "decisions.jsonl",
+    "final_event_hash": "4b8a305ee1f98c3c1f69edc0ce88dffac78059e869290d9a8b856b21fe21bf92",
+    "rows": 4385,
+    "sha256": "06fc2344a6af54226407f23abd5f51d7bfd5b198c55a05e656c91797c9bd4486"
+  },
+  "decision_reason_counts": {
+    "CUSUM_DRIFT_WITH_FUNDING_CONTEXT": 197,
+    "CUSUM_OR_ATR_WARMUP": 145,
+    "CUSUM_THRESHOLD_NOT_CROSSED": 4007,
+    "FUNDING_EXTREME_AGAINST_ENTRY": 14,
+    "FUNDING_WARMUP": 10,
+    "NONCONTIGUOUS_4H_BUCKET": 5,
+    "OUTCOME_HORIZON_CROSSES_DATA_GAP_OR_PERIOD_END": 2,
+    "RETURN_SPANS_DATA_GAP": 5
+  },
+  "decision_status_counts": {
+    "CENSORED": 2,
+    "CROWDED_SIDE_VETO": 14,
+    "DATA_GAP_RESET": 5,
+    "NO_TRADE": 4167,
+    "RESOLVED": 197
+  },
+  "development_screen": "REJECTED_FOR_FURTHER_VALIDATION",
+  "engine_warmup_candidates": 0,
+  "execution_cost_evidence_status": "UNVERIFIED",
+  "historical_2025_2026_scored": false,
+  "hypothesis_id": "SDE05_CUSUM_FUNDING_CONTEXT_V1",
+  "net_performance_eligible": false,
+  "normalized_data_manifest_sha256": "bcc0c2d76f83a6060337b07bdcec40d4be290cadea6d1342880e5a81c428542a",
+  "outcome_journals": {
+    "19BPS": {
+      "file": "outcomes_19bps.jsonl",
+      "final_event_hash": "7a94efe7894203b1cbc1a5e45706364fbb4392288e50bb432a81e2d3eb3d0c4a",
+      "rows": 197,
+      "sha256": "035ad61fe3efdc32d58428a84513cb6cbee0869ccb4e5e1a055012ca27380a28"
+    },
+    "32BPS": {
+      "file": "outcomes_32bps.jsonl",
+      "final_event_hash": "819feddaa867aadf2953a77f6342153ebc8c969daee69a1eb220328ff87e29c7",
+      "rows": 197,
+      "sha256": "1d74f1a64899e8fe2ae7480a6919dd8590be6dcdfe0d92360c2ea88c0cffca84"
+    },
+    "40BPS": {
+      "file": "outcomes_40bps.jsonl",
+      "final_event_hash": "6d88a5ae24f627b5e421e78d0d26bb95e7d4cb8f42d231cef85aca807c74392d",
+      "rows": 197,
+      "sha256": "506924a1887674400ad17cc0e44db020cdb5ad57ca8b5958bf68e8de1b17e22f"
+    }
+  },
+  "overlap_excluded_candidates": 0,
+  "period_utc": [
+    "2023-01-01",
+    "2024-12-31"
+  ],
+  "preregistration_sha256": "d03b5a8ed1c58fe37be7c091810e0d5b88b1ce7340ae7b670371f06c3bafa0ac",
+  "provenance": {
+    "data_audit_sha256": "1a3a00ccd3af02afd49ce8a2949c7f4cd9b573e85f1f03483276f45ad11ca0c1",
+    "data_audit_summary": {
+      "common_gap_count": 5,
+      "complete_15m_bars": 70169,
+      "execution_mark_common_rows": 210517,
+      "funding_rows": 2193,
+      "futures_5m_rows": 210527,
+      "mark_5m_rows": 210517,
+      "reconstructed_5m_rows": 0
+    },
+    "normalized_data_manifest_sha256": "bcc0c2d76f83a6060337b07bdcec40d4be290cadea6d1342880e5a81c428542a",
+    "normalized_files": {
+      "funding_applies.csv": {
+        "bytes": 43188,
+        "first_timestamp": "1672531200",
+        "last_timestamp": "1735660800",
+        "rows": 2193,
+        "sha256": "b255303a9de5d6dd94c22a55f9441dc563ae9aa6252014766acad15b223786ea"
+      },
+      "futures_5m.csv": {
+        "bytes": 13483746,
+        "first_timestamp": "1672531200",
+        "last_timestamp": "1735689300",
+        "rows": 210527,
+        "sha256": "782e7c8a42370f835213069d0e190a227adaf432350fb470c7809fec9ab781c7"
+      },
+      "mark_5m.csv": {
+        "bytes": 9833350,
+        "first_timestamp": "1672531200",
+        "last_timestamp": "1735689300",
+        "rows": 210517,
+        "sha256": "8ee8a9f9bfb93a004097d5d9ecda2dc690a4101dd5fce7ca63ad6c95f7eaf883"
+      }
+    },
+    "preregistration_sha256": "d03b5a8ed1c58fe37be7c091810e0d5b88b1ce7340ae7b670371f06c3bafa0ac",
+    "raw_archives_verified": 73
+  },
+  "resolved_trades_32bps": 197,
+  "runner_sha256": "b311dd9d7a46fea9d3dc5d5e1f471c2b9180a7cfcc7985921225c9f541db2b76",
+  "schema": "hes_sde05_cusum_funding_context_dev_report_v1",
+  "signal_bars_4h": 4380,
+  "simulator_sha256": "f014ef2903a09f7997aa95235ec9e8bbe12b2852cbbf9872d921e8f5f5e924c2",
+  "strategy_module_sha256": "1f55646fa3e5827ea8f351f3c77a9eaaa8476307dcce0d128567e6b69e238bfd",
+  "unexplained_simulator_nonfills": 0,
+  "wilson_95_win_rate": [
+    0.47846730016313294,
+    0.6161346814773345
+  ]
+}

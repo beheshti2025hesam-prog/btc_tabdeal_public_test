@@ -1,0 +1,402 @@
+{
+  "common_gap_count": 5,
+  "common_gap_examples": [
+    [
+      1685294700,
+      1685295300,
+      600
+    ],
+    [
+      1686209100,
+      1686209700,
+      600
+    ],
+    [
+      1688486700,
+      1688487300,
+      600
+    ],
+    [
+      1695744300,
+      1695744900,
+      600
+    ],
+    [
+      1712590800,
+      1712593200,
+      2400
+    ]
+  ],
+  "complete_15m_bars": 70169,
+  "continuous_15m_segments": 6,
+  "execution_gap_examples": [
+    [
+      1685294700,
+      1685295300,
+      600
+    ]
+  ],
+  "execution_global_gap_count": 1,
+  "execution_mark_common_rows": 210517,
+  "funding_api_archive_crosscheck": {
+    "exact_rate_matches": 0,
+    "mismatches": 0,
+    "rows": 0,
+    "sha256": null
+  },
+  "funding_interval_counts": {
+    "28800": 2192
+  },
+  "funding_rows": 2193,
+  "funding_timestamp_offset_seconds": {
+    "0": 2193
+  },
+  "futures_5m_rows": 210527,
+  "gap_policy": "No interpolation or forward-fill; 1m gap archives are diagnostic only.",
+  "historical_2025_2026_read": false,
+  "mark_5m_rows": 210517,
+  "mark_gap_examples": [
+    [
+      1685294700,
+      1685295300,
+      600
+    ],
+    [
+      1686209100,
+      1686209700,
+      600
+    ],
+    [
+      1688486700,
+      1688487300,
+      600
+    ],
+    [
+      1695744300,
+      1695744900,
+      600
+    ],
+    [
+      1712590800,
+      1712593200,
+      2400
+    ]
+  ],
+  "mark_global_gap_count": 5,
+  "monthly": [
+    {
+      "expected_5m_rows": 8928,
+      "funding_intervals_seconds": {
+        "28800": 92
+      },
+      "funding_rows": 93,
+      "futures_missing_5m": [],
+      "futures_rows": 8928,
+      "mark_missing_5m": [],
+      "mark_rows": 8928,
+      "month": "202301"
+    },
+    {
+      "expected_5m_rows": 8064,
+      "funding_intervals_seconds": {
+        "28800": 83
+      },
+      "funding_rows": 84,
+      "futures_missing_5m": [],
+      "futures_rows": 8064,
+      "mark_missing_5m": [],
+      "mark_rows": 8064,
+      "month": "202302"
+    },
+    {
+      "expected_5m_rows": 8928,
+      "funding_intervals_seconds": {
+        "28800": 92
+      },
+      "funding_rows": 93,
+      "futures_missing_5m": [],
+      "futures_rows": 8928,
+      "mark_missing_5m": [],
+      "mark_rows": 8928,
+      "month": "202303"
+    },
+    {
+      "expected_5m_rows": 8640,
+      "funding_intervals_seconds": {
+        "28800": 89
+      },
+      "funding_rows": 90,
+      "futures_missing_5m": [],
+      "futures_rows": 8640,
+      "mark_missing_5m": [],
+      "mark_rows": 8640,
+      "month": "202304"
+    },
+    {
+      "expected_5m_rows": 8928,
+      "funding_intervals_seconds": {
+        "28800": 92
+      },
+      "funding_rows": 93,
+      "futures_missing_5m": [
+        1685295000
+      ],
+      "futures_rows": 8927,
+      "mark_missing_5m": [
+        1685295000
+      ],
+      "mark_rows": 8927,
+      "month": "202305"
+    },
+    {
+      "expected_5m_rows": 8640,
+      "funding_intervals_seconds": {
+        "28800": 89
+      },
+      "funding_rows": 90,
+      "futures_missing_5m": [],
+      "futures_rows": 8640,
+      "mark_missing_5m": [
+        1686209400
+      ],
+      "mark_rows": 8639,
+      "month": "202306"
+    },
+    {
+      "expected_5m_rows": 8928,
+      "funding_intervals_seconds": {
+        "28800": 92
+      },
+      "funding_rows": 93,
+      "futures_missing_5m": [],
+      "futures_rows": 8928,
+      "mark_missing_5m": [
+        1688487000
+      ],
+      "mark_rows": 8927,
+      "month": "202307"
+    },
+    {
+      "expected_5m_rows": 8928,
+      "funding_intervals_seconds": {
+        "28800": 92
+      },
+      "funding_rows": 93,
+      "futures_missing_5m": [],
+      "futures_rows": 8928,
+      "mark_missing_5m": [],
+      "mark_rows": 8928,
+      "month": "202308"
+    },
+    {
+      "expected_5m_rows": 8640,
+      "funding_intervals_seconds": {
+        "28800": 89
+      },
+      "funding_rows": 90,
+      "futures_missing_5m": [],
+      "futures_rows": 8640,
+      "mark_missing_5m": [
+        1695744600
+      ],
+      "mark_rows": 8639,
+      "month": "202309"
+    },
+    {
+      "expected_5m_rows": 8928,
+      "funding_intervals_seconds": {
+        "28800": 92
+      },
+      "funding_rows": 93,
+      "futures_missing_5m": [],
+      "futures_rows": 8928,
+      "mark_missing_5m": [],
+      "mark_rows": 8928,
+      "month": "202310"
+    },
+    {
+      "expected_5m_rows": 8640,
+      "funding_intervals_seconds": {
+        "28800": 89
+      },
+      "funding_rows": 90,
+      "futures_missing_5m": [],
+      "futures_rows": 8640,
+      "mark_missing_5m": [],
+      "mark_rows": 8640,
+      "month": "202311"
+    },
+    {
+      "expected_5m_rows": 8928,
+      "funding_intervals_seconds": {
+        "28800": 92
+      },
+      "funding_rows": 93,
+      "futures_missing_5m": [],
+      "futures_rows": 8928,
+      "mark_missing_5m": [],
+      "mark_rows": 8928,
+      "month": "202312"
+    },
+    {
+      "expected_5m_rows": 8928,
+      "funding_intervals_seconds": {
+        "28800": 92
+      },
+      "funding_rows": 93,
+      "futures_missing_5m": [],
+      "futures_rows": 8928,
+      "mark_missing_5m": [],
+      "mark_rows": 8928,
+      "month": "202401"
+    },
+    {
+      "expected_5m_rows": 8352,
+      "funding_intervals_seconds": {
+        "28800": 86
+      },
+      "funding_rows": 87,
+      "futures_missing_5m": [],
+      "futures_rows": 8352,
+      "mark_missing_5m": [],
+      "mark_rows": 8352,
+      "month": "202402"
+    },
+    {
+      "expected_5m_rows": 8928,
+      "funding_intervals_seconds": {
+        "28800": 92
+      },
+      "funding_rows": 93,
+      "futures_missing_5m": [],
+      "futures_rows": 8928,
+      "mark_missing_5m": [],
+      "mark_rows": 8928,
+      "month": "202403"
+    },
+    {
+      "expected_5m_rows": 8640,
+      "funding_intervals_seconds": {
+        "28800": 89
+      },
+      "funding_rows": 90,
+      "futures_missing_5m": [],
+      "futures_rows": 8640,
+      "mark_missing_5m": [
+        1712591100,
+        1712591400,
+        1712591700,
+        1712592000,
+        1712592300,
+        1712592600,
+        1712592900
+      ],
+      "mark_rows": 8633,
+      "month": "202404"
+    },
+    {
+      "expected_5m_rows": 8928,
+      "funding_intervals_seconds": {
+        "28800": 92
+      },
+      "funding_rows": 93,
+      "futures_missing_5m": [],
+      "futures_rows": 8928,
+      "mark_missing_5m": [],
+      "mark_rows": 8928,
+      "month": "202405"
+    },
+    {
+      "expected_5m_rows": 8640,
+      "funding_intervals_seconds": {
+        "28800": 89
+      },
+      "funding_rows": 90,
+      "futures_missing_5m": [],
+      "futures_rows": 8640,
+      "mark_missing_5m": [],
+      "mark_rows": 8640,
+      "month": "202406"
+    },
+    {
+      "expected_5m_rows": 8928,
+      "funding_intervals_seconds": {
+        "28800": 92
+      },
+      "funding_rows": 93,
+      "futures_missing_5m": [],
+      "futures_rows": 8928,
+      "mark_missing_5m": [],
+      "mark_rows": 8928,
+      "month": "202407"
+    },
+    {
+      "expected_5m_rows": 8928,
+      "funding_intervals_seconds": {
+        "28800": 92
+      },
+      "funding_rows": 93,
+      "futures_missing_5m": [],
+      "futures_rows": 8928,
+      "mark_missing_5m": [],
+      "mark_rows": 8928,
+      "month": "202408"
+    },
+    {
+      "expected_5m_rows": 8640,
+      "funding_intervals_seconds": {
+        "28800": 89
+      },
+      "funding_rows": 90,
+      "futures_missing_5m": [],
+      "futures_rows": 8640,
+      "mark_missing_5m": [],
+      "mark_rows": 8640,
+      "month": "202409"
+    },
+    {
+      "expected_5m_rows": 8928,
+      "funding_intervals_seconds": {
+        "28800": 92
+      },
+      "funding_rows": 93,
+      "futures_missing_5m": [],
+      "futures_rows": 8928,
+      "mark_missing_5m": [],
+      "mark_rows": 8928,
+      "month": "202410"
+    },
+    {
+      "expected_5m_rows": 8640,
+      "funding_intervals_seconds": {
+        "28800": 89
+      },
+      "funding_rows": 90,
+      "futures_missing_5m": [],
+      "futures_rows": 8640,
+      "mark_missing_5m": [],
+      "mark_rows": 8640,
+      "month": "202411"
+    },
+    {
+      "expected_5m_rows": 8928,
+      "funding_intervals_seconds": {
+        "28800": 92
+      },
+      "funding_rows": 93,
+      "futures_missing_5m": [],
+      "futures_rows": 8928,
+      "mark_missing_5m": [],
+      "mark_rows": 8928,
+      "month": "202412"
+    }
+  ],
+  "months": 24,
+  "period_utc": [
+    "2023-01-01",
+    "2024-12-31"
+  ],
+  "reconstructed_5m_rows": 0,
+  "schema": "hes.sde05_data_audit_v1",
+  "shortest_segment_15m_bars": 1015
+}
