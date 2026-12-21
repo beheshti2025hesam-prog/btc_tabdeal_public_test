@@ -13,6 +13,8 @@ on:
       - "tests/research/test_blackbox_range_replay_adapter_v1.py"
       - "tests/research/test_sde_blackbox_replay_adapter_v1.py"
       - ".github/workflows/shared-historical-hypothesis-replay.yml"
+      - "docs/research/HISTORICAL_HYPOTHESIS_REPLAY_SIMULATION_PROTOCOL_V1_2026-12-21.md"
+      - "docs/checkpoints/MASTER_CHECKPOINT_ADDENDUM_2026-12-21_HISTORICAL_HYPOTHESIS_REPLAY.md"
   pull_request:
     branches: [integration/blackbox-range-hypothesis-discovery-v1-20261221]
     paths:
