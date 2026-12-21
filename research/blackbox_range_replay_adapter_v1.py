@@ -159,11 +159,15 @@ def build_blackbox_range_v2_adapter(
         if b15_context_index is None:
             selected_indices = list(range(0, len(b15), stride))
         else:
-            selected_indices = [
-                b15_context_index[int(row.get("open_time", row.get("timestamp")))]
-                for row in rows
-            ]
-            selected_indices = [i for i in selected_indices if i % stride == 0]
+            selected_indices = []
+            for row_offset, row in enumerate(rows):
+                if row_offset % stride:
+                    continue
+                stamp = int(row.get("open_time", row.get("timestamp")))
+                index = b15_context_index.get(stamp)
+                if index is None:
+                    raise ValueError("RANGE_REPLAY_SPLIT_ROW_NOT_IN_15M_CONTEXT")
+                selected_indices.append(index)
         b15_open_times = [bar.timestamp for bar in b15]
         split_end_index = bisect.bisect_left(b15_open_times, split.end_open_time_exclusive)
         events: list[dict[str, Any]] = []
