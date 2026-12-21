@@ -101,7 +101,7 @@ def test_range_adapter_emits_regime_bound_no_trade_events_with_real_candle_windo
         bars_1h_rows=rows1h, bars_4h_rows=rows4h, discovery_sink=discovery_rows,
     )
     split = SimpleNamespace(end_open_time_exclusive=observed + 10_000)
-    hypothesis = {"adapter_id": "blackbox_range_v2", "definition": {
+    hypothesis = {"adapter_id": "blackbox_range_v2", "feature_definition": {
         "regime": "RANGE", "feature": "choppiness_14", "bucket": "Q4",
         "quantile_cutoffs_frozen_on_discovery_window": [40.0, 50.0, 60.0],
     }}
