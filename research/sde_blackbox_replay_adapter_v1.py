@@ -47,6 +47,7 @@ def build_sde_wave02_adapter(
     labels = labeler.label(context)
     atr = sde.wilder_atr(context)
     context_times = [sde.ts(row) for row in context]
+    context_index_by_time = {stamp: index for index, stamp in enumerate(context_times)}
 
     def adapter(rows: Sequence[Mapping[str, Any]], hypothesis: Mapping[str, Any], split):
         definition = hypothesis.get("definition", {})
@@ -65,10 +66,9 @@ def build_sde_wave02_adapter(
             stamp = sde.ts(row)
             if stamp >= SEALED_2025_START:
                 raise ValueError("SDE_REPLAY_2025_ROW_FORBIDDEN")
-            try:
-                index = context_times.index(stamp)
-            except ValueError:
-                raise ValueError("SDE_REPLAY_SPLIT_ROW_NOT_IN_AUTHORIZED_CONTEXT") from None
+            index = context_index_by_time.get(stamp)
+            if index is None:
+                raise ValueError("SDE_REPLAY_SPLIT_ROW_NOT_IN_AUTHORIZED_CONTEXT")
             if context[index] != dict(row):
                 raise ValueError("SDE_REPLAY_SPLIT_ROW_CONTEXT_MISMATCH")
             selected_indices.append(index)
