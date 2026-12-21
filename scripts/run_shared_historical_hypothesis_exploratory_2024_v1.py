@@ -18,7 +18,6 @@ import tempfile
 import time
 from typing import Any, Mapping, Sequence
 
-from scripts.run_shared_historical_hypothesis_replay_v1 import _copy_exact_prefix
 
 
 ROW_CAPS_2021_2024 = {"15m": 140_256, "1h": 35_064, "4h": 8_766}
@@ -97,6 +96,8 @@ def main() -> None:
         code_root = Path(__file__).resolve().parents[1]
         if str(code_root) not in sys.path:
             sys.path.insert(0, str(code_root))
+
+        from scripts.run_shared_historical_hypothesis_replay_v1 import _copy_exact_prefix
 
         from forward.blackbox_experience_memory_v1 import discover_canonical_shadow_hypotheses
         from research.historical_hypothesis_replay_v1 import (
