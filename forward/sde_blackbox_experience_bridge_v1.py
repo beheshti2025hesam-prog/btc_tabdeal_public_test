@@ -86,6 +86,20 @@ def _validate_report(report: dict[str, Any]) -> None:
         raise ValueError("SDE_REPORT_ROW_COUNT_INVALID")
 
 
+def _event_regime(row: dict[str, Any]) -> str | None:
+    value = row.get("market_regime")
+    if value is None and isinstance(row.get("candidate_record"), dict):
+        value = row["candidate_record"].get("market_regime")
+    return value
+
+
+def _event_direction(row: dict[str, Any]) -> str | None:
+    value = row.get("direction")
+    if value is None and isinstance(row.get("candidate_record"), dict):
+        value = row["candidate_record"].get("direction")
+    return value
+
+
 def _event_time(row: dict[str, Any]) -> str:
     candidates = [row]
     nested = row.get("candidate_record")
@@ -130,7 +144,7 @@ def _verify_ledger(path: Path, expected_file_sha: str, expected: dict[str, str])
             for key, value in expected.items():
                 if row.get(key) != value:
                     raise ValueError(f"SDE_LEDGER_PROVENANCE_MISMATCH:{line_no}:{key}")
-            if row.get("market_regime") not in REGIME_MAP:
+            if _event_regime(row) not in REGIME_MAP:
                 raise ValueError(f"SDE_LEDGER_REGIME_INVALID:{line_no}")
             if not isinstance(event_hash, str) or len(event_hash) != 64:
                 raise ValueError(f"SDE_LEDGER_EVENT_HASH_INVALID:{line_no}")
@@ -198,9 +212,9 @@ def preview_sde_wave02_experiences(
                     market="spot",
                     symbol="BTC_USDT",
                     timeframe="4h",
-                    regime=REGIME_MAP[row["market_regime"]],
+                    regime=REGIME_MAP[_event_regime(row)],
                     family_id=hypothesis_id,
-                    direction=row.get("direction"),
+                    direction=_event_direction(row),
                     gate_decision="NO_TRADE" if event_type in ("NO_TRADE", "REJECTED") else None,
                     matured=False,
                     provenance_complete=False,
