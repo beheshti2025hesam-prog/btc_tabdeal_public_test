@@ -5,6 +5,8 @@ running this test. Any append is confined to pytest's temporary directory.
 """
 from pathlib import Path
 
+import pytest
+
 from forward.blackbox_experience_memory_v1 import append_experience_events, read_jsonl_records
 from forward.sde_blackbox_experience_bridge_v1 import (
     preview_sde_wave02_experiences,
@@ -18,7 +20,7 @@ def test_real_wave02_artifacts_bridge_and_blackbox_roundtrip_as_ineligible_resea
         "evidence/sde_wave02_v2_final_20261221c/"
         "SDE_WAVE_02_RESULTS_2021_2024_V2.json"
     )
-    assert report.is_file(), "FROZEN_WAVE02_REPORT_NOT_HYDRATED"
+    if not report.is_file():\n        pytest.skip("Frozen Wave 02 artifacts are hydrated only by the focused bridge workflow")
 
     events, summary = preview_sde_wave02_experiences(root)
 
