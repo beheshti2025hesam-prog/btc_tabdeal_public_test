@@ -1,6 +1,6 @@
 # SDE-02 — Gate.io reported trade-side data contract
 
-**Status: aggressor/taker semantics unverified; reported-side-only research may proceed after full data audit.**
+**Status: aggressor/taker semantics remain unverified; the reported-side-only data audit and preregistered discovery experiment are complete. Both hypotheses were rejected.**
 
 ## 1. Source contract
 
@@ -28,9 +28,9 @@ Consequences:
 - Every bar's OHLC and base volume matched the canonical Gate.io 15m candle dataset exactly for the overlapping timestamps.
 - No source files or production datasets were modified.
 
-### 2023-04–2024-12 extension: blocked by duplicate IDs
+### 2023-04–2024-12 extension: audit completed
 
-The new archive extension was downloaded into isolated scratch storage. A complete audit of all 21 monthly files (2023-04 through 2024-12) found 239 repeated deal IDs across four months: 2023-07 (1), 2023-12 (3), 2024-04 (215), and 2024-05 (20). Classification found 238 byte-identical repeated rows and one opposite-side same-trade pair in 2023-07 (same timestamp/price/amount, but side codes 1 and 2). All IDs were monotonic within each file, all repeated-ID groups were adjacent, and there were no malformed rows or non-monotonic ID sequences. The shared aggregator counts repeated rows twice. In a 2024-04-19 10:00–11:00 UTC sample, 7,951 rows contained 215 exact duplicates; four 15m bars exceeded canonical Gate base volume by approximately 0.09–4.32 BTC (up to 3.40%) despite exact OHLC match. Removing the exact repeats made those four sample volumes match canonical Gate candles exactly. The 2023-07 opposite-side pair is retained as one base-volume execution but marked side-ambiguous; its 15m signal bar must be excluded. The deterministic dedupe pipeline has removed the 238 exact repeats and recorded the one opposite-side trade (0.27 BTC) as ambiguous. The 2024-04 sample's four base-volume bars now reconcile exactly after dedupe. The first 15 rebuilt months contain 43,872 bars: 569 deal-derived open/close values differ from canonical candles (high/low match), so the research join will use canonical Gate 15m OHLC exclusively; seven bars also have base-volume reconciliation differences and will be marked `NO_TRADE_SIDE_VOLUME_RECONCILIATION_FAILED`. One bar is marked `NO_TRADE_SIDE_AMBIGUOUS` for the 0.27 BTC trade. The remaining 2024-07–2024-12 aggregation and final combined audit are still pending.
+The complete audit of all 21 monthly files (2023-04 through 2024-12) found 239 repeated deal IDs across four months: 238 byte-identical duplicate rows and one opposite-side same-trade pair in 2023-07. The deterministic dedupe pipeline removed all 238 exact repeats and retained the 0.27 BTC opposite-side execution as side-ambiguous. Across the 21-month extension (61,536 bars), seven bars failed side-volume reconciliation and one bar was marked `NO_TRADE_SIDE_AMBIGUOUS`; these eight bars were excluded from side-feature scoring. There were 569 deal-archive open/close differences against canonical candles and zero high/low differences. Canonical Gate.io 15m OHLC was used exclusively as the price source. The complete 48-month manifest covers 140,256 bars, with 134,584 eligible bars in the 2021-03–2024-12 discovery window. The committed copy is `reports/research/SDE_02_REPORTED_SIDE_DATA_MANIFEST_V1_2026-12-21.json`; manifest SHA-256: `e69e2847e3e0f7874a423534521b233776d1e8b99ee485bedc1882939f61151d`.
 
 ### Diagnostics that do not establish aggressor direction
 
@@ -52,10 +52,15 @@ Full peer-reviewed evidence synthesis and references: `Conduct a focused peer-re
 
 ## 4. Allowed next research path
 
-1. Audit all 21 monthly 2023-04 through 2024-12 archives for duplicate IDs and non-monotonic ID order; deduplicate deterministically by unique deal ID and reconcile 15m volumes against canonical Gate candles. Keep 2025/2026 historical data locked.
-2. If no authoritative role field is available, preregister the reported-side feature as an empirical proxy only. Any continuation and inverse-direction hypotheses must be separate, frozen tests under the existing multiple-testing budget; do not choose a sign after seeing outcomes.
-3. Use the shared PR #708 outcome resolver, exact next-open entries, non-overlap rules, full candidate/NO_TRADE journal, 20/30/32/40/50 bps round-trip cost scenarios, and the locked 10,000-resample month-block bootstrap.
-4. Do not claim true OFI or absorption unless a separate order-book event contract and reconstruction are validated.
-5. No outcome scoring until the exact hypothesis rules, data manifest, cost assumptions, evaluator hash, and statistical policy are frozen.
+1. Data audit and deterministic deduplication are complete; the combined 48-month manifest is frozen.
+2. The two separate continuation/inverse hypotheses were preregistered before scoring and both were tested using the shared historical candidate evaluator.
+3. The full candidate/NO_TRADE journal and all five cost-scenario outcome/exclusion journals are preserved; the 10,000-resample month-block bootstrap and Bonferroni threshold were applied.
+4. Both hypotheses failed: at 40 bps round trip, continuation net win 22.04%, mean net -0.5693R, PF 0.0855; inverse net win 25.47%, mean net -0.5328R, PF 0.1085. Both month-block p-values were 1.0. Neither is promoted.
+5. Do not tune thresholds or add rescue filters to this sample. Do not claim true OFI or absorption without a separate validated order-book event contract.
 
 Research-only. No Mother authority, production changes, Paper activation, execution, or orders.
+
+
+## Discovery result
+
+See `reports/research/SDE_02_REPORTED_SIDE_DISCOVERY_SUMMARY_V1_2026-12-21.md` and the machine-readable result plus compressed journals. Both hypotheses are archived as rejected; no post-result tuning was performed.

@@ -1,0 +1,438 @@
+{
+  "acceptance_targets": {
+    "mean_net_expectancy_positive": true,
+    "minimum_resolved_positions": 100,
+    "net_profit_factor_greater_than": 1.0,
+    "net_win_rate_strictly_greater_than": 0.9,
+    "wilson_95_lower_bound_strictly_greater_than": 0.9
+  },
+  "authority": {
+    "execution_enabled": false,
+    "mother_decision_authority": false,
+    "orders_placed": false,
+    "paper_activation": false,
+    "production_authority": false,
+    "research_only": true
+  },
+  "candidate_and_no_trade_counts": {
+    "RDSI_CONT_01": {
+      "candidates": 3932,
+      "no_trade": 130660,
+      "no_trade_reasons": {
+        "NO_TRADE_BELOW_IMBALANCE_THRESHOLD": 103063,
+        "NO_TRADE_DAILY_CAP": 27589,
+        "NO_TRADE_SIDE_AMBIGUOUS": 1,
+        "NO_TRADE_SIDE_VOLUME_RECONCILIATION_FAILED": 7
+      }
+    },
+    "RDSI_INV_01": {
+      "candidates": 3932,
+      "no_trade": 130660,
+      "no_trade_reasons": {
+        "NO_TRADE_BELOW_IMBALANCE_THRESHOLD": 103063,
+        "NO_TRADE_DAILY_CAP": 27589,
+        "NO_TRADE_SIDE_AMBIGUOUS": 1,
+        "NO_TRADE_SIDE_VOLUME_RECONCILIATION_FAILED": 7
+      }
+    }
+  },
+  "cost_evidence_status": "PARTIAL_UNVERIFIED_ASSUMPTIONS_ONLY",
+  "cost_scenarios": {
+    "RDSI_CONT_01": {
+      "20bps_RT": {
+        "censored": 0,
+        "directions": {
+          "LONG": 1834,
+          "SHORT": 1206
+        },
+        "flat_net": 0,
+        "losses_net": 1980,
+        "mean_net_r": -0.29577868671071417,
+        "median_net_r": -0.22663889421811773,
+        "net_profit_factor": 0.2736464766823757,
+        "net_win_rate": 0.34868421052631576,
+        "outcomes": {
+          "STOP": 424,
+          "TARGET": 725,
+          "TIMEOUT": 1891
+        },
+        "overlap_exclusion_reasons": {
+          "OVERLAPPING_POSITION_WITHIN_FAMILY": 892
+        },
+        "overlap_exclusions": 892,
+        "resolved": 3040,
+        "unscorable": 0,
+        "wilson_95": [
+          0.3319444099417048,
+          0.3658059451781559
+        ],
+        "wins_net": 1060
+      },
+      "30bps_RT": {
+        "censored": 0,
+        "directions": {
+          "LONG": 1834,
+          "SHORT": 1206
+        },
+        "flat_net": 0,
+        "losses_net": 2185,
+        "mean_net_r": -0.4325194537917109,
+        "median_net_r": -0.34452432723953846,
+        "net_profit_factor": 0.15169999635393003,
+        "net_win_rate": 0.28125,
+        "outcomes": {
+          "STOP": 424,
+          "TARGET": 725,
+          "TIMEOUT": 1891
+        },
+        "overlap_exclusion_reasons": {
+          "OVERLAPPING_POSITION_WITHIN_FAMILY": 892
+        },
+        "overlap_exclusions": 892,
+        "resolved": 3040,
+        "unscorable": 0,
+        "wilson_95": [
+          0.2655512092422335,
+          0.2975009345723477
+        ],
+        "wins_net": 855
+      },
+      "32bps_RT": {
+        "censored": 0,
+        "directions": {
+          "LONG": 1834,
+          "SHORT": 1206
+        },
+        "flat_net": 0,
+        "losses_net": 2224,
+        "mean_net_r": -0.45986760720791026,
+        "median_net_r": -0.36823867987334014,
+        "net_profit_factor": 0.13507556380665084,
+        "net_win_rate": 0.26842105263157895,
+        "outcomes": {
+          "STOP": 424,
+          "TARGET": 725,
+          "TIMEOUT": 1891
+        },
+        "overlap_exclusion_reasons": {
+          "OVERLAPPING_POSITION_WITHIN_FAMILY": 892
+        },
+        "overlap_exclusions": 892,
+        "resolved": 3040,
+        "unscorable": 0,
+        "wilson_95": [
+          0.2529680205113364,
+          0.28445860993297223
+        ],
+        "wins_net": 816
+      },
+      "40bps_RT": {
+        "censored": 0,
+        "directions": {
+          "LONG": 1834,
+          "SHORT": 1206
+        },
+        "flat_net": 0,
+        "losses_net": 2370,
+        "mean_net_r": -0.5692602208727077,
+        "median_net_r": -0.4601905251770704,
+        "month_block_bootstrap": {
+          "alternative_hypothesis": "mean_net_expectancy > 0",
+          "bootstrap_version": "hes-sde-month-block-bootstrap-v1.0.0",
+          "ci_95_percentile": [
+            -0.658752930499809,
+            -0.495024209560315
+          ],
+          "execution_enabled": false,
+          "iterations": 10000,
+          "month_blocks": 46,
+          "mother_decision_authority": false,
+          "null_centering_method": "subtract_observed_equal_weighted_month_mean_from_each_month_block",
+          "null_hypothesis": "mean_net_expectancy <= 0",
+          "observed_month_equal_weighted_mean_net_r": -0.5704354708852516,
+          "one_sided_p_value": 1.0,
+          "orders_placed": false,
+          "p_value_resolution": 9.999000099990002e-05,
+          "production_authority": false,
+          "research_only": true,
+          "resolved_positions": 3040,
+          "schema": "hes.sde_month_block_bootstrap_result.v1",
+          "seed": 20261221,
+          "statistic": "equal_weighted_mean_of_calendar_month_mean_net_R"
+        },
+        "net_profit_factor": 0.08551001901990568,
+        "net_win_rate": 0.22039473684210525,
+        "outcomes": {
+          "STOP": 424,
+          "TARGET": 725,
+          "TIMEOUT": 1891
+        },
+        "overlap_exclusion_reasons": {
+          "OVERLAPPING_POSITION_WITHIN_FAMILY": 892
+        },
+        "overlap_exclusions": 892,
+        "resolved": 3040,
+        "unscorable": 0,
+        "wilson_95": [
+          0.20601771319156664,
+          0.2354775082255673
+        ],
+        "wins_net": 670
+      },
+      "50bps_RT": {
+        "censored": 0,
+        "directions": {
+          "LONG": 1834,
+          "SHORT": 1206
+        },
+        "flat_net": 0,
+        "losses_net": 2499,
+        "mean_net_r": -0.7060009879537045,
+        "median_net_r": -0.5711424724676133,
+        "net_profit_factor": 0.048748346924429115,
+        "net_win_rate": 0.17796052631578949,
+        "outcomes": {
+          "STOP": 424,
+          "TARGET": 725,
+          "TIMEOUT": 1891
+        },
+        "overlap_exclusion_reasons": {
+          "OVERLAPPING_POSITION_WITHIN_FAMILY": 892
+        },
+        "overlap_exclusions": 892,
+        "resolved": 3040,
+        "unscorable": 0,
+        "wilson_95": [
+          0.16477319867541912,
+          0.19196070928619752
+        ],
+        "wins_net": 541
+      }
+    },
+    "RDSI_INV_01": {
+      "20bps_RT": {
+        "censored": 0,
+        "directions": {
+          "LONG": 1202,
+          "SHORT": 1845
+        },
+        "flat_net": 0,
+        "losses_net": 1925,
+        "mean_net_r": -0.2595273352688583,
+        "median_net_r": -0.21254080231861272,
+        "net_profit_factor": 0.3267097404439245,
+        "net_win_rate": 0.36823104693140796,
+        "outcomes": {
+          "STOP": 338,
+          "TARGET": 829,
+          "TIMEOUT": 1880
+        },
+        "overlap_exclusion_reasons": {
+          "OVERLAPPING_POSITION_WITHIN_FAMILY": 885
+        },
+        "overlap_exclusions": 885,
+        "resolved": 3047,
+        "unscorable": 0,
+        "wilson_95": [
+          0.3512811313204915,
+          0.385512795588316
+        ],
+        "wins_net": 1122
+      },
+      "30bps_RT": {
+        "censored": 0,
+        "directions": {
+          "LONG": 1202,
+          "SHORT": 1845
+        },
+        "flat_net": 0,
+        "losses_net": 2107,
+        "mean_net_r": -0.39613880065074,
+        "median_net_r": -0.34063192172907053,
+        "net_profit_factor": 0.18718296456328554,
+        "net_win_rate": 0.308500164095832,
+        "outcomes": {
+          "STOP": 338,
+          "TARGET": 829,
+          "TIMEOUT": 1880
+        },
+        "overlap_exclusion_reasons": {
+          "OVERLAPPING_POSITION_WITHIN_FAMILY": 885
+        },
+        "overlap_exclusions": 885,
+        "resolved": 3047,
+        "unscorable": 0,
+        "wilson_95": [
+          0.2923501562881637,
+          0.325132424910564
+        ],
+        "wins_net": 940
+      },
+      "32bps_RT": {
+        "censored": 0,
+        "directions": {
+          "LONG": 1202,
+          "SHORT": 1845
+        },
+        "flat_net": 0,
+        "losses_net": 2140,
+        "mean_net_r": -0.4234610937271163,
+        "median_net_r": -0.3623205371998301,
+        "net_profit_factor": 0.1677663501810687,
+        "net_win_rate": 0.2976698391860847,
+        "outcomes": {
+          "STOP": 338,
+          "TARGET": 829,
+          "TIMEOUT": 1880
+        },
+        "overlap_exclusion_reasons": {
+          "OVERLAPPING_POSITION_WITHIN_FAMILY": 885
+        },
+        "overlap_exclusions": 885,
+        "resolved": 3047,
+        "unscorable": 0,
+        "wilson_95": [
+          0.28169791486816387,
+          0.31415129046005486
+        ],
+        "wins_net": 907
+      },
+      "40bps_RT": {
+        "censored": 0,
+        "directions": {
+          "LONG": 1202,
+          "SHORT": 1845
+        },
+        "flat_net": 0,
+        "losses_net": 2271,
+        "mean_net_r": -0.5327502660326217,
+        "median_net_r": -0.4578849707276133,
+        "month_block_bootstrap": {
+          "alternative_hypothesis": "mean_net_expectancy > 0",
+          "bootstrap_version": "hes-sde-month-block-bootstrap-v1.0.0",
+          "ci_95_percentile": [
+            -0.6327721765680054,
+            -0.4472325922134129
+          ],
+          "execution_enabled": false,
+          "iterations": 10000,
+          "month_blocks": 46,
+          "mother_decision_authority": false,
+          "null_centering_method": "subtract_observed_equal_weighted_month_mean_from_each_month_block",
+          "null_hypothesis": "mean_net_expectancy <= 0",
+          "observed_month_equal_weighted_mean_net_r": -0.535654933957249,
+          "one_sided_p_value": 1.0,
+          "orders_placed": false,
+          "p_value_resolution": 9.999000099990002e-05,
+          "production_authority": false,
+          "research_only": true,
+          "resolved_positions": 3047,
+          "schema": "hes.sde_month_block_bootstrap_result.v1",
+          "seed": 20261221,
+          "statistic": "equal_weighted_mean_of_calendar_month_mean_net_R"
+        },
+        "net_profit_factor": 0.10849842536224871,
+        "net_win_rate": 0.25467673121102724,
+        "outcomes": {
+          "STOP": 338,
+          "TARGET": 829,
+          "TIMEOUT": 1880
+        },
+        "overlap_exclusion_reasons": {
+          "OVERLAPPING_POSITION_WITHIN_FAMILY": 885
+        },
+        "overlap_exclusions": 885,
+        "resolved": 3047,
+        "unscorable": 0,
+        "wilson_95": [
+          0.23952269476319227,
+          0.2704485639275514
+        ],
+        "wins_net": 776
+      },
+      "50bps_RT": {
+        "censored": 0,
+        "directions": {
+          "LONG": 1202,
+          "SHORT": 1845
+        },
+        "flat_net": 0,
+        "losses_net": 2415,
+        "mean_net_r": -0.6693617314145033,
+        "median_net_r": -0.5697398560327672,
+        "net_profit_factor": 0.06300242590501384,
+        "net_win_rate": 0.20741713160485722,
+        "outcomes": {
+          "STOP": 338,
+          "TARGET": 829,
+          "TIMEOUT": 1880
+        },
+        "overlap_exclusion_reasons": {
+          "OVERLAPPING_POSITION_WITHIN_FAMILY": 885
+        },
+        "overlap_exclusions": 885,
+        "resolved": 3047,
+        "unscorable": 0,
+        "wilson_95": [
+          0.19339340054903692,
+          0.2221776725249403
+        ],
+        "wins_net": 632
+      }
+    }
+  },
+  "created_at_utc": "2026-12-21T10:32:32.648682+00:00",
+  "data_integrity": {
+    "monthly_files_verified": 48,
+    "quality_totals": {
+      "ambiguous_side_bars": 1,
+      "deal_archive_open_close_mismatches": 569,
+      "eligible_bars": 140248,
+      "nonzero_side_volume_delta_bars": 7,
+      "volume_reconciliation_failures": 7,
+      "warmup_only_bars": 5664
+    },
+    "scoring_window_bars_including_excluded": 134592,
+    "scoring_window_eligible_bars": 134584,
+    "total_bars": 140256
+  },
+  "data_manifest_sha256": "e69e2847e3e0f7874a423534521b233776d1e8b99ee485bedc1882939f61151d",
+  "elapsed_seconds": 35.861,
+  "interpretation": {
+    "promoted": false,
+    "reason": "Both preregistered hypotheses fail all win-rate and expectancy acceptance gates in every cost scenario; primary 40 bps net expectancy and profit factor are negative/below one, and month-block bootstrap p-values are 1.0."
+  },
+  "journal_record_counts": {
+    "all_cost_scenario_outcome_and_exclusion_records": 39320,
+    "candidate_events": 7864,
+    "no_trade_events": 261320
+  },
+  "journals": {
+    "all_cost_scenario_outcomes_and_exclusions": "SDE_02_REPORTED_SIDE_ALL_COST_SCENARIO_OUTCOME_JOURNAL_V1_2026-12-21.jsonl.gz",
+    "all_cost_scenario_outcomes_and_exclusions_compressed_bytes": 4794036,
+    "all_cost_scenario_outcomes_and_exclusions_sha256": "50c1694d526bef4d808d3ac13443f834bbd6016f7c759cad580dda8c23f4fa99",
+    "all_cost_scenario_outcomes_and_exclusions_uncompressed_bytes": 56913660,
+    "all_cost_scenario_outcomes_and_exclusions_uncompressed_sha256": "9c147b2897b919a4593de439c8ea4f438ae343eb3570bf0c73776b7abaf5eb11",
+    "candidate_no_trade": "SDE_02_REPORTED_SIDE_CANDIDATE_NO_TRADE_JOURNAL_V1_2026-12-21.jsonl.gz",
+    "candidate_no_trade_compressed_bytes": 14994801,
+    "candidate_no_trade_sha256": "46c94be3261392508b02332446282ed64c1c465aed49423a494e83c55bac5253",
+    "candidate_no_trade_uncompressed_bytes": 137874618,
+    "candidate_no_trade_uncompressed_sha256": "9ab8db57c3d0a37d0570898d964347b8587cf8190beb09d44bd54d763f62a121"
+  },
+  "multiple_testing": {
+    "family_size": 30,
+    "familywise_alpha": 0.05,
+    "per_hypothesis_p_values": {
+      "RDSI_CONT_01": 1.0,
+      "RDSI_INV_01": 1.0
+    },
+    "raw_p_threshold": 0.0016666666666666668
+  },
+  "preregistration_sha256": "2fcccab5946ca4705ee721c94f02344d0913ce2497bb6f6109d34ffa011c90f9",
+  "primary_scenario": "40bps_RT",
+  "promotion_eligible": false,
+  "role_semantics": "REPORTED_SIDE_ONLY_ROLE_UNVERIFIED",
+  "schema": "hes.sde02_reported_side_discovery_results.v1",
+  "shared_evaluator_commit": "1c7d5e009bb664edef55da9565789808a9f9311a",
+  "status": "DISCOVERY_SCORED_RESEARCH_ONLY"
+}

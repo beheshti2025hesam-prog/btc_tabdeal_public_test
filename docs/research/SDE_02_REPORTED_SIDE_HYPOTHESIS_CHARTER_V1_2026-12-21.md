@@ -44,4 +44,11 @@ The complete 48-month manifest is ready and frozen:
 - Manifest SHA-256: `e69e2847e3e0f7874a423534521b233776d1e8b99ee485bedc1882939f61151d`.
 - Preregistration SHA-256: recorded in `reports/research/SDE_02_REPORTED_SIDE_PREREGISTRATION_V1_2026-12-21.json.sha256`.
 
-The exact JSON preregistration and data manifest are frozen before scoring. **No SDE-02 outcome scoring has started at this checkpoint.**
+The exact JSON preregistration and data manifest were frozen before scoring. Discovery scoring is now complete. Both hypotheses failed the frozen acceptance gates and were rejected; no post-result parameter changes or filter sweeps were performed. See `reports/research/SDE_02_REPORTED_SIDE_DISCOVERY_SUMMARY_V1_2026-12-21.md` and the machine-readable result. The committed data-manifest copy is `reports/research/SDE_02_REPORTED_SIDE_DATA_MANIFEST_V1_2026-12-21.json` and has the same SHA-256 recorded above.
+
+## Final discovery result
+
+- **RDSI_CONT_01:** 3,040 resolved; 22.04% net win at 40 bps; mean net -0.5693R; PF 0.0855; month-block p=1.0.
+- **RDSI_INV_01:** 3,047 resolved; 25.47% net win at 40 bps; mean net -0.5328R; PF 0.1085; month-block p=1.0.
+- Both 95% Wilson lower bounds are far below 90%; both month-block 95% intervals are entirely negative.
+- **Decision: reject both; no promotion.** Costs remain assumptions and reported-side maker/taker semantics remain unverified.
