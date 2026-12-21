@@ -48,7 +48,18 @@ def arbitrate_mother_family_results_v1(
     news_vetoes = news.get("veto_flags", [])
     if not isinstance(news_vetoes, (list, tuple)):
         news_vetoes = ["NEWS_VETO_FLAGS_INVALID"]
-    news_vetoes = sorted({item for item in news_vetoes if isinstance(item, str) and item})
+    else:
+        invalid_veto_members = any(
+            not isinstance(item, str) or not item.strip()
+            for item in news_vetoes
+        )
+        valid_veto_members = {
+            item for item in news_vetoes
+            if isinstance(item, str) and item.strip()
+        }
+        news_vetoes = sorted(
+            valid_veto_members | ({"NEWS_VETO_FLAGS_INVALID"} if invalid_veto_members else set())
+        )
     if news_status != "READY" and not news_vetoes:
         news_vetoes = ["NEWS_CONTEXT_NOT_READY"]
 
