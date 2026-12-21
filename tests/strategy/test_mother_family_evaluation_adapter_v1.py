@@ -219,3 +219,53 @@ def test_trend_breakout_engine_emits_its_own_candidate_without_indicator_relabel
     assert row["evidence"]["candidate_generation_authorized"] is False
     assert row["geometry"] == {"entry": 100.0, "stop_loss": 90.0,
                                "take_profit": 130.0, "rr": 3.0}
+
+def test_indicator_candidate_survives_when_trend_router_is_ineligible(monkeypatch):
+    class Route:
+        family_id = "range_mean_reversion"
+        family_version = "range-family-v1"
+
+        def as_dict(self):
+            return {"family_id": self.family_id, "family_version": self.family_version}
+
+    class TrendProposal:
+        decision = "NO_TRADE"
+        direction = "NONE"
+        reasons = ("TREND_POLICY_NO_CANDIDATE",)
+        checks = {"closed_breakout": "FAIL"}
+
+        def as_dict(self):
+            return {"decision": self.decision, "direction": self.direction,
+                    "reasons": list(self.reasons), "checks": dict(self.checks)}
+
+    candidate = SimpleNamespace(
+        variant_id="trend_confirmation",
+        direction="LONG",
+        stop_distance=1.0,
+        target_distance=3.0,
+        reason_codes=("INDICATOR_VARIANT_PREDICATES_PASSED",),
+        observed_at=int(OBSERVED.timestamp()),
+        feature_snapshot={"test": "independent-candidate"},
+        research_only=True,
+        candidate_generation_authorized=False,
+    )
+    monkeypatch.setattr(adapter, "route_strategy_family", lambda **kwargs: Route())
+    monkeypatch.setattr(adapter, "evaluate_indicator_family", lambda *args, **kwargs: [candidate])
+    monkeypatch.setattr(adapter, "build_trend_policy_snapshot", lambda timeframe, rows: {
+        "timeframe": timeframe, "candle_closed": True,
+    })
+    monkeypatch.setattr(adapter, "evaluate_trend_policy", lambda features: TrendProposal())
+
+    result = _evaluate()
+    indicator = next(
+        row for row in result["family_results"]
+        if row["variant_id"] == "trend_confirmation"
+    )
+
+    assert indicator["state"] == "CANDIDATE"
+    assert indicator["direction"] == "LONG"
+    assert indicator["evidence"]["engine_emitted_candidate"] is True
+    assert "candidate_rejected_by_route" not in indicator["evidence"]
+    assert indicator["evidence"]["candidate_generation_authorized"] is False
+    assert indicator["evidence"]["research_only"] is True
+
