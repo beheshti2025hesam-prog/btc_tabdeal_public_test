@@ -1,0 +1,65 @@
+{
+  "archive_months": 47,
+  "complete_15m_bars": 137264,
+  "continuous_15m_segments": 12,
+  "data_audit_sha256": "d8def8ea252245507c26d66e73ad711e8622385620f4e31be446ca1fc18fbf19",
+  "execution_archive_gap_count": 5,
+  "execution_mark_common_rows": 411813,
+  "funding_api_archive_crosscheck": {
+    "exact_rate_matches": 244,
+    "file": "funding_archive_crosscheck.csv",
+    "mismatches": 0,
+    "rows": 244,
+    "sha256": "f7b5d4731b0feaef6cea3d01d3f76e866776b6e27cd240bf43cba494fbcfcc3e"
+  },
+  "funding_applies_rows": 4290,
+  "funding_interval_counts_seconds": {
+    "28799": 21,
+    "28800": 4248,
+    "28801": 19,
+    "28802": 1
+  },
+  "funding_timestamp_offset_seconds": {
+    "0": 3728,
+    "1": 458,
+    "2": 89,
+    "3": 15
+  },
+  "futures_5m_rows": 411828,
+  "gap_policy": "No interpolation/forward-fill. 1m gap archives are diagnostic only; zero reconstructed 5m rows. Incomplete 15m buckets are excluded; candidate horizons crossing any common execution/mark gap are censored.",
+  "gap_repair_manifest_sha256": "15dfe7ec8fd40020cf3e9cf7e34aac5aa4c29dc3644274ad2d2f3d5bc2f19e7a",
+  "mark_5m_rows": 411822,
+  "mark_archive_gap_count": 8,
+  "mark_archive_months": 47,
+  "mark_manifest_sha256": "23f7aa7d472ade7336d33fbfa2e52dc63b9a3ff755925e590506bf005605f8ca",
+  "market": "USDT_perpetual",
+  "normalized_common_gap_count": 11,
+  "normalized_files": {
+    "funding_applies.csv": {
+      "bytes": 84610,
+      "rows": 4290,
+      "sha256": "969285563f6f169b2671970a74e1ca796d94d85eb7143fc22331d81dbf3f6255"
+    },
+    "futures_5m.csv": {
+      "bytes": 26711926,
+      "rows": 411828,
+      "sha256": "eb1a2a0ee76663c2566d80d0a3d7489e4b077dbfc1756cda260af53bd915f44f"
+    },
+    "mark_5m.csv": {
+      "bytes": 19289751,
+      "rows": 411822,
+      "sha256": "3c119a7a32667a3b5615026b2bdf40ec5235ce8c7328496a042ed76d6f5dc11c"
+    }
+  },
+  "period_utc": [
+    "2023-01-01T00:00:00Z",
+    "2026-11-30T23:59:59Z"
+  ],
+  "raw_archives_retained_outside_git": true,
+  "raw_manifest_sha256": "733547197c4179e0af67f89f1ff207a391f8188894546254aa1638f9c329d475",
+  "reconstructed_5m_rows": 0,
+  "schema": "hes_sde04_data_provenance_v1",
+  "shortest_segment_15m_bars": 1015,
+  "symbol": "BTC_USDT",
+  "venue": "Gate.io"
+}
