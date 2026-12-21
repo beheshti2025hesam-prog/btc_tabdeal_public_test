@@ -197,7 +197,7 @@ def test_token_file_permissions_and_session_lifecycle(tmp_path):
     assert "HttpOnly" in cookie_header
     assert "SameSite=Strict" in cookie_header
     assert f"Max-Age={SESSION_MAX_AGE_SECONDS}" in cookie_header
-    assert SESSION_MAX_AGE_SECONDS == 365 * 24 * 60 * 60
+    assert SESSION_MAX_AGE_SECONDS == 7 * 24 * 60 * 60
     assert "Secure" not in cookie_header
 
 
@@ -726,4 +726,4 @@ def test_dashboard_has_page_first_icon_first_navigation_and_ai_session_restore()
     assert "function initHESPageShell" in script
     assert "showWorkspace();return;" in script
     assert "api/mother-chat/history" in script
-    assert SESSION_MAX_AGE_SECONDS >= 365 * 24 * 60 * 60
+    assert SESSION_MAX_AGE_SECONDS == 7 * 24 * 60 * 60
