@@ -111,6 +111,11 @@
       "note": "Predeclare family-wise or false-discovery correction across the discovery programme."
     },
     {
+      "id": "SDE_COST_MODEL_VERIFICATION",
+      "status": "blocked_partial_tabdeal_fee_tier_and_slippage_evidence",
+      "note": "Six fills support a provisional 10 bps fee observation only; account fee tier/history and historical arrival-to-fill slippage remain unverified."
+    },
+    {
       "id": "SDE_LEVERAGE_MODEL",
       "status": "blocked_pending_evidence",
       "note": "Spot backtests are not evidence of 15x-20x execution; mark price, margin tiers, liquidation, fees and fill costs are required."
@@ -133,14 +138,28 @@
       "id": "SDE_HYPOTHESIS_NOVELTY_REVIEW",
       "status": "completed_research_only_not_preregistered",
       "report": "reports/research/SDE_01_NOVELTY_REVIEW_V1_2026-12-21.json"
+    },
+    {
+      "id": "SDE_HYPOTHESIS_PREREGISTRATION",
+      "status": "frozen_research_only_preregistration",
+      "version": "hes-sde-preregistration-v1.0.0",
+      "file": "reports/research/SDE_01_HYPOTHESIS_PREREGISTRATION_V1_2026-12-21.json"
     }
   ],
   "novelty_review_candidates": [
-    {"id": "VCE_BULL_01", "regime": "BULL", "status": "CONDITIONALLY_DISTINCT_NOT_PREREGISTERED"},
-    {"id": "SPL_BEAR_01", "regime": "BEAR", "status": "CONDITIONALLY_DISTINCT_NOT_PREREGISTERED"},
-    {"id": "RCL_RANGE_01", "regime": "RANGE", "status": "CONDITIONALLY_DISTINCT_HIGH_OVERLAP_NOT_PREREGISTERED"}
+    {"id": "VCE_BULL_01", "regime": "BULL", "status": "PREREGISTERED_RESEARCH_ONLY"},
+    {"id": "SPL_BEAR_01", "regime": "BEAR", "status": "PREREGISTERED_RESEARCH_ONLY"},
+    {"id": "RCL_RANGE_01", "regime": "RANGE", "status": "PREREGISTERED_RESEARCH_ONLY"}
   ],
-  "scoring_authorized": false,
+  "preregistered_hypotheses": [
+    {"id": "VCE_BULL_01", "version": "1.0.0", "regime": "BULL", "status": "PREREGISTERED_RESEARCH_ONLY"},
+    {"id": "SPL_BEAR_01", "version": "1.0.0", "regime": "BEAR", "status": "PREREGISTERED_RESEARCH_ONLY"},
+    {"id": "RCL_RANGE_01", "version": "1.0.0", "regime": "RANGE", "status": "PREREGISTERED_RESEARCH_ONLY"}
+  ],
+  "preregistration_file": "reports/research/SDE_01_HYPOTHESIS_PREREGISTRATION_V1_2026-12-21.json",
+  "preregistration_sha256": "a5b5a00500cfc174cd6ba20eedf5677942df34a150774ed8493b3f5b3bcace2c",
+  "scoring_authorized": true,
+  "scoring_scope": "Research-only discovery scoring on Gate.io public spot BTC_USDT data from 2021-03-01 through 2024-12-31; no OOS, win-rate promotion, Paper activation or production authority.",
   "authority": {
     "research_only": true,
     "production_strategy_changes_authorized": false,

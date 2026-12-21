@@ -7,6 +7,15 @@
     "production_authority": false,
     "research_only": true
   },
+  "cost_model_gate": {
+    "account_fee_tier_verified": false,
+    "current_cost_evidence_status": "PARTIAL",
+    "exploratory_cost_scenarios_are_not_verified_cost_evidence": true,
+    "historical_arrival_to_fill_slippage_series_available": false,
+    "historical_fee_history_complete": false,
+    "observed_fee_bps_from_six_fills": 10.0,
+    "promotion_or_final_win_rate_claim_blocked_until_verified": true
+  },
   "familywise_alpha": 0.05,
   "method": "BONFERRONI",
   "not_claimed": [
@@ -25,7 +34,7 @@
   "schema": "hes.sde_multiple_testing_policy.v1",
   "scope": "The fixed family size of 30 applies to 30 new preregistered SDE hypothesis tests. Legacy registry studies are exploratory context for novelty review only and are not treated as confirmatory evidence or retroactively corrected.",
   "sequential_policy": "Use the fixed denominator 30 even when fewer than 30 hypotheses have been scored. If the programme exceeds 30 distinct hypotheses or preregistered variants, publish a versioned family-size increase before scoring the additional tests.",
-  "source_registry_sha256": "a8a47858eb152cdec6879f2aea1613f41a787ceb19a08a0c1e19ea1056bb105c",
+  "source_registry_sha256": "2f9b4598f579118b3df73d0132de43db8e4e9286f0e3dd1d358254af6ee26614",
   "variant_policy": "One exact rule per hypothesis. Any parameter or rule variant must be separately preregistered and counted as another hypothesis test; no post-result sweep.",
-  "win_rate_policy": "Win-rate acceptance is separate: report net-win denominator and Wilson 95% interval; the project target requires net win rate above 90% with the Wilson lower bound above 90% on the untouched final validation. Positive net expectancy, net PF > 1 and drawdown gates remain mandatory."
+  "win_rate_policy": "Net win rate must exceed 90% and the Wilson 95% lower bound must exceed 90% on untouched final validation, after verified Tabdeal fees and slippage; positive net expectancy and net PF >1 remain mandatory."
 }
