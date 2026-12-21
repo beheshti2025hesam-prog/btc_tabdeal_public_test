@@ -6,7 +6,10 @@ running this test. Any append is confined to pytest's temporary directory.
 from pathlib import Path
 
 from forward.blackbox_experience_memory_v1 import append_experience_events, read_jsonl_records
-from forward.sde_blackbox_experience_bridge_v1 import (\n    preview_sde_wave02_experiences,\n    summarize_persisted_sde_research_memory,\n)
+from forward.sde_blackbox_experience_bridge_v1 import (
+    preview_sde_wave02_experiences,
+    summarize_persisted_sde_research_memory,
+)
 
 
 def test_real_wave02_artifacts_bridge_and_blackbox_roundtrip_as_ineligible_research(tmp_path):
