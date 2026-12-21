@@ -104,7 +104,7 @@ def build_sde_wave02_adapter(
                     "market_regime": regime, "hypothesis_id": hid,
                 })
                 continue
-            if t <= busy_until:
+            if t < busy_until:
                 events.append({
                     "event_type": "REJECTED", "event_time": signal_time,
                     "reason_code": "OVERLAP_EXCLUDED",
