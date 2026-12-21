@@ -80,3 +80,12 @@ The shared Range adapter now optionally captures canonical, outcome-free feature
 ### SDE NO_TRADE root-cause split
 
 A reason-only adapter refinement was replayed on the same authorized 2021-2023 4h development prefix; frozen signal functions were not changed. For Bull Volatility, Bear Volatility and Range Volume Profile, the former combined `REGIME_OR_WARMUP` reason is now separated into true 55-bar label warmup, warmed-up regime mismatch (with exact label), and signal/ATR warmup. Across the three ledgers, 2,839 observations were TRANSITION and only 54 were insufficient 55-bar warmup. Therefore the dominant bottleneck is regime suitability, not missing warmup data. Keep this diagnostic separate from any future policy change; do not relax gates just to create more trades.
+
+
+## Blackbox Range discovery and 2023 screen — verified result
+
+- Discovery sidecar from the 2021-2022 development window: 16,640 complete outcome-free snapshots (708 RANGE, 15,932 NO_TRADE), SHA-256 `933b1fb951cc5ef3db9c2a36dffcd0d43ecc083325d6b68d3d78bf1015741072`.
+- 60 RANGE-regime quartile motifs (minimum support 100) were frozen and screened on 2023 at stride 4. All 60 reports and event chains verified: 525,600 NO_TRADE, zero Candidate/Entry/Resolved.
+- Motif mismatch accounted for 521,684 events. The other 3,916 motif-matched decisions represented 204 unique timestamps: 106 failed unambiguous sweep/reclaim/reversal, 91 failed boundary-touch persistence, and 7 failed Range-width bounds.
+- Interpretation: the 2021-2022 motifs have low recurrence in 2023, and the current Range engine also rejects every matched 2023 window at existing candidate gates. Do not loosen gates to increase counts. Next investigate these 204 unique near-miss timestamps and run the frozen motifs against the separately labelled 2024 exploratory slice. 2024 is previously read/exploratory, not independent OOS; 2025 remains sealed.
+- Research-only: no costs verified, no performance/training eligibility, no Paper/Live, no execution or orders.
