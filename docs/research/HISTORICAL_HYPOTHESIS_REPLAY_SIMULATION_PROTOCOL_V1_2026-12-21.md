@@ -130,3 +130,23 @@ The adapter accepts the canonical Blackbox discovery `feature_definition` shape 
 
 
 Snapshot capture also supports a streaming callback, so large historical discovery windows can be written incrementally to a temporary research ledger instead of retaining every feature row in memory. This is the preferred mode for multi-year 15m replay.
+
+
+## Reproducible 2021-2023 runner and coarse-to-fine Range screening
+
+Reusable entry point: `scripts/run_shared_historical_hypothesis_replay_v1.py`.
+
+- Copies exactly 105,120 15m, 26,280 1h and 6,570 4h Gate.io BTC_USDT rows, then fails closed unless the first open is 2021-01-01 and the final open is the last candle of 2023 for each timeframe. The copy loop stops at those exact row caps; 2024 and 2025 are not included.
+- SDE Wave02 runs all three frozen hypotheses on the 2021-2023 4h development slice.
+- Blackbox Range uses a coarse 4-bar (1-hour spaced decision) screen first. It discovers descriptive motifs from outcome-free 2021-2022 feature snapshots, then freezes RANGE-regime motifs and screens them on the later 2023 development slice. This is still development research, not independent OOS validation.
+- Full 15m context is preserved for warmup and future outcome resolution while the decision rows are restricted to each chronological split. Outcome windows are hashed and Candidate/Entry/Outcome events share deterministic candidate IDs.
+- Range engine/diagnostic evaluations are cached by timestamp and exact 15m/1h/4h input hashes across hypotheses, so the engine is evaluated once per unique market window. Discovery snapshots can stream to a temporary JSONL sink.
+
+### First real SDE development replay
+
+The first bounded VPS run completed the SDE component before the full-resolution Range component reached its 600-second runtime limit. The SDE ledgers contain:
+- BULL-VOLATILITY-01: 6,570 rows; 10 resolved; 20bp assumed mean net R +0.2046; win rate 40%; PF 1.493.
+- BEAR-VOLATILITY-01: 6,570 rows; 15 resolved; 20bp assumed mean net R -0.1297; win rate 20%; PF 0.739.
+- RANGE-VOLUME-PROFILE-01: 6,570 rows; 74 resolved; 20bp assumed mean net R -0.0323; win rate 50%; PF 0.902.
+
+These are small-sample historical development screens with unverified assumed costs. None is performance-eligible, Paper/Live evidence, or promotion evidence. The full-resolution Range attempt produced no completed Range ledger before timeout; its temporary workspace was explicitly removed. The reusable runner therefore defaults to a bounded stride-4 coarse screen before any later full-resolution finalist pass.
