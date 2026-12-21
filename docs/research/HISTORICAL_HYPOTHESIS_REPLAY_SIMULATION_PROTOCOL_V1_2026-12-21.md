@@ -171,3 +171,10 @@ From those snapshots, 60 RANGE-regime quartile motifs with minimum discovery sup
 Across motif-specific decisions, 521,684 were `DISCOVERED_MOTIF_NOT_SATISFIED`. The remaining 3,916 motif-matched decisions mapped to only 204 unique market timestamps: 106 rejected for `NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL`, 91 for `BOUNDARY_TOUCHES_NOT_PERSISTENT`, and 7 for `RANGE_WIDTH_OUT_OF_BOUNDS`. This indicates two separate bottlenecks: the frozen 2021-2022 motifs rarely recur in 2023, and when they do recur the current Range candidate gates still reject the window. No threshold relaxation is authorized from this screen; investigate these near-misses and compare the previously-read 2024 exploratory period before designing separately frozen alternatives.
 
 The 2023 screen is a coarse development screen, not independent OOS, not Paper/Live performance and not promotion evidence. Costs were not used to rank these motifs because no trade outcomes were generated.
+
+
+## Immutable resume and 2024 exploratory adapter
+
+The shared core now checks an existing run's canonical report hash, run identity, authority flags, event count and hash chain before returning an immutable prior result. It does not call the adapter again for a verified completed run; partial, tampered or authority-invalid outputs fail closed. This makes long motif screens resumable without repeating completed hypotheses.
+
+The separate `scripts/run_shared_historical_hypothesis_exploratory_2024_v1.py` consumes the frozen 2021-2022 Range discovery sidecar (pinned by SHA-256), copies only the exact 2021-2024 candle prefix and validates the final 2024 candle timestamp for each timeframe. It runs SDE Wave02 and the same frozen Range motifs on 2024 with split role `EXPLORATORY`. It never reads 2025. This period was previously read and is not independent OOS.
