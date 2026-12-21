@@ -57,3 +57,9 @@ preservation of all ineligibility flags. No persistent Blackbox memory is writte
 
 No production runtime, Mother policy, Risk Gate, Paper activation, execution,
 deployment, mainline merge or orders are changed by this bridge.
+
+
+
+## Required next stage: historical hypothesis replay
+
+The bridge only imports SDE events as reference-only FAMILY_RESEARCH. That is intentionally not the end of the learning loop. SDE and Blackbox must use the authorized historical datasets already held by HES to simulate each newly discovered hypothesis as early as practical. Those simulations must be stored in a separate experiment ledger, with complete NO_TRADE/rejection attribution, cost sensitivity, uncertainty and reproducible provenance. They must never be relabeled as Paper/live or independent OOS performance. The shared replay queue/runner is the next P0 implementation. The current 2025 Wave 02 boundary remains sealed and unauthorized. See `docs/research/HISTORICAL_HYPOTHESIS_REPLAY_SIMULATION_PROTOCOL_V1_2026-12-21.md`.
