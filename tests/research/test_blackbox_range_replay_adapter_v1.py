@@ -94,7 +94,10 @@ def test_range_adapter_emits_regime_bound_no_trade_events_with_real_candle_windo
             "higher_timeframe_directional_pressure": {"status": "PASS"},
         },
     })
-    callback = build_blackbox_range_v2_adapter(bars_1h_rows=rows1h, bars_4h_rows=rows4h)
+    discovery_rows = []
+    callback = build_blackbox_range_v2_adapter(
+        bars_1h_rows=rows1h, bars_4h_rows=rows4h, discovery_sink=discovery_rows,
+    )
     split = SimpleNamespace(end_open_time_exclusive=observed + 10_000)
     hypothesis = {"adapter_id": "blackbox_range_v2", "definition": {
         "regime": "RANGE", "feature": "choppiness_14", "bucket": "Q4",
@@ -106,3 +109,9 @@ def test_range_adapter_emits_regime_bound_no_trade_events_with_real_candle_windo
     evaluated = [event for event in events if event.get("reason_code") == "TEST_ENGINE_NO_CANDIDATE"]
     assert len(evaluated) == 3
     assert all(event["market_regime"] == "RANGE" for event in evaluated)
+    assert len(discovery_rows) == 3
+    assert all(row["schema"] == "hes_blackbox_range_feature_snapshot_v1" for row in discovery_rows)
+    assert all(row["research_only"] is True and row["outcomes_used_for_discovery"] is False for row in discovery_rows)
+    assert all(row["training_eligible"] is False and row["execution_enabled"] is False for row in discovery_rows)
+    assert all(row["input_window_sha256"].keys() == {"15m", "1h", "4h"} for row in discovery_rows)
+    assert all("net_r" not in row and "outcome" not in row for row in discovery_rows)
