@@ -32,7 +32,11 @@ from forward.strategy_policy_v2 import POLICY_VERSION, evaluate as evaluate_stra
 from forward.strategy_policy_gate_v1 import GATE_VERSION, enforce_final_gates
 from forward.strategy_family_paper_lane_v1 import LANE_VERSION, evaluate_strategy_family_paper_lane
 from forward.range_strategy_engine_v2 import CostModel
-from forward.mother_family_evaluation_adapter_v1 import evaluate_mother_family_results
+from forward.mother_family_evaluation_adapter_v1 import (
+    build_family_input_manifest,
+    evaluate_mother_family_results,
+)
+from forward.mother_family_lane_candidate_adapter_v1 import adapt_selected_lane_candidate
 from forward.mother_family_arbitration_decision_v1 import arbitrate_mother_family_results_v1
 from forward.range_research_observer_v1 import (
     build_range_input_window_provenance,
@@ -225,10 +229,17 @@ class LiveMarketContextV1:
             "range_observer_reasons": observation.get("reason_codes"),
         })
         if self.family_paper_lane is None or self.family_paper_lane_news_hash != cache_key:
+            family_observed_at = datetime.fromtimestamp(
+                int(data["timeframes"]["15m"][-1]["close_time"]), timezone.utc,
+            )
+            _, family_manifest_sha256, _ = build_family_input_manifest(
+                data=data, observed_at=family_observed_at,
+            )
             self.family_paper_lane = evaluate_strategy_family_paper_lane(
                 data=data, structure=structure, observed_at=self.observed_at,
                 precision_entry_1m=self.precision_1m, news_context=news,
                 range_research_observation=observation,
+                input_manifest_sha256=family_manifest_sha256,
             )
             self.family_paper_lane_news_hash = cache_key
         return self.family_paper_lane
@@ -290,22 +301,89 @@ class LiveMarketContextV1:
             return {}
 
         try:
+            news_context = context.get("news_context") if isinstance(context, Mapping) else None
+            lane = self.ensure_family_paper_lane(news_context)
+            data = self.load()
+            family_observed_at = datetime.fromisoformat(
+                str(batch["observed_at"]).replace("Z", "+00:00")
+            )
+            input_manifest, computed_manifest_sha256, _ = build_family_input_manifest(
+                data=data, observed_at=family_observed_at,
+            )
+            if computed_manifest_sha256 != batch.get("input_manifest_sha256"):
+                raise ValueError("MOTHER_LANE_AND_FAMILY_BATCH_SNAPSHOT_MISMATCH")
+            lane_adapter_error = None
+            try:
+                lane_result = adapt_selected_lane_candidate(
+                    lane=lane, batch=batch, input_manifest=input_manifest,
+                )
+            except (TypeError, ValueError, KeyError) as exc:
+                # A malformed lane row must not erase independent family
+                # evidence. Exclude only that lane candidate and let Mother
+                # arbitrate the remaining roster under the same central gates.
+                lane_result = None
+                lane_adapter_error = f"{type(exc).__name__}:{str(exc)[:160]}"
+            arbitration_batch = dict(batch)
+            arbitration_batch["family_results"] = list(batch["family_results"])
+            if lane_result is not None:
+                arbitration_batch["family_results"].append(lane_result)
+            arbitration_batch["family_result_count"] = len(arbitration_batch["family_results"])
+
+            if lane_result is not None:
+                lane_candidate = lane["selected_candidate"]
+                lane_confirmation = lane_candidate["confirmation"]
+                lane_risk = lane_candidate["risk"]
+                confirmation_evidence = {
+                    "upstream_state": lane_confirmation["state"],
+                    "reason_codes": list(lane_confirmation.get("reason_codes", [])),
+                    "candidate_result_sha256": lane_result["result_sha256"],
+                    "input_manifest_sha256": batch["input_manifest_sha256"],
+                }
+                risk_evidence = {
+                    "upstream_state": lane_risk["state"],
+                    "reason_codes": list(lane_risk.get("reason_codes", [])),
+                    "candidate_result_sha256": lane_result["result_sha256"],
+                    "input_manifest_sha256": batch["input_manifest_sha256"],
+                }
+            else:
+                confirmation_evidence = stage_evidence("confirmation")
+                risk_evidence = stage_evidence("risk")
+
             self.mother_family_arbitration = arbitrate_mother_family_results_v1(
-                batch,
-                news_context=context.get("news_context") if isinstance(context, Mapping) else None,
-                confirmation=stage_evidence("confirmation"),
-                risk=stage_evidence("risk"),
+                arbitration_batch,
+                news_context=news_context,
+                confirmation=confirmation_evidence,
+                risk=risk_evidence,
                 precision=self.precision_1m,
             )
+            self.mother_family_arbitration["lane_candidate_adapter"] = {
+                "status": (
+                    "ADAPTED" if lane_result is not None
+                    else "BLOCKED_INVALID_LANE_CANDIDATE" if lane_adapter_error
+                    else "NO_LANE_CANDIDATE"
+                ),
+                "version": "hes-mother-family-lane-candidate-adapter-v1.0.0",
+                "reason": lane_adapter_error,
+                "result_sha256": lane_result.get("result_sha256") if lane_result else None,
+                "source_event_id": lane.get("selected_candidate_id") if isinstance(lane, Mapping) else None,
+                "input_manifest_sha256": batch.get("input_manifest_sha256"),
+                "execution_enabled": False,
+                "orders_placed": False,
+            }
         except Exception as exc:
+            reason_code = (
+                "MOTHER_LANE_CANDIDATE_ADAPTER_ERROR"
+                if "lane" in str(exc).lower() or "manifest" in str(exc).lower()
+                else "MOTHER_FAMILY_ARBITRATION_ERROR"
+            )
             self.mother_family_arbitration = {
                 "schema": "hes_mother_family_arbitration_result_v1",
                 "status": "BLOCKED",
-                "reason_codes": ["MOTHER_FAMILY_ARBITRATION_ERROR"],
+                "reason_codes": [reason_code],
                 "error": f"{type(exc).__name__}:{str(exc)[:180]}",
                 "decision": {
                     "decision_class": "NO_TRADE",
-                    "reason_codes": ["MOTHER_FAMILY_ARBITRATION_ERROR"],
+                    "reason_codes": [reason_code],
                     "execution_enabled": False,
                     "orders_placed": False,
                 },
@@ -579,6 +657,16 @@ class LiveMarketContextV1:
                 "consumed_family_result_count": len(arb_decision.get("consumed_family_result_sha256s", []))
                 if isinstance(arb_decision.get("consumed_family_result_sha256s", []), list) else 0,
                 "selected_family_result_sha256": arb_decision.get("selected_family_result_sha256"),
+                "lane_candidate_adapter": {
+                    "status": arb.get("lane_candidate_adapter", {}).get("status", "NOT_RECORDED")
+                    if isinstance(arb.get("lane_candidate_adapter", {}), Mapping) else "INVALID",
+                    "reason": arb.get("lane_candidate_adapter", {}).get("reason")
+                    if isinstance(arb.get("lane_candidate_adapter", {}), Mapping) else "INVALID",
+                    "result_sha256": arb.get("lane_candidate_adapter", {}).get("result_sha256")
+                    if isinstance(arb.get("lane_candidate_adapter", {}), Mapping) else None,
+                    "input_manifest_sha256": arb.get("lane_candidate_adapter", {}).get("input_manifest_sha256")
+                    if isinstance(arb.get("lane_candidate_adapter", {}), Mapping) else None,
+                },
                 "execution_enabled": False,
                 "orders_placed": False,
             }
