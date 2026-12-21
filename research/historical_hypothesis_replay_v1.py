@@ -192,8 +192,20 @@ def freeze_hypothesis(record: Mapping[str, Any]) -> dict[str, Any]:
     if not isinstance(definition, Mapping) or not definition:
         raise ValueError("HYPOTHESIS_DEFINITION_MISSING")
     forbidden = {"net_r", "gross_r", "outcome", "win_rate", "profit_factor", "label"}
-    if forbidden.intersection(definition.keys()):
+    def contains_forbidden(value: Any) -> bool:
+        if isinstance(value, Mapping):
+            return bool(forbidden.intersection(str(k).lower() for k in value)) or any(
+                contains_forbidden(v) for v in value.values()
+            )
+        if isinstance(value, (list, tuple)):
+            return any(contains_forbidden(v) for v in value)
+        return False
+    if contains_forbidden(definition):
         raise ValueError("HYPOTHESIS_OUTCOME_LABEL_LEAKAGE")
+    if record.get("status") == "PREREGISTERED":
+        prereg = record.get("preregistration_sha256")
+        if not isinstance(prereg, str) or len(prereg) != 64:
+            raise ValueError("HYPOTHESIS_PREREGISTRATION_HASH_REQUIRED")
     source_hashes = record.get("source_hashes", {})
     if not isinstance(source_hashes, Mapping) or not source_hashes:
         raise ValueError("HYPOTHESIS_SOURCE_PROVENANCE_MISSING")
@@ -263,6 +275,7 @@ def _event_chain(events: Iterable[Mapping[str, Any]], run_id: str) -> list[dict[
             event[key] = value
         material = {
             "schema": EVENT_SCHEMA, "run_id": run_id, "sequence": index,
+            "event_id": f"{run_id}-EV-{index:08d}",
             "previous_event_sha256": previous, **event,
         }
         material["event_sha256"] = canonical_sha256(material)
@@ -304,6 +317,18 @@ def run_historical_replay(
         raise ValueError("REPLAY_DATA_NOT_STRICTLY_CHRONOLOGICAL")
     if manifest.access_class not in ALLOWED_ACCESS:
         raise ValueError("REPLAY_DATASET_NOT_AUTHORIZED")
+    if manifest.row_count != len(rows):
+        raise ValueError("REPLAY_MANIFEST_ROW_COUNT_MISMATCH")
+    if (int(rows[0].get("open_time", rows[0].get("timestamp"))) != manifest.first_open_time
+            or int(rows[-1].get("open_time", rows[-1].get("timestamp"))) != manifest.last_open_time):
+        raise ValueError("REPLAY_MANIFEST_TIMESTAMP_MISMATCH")
+    expected_role = {
+        "DEVELOPMENT": "DEVELOPMENT",
+        "EXPLORATORY": "EXPLORATORY",
+        "AUTHORIZED_VALIDATION": "VALIDATION",
+    }[manifest.access_class]
+    if any(split.role != expected_role for split in splits):
+        raise ValueError("REPLAY_SPLIT_ROLE_EXCEEDS_DATASET_AUTHORIZATION")
     run_material = {
         "schema": SCHEMA, "hypothesis_sha256": frozen_hypothesis["hypothesis_sha256"],
         "dataset_manifest_sha256": manifest.manifest_sha256,
