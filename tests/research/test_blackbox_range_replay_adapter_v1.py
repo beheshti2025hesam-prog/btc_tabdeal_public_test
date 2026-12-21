@@ -185,3 +185,58 @@ def test_range_replay_coarse_stride_is_explicit_and_bounded():
         assert evaluated[0]["evaluation_stride_bars"] == 4
     finally:
         monkeypatch.undo()
+
+
+def test_range_candidate_entry_and_resolved_events_share_candidate_identity(monkeypatch):
+    import research.blackbox_range_replay_adapter_v1 as adapter_module
+
+    base = 1_700_000_000
+    rows15 = [{
+        "source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "15m",
+        "closed": True, "open_time": base + i * 900,
+        "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0,
+        "volume": 10.0, "quote_volume": 1000.0,
+    } for i in range(222)]
+    rows1h = [{
+        "source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "1h",
+        "closed": True, "open_time": base - 3600 * (220 - i),
+        "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0,
+        "volume": 10.0, "quote_volume": 1000.0,
+    } for i in range(220)]
+    rows4h = [{
+        "source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "4h",
+        "closed": True, "open_time": base - 14400 * (220 - i),
+        "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0,
+        "volume": 10.0, "quote_volume": 1000.0,
+    } for i in range(220)]
+    candidate = SimpleNamespace(
+        state="RESEARCH_CANDIDATE", direction="LONG", reason_codes=(),
+        feature_snapshot={"choppiness_14": 61.0, "ema50_slope_atr_1h": 0.1, "ema50_slope_atr_4h": 0.1},
+        entry_reference=100.0, stop_loss=99.0, take_profit=105.0,
+        family_id="range_mean_reversion", family_version="hes-range-mean-reversion-v2.0.0-research",
+        policy_version="2.0.0-research",
+    )
+    monkeypatch.setattr(adapter_module, "evaluate_range_strategy", lambda **_: candidate)
+    monkeypatch.setattr(adapter_module, "diagnose_range_candidate", lambda *_: {
+        "status": "COMPLETE",
+        "checks": {
+            "range_classifier": {"status": "PASS"},
+            "trend_strength": {"status": "PASS"},
+            "higher_timeframe_directional_pressure": {"status": "PASS"},
+        },
+    })
+    callback = build_blackbox_range_v2_adapter(bars_1h_rows=rows1h, bars_4h_rows=rows4h)
+    split = SimpleNamespace(end_open_time_exclusive=base + 230 * 900)
+    hypothesis = {"hypothesis_id": "TEST-RANGE-HYP", "adapter_id": "blackbox_range_v2",
+                  "definition": {"regime": "RANGE", "feature": "choppiness_14",
+                                 "bucket": "Q4", "quantile_cutoffs_frozen_on_discovery_window": [40, 50, 60]}}
+    events = callback(rows15, hypothesis, split)
+    candidate_events = [e for e in events if e["event_type"] == "CANDIDATE"]
+    entry_events = [e for e in events if e["event_type"] == "ENTRY"]
+    resolved_events = [e for e in events if e["event_type"] == "RESOLVED"]
+    assert len(candidate_events) == len(entry_events) == len(resolved_events) == 1
+    linked_id = candidate_events[0]["candidate_event_id"]
+    assert linked_id and entry_events[0]["candidate_event_id"] == linked_id
+    assert resolved_events[0]["candidate_event_id"] == linked_id
+    assert resolved_events[0]["exit_reason"] == "STOP"
+    assert resolved_events[0]["costs_verified"] is False
