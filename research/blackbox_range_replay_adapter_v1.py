@@ -330,6 +330,20 @@ def build_blackbox_range_v2_adapter(
                 busy_until = min(split_end_index - 1, i + 1 + MAX_HOLD_BARS - 1)
             gross_r = ((float(outcome["exit_price"]) - entry) / risk
                        if outcome["exit_price"] is not None else None)
+            outcome_window = []
+            for future_bar in future:
+                outcome_window.append({
+                    "open_time": future_bar.timestamp,
+                    "open": future_bar.open, "high": future_bar.high,
+                    "low": future_bar.low, "close": future_bar.close,
+                    "volume": future_bar.volume,
+                    "quote_volume": future_bar.quote_volume,
+                })
+                if future_bar.timestamp == outcome["exit_event_time"]:
+                    break
+            outcome_window_sha256 = hashlib.sha256(json.dumps(
+                outcome_window, sort_keys=True, separators=(",", ":"), allow_nan=False,
+            ).encode("utf-8")).hexdigest()
             sensitivity = {}
             for bps in scenarios:
                 round_trip_cost = entry * (bps / 10000.0)
@@ -356,7 +370,9 @@ def build_blackbox_range_v2_adapter(
                 {
                     "event_type": outcome["status"], "event_time": outcome["exit_event_time"],
                     "candidate_event_id": candidate_event_id,
-                    "exit_reason": outcome["exit_reason"], "gross_r": gross_r,
+                    "exit_reason": outcome["exit_reason"], "exit_time": outcome["exit_time"],
+                    "exit_price": outcome["exit_price"], "gross_r": gross_r,
+                    "outcome_window_sha256": outcome_window_sha256,
                     "cost_sensitivity": sensitivity,
                     "costs_verified": False, "input_window_sha256": hashes,
                 },
