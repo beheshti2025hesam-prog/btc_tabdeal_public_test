@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import bisect
 import json
+import os
 import sys
 from collections import Counter
 from datetime import datetime, timezone
@@ -148,6 +149,7 @@ def main():
     feature_complete_windows = 0
     candidate_count = 0
     latest_observation = None
+    discovery_rows = []
 
     for index in range(219, len(bars_15m)):
         bar = bars_15m[index]
@@ -223,6 +225,37 @@ def main():
             feature_complete_windows += 1
             multi_failure_counts.update(diagnostic["failed_reason_codes"])
             checks = diagnostic.get("checks", {})
+            range_regime = (
+                "RANGE"
+                if all(checks.get(name, {}).get("status") == "PASS" for name in (
+                    "range_classifier", "trend_strength", "higher_timeframe_directional_pressure"
+                ))
+                else "NO_TRADE"
+            )
+            discovery_rows.append({
+                "schema": "hes_blackbox_range_feature_snapshot_v1",
+                "event_id": latest_observation["observation_id"],
+                "observed_at": candidate.observed_at,
+                "market_regime": range_regime,
+                "feature_snapshot": dict(candidate.feature_snapshot),
+                "source": "gateio_public_spot",
+                "symbol": "BTC_USDT",
+                "timeframe": "15m",
+                "family_id": candidate.family_id,
+                "family_version": candidate.family_version,
+                "policy_version": candidate.policy_version,
+                "input_window_sha256": dict(input_hashes),
+                "research_only": True,
+                "outcomes_used_for_discovery": False,
+                "training_eligible": False,
+                "candidate_generation_authorized": False,
+                "confirmation_approved": False,
+                "risk_approved": False,
+                "decision_authority": False,
+                "cost_model_verified": False,
+                "execution_enabled": False,
+                "orders_placed": False,
+            })
             for check_name in (
                 "lower_boundary_touch_separation",
                 "upper_boundary_touch_separation",
@@ -282,6 +315,17 @@ def main():
         else "PARTIAL"
     )
     updated_at = datetime.now(timezone.utc).isoformat()
+    discovery_output = DATA / "blackbox_range_feature_snapshots_v1.jsonl"
+    discovery_tmp = discovery_output.with_name(discovery_output.name + ".tmp")
+    if discovery_output.is_symlink() or discovery_tmp.is_symlink():
+        raise ValueError("RANGE_DISCOVERY_OUTPUT_SYMLINK_REJECTED")
+    discovery_output.parent.mkdir(parents=True, exist_ok=True)
+    with discovery_tmp.open("w", encoding="utf-8") as stream:
+        for row in discovery_rows:
+            stream.write(json.dumps(row, sort_keys=True, ensure_ascii=False, allow_nan=False) + "\\n")
+        stream.flush()
+        os.fsync(stream.fileno())
+    os.replace(discovery_tmp, discovery_output)
     report = {
         "schema": "hes_range_strategy_v2_forward_shadow_report",
         "policy_version": "2.0.0-research",
