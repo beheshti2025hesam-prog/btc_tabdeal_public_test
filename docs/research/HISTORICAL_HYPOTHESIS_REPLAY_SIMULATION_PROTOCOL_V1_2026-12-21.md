@@ -1,0 +1,105 @@
+# HES Historical Hypothesis Replay & Simulation Protocol V1
+
+**Recorded:** 2026-12-21  
+**Status:** Accepted project requirement; research-only implementation plan.  
+**Owners:** SDE hypothesis discovery and Blackbox research/tournament.
+
+## 1. Non-negotiable objective
+
+SDE and Blackbox must not stop after discovering, registering, or storing a hypothesis. Every new hypothesis or material discovery must be tested and simulated against the suitable historical market datasets already held by HES, as early as practical. The purpose is to shorten the research feedback loop, reject weak ideas quickly, and spend compute and human attention only on hypotheses with evidence.
+
+The required loop is:
+
+1. Discover a hypothesis from causal, decision-time features.
+2. Freeze its definition, source lineage and intended market/regime scope.
+3. Replay it on authorized historical data, including every NO_TRADE/rejection and candidate lifecycle event.
+4. Evaluate gross and cost-stressed outcomes, drawdown, tail behavior, sample size, uncertainty, turnover and regime concentration.
+5. Reject, mark inconclusive, or advance to a separately preregistered validation stage.
+6. Send only evidence-qualified hypotheses to the existing Blackbox tournament and approval process.
+
+A discovered hypothesis that has not been historically replayed is DISCOVERED_UNTESTED, not a promising strategy and not a candidate for activation.
+
+## 2. Dataset inventory and access boundaries
+
+The replay orchestrator must inventory the actual available datasets before each run. For each dataset record its venue/source, symbol, timeframe, first/last timestamp, row count, closed-candle status, gap/duplicate/conflict counts, schema, manifest hash, and access/holdout classification. Never infer availability from a path or a filename.
+
+Known frozen SDE Wave 02 source:
+- Gate.io Public Spot BTC_USDT 4h, 8,766 closed rows, 2021-01-01 through 2024-12-31.
+- Development split: 2021-01-01 through 2023-12-31.
+- 2024 is an exploratory split, already read by Wave 02; it is not an untouched final holdout.
+- 2025 remains sealed, unread and unauthorized under the current Wave 02 decision. Do not inspect, parse, hash, sample, or use 2025 rows unless a separate explicit authorization and revised preregistration are recorded.
+
+Other Gate.io candle archives and timeframes may be used only after their actual integrity and scope are independently inventoried. Missing candles are never interpolated. Unclosed candles, conflicting duplicates, unresolved gaps, invalid OHLCV, and unknown source lineage fail closed.
+
+## 3. Leakage-resistant experiment design
+
+- Use only features available at the historical decision timestamp; entries occur no earlier than the next eligible bar/open under the frozen execution model.
+- Freeze hypothesis logic, feature definitions, regime policy, stop/target geometry, max holding period, and cost scenarios before each evaluation slice.
+- Use chronological development/validation splits with purging/embargo at least as long as the maximum outcome horizon; reset positions and state at split boundaries.
+- Hypothesis discovery and feature/threshold selection on a period make that period development data, not independent OOS evidence.
+- Use walk-forward or nested chronological evaluation for iterative discovery. Keep a final untouched holdout sealed until the preregistered development gates pass.
+- Correct for multiple testing across the family of hypotheses (for example Holm-Bonferroni) and report the full number of attempted hypotheses, including rejected and inconclusive ones.
+- Record every evaluated window, signal, NO_TRADE, rejection reason, candidate, entry, exit, overlap exclusion, censored outcome and data-quality exclusion in a reproducible append-only/hash-chained experiment ledger.
+
+## 4. Economic realism and reporting
+
+Report, at minimum:
+- candidate funnel and NO_TRADE/rejection counts by reason and regime;
+- resolved/censored sample counts and coverage;
+- gross and net R, win rate with confidence interval, expectancy, profit factor, max drawdown, adverse/favorable excursion where available, worst outcomes and tail risk;
+- baseline comparison, regime/time-period breakdown and turnover;
+- sensitivity across fee, slippage, spread and funding assumptions appropriate to the instrument/venue;
+- cost evidence source and explicit costs_verified state;
+- data, code, configuration, policy, preregistration and output hashes.
+
+Assumption-based costs are useful for screening and stress analysis, but must remain visibly unverified and cannot qualify a hypothesis for acceptance or performance claims. Spot data must not be used to claim executable futures/short economics without independent evidence for those economics.
+
+Use a two-stage compute budget: cheap deterministic screening for all discovered hypotheses first; run expensive bootstrap/statistical analysis on survivors, while retaining the complete attempt/rejection ledger. Never weaken risk or evidence gates to speed up research.
+
+## 5. SDE and Blackbox responsibilities
+
+**SDE**
+- Generate and maintain explicit hypotheses and preregistrations.
+- Run the frozen historical evaluator on authorized development/exploratory history immediately after discovery.
+- Diagnose why a hypothesis fails (scarcity, regime mismatch, costs, poor payoff, unstable period behavior, or data quality) and propose a new version rather than silently tuning the tested version.
+- Keep the 2025 Wave 02 holdout sealed under the current authorization.
+
+**Blackbox**
+- Consume SDE and strategy-family research hypotheses as research references, not as verified Paper outcomes.
+- Schedule/execute historical replay for each eligible DISCOVERED hypothesis through a dedicated research experiment path; persist experiment results separately from canonical Paper/OOS performance memory.
+- Keep FAMILY_RESEARCH, historical simulations, verified Paper outcomes and independent OOS evidence as distinct evidence classes.
+- Only hypotheses with frozen preregistration, adequate independent chronological evidence, verified costs and all existing tournament gates may enter the acceptance decision.
+- Never count a historical simulation as live/Paper performance or grant Mother, Confirmation, Risk, candidate-generation, training, or execution authority.
+
+## 6. Acceptance criteria for the implementation
+
+- Dataset inventory is manifest-backed and holdout-aware.
+- A newly discovered hypothesis can be replayed reproducibly on authorized history with no future-data leakage.
+- All NO_TRADE and rejected windows are retained with reason attribution.
+- Replaying the same experiment is idempotent and source/output hashes are verifiable.
+- Results include costs and uncertainty, and distinguish unverified assumptions from verified economics.
+- Adversarial tests prove sealed-period exclusion, split purging, next-bar execution, outcome-label leakage rejection, multiple-testing accounting, idempotency, and strict research-only authority.
+- No production runtime, Mother policy, Risk Gate, Paper/Live activation, deployment, or orders are changed by the research implementation.
+
+## 7. Current known baseline and next work
+
+SDE Wave 02 already executed one historical simulation on 2021-2024 data: 8,766 4h rows, 2021-2023 development and 2024 exploratory. No hypothesis was accepted; sample sizes were below the preregistered 100 resolved-position minimum, costs were unverified, and 2025 remained unread. This is a useful screening baseline, not a reason to wait passively for 100 trades.
+
+The next implementation priority is a shared, research-only historical replay queue/runner for SDE and Blackbox that:
+1. inventories authorized local historical datasets;
+2. accepts frozen discovered hypotheses (including Range motifs) and executes deterministic replay;
+3. emits a complete event funnel and experiment report;
+4. performs cheap screening first and full statistical evaluation only for survivors;
+5. routes results into preregistration/tournament without conflating research with performance evidence.
+
+
+
+## Read-only VPS dataset inventory — 2026-12-21
+
+A read-only inventory of the current canonical Gate.io forward candle files on HES VPS found:
+- 1m: 39,526 closed rows, 2026-11-24 through 2026-12-21.
+- 15m: 4,853 rows, 2026-11-01 through 2026-12-21.
+- 1h: 1,899 rows, 2026-10-24 through 2026-12-21.
+- 4h: 849 rows, 2026-10-24 through 2026-12-21.
+
+These current forward files are useful for short-window replay/integration checks but do not by themselves provide multiple years of history. The known multi-year research baseline remains the separate SDE Gate.io 4h archive for 2021–2024 described above. No 2025 row was read, parsed, hashed or sampled during this inventory. No data or service was modified.

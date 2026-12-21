@@ -275,3 +275,17 @@ The 2026-11-22 live observation found a bearish trend-family SHORT candidate, bu
 - `hes-readonly-dashboard.service` restarted and is active. `/api/mother`, dashboard panel, JavaScript, and official HES emblem/footer logo asset smoke checks passed.
 - Live API remains `BLOCKED_RISK_VETO / NO_TRADE`: News Radar is READY but has partial coverage and `HIGH_IMPACT_NEWS_REQUIRES_CONFIRMATION`; current family lane has zero qualifying Trend candidates. Range is explicitly `RESEARCH_ONLY_NOT_PROMOTED`. Audit witness verified; execution, orders and capital mutation remain false.
 - Deployment-branch regression: 1,626 passed, 84 subtests passed. This is not a live-policy activation or trading authorization.
+
+
+
+## Historical hypothesis replay is mandatory — accepted owner decision — 2026-12-21
+
+SDE and Blackbox must actively test and simulate every newly discovered hypothesis on the suitable authorized historical market datasets already held by HES, as early as practical. Discovery, registry insertion, or Blackbox memory ingestion alone is not progress toward validation. A hypothesis not yet replayed is DISCOVERED_UNTESTED.
+
+The canonical process is: discover → freeze/preregister → deterministic historical replay → full NO_TRADE/rejection funnel → cost-stressed and uncertainty-aware analysis → reject/inconclusive/advance → independent chronological validation → existing tournament and approval gates. Use cheap screening for all discoveries, then spend bootstrap/statistical compute on survivors. Preserve every attempt and rejection so the system learns where opportunity generation is too strict or where hypotheses are weak.
+
+Known SDE Wave 02 baseline: Gate.io Public Spot BTC_USDT 4h, 8,766 closed rows covering 2021–2024; 2021–2023 development and 2024 exploratory. No Wave 02 hypothesis was accepted; sample sizes were insufficient and fee/slippage costs remain unverified. 2025 remains sealed, unread and unauthorized. Do not access it without a separate explicit authorization and revised preregistration. Other historical archives/timeframes must be integrity-inventoried before use.
+
+Historical simulation is research evidence, not Paper/live performance. Keep SDE research, Blackbox FAMILY_RESEARCH, historical replay outcomes, verified Paper outcomes and independent OOS evidence in distinct evidence classes. No outcome leakage, future data, holdout reuse, cost assumption masquerading as verified economics, Risk/Mother bypass, training eligibility, activation, deployment or orders. Full protocol: `docs/research/HISTORICAL_HYPOTHESIS_REPLAY_SIMULATION_PROTOCOL_V1_2026-12-21.md`.
+
+**Roadmap P0:** implement a shared research-only SDE/Blackbox historical replay queue and runner with manifest-backed dataset inventory, frozen hypotheses, chronological purged splits, full event ledger, idempotent outputs, cost sensitivity and evidence routing. This replaces passive waiting with fast historical screening without weakening acceptance gates.

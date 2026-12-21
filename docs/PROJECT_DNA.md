@@ -68,3 +68,13 @@ Local full Restic same-host restore and Dropbox compact-core remote restore are 
 ## Strategy-family activation boundary
 
 Strategy families may be enabled for a dedicated PAPER_SHADOW candidate lane without being activated for live decisions. Trend-family candidates must pass the existing independent market-structure/confirmation and risk gates, the current news veto, and the closed-candle data contract. The legacy indicator-family Range variant is not admitted to Mother candidates; Range v2 remains RESEARCH_ONLY_NOT_PROMOTED until its own evidence gate passes. Shadow activation never grants decision authority, risk-gate bypass, execution, orders, or capital mutation. Live policy/ruleset activation remains a separate evidence-backed promotion decision.
+
+
+
+## SDE + Blackbox historical hypothesis testing requirement — 2026-12-21
+
+Every new SDE/Blackbox hypothesis or material discovery must be replayed and simulated against the suitable authorized historical datasets already held by HES as early as practical. Hypothesis discovery without historical testing is incomplete. The replay must record all evaluated windows, NO_TRADE and rejection reasons, candidate/entry/exit lifecycle, data exclusions, costs, metrics, uncertainty, and immutable source/config/code hashes.
+
+Use a fast deterministic screen for all hypotheses, then deeper statistical analysis for survivors. Preserve chronological separation, purging/embargo, next-bar execution, split resets, multiple-testing correction, and an untouched final holdout. Periods used for discovery or tuning are development data, not independent OOS proof. Keep historical research separate from Paper/live outcomes and verified OOS evidence. Unverified cost assumptions can screen but cannot qualify performance. Do not bypass Mother, Confirmation, Risk Gate, preregistration, or approval gates.
+
+Current Wave 02 boundary remains: 2021–2023 development; 2024 exploratory and already read; 2025 sealed/unread/unauthorized. The 2025 rows must not be accessed absent separate explicit authorization and a revised preregistration. See `docs/research/HISTORICAL_HYPOTHESIS_REPLAY_SIMULATION_PROTOCOL_V1_2026-12-21.md`.

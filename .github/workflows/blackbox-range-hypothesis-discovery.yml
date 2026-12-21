@@ -1,0 +1,50 @@
+name: Blackbox Range hypothesis discovery tests
+
+on:
+  push:
+    branches: [integration/blackbox-range-hypothesis-discovery-v1-20261221]
+    paths:
+      - "forward/blackbox_experience_memory_v1.py"
+      - "scripts/run_range_strategy_forward_shadow_v2.py"
+      - "tests/strategy/test_blackbox_range_hypothesis_discovery_v1.py"
+      - ".github/workflows/blackbox-range-hypothesis-discovery.yml"
+      - "docs/research/HISTORICAL_HYPOTHESIS_REPLAY_SIMULATION_PROTOCOL_V1_2026-12-21.md"
+      - "docs/HES_DNA_AND_ROADMAP.md"
+      - "docs/PROJECT_DNA.md"
+      - "docs/strategy/blackbox_learning_cycle_and_tournament_v1.md"
+      - "docs/research/SDE_BLACKBOX_EXPERIENCE_BRIDGE_V1_2026-12-21.md"
+      - "docs/checkpoints/MASTER_CHECKPOINT_ADDENDUM_2026-12-21_HISTORICAL_HYPOTHESIS_REPLAY.md"
+  pull_request:
+    branches: [integration/sde-blackbox-research-evidence-v1-20261221]
+    paths:
+      - "forward/blackbox_experience_memory_v1.py"
+      - "scripts/run_range_strategy_forward_shadow_v2.py"
+      - "tests/strategy/test_blackbox_range_hypothesis_discovery_v1.py"
+      - ".github/workflows/blackbox-range-hypothesis-discovery.yml"
+      - "docs/research/HISTORICAL_HYPOTHESIS_REPLAY_SIMULATION_PROTOCOL_V1_2026-12-21.md"
+      - "docs/HES_DNA_AND_ROADMAP.md"
+      - "docs/PROJECT_DNA.md"
+      - "docs/strategy/blackbox_learning_cycle_and_tournament_v1.md"
+      - "docs/research/SDE_BLACKBOX_EXPERIENCE_BRIDGE_V1_2026-12-21.md"
+      - "docs/checkpoints/MASTER_CHECKPOINT_ADDENDUM_2026-12-21_HISTORICAL_HYPOTHESIS_REPLAY.md"
+
+permissions:
+  contents: read
+
+jobs:
+  range-discovery-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout candidate
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+      - name: Install pytest
+        run: python -m pip install --disable-pip-version-check pytest
+      - name: Run Range discovery contract tests
+        run: python -m pytest -q tests/strategy/test_blackbox_range_hypothesis_discovery_v1.py
+      - name: Compile discovery paths
+        run: python -m py_compile forward/blackbox_experience_memory_v1.py scripts/run_range_strategy_forward_shadow_v2.py

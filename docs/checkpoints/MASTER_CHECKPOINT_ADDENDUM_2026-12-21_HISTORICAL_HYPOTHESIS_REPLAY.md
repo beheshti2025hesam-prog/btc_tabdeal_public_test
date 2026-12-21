@@ -1,0 +1,56 @@
+# Master Checkpoint Addendum — Historical Hypothesis Replay — 2026-12-21
+
+## Owner decision
+
+SDE and Blackbox must test and simulate their hypotheses and discoveries on the suitable historical market datasets already held by HES, as early as practical. This is now a durable HES project-DNA and P0 roadmap requirement, not merely a conversational preference.
+
+## Why this matters
+
+The goal is to shorten the research feedback loop and avoid spending time waiting for live/Paper samples when useful historical data already exists. The system should rapidly reject weak hypotheses, diagnose failure modes and prioritize promising hypotheses for rigorous independent validation. This does not justify relaxing risk, statistical or economic evidence standards.
+
+## Current evidence baseline
+
+- SDE Wave 02 used Gate.io Public Spot BTC_USDT 4h history: 8,766 closed rows from 2021-01-01 through 2024-12-31.
+- 2021–2023 is the development split; 2024 is exploratory and has already been read, so it is not an untouched final holdout.
+- No Wave 02 hypothesis was accepted. Samples were below the preregistered 100 resolved-position minimum and fee/slippage assumptions remain unverified.
+- 2025 remains sealed, unread and unauthorized. Do not inspect or use those rows absent separate explicit authorization and revised preregistration.
+- Other historical archives/timeframes must be independently inventoried for integrity and provenance before use.
+
+## Required SDE / Blackbox loop
+
+1. Discover a causal hypothesis and freeze its definition, scope and provenance.
+2. Run a deterministic historical replay on authorized history immediately; no hypothesis should remain only in a registry or memory.
+3. Preserve every window, NO_TRADE, rejection reason, candidate, entry, exit, overlap, censoring and data-quality exclusion.
+4. Use next-bar execution, chronological split boundaries, purging/embargo, state resets, multiple-testing correction and no future-data leakage.
+5. Screen all discoveries cheaply; reserve bootstrap and expensive statistics for survivors.
+6. Report cost sensitivity, verified/unverified cost status, baseline, sample size, uncertainty, drawdown, tail behavior, regime/time-period results and hashes.
+7. Keep historical simulation, SDE research, Blackbox FAMILY_RESEARCH, Paper outcomes and independent OOS evidence as separate classes.
+8. Only frozen/preregistered hypotheses with adequate independent chronological OOS evidence, verified costs and existing tournament gates may advance. No Mother/Risk/Confirmation bypass, candidate authority, training, activation, deployment or orders.
+
+## P0 next implementation
+
+Build a shared research-only historical replay queue/runner for SDE and Blackbox. It must inventory authorized local datasets, accept frozen discoveries including Range motifs, execute deterministic simulations, write idempotent hash-verifiable experiment ledgers/reports, retain all NO_TRADE/rejections and route only qualified evidence to preregistration/tournament.
+
+## Durable documentation
+
+- `docs/research/HISTORICAL_HYPOTHESIS_REPLAY_SIMULATION_PROTOCOL_V1_2026-12-21.md`
+- `docs/HES_DNA_AND_ROADMAP.md`
+- `docs/PROJECT_DNA.md`
+- `docs/strategy/blackbox_learning_cycle_and_tournament_v1.md`
+- `docs/research/SDE_BLACKBOX_EXPERIENCE_BRIDGE_V1_2026-12-21.md`
+
+## Safety boundary
+
+This addendum records a research requirement only. It does not authorize reading 2025, production/VPS changes, merging to main, deployment, Paper/Live activation, strategy policy changes, orders or capital mutation.
+
+
+
+## Read-only VPS dataset inventory — 2026-12-21
+
+A read-only inventory of the current canonical Gate.io forward candle files on HES VPS found:
+- 1m: 39,526 closed rows, 2026-11-24 through 2026-12-21.
+- 15m: 4,853 rows, 2026-11-01 through 2026-12-21.
+- 1h: 1,899 rows, 2026-10-24 through 2026-12-21.
+- 4h: 849 rows, 2026-10-24 through 2026-12-21.
+
+These current forward files are useful for short-window replay/integration checks but do not by themselves provide multiple years of history. The known multi-year research baseline remains the separate SDE Gate.io 4h archive for 2021–2024 described above. No 2025 row was read, parsed, hashed or sampled during this inventory. No data or service was modified.

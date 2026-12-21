@@ -567,14 +567,74 @@ def build_strategy_family_competition_readiness(data_root: str | Path, *,
         "execution_enabled":False,"orders_placed":False,"policy_mutation_enabled":False}
 
 
-def discover_canonical_shadow_hypotheses(data_root: str | Path, *, minimum_support: int = 20) -> list[dict[str, Any]]:
-    """Read the existing historical indicator shadow journal as discovery-only input."""
-    path = Path(data_root).resolve() / "data" / "forward" / "indicator_strategy_shadow_journal_v1.jsonl"
-    if not path.exists() and not has_sealed_segments(path): return []
+def _load_range_discovery_rows(path: Path) -> list[dict[str, Any]]:
+    """Load only causal, research-only Range feature snapshots with intact source windows."""
     rows = read_jsonl_records(path)
-    source_sha = logical_sha256(path)
-    return discover_hypotheses_from_feature_snapshots(rows,
-        source_hashes={"indicator_shadow_journal":source_sha}, minimum_support=minimum_support)
+    seen: set[str] = set()
+    required_false = (
+        "outcomes_used_for_discovery", "training_eligible",
+        "candidate_generation_authorized", "confirmation_approved",
+        "risk_approved", "decision_authority", "cost_model_verified",
+        "execution_enabled", "orders_placed",
+    )
+    for line_no, row in enumerate(rows, 1):
+        if not isinstance(row, dict) or row.get("schema") != "hes_blackbox_range_feature_snapshot_v1":
+            raise ValueError(f"RANGE_DISCOVERY_ROW_SCHEMA_INVALID:{line_no}")
+        event_id = row.get("event_id")
+        if not isinstance(event_id, str) or not event_id or event_id in seen:
+            raise ValueError(f"RANGE_DISCOVERY_EVENT_ID_INVALID:{line_no}")
+        seen.add(event_id)
+        if row.get("research_only") is not True or any(row.get(key) is not False for key in required_false):
+            raise ValueError(f"RANGE_DISCOVERY_AUTHORITY_OR_ELIGIBILITY_INVALID:{line_no}")
+        if row.get("source") != "gateio_public_spot" or row.get("symbol") != "BTC_USDT" or row.get("timeframe") != "15m":
+            raise ValueError(f"RANGE_DISCOVERY_SOURCE_SCOPE_INVALID:{line_no}")
+        if row.get("market_regime") not in ("RANGE", "NO_TRADE"):
+            raise ValueError(f"RANGE_DISCOVERY_REGIME_INVALID:{line_no}")
+        if not isinstance(row.get("family_id"), str) or not row["family_id"]:
+            raise ValueError(f"RANGE_DISCOVERY_FAMILY_INVALID:{line_no}")
+        if not isinstance(row.get("observed_at"), str):
+            raise ValueError(f"RANGE_DISCOVERY_TIMESTAMP_INVALID:{line_no}")
+        try:
+            _utc(row["observed_at"])
+        except (TypeError, ValueError):
+            raise ValueError(f"RANGE_DISCOVERY_TIMESTAMP_INVALID:{line_no}")
+        hashes = row.get("input_window_sha256")
+        if not isinstance(hashes, dict) or set(hashes) != {"15m", "1h", "4h"} or any(
+            not _is_sha256(value) for value in hashes.values()
+        ):
+            raise ValueError(f"RANGE_DISCOVERY_INPUT_PROVENANCE_INVALID:{line_no}")
+        features = row.get("feature_snapshot")
+        if not isinstance(features, dict) or not features:
+            raise ValueError(f"RANGE_DISCOVERY_FEATURES_MISSING:{line_no}")
+        if any(
+            isinstance(value, bool) or not isinstance(value, (int, float))
+            or not math.isfinite(float(value))
+            for value in features.values()
+        ):
+            raise ValueError(f"RANGE_DISCOVERY_FEATURES_INVALID:{line_no}")
+        if any(row.get(key) is not None for key in ("outcome", "outcome_class", "net_R", "net_r")):
+            raise ValueError(f"RANGE_DISCOVERY_OUTCOME_LEAKAGE:{line_no}")
+    return rows
+
+
+def discover_canonical_shadow_hypotheses(data_root: str | Path, *, minimum_support: int = 20) -> list[dict[str, Any]]:
+    """Discover descriptive motifs from independent Indicator and Range shadow snapshots."""
+    base = Path(data_root).resolve() / "data" / "forward"
+    sources = (
+        ("indicator_shadow_journal", base / "indicator_strategy_shadow_journal_v1.jsonl", False),
+        ("range_feature_snapshots", base / "blackbox_range_feature_snapshots_v1.jsonl", True),
+    )
+    discovered: list[dict[str, Any]] = []
+    for source_name, path, is_range in sources:
+        if not path.exists() and not has_sealed_segments(path):
+            continue
+        rows = _load_range_discovery_rows(path) if is_range else read_jsonl_records(path)
+        source_sha = logical_sha256(path)
+        discovered.extend(discover_hypotheses_from_feature_snapshots(
+            rows, source_hashes={source_name: source_sha}, minimum_support=minimum_support,
+        ))
+    return sorted(discovered, key=lambda item: item["hypothesis_id"])
+
 
 
 def build_hypothesis_event(*, hypothesis_id: str, family_id: str, statement: str,
