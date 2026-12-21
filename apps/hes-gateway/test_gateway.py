@@ -164,6 +164,13 @@ class GatewayPolicyTests(unittest.TestCase):
             key = gateway._digest(token)
             created = 1_900_000_000
             gateway._store_session(key, created)
+            # Model a session that has remained active: its idle expiry was
+            # refreshed recently, while created_at still anchors the 30-day cap.
+            with gateway._session_db() as conn:
+                conn.execute(
+                    "UPDATE device_sessions SET expires_at=? WHERE token_hash=?",
+                    (created + gateway.SESSION_ABSOLUTE_TTL - 10 + gateway.SESSION_TTL, key),
+                )
             with patch.object(gateway.time, "time", return_value=created + gateway.SESSION_ABSOLUTE_TTL - 10):
                 cookie = gateway._refresh_session(token)
                 self.assertIn("Max-Age=10", cookie)
