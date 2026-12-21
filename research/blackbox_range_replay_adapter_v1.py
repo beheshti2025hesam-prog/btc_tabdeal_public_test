@@ -135,7 +135,11 @@ def build_blackbox_range_v2_adapter(
     def adapter(rows: Sequence[Mapping[str, Any]], hypothesis: Mapping[str, Any], split):
         if hypothesis.get("adapter_id") != "blackbox_range_v2":
             raise ValueError("RANGE_REPLAY_HYPOTHESIS_ADAPTER_MISMATCH")
-        definition = hypothesis.get("definition", {})
+        definition = hypothesis.get("definition")
+        if definition is None:
+            definition = hypothesis.get("feature_definition", {})
+        if not isinstance(definition, Mapping):
+            raise ValueError("RANGE_REPLAY_HYPOTHESIS_DEFINITION_INVALID")
         if definition.get("family_id") not in (None, "range_mean_reversion"):
             raise ValueError("RANGE_REPLAY_FAMILY_MISMATCH")
         b15 = _bars(rows, "15m")
