@@ -1,0 +1,189 @@
+"""SDE Wave02 adapter for the shared research-only replay orchestrator.
+
+Reuses the exact frozen Wave02 signal functions and causal regime labeler. The
+caller supplies only the authorized 2021-2024 prefix; this adapter hard-stops at
+the 2025 boundary and never opens or discovers the archive itself.
+"""
+from __future__ import annotations
+
+from typing import Any, Mapping, Sequence
+
+from research import sde_wave02_evaluator_v2 as sde
+from research.sde_causal_regime_labeler_v2 import CausalRegimeLabelerV2
+
+TF_SECONDS = 14_400
+SEALED_2025_START = 1_735_689_600
+
+
+def build_sde_wave02_adapter(
+    *, authorized_context_rows: Sequence[Mapping[str, Any]],
+    cost_scenarios_bps: Sequence[float] = (20.0, 30.0, 32.0, 40.0, 50.0),
+):
+    """Return the SDE adapter callback; context must be the authorized prefix only."""
+    context = [dict(row) for row in authorized_context_rows]
+    if not context:
+        raise ValueError("SDE_REPLAY_CONTEXT_EMPTY")
+    if len(context) > 8766:
+        raise ValueError("SDE_REPLAY_CONTEXT_EXCEEDS_FROZEN_2021_2024_ROWS")
+    for i, row in enumerate(context):
+        stamp = sde.ts(row)
+        if stamp < 1_609_459_200 or stamp >= SEALED_2025_START:
+            raise ValueError("SDE_REPLAY_2025_OR_OUT_OF_SCOPE_ROW_FORBIDDEN")
+        if row.get("closed") is not True:
+            raise ValueError("SDE_REPLAY_CLOSED_CANDLES_REQUIRED")
+        if i and stamp - sde.ts(context[i - 1]) != TF_SECONDS:
+            raise ValueError("SDE_REPLAY_GAP_OR_ORDER")
+    if any(
+        isinstance(x, bool) or not isinstance(x, (int, float)) or x < 0
+        for x in cost_scenarios_bps
+    ):
+        raise ValueError("SDE_REPLAY_COST_SCENARIO_INVALID")
+
+    labeler = CausalRegimeLabelerV2(window_bars=55, interval_seconds=TF_SECONDS)
+    labels = labeler.label(context)
+    atr = sde.wilder_atr(context)
+    context_times = [sde.ts(row) for row in context]
+
+    def adapter(rows: Sequence[Mapping[str, Any]], hypothesis: Mapping[str, Any], split):
+        definition = hypothesis.get("definition", {})
+        hid = definition.get("sde_hypothesis_id")
+        if hid not in sde.HYP:
+            raise ValueError("SDE_REPLAY_HYPOTHESIS_NOT_IN_FROZEN_WAVE02_REGISTRY")
+        if hypothesis.get("adapter_id") != "sde_wave02_v2":
+            raise ValueError("SDE_REPLAY_ADAPTER_ID_MISMATCH")
+        expected_regime, _, horizon, _ = sde.HYP[hid]
+        split_end_index = next(
+            (i for i, stamp in enumerate(context_times) if stamp >= split.end_open_time_exclusive),
+            len(context),
+        )
+        selected_indices = []
+        for row in rows:
+            stamp = sde.ts(row)
+            if stamp >= SEALED_2025_START:
+                raise ValueError("SDE_REPLAY_2025_ROW_FORBIDDEN")
+            try:
+                index = context_times.index(stamp)
+            except ValueError:
+                raise ValueError("SDE_REPLAY_SPLIT_ROW_NOT_IN_AUTHORIZED_CONTEXT") from None
+            if context[index] != dict(row):
+                raise ValueError("SDE_REPLAY_SPLIT_ROW_CONTEXT_MISMATCH")
+            selected_indices.append(index)
+
+        events: list[dict[str, Any]] = []
+        busy_until = -1
+        for t in selected_indices:
+            signal_time = sde.ts(context[t]) + TF_SECONDS
+            if signal_time >= split.end_open_time_exclusive:
+                continue
+            regime = labels[t].label
+            if hid == "RANGE-VOLUME-PROFILE-01":
+                signal, reason = sde.range_signal(context, t, regime, atr)
+            else:
+                signal, reason = sde.compression_signal(context, t, regime, atr, expected_regime)
+            if signal is None:
+                events.append({
+                    "event_type": "NO_TRADE", "event_time": signal_time,
+                    "reason_code": str(reason or "SDE_NO_SIGNAL"),
+                    "market_regime": regime, "hypothesis_id": hid,
+                })
+                continue
+            candidate, reject_reason = sde.candidate_for(hid, signal, t, context, split_end_index)
+            if candidate is None:
+                events.append({
+                    "event_type": "REJECTED", "event_time": signal_time,
+                    "reason_code": str(reject_reason or "SDE_CANDIDATE_REJECTED"),
+                    "market_regime": regime, "hypothesis_id": hid,
+                })
+                continue
+            if t <= busy_until:
+                events.append({
+                    "event_type": "REJECTED", "event_time": signal_time,
+                    "reason_code": "OVERLAP_EXCLUDED",
+                    "market_regime": regime, "hypothesis_id": hid,
+                })
+                continue
+
+            entry_index = t + 1
+            direction = candidate["direction"]
+            entry = float(candidate["entry"])
+            stop = float(candidate["stop_loss"])
+            target = float(candidate["take_profit"])
+            risk = entry - stop if direction == "LONG" else stop - entry
+            if risk <= 0:
+                events.append({
+                    "event_type": "REJECTED", "event_time": signal_time,
+                    "reason_code": "NEXT_OPEN_INVALIDATES_RISK_GEOMETRY",
+                    "market_regime": regime, "hypothesis_id": hid,
+                })
+                continue
+
+            future = context[entry_index:min(split_end_index, entry_index + horizon)]
+            resolved = None
+            for offset, bar in enumerate(future):
+                op, hi, lo, cl = map(float, (bar["open"], bar["high"], bar["low"], bar["close"]))
+                if direction == "LONG":
+                    if lo <= stop:
+                        resolved = (entry_index + offset, "STOP", min(op, stop))
+                        break
+                    if hi >= target:
+                        resolved = (entry_index + offset, "TARGET", target)
+                        break
+                else:
+                    if hi >= stop:
+                        resolved = (entry_index + offset, "STOP", max(op, stop))
+                        break
+                    if lo <= target:
+                        resolved = (entry_index + offset, "TARGET", target)
+                        break
+            if resolved is None and len(future) >= horizon:
+                resolved = (entry_index + horizon - 1, "TIME", float(future[horizon - 1]["close"]))
+
+            events.append({
+                "event_type": "CANDIDATE", "event_time": signal_time,
+                "candidate_event_id": candidate["candidate_event_id"],
+                "direction": direction, "market_regime": regime,
+                "entry_reference": entry, "stop_loss": stop, "take_profit": target,
+                "max_holding_bars": horizon, "hypothesis_id": hid,
+            })
+            events.append({
+                "event_type": "ENTRY", "event_time": candidate["entry_timestamp"],
+                "candidate_event_id": candidate["candidate_event_id"],
+                "direction": direction, "entry_price": entry,
+                "stop_loss": stop, "take_profit": target,
+                "hypothesis_id": hid,
+            })
+            if resolved is None:
+                last = future[-1] if future else context[entry_index]
+                events.append({
+                    "event_type": "CENSORED", "event_time": sde.ts(last),
+                    "candidate_event_id": candidate["candidate_event_id"],
+                    "reason_code": "SPLIT_OR_DATA_END_BEFORE_RESOLUTION",
+                    "hypothesis_id": hid,
+                })
+                busy_until = split_end_index
+                continue
+
+            exit_index, exit_reason, exit_price = resolved
+            signed = 1.0 if direction == "LONG" else -1.0
+            gross_r = signed * (exit_price - entry) / risk
+            sensitivity = {}
+            for bps in cost_scenarios_bps:
+                cost = entry * (float(bps) / 10000.0)
+                net_r = (signed * (exit_price - entry) - cost) / (risk + cost)
+                sensitivity[f"{float(bps):g}bps_assumed"] = {
+                    "gross_r": gross_r, "net_r": net_r, "costs_verified": False,
+                }
+            events.append({
+                "event_type": "RESOLVED", "event_time": sde.ts(context[exit_index]),
+                "candidate_event_id": candidate["candidate_event_id"],
+                "exit_time": sde.ts(context[exit_index]) + TF_SECONDS,
+                "exit_reason": exit_reason, "exit_price": exit_price,
+                "gross_r": gross_r, "cost_sensitivity": sensitivity,
+                "costs_verified": False, "hypothesis_id": hid,
+            })
+            busy_until = exit_index
+
+        events.sort(key=lambda event: event["event_time"])
+        return events
+
+    return adapter
