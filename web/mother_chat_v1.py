@@ -28,7 +28,7 @@ import time
 SCHEMA_VERSION = "hes.mother_chat.v1"
 ROUTER_VERSION = "hes-mother-chat-deterministic-router-v1"
 COOKIE_NAME = "hes_mother_session"
-SESSION_MAX_AGE_SECONDS = 365 * 24 * 60 * 60
+SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60
 MAX_MESSAGE_CHARS = 1000
 MAX_BODY_BYTES = 4096
 DEFAULT_TOKEN_FILE = "/var/lib/hes-news-monitor/mother-chat/token"
@@ -259,7 +259,7 @@ class MotherChatSecurityV1:
             expires_text, nonce, signature = morsel.value.split(".", 2)
             expires = int(expires_text)
             now = int(time.time())
-            if expires < now or expires > now + SESSION_MAX_AGE_SECONDS + 60:
+            if expires <= now or expires > now + SESSION_MAX_AGE_SECONDS + 60:
                 return False
             payload = f"{expires_text}.{nonce}"
             expected = hmac.new(secret, payload.encode("ascii"), hashlib.sha256).hexdigest()
