@@ -104,7 +104,7 @@
     },
     "statistical_policy": {
       "bonferroni_per_test_threshold": 0.0016666666666666668,
-      "bootstrap_module_sha256": "137a1ee0c565f8a94abb6fd8bf17fec413d7156ac15c25acc980ebafe1f0018a",
+      "bootstrap_module_sha256": "d252b623da08ffd7f460c99e6c5d43564fb907e594993eee0a20a48abe730578",
       "bootstrap_version": "hes-sde-month-block-bootstrap-v1.0.0",
       "familywise_alpha": 0.05,
       "multiple_testing_module_sha256": "54e2b32d6f0cdb215de274f6509b4fe97bce743d7b3cb502ef73801e35983c4c",

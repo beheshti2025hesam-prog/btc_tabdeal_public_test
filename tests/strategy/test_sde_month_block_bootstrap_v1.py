@@ -50,7 +50,15 @@ def test_fewer_than_three_month_blocks_fails_closed():
         month_block_bootstrap_net_expectancy(rows, iterations=10_000)
 
 
-def test_bootstrap_iteration_count_cannot_be_lowered_below_preregistered_floor():
+def test_bootstrap_iteration_count_must_match_preregistered_value():
     rows = _rows([[0.2], [0.1], [0.3]])
-    with pytest.raises(ValueError, match="ITERATIONS_BELOW"):
+    with pytest.raises(ValueError, match="ITERATIONS_MUST_MATCH"):
         month_block_bootstrap_net_expectancy(rows, iterations=9999)
+    with pytest.raises(ValueError, match="ITERATIONS_MUST_MATCH"):
+        month_block_bootstrap_net_expectancy(rows, iterations=10_001)
+
+
+def test_bootstrap_seed_must_match_preregistered_value():
+    rows = _rows([[0.2], [0.1], [0.3]])
+    with pytest.raises(ValueError, match="SEED_MUST_MATCH"):
+        month_block_bootstrap_net_expectancy(rows, seed=20261222)

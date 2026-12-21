@@ -27,10 +27,10 @@ def month_block_bootstrap_net_expectancy(
     """
     if not isinstance(rows, (list, tuple)) or not rows:
         raise ValueError("SDE_BOOTSTRAP_RESOLVED_ROWS_REQUIRED")
-    if isinstance(iterations, bool) or not isinstance(iterations, int) or iterations < 10_000:
-        raise ValueError("SDE_BOOTSTRAP_ITERATIONS_BELOW_PREREGISTERED_MINIMUM")
-    if isinstance(seed, bool) or not isinstance(seed, int):
-        raise ValueError("SDE_BOOTSTRAP_SEED_INVALID")
+    if isinstance(iterations, bool) or not isinstance(iterations, int) or iterations != DEFAULT_ITERATIONS:
+        raise ValueError("SDE_BOOTSTRAP_ITERATIONS_MUST_MATCH_PREREGISTERED_VALUE")
+    if isinstance(seed, bool) or not isinstance(seed, int) or seed != DEFAULT_SEED:
+        raise ValueError("SDE_BOOTSTRAP_SEED_MUST_MATCH_PREREGISTERED_VALUE")
 
     by_month: dict[str, list[float]] = defaultdict(list)
     for row in rows:
@@ -78,6 +78,8 @@ def month_block_bootstrap_net_expectancy(
         "resolved_positions": sum(len(values) for values in by_month.values()),
         "iterations": iterations,
         "seed": seed,
+        "p_value_resolution": 1.0 / (iterations + 1),
+        "null_centering_method": "subtract_observed_equal_weighted_month_mean_from_each_month_block",
         "research_only": True,
         "production_authority": False,
         "mother_decision_authority": False,

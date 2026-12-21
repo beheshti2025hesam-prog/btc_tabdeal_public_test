@@ -157,7 +157,7 @@
     {"id": "RCL_RANGE_01", "version": "1.0.0", "regime": "RANGE", "status": "PREREGISTERED_RESEARCH_ONLY"}
   ],
   "preregistration_file": "reports/research/SDE_01_HYPOTHESIS_PREREGISTRATION_V1_2026-12-21.json",
-  "preregistration_sha256": "a5b5a00500cfc174cd6ba20eedf5677942df34a150774ed8493b3f5b3bcace2c",
+  "preregistration_sha256": "8d16b9bc7b0f445dde4cd72ecae98ed27c5c078495b5ef5540f7d497afac2f7b",
   "scoring_authorized": true,
   "scoring_scope": "Research-only discovery scoring on Gate.io public spot BTC_USDT data from 2021-03-01 through 2024-12-31; no OOS, win-rate promotion, Paper activation or production authority.",
   "authority": {
