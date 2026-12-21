@@ -235,16 +235,22 @@ def _refresh_session(token):
     fingerprint = _password_fingerprint()
     with _session_db() as conn:
         row = conn.execute(
-            "SELECT created_at FROM device_sessions WHERE token_hash=?", (key,)
+            "SELECT created_at, expires_at, password_fingerprint "
+            "FROM device_sessions WHERE token_hash=?", (key,)
         ).fetchone()
-        if row is None:
+        if (row is None or int(row[1]) <= now or not fingerprint
+                or not hmac.compare_digest(str(row[2]), fingerprint)):
+            conn.execute("DELETE FROM device_sessions WHERE token_hash=?", (key,))
             remaining = 0
         else:
             absolute_expiry = int(row[0]) + SESSION_ABSOLUTE_TTL
             expires_at = min(absolute_expiry, now + SESSION_TTL)
+            # Never rebind an existing session to a rotated password fingerprint.
+            # Re-check expiry and fingerprint in this transaction to close the
+            # validation/refresh race and prevent expired-session resurrection.
             conn.execute(
-                "UPDATE device_sessions SET expires_at=?, password_fingerprint=? WHERE token_hash=?",
-                (expires_at, fingerprint, key),
+                "UPDATE device_sessions SET expires_at=? WHERE token_hash=?",
+                (expires_at, key),
             )
             remaining = max(0, expires_at - now)
     return "%s=%s; Max-Age=%d; Path=/; Secure; HttpOnly; SameSite=Strict" % (
