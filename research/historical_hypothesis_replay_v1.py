@@ -21,7 +21,7 @@ EVENT_SCHEMA = "hes_historical_replay_event_v1"
 MANIFEST_SCHEMA = "hes_historical_dataset_manifest_v1"
 HYPOTHESIS_SCHEMA = "hes_frozen_research_hypothesis_v1"
 ALLOWED_ADAPTERS = frozenset({"sde_wave02_v2", "blackbox_range_v2", "blackbox_indicator_v1"})
-ALLOWED_ACCESS = frozenset({"DEVELOPMENT", "EXPLORATORY", "AUTHORIZED_VALIDATION"})
+ALLOWED_ACCESS = frozenset({"DEVELOPMENT", "EXPLORATORY", "AUTHORIZED_VALIDATION", "MIXED_DEVELOPMENT_EXPLORATORY"})
 ALLOWED_EVENT_TYPES = frozenset({
     "WINDOW_EVALUATED", "NO_TRADE", "REJECTED", "CANDIDATE",
     "ENTRY", "RESOLVED", "CENSORED", "DATA_EXCLUDED",
@@ -322,13 +322,17 @@ def run_historical_replay(
     if (int(rows[0].get("open_time", rows[0].get("timestamp"))) != manifest.first_open_time
             or int(rows[-1].get("open_time", rows[-1].get("timestamp"))) != manifest.last_open_time):
         raise ValueError("REPLAY_MANIFEST_TIMESTAMP_MISMATCH")
-    expected_role = {
-        "DEVELOPMENT": "DEVELOPMENT",
-        "EXPLORATORY": "EXPLORATORY",
-        "AUTHORIZED_VALIDATION": "VALIDATION",
-    }[manifest.access_class]
-    if any(split.role != expected_role for split in splits):
-        raise ValueError("REPLAY_SPLIT_ROLE_EXCEEDS_DATASET_AUTHORIZATION")
+    if manifest.access_class == "MIXED_DEVELOPMENT_EXPLORATORY":
+        if any(split.role not in ("DEVELOPMENT", "EXPLORATORY") for split in splits):
+            raise ValueError("REPLAY_SPLIT_ROLE_EXCEEDS_DATASET_AUTHORIZATION")
+    else:
+        expected_role = {
+            "DEVELOPMENT": "DEVELOPMENT",
+            "EXPLORATORY": "EXPLORATORY",
+            "AUTHORIZED_VALIDATION": "VALIDATION",
+        }[manifest.access_class]
+        if any(split.role != expected_role for split in splits):
+            raise ValueError("REPLAY_SPLIT_ROLE_EXCEEDS_DATASET_AUTHORIZATION")
     run_material = {
         "schema": SCHEMA, "hypothesis_sha256": frozen_hypothesis["hypothesis_sha256"],
         "dataset_manifest_sha256": manifest.manifest_sha256,
