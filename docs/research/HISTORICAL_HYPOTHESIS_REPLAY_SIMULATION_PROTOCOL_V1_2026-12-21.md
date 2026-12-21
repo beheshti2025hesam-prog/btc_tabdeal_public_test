@@ -160,3 +160,14 @@ The SDE replay adapter now preserves the frozen signal evaluator while distingui
 - `SIGNAL_WARMUP_OR_ATR_UNAVAILABLE`: the signal-specific lookback/ATR is unavailable.
 
 On the 2021-2023 development replay, the former combined reason decomposed into 2,839 TRANSITION labels and only 54 insufficient 55-bar warmup rows. This identifies regime suitability, not data warmup, as the dominant source of this SDE NO_TRADE funnel. Do not loosen regime gates solely to increase trade count; test any alternate regime policy as a separately frozen hypothesis on chronological data.
+
+
+## First Blackbox Range motif screen — verified result
+
+The 2021-2022 discovery pass emitted 16,640 complete, outcome-free feature snapshots: 708 labelled RANGE and 15,932 NO_TRADE. Sidecar SHA-256: `933b1fb951cc5ef3db9c2a36dffcd0d43ecc083325d6b68d3d78bf1015741072`.
+
+From those snapshots, 60 RANGE-regime quartile motifs with minimum discovery support 100 were frozen and screened on the separate 2023 development slice at 15m stride 4 (one decision per hour). All 60 motif ledgers completed: 525,600 NO_TRADE events; zero Candidate, Entry or Resolved events. All 60 report hashes and event chains were independently verified, and every authority flag remained research-only.
+
+Across motif-specific decisions, 521,684 were `DISCOVERED_MOTIF_NOT_SATISFIED`. The remaining 3,916 motif-matched decisions mapped to only 204 unique market timestamps: 106 rejected for `NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL`, 91 for `BOUNDARY_TOUCHES_NOT_PERSISTENT`, and 7 for `RANGE_WIDTH_OUT_OF_BOUNDS`. This indicates two separate bottlenecks: the frozen 2021-2022 motifs rarely recur in 2023, and when they do recur the current Range candidate gates still reject the window. No threshold relaxation is authorized from this screen; investigate these near-misses and compare the previously-read 2024 exploratory period before designing separately frozen alternatives.
+
+The 2023 screen is a coarse development screen, not independent OOS, not Paper/Live performance and not promotion evidence. Costs were not used to rank these motifs because no trade outcomes were generated.
