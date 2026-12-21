@@ -140,12 +140,15 @@ def build_blackbox_range_v2_adapter(
             definition = hypothesis.get("feature_definition", {})
         if not isinstance(definition, Mapping):
             raise ValueError("RANGE_REPLAY_HYPOTHESIS_DEFINITION_INVALID")
+        stride = definition.get("evaluation_stride_bars", 1)
+        if isinstance(stride, bool) or not isinstance(stride, int) or not 1 <= stride <= 4:
+            raise ValueError("RANGE_REPLAY_EVALUATION_STRIDE_INVALID")
         if definition.get("family_id") not in (None, "range_mean_reversion"):
             raise ValueError("RANGE_REPLAY_FAMILY_MISMATCH")
         b15 = _bars(rows, "15m")
         events: list[dict[str, Any]] = []
         busy_until = -1
-        for i in range(len(b15)):
+        for i in range(0, len(b15), stride):
             bar = b15[i]
             observed_epoch = bar.timestamp + 900
             if observed_epoch >= split.end_open_time_exclusive:
@@ -179,6 +182,7 @@ def build_blackbox_range_v2_adapter(
                     "event_type": "DATA_EXCLUDED", "event_time": observed_epoch,
                     "reason_code": (diagnostic.get("reason_codes") or ["RANGE_DIAGNOSTIC_INCOMPLETE"])[0],
                     "input_window_sha256": hashes,
+                    "evaluation_stride_bars": stride,
                 })
                 continue
             checks = diagnostic.get("checks", {})
@@ -228,6 +232,7 @@ def build_blackbox_range_v2_adapter(
                     "event_type": "NO_TRADE", "event_time": observed_epoch,
                     "reason_code": "DISCOVERED_MOTIF_NOT_SATISFIED",
                     "market_regime": regime, "input_window_sha256": hashes,
+                    "evaluation_stride_bars": stride,
                 })
                 continue
             if candidate.state != "RESEARCH_CANDIDATE":
@@ -306,6 +311,8 @@ def build_blackbox_range_v2_adapter(
                     "costs_verified": False, "input_window_sha256": hashes,
                 },
             ])
+        for event in events:
+            event.setdefault("evaluation_stride_bars", stride)
         events.sort(key=lambda event: event["event_time"])
         return events
 
