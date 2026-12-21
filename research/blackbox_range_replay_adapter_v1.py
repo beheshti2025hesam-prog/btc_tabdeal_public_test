@@ -18,6 +18,14 @@ from forward.range_research_observer_v1 import range_input_window_sha256
 from forward.universal_indicator_engine_v1 import OHLCVBar
 
 TF_SECONDS = {"15m": 900, "1h": 3600, "4h": 14400}
+
+
+def canonical_snapshot_id(observed_at: str, hashes: Mapping[str, str]) -> str:
+    import hashlib
+    import json
+    payload = json.dumps({"observed_at": observed_at, "input_window_sha256": dict(hashes)},
+                         sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()[:24]
 MAX_HOLD_BARS = 96
 ALLOWED_OPERATORS = frozenset({"gte", "lte", "gt", "lt", "eq", "between"})
 
@@ -106,6 +114,7 @@ def build_blackbox_range_v2_adapter(
     *, bars_1h_rows: Sequence[Mapping[str, Any]],
     bars_4h_rows: Sequence[Mapping[str, Any]],
     cost_scenarios_bps: Sequence[float] = (20.0, 30.0, 40.0, 50.0),
+    discovery_sink: list[dict[str, Any]] | None = None,
 ):
     """Return the explicit callback expected by run_historical_replay.
 
@@ -180,6 +189,32 @@ def build_blackbox_range_v2_adapter(
                 )
                 else "NO_TRADE"
             )
+            if discovery_sink is not None:
+                observed_at = datetime.fromtimestamp(observed_epoch, tz=timezone.utc).isoformat()
+                discovery_sink.append({
+                    "schema": "hes_blackbox_range_feature_snapshot_v1",
+                    "event_id": "RANGE-SNAPSHOT-" + canonical_snapshot_id(observed_at, hashes),
+                    "observed_at": observed_at,
+                    "market_regime": regime,
+                    "feature_snapshot": features,
+                    "source": "gateio_public_spot",
+                    "symbol": "BTC_USDT",
+                    "timeframe": "15m",
+                    "family_id": candidate.family_id,
+                    "family_version": candidate.family_version,
+                    "policy_version": candidate.policy_version,
+                    "input_window_sha256": hashes,
+                    "research_only": True,
+                    "outcomes_used_for_discovery": False,
+                    "training_eligible": False,
+                    "candidate_generation_authorized": False,
+                    "confirmation_approved": False,
+                    "risk_approved": False,
+                    "decision_authority": False,
+                    "cost_model_verified": False,
+                    "execution_enabled": False,
+                    "orders_placed": False,
+                })
             if not _motif_matches(features, definition, regime):
                 events.append({
                     "event_type": "NO_TRADE", "event_time": observed_epoch,
