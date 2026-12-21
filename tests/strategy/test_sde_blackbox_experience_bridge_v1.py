@@ -37,38 +37,46 @@ def _fixture(root):
             path = root / relative
             path.parent.mkdir(parents=True, exist_ok=True)
             prereg = str(index) * 64
-            row = {
+            regime = {"BULL-VOLATILITY-01": "BULL", "BEAR-VOLATILITY-01": "BEAR", "RANGE-VOLUME-PROFILE-01": "RANGE"}[hypothesis]
+            common = {
                 "schema": "hes.sde_wave02_event.v2",
-                "event_type": "NO_TRADE",
-                "hypothesis_id": hypothesis,
-                "split": split,
-                "market_regime": {"BULL-VOLATILITY-01": "BULL", "BEAR-VOLATILITY-01": "BEAR", "RANGE-VOLUME-PROFILE-01": "RANGE"}[hypothesis],
-                "signal_time": 1609459200 + index * 14400,
-                "direction": None,
-                "research_only": True,
-                "candidate_generation_authorized": False,
-                "decision_authority": False,
-                "execution_enabled": False,
-                "orders_placed": False,
-                "paper_activation": False,
+                "hypothesis_id": hypothesis, "split": split, "research_only": True,
+                "candidate_generation_authorized": False, "decision_authority": False,
+                "execution_enabled": False, "orders_placed": False, "paper_activation": False,
                 "risk_gate_bypass": False,
                 "data_manifest_sha256": hashes["data_manifest_sha256"],
                 "evaluator_sha256": hashes["historical_evaluator_sha256"],
                 "regime_policy_sha256": hashes["policy_sha256"],
-                "preregistration_sha256": prereg,
-                "candle_slice_sha256": "5" * 64,
-                "previous_event_sha256": "0" * 64,
-                "reason": "TEST_NO_TRADE",
+                "preregistration_sha256": prereg, "candle_slice_sha256": "5" * 64,
             }
-            row["event_sha256"] = _sha(_canonical(row))
-            payload = (json.dumps(row, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n").encode()
+            first = {
+                **common, "event_type": "NO_TRADE", "market_regime": regime,
+                "signal_time": 1609459200 + index * 14400, "direction": None,
+                "previous_event_sha256": "0" * 64, "reason": "TEST_NO_TRADE",
+            }
+            first["event_sha256"] = _sha(_canonical(first))
+            second = {
+                **common, "event_type": "RESOLVED",
+                "candidate_record": {
+                    "market_regime": regime, "direction": "LONG",
+                    "entry_timestamp": 1609459200 + (index + 1) * 14400,
+                },
+                "outcome": {"status": "RESOLVED"},
+                "previous_event_sha256": first["event_sha256"],
+            }
+            second["event_sha256"] = _sha(_canonical(second))
+            rows = (first, second)
+            payload = b"".join(
+                (json.dumps(row, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\\n").encode()
+                for row in rows
+            )
             path.write_bytes(payload)
             hypotheses[hypothesis] = {
                 "ledger_verified": True,
                 "preregistration_sha256": prereg,
                 "ledger": {
-                    "path": relative, "events": 1,
-                    "final_event_sha256": row["event_sha256"],
+                    "path": relative, "events": len(rows),
+                    "final_event_sha256": second["event_sha256"],
                     "ledger_file_sha256": _sha(payload),
                 },
             }
@@ -94,7 +102,7 @@ def test_bridge_verifies_all_six_ledgers_and_emits_research_only_experiences(tmp
     events, summary = preview_sde_wave02_experiences(tmp_path)
 
     assert summary["ledger_count"] == 6
-    assert summary["event_count"] == 6
+    assert summary["event_count"] == 12
     assert summary["append_performed"] is False
     assert summary["training_eligible_count"] == 0
     assert summary["research_eligible_count"] == 0
@@ -104,6 +112,10 @@ def test_bridge_verifies_all_six_ledgers_and_emits_research_only_experiences(tmp
     assert all(event["provenance_complete"] is False for event in events)
     assert all(event["costs_verified"] is False for event in events)
     assert all(event["net_r"] is None for event in events)
+    resolved = [event for event in events if event["research_event_type"] == "RESOLVED"]
+    assert len(resolved) == 6
+    assert all(event["direction"] == "LONG" for event in resolved)
+    assert all(event["regime"] in ("BULLISH", "BEARISH", "RANGE") for event in resolved)
 
 
 def test_bridge_rejects_modified_ledger_bytes(tmp_path):
