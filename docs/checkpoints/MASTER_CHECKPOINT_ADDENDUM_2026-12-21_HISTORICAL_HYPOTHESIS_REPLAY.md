@@ -54,3 +54,10 @@ A read-only inventory of the current canonical Gate.io forward candle files on H
 - 4h: 849 rows, 2026-10-24 through 2026-12-21.
 
 These current forward files are useful for short-window replay/integration checks but do not by themselves provide multiple years of history. The known multi-year research baseline remains the separate SDE Gate.io 4h archive for 2021–2024 described above. No 2025 row was read, parsed, hashed or sampled during this inventory. No data or service was modified.
+
+
+## Implementation status — 2026-12-21
+
+Draft PR #739 now contains the shared replay core plus concrete SDE Wave02 and Blackbox Range v2 adapters. Exact-head focused CI passed: 22 tests in 0.20s; Python compilation passed. The implementation is research-only and does not alter Mother, Confirmation, Risk Gate, Paper/Live, execution, deployment or orders.
+
+A temporary VPS replay was launched against only the 2021–2023 development prefix with exact row caps (15m 105,120; 1h 26,280; 4h 6,570). 2024 and 2025 are excluded from the read loop. Results remain pending until the background job completes and its output is independently checked. The Range pass is currently a baseline screen; Range motif discovery and a separate exploratory replay remain follow-up work.
