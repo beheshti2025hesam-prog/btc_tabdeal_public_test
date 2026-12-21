@@ -7,6 +7,9 @@ the 2025 boundary and never opens or discovers the archive itself.
 from __future__ import annotations
 
 from typing import Any, Mapping, Sequence
+import hashlib
+import json
+import math
 
 from research import sde_wave02_evaluator_v2 as sde
 from research.sde_causal_regime_labeler_v2 import CausalRegimeLabelerV2
@@ -34,7 +37,8 @@ def build_sde_wave02_adapter(
         if i and stamp - sde.ts(context[i - 1]) != TF_SECONDS:
             raise ValueError("SDE_REPLAY_GAP_OR_ORDER")
     if any(
-        isinstance(x, bool) or not isinstance(x, (int, float)) or x < 0
+        isinstance(x, bool) or not isinstance(x, (int, float))
+        or not math.isfinite(float(x)) or x < 0
         for x in cost_scenarios_bps
     ):
         raise ValueError("SDE_REPLAY_COST_SCENARIO_INVALID")
@@ -76,6 +80,10 @@ def build_sde_wave02_adapter(
             if signal_time >= split.end_open_time_exclusive:
                 continue
             regime = labels[t].label
+            decision_window_sha = hashlib.sha256(json.dumps(
+                context[max(0, t - 63):t + 1], sort_keys=True,
+                separators=(",", ":"), allow_nan=False,
+            ).encode("utf-8")).hexdigest()
             if hid == "RANGE-VOLUME-PROFILE-01":
                 signal, reason = sde.range_signal(context, t, regime, atr)
             else:
@@ -85,6 +93,7 @@ def build_sde_wave02_adapter(
                     "event_type": "NO_TRADE", "event_time": signal_time,
                     "reason_code": str(reason or "SDE_NO_SIGNAL"),
                     "market_regime": regime, "hypothesis_id": hid,
+                    "decision_window_sha256": decision_window_sha,
                 })
                 continue
             candidate, reject_reason = sde.candidate_for(hid, signal, t, context, split_end_index)
@@ -144,6 +153,7 @@ def build_sde_wave02_adapter(
                 "direction": direction, "market_regime": regime,
                 "entry_reference": entry, "stop_loss": stop, "take_profit": target,
                 "max_holding_bars": horizon, "hypothesis_id": hid,
+                "decision_window_sha256": decision_window_sha,
             })
             events.append({
                 "event_type": "ENTRY", "event_time": candidate["entry_timestamp"],
@@ -151,6 +161,7 @@ def build_sde_wave02_adapter(
                 "direction": direction, "entry_price": entry,
                 "stop_loss": stop, "take_profit": target,
                 "hypothesis_id": hid,
+                "decision_window_sha256": decision_window_sha,
             })
             if resolved is None:
                 last = future[-1] if future else context[entry_index]
@@ -159,6 +170,10 @@ def build_sde_wave02_adapter(
                     "candidate_event_id": candidate["candidate_event_id"],
                     "reason_code": "SPLIT_OR_DATA_END_BEFORE_RESOLUTION",
                     "hypothesis_id": hid,
+                    "decision_window_sha256": decision_window_sha,
+                    "outcome_window_sha256": hashlib.sha256(json.dumps(
+                        future, sort_keys=True, separators=(",", ":"), allow_nan=False,
+                    ).encode("utf-8")).hexdigest(),
                 })
                 busy_until = split_end_index
                 continue
@@ -180,6 +195,11 @@ def build_sde_wave02_adapter(
                 "exit_reason": exit_reason, "exit_price": exit_price,
                 "gross_r": gross_r, "cost_sensitivity": sensitivity,
                 "costs_verified": False, "hypothesis_id": hid,
+                "decision_window_sha256": decision_window_sha,
+                "outcome_window_sha256": hashlib.sha256(json.dumps(
+                    context[entry_index:exit_index + 1], sort_keys=True,
+                    separators=(",", ":"), allow_nan=False,
+                ).encode("utf-8")).hexdigest(),
             })
             busy_until = exit_index
 
