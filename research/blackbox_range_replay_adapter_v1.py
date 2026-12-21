@@ -119,6 +119,7 @@ def build_blackbox_range_v2_adapter(
     cost_scenarios_bps: Sequence[float] = (20.0, 30.0, 40.0, 50.0),
     discovery_sink: list[dict[str, Any]] | Callable[[dict[str, Any]], None] | None = None,
     evaluation_cache: dict[tuple[int, str, str, str], tuple[Any, Mapping[str, Any], str | None]] | None = None,
+    window_cache: dict[tuple[int, int], tuple[list[OHLCVBar], list[OHLCVBar], list[OHLCVBar], dict[str, str]]] | None = None,
     cache_max_entries: int = 50_000,
 ):
     """Return the explicit callback expected by run_historical_replay.
@@ -187,14 +188,23 @@ def build_blackbox_range_v2_adapter(
                     "reason_code": "INSUFFICIENT_CAUSAL_WARMUP",
                 })
                 continue
-            w15 = b15[max(0, i - 239):i + 1]
-            w1 = h1[max(0, n1 - 240):n1]
-            w4 = h4[max(0, n4 - 240):n4]
-            hashes = {
-                "15m": range_input_window_sha256(w15),
-                "1h": range_input_window_sha256(w1),
-                "4h": range_input_window_sha256(w4),
-            }
+            window_key = (i, observed_epoch)
+            cached_window = window_cache.get(window_key) if window_cache is not None else None
+            if cached_window is None:
+                w15 = b15[max(0, i - 239):i + 1]
+                w1 = h1[max(0, n1 - 240):n1]
+                w4 = h4[max(0, n4 - 240):n4]
+                hashes = {
+                    "15m": range_input_window_sha256(w15),
+                    "1h": range_input_window_sha256(w1),
+                    "4h": range_input_window_sha256(w4),
+                }
+                if window_cache is not None:
+                    window_cache[window_key] = (w15, w1, w4, hashes)
+                    if len(window_cache) > cache_max_entries:
+                        window_cache.pop(next(iter(window_cache)))
+            else:
+                w15, w1, w4, hashes = cached_window
             cache_key = (observed_epoch, hashes["15m"], hashes["1h"], hashes["4h"])
             cached = evaluation_cache.get(cache_key) if evaluation_cache is not None else None
             newly_evaluated = cached is None
