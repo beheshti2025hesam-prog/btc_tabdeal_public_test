@@ -1,0 +1,872 @@
+{
+  "consensus_policy": {
+    "anchor_timeframe": "4h",
+    "decision_time_anchor": "latest_closed_15m_close",
+    "directional_anchor_labels": [
+      "BULLISH",
+      "BEARISH"
+    ],
+    "directional_lower_timeframe_allowed": [
+      "BULLISH",
+      "RANGE",
+      "TRANSITION"
+    ],
+    "directional_opposing_lower_timeframe_blocks": true,
+    "directional_secondary_role": "must_not_show_opposite_directional_label",
+    "lookback_bars_per_timeframe": 240,
+    "lower_timeframe_role": "1h_and_15m_non_opposition_not_unanimous_confirmation",
+    "minimum_closed_bars_per_timeframe": 220,
+    "range_anchor_labels": [
+      "RANGE",
+      "TRANSITION"
+    ],
+    "range_lower_timeframe_allowed": [
+      "RANGE",
+      "TRANSITION"
+    ],
+    "secondary_timeframes": [
+      "1h",
+      "15m"
+    ],
+    "unknown_when_anchor_is_transition_or_unknown": true
+  },
+  "consensus_policy_sha256": "d93cae3d4d7d39524bd434c9350806595d05a2fac6bad40c8742076381cec461",
+  "dataset_manifest_sha256": "62f9e8303f71f814913a32370be986692f0dc5cdadf8be24ea5b04c92f0ebfab",
+  "execution_enabled": false,
+  "indicator_regime_policy_sha256": "bbf76508c0e1ed3eed256fe3a6c60b130820e6598dca9b56180811005b06e3b1",
+  "known_period_sanity": {
+    "context_matches": 6,
+    "unknown_count": 2,
+    "window_count": 8,
+    "windows": [
+      {
+        "decision_time": "2021-04-14T00:00:00+00:00",
+        "description": "2021 spring bull advance",
+        "input_sha256": "2263a1fbf751350482c53a4c2668cba83d76e7ce8829d6f051b19b1dca27b7a3",
+        "label": "BULL",
+        "predeclared_context": "BULL",
+        "reason_codes": [
+          "4H_BULLISH_ANCHOR",
+          "NO_LOWER_TIMEFRAME_BEARISH_VETO"
+        ],
+        "timeframe_labels": {
+          "15m": "TRANSITION",
+          "1h": "BULLISH",
+          "4h": "BULLISH"
+        }
+      },
+      {
+        "decision_time": "2021-07-20T00:00:00+00:00",
+        "description": "2021 summer drawdown",
+        "input_sha256": "0bb06ea171c688b546b6ae855260e7f6c969cb348c24bbc69dc86667639f9be5",
+        "label": "BEAR",
+        "predeclared_context": "BEAR",
+        "reason_codes": [
+          "4H_BEARISH_ANCHOR",
+          "NO_LOWER_TIMEFRAME_BULLISH_VETO"
+        ],
+        "timeframe_labels": {
+          "15m": "RANGE",
+          "1h": "BEARISH",
+          "4h": "BEARISH"
+        }
+      },
+      {
+        "decision_time": "2021-11-10T00:00:00+00:00",
+        "description": "2021 late-year bull advance",
+        "input_sha256": "e5def050aa2dc973d6e79bfb4ffae34dc770a22d32665cbce148901a3fe59475",
+        "label": "BULL",
+        "predeclared_context": "BULL",
+        "reason_codes": [
+          "4H_BULLISH_ANCHOR",
+          "NO_LOWER_TIMEFRAME_BEARISH_VETO"
+        ],
+        "timeframe_labels": {
+          "15m": "RANGE",
+          "1h": "BULLISH",
+          "4h": "BULLISH"
+        }
+      },
+      {
+        "decision_time": "2022-11-21T00:00:00+00:00",
+        "description": "2022 bear / FTX-era stress",
+        "input_sha256": "ddb33ec552ee91b31289dc2c5db28b071332005842a37590cb0b8ee63370f5c5",
+        "label": "UNKNOWN",
+        "predeclared_context": "BEAR",
+        "reason_codes": [
+          "LOWER_TIMEFRAME_DIRECTIONAL_CONFLICT_WITH_4H_RANGE"
+        ],
+        "timeframe_labels": {
+          "15m": "BEARISH",
+          "1h": "BEARISH",
+          "4h": "RANGE"
+        }
+      },
+      {
+        "decision_time": "2023-08-15T00:00:00+00:00",
+        "description": "2023 late-summer consolidation",
+        "input_sha256": "c3ccaed9f34699711df3a28a8f5c3f5861a2f3592edc564f5a66728edab130e1",
+        "label": "RANGE",
+        "predeclared_context": "RANGE",
+        "reason_codes": [
+          "4H_NON_DIRECTIONAL_ANCHOR",
+          "LOWER_TIMEFRAMES_NON_DIRECTIONAL"
+        ],
+        "timeframe_labels": {
+          "15m": "TRANSITION",
+          "1h": "TRANSITION",
+          "4h": "RANGE"
+        }
+      },
+      {
+        "decision_time": "2024-03-14T00:00:00+00:00",
+        "description": "2024 early-year bull advance",
+        "input_sha256": "a461ada9a2cea73e5adb4f53affd18576813d0e28eebe687dcfc42d3312bbc50",
+        "label": "BULL",
+        "predeclared_context": "BULL",
+        "reason_codes": [
+          "4H_BULLISH_ANCHOR",
+          "NO_LOWER_TIMEFRAME_BEARISH_VETO"
+        ],
+        "timeframe_labels": {
+          "15m": "RANGE",
+          "1h": "RANGE",
+          "4h": "BULLISH"
+        }
+      },
+      {
+        "decision_time": "2024-08-05T00:00:00+00:00",
+        "description": "2024 summer selloff",
+        "input_sha256": "b062461cbf54394f1fd2da640ea25a1d12619f47d1de1f29c4385d199b639c62",
+        "label": "BEAR",
+        "predeclared_context": "BEAR",
+        "reason_codes": [
+          "4H_BEARISH_ANCHOR",
+          "NO_LOWER_TIMEFRAME_BULLISH_VETO"
+        ],
+        "timeframe_labels": {
+          "15m": "BEARISH",
+          "1h": "BEARISH",
+          "4h": "BEARISH"
+        }
+      },
+      {
+        "decision_time": "2024-12-05T00:00:00+00:00",
+        "description": "2024 late-year bull advance",
+        "input_sha256": "f13cbbd9a92c7a10d0d26d0e81c4e2cb83da276331697985b22e3ca839e18137",
+        "label": "UNKNOWN",
+        "predeclared_context": "BULL",
+        "reason_codes": [
+          "LOWER_TIMEFRAME_DIRECTIONAL_CONFLICT_WITH_4H_RANGE"
+        ],
+        "timeframe_labels": {
+          "15m": "BULLISH",
+          "1h": "BULLISH",
+          "4h": "RANGE"
+        }
+      }
+    ]
+  },
+  "labeler_version": "hes-sde-causal-regime-labeler-v1.2.0",
+  "live_snapshot_diagnostic": {
+    "decision_time": "2026-12-21T07:30:00+00:00",
+    "input_sha256": "894b4bd2cb7a91192dcdbd21bbfb168d9cee07d8dc5685cf6df03f7005b34b94",
+    "label": "UNKNOWN",
+    "production_authority": false,
+    "reason_codes": [
+      "LOWER_TIMEFRAME_DIRECTIONAL_CONFLICT_WITH_4H_RANGE"
+    ],
+    "research_only": true,
+    "timeframe_labels": {
+      "15m": "TRANSITION",
+      "1h": "BEARISH",
+      "4h": "RANGE"
+    }
+  },
+  "monthly_coverage": {
+    "cadence": "first day of each month at 00:00 UTC",
+    "end_exclusive_utc": "2025-01-01T00:00:00+00:00",
+    "label_counts": {
+      "BEAR": 10,
+      "BULL": 9,
+      "RANGE": 8,
+      "UNKNOWN": 19
+    },
+    "label_percent": {
+      "BEAR": 21.74,
+      "BULL": 19.57,
+      "RANGE": 17.39,
+      "UNKNOWN": 41.3
+    },
+    "reason_counts": {
+      "4H_BEARISH_ANCHOR": 10,
+      "4H_BULLISH_ANCHOR": 9,
+      "4H_NON_DIRECTIONAL_ANCHOR": 8,
+      "4H_REGIME_TRANSITION": 4,
+      "LOWER_TIMEFRAMES_NON_DIRECTIONAL": 8,
+      "LOWER_TIMEFRAME_BEARISH_VETO": 3,
+      "LOWER_TIMEFRAME_BULLISH_VETO": 3,
+      "LOWER_TIMEFRAME_DIRECTIONAL_CONFLICT_WITH_4H_RANGE": 9,
+      "NO_LOWER_TIMEFRAME_BEARISH_VETO": 9,
+      "NO_LOWER_TIMEFRAME_BULLISH_VETO": 10
+    },
+    "sample_count": 46,
+    "samples": [
+      {
+        "decision_time": "2021-03-01T00:00:00+00:00",
+        "input_sha256": "18ed33b6c3efbc877d1f66453fbbb1fcd2cd717c2e101bd72e43c3fa2f7ee870",
+        "label": "UNKNOWN",
+        "reason_codes": [
+          "LOWER_TIMEFRAME_BULLISH_VETO"
+        ],
+        "timeframe_labels": {
+          "15m": "BULLISH",
+          "1h": "TRANSITION",
+          "4h": "BEARISH"
+        }
+      },
+      {
+        "decision_time": "2021-04-01T00:00:00+00:00",
+        "input_sha256": "7a69dffa5e61e9412a933145a22c91da438fdfd48e4b5a579d345e8c3e6f2ccc",
+        "label": "RANGE",
+        "reason_codes": [
+          "4H_NON_DIRECTIONAL_ANCHOR",
+          "LOWER_TIMEFRAMES_NON_DIRECTIONAL"
+        ],
+        "timeframe_labels": {
+          "15m": "RANGE",
+          "1h": "RANGE",
+          "4h": "TRANSITION"
+        }
+      },
+      {
+        "decision_time": "2021-05-01T00:00:00+00:00",
+        "input_sha256": "afdef0a4a42c3d1798eac16354422e720fec600494504749e47e96789e8e7eac",
+        "label": "BULL",
+        "reason_codes": [
+          "4H_BULLISH_ANCHOR",
+          "NO_LOWER_TIMEFRAME_BEARISH_VETO"
+        ],
+        "timeframe_labels": {
+          "15m": "BULLISH",
+          "1h": "BULLISH",
+          "4h": "BULLISH"
+        }
+      },
+      {
+        "decision_time": "2021-06-01T00:00:00+00:00",
+        "input_sha256": "df73141fcaccbef436df5bb99c096101c17fe1985dfca906f69920d7a7ddd33e",
+        "label": "UNKNOWN",
+        "reason_codes": [
+          "4H_REGIME_TRANSITION"
+        ],
+        "timeframe_labels": {
+          "15m": "RANGE",
+          "1h": "BULLISH",
+          "4h": "TRANSITION"
+        }
+      },
+      {
+        "decision_time": "2021-07-01T00:00:00+00:00",
+        "input_sha256": "be0c2e40bc343ca3e5f36ad6305823763ae46f82b60ac966cab6e70219a470f6",
+        "label": "RANGE",
+        "reason_codes": [
+          "4H_NON_DIRECTIONAL_ANCHOR",
+          "LOWER_TIMEFRAMES_NON_DIRECTIONAL"
+        ],
+        "timeframe_labels": {
+          "15m": "RANGE",
+          "1h": "RANGE",
+          "4h": "RANGE"
+        }
+      },
+      {
+        "decision_time": "2021-08-01T00:00:00+00:00",
+        "input_sha256": "8aab438e577babbd48cb3a1b3d5bb61d46e07cc088831420943685a3a5a2f357",
+        "label": "BULL",
+        "reason_codes": [
+          "4H_BULLISH_ANCHOR",
+          "NO_LOWER_TIMEFRAME_BEARISH_VETO"
+        ],
+        "timeframe_labels": {
+          "15m": "RANGE",
+          "1h": "TRANSITION",
+          "4h": "BULLISH"
+        }
+      },
+      {
+        "decision_time": "2021-09-01T00:00:00+00:00",
+        "input_sha256": "ec76a7834e5179c23ec39c2c23f61656f83ce6f48320d6ffde5c08112051544c",
+        "label": "UNKNOWN",
+        "reason_codes": [
+          "LOWER_TIMEFRAME_DIRECTIONAL_CONFLICT_WITH_4H_RANGE"
+        ],
+        "timeframe_labels": {
+          "15m": "RANGE",
+          "1h": "BEARISH",
+          "4h": "RANGE"
+        }
+      },
+      {
+        "decision_time": "2021-10-01T00:00:00+00:00",
+        "input_sha256": "45e93c47586cf16390464b1a6367d69522aebafc489d48fb22d28b3d34bddd5b",
+        "label": "BULL",
+        "reason_codes": [
+          "4H_BULLISH_ANCHOR",
+          "NO_LOWER_TIMEFRAME_BEARISH_VETO"
+        ],
+        "timeframe_labels": {
+          "15m": "TRANSITION",
+          "1h": "BULLISH",
+          "4h": "BULLISH"
+        }
+      },
+      {
+        "decision_time": "2021-11-01T00:00:00+00:00",
+        "input_sha256": "2dde4b95825bd16d1f3bc0cad9c3885c849e92a60c38468b200535cc8de95d6b",
+        "label": "UNKNOWN",
+        "reason_codes": [
+          "LOWER_TIMEFRAME_DIRECTIONAL_CONFLICT_WITH_4H_RANGE"
+        ],
+        "timeframe_labels": {
+          "15m": "BULLISH",
+          "1h": "RANGE",
+          "4h": "RANGE"
+        }
+      },
+      {
+        "decision_time": "2021-12-01T00:00:00+00:00",
+        "input_sha256": "348555314c24c98b4b41fba29292fbdc5ab95c9c6cb3f9a51d726f5234d0a1fb",
+        "label": "RANGE",
+        "reason_codes": [
+          "4H_NON_DIRECTIONAL_ANCHOR",
+          "LOWER_TIMEFRAMES_NON_DIRECTIONAL"
+        ],
+        "timeframe_labels": {
+          "15m": "TRANSITION",
+          "1h": "RANGE",
+          "4h": "RANGE"
+        }
+      },
+      {
+        "decision_time": "2022-01-01T00:00:00+00:00",
+        "input_sha256": "5c1e12e0bcc1bb6792265801618e9b4dd7c676d98664bef7ad26b74755439ac5",
+        "label": "BEAR",
+        "reason_codes": [
+          "4H_BEARISH_ANCHOR",
+          "NO_LOWER_TIMEFRAME_BULLISH_VETO"
+        ],
+        "timeframe_labels": {
+          "15m": "BEARISH",
+          "1h": "BEARISH",
+          "4h": "BEARISH"
+        }
+      },
+      {
+        "decision_time": "2022-02-01T00:00:00+00:00",
+        "input_sha256": "03d0c72927ab1b6de2f1ec51bdbbee9089a29289799853fccd2a25ad496aa1da",
+        "label": "UNKNOWN",
+        "reason_codes": [
+          "LOWER_TIMEFRAME_DIRECTIONAL_CONFLICT_WITH_4H_RANGE"
+        ],
+        "timeframe_labels": {
+          "15m": "BULLISH",
+          "1h": "BULLISH",
+          "4h": "RANGE"
+        }
+      },
+      {
+        "decision_time": "2022-03-01T00:00:00+00:00",
+        "input_sha256": "ef1d3be6abaef9b3f848e11974a80f1e2ae85f1ee50920016197e73c099f6e37",
+        "label": "BULL",
+        "reason_codes": [
+          "4H_BULLISH_ANCHOR",
+          "NO_LOWER_TIMEFRAME_BEARISH_VETO"
+        ],
+        "timeframe_labels": {
+          "15m": "BULLISH",
+          "1h": "BULLISH",
+          "4h": "BULLISH"
+        }
+      },
+      {
+        "decision_time": "2022-04-01T00:00:00+00:00",
+        "input_sha256": "56c0603703f228ea3d851e0ca23a8a06d5d9ad8e758584fac469bbd07918efef",
+        "label": "BEAR",
+        "reason_codes": [
+          "4H_BEARISH_ANCHOR",
+          "NO_LOWER_TIMEFRAME_BULLISH_VETO"
+        ],
+        "timeframe_labels": {
+          "15m": "BEARISH",
+          "1h": "BEARISH",
+          "4h": "BEARISH"
+        }
+      },
+      {
+        "decision_time": "2022-05-01T00:00:00+00:00",
+        "input_sha256": "79d3816588ef5cfb2210f4fe6aa37af5227256acb5b88826b869c331ca3440c3",
+        "label": "BEAR",
+        "reason_codes": [
+          "4H_BEARISH_ANCHOR",
+          "NO_LOWER_TIMEFRAME_BULLISH_VETO"
+        ],
+        "timeframe_labels": {
+          "15m": "BEARISH",
+          "1h": "BEARISH",
+          "4h": "BEARISH"
+        }
+      },
+      {
+        "decision_time": "2022-06-01T00:00:00+00:00",
+        "input_sha256": "a5998f3572848855435a57dd798ff2cbb7b38ea3f9b112944e9d4927660575ce",
+        "label": "BULL",
+        "reason_codes": [
+          "4H_BULLISH_ANCHOR",
+          "NO_LOWER_TIMEFRAME_BEARISH_VETO"
+        ],
+        "timeframe_labels": {
+          "15m": "RANGE",
+          "1h": "BULLISH",
+          "4h": "BULLISH"
+        }
+      },
+      {
+        "decision_time": "2022-07-01T00:00:00+00:00",
+        "input_sha256": "28c40afbfbb6119513a279e7a5bff9fae8ae2a827b048c837f766f3684583b47",
+        "label": "UNKNOWN",
+        "reason_codes": [
+          "LOWER_TIMEFRAME_BULLISH_VETO"
+        ],
+        "timeframe_labels": {
+          "15m": "BULLISH",
+          "1h": "TRANSITION",
+          "4h": "BEARISH"
+        }
+      },
+      {
+        "decision_time": "2022-08-01T00:00:00+00:00",
+        "input_sha256": "b3d3cde80c2d91481ca3ead1fcf895aaa21f10dc761df34b5566911e979794e5",
+        "label": "UNKNOWN",
+        "reason_codes": [
+          "LOWER_TIMEFRAME_BEARISH_VETO"
+        ],
+        "timeframe_labels": {
+          "15m": "BEARISH",
+          "1h": "BEARISH",
+          "4h": "BULLISH"
+        }
+      },
+      {
+        "decision_time": "2022-09-01T00:00:00+00:00",
+        "input_sha256": "2c94908718bc32b2613e15e47bb52942d38a6daae6ccbc45e87b56c988b88fb2",
+        "label": "RANGE",
+        "reason_codes": [
+          "4H_NON_DIRECTIONAL_ANCHOR",
+          "LOWER_TIMEFRAMES_NON_DIRECTIONAL"
+        ],
+        "timeframe_labels": {
+          "15m": "RANGE",
+          "1h": "RANGE",
+          "4h": "TRANSITION"
+        }
+      },
+      {
+        "decision_time": "2022-10-01T00:00:00+00:00",
+        "input_sha256": "3135d6dd1b21f5c8b55d037d6b8a1d2916fc8b3ae3ca858ec4891dd41a2abdc8",
+        "label": "UNKNOWN",
+        "reason_codes": [
+          "LOWER_TIMEFRAME_DIRECTIONAL_CONFLICT_WITH_4H_RANGE"
+        ],
+        "timeframe_labels": {
+          "15m": "BEARISH",
+          "1h": "RANGE",
+          "4h": "RANGE"
+        }
+      },
+      {
+        "decision_time": "2022-11-01T00:00:00+00:00",
+        "input_sha256": "37ddac094f75aa32a22216e9ab6a8064d13505a51217bc28000aa9b7ecfc5e73",
+        "label": "RANGE",
+        "reason_codes": [
+          "4H_NON_DIRECTIONAL_ANCHOR",
+          "LOWER_TIMEFRAMES_NON_DIRECTIONAL"
+        ],
+        "timeframe_labels": {
+          "15m": "RANGE",
+          "1h": "RANGE",
+          "4h": "TRANSITION"
+        }
+      },
+      {
+        "decision_time": "2022-12-01T00:00:00+00:00",
+        "input_sha256": "416097057c35d5d82750e4b89c83d1812edd3b77d5f3d159d96675a31a45a065",
+        "label": "BULL",
+        "reason_codes": [
+          "4H_BULLISH_ANCHOR",
+          "NO_LOWER_TIMEFRAME_BEARISH_VETO"
+        ],
+        "timeframe_labels": {
+          "15m": "BULLISH",
+          "1h": "BULLISH",
+          "4h": "BULLISH"
+        }
+      },
+      {
+        "decision_time": "2023-01-01T00:00:00+00:00",
+        "input_sha256": "109344ca7ba5370be6ac22d88caa5d7e1143fc2247bc7c5d33a481a378f367fc",
+        "label": "BEAR",
+        "reason_codes": [
+          "4H_BEARISH_ANCHOR",
+          "NO_LOWER_TIMEFRAME_BULLISH_VETO"
+        ],
+        "timeframe_labels": {
+          "15m": "BEARISH",
+          "1h": "TRANSITION",
+          "4h": "BEARISH"
+        }
+      },
+      {
+        "decision_time": "2023-02-01T00:00:00+00:00",
+        "input_sha256": "abb07190b8a6d4c8094f64bb5bf2e1ee8eddd4fa7e3f1bf2221135049e364e8e",
+        "label": "UNKNOWN",
+        "reason_codes": [
+          "LOWER_TIMEFRAME_DIRECTIONAL_CONFLICT_WITH_4H_RANGE"
+        ],
+        "timeframe_labels": {
+          "15m": "BULLISH",
+          "1h": "RANGE",
+          "4h": "RANGE"
+        }
+      },
+      {
+        "decision_time": "2023-03-01T00:00:00+00:00",
+        "input_sha256": "112b22bd85a3c4cd62da50a43d01441268ff47062ecf3b4d92090d96a47ebcbb",
+        "label": "BEAR",
+        "reason_codes": [
+          "4H_BEARISH_ANCHOR",
+          "NO_LOWER_TIMEFRAME_BULLISH_VETO"
+        ],
+        "timeframe_labels": {
+          "15m": "BEARISH",
+          "1h": "TRANSITION",
+          "4h": "BEARISH"
+        }
+      },
+      {
+        "decision_time": "2023-04-01T00:00:00+00:00",
+        "input_sha256": "e46ef0718267ff88216bf2bc4237e72ac5c177d1d5be6d51de180f4b79f6b6b4",
+        "label": "BULL",
+        "reason_codes": [
+          "4H_BULLISH_ANCHOR",
+          "NO_LOWER_TIMEFRAME_BEARISH_VETO"
+        ],
+        "timeframe_labels": {
+          "15m": "BULLISH",
+          "1h": "BULLISH",
+          "4h": "BULLISH"
+        }
+      },
+      {
+        "decision_time": "2023-05-01T00:00:00+00:00",
+        "input_sha256": "d2b979c7e8f3dcb626a801f049f3d64425205025953974a710ba2a792567e292",
+        "label": "UNKNOWN",
+        "reason_codes": [
+          "LOWER_TIMEFRAME_DIRECTIONAL_CONFLICT_WITH_4H_RANGE"
+        ],
+        "timeframe_labels": {
+          "15m": "BEARISH",
+          "1h": "RANGE",
+          "4h": "RANGE"
+        }
+      },
+      {
+        "decision_time": "2023-06-01T00:00:00+00:00",
+        "input_sha256": "adbb42b9264a72ab19916da33bfebbbcabe7d8a1fa50dc52da6d78f441128b39",
+        "label": "UNKNOWN",
+        "reason_codes": [
+          "LOWER_TIMEFRAME_BULLISH_VETO"
+        ],
+        "timeframe_labels": {
+          "15m": "BULLISH",
+          "1h": "BEARISH",
+          "4h": "BEARISH"
+        }
+      },
+      {
+        "decision_time": "2023-07-01T00:00:00+00:00",
+        "input_sha256": "835133cdc16e7eef276fcaadf30413751f253d1ac92f648e40d71ffb9b23afaf",
+        "label": "RANGE",
+        "reason_codes": [
+          "4H_NON_DIRECTIONAL_ANCHOR",
+          "LOWER_TIMEFRAMES_NON_DIRECTIONAL"
+        ],
+        "timeframe_labels": {
+          "15m": "RANGE",
+          "1h": "RANGE",
+          "4h": "TRANSITION"
+        }
+      },
+      {
+        "decision_time": "2023-08-01T00:00:00+00:00",
+        "input_sha256": "e0cb8af2ebcc5851421feba835b5efd5bc82d9813367447b903ee72e16e51c6c",
+        "label": "UNKNOWN",
+        "reason_codes": [
+          "LOWER_TIMEFRAME_DIRECTIONAL_CONFLICT_WITH_4H_RANGE"
+        ],
+        "timeframe_labels": {
+          "15m": "BEARISH",
+          "1h": "BEARISH",
+          "4h": "RANGE"
+        }
+      },
+      {
+        "decision_time": "2023-09-01T00:00:00+00:00",
+        "input_sha256": "84bc712f5787058e603043b5136c1000b9ba5a4d6dfa0a2f4355f658450a6bfe",
+        "label": "BEAR",
+        "reason_codes": [
+          "4H_BEARISH_ANCHOR",
+          "NO_LOWER_TIMEFRAME_BULLISH_VETO"
+        ],
+        "timeframe_labels": {
+          "15m": "BEARISH",
+          "1h": "BEARISH",
+          "4h": "BEARISH"
+        }
+      },
+      {
+        "decision_time": "2023-10-01T00:00:00+00:00",
+        "input_sha256": "1e87a3e9d74aaffa3384a7e8b89acad90a64a8d38abeba6cfc4bf100acff2038",
+        "label": "BULL",
+        "reason_codes": [
+          "4H_BULLISH_ANCHOR",
+          "NO_LOWER_TIMEFRAME_BEARISH_VETO"
+        ],
+        "timeframe_labels": {
+          "15m": "TRANSITION",
+          "1h": "RANGE",
+          "4h": "BULLISH"
+        }
+      },
+      {
+        "decision_time": "2023-11-01T00:00:00+00:00",
+        "input_sha256": "1e2661e17db443406380cd1a8eaa2a0adf43f871a67bca37d8c513cba6982f9f",
+        "label": "UNKNOWN",
+        "reason_codes": [
+          "4H_REGIME_TRANSITION"
+        ],
+        "timeframe_labels": {
+          "15m": "BULLISH",
+          "1h": "RANGE",
+          "4h": "TRANSITION"
+        }
+      },
+      {
+        "decision_time": "2023-12-01T00:00:00+00:00",
+        "input_sha256": "818eaab4fe347f07b120c9f1db4e78ac7cc0c0bed0878bb95e9dc99a2b723ac4",
+        "label": "RANGE",
+        "reason_codes": [
+          "4H_NON_DIRECTIONAL_ANCHOR",
+          "LOWER_TIMEFRAMES_NON_DIRECTIONAL"
+        ],
+        "timeframe_labels": {
+          "15m": "RANGE",
+          "1h": "RANGE",
+          "4h": "TRANSITION"
+        }
+      },
+      {
+        "decision_time": "2024-01-01T00:00:00+00:00",
+        "input_sha256": "5042814e645ca5f1681de2a2a2f167cfe894bdc39b9b374976f2172d8857c682",
+        "label": "UNKNOWN",
+        "reason_codes": [
+          "LOWER_TIMEFRAME_DIRECTIONAL_CONFLICT_WITH_4H_RANGE"
+        ],
+        "timeframe_labels": {
+          "15m": "BEARISH",
+          "1h": "RANGE",
+          "4h": "RANGE"
+        }
+      },
+      {
+        "decision_time": "2024-02-01T00:00:00+00:00",
+        "input_sha256": "c3f9917425580a24aaeccaf409c2872c17ae7ad846d0614e69dbc09cc6336afc",
+        "label": "UNKNOWN",
+        "reason_codes": [
+          "4H_REGIME_TRANSITION"
+        ],
+        "timeframe_labels": {
+          "15m": "BEARISH",
+          "1h": "BEARISH",
+          "4h": "TRANSITION"
+        }
+      },
+      {
+        "decision_time": "2024-03-01T00:00:00+00:00",
+        "input_sha256": "b23c11616cf926130725abe25d8f8aa323d4adb395ea199a279167f79c86ed16",
+        "label": "UNKNOWN",
+        "reason_codes": [
+          "LOWER_TIMEFRAME_BEARISH_VETO"
+        ],
+        "timeframe_labels": {
+          "15m": "BEARISH",
+          "1h": "TRANSITION",
+          "4h": "BULLISH"
+        }
+      },
+      {
+        "decision_time": "2024-04-01T00:00:00+00:00",
+        "input_sha256": "0ebac3f0de7357cf1591f3ef678df7e187aa0ea0cd8cc627039bef8dff120d43",
+        "label": "BULL",
+        "reason_codes": [
+          "4H_BULLISH_ANCHOR",
+          "NO_LOWER_TIMEFRAME_BEARISH_VETO"
+        ],
+        "timeframe_labels": {
+          "15m": "BULLISH",
+          "1h": "BULLISH",
+          "4h": "BULLISH"
+        }
+      },
+      {
+        "decision_time": "2024-05-01T00:00:00+00:00",
+        "input_sha256": "dfbfa41aab8963d1e4cc8d77d9515922763910975a63ca842e698069c5a7d085",
+        "label": "BEAR",
+        "reason_codes": [
+          "4H_BEARISH_ANCHOR",
+          "NO_LOWER_TIMEFRAME_BULLISH_VETO"
+        ],
+        "timeframe_labels": {
+          "15m": "TRANSITION",
+          "1h": "BEARISH",
+          "4h": "BEARISH"
+        }
+      },
+      {
+        "decision_time": "2024-06-01T00:00:00+00:00",
+        "input_sha256": "d9896a4254830b024dc67d58a2e2212ae7094db5b378df0c38e26bd5f9124b4d",
+        "label": "RANGE",
+        "reason_codes": [
+          "4H_NON_DIRECTIONAL_ANCHOR",
+          "LOWER_TIMEFRAMES_NON_DIRECTIONAL"
+        ],
+        "timeframe_labels": {
+          "15m": "TRANSITION",
+          "1h": "TRANSITION",
+          "4h": "RANGE"
+        }
+      },
+      {
+        "decision_time": "2024-07-01T00:00:00+00:00",
+        "input_sha256": "899dcb184cfa0cfe2655f1c86dea148c6375b97b8499d0bb14a960a01d32dd08",
+        "label": "UNKNOWN",
+        "reason_codes": [
+          "LOWER_TIMEFRAME_DIRECTIONAL_CONFLICT_WITH_4H_RANGE"
+        ],
+        "timeframe_labels": {
+          "15m": "BULLISH",
+          "1h": "BULLISH",
+          "4h": "RANGE"
+        }
+      },
+      {
+        "decision_time": "2024-08-01T00:00:00+00:00",
+        "input_sha256": "3c3f7f71882de7e2e52986893162e45f4a3461fe47e9e34b936569fce91ea90f",
+        "label": "BEAR",
+        "reason_codes": [
+          "4H_BEARISH_ANCHOR",
+          "NO_LOWER_TIMEFRAME_BULLISH_VETO"
+        ],
+        "timeframe_labels": {
+          "15m": "BEARISH",
+          "1h": "BEARISH",
+          "4h": "BEARISH"
+        }
+      },
+      {
+        "decision_time": "2024-09-01T00:00:00+00:00",
+        "input_sha256": "38fe7be9e136f2888ec240453ebacd3273ea02ae66c7739306aa96c94ed01608",
+        "label": "BEAR",
+        "reason_codes": [
+          "4H_BEARISH_ANCHOR",
+          "NO_LOWER_TIMEFRAME_BULLISH_VETO"
+        ],
+        "timeframe_labels": {
+          "15m": "TRANSITION",
+          "1h": "RANGE",
+          "4h": "BEARISH"
+        }
+      },
+      {
+        "decision_time": "2024-10-01T00:00:00+00:00",
+        "input_sha256": "3d8015bd2f366480697f343d730525c36d17ea2c12860e39c83d376b0feda548",
+        "label": "BEAR",
+        "reason_codes": [
+          "4H_BEARISH_ANCHOR",
+          "NO_LOWER_TIMEFRAME_BULLISH_VETO"
+        ],
+        "timeframe_labels": {
+          "15m": "BEARISH",
+          "1h": "BEARISH",
+          "4h": "BEARISH"
+        }
+      },
+      {
+        "decision_time": "2024-11-01T00:00:00+00:00",
+        "input_sha256": "6798c83ae7fd1ec2637d7446bf912ee65cf8da4627c2565d1c03914911f05992",
+        "label": "UNKNOWN",
+        "reason_codes": [
+          "4H_REGIME_TRANSITION"
+        ],
+        "timeframe_labels": {
+          "15m": "TRANSITION",
+          "1h": "BEARISH",
+          "4h": "TRANSITION"
+        }
+      },
+      {
+        "decision_time": "2024-12-01T00:00:00+00:00",
+        "input_sha256": "e1b0e4b94e13b37359227b9e33d91e3758ffa40f2f4226f52806de3f92d0e3e2",
+        "label": "UNKNOWN",
+        "reason_codes": [
+          "LOWER_TIMEFRAME_BEARISH_VETO"
+        ],
+        "timeframe_labels": {
+          "15m": "BEARISH",
+          "1h": "RANGE",
+          "4h": "BULLISH"
+        }
+      }
+    ],
+    "start_utc": "2021-03-01T00:00:00+00:00"
+  },
+  "mother_decision_authority": false,
+  "orders_placed": false,
+  "paper_activation": false,
+  "production_authority": false,
+  "research_only": true,
+  "schema": "hes.sde_regime_labeler_sanity_report.v1",
+  "strategy_outcomes_used": false,
+  "superseded_policy_diagnostics": [
+    {
+      "decision": "REJECTED_AS_OVERLY_RESTRICTIVE_BEFORE_STRATEGY_SCORING",
+      "known_context_matches": 1,
+      "known_context_windows": 8,
+      "rule": "15m, 1h and 4h must all share identical label",
+      "unknown_count": 7,
+      "version": "hes-sde-causal-regime-labeler-v1.0.0"
+    },
+    {
+      "decision": "SUPERSEDED_AFTER_RANGE_COVERAGE_SANITY",
+      "label_counts": {
+        "BEAR": 10,
+        "BULL": 9,
+        "RANGE": 3,
+        "UNKNOWN": 24
+      },
+      "monthly_samples": 46,
+      "version": "hes-sde-causal-regime-labeler-v1.1.0"
+    }
+  ],
+  "validated_at_utc": "2026-12-21T07:42:50.040010+00:00"
+}
