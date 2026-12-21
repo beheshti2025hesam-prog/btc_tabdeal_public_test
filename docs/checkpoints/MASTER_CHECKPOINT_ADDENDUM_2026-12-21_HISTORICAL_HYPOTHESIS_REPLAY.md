@@ -66,3 +66,12 @@ A temporary VPS replay was launched against only the 2021–2023 development pre
 ### Range discovery integration update
 
 The shared Range adapter now optionally captures canonical, outcome-free feature snapshots during the same historical evaluation pass. The snapshots retain the exact 15m/1h/4h window hashes and canonical discovery schema; the adapter also accepts the existing Blackbox `feature_definition` format directly. Exact-head CI for code commit `c85653f40142b19f1ba423fe6ec1e947b402288a`: 22 passed in 0.13s and Python compilation passed. The historical VPS run launched earlier predates this optional sink and remains the baseline replay; a subsequent development-window run will use the sink to discover motifs before later chronological screening.
+
+
+## First real historical replay + bounded follow-up — 2026-12-21
+
+- SDE Wave02 completed on the 2021-2023 development prefix (6,570 4h candles per hypothesis). At 20bp assumed costs: Bull Volatility 10 resolved, mean +0.2046R, 40% win rate, PF 1.493; Bear Volatility 15 resolved, mean -0.1297R, 20% win rate, PF 0.739; Range Volume Profile 74 resolved, mean -0.0323R, 50% win rate, PF 0.902. Costs are unverified and samples are too small for promotion; all remain historical research only.
+- The initial full-resolution Range 15m pass reached the 600-second run limit before writing its ledger. SDE output was independently recovered from its completed per-hypothesis ledgers. The timed-out temporary workspace was removed; no production VPS files were changed.
+- Added reusable `scripts/run_shared_historical_hypothesis_replay_v1.py`. It enforces exact 2021-2023 row counts and first/last timestamps, runs SDE hypotheses, captures Range feature snapshots from 2021-2022, discovers RANGE motifs without outcomes, then screens frozen motifs on 2023. Range uses explicit stride-4 coarse screening, full 15m context for causal warmup, exact outcome-window hashes, deterministic Candidate/Entry/Outcome links, and shared window-evaluation caching across motifs.
+- Exact-head focused CI at code commit `ccf1a0a2f62380ce179895efe9983de281c39cfc`, run `50886690244`: 27 passed in 0.18s; all six Python modules/scripts compiled.
+- New bounded coarse Range + SDE runner started on the VPS as background job `job_83c904b6bfdb`. It copies only 2021-2023 prefixes and explicitly does not read 2024 or 2025. Results are pending until the job completes and its full summary is checked.
