@@ -74,3 +74,26 @@ def test_blackbox_can_only_become_ready_after_all_research_gates(tmp_path):
     assert report["decision"] == "NO_TRADE"
     assert report["signal_candidates"] == []
     assert report["safety"]["production_approved"] is False
+
+
+def test_blackbox_readiness_reports_persisted_sde_research_without_training_promotion(tmp_path):
+    from forward.blackbox_experience_memory_v1 import append_experience_events
+    from forward.sde_blackbox_experience_bridge_v1 import preview_sde_wave02_experiences
+
+    build_fixture(tmp_path)
+    # Build one schema-valid SDE event from a frozen fixture source in the branch.
+    repo_root = Path(__file__).resolve().parents[2]
+    events, _ = preview_sde_wave02_experiences(repo_root)
+    memory = tmp_path / "data" / "forward" / "blackbox_experience_memory_v1.jsonl"
+    append_experience_events(memory, events[:1])
+
+    report = assess_blackbox_readiness(data_root=tmp_path)
+    intake = report["experiential_memory"]["sde_historical_research_intake"]
+    assert intake["status"] == "VERIFIED_RESEARCH_ONLY"
+    assert intake["events"] == 1
+    assert intake["training_eligible"] == 0
+    assert intake["research_eligible"] == 0
+    assert intake["consumed_by_canonical_training_stream"] is False
+    assert report["experiential_memory"]["training_eligible_events"] == 0
+    assert report["decision"] == "NO_TRADE"
+    assert report["signal_candidates"] == []
