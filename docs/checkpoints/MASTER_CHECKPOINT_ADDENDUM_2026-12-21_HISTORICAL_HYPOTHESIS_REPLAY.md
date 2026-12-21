@@ -89,3 +89,9 @@ A reason-only adapter refinement was replayed on the same authorized 2021-2023 4
 - Motif mismatch accounted for 521,684 events. The other 3,916 motif-matched decisions represented 204 unique timestamps: 106 failed unambiguous sweep/reclaim/reversal, 91 failed boundary-touch persistence, and 7 failed Range-width bounds.
 - Interpretation: the 2021-2022 motifs have low recurrence in 2023, and the current Range engine also rejects every matched 2023 window at existing candidate gates. Do not loosen gates to increase counts. Next investigate these 204 unique near-miss timestamps and run the frozen motifs against the separately labelled 2024 exploratory slice. 2024 is previously read/exploratory, not independent OOS; 2025 remains sealed.
 - Research-only: no costs verified, no performance/training eligibility, no Paper/Live, no execution or orders.
+
+
+## Resume safety and 2024 exploratory continuation
+
+- Shared replay core now verifies existing report hashes, run identity, authority flags, event counts and event hash chains before reusing completed immutable runs. It skips adapter re-execution only for a fully verified run; corrupted or partial outputs fail closed.
+- Added `scripts/run_shared_historical_hypothesis_exploratory_2024_v1.py`: exact 2021-2024 prefix caps and terminal timestamp checks; pinned 2021-2022 discovery sidecar; SDE Wave02 plus all frozen Range motifs replayed on the 2024 EXPLORATORY split. The script does not read 2025. This is an exploratory stability check, not independent OOS or promotion evidence.
