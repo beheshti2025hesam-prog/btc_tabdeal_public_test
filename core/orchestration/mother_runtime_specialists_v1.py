@@ -543,10 +543,14 @@ class LiveMarketContextV1:
                 future_outcomes_allowed=False,
             )
             computed_gate = result.as_dict()
-            self.paper_gate = computed_gate
+            # Only cache the context-free legacy/default gate. A selected
+            # candidate's readiness belongs to that exact arbitration result
+            # and must never leak into a later no-argument call.
+            if candidate is None:
+                self.paper_gate = computed_gate
             return computed_gate
         except Exception as exc:
-            self.paper_gate = {
+            blocked_gate = {
                 "schema": "hes.paper_execution_gate.v1",
                 "mode": "PAPER_SIMULATION_ONLY",
                 "ready": False,
@@ -559,7 +563,9 @@ class LiveMarketContextV1:
                 "venue_adapter_called": False,
                 "position_created": False,
             }
-        return self.paper_gate
+            if candidate is None:
+                self.paper_gate = blocked_gate
+            return blocked_gate
 
     def ensure_journal(self) -> dict[str, Any]:
         if self.journal is None:
