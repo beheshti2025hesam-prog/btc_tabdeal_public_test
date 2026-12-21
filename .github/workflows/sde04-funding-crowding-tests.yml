@@ -6,6 +6,7 @@ on:
       - 'research/sde05/**'
       - 'scripts/run_sde04_funding_crowding_v1.py'
       - 'scripts/run_sde05_cusum_funding_context_v1.py'
+      - 'scripts/verify_sde05_cusum_funding_context_report_v1.py'
       - 'scripts/collect_sde05_development_data_v1.py'
       - 'tests/research/test_sde04_funding_crowding_v1.py'
       - 'tests/research/test_sde05_cusum_funding_context_v1.py'
@@ -16,6 +17,8 @@ on:
       - 'docs/research/SDE05_CUSUM_FUNDING_CONTEXT_NOVELTY_REVIEW_V1_2026-12-21.md'
       - 'docs/research/SDE05_COST_FEASIBILITY_AUDIT_V1_2026-12-21.md'
       - 'docs/research/SDE05_REPRODUCTION_GUIDE_V1_2026-12-21.md'
+      - 'docs/research/SDE05_POSTRUN_REPORT_V1_2026-12-21.md'
+      - 'reports/research/sde05_cusum_funding_context_dev_2023_2024_20261221/**'
       - 'evidence/sde05_development_2023_2024/**'
   push:
     branches:
@@ -31,5 +34,6 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install --upgrade pip
       - run: python -m pip install -r requirements-research-sde04.txt
-      - run: python -m py_compile research/sde04/funding_crowding_v1.py research/sde04/shared_r3_futures_simulator_v2.py research/sde05/cusum_funding_context_v1.py scripts/run_sde04_funding_crowding_v1.py scripts/run_sde05_cusum_funding_context_v1.py scripts/collect_sde05_development_data_v1.py
+      - run: python -m py_compile research/sde04/funding_crowding_v1.py research/sde04/shared_r3_futures_simulator_v2.py research/sde05/cusum_funding_context_v1.py scripts/run_sde04_funding_crowding_v1.py scripts/run_sde05_cusum_funding_context_v1.py scripts/collect_sde05_development_data_v1.py scripts/verify_sde05_cusum_funding_context_report_v1.py
       - run: python -m pytest -q tests/research/test_sde04_funding_crowding_v1.py tests/research/test_sde05_cusum_funding_context_v1.py
+      - run: python scripts/verify_sde05_cusum_funding_context_report_v1.py
