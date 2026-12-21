@@ -77,15 +77,40 @@ def test_blackbox_can_only_become_ready_after_all_research_gates(tmp_path):
 
 
 def test_blackbox_readiness_reports_persisted_sde_research_without_training_promotion(tmp_path):
-    from forward.blackbox_experience_memory_v1 import append_experience_events
-    from forward.sde_blackbox_experience_bridge_v1 import preview_sde_wave02_experiences
+    from forward.blackbox_experience_memory_v1 import (
+        append_experience_events, build_experience_event,
+    )
 
     build_fixture(tmp_path)
-    # Build one schema-valid SDE event from a frozen fixture source in the branch.
-    repo_root = Path(__file__).resolve().parents[2]
-    events, _ = preview_sde_wave02_experiences(repo_root)
+    event = build_experience_event(
+        source_ref="evidence/sde-fixture/journal.jsonl",
+        source_sha256="a" * 64,
+        source_event_id="sde-fixture-event-001",
+        experience_type="FAMILY_RESEARCH",
+        observed_at="2026-12-21T00:00:00+00:00",
+        venue="gateio",
+        market="spot",
+        symbol="BTC_USDT",
+        timeframe="4h",
+        regime="BEARISH",
+        family_id="BEAR-VOLATILITY-01",
+        direction="SHORT",
+    )
+    event.update({
+        "research_origin": "SDE_WAVE_02",
+        "research_split": "development_2021_2023",
+        "research_hypothesis_id": "BEAR-VOLATILITY-01",
+        "research_event_sha256": "b" * 64,
+        "research_preregistration_sha256": "c" * 64,
+        "research_data_manifest_sha256": "d" * 64,
+        "research_evaluator_sha256": "e" * 64,
+        "research_regime_policy_sha256": "f" * 64,
+        "research_eligible": False,
+        "training_eligible": False,
+        "eligibility_reason": "SDE_HISTORICAL_RESEARCH_NOT_PAPER_OR_OOS",
+    })
     memory = tmp_path / "data" / "forward" / "blackbox_experience_memory_v1.jsonl"
-    append_experience_events(memory, events[:1])
+    append_experience_events(memory, [event])
 
     report = assess_blackbox_readiness(data_root=tmp_path)
     intake = report["experiential_memory"]["sde_historical_research_intake"]
