@@ -90,6 +90,12 @@ def test_range_adapter_emits_regime_bound_no_trade_events_with_real_candle_windo
         policy_version="2.0.0-research",
     )
     engine_calls = []
+    hash_calls = []
+    original_window_hash = adapter_module.range_input_window_sha256
+    def counted_window_hash(bars):
+        hash_calls.append(len(bars))
+        return original_window_hash(bars)
+    monkeypatch.setattr(adapter_module, "range_input_window_sha256", counted_window_hash)
     monkeypatch.setattr(adapter_module, "evaluate_range_strategy", lambda **_: (engine_calls.append(1) or fake_candidate))
     monkeypatch.setattr(adapter_module, "diagnose_range_candidate", lambda *_: {
         "status": "COMPLETE",
@@ -101,9 +107,10 @@ def test_range_adapter_emits_regime_bound_no_trade_events_with_real_candle_windo
     })
     discovery_rows = []
     evaluation_cache = {}
+    window_cache = {}
     callback = build_blackbox_range_v2_adapter(
         bars_1h_rows=rows1h, bars_4h_rows=rows4h, discovery_sink=discovery_rows,
-        evaluation_cache=evaluation_cache,
+        evaluation_cache=evaluation_cache, window_cache=window_cache,
     )
     split = SimpleNamespace(end_open_time_exclusive=observed + 10_000)
     hypothesis = {"adapter_id": "blackbox_range_v2", "feature_definition": {
@@ -129,6 +136,7 @@ def test_range_adapter_emits_regime_bound_no_trade_events_with_real_candle_windo
     }}
     callback(rows15, second_hypothesis, split)
     assert len(engine_calls) == 3
+    assert len(hash_calls) == 9
     assert len(discovery_rows) == 3
 
 
