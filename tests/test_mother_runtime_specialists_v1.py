@@ -658,9 +658,6 @@ class MotherRuntimeSpecialistsTests(TestCase):
         self.assertFalse(result.payload["execution_enabled"])
         self.assertFalse(result.payload["orders_placed"])
 
-if __name__ == "__main__":
-    import unittest
-    unittest.main()
 
     def test_candidate_specific_paper_gate_does_not_poison_default_gate_cache(self):
         market = runtime.LiveMarketContextV1(data_root=self.temp.name, observed_at=self.now)
@@ -704,3 +701,6 @@ if __name__ == "__main__":
         self.assertEqual(calls[1]["proposal_decision"], "NO_TRADE")
         self.assertEqual(market.paper_gate["status"], "BLOCKED")
 
+if __name__ == "__main__":
+    import unittest
+    unittest.main()
