@@ -35,12 +35,12 @@ def _rows(n=8):
     } for i in range(n)]
 
 
-def _manifest(tmp_path, rows, max_rows=8):
+def _manifest(tmp_path, rows, max_rows=8, access_class="DEVELOPMENT"):
     _write_dataset(tmp_path, rows)
     return inventory_candle_jsonl(
         tmp_path, "candles.jsonl", dataset_id="gateio-btc-15m-test",
         venue="gateio_public_spot", market="SPOT", symbol="BTC_USDT",
-        timeframe="15m", timeframe_seconds=900, access_class="DEVELOPMENT",
+        timeframe="15m", timeframe_seconds=900, access_class=access_class,
         max_rows=max_rows,
     )
 
@@ -142,4 +142,31 @@ def test_replay_rejects_authority_escalation(tmp_path):
             adapters={"blackbox_range_v2": lambda *_: [{
                 "event_type": "CANDIDATE", "event_time": rows[0]["open_time"], "execution_enabled": True,
             }]}, output_dir=tmp_path / "runs",
+        )
+
+
+def test_mixed_dataset_authorization_keeps_development_and_exploratory_splits_distinct(tmp_path):
+    rows, manifest = _manifest(
+        tmp_path, _rows(), access_class="MIXED_DEVELOPMENT_EXPLORATORY",
+    )
+    hypothesis = _hyp()
+    splits = [
+        ChronologicalSplit("dev", rows[0]["open_time"], rows[4]["open_time"], "DEVELOPMENT", 0),
+        ChronologicalSplit("explore", rows[4]["open_time"], rows[-1]["open_time"] + 900, "EXPLORATORY", 0),
+    ]
+    result = run_historical_replay(
+        frozen_hypothesis=hypothesis, rows=rows, manifest=manifest, splits=splits,
+        adapters={"blackbox_range_v2": lambda *_: []}, output_dir=tmp_path / "mixed-runs",
+    )
+    assert result["event_count"] == 0
+    assert result["evidence_class"] == "HISTORICAL_RESEARCH_SIMULATION"
+
+
+def test_development_manifest_cannot_be_relabelled_as_exploratory(tmp_path):
+    rows, manifest = _manifest(tmp_path, _rows(), access_class="DEVELOPMENT")
+    split = ChronologicalSplit("explore", rows[0]["open_time"], rows[-1]["open_time"] + 900, "EXPLORATORY", 0)
+    with pytest.raises(ValueError, match="REPLAY_SPLIT_ROLE_EXCEEDS_DATASET_AUTHORIZATION"):
+        run_historical_replay(
+            frozen_hypothesis=_hyp(), rows=rows, manifest=manifest, splits=[split],
+            adapters={"blackbox_range_v2": lambda *_: []}, output_dir=tmp_path / "invalid-role",
         )
