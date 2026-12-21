@@ -171,13 +171,15 @@ def test_range_replay_coarse_stride_is_explicit_and_bounded():
         },
     })
     try:
-        callback = build_blackbox_range_v2_adapter(bars_1h_rows=rows1h, bars_4h_rows=rows4h)
+        callback = build_blackbox_range_v2_adapter(
+            bars_1h_rows=rows1h, bars_4h_rows=rows4h, bars_15m_context_rows=rows15,
+        )
         split = SimpleNamespace(end_open_time_exclusive=observed + 10_000)
         hypothesis = {"adapter_id": "blackbox_range_v2", "definition": {
             "regime": "RANGE", "feature": "choppiness_14", "operator": "gte", "value": 0.0,
             "evaluation_stride_bars": 4,
         }}
-        events = callback(rows15, hypothesis, split)
+        events = callback(rows15[220:], hypothesis, split)
         evaluated = [e for e in events if e.get("reason_code") == "TEST_ENGINE_NO_CANDIDATE"]
         assert len(evaluated) == 1
         assert evaluated[0]["evaluation_stride_bars"] == 4
