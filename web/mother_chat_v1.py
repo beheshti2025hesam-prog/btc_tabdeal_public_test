@@ -259,7 +259,7 @@ class MotherChatSecurityV1:
             expires_text, nonce, signature = morsel.value.split(".", 2)
             expires = int(expires_text)
             now = int(time.time())
-            if expires < now or expires > now + SESSION_MAX_AGE_SECONDS + 60:
+            if expires <= now or expires > now + SESSION_MAX_AGE_SECONDS + 60:
                 return False
             payload = f"{expires_text}.{nonce}"
             expected = hmac.new(secret, payload.encode("ascii"), hashlib.sha256).hexdigest()
