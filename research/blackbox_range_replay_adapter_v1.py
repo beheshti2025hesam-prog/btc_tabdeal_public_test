@@ -208,7 +208,7 @@ def build_blackbox_range_v2_adapter(
                     "input_window_sha256": hashes,
                 })
                 continue
-            if i <= busy_until:
+            if i < busy_until:
                 events.append({
                     "event_type": "REJECTED", "event_time": observed_epoch,
                     "reason_code": "OVERLAP_EXCLUDED",
