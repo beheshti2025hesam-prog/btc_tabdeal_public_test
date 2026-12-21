@@ -841,6 +841,7 @@ class DashboardRouteTests(unittest.TestCase):
             source = source_file.read()
         self.assertIn("const API_REQUEST_TIMEOUT_MS=12000;", source)
         self.assertEqual(source.count("fetch("), 1)  # only inside fetchWithTimeout
+        self.assertIn("fetchWithTimeout('/_hes/logout'", source)
         self.assertIn("fetchWithTimeout('/api/mother-chat/session'", source)
         self.assertIn("fetchWithTimeout('/api/mother-chat'", source)
         self.assertIn("},60000)", source)  # chat requests are not cut off by the polling timeout
