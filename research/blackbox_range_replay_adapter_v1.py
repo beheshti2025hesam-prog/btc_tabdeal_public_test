@@ -113,6 +113,7 @@ def _resolve_long(entry: float, stop: float, target: float, future: Sequence[OHL
 def build_blackbox_range_v2_adapter(
     *, bars_1h_rows: Sequence[Mapping[str, Any]],
     bars_4h_rows: Sequence[Mapping[str, Any]],
+    bars_15m_context_rows: Sequence[Mapping[str, Any]] | None = None,
     cost_scenarios_bps: Sequence[float] = (20.0, 30.0, 40.0, 50.0),
     discovery_sink: list[dict[str, Any]] | Callable[[dict[str, Any]], None] | None = None,
     evaluation_cache: dict[tuple[int, str, str, str], tuple[Any, Mapping[str, Any], str | None]] | None = None,
@@ -125,6 +126,11 @@ def build_blackbox_range_v2_adapter(
     """
     h1 = _bars(bars_1h_rows, "1h")
     h4 = _bars(bars_4h_rows, "4h")
+    b15_context = _bars(bars_15m_context_rows, "15m") if bars_15m_context_rows is not None else None
+    b15_context_index = (
+        {bar.timestamp: index for index, bar in enumerate(b15_context)}
+        if b15_context is not None else None
+    )
     h1_close = [bar.timestamp + 3600 for bar in h1]
     h4_close = [bar.timestamp + 14400 for bar in h4]
     if not cost_scenarios_bps or any(
@@ -149,10 +155,20 @@ def build_blackbox_range_v2_adapter(
             raise ValueError("RANGE_REPLAY_EVALUATION_STRIDE_INVALID")
         if definition.get("family_id") not in (None, "range_mean_reversion"):
             raise ValueError("RANGE_REPLAY_FAMILY_MISMATCH")
-        b15 = _bars(rows, "15m")
+        b15 = b15_context if b15_context is not None else _bars(rows, "15m")
+        if b15_context_index is None:
+            selected_indices = list(range(0, len(b15), stride))
+        else:
+            selected_indices = [
+                b15_context_index[int(row.get("open_time", row.get("timestamp")))]
+                for row in rows
+            ]
+            selected_indices = [i for i in selected_indices if i % stride == 0]
+        b15_open_times = [bar.timestamp for bar in b15]
+        split_end_index = bisect.bisect_left(b15_open_times, split.end_open_time_exclusive)
         events: list[dict[str, Any]] = []
         busy_until = -1
-        for i in range(0, len(b15), stride):
+        for i in selected_indices:
             bar = b15[i]
             observed_epoch = bar.timestamp + 900
             if observed_epoch >= split.end_open_time_exclusive:
@@ -268,7 +284,7 @@ def build_blackbox_range_v2_adapter(
                     "input_window_sha256": hashes,
                 })
                 continue
-            if observed_epoch >= split.end_open_time_exclusive or i + 1 >= len(b15) or b15[i + 1].timestamp != observed_epoch:
+            if observed_epoch >= split.end_open_time_exclusive or i + 1 >= split_end_index or b15[i + 1].timestamp != observed_epoch:
                 events.append({
                     "event_type": "REJECTED", "event_time": observed_epoch,
                     "reason_code": "NEXT_OPEN_NOT_CONTIGUOUS_OR_OUTSIDE_SPLIT",
@@ -294,12 +310,12 @@ def build_blackbox_range_v2_adapter(
                     "input_window_sha256": hashes,
                 })
                 continue
-            future = b15[i + 1:min(len(b15), i + 1 + MAX_HOLD_BARS)]
+            future = b15[i + 1:min(split_end_index, i + 1 + MAX_HOLD_BARS)]
             outcome = _resolve_long(entry, stop, target, future)
             if outcome["status"] == "CENSORED":
-                busy_until = len(b15) - 1
+                busy_until = split_end_index - 1
             else:
-                busy_until = min(len(b15) - 1, i + 1 + MAX_HOLD_BARS - 1)
+                busy_until = min(split_end_index - 1, i + 1 + MAX_HOLD_BARS - 1)
             gross_r = ((float(outcome["exit_price"]) - entry) / risk
                        if outcome["exit_price"] is not None else None)
             sensitivity = {}
