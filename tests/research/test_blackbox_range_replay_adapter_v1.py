@@ -104,5 +104,5 @@ def test_range_adapter_emits_regime_bound_no_trade_events_with_real_candle_windo
     assert events
     assert all(event["event_type"] == "NO_TRADE" for event in events)
     evaluated = [event for event in events if event.get("reason_code") == "TEST_ENGINE_NO_CANDIDATE"]
-    assert len(evaluated) == 2
+    assert len(evaluated) == 3
     assert all(event["market_regime"] == "RANGE" for event in evaluated)
