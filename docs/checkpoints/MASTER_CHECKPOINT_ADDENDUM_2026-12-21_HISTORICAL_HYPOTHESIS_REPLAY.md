@@ -42,3 +42,15 @@ Build a shared research-only historical replay queue/runner for SDE and Blackbox
 ## Safety boundary
 
 This addendum records a research requirement only. It does not authorize reading 2025, production/VPS changes, merging to main, deployment, Paper/Live activation, strategy policy changes, orders or capital mutation.
+
+
+
+## Read-only VPS dataset inventory — 2026-12-21
+
+A read-only inventory of the current canonical Gate.io forward candle files on HES VPS found:
+- 1m: 39,526 closed rows, 2026-11-24 through 2026-12-21.
+- 15m: 4,853 rows, 2026-11-01 through 2026-12-21.
+- 1h: 1,899 rows, 2026-10-24 through 2026-12-21.
+- 4h: 849 rows, 2026-10-24 through 2026-12-21.
+
+These current forward files are useful for short-window replay/integration checks but do not by themselves provide multiple years of history. The known multi-year research baseline remains the separate SDE Gate.io 4h archive for 2021–2024 described above. No 2025 row was read, parsed, hashed or sampled during this inventory. No data or service was modified.
