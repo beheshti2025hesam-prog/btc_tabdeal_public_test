@@ -7,6 +7,7 @@ on:
       - "forward/sde_blackbox_experience_bridge_v1.py"
       - "forward/blackbox_experience_memory_v1.py"
       - "tests/strategy/test_sde_blackbox_experience_bridge_v1.py"
+      - "tests/strategy/test_sde_blackbox_real_wave02_integration_v1.py"
       - ".github/workflows/sde-blackbox-bridge-tests.yml"
   pull_request:
     branches: [feat/strategy-variant-oos-isolation-v1-20261216]
@@ -14,6 +15,7 @@ on:
       - "forward/sde_blackbox_experience_bridge_v1.py"
       - "forward/blackbox_experience_memory_v1.py"
       - "tests/strategy/test_sde_blackbox_experience_bridge_v1.py"
+      - "tests/strategy/test_sde_blackbox_real_wave02_integration_v1.py"
       - ".github/workflows/sde-blackbox-bridge-tests.yml"
 
 permissions:
@@ -22,17 +24,29 @@ permissions:
 jobs:
   focused-bridge-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
-      - name: Checkout
+      - name: Checkout bridge and Blackbox base
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12"
+      - name: Hydrate frozen SDE Wave 02 evidence from PR #729 head
+        env:
+          SOURCE_SHA: "9becd771c3c069d60715325db95fd5ebf85b6d9d"
+        run: |
+          git fetch --no-tags --depth=1 origin "$SOURCE_SHA"
+          git archive FETCH_HEAD \
+            evidence/sde_wave02_v2_final_20261221c \
+            reports/research/SDE_WAVE_02_RESULTS_2021_2024_V2_2026-12-21.json \
+            | tar -x
       - name: Install pytest
         run: python -m pip install --disable-pip-version-check pytest
-      - name: Run bridge contract tests
-        run: python -m pytest -q tests/strategy/test_sde_blackbox_experience_bridge_v1.py
+      - name: Run bridge contract and real-evidence integration tests
+        run: >-
+          python -m pytest -q
+          tests/strategy/test_sde_blackbox_experience_bridge_v1.py
+          tests/strategy/test_sde_blackbox_real_wave02_integration_v1.py
       - name: Compile bridge
         run: python -m py_compile forward/sde_blackbox_experience_bridge_v1.py
