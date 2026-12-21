@@ -211,6 +211,7 @@ def build_blackbox_range_v2_adapter(
                     "family_id": candidate.family_id,
                     "family_version": candidate.family_version,
                     "policy_version": candidate.policy_version,
+                    "evaluation_stride_bars": stride,
                     "input_window_sha256": hashes,
                     "research_only": True,
                     "outcomes_used_for_discovery": False,
