@@ -3,7 +3,8 @@ import json
 import pytest
 
 from scripts.run_shared_historical_hypothesis_replay_v1 import (
-    DISCOVERY_CUTOFF, ROW_CAPS, _copy_exact_prefix,
+    DISCOVERY_CUTOFF, EXPECTED_FIRST_OPEN_TIME, EXPECTED_LAST_OPEN_TIME,
+    ROW_CAPS, _copy_exact_prefix,
 )
 
 
@@ -28,6 +29,10 @@ def test_authorized_prefix_copy_never_includes_rows_after_cap(tmp_path):
 def test_historical_runner_uses_exact_2021_2023_row_caps_and_2023_cutoff():
     assert ROW_CAPS == {"15m": 105120, "1h": 26280, "4h": 6570}
     assert DISCOVERY_CUTOFF == 1_672_531_200
+    assert EXPECTED_FIRST_OPEN_TIME == 1_609_459_200
+    assert EXPECTED_LAST_OPEN_TIME == {
+        "15m": 1_704_066_300, "1h": 1_704_063_600, "4h": 1_704_052_800,
+    }
 
 
 def test_authorized_prefix_copy_fails_closed_when_source_is_short(tmp_path):
