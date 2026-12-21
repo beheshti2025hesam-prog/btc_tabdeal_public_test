@@ -92,6 +92,18 @@
       "pr": 713,
       "status": "rejected",
       "summary": "2,718 and 932 resolved in 2021-2023 and 2024; net expectancy negative."
+    },
+    {
+      "id": "RDSI_CONT_01",
+      "pr": null,
+      "status": "rejected_negative_net_expectancy",
+      "summary": "3,040 resolved at 40bps RT; 22.04% net win; mean net -0.5693R; PF 0.0855; month-block p=1.0."
+    },
+    {
+      "id": "RDSI_INV_01",
+      "pr": null,
+      "status": "rejected_negative_net_expectancy",
+      "summary": "3,047 resolved at 40bps RT; 25.47% net win; mean net -0.5328R; PF 0.1085; month-block p=1.0."
     }
   ],
   "pending_research_infrastructure": [
@@ -151,6 +163,14 @@
       "version": "hes-sde-discovery-scoring-v1.0.0",
       "report": "reports/research/SDE_01_DISCOVERY_SCORING_RESULTS_V1_2026-12-21.json",
       "audit": "reports/research/SDE_01_DISCOVERY_SCORING_AUDIT_V1_2026-12-21.json"
+    },
+    {
+      "id": "SDE_02_REPORTED_SIDE_DISCOVERY",
+      "status": "completed_research_only_no_hypothesis_promoted",
+      "version": "hes-sde-reported-side-discovery-v1.0.0",
+      "preregistration": "reports/research/SDE_02_REPORTED_SIDE_PREREGISTRATION_V1_2026-12-21.json",
+      "results": "reports/research/SDE_02_REPORTED_SIDE_DISCOVERY_RESULTS_V1_2026-12-21.json",
+      "summary": "reports/research/SDE_02_REPORTED_SIDE_DISCOVERY_SUMMARY_V1_2026-12-21.md"
     }
   ],
   "novelty_review_candidates": [
@@ -188,6 +208,18 @@
       "version": "1.0.0",
       "regime": "RANGE",
       "status": "PREREGISTERED_RESEARCH_ONLY"
+    },
+    {
+      "id": "RDSI_CONT_01",
+      "version": "1.0.0",
+      "status": "REJECTED_CURRENT_RULE",
+      "preregistration": "reports/research/SDE_02_REPORTED_SIDE_PREREGISTRATION_V1_2026-12-21.json"
+    },
+    {
+      "id": "RDSI_INV_01",
+      "version": "1.0.0",
+      "status": "REJECTED_CURRENT_RULE",
+      "preregistration": "reports/research/SDE_02_REPORTED_SIDE_PREREGISTRATION_V1_2026-12-21.json"
     }
   ],
   "preregistration_file": "reports/research/SDE_01_HYPOTHESIS_PREREGISTRATION_V1_2026-12-21.json",
@@ -268,6 +300,77 @@
       "post_result_parameter_changes": false,
       "post_result_filter_sweeps": false,
       "cost_evidence_status": "PARTIAL_UNVERIFIED; scenarios are not verified realized Tabdeal costs",
+      "authority": {
+        "research_only": true,
+        "production_authority": false,
+        "mother_decision_authority": false,
+        "paper_activation": false,
+        "execution_enabled": false,
+        "orders_placed": false
+      }
+    },
+    {
+      "run_id": "SDE_DISCOVERY_2026-12-21_02",
+      "status": "COMPLETED_NO_HYPOTHESIS_PROMOTED",
+      "preregistration_sha256": "2fcccab5946ca4705ee721c94f02344d0913ce2497bb6f6109d34ffa011c90f9",
+      "results_report": "reports/research/SDE_02_REPORTED_SIDE_DISCOVERY_RESULTS_V1_2026-12-21.json",
+      "results_report_sha256": "8c417486d4bdd3c73356ddedc92f6388998400562f55ef72e2d8e7bfc56366d1",
+      "data_manifest_sha256": "e69e2847e3e0f7874a423534521b233776d1e8b99ee485bedc1882939f61151d",
+      "window_utc": [
+        "2021-03-01T00:00:00Z",
+        "2024-12-31T23:59:59Z"
+      ],
+      "raw_bar_decisions_per_hypothesis": 134592,
+      "candidate_events_per_hypothesis": 3932,
+      "no_trade_events_per_hypothesis": 130660,
+      "overlap_exclusions": {
+        "RDSI_CONT_01": 892,
+        "RDSI_INV_01": 885
+      },
+      "resolved_evaluations": {
+        "RDSI_CONT_01": 3040,
+        "RDSI_INV_01": 3047
+      },
+      "primary_cost_scenario": "40bps_RT",
+      "cost_scenarios_round_trip_bps": [
+        20,
+        30,
+        32,
+        40,
+        50
+      ],
+      "results": [
+        {
+          "id": "RDSI_CONT_01",
+          "status": "REJECT_CURRENT_RULE",
+          "resolved": 3040,
+          "net_win_rate": 0.22039473684210525,
+          "mean_net_r": -0.5692602208727077,
+          "net_profit_factor": 0.08551001901990568,
+          "wilson_95": [
+            0.20601771319156664,
+            0.2354775082255673
+          ],
+          "month_block_p": 1.0
+        },
+        {
+          "id": "RDSI_INV_01",
+          "status": "REJECT_CURRENT_RULE",
+          "resolved": 3047,
+          "net_win_rate": 0.25467673121102724,
+          "mean_net_r": -0.5327502660326217,
+          "net_profit_factor": 0.10849842536224871,
+          "wilson_95": [
+            0.23952269476319227,
+            0.2704485639275514
+          ],
+          "month_block_p": 1.0
+        }
+      ],
+      "post_result_parameter_changes": false,
+      "post_result_filter_sweeps": false,
+      "cost_evidence_status": "PARTIAL_UNVERIFIED; scenarios are not verified realized Tabdeal costs",
+      "role_semantics": "REPORTED_SIDE_ONLY_ROLE_UNVERIFIED",
       "authority": {
         "research_only": true,
         "production_authority": false,
