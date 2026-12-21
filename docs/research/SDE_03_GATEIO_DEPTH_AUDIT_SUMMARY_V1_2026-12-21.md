@@ -22,3 +22,21 @@
 Before any feature construction, investigate the 2024 schema/semantic break: compare first `set` records against the first snapshot; determine whether the `id` is a base snapshot ID, whether a second schema version exists, and whether event and snapshot endpoints use aligned snapshots. Then validate adjacent-hour continuity and a second 2024 date. If the archive cannot be reconciled, quarantine the affected period and do not claim full-period OFI coverage.
 
 No OFI/CVD/absorption scoring, strategy promotion, Mother integration, Paper activation, service/timer changes, deployment, merge to main, or exchange orders were performed.
+
+## 2024 compatibility follow-up — second date and semantics sensitivity
+
+A second date (2024-12-15) was downloaded as two adjacent one-hour samples. The original 2024-12-01 adjacent pair was re-audited with the same frozen 130-snapshot baseline. Results:
+
+| UTC sample | Event rows | Snapshot rows | Exact top-20 | Price levels | Price + quantity |
+|---|---:|---:|---:|---:|---:|
+| 2024-12-01 00:00 | 623,285 | 3,274 | 2/130 | 52.98% | 50.17% |
+| 2024-12-01 01:00 | 692,246 | 3,265 | 4/130 | 60.87% | 58.33% |
+| 2024-12-15 00:00 | 353,451 | 3,266 | 1/130 | 16.29% | 13.12% |
+| 2024-12-15 01:00 | 407,287 | 3,263 | 0/130 | 15.19% | 11.62% |
+
+- Initial `set` versus first `orderbooks_slice` top-20 comparison was also inconsistent: 2024-12-01 matched only 15/40 price levels (14/40 price+quantity); 2024-12-15 matched 3/40 (1/40) in both sampled hours.
+- Snapshot `id` continued to show duplicates and backsteps: 2024-12-15 had 221/54 and 208/51 respectively in the two hours. Snapshot `current`/`update` were milliseconds while event timestamps were seconds.
+- A 30-snapshot sensitivity check tested event-ID, `current`, and `update` alignment, each with same-side and opposite-side `take`. Same-side/event-ID was best among these tested variants; opposite-side `take` was substantially worse. Timestamp alignment did not reconcile the streams. This is diagnostic only, not a new selected convention.
+- **Root cause remains unresolved.** The 2024 archive is quarantined for order-flow features; no OFI/CVD/absorption scoring or strategy use is approved.
+- Reproduction: `scripts/diagnose_gateio_depth_2024_compat_v1.py`; machine-readable results and source hashes: `reports/research/SDE_03_GATEIO_2024_COMPAT_DIAGNOSTIC_V1_2026-12-21.json` plus SHA-256 sidecar.
+- Priority note: this is a bounded data-integrity finding, not a reason to expand strategy research or displace the P0 release critical path in Master Checkpoint #672.

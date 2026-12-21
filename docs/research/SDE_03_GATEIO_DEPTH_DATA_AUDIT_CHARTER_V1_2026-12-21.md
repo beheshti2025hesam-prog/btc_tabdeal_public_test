@@ -31,3 +31,7 @@ Gate's historical-data documentation states that Spot order-book files are hourl
 ## Safety boundaries
 
 Research only. No service/timer changes, no live feed changes, no Paper or Mother activation, no deployment, no merge to main, no exchange orders, and no bulk download. Preserve the existing dashboard baseline and all production workspaces untouched.
+
+## 2024 compatibility follow-up gate
+
+The second-date and adjacent-hour audit is recorded in `reports/research/SDE_03_GATEIO_2024_COMPAT_DIAGNOSTIC_V1_2026-12-21.json`. Across 2024-12-01 and 2024-12-15, the event/snapshot replay remains materially inconsistent; initial `set` versus first snapshot top-20 levels also disagree. A limited sensitivity check of event-ID/current/update alignment and same-side/opposite-side `take` did not reconcile the data. The root cause is **unresolved**. Quarantine the 2024 depth archive for OFI/CVD/absorption research until a versioned, independently verified compatibility explanation is established. This follow-up does not authorize strategy scoring or change any production authority.
