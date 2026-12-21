@@ -1,0 +1,43 @@
+{
+  "schema": "hes.gateio_mother_snapshot_witness_input.v1",
+  "captured_at": "2026-12-21T14:51:09.203960+00:00",
+  "source": "gateio_public_spot",
+  "symbol": "BTC_USDT",
+  "decision": "NO_TRADE",
+  "mother_snapshot_sha256": "ff35dbf1ff6ed1950c8787ff3af63a8fe4871fd1b6ae928aedbc00327a7cc674",
+  "mother_audit_sha256": "1d4e0142f3f44ddd64dbe077b7af799b59cf24f931eb57e3b69ca5eae001e3a4",
+  "timeframes": {
+    "15m": {
+      "rows": 240,
+      "interval_seconds": 900,
+      "first_open_time": 1797648300,
+      "last_open_time": 1797863400,
+      "mother_batch_sha256": "cd3a7f0a1dcd87557350cd0a4c935774005287c799d2a0d3e6accf5510b6b71d",
+      "market_values_sha256": "048ac84796ffd351fdf683690aeb45e4dd97a145f1cbb843a74071c1aab71e30"
+    },
+    "1h": {
+      "rows": 240,
+      "interval_seconds": 3600,
+      "first_open_time": 1796997600,
+      "last_open_time": 1797858000,
+      "mother_batch_sha256": "11854e4e6c941b90013e1dca07498990a09180658cf2a9aee07270d25f105c66",
+      "market_values_sha256": "6027d094fc202a05bd3431ac5586ae62e60d7eea76de9448c07bef6efe6b6c71"
+    },
+    "4h": {
+      "rows": 240,
+      "interval_seconds": 14400,
+      "first_open_time": 1794398400,
+      "last_open_time": 1797840000,
+      "mother_batch_sha256": "9e8fc3c0b2591c910f10e676e732db3679ebcc0731d62129cde6db1c75b14137",
+      "market_values_sha256": "a47910f80126c42c965648c398c5f62ba74d1444a8bd69bc6a609c523e8972ff"
+    },
+    "1m": {
+      "rows": 240,
+      "interval_seconds": 60,
+      "first_open_time": 1797850260,
+      "last_open_time": 1797864600,
+      "mother_batch_sha256": "7d34d3bf5afaad6463754a6517690c644797cde7c68b808de3417f2e2237cdae",
+      "market_values_sha256": "fe0885fefdb184cbfb0d5bceb15ed9448d3ce4dfd2012449c41431c87737544f"
+    }
+  }
+}
