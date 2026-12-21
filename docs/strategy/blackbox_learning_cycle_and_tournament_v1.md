@@ -93,3 +93,13 @@ candle replay; the active strategy policy, Mother routing, Confirmation, Risk Ga
 Paper/Live state and order path are not changed. The new motifs remain DISCOVERED
 research hypotheses only and still require frozen preregistration plus independent
 chronological purged OOS evidence, verified costs and the existing tournament gates.
+
+
+
+## 8. Mandatory historical replay of discoveries — 2026-12-21
+
+Blackbox discovery is not complete when it emits a DISCOVERED motif. Every new hypothesis must enter a separate research-only historical replay queue and receive deterministic simulation against the suitable authorized historical datasets already held by HES. Store the replay's full funnel, including NO_TRADE/rejected windows and reasons, candidate lifecycle, cost scenarios, uncertainty, regime/time-period breakdown and provenance hashes. A hypothesis not replayed is DISCOVERED_UNTESTED.
+
+The historical replay experiment ledger is separate from canonical experience memory and verified Paper/OOS performance cohorts. SDE research references and FAMILY_RESEARCH events are not historical replay outcomes, Paper fills, or independent OOS evidence. Replay outputs may support reject/inconclusive/advance decisions, but acceptance still requires frozen preregistration, independent chronological purged OOS evidence, verified costs and all existing tournament gates. Historical simulation never grants candidate, Mother, Confirmation, Risk, training, Paper/Live or execution authority.
+
+Use two-stage compute: screen all discoveries cheaply and deterministically; run full bootstrap/statistical tests only for survivors. Never tune on a holdout or weaken evidence thresholds to save time. Current SDE Wave 02 history covers 2021–2024 (2021–2023 development, 2024 exploratory); 2025 remains sealed/unread/unauthorized. See the canonical protocol linked above.
