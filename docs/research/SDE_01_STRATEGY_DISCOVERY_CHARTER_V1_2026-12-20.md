@@ -210,3 +210,55 @@ A read-only current VPS snapshot at 2026-12-21 07:30 UTC also labels UNKNOWN
 (15m TRANSITION, 1h BEARISH, 4h RANGE). This agrees with the current Mother
 lane's regime-disagreement NO_TRADE and is recorded only as a diagnostic; the
 research labeler is not connected to production decision authority.
+
+## Multiple-testing control checkpoint — 2026-12-21
+
+The SDE confirmatory programme now has a fixed family-wise correction in
+**forward/sde_multiple_testing_control_v1.py**:
+- Bonferroni family size: 30 new preregistered SDE hypothesis tests; legacy
+  registry studies are exploratory context for novelty review only.
+- Family-wise alpha: 0.05; one-sided per-test threshold: 0.0016666667.
+- The p-value is for positive net expectancy (H0: net expectancy <= 0), using
+the preregistered month-block bootstrap procedure.
+- The denominator remains 30 even when fewer tests have been scored. A new
+versioned policy is required before exceeding 30.
+- One exact rule per hypothesis. Every parameter/rule variant is separately
+preregistered and consumes one of the 30 planned tests. No post-result parameter
+sweeps. If the programme exceeds 30, publish a versioned family-size increase
+before scoring additional tests.
+- Legacy studies remain exploratory and are not retroactively promoted or
+represented as confirmatory evidence.
+
+The project-specific high-win-rate acceptance gate is also explicit: the
+net win-rate point estimate must exceed 90% and the Wilson 95% lower bound
+must exceed 90% on the untouched final validation. Positive net expectancy,
+net profit factor above 1, drawdown controls, verified costs and prospective
+validation remain mandatory; win rate alone is not sufficient.
+
+Policy evidence is in
+**reports/research/SDE_01_MULTIPLE_TESTING_POLICY_V1_2026-12-21.json**.
+No p-values or strategy outcomes were scored by this control implementation.
+
+## Novelty review checkpoint — 2026-12-21
+
+The existing 12-study registry was compared against three candidate mechanisms:
+- **VCE_BULL_01** — bullish volatility compression-to-expansion continuation.
+  Conditional novelty: the trigger must be the compression/expansion state,
+  not a Donchian breakout or EMA/MACD/RSI stack.
+- **SPL_BEAR_01** — bearish structural pullback continuation. Conditional
+  novelty: confirmed swing/impulse/retracement structure, with no EMA reclaim
+  or Donchian breakout trigger.
+- **RCL_RANGE_01** — range close-location edge rejection. High-overlap,
+  conditional novelty only: no Bollinger re-entry, wick sweep, or RSI/MFI
+  reversal; if it becomes the existing Range V2 sweep/reclaim mechanism, reject.
+
+EMA pullback, Donchian breakout, failed Donchian reversal, Bollinger re-entry,
+wick sweep reversal, and Range V2's two-sided sweep/reclaim variants were
+marked duplicate/near-duplicate and excluded. The machine-readable comparison
+is in **reports/research/SDE_01_NOVELTY_REVIEW_V1_2026-12-21.json**.
+
+These three ideas are **not preregistered and not scored**. Next step is to
+freeze each exact rule, causal timing, regime hash, geometry, costs, splits,
+sample gates, rejection conditions and multiplicity treatment before any
+outcome scoring. If the range idea cannot preserve its distinguishing
+mechanism, reject it rather than relabel a duplicate.

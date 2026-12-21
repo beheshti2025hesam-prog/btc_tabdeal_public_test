@@ -1,0 +1,31 @@
+{
+  "authority": {
+    "execution_enabled": false,
+    "mother_decision_authority": false,
+    "orders_placed": false,
+    "paper_activation": false,
+    "production_authority": false,
+    "research_only": true
+  },
+  "familywise_alpha": 0.05,
+  "method": "BONFERRONI",
+  "not_claimed": [
+    "This correction does not create edge.",
+    "This correction does not correct previously completed legacy studies retroactively.",
+    "This correction does not replace independent prospective validation.",
+    "This correction does not authorize Paper or Live execution."
+  ],
+  "novelty_review_sha256": "e43f5c18dd4d8f93c0d3141e29ed7e890823bb9bfbf64ec42d1a2d3a5309e68a",
+  "p_value_source": "one-sided month-block bootstrap from the preregistered evaluator",
+  "per_test_one_sided_p_threshold": 0.0016666666666666668,
+  "planned_total_hypothesis_family_size": 30,
+  "policy_version": "hes-sde-multiple-testing-control-v1.0.0",
+  "primary_null": "net_expectancy <= 0",
+  "remaining_policy": "Every exact rule/parameter variant is a separate hypothesis and consumes one of the 30 planned slots. If the programme exceeds 30, publish a versioned family-size increase before scoring additional tests.",
+  "schema": "hes.sde_multiple_testing_policy.v1",
+  "scope": "The fixed family size of 30 applies to 30 new preregistered SDE hypothesis tests. Legacy registry studies are exploratory context for novelty review only and are not treated as confirmatory evidence or retroactively corrected.",
+  "sequential_policy": "Use the fixed denominator 30 even when fewer than 30 hypotheses have been scored. If the programme exceeds 30 distinct hypotheses or preregistered variants, publish a versioned family-size increase before scoring the additional tests.",
+  "source_registry_sha256": "a8a47858eb152cdec6879f2aea1613f41a787ceb19a08a0c1e19ea1056bb105c",
+  "variant_policy": "One exact rule per hypothesis. Any parameter or rule variant must be separately preregistered and counted as another hypothesis test; no post-result sweep.",
+  "win_rate_policy": "Win-rate acceptance is separate: report net-win denominator and Wilson 95% interval; the project target requires net win rate above 90% with the Wilson lower bound above 90% on the untouched final validation. Positive net expectancy, net PF > 1 and drawdown gates remain mandatory."
+}

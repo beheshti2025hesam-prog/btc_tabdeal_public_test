@@ -1,0 +1,155 @@
+{
+  "candidate_hypotheses": [
+    {
+      "closest_existing_studies": [
+        "INDICATOR_V1_MOMENTUM_BREAKOUT",
+        "DST_01_DONCHIAN_SWING_TREND",
+        "INDICATOR_V1_TREND_CONFIRMATION"
+      ],
+      "distinguishing_requirements": [
+        "Compression must be a preregistered rolling realized-range/true-range state, computed only from prior closed candles.",
+        "Expansion trigger must be a volatility-state transition plus close-location/displacement evidence, not a Donchian channel breakout.",
+        "No EMA reclaim, MACD, RSI, or ROC stack may be added after results.",
+        "The 4h regime labeler version and hash must be pinned in preregistration."
+      ],
+      "hypothesis_id": "VCE_BULL_01",
+      "mechanism": "A persistent 4h bullish regime is already established; a low-realized-range compression phase on 15m/1h resolves into a directional range-expansion candle with a strong upper-quartile close. The compression-to-expansion transition, not a Donchian/EMA/RSI/MACD price-breakout rule, is the proposed information mechanism.",
+      "novelty_assessment": "CONDITIONALLY_DISTINCT",
+      "overlap_risk": "If a price-channel breakout becomes the actual trigger, this collapses into the already-tested Momentum/DST family and must be rejected as a duplicate.",
+      "preregistration_status": "NOT_PREREGISTERED",
+      "regime": "BULL",
+      "scoring_status": "NOT_SCORED",
+      "working_name": "Bull Volatility Compression-Release Continuation"
+    },
+    {
+      "closest_existing_studies": [
+        "LSP_01_SIMPLE_EMA_PULLBACK",
+        "MSR_01_MULTI_SYMBOL_PULLBACK",
+        "DST_01_DONCHIAN_SWING_TREND"
+      ],
+      "distinguishing_requirements": [
+        "Use confirmed swing structure and impulse retracement; do not use EMA20/50/200 reclaim or EMA pullback bands.",
+        "Do not use Donchian channel breakout as the trigger or exit.",
+        "Swing pivots must be confirmed only after the required right-hand closed candles; no pivot look-ahead.",
+        "The exact retracement and continuation definitions must be frozen before scoring."
+      ],
+      "hypothesis_id": "SPL_BEAR_01",
+      "mechanism": "A 4h bearish regime and a confirmed 1h bearish displacement create a structural impulse leg. A causal retracement forms a lower high without reclaiming the prior confirmed swing high; a 15m close below the pullback low is the continuation trigger.",
+      "novelty_assessment": "CONDITIONALLY_DISTINCT",
+      "overlap_risk": "If the final rule reduces to an EMA pullback/reclaim or Donchian swing breakout, reject as a duplicate of LSP/MSR/DST.",
+      "preregistration_status": "NOT_PREREGISTERED",
+      "regime": "BEAR",
+      "scoring_status": "NOT_SCORED",
+      "working_name": "Bear Structural Pullback Continuation"
+    },
+    {
+      "closest_existing_studies": [
+        "RANGE_V2",
+        "BMR_01_BOLLINGER_REENTRY",
+        "LSR_01_WICK_SWEEP_REVERSAL",
+        "INDICATOR_V1_RANGE_MEAN_REVERSION"
+      ],
+      "distinguishing_requirements": [
+        "Use a preregistered rolling price-range boundary, not Bollinger bands.",
+        "Do not require a wick sweep or liquidity-sweep/reclaim pattern.",
+        "Do not use RSI/MFI reversal confirmation.",
+        "Define close-location and distance-to-edge causally; target/stop geometry must be fixed before scoring.",
+        "If the rule requires the same two-sided sweep/reclaim used by RANGE_V2, reject it as a near-duplicate."
+      ],
+      "hypothesis_id": "RCL_RANGE_01",
+      "mechanism": "With a 4h RANGE label, price tests a previously defined rolling range edge and closes back inside the range with a strong close-location rejection. The information mechanism is close acceptance/rejection at the edge, not a wick sweep, Bollinger re-entry, or RSI/MFI divergence.",
+      "novelty_assessment": "CONDITIONALLY_DISTINCT_HIGH_OVERLAP",
+      "overlap_risk": "High thematic overlap with RANGE_V2/BMR/LSR; proceed only if the no-sweep, no-Bollinger, no-RSI/MFI distinction is maintained in the exact frozen rule.",
+      "preregistration_status": "NOT_PREREGISTERED",
+      "regime": "RANGE",
+      "scoring_status": "NOT_SCORED",
+      "working_name": "Range Close-Location Edge Rejection"
+    }
+  ],
+  "controls": {
+    "each_candidate_requires_its_own_preregistration": true,
+    "execution_enabled": false,
+    "mother_decision_authority": false,
+    "no_scoring_in_this_review": true,
+    "no_strategy_outcomes_used_to_select_candidates": true,
+    "one_exact_rule_per_hypothesis": true,
+    "orders_placed": false,
+    "paper_activation": false,
+    "parameter_variants_count_as_separate_tests": true,
+    "production_authority": false,
+    "research_only": true,
+    "three_regimes_covered": [
+      "BULL",
+      "BEAR",
+      "RANGE"
+    ]
+  },
+  "explicit_duplicate_or_near_duplicate_exclusions": [
+    {
+      "existing_studies": [
+        "LSP_01_SIMPLE_EMA_PULLBACK",
+        "MSR_01_MULTI_SYMBOL_PULLBACK",
+        "INDICATOR_V1_TREND_CONFIRMATION"
+      ],
+      "idea": "EMA reclaim/pullback continuation",
+      "status": "REJECT_DUPLICATE"
+    },
+    {
+      "existing_studies": [
+        "DST_01_DONCHIAN_SWING_TREND",
+        "INDICATOR_V1_MOMENTUM_BREAKOUT"
+      ],
+      "idea": "Donchian close breakout trend",
+      "status": "REJECT_DUPLICATE"
+    },
+    {
+      "existing_studies": [
+        "FBR_01_FAILED_BREAKOUT_REVERSAL"
+      ],
+      "idea": "Failed Donchian breakout reversal",
+      "status": "REJECT_DUPLICATE"
+    },
+    {
+      "existing_studies": [
+        "BMR_01_BOLLINGER_REENTRY",
+        "INDICATOR_V1_RANGE_MEAN_REVERSION"
+      ],
+      "idea": "Bollinger band re-entry mean reversion",
+      "status": "REJECT_DUPLICATE"
+    },
+    {
+      "existing_studies": [
+        "LSR_01_WICK_SWEEP_REVERSAL",
+        "RANGE_V2"
+      ],
+      "idea": "Wick-only sweep and reversal",
+      "status": "REJECT_DUPLICATE"
+    },
+    {
+      "existing_studies": [
+        "RANGE_V2"
+      ],
+      "idea": "Two-sided range sweep/reclaim with RSI/MFI",
+      "status": "REJECT_DUPLICATE"
+    }
+  ],
+  "review_date_utc": "2026-12-21",
+  "reviewed_existing_studies": [
+    "INDICATOR_V1_TREND_CONFIRMATION",
+    "INDICATOR_V1_MOMENTUM_BREAKOUT",
+    "INDICATOR_V1_RANGE_MEAN_REVERSION",
+    "RANGE_V2",
+    "INDICATOR_EXIT_GEOMETRY",
+    "INDICATOR_ENTRY_DIAGNOSTICS",
+    "MSR_01_MULTI_SYMBOL_PULLBACK",
+    "FBR_01_FAILED_BREAKOUT_REVERSAL",
+    "DST_01_DONCHIAN_SWING_TREND",
+    "BMR_01_BOLLINGER_REENTRY",
+    "LSR_01_WICK_SWEEP_REVERSAL",
+    "LSP_01_SIMPLE_EMA_PULLBACK"
+  ],
+  "schema": "hes.sde_novelty_review.v1",
+  "source_registry": "reports/research/SDE_01_EXISTING_HYPOTHESIS_REGISTRY_V1_2026-12-20.json",
+  "source_registry_sha256": "c774bec13e52b78b00b7c48aae846b22ed6c001b59dafc3e470e731d5923c65c",
+  "status": "completed_research_only_not_preregistered"
+}

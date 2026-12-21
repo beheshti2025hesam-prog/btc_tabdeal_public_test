@@ -97,17 +97,17 @@
   "pending_research_infrastructure": [
     {
       "id": "SDE_REGIME_LABELER",
-      "status": "not_implemented",
+      "status": "implemented_in_draft_pr_723",
       "note": "Causal bull/bear/range labels; must be frozen independently of strategy outcomes."
     },
     {
       "id": "SDE_HYPOTHESIS_REGISTRY",
-      "status": "initial_snapshot_created",
+      "status": "append_only_registry_active_in_draft_pr_724",
       "note": "Append-only registry; all future tests, including failures, must be recorded."
     },
     {
       "id": "SDE_MULTIPLE_TESTING_CONTROL",
-      "status": "not_implemented",
+      "status": "implemented_in_draft_pr_724",
       "note": "Predeclare family-wise or false-discovery correction across the discovery programme."
     },
     {
@@ -116,6 +116,31 @@
       "note": "Spot backtests are not evidence of 15x-20x execution; mark price, margin tiers, liquidation, fees and fill costs are required."
     }
   ],
+  "research_infrastructure_updates": [
+    {
+      "id": "SDE_REGIME_LABELER",
+      "status": "implemented_in_draft_pr_723",
+      "version": "hes-sde-causal-regime-labeler-v1.2.0",
+      "report": "reports/research/SDE_01_REGIME_LABELER_SANITY_V1_2026-12-21.json"
+    },
+    {
+      "id": "SDE_MULTIPLE_TESTING_CONTROL",
+      "status": "implemented_in_draft_pr_724",
+      "version": "hes-sde-multiple-testing-control-v1.0.0",
+      "policy": "reports/research/SDE_01_MULTIPLE_TESTING_POLICY_V1_2026-12-21.json"
+    },
+    {
+      "id": "SDE_HYPOTHESIS_NOVELTY_REVIEW",
+      "status": "completed_research_only_not_preregistered",
+      "report": "reports/research/SDE_01_NOVELTY_REVIEW_V1_2026-12-21.json"
+    }
+  ],
+  "novelty_review_candidates": [
+    {"id": "VCE_BULL_01", "regime": "BULL", "status": "CONDITIONALLY_DISTINCT_NOT_PREREGISTERED"},
+    {"id": "SPL_BEAR_01", "regime": "BEAR", "status": "CONDITIONALLY_DISTINCT_NOT_PREREGISTERED"},
+    {"id": "RCL_RANGE_01", "regime": "RANGE", "status": "CONDITIONALLY_DISTINCT_HIGH_OVERLAP_NOT_PREREGISTERED"}
+  ],
+  "scoring_authorized": false,
   "authority": {
     "research_only": true,
     "production_strategy_changes_authorized": false,
