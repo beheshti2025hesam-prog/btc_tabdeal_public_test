@@ -55,6 +55,46 @@ def canonical_sha256(value: Any) -> str:
     return hashlib.sha256(canonical_json_bytes(value)).hexdigest()
 
 
+def candidate_occurrence_key_v1(
+    *,
+    run_id: str,
+    adapter_id: str,
+    adapter_version: str,
+    decision_candle_id: str,
+    evaluation_ordinal: int,
+) -> str:
+    """Return a run-scoped occurrence key, never a structural opportunity ID.
+
+    The caller must assign the zero-based ordinal from the selected chronological
+    split rows before strategy, diagnostic, or outcome branches can discard an
+    observation. No hypothesis, signal, outcome, PnL, or future-candle data is
+    accepted by this API.
+    """
+    fields = {
+        "run_id": run_id,
+        "adapter_id": adapter_id,
+        "adapter_version": adapter_version,
+        "decision_candle_id": decision_candle_id,
+    }
+    for name, value in fields.items():
+        _require(
+            isinstance(value, str) and bool(value) and value.strip() == value,
+            f"JOURNAL_OCCURRENCE_KEY_{name.upper()}_INVALID",
+        )
+    _require(
+        _is_int(evaluation_ordinal) and evaluation_ordinal >= 0,
+        "JOURNAL_OCCURRENCE_KEY_EVALUATION_ORDINAL_INVALID",
+    )
+    material = {
+        "run_id": run_id,
+        "adapter_id": adapter_id,
+        "adapter_version": adapter_version,
+        "decision_candle_id": decision_candle_id,
+        "evaluation_ordinal": evaluation_ordinal,
+    }
+    return canonical_sha256(material)
+
+
 def _require(condition: bool, code: str) -> None:
     if not condition:
         raise JournalValidationError(code)
