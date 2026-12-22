@@ -269,3 +269,11 @@ Validated code/test revision: 01bfb5d2be31b77e02b7a28e5feaa5647dffd75b; source-a
 - The read-only adapter audit confirms Range's source decision candle is the 15m open timestamp and SDE Wave02's is the 4h open timestamp. Existing adapter IDs are hypothesis-dependent and do not cover all rejected/no-trade observations. The helper remains unconnected pending source-row manifest guarantees and explicit stage authorization.
 - No adapter/strategy/runtime code changed. PR #739 remains Draft/Open/Unmerged. No merge, deployment, orders, Paper/Live, or capital action; 2025 remains sealed.
 - Next: freeze and test the source-row ordinal contract (including behavior under split/data-manifest changes) as a research-only spec. Do not wire the helper into adapters until separately authorized.
+
+
+### 2026-12-22 — Evaluation selection manifest contract
+- Added pure, research-only `build_evaluation_selection_manifest_v1` and `evaluation_ordinal_map_v1` helpers to the independent Journal validator module.
+- Manifest binds dataset-manifest digest, split ID and half-open boundaries, timeframe/cadence, full selection policy, selected row count, and ordered decision-candle-ID digest. Ordinals are zero-based over the full selected sequence before downstream filtering; duplicate IDs and missing/invalid source selection fail closed.
+- Range ordinal domain is post-stride split rows; SDE ordinal domain is chronological split rows. Both adapters currently skip decisions at/after the exclusive split end, so boundary filtering must be frozen before any future wiring.
+- Tests cover deterministic output, digest sensitivity to dataset/split/timeframe/stride/order/count, duplicate-ID rejection, pre-filter ordinal assignment, and missing-input rejection.
+- Not wired into adapters or runner; no strategy/runtime behavior changed. Exact-manifest repeatability only; no claim of stability across changed data/splits/policies. PR #739 remains Draft/Open/Unmerged; no deployment, activation, orders, or Paper/Live. 2025 remains sealed.
