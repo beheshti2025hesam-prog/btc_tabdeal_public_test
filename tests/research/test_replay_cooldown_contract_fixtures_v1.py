@@ -144,3 +144,93 @@ def test_sde_early_exit_releases_cooldown_at_exit_candle_close(monkeypatch):
     assert rows[70]["open_time"] + 14_400 in candidate_times
     assert rows[71]["open_time"] + 14_400 in candidate_times
     assert resolved[0]["exit_reason"] == "STOP"
+
+
+def _install_sde_range_candidate(monkeypatch):
+    from research import sde_wave02_evaluator_v2 as sde
+    import research.sde_blackbox_replay_adapter_v1 as module
+
+    monkeypatch.setattr(
+        module, "CausalRegimeLabelerV2",
+        lambda **_: SimpleNamespace(label=lambda values: [
+            SimpleNamespace(label="RANGE") for _ in values
+        ]),
+    )
+    monkeypatch.setattr(sde, "wilder_atr", lambda values: [1.0] * len(values))
+    monkeypatch.setattr(
+        sde, "range_signal",
+        lambda values, t, regime, atr: (
+            ({"fixture_signal": True}, None) if t == 70 else (None, "FIXTURE_NO_SIGNAL")
+        ),
+    )
+
+    def candidate_for(hid, signal, t, context, split_end_index):
+        entry_index = t + 1
+        return ({
+            "candidate_event_id": f"censored-fixture-{t}",
+            "direction": "LONG",
+            "entry": 100.0,
+            "stop_loss": 99.0,
+            "take_profit": 110.0,
+            "entry_timestamp": sde.ts(context[entry_index]),
+        }, None)
+
+    monkeypatch.setattr(sde, "candidate_for", candidate_for)
+
+
+def test_sde_censored_at_split_boundary_is_not_resolved_from_next_split(monkeypatch):
+    from research.sde_blackbox_replay_adapter_v1 import build_sde_wave02_adapter
+
+    rows = _sde_rows(100)
+    _install_sde_range_candidate(monkeypatch)
+    callback = build_sde_wave02_adapter(authorized_context_rows=rows)
+    # The split ends at row 73; there are more authorized rows after the split.
+    split = SimpleNamespace(end_open_time_exclusive=rows[73]["open_time"])
+    hypothesis = {
+        "adapter_id": "sde_wave02_v2",
+        "definition": {"sde_hypothesis_id": "RANGE-VOLUME-PROFILE-01"},
+    }
+
+    events = callback(rows, hypothesis, split)
+    censored = [e for e in events if e["event_type"] == "CENSORED"]
+    assert len(censored) == 1
+    assert censored[0]["reason_code"] == "SPLIT_OR_DATA_END_BEFORE_RESOLUTION"
+    assert censored[0]["candidate_event_id"] == "censored-fixture-70"
+    assert not [e for e in events if e["event_type"] == "RESOLVED"]
+
+
+def test_sde_censored_at_data_end_uses_same_ambiguous_reason_as_split_end(monkeypatch):
+    from research.sde_blackbox_replay_adapter_v1 import build_sde_wave02_adapter
+
+    rows = _sde_rows(74)
+    _install_sde_range_candidate(monkeypatch)
+    callback = build_sde_wave02_adapter(authorized_context_rows=rows)
+    split = SimpleNamespace(end_open_time_exclusive=rows[-1]["open_time"] + 14_400)
+    hypothesis = {
+        "adapter_id": "sde_wave02_v2",
+        "definition": {"sde_hypothesis_id": "RANGE-VOLUME-PROFILE-01"},
+    }
+
+    events = callback(rows, hypothesis, split)
+    censored = [e for e in events if e["event_type"] == "CENSORED"]
+    assert len(censored) == 1
+    # Current schema conflates data exhaustion with split-boundary censoring.
+    assert censored[0]["reason_code"] == "SPLIT_OR_DATA_END_BEFORE_RESOLUTION"
+    assert not [e for e in events if e["event_type"] == "RESOLVED"]
+
+
+def test_sde_entry_outside_split_is_rejected_without_phantom_censored_trade(monkeypatch):
+    from research.sde_blackbox_replay_adapter_v1 import build_sde_wave02_adapter
+
+    rows = _sde_rows(100)
+    _install_sde_range_candidate(monkeypatch)
+    callback = build_sde_wave02_adapter(authorized_context_rows=rows)
+    # Decision at row 70 closes at row 71 open, which is outside this split.
+    split = SimpleNamespace(end_open_time_exclusive=rows[71]["open_time"])
+    hypothesis = {
+        "adapter_id": "sde_wave02_v2",
+        "definition": {"sde_hypothesis_id": "RANGE-VOLUME-PROFILE-01"},
+    }
+
+    events = callback(rows, hypothesis, split)
+    assert not [e for e in events if e["event_type"] in {"CANDIDATE", "ENTRY", "CENSORED"}]
