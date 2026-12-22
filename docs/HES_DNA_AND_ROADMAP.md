@@ -348,3 +348,12 @@ Independent review found both Range and SDE cooldown guards release at the actua
 A separate boundary ambiguity remains intentionally unresolved: the runner validates event_time < split end, while adapter exit_time is the exit candle close. Thus a final candle may open before the split end and close exactly at it, producing event_time < end but exit_time == end. The project must explicitly choose whether this final close belongs to the preceding split or is CENSORED. Do not silently change behavior; require paired Range 15m and SDE 4h STOP/TARGET/TIME equality fixtures and consistent enforcement. Detailed audit: `docs/checkpoints/COOLDOWN_AND_SPLIT_BOUNDARY_INDEPENDENT_REVIEW_2026-12-22.md`.
 
 Latest test commit has no associated pull_request/push workflow run, so the new test is not CI-verified. PR #739 stays Draft/Open/Unmerged; no merge, VPS write/deploy, Paper/Live, orders, capital mutation, 2025 access, or ER64 rerun.
+
+
+## 2026-12-22 — Approved Option A: split-boundary exit-close ownership
+
+The user approved Option A for historical replay splits. Split membership is determined by candle open time: a final in-split candle may resolve a position even when its close timestamp equals `split.end_open_time_exclusive`; its open must remain strictly before the boundary and its close must never exceed it. No candle opening at/after the split end may be used. If no in-split candle resolves the position, the outcome remains CENSORED.
+
+The replay runner enforces `exit_time == event_time + timeframe_seconds` and `exit_time <= split.end_open_time_exclusive` for RESOLVED events. Run identity/report freezes `ALLOW_EXIT_CANDLE_CLOSE_EQUAL_TO_SPLIT_END_V1`; the append-only ledger hashes the exit time. Range 15m and SDE 4h fixtures cover STOP/TARGET/TIME equality, plus runner acceptance at equality and rejection beyond. Full protocol: `docs/research/HISTORICAL_HYPOTHESIS_REPLAY_SIMULATION_PROTOCOL_V1_2026-12-21.md`. Independent review: `docs/checkpoints/COOLDOWN_AND_SPLIT_BOUNDARY_INDEPENDENT_REVIEW_2026-12-22.md`.
+
+Keep PR #739 Draft/Open/Unmerged until CI and independent review pass. No merge, VPS deployment/write, Paper/Live activation, orders, capital mutation, 2025 access, or ER64 rerun.
