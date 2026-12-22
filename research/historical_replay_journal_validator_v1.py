@@ -122,6 +122,23 @@ def _validate_integrity(records: Sequence[Mapping[str, Any]]) -> str:
     return previous
 
 
+def _validate_run_started_manifest(
+    records: Sequence[Mapping[str, Any]],
+    run_manifest: Mapping[str, Any],
+) -> None:
+    """Bind the journal's first record to the exact externally supplied manifest."""
+    started_payload = records[0]["payload"]
+    declared = started_payload.get("gate_manifest")
+    expected = run_manifest.get("gate_manifest")
+    _require(isinstance(declared, list), "JOURNAL_RUN_STARTED_GATE_MANIFEST_REQUIRED")
+    _require(
+        canonical_json_bytes(declared) == canonical_json_bytes(expected),
+        "JOURNAL_RUN_STARTED_GATE_MANIFEST_MISMATCH",
+    )
+    _require(started_payload.get("run_id") == run_manifest.get("run_id"),
+             "JOURNAL_RUN_STARTED_RUN_ID_MISMATCH")
+
+
 def _validate_gate_rows(
     records: Sequence[Mapping[str, Any]],
     gate_manifest: Sequence[Mapping[str, Any]],
@@ -275,6 +292,7 @@ def validate_journal_v1(
              "JOURNAL_RUN_STARTED_CARDINALITY")
     _require(sum(r["record_type"] == "RUN_COMPLETED" for r in records) == 1,
              "JOURNAL_RUN_COMPLETED_CARDINALITY")
+    _validate_run_started_manifest(records, run_manifest)
 
     candidate_ids = {
         r.get("candidate_event_id") for r in records
