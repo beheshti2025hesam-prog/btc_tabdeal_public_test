@@ -146,3 +146,54 @@ def test_sde_early_exit_releases_cooldown_at_exit_candle_close(monkeypatch):
     assert rows[70]["open_time"] + 14_400 in candidate_times
     assert rows[71]["open_time"] + 14_400 in candidate_times
     assert resolved[0]["exit_reason"] == "STOP"
+
+
+def test_sde_time_exit_releases_cooldown_at_exit_candle_close(monkeypatch):
+    from research import sde_wave02_evaluator_v2 as sde
+    import research.sde_blackbox_replay_adapter_v1 as module
+
+    rows = _sde_rows(100)
+    monkeypatch.setattr(
+        module, "CausalRegimeLabelerV2",
+        lambda **_: SimpleNamespace(label=lambda values: [
+            SimpleNamespace(label="RANGE") for _ in values
+        ]),
+    )
+    monkeypatch.setattr(sde, "wilder_atr", lambda values: [1.0] * len(values))
+    monkeypatch.setattr(
+        sde, "range_signal",
+        lambda values, t, regime, atr: (
+            ({"fixture_signal": True}, None) if t >= 70 else (None, "FIXTURE_NO_SIGNAL")
+        ),
+    )
+
+    def candidate_for(hid, signal, t, context, split_end_index):
+        entry_index = t + 1
+        return ({
+            "candidate_event_id": f"time-fixture-{t}",
+            "direction": "LONG",
+            "entry": 100.0,
+            "stop_loss": 99.0,
+            "take_profit": 110.0,
+            "entry_timestamp": sde.ts(context[entry_index]),
+        }, None)
+
+    monkeypatch.setattr(sde, "candidate_for", candidate_for)
+    callback = build_sde_wave02_adapter(authorized_context_rows=rows)
+    split = SimpleNamespace(end_open_time_exclusive=rows[-1]["open_time"] + 14_400)
+    hypothesis = {
+        "adapter_id": "sde_wave02_v2",
+        "definition": {"sde_hypothesis_id": "RANGE-VOLUME-PROFILE-01"},
+    }
+
+    events = callback(rows, hypothesis, split)
+    candidates = [e for e in events if e["event_type"] == "CANDIDATE"]
+    resolved = [e for e in events if e["event_type"] == "RESOLVED"]
+
+    # The frozen RANGE Wave02 horizon is 12 bars. Entry is row 71;
+    # TIME resolves on row 82 and closes at row 83's open timestamp.
+    # A decision on that exact close is eligible at t=82.
+    assert candidates[0]["event_time"] == rows[70]["open_time"] + 14_400
+    assert candidates[1]["event_time"] == rows[82]["open_time"] + 14_400
+    assert resolved[0]["exit_reason"] == "TIME"
+    assert resolved[0]["exit_time"] == rows[83]["open_time"]
