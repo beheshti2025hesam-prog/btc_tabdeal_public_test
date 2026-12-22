@@ -145,7 +145,7 @@ fn decode_hex<const N: usize>(value: &str) -> Result<[u8; N], UpdateError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{UpdateError, UpdateManifest, SignedUpdateManifest};
+    use super::{SignedUpdateManifest, UpdateError, UpdateManifest};
     use ed25519_dalek::{Signer, SigningKey};
 
     fn manifest() -> UpdateManifest {
