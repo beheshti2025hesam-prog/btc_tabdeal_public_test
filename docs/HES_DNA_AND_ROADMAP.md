@@ -372,3 +372,10 @@ The code/test revision `35d33627a05b6115d72c542574503876c5d8374c` passed the ind
 ### Final Option A CI closure — 2026-12-22
 
 All five workflows for code/test head `35d33627a05b6115d72c542574503876c5d8374c` passed: Journal validator 47 tests; shared replay contract 50 tests; full repository regression 2,293 passed / 1 skipped / 113 subtests; Dashboard Single Path; Native OHLCV Browser Render Smoke (including desktop/mobile, 15m/1m and Mother locale checks). Later commits changed documentation only. This validates the boundary contract fixtures and structural validator, not trading performance or promotion. PR #739 stays Draft/Open/Unmerged; no merge/deployment/activation, and 2025 remains sealed.
+
+
+### SDE-to-Blackbox shared replay identity — implemented and CI-verified (2026-12-22)
+
+The SDE Wave02 adapter and shared research runner now bind the exact eligible 4h decision selection to a content-addressed evaluation manifest and run-scoped occurrence IDs. Ordinals are assigned before downstream signal/regime/candidate/outcome filtering. Every emitted event for a decision carries its candle ID, ordinal, occurrence key and selection-manifest hash. The runner enforces full ordered coverage, 4h timeframe, contiguous ordinals, unique keys and a single manifest hash per split; report stores the manifest hash and selected-row count. Exact code/test head `8b582efd6b7067d2cf78760bd5bc3dae94208934` passed 51 replay-contract tests, 47 Journal validator tests, full repository (2,294 passed / 1 skipped / 113 subtests), Dashboard Single Path and Browser Render Smoke.
+
+This completes the SDE-specific selection/occurrence-identity slice only. Range wiring, canonical Journal writer integration, structural opportunity IDs and later statistical/tournament stages remain separate work. PR #739 remains Draft/Open/Unmerged; no deployment/activation; 2025 remains sealed.
