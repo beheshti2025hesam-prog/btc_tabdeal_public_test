@@ -291,3 +291,14 @@ Validated code/test revision: 01bfb5d2be31b77e02b7a28e5feaa5647dffd75b; source-a
 - The 190 count refers to timestamps within the unnecessary lock intervals, not skipped engine evaluations. The adapter evaluates engine/motif predicates before applying overlap exclusion.
 - This is a retrospective audit of previously completed, hash-identified scans, not a fresh replay. No 2025 access and no ER64 rerun.
 - Current PR head already contains the isolated actual-exit cooldown correction and deterministic synthetic coverage. This report changes no code and does not authorize merge/deployment/promotion. Keep PR #739 OPEN/DRAFT/UNMERGED; preserve frozen thresholds, half-open split bounds, no VPS writes, no Paper/Live, no orders/capital changes, and 2025 sealed.
+
+
+## 2026-12-22 — Independent cooldown and split-boundary review
+
+- Added `docs/checkpoints/COOLDOWN_AND_SPLIT_BOUNDARY_INDEPENDENT_REVIEW_2026-12-22.md` (commit `75e5462c20b7ce5ef311fe01e67a487a6f3ede52`).
+- Read-only review confirms both adapters set cooldown release to the actual exit candle index; the decision at that candle's close is eligible, while prior decisions remain blocked. Censored positions keep the lock through the split.
+- Added deterministic SDE Wave02 TIME-exit fixture in commit `e87d883ea4599180189da8a304a9917f396a48df`: 12-bar frozen horizon, entry row 71, TIME exit row 82, next decision at exit close is eligible.
+- Important unresolved contract: adapters record resolved `event_time` as the exit candle open but `exit_time` as its close. A final in-split candle can therefore have `event_time < split.end` and `exit_time == split.end`, while the runner validates only event_time. This may be intentional boundary-close attribution or may require CENSORED. Existing tests do not decide the equality case. No behavior changed.
+- Next: explicitly choose and freeze one convention for both Range 15m and SDE 4h: (A) allow final in-split candle close exactly at split end, or (B) require `exit_time < split.end` and censor equality. Add paired STOP/TARGET/TIME fixtures and enforce consistently across adapters, runner, validator, Journal, and manifests.
+- The new SDE fixture is in the workflow test path, but no workflow run is associated with its commit; it is NOT CI-verified. Prior green runs do not certify the new test.
+- PR #739 remains OPEN/DRAFT/UNMERGED. No merge/deploy/VPS writes/Paper/Live/orders/capital actions; 2025 remains sealed; ER64 not rerun.
