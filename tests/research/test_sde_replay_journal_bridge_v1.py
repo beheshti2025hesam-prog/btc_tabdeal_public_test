@@ -297,3 +297,31 @@ def test_real_sde_adapter_to_writer_bridge_covers_each_selected_decision(tmp_pat
     assert result["entered_count"] == 1
     assert result["terminal_counts"]["CLOSED_NO_ENTRY"] == 3
     assert result["terminal_counts"]["EXIT_RESOLVED"] == 1
+
+
+def test_sde_bridge_preserves_legacy_censor_reason_without_inventing_cause(tmp_path):
+    events = _events()
+    legacy_terminal = dict(events[-1])
+    legacy_terminal.update({
+        "event_type": "CENSORED",
+        "event_time": START + 2 * TF,
+        "reason_code": "SPLIT_OR_DATA_END_BEFORE_RESOLUTION",
+    })
+    events[-1] = legacy_terminal
+    writer = _writer(tmp_path / "censored.jsonl")
+    summary = write_sde_wave02_events_to_journal_v1(
+        events=events, writer=writer, expected_selected_count=2,
+        expected_selection_manifest_sha256=SELECTION_SHA,
+        expected_split_id=SPLIT_ID,
+    )
+    result = writer.complete(event_time_ms=(START + 3 * TF) * 1000)
+    writer.close()
+
+    assert summary["censored"] == 1
+    assert summary["resolved"] == 0
+    assert result["terminal_counts"]["CENSORED_POST_ENTRY"] == 1
+    rows = [json.loads(line) for line in (tmp_path / "censored.jsonl").read_text().splitlines()]
+    censor = next(row for row in rows if row["record_type"] == "CENSORED")
+    assert censor["payload"]["reason_code"] == "OTHER"
+    assert censor["payload"]["legacy_reason_code"] == "SPLIT_OR_DATA_END_BEFORE_RESOLUTION"
+    assert censor["payload"]["legacy_censor_cause"] == "SPLIT_OR_DATA_END_CONFLATED"
