@@ -1,3 +1,33 @@
+from types import SimpleNamespace
+
+
+def _sde_rows(count=100):
+    base = 1_609_459_200
+    return [{
+        "open_time": base + i * 14_400, "closed": True,
+        "open": 100.0, "high": 100.5, "low": 99.5, "close": 100.0,
+        "quote_volume": 1000.0, "volume": 10.0,
+    } for i in range(count)]
+
+
+def _range_rows15(base, count):
+    return [{
+        "source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "15m",
+        "closed": True, "open_time": base + i * 900,
+        "open": 100.0, "high": 100.5, "low": 99.5, "close": 100.0,
+        "volume": 10.0, "quote_volume": 1000.0,
+    } for i in range(count)]
+
+
+def _range_htf_rows(base, timeframe, seconds):
+    return [{
+        "source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": timeframe,
+        "closed": True, "open_time": base - seconds * (220 - i),
+        "open": 100.0, "high": 100.5, "low": 99.5, "close": 100.0,
+        "volume": 10.0, "quote_volume": 1000.0,
+    } for i in range(220)]
+
+
 def _install_sde_range_candidate(monkeypatch):
     from research import sde_wave02_evaluator_v2 as sde
     import research.sde_blackbox_replay_adapter_v1 as module
