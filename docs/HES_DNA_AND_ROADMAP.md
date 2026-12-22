@@ -357,3 +357,8 @@ The user approved Option A for historical replay splits. Split membership is det
 The replay runner enforces `exit_time == event_time + timeframe_seconds` and `exit_time <= split.end_open_time_exclusive` for RESOLVED events. Run identity/report freezes `ALLOW_EXIT_CANDLE_CLOSE_EQUAL_TO_SPLIT_END_V1`; the append-only ledger hashes the exit time. Range 15m and SDE 4h fixtures cover STOP/TARGET/TIME equality, plus runner acceptance at equality and rejection beyond. Full protocol: `docs/research/HISTORICAL_HYPOTHESIS_REPLAY_SIMULATION_PROTOCOL_V1_2026-12-21.md`. Independent review: `docs/checkpoints/COOLDOWN_AND_SPLIT_BOUNDARY_INDEPENDENT_REVIEW_2026-12-22.md`.
 
 Keep PR #739 Draft/Open/Unmerged until CI and independent review pass. No merge, VPS deployment/write, Paper/Live activation, orders, capital mutation, 2025 access, or ER64 rerun.
+
+
+## 2026-12-22 — Option A enforced in Journal validation
+
+The approved split ownership rule is now represented in the shared replay runner and in the independent HES Journal validator. For Option A, the exit candle belongs to a split by its open timestamp; the close may equal the exclusive split end but may not exceed it. The validator's optional frozen manifest binds policy ID, timeframe, split IDs and half-open bounds, and validates each EXIT_RESOLVED candle open/close pair. RUN_STARTED must match the externally supplied policy exactly. Tests cover equality, after-boundary rejection, manifest mismatch and unknown policy. The complete Journal writer and operational integration remain unimplemented; do not imply otherwise. CI for this latest validator change is pending. PR #739 remains Draft/Open/Unmerged; no deployment or activation, 2025 sealed, ER64 untouched.
