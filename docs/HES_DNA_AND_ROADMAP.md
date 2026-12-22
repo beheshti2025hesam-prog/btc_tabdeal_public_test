@@ -317,3 +317,8 @@ The independent validator now derives a six-bucket terminal-state count map from
 ## 2026-12-22 — deterministic occurrence-key utility
 
 A pure `candidate_occurrence_key_v1` helper has been added to the independent research validator. It hashes exactly run ID, adapter ID/version, decision-candle ID, and zero-based evaluation ordinal. Range's source candle is 15m; SDE Wave02's is 4h; the ordinal must come from the selected chronological split rows before filtering branches. This is occurrence identity only—not structural opportunity identity. It is not wired into adapters, and no source/strategy behavior changes. Exact CI is pending.
+
+
+## 2026-12-22 — CI acceptance update
+
+The terminal-count reconciliation and deterministic candidate occurrence-key utility passed CI: 28 independent Validator tests; shared replay contract; full repository regression with 2,260 passed, 1 skipped, 113 subtests passed; dashboard single path; and browser render smoke. Adapter wiring is still deferred pending a frozen source-row manifest and explicit authorization. No strategy or runtime logic was changed.
