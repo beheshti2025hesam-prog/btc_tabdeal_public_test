@@ -367,3 +367,8 @@ The approved split ownership rule is now represented in the shared replay runner
 ### Option A Journal validator CI evidence (2026-12-22)
 
 The code/test revision `35d33627a05b6115d72c542574503876c5d8374c` passed the independent Journal validator (**47 tests**), shared historical replay contract (**50 tests**), full repository regression (**2,293 passed, 1 skipped, 113 subtests passed**) and Dashboard Single Path. Native OHLCV Browser Render Smoke was still running when the checkpoint was recorded. A subsequent documentation-only source-to-contract mapping commit does not alter the validated code/tests. Do not mark the browser smoke green until its exact run completes. PR #739 remains Draft/Open/Unmerged; no merge/deployment or activation; 2025 sealed.
+
+
+### Final Option A CI closure — 2026-12-22
+
+All five workflows for code/test head `35d33627a05b6115d72c542574503876c5d8374c` passed: Journal validator 47 tests; shared replay contract 50 tests; full repository regression 2,293 passed / 1 skipped / 113 subtests; Dashboard Single Path; Native OHLCV Browser Render Smoke (including desktop/mobile, 15m/1m and Mother locale checks). Later commits changed documentation only. This validates the boundary contract fixtures and structural validator, not trading performance or promotion. PR #739 stays Draft/Open/Unmerged; no merge/deployment/activation, and 2025 remains sealed.
