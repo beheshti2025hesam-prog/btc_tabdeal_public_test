@@ -227,3 +227,12 @@ Where the source is integer epoch seconds, `event_time_ms = source_epoch_seconds
 The validator may enforce only frozen structural rules: envelope shape, sequence and record-time monotonicity, hash-chain integrity, gate-manifest coverage/order/version, identity status cardinality, decision/entry/terminal cardinality, and RUN_COMPLETED reconciliation. It must not re-run signal functions, derive structural anchors, infer missing gate outcomes, or certify data quality from hashes alone.
 
 The schema clarification in `HES_REPLAY_JOURNAL_SCHEMA_V1_2026-12-22.md` makes pre-entry censoring terminal but explicitly non-entered; `entered_count` is derived from `ENTRY_RECORDED`, not from a CENSORED terminal.
+
+
+## 8.4 RUN_STARTED manifest binding — implemented (2026-12-22)
+
+The independent validator now requires the first `RUN_STARTED` record to carry a `gate_manifest` list and binds it to the supplied `run_manifest.gate_manifest` using canonical JSON byte equality. The `RUN_STARTED.payload.run_id` must also equal the run manifest's `run_id`. Missing manifest, manifest mismatch (including order/version/extra-field differences), and run-ID mismatch fail closed with distinct validation codes.
+
+This is a structural consistency check, not proof that the declared gates actually execute in the source adapter. The source-to-contract inventory still does not freeze a production gate manifest for Range or SDE; this change only prevents a journal from declaring one manifest at run start and validating against another. No adapter, strategy, gate predicate, or runtime behavior was changed.
+
+Implementation commit: `7c476ec8053c79071c19c1af4c197b256b5fe960`; focused test update: `66654035df9f3db1561f1cf6cf02543bb3f3cf1b`. Four additional deterministic cases cover missing manifest, exact manifest mismatch, run-ID mismatch, and the valid bound fixture. CI status for the latest test commit must be checked before treating this slice as verified.
