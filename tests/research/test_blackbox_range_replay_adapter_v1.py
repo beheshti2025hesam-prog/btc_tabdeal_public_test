@@ -1,0 +1,366 @@
+from types import SimpleNamespace
+
+import pytest
+
+from research.blackbox_range_replay_adapter_v1 import (
+    _motif_matches, _resolve_long, build_blackbox_range_v2_adapter,
+)
+from forward.universal_indicator_engine_v1 import OHLCVBar
+
+
+def test_motif_predicate_is_bounded_and_fail_closed():
+    assert _motif_matches({"choppiness_14": 61.0}, {
+        "feature": "choppiness_14", "operator": "gte", "value": 58,
+    })
+    assert not _motif_matches({"choppiness_14": 57.0}, {
+        "feature": "choppiness_14", "operator": "gte", "value": 58,
+    })
+    assert not _motif_matches({"choppiness_14": 61.0}, {
+        "feature": "choppiness_14", "operator": "python", "value": 58,
+    })
+
+
+def test_motif_between_checks_both_bounds():
+    definition = {"feature": "range_width_atr", "operator": "between", "value": [3.0, 14.0]}
+    assert _motif_matches({"range_width_atr": 8.0}, definition)
+    assert not _motif_matches({"range_width_atr": 15.0}, definition)
+
+
+def test_long_resolution_is_stop_first_when_both_levels_touch():
+    bars = [OHLCVBar(1_700_000_000, 100, 112, 88, 101, 1, 1, True)]
+    result = _resolve_long(100, 90, 110, bars)
+    assert result["status"] == "RESOLVED"
+    assert result["exit_reason"] == "STOP"
+    assert result["exit_price"] == 90
+
+
+def test_range_adapter_requires_closed_canonical_multitimeframe_inputs():
+    try:
+        build_blackbox_range_v2_adapter(
+            bars_1h_rows=[{"open_time": 1, "closed": False}],
+            bars_4h_rows=[],
+        )
+    except ValueError as exc:
+        assert "CLOSED_GATEIO_CANDLE_REQUIRED" in str(exc)
+    else:
+        raise AssertionError("unclosed input must fail closed")
+
+
+def test_canonical_blackbox_quartile_motif_uses_frozen_cutoffs_and_regime():
+    definition = {
+        "regime": "RANGE", "feature": "choppiness_14", "bucket": "Q4",
+        "quantile_cutoffs_frozen_on_discovery_window": [40.0, 50.0, 60.0],
+    }
+    assert _motif_matches({"choppiness_14": 61.0}, definition, "RANGE")
+    assert not _motif_matches({"choppiness_14": 59.0}, definition, "RANGE")
+    assert not _motif_matches({"choppiness_14": 61.0}, definition, "NO_TRADE")
+
+
+def test_range_adapter_emits_regime_bound_no_trade_events_with_real_candle_windows(monkeypatch):
+    import research.blackbox_range_replay_adapter_v1 as adapter_module
+
+    base = 1_700_000_000
+    # 15m decision windows begin after the full 220-bar higher-timeframe warmup.
+    observed = base + 220 * 900
+    rows15 = [{
+        "source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "15m",
+        "closed": True, "open_time": observed - 220 * 900 + i * 900,
+        "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.5,
+        "volume": 10.0, "quote_volume": 1000.0,
+    } for i in range(222)]
+    rows1h = [{
+        "source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "1h",
+        "closed": True, "open_time": observed - 3600 * (220 - i),
+        "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.5,
+        "volume": 10.0, "quote_volume": 1000.0,
+    } for i in range(220)]
+    rows4h = [{
+        "source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "4h",
+        "closed": True, "open_time": observed - 14400 * (220 - i),
+        "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.5,
+        "volume": 10.0, "quote_volume": 1000.0,
+    } for i in range(220)]
+    fake_candidate = SimpleNamespace(
+        state="NO_CANDIDATE", direction="NONE", reason_codes=("TEST_ENGINE_NO_CANDIDATE",),
+        feature_snapshot={
+            "choppiness_14": 61.0, "ema50_slope_atr_1h": 0.1, "ema50_slope_atr_4h": 0.1,
+        },
+        entry_reference=None, stop_loss=None, take_profit=None,
+        family_id="range_mean_reversion", family_version="hes-range-mean-reversion-v2.0.0-research",
+        policy_version="2.0.0-research",
+    )
+    engine_calls = []
+    hash_calls = []
+    original_window_hash = adapter_module.range_input_window_sha256
+    def counted_window_hash(bars):
+        hash_calls.append(len(bars))
+        return original_window_hash(bars)
+    monkeypatch.setattr(adapter_module, "range_input_window_sha256", counted_window_hash)
+    monkeypatch.setattr(adapter_module, "evaluate_range_strategy", lambda **_: (engine_calls.append(1) or fake_candidate))
+    monkeypatch.setattr(adapter_module, "diagnose_range_candidate", lambda *_: {
+        "status": "COMPLETE",
+        "checks": {
+            "range_classifier": {"status": "PASS"},
+            "trend_strength": {"status": "PASS"},
+            "higher_timeframe_directional_pressure": {"status": "PASS"},
+        },
+    })
+    discovery_rows = []
+    evaluation_cache = {}
+    window_cache = {}
+    callback = build_blackbox_range_v2_adapter(
+        bars_1h_rows=rows1h, bars_4h_rows=rows4h, discovery_sink=discovery_rows,
+        evaluation_cache=evaluation_cache, window_cache=window_cache,
+    )
+    split = SimpleNamespace(end_open_time_exclusive=observed + 10_000)
+    hypothesis = {"adapter_id": "blackbox_range_v2", "feature_definition": {
+        "regime": "RANGE", "feature": "choppiness_14", "bucket": "Q4",
+        "quantile_cutoffs_frozen_on_discovery_window": [40.0, 50.0, 60.0],
+    }}
+    events = callback(rows15, hypothesis, split)
+    assert events
+    assert all(event["event_type"] == "NO_TRADE" for event in events)
+    evaluated = [event for event in events if event.get("reason_code") == "TEST_ENGINE_NO_CANDIDATE"]
+    assert len(evaluated) == 3
+    assert all(event["market_regime"] == "RANGE" for event in evaluated)
+    assert len(discovery_rows) == 3
+    assert all(row["schema"] == "hes_blackbox_range_feature_snapshot_v1" for row in discovery_rows)
+    assert all(row["research_only"] is True and row["outcomes_used_for_discovery"] is False for row in discovery_rows)
+    assert all(row["training_eligible"] is False and row["execution_enabled"] is False for row in discovery_rows)
+    assert all(row["input_window_sha256"].keys() == {"15m", "1h", "4h"} for row in discovery_rows)
+    assert all("net_r" not in row and "outcome" not in row for row in discovery_rows)
+    assert len(engine_calls) == 3
+    second_hypothesis = {"adapter_id": "blackbox_range_v2", "feature_definition": {
+        "regime": "RANGE", "feature": "choppiness_14", "bucket": "Q3",
+        "quantile_cutoffs_frozen_on_discovery_window": [40.0, 50.0, 60.0],
+    }}
+    callback(rows15, second_hypothesis, split)
+    assert len(engine_calls) == 3
+    assert len(hash_calls) == 9
+    assert len(discovery_rows) == 3
+
+
+def test_range_replay_coarse_stride_is_explicit_and_bounded():
+    import research.blackbox_range_replay_adapter_v1 as adapter_module
+
+    base = 1_700_000_000
+    observed = base + 220 * 900
+    rows15 = [{
+        "source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "15m",
+        "closed": True, "open_time": observed - 220 * 900 + i * 900,
+        "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.5,
+        "volume": 10.0, "quote_volume": 1000.0,
+    } for i in range(222)]
+    rows1h = [{
+        "source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "1h",
+        "closed": True, "open_time": observed - 3600 * (220 - i),
+        "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.5,
+        "volume": 10.0, "quote_volume": 1000.0,
+    } for i in range(220)]
+    rows4h = [{
+        "source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "4h",
+        "closed": True, "open_time": observed - 14400 * (220 - i),
+        "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.5,
+        "volume": 10.0, "quote_volume": 1000.0,
+    } for i in range(220)]
+    fake_candidate = SimpleNamespace(
+        state="NO_CANDIDATE", direction="NONE", reason_codes=("TEST_ENGINE_NO_CANDIDATE",),
+        feature_snapshot={"choppiness_14": 61.0, "ema50_slope_atr_1h": 0.1, "ema50_slope_atr_4h": 0.1},
+        entry_reference=None, stop_loss=None, take_profit=None,
+        family_id="range_mean_reversion", family_version="hes-range-mean-reversion-v2.0.0-research",
+        policy_version="2.0.0-research",
+    )
+    monkeypatch = pytest.MonkeyPatch()
+    monkeypatch.setattr(adapter_module, "evaluate_range_strategy", lambda **_: fake_candidate)
+    monkeypatch.setattr(adapter_module, "diagnose_range_candidate", lambda *_: {
+        "status": "COMPLETE",
+        "checks": {
+            "range_classifier": {"status": "PASS"},
+            "trend_strength": {"status": "PASS"},
+            "higher_timeframe_directional_pressure": {"status": "PASS"},
+        },
+    })
+    try:
+        callback = build_blackbox_range_v2_adapter(
+            bars_1h_rows=rows1h, bars_4h_rows=rows4h, bars_15m_context_rows=rows15,
+        )
+        split = SimpleNamespace(end_open_time_exclusive=observed + 10_000)
+        hypothesis = {"adapter_id": "blackbox_range_v2", "definition": {
+            "regime": "RANGE", "feature": "choppiness_14", "operator": "gte", "value": 0.0,
+            "evaluation_stride_bars": 4,
+        }}
+        events = callback(rows15[220:], hypothesis, split)
+        evaluated = [e for e in events if e.get("reason_code") == "TEST_ENGINE_NO_CANDIDATE"]
+        assert len(evaluated) == 1
+        assert evaluated[0]["evaluation_stride_bars"] == 4
+    finally:
+        monkeypatch.undo()
+
+
+def test_range_candidate_entry_and_resolved_events_share_candidate_identity(monkeypatch):
+    import research.blackbox_range_replay_adapter_v1 as adapter_module
+
+    base = 1_700_000_000
+    rows15 = [{
+        "source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "15m",
+        "closed": True, "open_time": base + i * 900,
+        "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0,
+        "volume": 10.0, "quote_volume": 1000.0,
+    } for i in range(222)]
+    rows1h = [{
+        "source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "1h",
+        "closed": True, "open_time": base - 3600 * (220 - i),
+        "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0,
+        "volume": 10.0, "quote_volume": 1000.0,
+    } for i in range(220)]
+    rows4h = [{
+        "source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "4h",
+        "closed": True, "open_time": base - 14400 * (220 - i),
+        "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0,
+        "volume": 10.0, "quote_volume": 1000.0,
+    } for i in range(220)]
+    candidate = SimpleNamespace(
+        state="RESEARCH_CANDIDATE", direction="LONG", reason_codes=(),
+        feature_snapshot={"choppiness_14": 61.0, "ema50_slope_atr_1h": 0.1, "ema50_slope_atr_4h": 0.1},
+        entry_reference=100.0, stop_loss=99.0, take_profit=105.0,
+        family_id="range_mean_reversion", family_version="hes-range-mean-reversion-v2.0.0-research",
+        policy_version="2.0.0-research",
+    )
+    monkeypatch.setattr(adapter_module, "evaluate_range_strategy", lambda **_: candidate)
+    monkeypatch.setattr(adapter_module, "diagnose_range_candidate", lambda *_: {
+        "status": "COMPLETE",
+        "checks": {
+            "range_classifier": {"status": "PASS"},
+            "trend_strength": {"status": "PASS"},
+            "higher_timeframe_directional_pressure": {"status": "PASS"},
+        },
+    })
+    callback = build_blackbox_range_v2_adapter(bars_1h_rows=rows1h, bars_4h_rows=rows4h)
+    split = SimpleNamespace(end_open_time_exclusive=base + 221 * 900)
+    hypothesis = {"hypothesis_id": "TEST-RANGE-HYP", "adapter_id": "blackbox_range_v2",
+                  "definition": {"regime": "RANGE", "feature": "choppiness_14",
+                                 "bucket": "Q4", "quantile_cutoffs_frozen_on_discovery_window": [40, 50, 60]}}
+    events = callback(rows15, hypothesis, split)
+    candidate_events = [e for e in events if e["event_type"] == "CANDIDATE"]
+    entry_events = [e for e in events if e["event_type"] == "ENTRY"]
+    resolved_events = [e for e in events if e["event_type"] == "RESOLVED"]
+    assert len(candidate_events) == len(entry_events) == len(resolved_events) == 1
+    linked_id = candidate_events[0]["candidate_event_id"]
+    assert linked_id and entry_events[0]["candidate_event_id"] == linked_id
+    assert resolved_events[0]["candidate_event_id"] == linked_id
+    assert resolved_events[0]["exit_reason"] == "STOP"
+    assert resolved_events[0]["exit_time"] is not None
+    assert len(resolved_events[0]["outcome_window_sha256"]) == 64
+    assert resolved_events[0]["costs_verified"] is False
+
+
+def _cooldown_fixture(monkeypatch, *, candidate_indices, split_end_index,
+                      low_overrides=None, high_overrides=None):
+    import research.blackbox_range_replay_adapter_v1 as adapter_module
+
+    base = 1_700_000_000
+    low_overrides = low_overrides or {}
+    high_overrides = high_overrides or {}
+    rows15 = [{
+        "source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "15m",
+        "closed": True, "open_time": base + i * 900,
+        "open": 100.0, "high": high_overrides.get(i, 101.0),
+        "low": low_overrides.get(i, 100.0), "close": 100.0,
+        "volume": 10.0, "quote_volume": 1000.0,
+    } for i in range(split_end_index + 2)]
+    rows1h = [{
+        "source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "1h",
+        "closed": True, "open_time": base - 3600 * (220 - i),
+        "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0,
+        "volume": 10.0, "quote_volume": 1000.0,
+    } for i in range(220)]
+    rows4h = [{
+        "source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "4h",
+        "closed": True, "open_time": base - 14400 * (220 - i),
+        "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0,
+        "volume": 10.0, "quote_volume": 1000.0,
+    } for i in range(220)]
+    candidate = SimpleNamespace(
+        state="RESEARCH_CANDIDATE", direction="LONG", reason_codes=(),
+        feature_snapshot={"choppiness_14": 61.0, "ema50_slope_atr_1h": 0.1,
+                          "ema50_slope_atr_4h": 0.1},
+        entry_reference=100.0, stop_loss=99.5, take_profit=105.5,
+        family_id="range_mean_reversion", family_version="hes-range-mean-reversion-v2.0.0-research",
+        policy_version="2.0.0-research",
+    )
+    no_candidate = SimpleNamespace(
+        state="NO_CANDIDATE", direction="NONE", reason_codes=("TEST_NO_CANDIDATE",),
+        feature_snapshot=candidate.feature_snapshot, entry_reference=None,
+        stop_loss=None, take_profit=None, family_id=candidate.family_id,
+        family_version=candidate.family_version, policy_version=candidate.policy_version,
+    )
+    def evaluate(*, observed_at, **_):
+        index = int((observed_at.timestamp() - base - 900) // 900)
+        return candidate if index in set(candidate_indices) else no_candidate
+    monkeypatch.setattr(adapter_module, "evaluate_range_strategy", evaluate)
+    monkeypatch.setattr(adapter_module, "diagnose_range_candidate", lambda *_: {
+        "status": "COMPLETE",
+        "checks": {
+            "range_classifier": {"status": "PASS"},
+            "trend_strength": {"status": "PASS"},
+            "higher_timeframe_directional_pressure": {"status": "PASS"},
+        },
+    })
+    callback = build_blackbox_range_v2_adapter(bars_1h_rows=rows1h, bars_4h_rows=rows4h)
+    split = SimpleNamespace(end_open_time_exclusive=base + split_end_index * 900)
+    hypothesis = {
+        "hypothesis_id": "TEST-COOLDOWN", "adapter_id": "blackbox_range_v2",
+        "definition": {"regime": "RANGE", "feature": "choppiness_14",
+                       "operator": "gte", "value": 0.0},
+    }
+    return base, callback(rows15, hypothesis, split)
+
+
+@pytest.mark.parametrize(
+    ("low_overrides", "high_overrides", "expected_exit"),
+    [({221: 99.0}, {}, "STOP"), ({}, {221: 106.0}, "TARGET")],
+)
+def test_range_cooldown_releases_at_actual_early_exit_close(
+    monkeypatch, low_overrides, high_overrides, expected_exit
+):
+    base, events = _cooldown_fixture(
+        monkeypatch, candidate_indices=[220, 221], split_end_index=225,
+        low_overrides=low_overrides, high_overrides=high_overrides,
+    )
+    candidates = [e for e in events if e["event_type"] == "CANDIDATE"]
+    resolved = [e for e in events if e["event_type"] == "RESOLVED"]
+    assert len(candidates) == 2
+    assert [e["event_time"] for e in candidates] == [base + 221 * 900, base + 222 * 900]
+    assert resolved[0]["exit_reason"] == expected_exit
+
+
+def test_range_cooldown_blocks_until_time_exit_then_releases_on_exit_close(monkeypatch):
+    base, events = _cooldown_fixture(
+        monkeypatch, candidate_indices=[220, 315, 316], split_end_index=320,
+    )
+    candidates = [e for e in events if e["event_type"] == "CANDIDATE"]
+    overlaps = [e for e in events if e.get("reason_code") == "OVERLAP_EXCLUDED"]
+    assert len(candidates) == 2
+    assert candidates[-1]["event_time"] == base + 317 * 900
+    assert any(e["event_time"] == base + 316 * 900 for e in overlaps)
+    assert any(e.get("exit_reason") == "TIME" for e in events)
+
+
+def test_range_cooldown_remains_locked_when_outcome_is_censored_at_split(monkeypatch):
+    _, events = _cooldown_fixture(
+        monkeypatch, candidate_indices=[220, 221, 222], split_end_index=225,
+    )
+    assert len([e for e in events if e["event_type"] == "CANDIDATE"]) == 1
+    assert len([e for e in events if e.get("reason_code") == "OVERLAP_EXCLUDED"]) == 2
+
+
+def test_range_split_is_half_open_for_decision_close_and_next_open_entry(monkeypatch):
+    base, events = _cooldown_fixture(
+        monkeypatch, candidate_indices=[221, 222], split_end_index=223,
+    )
+    candidates = [e for e in events if e["event_type"] == "CANDIDATE"]
+    entries = [e for e in events if e["event_type"] == "ENTRY"]
+    assert len(candidates) == len(entries) == 1
+    assert candidates[0]["event_time"] == base + 222 * 900
+    assert entries[0]["event_time"] == base + 222 * 900
+    assert all(e["event_time"] < base + 223 * 900 for e in events)

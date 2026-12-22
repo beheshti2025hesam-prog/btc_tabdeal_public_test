@@ -78,3 +78,49 @@ Every new SDE/Blackbox hypothesis or material discovery must be replayed and sim
 Use a fast deterministic screen for all hypotheses, then deeper statistical analysis for survivors. Preserve chronological separation, purging/embargo, next-bar execution, split resets, multiple-testing correction, and an untouched final holdout. Periods used for discovery or tuning are development data, not independent OOS proof. Keep historical research separate from Paper/live outcomes and verified OOS evidence. Unverified cost assumptions can screen but cannot qualify performance. Do not bypass Mother, Confirmation, Risk Gate, preregistration, or approval gates.
 
 Current Wave 02 boundary remains: 2021–2023 development; 2024 exploratory and already read; 2025 sealed/unread/unauthorized. The 2025 rows must not be accessed absent separate explicit authorization and a revised preregistration. See `docs/research/HISTORICAL_HYPOTHESIS_REPLAY_SIMULATION_PROTOCOL_V1_2026-12-21.md`.
+
+
+## HES Replay Journal integrity contract — 2026-12-22
+
+HES's historical replay research lane must have a source-mapped, independently validated, append-only journal. The validator is a pure research utility and must not import or re-run strategy logic. It verifies only frozen structural invariants and reports unresolved source semantics as not certified. Gate rows are required in manifest order, including explicit NOT_EVALUATED / NOT_APPLICABLE states; one final decision and one lifecycle terminal record are required per observed candidate. Pre-entry censoring is not a trade entry; entered_count is derived from ENTRY_RECORDED.
+
+The current mapping/validator implementation is in PR #739 on its isolated integration branch. At head `c3034f54c26a2d29f87f2d89f140c137a806e076`, the validator CI and full repository suite passed (9 focused tests; 2,241 passed, 1 skipped, 113 subtests passed). No trading logic or adapter output changed. The PR remains Draft and unmerged; no deployment, Paper/Live, order or capital authority is granted. 2025 remains sealed.
+
+Open source-contract items remain explicit: typed causal structural anchors and cross-adapter equivalence; raw decimal preservation; exact per-artifact split boundary verification; complete legacy event-to-decision/lifecycle mapping; gate-specific evidence sufficiency; and resolved-ID payload/collision verification. These must not be guessed or inferred from reason strings/window hashes.
+
+
+## Validator contract update — 2026-12-22
+
+The independent validator now requires `RUN_STARTED.payload.gate_manifest` and checks canonical equality with `run_manifest.gate_manifest`; it also checks the embedded run ID. The test suite adds fail-closed cases for absent/mismatched manifest and mismatched run ID. This is a journal consistency invariant, not a declaration that current Range/SDE adapters emit or execute the frozen gate set. No strategy or adapter behavior changed. Latest test commit: `66654035df9f3db1561f1cf6cf02543bb3f3cf1b`; CI is pending verification.
+
+
+## Replay Journal terminal accounting — 2026-12-22
+
+RUN_COMPLETED terminal_counts is derived from journal lifecycle records and checked by the independent validator. The six exclusive buckets distinguish resolved exits, no-entry closure, pre/post-entry censoring, and pre/post-entry errors. The sum must reconcile to finalized candidates; entered_count is based solely on ENTRY_RECORDED. This is structural accounting only, not a strategy or adapter change. Exact-head CI remains the acceptance gate.
+
+
+## Replay Journal utility CI acceptance — 2026-12-22
+
+The structural validator and pure occurrence-key helper are covered by 28 passing tests. Full repository regression passed (2,260 passed, 1 skipped, 113 subtests); shared replay contract, dashboard single-path, and browser-render workflows also passed. These checks validate structural accounting and helper determinism only. No adapter integration, strategy behavior, execution authority, or capital action is authorized by this result.
+
+
+### 2026-12-22 — Evaluation selection manifest contract
+- Added pure, research-only `build_evaluation_selection_manifest_v1` and `evaluation_ordinal_map_v1` helpers to the independent Journal validator module.
+- Manifest binds dataset-manifest digest, split ID and half-open boundaries, timeframe/cadence, full selection policy, selected row count, and ordered decision-candle-ID digest. Ordinals are zero-based over the full selected sequence before downstream filtering; duplicate IDs and missing/invalid source selection fail closed.
+- Range ordinal domain is post-stride split rows; SDE ordinal domain is chronological split rows. Both adapters currently skip decisions at/after the exclusive split end, so boundary filtering must be frozen before any future wiring.
+- Tests cover deterministic output, digest sensitivity to dataset/split/timeframe/stride/order/count, duplicate-ID rejection, pre-filter ordinal assignment, and missing-input rejection.
+- Not wired into adapters or runner; no strategy/runtime behavior changed. Exact-manifest repeatability only; no claim of stability across changed data/splits/policies. PR #739 remains Draft/Open/Unmerged; no deployment, activation, orders, or Paper/Live. 2025 remains sealed.
+
+- Follow-up boundary hardening: `validate_split_decision_rows_v1` now validates selected decision-candle open times before ordinal assignment. Decision candle close must be strictly before the exclusive split end; duplicate/non-increasing timestamps, invalid timestamp types and cadence misalignment fail closed. Fixtures explicitly cover Range 15m and SDE 4h rows whose close equals the split end. Still not wired into adapters; no runtime/strategy changes.
+
+
+## 2026-12-22 — SDE Journal Writer integration decision
+
+- SDE Wave02 is the first adapter connected to the Journal Writer; Range is intentionally later.
+- Per-decision gate trace is frozen in this slice as seven source-site gates: REGIME_DATA_READY → HYPOTHESIS_REGIME_MATCH → SIGNAL_WARMUP_READY → SIGNAL_GENERATED → ENTRY_CANDIDATE_VALID → OVERLAP_ELIGIBLE → ENTRY_RISK_GEOMETRY. Every downstream skipped gate must be NOT_EVALUATED with an explicit upstream-stop reason.
+- Every selected SDE decision, including NO_TRADE/REJECTED, gets a run-scoped occurrence key. Existing strategy candidate IDs remain source provenance only. Structural IDs are not minted until typed causal anchors exist.
+- The bridge must reject incomplete ordinals, occurrence-key mismatch, selection-manifest mismatch, split mismatch, or inconsistent gate traces. No gate status may be inferred from legacy reason strings.
+- NO_TRADE/REJECTED close as CLOSED_NO_ENTRY; Entry + Resolved closes as EXIT_RESOLVED; post-entry censoring stays distinct. The conflated SDE split/data-end reason remains OTHER with exact legacy reason preserved.
+- Option A split exit-close ownership remains mandatory. Raw decimal lexemes remain unavailable; preserve float representation and flag the limitation rather than fabricating exact decimals.
+- Exact SHA `47e8f2fed09188fa9c3cf97861cc4c5d8d88ce97`: 59 Validator/Writer/Bridge tests; 52 replay tests; full repository 2,307 passed, 1 skipped, 113 subtests; dashboard and browser checks passed.
+- Next P0 is a single authorized historical SDE development split through the orchestrator and independent reconciliation of every selected decision, gate row, lifecycle, terminal counter, and hash chain against the existing replay report/ledger. Range only after this audit. No merge, deployment, Paper/Live activation, orders, capital mutation, or 2025 access.
