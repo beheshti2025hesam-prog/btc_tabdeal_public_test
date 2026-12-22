@@ -300,3 +300,10 @@ The independent pure validator checks Journal envelope/schema, ordered gate-mani
 Hard boundary: this is journal-contract/research instrumentation only. No strategy logic, thresholds, adapters, historical artifacts, cooldown policy, Mother, Confirmation, Risk Gate, or execution behavior changed. PR #739 remains Draft/Open/Unmerged. No merge, deployment, order activation, Paper/Live execution, or capital mutation. 2025 remains sealed/unread/unauthorized.
 
 Next priority: close source-specific gate-manifest and legacy-event mapping with evidence; validate the proposed run-scoped occurrence-key contract; keep structural anchors/cross-adapter equivalence unresolved until typed causal anchors exist; then extend validator tests for manifest binding, terminal reconciliation and malformed identity. Do not add shadow adapter emission until these contracts receive independent review and separate approval.
+
+
+## 2026-12-22 — RUN_STARTED manifest binding
+
+The independent Replay Journal validator now binds `RUN_STARTED.payload.gate_manifest` to the supplied run manifest by canonical JSON equality and verifies the embedded run ID. Missing/mismatched declarations fail closed. Four new deterministic cases cover missing manifest, changed manifest, changed run ID, and the valid binding. This is structural journal validation only; it does not certify that adapter gates are correctly declared or executed.
+
+Implementation commits: `7c476ec8053c79071c19c1af4c197b256b5fe960` (validator) and `66654035df9f3db1561f1cf6cf02543bb3f3cf1b` (tests). Await exact-head CI before marking the slice green. Keep PR #739 Draft/Open/Unmerged and preserve all existing no-merge/no-deploy/no-order/no-Paper-or-Live boundaries.
