@@ -78,3 +78,12 @@ Every new SDE/Blackbox hypothesis or material discovery must be replayed and sim
 Use a fast deterministic screen for all hypotheses, then deeper statistical analysis for survivors. Preserve chronological separation, purging/embargo, next-bar execution, split resets, multiple-testing correction, and an untouched final holdout. Periods used for discovery or tuning are development data, not independent OOS proof. Keep historical research separate from Paper/live outcomes and verified OOS evidence. Unverified cost assumptions can screen but cannot qualify performance. Do not bypass Mother, Confirmation, Risk Gate, preregistration, or approval gates.
 
 Current Wave 02 boundary remains: 2021–2023 development; 2024 exploratory and already read; 2025 sealed/unread/unauthorized. The 2025 rows must not be accessed absent separate explicit authorization and a revised preregistration. See `docs/research/HISTORICAL_HYPOTHESIS_REPLAY_SIMULATION_PROTOCOL_V1_2026-12-21.md`.
+
+
+## HES Replay Journal integrity contract — 2026-12-22
+
+HES's historical replay research lane must have a source-mapped, independently validated, append-only journal. The validator is a pure research utility and must not import or re-run strategy logic. It verifies only frozen structural invariants and reports unresolved source semantics as not certified. Gate rows are required in manifest order, including explicit NOT_EVALUATED / NOT_APPLICABLE states; one final decision and one lifecycle terminal record are required per observed candidate. Pre-entry censoring is not a trade entry; entered_count is derived from ENTRY_RECORDED.
+
+The current mapping/validator implementation is in PR #739 on its isolated integration branch. At head `c3034f54c26a2d29f87f2d89f140c137a806e076`, the validator CI and full repository suite passed (9 focused tests; 2,241 passed, 1 skipped, 113 subtests passed). No trading logic or adapter output changed. The PR remains Draft and unmerged; no deployment, Paper/Live, order or capital authority is granted. 2025 remains sealed.
+
+Open source-contract items remain explicit: typed causal structural anchors and cross-adapter equivalence; raw decimal preservation; exact per-artifact split boundary verification; complete legacy event-to-decision/lifecycle mapping; gate-specific evidence sufficiency; and resolved-ID payload/collision verification. These must not be guessed or inferred from reason strings/window hashes.
