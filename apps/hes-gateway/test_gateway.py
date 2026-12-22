@@ -386,6 +386,27 @@ class GatewayHTTPIntegrationTests(unittest.TestCase):
         status, _, _ = self.request("POST", "/_hes/login", body=body, headers=headers)
         self.assertEqual(status, 403)
 
+    def test_opaque_webview_origin_requires_exact_same_origin_referer(self):
+        body = "password=wrong-password"
+        headers = {
+            "Origin": "null",
+            "Referer": "https://" + self.host + "/_hes/login",
+            "Sec-Fetch-Site": "same-origin",
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Content-Length": str(len(body)),
+        }
+        status, _, _ = self.request("POST", "/_hes/login", body=body, headers=headers)
+        self.assertEqual(status, 401)  # Origin validation passed; password is intentionally wrong.
+
+        headers["Referer"] = "https://evil.example/_hes/login"
+        status, _, _ = self.request("POST", "/_hes/login", body=body, headers=headers)
+        self.assertEqual(status, 403)
+
+        headers["Referer"] = "https://" + self.host + "/"
+        headers["Sec-Fetch-Site"] = "cross-site"
+        status, _, _ = self.request("POST", "/_hes/login", body=body, headers=headers)
+        self.assertEqual(status, 403)
+
     def test_cross_origin_post_is_rejected(self):
         status, _, _ = self.request(
             "POST", "/_hes/login", body="password=anything",
