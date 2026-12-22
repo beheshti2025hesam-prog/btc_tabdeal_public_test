@@ -21,7 +21,7 @@ RECORD_TYPES = frozenset({
     "DECISION_FINALIZED", "ENTRY_SCHEDULED", "ENTRY_RECORDED",
     "COOLDOWN_STARTED", "COOLDOWN_BLOCKED", "COOLDOWN_RELEASED",
     "EXIT_RESOLVED", "CENSORED", "IDENTITY_UNRESOLVED",
-    "RUN_COMPLETED", "ERROR",
+    "CLOSED_NO_ENTRY", "RUN_COMPLETED", "ERROR",
 })
 GATE_STATUSES = frozenset({
     "PASS", "FAIL", "VETO", "NOT_APPLICABLE", "NOT_EVALUATED", "ERROR",
@@ -29,7 +29,7 @@ GATE_STATUSES = frozenset({
 DISPOSITIONS = frozenset({
     "REJECTED", "NO_TRADE", "ENTRY_AUTHORIZED", "ENTRY_NOT_ELIGIBLE", "ERROR",
 })
-TERMINAL_RECORD_TYPES = frozenset({"EXIT_RESOLVED", "CENSORED", "ERROR"})
+TERMINAL_RECORD_TYPES = frozenset({"EXIT_RESOLVED", "CENSORED", "CLOSED_NO_ENTRY", "ERROR"})
 CENSOR_REASONS = frozenset({
     "SPLIT_BOUNDARY", "DATA_END", "INVALID_FUTURE_DATA", "OTHER",
 })
@@ -155,6 +155,8 @@ def _validate_gate_rows(
         if payload.get("status") == "NOT_EVALUATED":
             _require(isinstance(payload.get("not_evaluated_reason"), str)
                      and payload["not_evaluated_reason"], "JOURNAL_NOT_EVALUATED_REASON_REQUIRED")
+        if payload.get("status") == "NOT_APPLICABLE":
+            _require(bool(payload.get("reason_codes")), "JOURNAL_NOT_APPLICABLE_REASON_REQUIRED")
         observed[cid].append(payload)
 
     for cid in candidate_ids:
@@ -181,24 +183,54 @@ def _validate_candidate_lifecycles(records: Sequence[Mapping[str, Any]]) -> tupl
     for cid, rows in by_candidate.items():
         observed = [r for r in rows if r["record_type"] == "CANDIDATE_OBSERVED"]
         decisions = [r for r in rows if r["record_type"] == "DECISION_FINALIZED"]
+        scheduled = [r for r in rows if r["record_type"] == "ENTRY_SCHEDULED"]
         entries = [r for r in rows if r["record_type"] == "ENTRY_RECORDED"]
         terminals = [r for r in rows if r["record_type"] in TERMINAL_RECORD_TYPES]
+        unresolved = [r for r in rows if r["record_type"] == "IDENTITY_UNRESOLVED"]
         _require(len(observed) == 1, "JOURNAL_CANDIDATE_OBSERVATION_CARDINALITY")
         _require(len(decisions) == 1, "JOURNAL_DECISION_FINALIZATION_CARDINALITY")
         finalized += 1
         disposition = decisions[0]["payload"].get("disposition")
         _require(disposition in DISPOSITIONS, "JOURNAL_DECISION_DISPOSITION_INVALID")
         _require(len(terminals) == 1, "JOURNAL_LIFECYCLE_TERMINAL_CARDINALITY")
+
+        identity_status = observed[0]["identity_refs"].get("identity_status")
+        if identity_status == "UNRESOLVED":
+            _require(len(unresolved) == 1, "JOURNAL_IDENTITY_UNRESOLVED_RECORD_REQUIRED")
+        else:
+            _require(len(unresolved) == 0, "JOURNAL_IDENTITY_UNRESOLVED_RECORD_CONFLICT")
+
+        positions = {id(r): i for i, r in enumerate(rows)}
+        _require(positions[id(observed[0])] < positions[id(decisions[0])],
+                 "JOURNAL_DECISION_BEFORE_OBSERVATION")
+        gate_positions = [i for i, r in enumerate(rows) if r["record_type"] == "GATE_EVALUATED"]
+        if gate_positions:
+            _require(min(gate_positions) > positions[id(observed[0])]
+                     and max(gate_positions) < positions[id(decisions[0])],
+                     "JOURNAL_GATE_OUTSIDE_DECISION_WINDOW")
+
         if disposition == "ENTRY_AUTHORIZED":
+            _require(len(scheduled) == 1, "JOURNAL_ENTRY_SCHEDULE_CARDINALITY")
             _require(len(entries) == 1, "JOURNAL_ENTRY_RECORD_CARDINALITY")
             entered += 1
+            _require(positions[id(decisions[0])] < positions[id(scheduled[0])] < positions[id(entries[0])] < positions[id(terminals[0])],
+                     "JOURNAL_ENTRY_LIFECYCLE_ORDER_INVALID")
             _require(terminals[0]["record_type"] in {"EXIT_RESOLVED", "CENSORED", "ERROR"},
                      "JOURNAL_ENTERED_TERMINAL_STATE_INVALID")
         else:
-            _require(len(entries) == 0, "JOURNAL_ENTRY_WITHOUT_AUTHORIZATION")
-            _require(terminals[0]["record_type"] == "ERROR"
-                     or terminals[0]["record_type"] == "CENSORED",
-                     "JOURNAL_NON_ENTRY_TERMINAL_STATE_INVALID")
+            _require(len(entries) == 0 and len(scheduled) == 0,
+                     "JOURNAL_ENTRY_WITHOUT_AUTHORIZATION")
+            _require(positions[id(decisions[0])] < positions[id(terminals[0])],
+                     "JOURNAL_TERMINAL_BEFORE_DECISION")
+            terminal_type = terminals[0]["record_type"]
+            if terminal_type == "CENSORED":
+                _require(disposition == "ENTRY_NOT_ELIGIBLE",
+                         "JOURNAL_PRE_ENTRY_CENSOR_DISPOSITION_INVALID")
+            elif terminal_type == "CLOSED_NO_ENTRY":
+                _require(disposition in {"REJECTED", "NO_TRADE", "ENTRY_NOT_ELIGIBLE"},
+                         "JOURNAL_CLOSED_NO_ENTRY_DISPOSITION_INVALID")
+            else:
+                _require(terminal_type == "ERROR", "JOURNAL_NON_ENTRY_TERMINAL_STATE_INVALID")
 
         for record in rows:
             if record["record_type"] == "CENSORED":
@@ -227,11 +259,15 @@ def validate_journal_v1(
     _require(isinstance(run_manifest.get("gate_manifest"), list), "JOURNAL_GATE_MANIFEST_REQUIRED")
 
     seen_ids: set[str] = set()
+    last_recorded_at = -1
     for index, record in enumerate(records):
         _validate_record_envelope(record, index, run_id)
         record_id = record["record_id"]
         _require(record_id not in seen_ids, "JOURNAL_DUPLICATE_RECORD_ID")
         seen_ids.add(record_id)
+        recorded_at = record["recorded_at_ms"]
+        _require(recorded_at >= last_recorded_at, "JOURNAL_RECORDED_AT_NOT_MONOTONIC")
+        last_recorded_at = recorded_at
 
     _require(records[0]["record_type"] == "RUN_STARTED", "JOURNAL_RUN_STARTED_NOT_FIRST")
     _require(records[-1]["record_type"] == "RUN_COMPLETED", "JOURNAL_RUN_COMPLETED_NOT_LAST")
@@ -252,6 +288,8 @@ def validate_journal_v1(
     candidate_count, entered_count = _validate_candidate_lifecycles(records)
 
     for record in records:
+        if record.get("candidate_event_id") is None:
+            continue
         refs = record["identity_refs"]
         status = refs.get("identity_status")
         _require(status in {"RESOLVED", "UNRESOLVED"}, "JOURNAL_IDENTITY_STATUS_INVALID")
