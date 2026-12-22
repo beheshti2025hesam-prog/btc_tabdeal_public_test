@@ -1,25 +1,31 @@
-name: Independent Replay Journal Validator v1
+name: Independent Replay Journal Validator + Writer v1
 
 on:
   pull_request:
     branches: [integration/blackbox-range-hypothesis-discovery-v1-20261221]
     paths:
       - "research/historical_replay_journal_validator_v1.py"
+      - "research/historical_replay_journal_writer_v1.py"
       - "tests/research/test_historical_replay_journal_validator_v1.py"
+      - "tests/research/test_historical_replay_journal_writer_v1.py"
       - ".github/workflows/replay-journal-validator.yml"
       - "docs/research/HES_REPLAY_SOURCE_TO_CONTRACT_MAPPING_V1_2026-12-22.md"
   push:
-    branches: [integration/shared-historical-hypothesis-replay-v1-20261221]
+    branches:
+      - integration/shared-historical-hypothesis-replay-v1-20261221
+      - integration/replay-journal-writer-sde-v1-20261222
     paths:
       - "research/historical_replay_journal_validator_v1.py"
+      - "research/historical_replay_journal_writer_v1.py"
       - "tests/research/test_historical_replay_journal_validator_v1.py"
+      - "tests/research/test_historical_replay_journal_writer_v1.py"
       - ".github/workflows/replay-journal-validator.yml"
 
 permissions:
   contents: read
 
 jobs:
-  validator:
+  validator-writer:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -30,5 +36,5 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install --disable-pip-version-check pytest
-      - run: python -m py_compile research/historical_replay_journal_validator_v1.py
-      - run: python -m pytest -q tests/research/test_historical_replay_journal_validator_v1.py
+      - run: python -m py_compile research/historical_replay_journal_validator_v1.py research/historical_replay_journal_writer_v1.py
+      - run: python -m pytest -q tests/research/test_historical_replay_journal_validator_v1.py tests/research/test_historical_replay_journal_writer_v1.py
