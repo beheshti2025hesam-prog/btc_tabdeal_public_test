@@ -152,7 +152,7 @@ def test_pre_entry_censor_cannot_claim_entry_authorized():
     records = [r for r in records if r["record_type"] not in {"ENTRY_SCHEDULED", "ENTRY_RECORDED"}]
     records[-1]["payload"]["entered_count"] = 0
     _seal(records)
-    with pytest.raises(JournalValidationError, match="ENTRY_RECORD_CARDINALITY"):
+    with pytest.raises(JournalValidationError, match="ENTRY_SCHEDULE_CARDINALITY"):
         validate_journal_v1(records, run_manifest=manifest)
 
 
