@@ -89,7 +89,7 @@ class ReplayJournalWriterV1:
 
     def _seal_record(
         self, record_type: str, *, event_time_ms: int,
-        candidate_event_id: str | None, payload: Mapping[str, Any],
+        payload: Mapping[str, Any], candidate_event_id: str | None = None,
         market_ref: Mapping[str, Any] | None = None,
         identity_refs: Mapping[str, Any] | None = None,
         source_ref: Mapping[str, Any] | None = None,
