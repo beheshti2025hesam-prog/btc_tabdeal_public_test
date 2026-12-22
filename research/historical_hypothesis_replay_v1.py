@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
 SCHEMA = "hes_historical_replay_v1"
+SPLIT_EXIT_CLOSE_POLICY = "ALLOW_EXIT_CANDLE_CLOSE_EQUAL_TO_SPLIT_END_V1"
 EVENT_SCHEMA = "hes_historical_replay_event_v1"
 MANIFEST_SCHEMA = "hes_historical_dataset_manifest_v1"
 HYPOTHESIS_SCHEMA = "hes_frozen_research_hypothesis_v1"
@@ -337,6 +338,7 @@ def run_historical_replay(
         "schema": SCHEMA, "hypothesis_sha256": frozen_hypothesis["hypothesis_sha256"],
         "dataset_manifest_sha256": manifest.manifest_sha256,
         "splits": [asdict(s) for s in splits], "adapter_id": adapter_id,
+        "split_exit_close_policy": SPLIT_EXIT_CLOSE_POLICY,
     }
     run_id = "HES-REPLAY-" + canonical_sha256(run_material)[:24]
     destination = Path(output_dir)
