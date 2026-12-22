@@ -81,3 +81,18 @@ These observations mean the next safe implementation unit is not an adapter patc
 - 2025 remains sealed and untouched; no ER64 rerun.
 - Thresholds, strategy rules, cooldown behavior, adapter outputs and historical artifacts remain unchanged.
 - 2023/2024 comparisons are not run under this design-review step.
+
+
+## Implementation status update — 2026-12-22
+
+The source-to-contract inventory and first independent validator have now been implemented (they were previously listed as planned work). See:
+- `docs/research/HES_REPLAY_SOURCE_TO_CONTRACT_MAPPING_V1_2026-12-22.md`
+- `docs/checkpoints/HES_REPLAY_JOURNAL_SCHEMA_V1_2026-12-22.md`
+- `research/historical_replay_journal_validator_v1.py`
+- `tests/research/test_historical_replay_journal_validator_v1.py`
+
+The mapping is evidence-based and deliberately marks source gaps unresolved. The validator is pure and structural; it does not import adapters or certify strategy semantics. Pre-entry censor accounting was clarified, and validator lifecycle order is tested. At exact head `c3034f54c26a2d29f87f2d89f140c137a806e076`, nine focused tests and the full repository suite passed (2,241 passed, 1 skipped, 113 subtests); replay-contract and adjacent regression workflows passed.
+
+Updated safe next steps: (1) freeze RUN_STARTED gate-manifest binding and test it; (2) verify candidate occurrence-key determinism against selected split row identity; (3) verify per-artifact split semantics; (4) complete explicit legacy event-to-decision/lifecycle mapping; (5) preserve structural identity as UNRESOLVED until typed causal anchors and canonical decimal source values are available; (6) independent review before any adapter journal emission.
+
+All hard boundaries remain: PR #739 Draft/Open/Unmerged; no adapter/strategy changes; no merge/deploy/orders/Paper/Live; 2025 sealed.
