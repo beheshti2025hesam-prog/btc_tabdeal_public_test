@@ -162,6 +162,80 @@ def _validate_integrity(records: Sequence[Mapping[str, Any]]) -> str:
     return previous
 
 
+SPLIT_EXIT_CLOSE_POLICY_V1 = "ALLOW_EXIT_CANDLE_CLOSE_EQUAL_TO_SPLIT_END_V1"
+
+
+def _validate_split_exit_close_policy(
+    records: Sequence[Mapping[str, Any]],
+    run_manifest: Mapping[str, Any],
+) -> None:
+    """Validate Option A exit-candle ownership when a split manifest is supplied.
+
+    event_time_ms is the exit candle OPEN; payload.exit_close_time_ms is its
+    close instant. The final in-split candle may close exactly at split end.
+    """
+    policy = run_manifest.get("split_exit_close_policy")
+    if policy is None:
+        return  # Backward-compatible validation for journals predating this contract.
+
+    _require(isinstance(policy, Mapping), "JOURNAL_SPLIT_EXIT_POLICY_INVALID")
+    _require(
+        policy.get("policy_id") == SPLIT_EXIT_CLOSE_POLICY_V1,
+        "JOURNAL_SPLIT_EXIT_POLICY_ID_INVALID",
+    )
+    timeframe_seconds = policy.get("timeframe_seconds")
+    _require(
+        _is_int(timeframe_seconds) and timeframe_seconds > 0,
+        "JOURNAL_SPLIT_EXIT_TIMEFRAME_INVALID",
+    )
+    splits = policy.get("splits")
+    _require(isinstance(splits, list) and bool(splits),
+             "JOURNAL_SPLIT_EXIT_SPLITS_REQUIRED")
+    by_id: dict[str, Mapping[str, Any]] = {}
+    for split in splits:
+        _require(isinstance(split, Mapping), "JOURNAL_SPLIT_EXIT_SPLIT_INVALID")
+        split_id = split.get("split_id")
+        start = split.get("start_open_time_inclusive_ms")
+        end = split.get("end_open_time_exclusive_ms")
+        _require(
+            isinstance(split_id, str) and bool(split_id) and split_id not in by_id,
+            "JOURNAL_SPLIT_EXIT_SPLIT_ID_INVALID",
+        )
+        _require(
+            _is_int(start) and _is_int(end) and end > start,
+            "JOURNAL_SPLIT_EXIT_SPLIT_BOUNDS_INVALID",
+        )
+        by_id[split_id] = split
+
+    for record in records:
+        if record.get("record_type") != "EXIT_RESOLVED":
+            continue
+        payload = record["payload"]
+        split_id = payload.get("split_id")
+        split = by_id.get(split_id) if isinstance(split_id, str) else None
+        _require(split is not None, "JOURNAL_EXIT_SPLIT_ID_UNKNOWN")
+        event_open = record.get("event_time_ms")
+        exit_close = payload.get("exit_close_time_ms")
+        start = split["start_open_time_inclusive_ms"]
+        end = split["end_open_time_exclusive_ms"]
+        _require(
+            _is_int(event_open) and start <= event_open < end,
+            "JOURNAL_EXIT_CANDLE_OPEN_OUTSIDE_SPLIT",
+        )
+        _require(
+            (event_open - start) % (timeframe_seconds * 1000) == 0,
+            "JOURNAL_EXIT_CANDLE_OPEN_CADENCE_INVALID",
+        )
+        _require(
+            _is_int(exit_close) and exit_close == event_open + timeframe_seconds * 1000,
+            "JOURNAL_EXIT_CLOSE_TIME_MISMATCH",
+        )
+        _require(
+            exit_close <= end,
+            "JOURNAL_EXIT_CLOSE_AFTER_SPLIT_END",
+        )
+
+
 def _validate_run_started_manifest(
     records: Sequence[Mapping[str, Any]],
     run_manifest: Mapping[str, Any],
@@ -177,6 +251,12 @@ def _validate_run_started_manifest(
     )
     _require(started_payload.get("run_id") == run_manifest.get("run_id"),
              "JOURNAL_RUN_STARTED_RUN_ID_MISMATCH")
+    if "split_exit_close_policy" in run_manifest:
+        _require(
+            canonical_json_bytes(started_payload.get("split_exit_close_policy"))
+            == canonical_json_bytes(run_manifest["split_exit_close_policy"]),
+            "JOURNAL_RUN_STARTED_SPLIT_EXIT_POLICY_MISMATCH",
+        )
 
 
 def _validate_gate_rows(
@@ -355,6 +435,7 @@ def validate_journal_v1(
     _require(sum(r["record_type"] == "RUN_COMPLETED" for r in records) == 1,
              "JOURNAL_RUN_COMPLETED_CARDINALITY")
     _validate_run_started_manifest(records, run_manifest)
+    _validate_split_exit_close_policy(records, run_manifest)
 
     candidate_ids = {
         r.get("candidate_event_id") for r in records
