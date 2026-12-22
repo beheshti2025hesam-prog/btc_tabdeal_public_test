@@ -28,7 +28,7 @@ import time
 SCHEMA_VERSION = "hes.mother_chat.v1"
 ROUTER_VERSION = "hes-mother-chat-deterministic-router-v1"
 COOKIE_NAME = "hes_mother_session"
-SESSION_MAX_AGE_SECONDS = 365 * 24 * 60 * 60
+SESSION_MAX_AGE_SECONDS = 30 * 60
 MAX_MESSAGE_CHARS = 1000
 MAX_BODY_BYTES = 4096
 DEFAULT_TOKEN_FILE = "/var/lib/hes-news-monitor/mother-chat/token"
