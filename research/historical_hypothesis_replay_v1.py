@@ -413,7 +413,15 @@ def run_historical_replay(
                 },
             }
         produced = list(adapters[adapter_id](selected, adapter_hypothesis, split))
-        if adapter_id == "sde_wave02_v2" and produced:
+        if adapter_id == "sde_wave02_v2":
+            expected_decision_ids = [
+                str(int(row.get("open_time", row.get("timestamp"))))
+                for row in selected
+                if int(row.get("open_time", row.get("timestamp"))) + manifest.timeframe_seconds
+                < split.end_open_time_exclusive
+            ]
+            if bool(expected_decision_ids) != bool(produced):
+                raise ValueError("SDE_REPLAY_DECISION_OBSERVATION_COVERAGE_MISMATCH")
             by_ordinal: dict[int, tuple[str, str]] = {}
             manifest_hashes = set()
             for item in produced:
@@ -439,6 +447,11 @@ def run_historical_replay(
             ordinals = sorted(by_ordinal)
             if ordinals != list(range(len(ordinals))):
                 raise ValueError("SDE_REPLAY_EVALUATION_ORDINALS_NOT_CONTIGUOUS")
+            observed_decision_ids = [by_ordinal[index][0] for index in ordinals]
+            if observed_decision_ids != expected_decision_ids:
+                raise ValueError("SDE_REPLAY_DECISION_SELECTION_COVERAGE_MISMATCH")
+            if len(by_ordinal) != len(expected_decision_ids):
+                raise ValueError("SDE_REPLAY_DECISION_SELECTION_COUNT_MISMATCH")
             if len({value[1] for value in by_ordinal.values()}) != len(by_ordinal):
                 raise ValueError("SDE_REPLAY_OCCURRENCE_KEY_COLLISION")
             selection_manifest_sha256_by_split[split.split_id] = next(iter(manifest_hashes))
