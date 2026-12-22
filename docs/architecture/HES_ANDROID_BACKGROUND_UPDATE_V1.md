@@ -1,0 +1,54 @@
+# HES Android Background Update Contract v1
+
+Status: implementation required; this document is an acceptance contract, not evidence that updates are implemented.
+
+## Goal
+
+The Android ARM64 client must discover and download approved HES APK updates in the background. The user must not need to visit a website or manually search for a new build. Android must remain in control of installation: when the package is ready, the app presents a clear notification/prompt and the user confirms installation.
+
+## Platform decision
+
+- Do not use `tauri-plugin-updater` for Android. The official Tauri updater plugin does not support Android installation.
+- Use an Android-native background download mechanism (prefer Android DownloadManager or WorkManager, selected after a small device-tested spike).
+- Use Android's package installer intent for the final install step. Do not claim or attempt silent self-installation on ordinary unmanaged devices.
+- Desktop updater behavior, if added later, must be independently configured and must not be presented as Android support.
+
+## Required update flow
+
+1. Check for an update on app launch and on a bounded periodic schedule when network is available.
+2. Fetch update metadata only over HTTPS from an explicitly allowlisted release origin.
+3. Compare semantic version and Android versionCode; reject malformed versions, downgrade attempts, wrong package IDs, wrong ABI, and unsupported release channels.
+4. Download the APK in the background using the Android OS download facility. The UI must remain usable.
+5. Verify the completed file before offering installation:
+   - expected package ID is `com.hes.tradeagent`;
+   - target ABI is ARM64;
+   - versionCode is strictly greater than the installed version;
+   - SHA-256 matches the signed release manifest;
+   - APK signing certificate matches the currently installed trusted release certificate.
+6. Keep the current installed app and its private data intact until the user accepts the Android package-installer flow.
+7. Show release version, concise notes, download status, file verification status, and an explicit Install action.
+8. If download, verification, or installation handoff fails, retain the current installed app and report a recoverable error. Never delete user settings or credentials as part of an update.
+9. Do not auto-install, request broad storage access, collect exchange credentials, or add trading/order permissions.
+
+## Release integrity
+
+- Debug APKs are not update-channel releases.
+- Updates must be signed with the same protected Android release signing identity as the installed production APK. A changed signing identity is a hard failure, not a warning.
+- The release manifest must be authenticated (for example, signed metadata or a trusted release channel) and must include version, versionCode, package ID, ABI, HTTPS artifact URL, SHA-256, release notes, and publication time.
+- The private signing key must never be committed to the repository or included in build artifacts/logs.
+- Keep the latest known-good release artifact available. Server-side channel rollback may stop further rollout; Android does not generally permit a normal in-place downgrade to a lower versionCode, so do not claim automatic device rollback.
+
+## Tests and acceptance gates
+
+- Unit tests: semantic-version ordering, versionCode monotonicity, manifest schema, HTTPS-origin allowlist, package/ABI mismatch, digest mismatch, signing-certificate mismatch, interrupted/duplicate downloads, and no-update behavior.
+- Android integration tests: background download while app is backgrounded, network loss/retry, notification delivery, completed-download verification, installer handoff, user cancellation, app data/settings preservation, and upgrade over an already installed signed build.
+- Device test: at least one real ARM64 Android device; emulator-only evidence is insufficient for final acceptance.
+- CI must build a signed Release APK only when protected signing secrets are available; otherwise build/test unsigned or debug artifacts without publishing them as releases.
+- Final acceptance requires the exact APK artifact, SHA-256, signing-certificate fingerprint, version/versionCode, CI result, and real-device test record.
+
+## Existing HES boundaries
+
+- PR #663 remains open and Draft; no merge.
+- Preserve the current dashboard appearance and all existing client security boundaries.
+- Do not change VPS services, Tailscale Serve/Funnel state, gateway deployment, trading processes, order routes, Risk Gate, or live trading.
+- A successful CI build is not equivalent to real-device acceptance.
