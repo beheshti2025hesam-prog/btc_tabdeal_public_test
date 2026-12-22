@@ -192,3 +192,10 @@ This is a journal accounting clarification only. It does not change split bounda
 - `ERROR_POST_ENTRY`
 
 Each candidate contributes exactly one count. Censor and error timing is classified by the presence of `ENTRY_RECORDED`, not by a free-form reason. The independent validator derives this map from lifecycle records and requires exact equality with RUN_COMPLETED; the sum must equal observed/finalized candidate count. `entered_count` remains derived exclusively from ENTRY_RECORDED. This is accounting validation only and does not change strategy or adapter behavior.
+
+
+## 16. Candidate occurrence-key canonicalization helper (2026-12-22)
+
+The research-only helper `candidate_occurrence_key_v1` hashes canonical JSON of exactly `{run_id, adapter_id, adapter_version, decision_candle_id, evaluation_ordinal}`. All four string fields must be nonempty, trimmed strings; evaluation_ordinal must be a nonnegative integer (boolean is invalid). The source caller owns deterministic chronological enumeration and must assign the zero-based ordinal before any branch can suppress the candidate observation. Range uses its source 15m decision candle; SDE Wave02 uses its source 4h decision candle.
+
+This helper is an occurrence key only. It does not identify a market structure or opportunity and is not connected to adapter emission in this stage. Hypothesis/motif/signal/outcome/PnL/future data is deliberately absent from the API. 
