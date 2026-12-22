@@ -80,3 +80,21 @@ Whichever rule is selected must have paired Range 15m and SDE 4h fixtures for ST
 - No merge, VPS write/deployment, Paper/Live activation, orders, or capital mutation.
 - No 2025 access; 2025 remains sealed.
 - No ER64 rerun; no threshold or strategy-policy changes.
+
+
+## 7. Decision resolved — Option A approved and implemented (2026-12-22)
+
+The user approved **Option A: boundary-close resolution belongs to the preceding split**. The rule is now explicit:
+- Exit candle open must be strictly before the split end.
+- Exit close may equal the split end; it may not exceed it.
+- No candle opening at/after the split end may be consumed.
+- If the final in-split candle does not resolve the position, the trade remains CENSORED.
+
+Implementation:
+- Range 15m and SDE 4h adapters already select outcome candles by their open timestamps below the exclusive boundary; no adapter execution logic needed to change.
+- The replay runner now validates each RESOLVED event's `exit_time == event_time + manifest.timeframe_seconds` and `exit_time <= split.end_open_time_exclusive`, rejecting later closes.
+- Run identity/report material freezes `split_exit_close_policy = ALLOW_EXIT_CANDLE_CLOSE_EQUAL_TO_SPLIT_END_V1`.
+- Deterministic fixtures cover STOP, TARGET and TIME boundary equality for both Range and SDE, runner acceptance at equality, and runner rejection beyond the boundary.
+- The append-only ledger hashes the explicit `exit_time` and the run report includes the policy identifier.
+
+Commits: `7d1aec1f` (paired adapter boundary fixtures), `154f3f03` (runner boundary enforcement), `712b93e2` (runner tests), `9badfe71` (frozen policy in run identity), `f98d8160` (policy assertion), `be83da39` (protocol contract).
