@@ -178,3 +178,19 @@ The 2023 screen is a coarse development screen, not independent OOS, not Paper/L
 The shared core now checks an existing run's canonical report hash, run identity, authority flags, event count and hash chain before returning an immutable prior result. It does not call the adapter again for a verified completed run; partial, tampered or authority-invalid outputs fail closed. This makes long motif screens resumable without repeating completed hypotheses.
 
 The separate `scripts/run_shared_historical_hypothesis_exploratory_2024_v1.py` consumes the frozen 2021-2022 Range discovery sidecar (pinned by SHA-256), copies only the exact 2021-2024 candle prefix and validates the final 2024 candle timestamp for each timeframe. It runs SDE Wave02 and the same frozen Range motifs on 2024 with split role `EXPLORATORY`. It never reads 2025. This period was previously read and is not independent OOS.
+
+
+## Full-resolution Range candidate-generation evidence — 2026-12-22
+
+A stride-4 replay is a coarse screen only. It is not sufficient to make a complete claim about the base engine's candidate count: full stride-1 scans found off-grid candidates that the stride-4 screen did not evaluate. For any candidate-generation audit, use stride 1 or a separately validated event-driven prefilter whose recall is demonstrated against stride 1.
+
+Verified full stride-1 screens:
+- 2023 development: 35,040 windows, 2 unique base-engine candidates (one Spot SHORT rejected by Spot economics; one LONG resolved at -1R).
+- 2024 exploratory: 35,136 windows, 4 unique candidates (three Spot SHORTs rejected by Spot economics; one LONG resolved at -1R).
+- Both 2023 and 2024 LONG outcomes were -1R. Costs remain unverified and this six-candidate sample is far too small for a performance claim.
+- The previous stride-4 grid missed two 2023 and one 2024 candidate timestamps. All six full-resolution candidates matched 14–19 of the 60 frozen RANGE motifs (70–95% of the 20 available feature dimensions). Motif match counts are descriptive feature-bucket coverage, not independent predictive signals and not evidence that motifs create new opportunities.
+
+Root-cause evidence:
+- First-rejection buckets show the largest 2023/2024 funnel losses are `RANGE_CLASSIFIER_NOT_CONFIRMED` and `BOUNDARY_TOUCHES_NOT_PERSISTENT`.
+- On the 2023 stride-4 near-miss set, all 204 unique motif-match timestamps were RANGE but failed at least one candidate gate. Touches were often plentiful but clustered too closely; only one of 106 sweep near-misses matched the diagnostic prior-sweep-wick/current-reclaim alternative.
+- Do not relax the existing thresholds from these small exploratory samples. Investigate classifier and boundary-persistence behavior, and test any alternative as a separately frozen hypothesis with chronological replay, full outcome accounting and verified economic assumptions.
