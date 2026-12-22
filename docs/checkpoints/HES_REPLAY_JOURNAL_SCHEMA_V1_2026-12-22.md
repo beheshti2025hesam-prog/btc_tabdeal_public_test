@@ -69,9 +69,10 @@ The chain hash is an integrity aid, not a substitute for durable storage, signat
 7. `EXIT_RESOLVED`: exit timestamp, price, reason and outcome calculation provenance.
 8. `CENSORED`: unresolved because split boundary or data exhaustion prevents a valid outcome. These causes must be distinct: `SPLIT_BOUNDARY`, `DATA_END`, `INVALID_FUTURE_DATA`, `OTHER`.
 9. `IDENTITY_UNRESOLVED`: required structural anchors missing/ambiguous; candidate remains countable as an observed event but not as a deduplicated structural opportunity.
-10. `RUN_COMPLETED`: counts by record type, terminal-state counts, integrity root and run status.
+10. `CLOSED_NO_ENTRY`: terminal lifecycle record for a candidate that did not enter and was not censored; includes the final no-entry reason and decision reference.
+11. `RUN_COMPLETED`: counts by record type, terminal-state counts, integrity root and run status.
 
-Separate decision disposition from lifecycle terminal state. `DECISION_FINALIZED.disposition` is exactly one of `REJECTED`, `NO_TRADE`, `ENTRY_AUTHORIZED`, `ENTRY_NOT_ELIGIBLE`, or `ERROR`. `ENTRY_RECORDED` is a lifecycle event, not a decision disposition. A candidate without an entry reaches exactly one lifecycle terminal state: `CLOSED_NO_ENTRY` or `ERROR`. A candidate with an entry reaches exactly one lifecycle terminal state: `EXIT_RESOLVED`, `CENSORED`, or `ERROR`. A censor before entry uses `ENTRY_NOT_ELIGIBLE` plus a `CENSORED` record; a censor after entry retains the earlier `ENTRY_AUTHORIZED` decision and terminates the lifecycle as `CENSORED`. No silent loop skip is permitted.
+Separate decision disposition from lifecycle terminal state. `DECISION_FINALIZED.disposition` is exactly one of `REJECTED`, `NO_TRADE`, `ENTRY_AUTHORIZED`, `ENTRY_NOT_ELIGIBLE`, or `ERROR`. `ENTRY_RECORDED` is a lifecycle event, not a decision disposition. A candidate reaches exactly one lifecycle terminal record. A normal non-entry disposition (`REJECTED`, `NO_TRADE`, or `ENTRY_NOT_ELIGIBLE`) uses `CLOSED_NO_ENTRY`; an unrecoverable processing failure uses `ERROR`. A candidate with an entry uses `EXIT_RESOLVED`, `CENSORED`, or `ERROR`. A censor before entry uses `ENTRY_NOT_ELIGIBLE` plus `CENSORED`; it is terminal but is **not** counted as entered. A censor after entry retains the earlier `ENTRY_AUTHORIZED` decision and terminates the lifecycle as `CENSORED`. `RUN_COMPLETED.entered_count` counts candidates with `ENTRY_RECORDED`, not all candidates with a `CENSORED` terminal. Separate terminal-state counts distinguish pre-entry and post-entry censoring. No silent loop skip is permitted.
 
 ## 6. Gate result contract
 
@@ -113,7 +114,7 @@ RUN_COMPLETED must reconcile:
 
 - observed candidates = final dispositions, with no unclassified remainder;
 - each candidate's gate rows = frozen gate manifest (including NOT_EVALUATED);
-- entered candidates = EXIT_RESOLVED + CENSORED + ERROR lifecycle terminal states; non-entered candidates reconcile separately to CLOSED_NO_ENTRY or ERROR;
+- entered candidates (those with `ENTRY_RECORDED`) reconcile to `EXIT_RESOLVED`, post-entry `CENSORED`, or `ERROR`; non-entered candidates reconcile to `CLOSED_NO_ENTRY`, pre-entry `CENSORED`, or `ERROR`; pre-entry censoring is never included in `entered_count`;
 - unique resolved opportunities count only candidates with resolved structural_opportunity_id;
 - unresolved identities are reported separately and never silently deduplicated;
 - counts split by year/split, adapter, hypothesis, family, direction, gate, reason code, and terminal state;
@@ -163,3 +164,17 @@ After independent review:
 - Whether candidate_event_id uses deterministic source ordinal or UUID; deterministic source ordinal is preferred if stable source ordering is guaranteed.
 - Storage backend and retention policy.
 - Independent reviewer sign-off and exact authorized artifact manifest for 2023/2024 replay.
+
+
+## 14. Clarification addendum — lifecycle terminal cardinality (2026-12-22)
+
+The v1 wording previously left the pre-entry censor case ambiguous: it allowed a pre-entry `CENSORED` record while the metric bullet could be read as counting every censor as an entered candidate. This addendum resolves that ambiguity without changing adapter behavior or outcome policy:
+
+- Exactly one terminal lifecycle record per observed candidate.
+- `CLOSED_NO_ENTRY` is an explicit terminal record type for ordinary non-entry dispositions.
+- Pre-entry `CENSORED` is terminal but is not an entry; disposition must be `ENTRY_NOT_ELIGIBLE`.
+- Post-entry `CENSORED` requires a preceding `ENTRY_RECORDED` and retains `ENTRY_AUTHORIZED`.
+- `entered_count` is derived from the presence of exactly one `ENTRY_RECORDED` record, never from terminal type alone.
+- Terminal counts distinguish pre-entry and post-entry censoring using the presence/absence of `ENTRY_RECORDED`.
+
+This is a journal accounting clarification only. It does not change split boundaries, candidate eligibility, cooldown, signals, entries, exits, or strategy decisions.
