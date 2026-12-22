@@ -194,3 +194,18 @@ Root-cause evidence:
 - First-rejection buckets show the largest 2023/2024 funnel losses are `RANGE_CLASSIFIER_NOT_CONFIRMED` and `BOUNDARY_TOUCHES_NOT_PERSISTENT`.
 - On the 2023 stride-4 near-miss set, all 204 unique motif-match timestamps were RANGE but failed at least one candidate gate. Touches were often plentiful but clustered too closely; only one of 106 sweep near-misses matched the diagnostic prior-sweep-wick/current-reclaim alternative.
 - Do not relax the existing thresholds from these small exploratory samples. Investigate classifier and boundary-persistence behavior, and test any alternative as a separately frozen hypothesis with chronological replay, full outcome accounting and verified economic assumptions.
+
+
+## Split-boundary exit-close ownership — Option A (approved 2026-12-22)
+
+The split is half-open by **candle open time**. A candle whose open timestamp is strictly before `split.end_open_time_exclusive` belongs to the preceding split. If that final in-split candle resolves an open position, its close may equal the exclusive split boundary and the outcome remains RESOLVED in the preceding split.
+
+Normative rules:
+- Decision/entry/exit-candle open timestamps must remain strictly less than the split end.
+- A resolved event records `event_time = exit_candle.open_time` and `exit_time = exit_candle.open_time + timeframe_seconds`.
+- `exit_time == split.end_open_time_exclusive` is allowed (Option A); `exit_time > split.end_open_time_exclusive` is forbidden.
+- No candle whose open timestamp is at or after the split end may be used to resolve the preceding split.
+- If the final in-split candle does not resolve the position, the position remains CENSORED; do not borrow the next split's candles.
+- The runner freezes `split_exit_close_policy = ALLOW_EXIT_CANDLE_CLOSE_EQUAL_TO_SPLIT_END_V1` into run identity/report material and validates every RESOLVED event's exit close against the manifest timeframe and split boundary.
+
+This rule is shared by Range 15m and SDE 4h adapters, the replay runner, and the append-only event ledger. Deterministic fixtures cover STOP, TARGET and TIME exits whose candle close equals the split end for both adapters, plus runner acceptance at equality and rejection beyond the boundary.
