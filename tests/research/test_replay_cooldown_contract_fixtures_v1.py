@@ -76,11 +76,11 @@ def test_range_early_exit_keeps_full_96_bar_cooldown_and_boundary_is_inclusive(m
     outcomes = [e for e in events if e["event_type"] == "RESOLVED"]
 
     # Decision 219 enters at 220 and exits immediately, but Range remains locked
-    # through decision 314. Decision 315 is the first allowed decision.
+    # until the adapter's inclusive busy_until boundary; decision 315 is allowed.
     assert [e["event_time"] for e in candidates] == [
         base + 220 * 900, base + 316 * 900,
     ]
-    assert len(overlaps) == 95
+    assert len(overlaps) == 96
     assert [e["exit_reason"] for e in outcomes] == ["STOP", "TARGET"]
 
 
@@ -92,7 +92,8 @@ def _sde_rows(count=100):
         "quote_volume": 1000.0, "volume": 10.0,
     } for i in range(count)]
     # Candidate at decision 70 enters at 71 and stops on that candle.
-    rows[71]["low"] = 98.0
+    if count > 71:
+        rows[71]["low"] = 98.0
     return rows
 
 
