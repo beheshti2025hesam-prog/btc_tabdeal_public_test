@@ -362,3 +362,8 @@ Keep PR #739 Draft/Open/Unmerged until CI and independent review pass. No merge,
 ## 2026-12-22 — Option A enforced in Journal validation
 
 The approved split ownership rule is now represented in the shared replay runner and in the independent HES Journal validator. For Option A, the exit candle belongs to a split by its open timestamp; the close may equal the exclusive split end but may not exceed it. The validator's optional frozen manifest binds policy ID, timeframe, split IDs and half-open bounds, and validates each EXIT_RESOLVED candle open/close pair. RUN_STARTED must match the externally supplied policy exactly. Tests cover equality, after-boundary rejection, manifest mismatch and unknown policy. The complete Journal writer and operational integration remain unimplemented; do not imply otherwise. CI for this latest validator change is pending. PR #739 remains Draft/Open/Unmerged; no deployment or activation, 2025 sealed, ER64 untouched.
+
+
+### Option A Journal validator CI evidence (2026-12-22)
+
+The code/test revision `35d33627a05b6115d72c542574503876c5d8374c` passed the independent Journal validator (**47 tests**), shared historical replay contract (**50 tests**), full repository regression (**2,293 passed, 1 skipped, 113 subtests passed**) and Dashboard Single Path. Native OHLCV Browser Render Smoke was still running when the checkpoint was recorded. A subsequent documentation-only source-to-contract mapping commit does not alter the validated code/tests. Do not mark the browser smoke green until its exact run completes. PR #739 remains Draft/Open/Unmerged; no merge/deployment or activation; 2025 sealed.
