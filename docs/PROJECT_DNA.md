@@ -112,3 +112,15 @@ The structural validator and pure occurrence-key helper are covered by 28 passin
 - Not wired into adapters or runner; no strategy/runtime behavior changed. Exact-manifest repeatability only; no claim of stability across changed data/splits/policies. PR #739 remains Draft/Open/Unmerged; no deployment, activation, orders, or Paper/Live. 2025 remains sealed.
 
 - Follow-up boundary hardening: `validate_split_decision_rows_v1` now validates selected decision-candle open times before ordinal assignment. Decision candle close must be strictly before the exclusive split end; duplicate/non-increasing timestamps, invalid timestamp types and cadence misalignment fail closed. Fixtures explicitly cover Range 15m and SDE 4h rows whose close equals the split end. Still not wired into adapters; no runtime/strategy changes.
+
+
+## 2026-12-22 — SDE Journal Writer integration decision
+
+- SDE Wave02 is the first adapter connected to the Journal Writer; Range is intentionally later.
+- Per-decision gate trace is frozen in this slice as seven source-site gates: REGIME_DATA_READY → HYPOTHESIS_REGIME_MATCH → SIGNAL_WARMUP_READY → SIGNAL_GENERATED → ENTRY_CANDIDATE_VALID → OVERLAP_ELIGIBLE → ENTRY_RISK_GEOMETRY. Every downstream skipped gate must be NOT_EVALUATED with an explicit upstream-stop reason.
+- Every selected SDE decision, including NO_TRADE/REJECTED, gets a run-scoped occurrence key. Existing strategy candidate IDs remain source provenance only. Structural IDs are not minted until typed causal anchors exist.
+- The bridge must reject incomplete ordinals, occurrence-key mismatch, selection-manifest mismatch, split mismatch, or inconsistent gate traces. No gate status may be inferred from legacy reason strings.
+- NO_TRADE/REJECTED close as CLOSED_NO_ENTRY; Entry + Resolved closes as EXIT_RESOLVED; post-entry censoring stays distinct. The conflated SDE split/data-end reason remains OTHER with exact legacy reason preserved.
+- Option A split exit-close ownership remains mandatory. Raw decimal lexemes remain unavailable; preserve float representation and flag the limitation rather than fabricating exact decimals.
+- Exact SHA `47e8f2fed09188fa9c3cf97861cc4c5d8d88ce97`: 59 Validator/Writer/Bridge tests; 52 replay tests; full repository 2,307 passed, 1 skipped, 113 subtests; dashboard and browser checks passed.
+- Next P0 is a single authorized historical SDE development split through the orchestrator and independent reconciliation of every selected decision, gate row, lifecycle, terminal counter, and hash chain against the existing replay report/ledger. Range only after this audit. No merge, deployment, Paper/Live activation, orders, capital mutation, or 2025 access.
