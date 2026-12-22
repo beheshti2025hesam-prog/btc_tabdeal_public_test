@@ -27,8 +27,8 @@ def test_range_early_exit_keeps_full_96_bar_cooldown_and_boundary_is_inclusive(m
 
     base = 1_700_000_000
     rows15 = _range_rows15(base, 318)
-    # First candidate (decision index 220) exits at its next bar.
-    rows15[221]["low"] = 98.0
+    # First eligible candidate is decision index 219 (220 warmup bars) and enters at 220.
+    rows15[220]["low"] = 98.0
     # The first decision after the 96-bar lock boundary can resolve at target.
     rows15[317]["high"] = 102.0
     candidate = SimpleNamespace(
@@ -75,10 +75,10 @@ def test_range_early_exit_keeps_full_96_bar_cooldown_and_boundary_is_inclusive(m
     ]
     outcomes = [e for e in events if e["event_type"] == "RESOLVED"]
 
-    # Decision 220 enters at 221 and exits immediately, but Range remains locked
-    # through decision 315. Decision 316 is the first allowed decision.
+    # Decision 219 enters at 220 and exits immediately, but Range remains locked
+    # through decision 314. Decision 315 is the first allowed decision.
     assert [e["event_time"] for e in candidates] == [
-        base + 221 * 900, base + 317 * 900,
+        base + 220 * 900, base + 316 * 900,
     ]
     assert len(overlaps) == 95
     assert [e["exit_reason"] for e in outcomes] == ["STOP", "TARGET"]
