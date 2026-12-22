@@ -266,3 +266,18 @@ Source locations inspected: research/blackbox_range_replay_adapter_v1.py (select
 ## 8.8 CI acceptance — utility and structural validator (2026-12-22)
 
 The code/test commit containing terminal reconciliation and candidate_occurrence_key_v1 passed the independent validator workflow (28 tests), shared replay contract workflow, full repository regression (2,260 passed, 1 skipped, 113 subtests passed), dashboard single-path workflow, and browser render smoke. The subsequent source-audit/checkpoint commits changed documentation only; no code or tests changed after the validated code/test commit. This accepts the pure helper and structural terminal-count checks as tested utilities only. Adapter wiring, source-row manifest freezing, and strategy/runtime changes remain deferred.
+
+
+## 8. Frozen evaluation-selection manifest v1 — implemented as a pure contract
+
+**Implementation:** `research/historical_replay_journal_validator_v1.py` provides `build_evaluation_selection_manifest_v1` and `evaluation_ordinal_map_v1`. These are pure validation/identity helpers; neither adapter nor runner calls them yet.
+
+The manifest content-addresses: the existing dataset-manifest SHA-256; split ID and explicit half-open bounds; timeframe and seconds; the complete selection policy (including stride and ordering); selected row count; and SHA-256 of the ordered decision-candle-ID list. Duplicate or malformed decision-candle IDs, empty selections, invalid digest, invalid timeframe and invalid split bounds fail closed. The ordinal map assigns zero-based ordinals over the complete selected sequence, before strategy/diagnostic/outcome filtering.
+
+Source mapping confirmed from the current adapter code:
+- Range: runner supplies split-selected 15m rows; adapter applies stride to that sequence. The ordinal sequence is the post-stride selected rows. Decision candle ID is the 15m source open timestamp; decision time is open + 900 seconds. A row at/after the exclusive split end is skipped by the adapter, so the final implementation must define whether such rows are excluded from the frozen selection before ordinal assignment. Do not silently include then skip them.
+- SDE Wave02: runner supplies chronological split rows mapped into the authorized 4h context. Decision candle ID is the 4h source open timestamp; decision time is open + 14,400 seconds. The adapter skips decisions whose close is at/after the exclusive split end. The frozen selection must apply the same boundary before ordinal assignment.
+
+**Important limitation:** this contract proves repeatability only for an identical dataset manifest, split, selection policy and ordered selected-candle list. It does not prove ordinal stability when source rows, split bounds, timeframe, stride, or selection ordering change. The helper is not wired into adapters, does not mint structural IDs, and does not alter strategy behavior. Adapter wiring remains a separate reviewed step after boundary semantics and source-row manifest construction are frozen.
+
+Tests added for deterministic manifests, digest sensitivity to dataset/split/timeframe/stride/order/row-count changes, ordinal assignment before downstream filtering, duplicate-ID rejection and fail-closed missing inputs. No adapter, runner, strategy, execution or market-data code was changed.
