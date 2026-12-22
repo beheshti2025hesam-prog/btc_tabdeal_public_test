@@ -1,5 +1,3 @@
-import copy
-
 import pytest
 
 from research.historical_replay_journal_validator_v1 import (
@@ -10,8 +8,8 @@ from research.historical_replay_journal_validator_v1 import (
 )
 
 
-def _record(run_id, cid, record_type, seq, payload, previous):
-    row = {
+def _record(run_id, cid, record_type, seq, payload):
+    return {
         "journal_schema_version": SCHEMA_VERSION,
         "record_id": f"r-{seq}",
         "run_id": run_id,
@@ -30,54 +28,73 @@ def _record(run_id, cid, record_type, seq, payload, previous):
         "decision_ref": {},
         "payload": payload,
         "provenance": {},
-        "integrity": {
-            "canonical_payload_sha256": canonical_sha256(payload),
-            "previous_record_sha256": previous,
-        },
+        "integrity": {},
     }
-    row["integrity"]["record_sha256"] = canonical_sha256(row)
-    return row
 
 
-def _valid_fixture():
-    run_id, cid = "run-test-001", "candidate-test-001"
-    records = []
+def _seal(records):
     previous = "0" * 64
-
-    def add(record_type, candidate_id, payload):
-        nonlocal previous
-        row = _record(run_id, candidate_id, record_type, len(records), payload, previous)
-        records.append(row)
+    for index, row in enumerate(records[:-1]):
+        row["sequence_no"] = index
+        row["record_id"] = f"r-{index}"
+        row["integrity"] = {
+            "canonical_payload_sha256": canonical_sha256(row["payload"]),
+            "previous_record_sha256": previous,
+        }
+        row["integrity"]["record_sha256"] = canonical_sha256(row)
         previous = row["integrity"]["record_sha256"]
-
-    add("RUN_STARTED", None, {"run_id": run_id})
-    add("CANDIDATE_OBSERVED", cid, {"observed_facts": {"direction": "LONG"}})
-    add("GATE_EVALUATED", cid, {
-        "gate_id": "DATA_READY", "gate_version": "1",
-        "ordinal": 0, "status": "PASS", "reason_codes": [],
-        "evidence_refs": ["sha256:fixture"],
-    })
-    add("DECISION_FINALIZED", cid, {"disposition": "ENTRY_AUTHORIZED"})
-    add("ENTRY_RECORDED", cid, {"entry_price": "100.00"})
-    add("EXIT_RESOLVED", cid, {"exit_price": "102.00", "exit_reason": "TARGET"})
-
-    completion_payload = {
-        "candidate_count": 1,
-        "entered_count": 1,
-        "gate_record_count": 1,
-        "integrity_root_sha256": previous,
+    final = records[-1]
+    final["sequence_no"] = len(records) - 1
+    final["record_id"] = f"r-{len(records) - 1}"
+    final["payload"]["integrity_root_sha256"] = previous
+    final["integrity"] = {
+        "canonical_payload_sha256": canonical_sha256(final["payload"]),
+        "previous_record_sha256": previous,
     }
-    add("RUN_COMPLETED", None, completion_payload)
+    final["integrity"]["record_sha256"] = canonical_sha256(final)
+    return records
+
+
+def _fixture(disposition="ENTRY_AUTHORIZED", terminal="EXIT_RESOLVED", pre_entry=False):
+    run_id, cid = "run-test-001", "candidate-test-001"
+    rows = [
+        _record(run_id, None, "RUN_STARTED", 0, {"run_id": run_id}),
+        _record(run_id, cid, "CANDIDATE_OBSERVED", 1, {"observed_facts": {"direction": "LONG"}}),
+        _record(run_id, cid, "IDENTITY_UNRESOLVED", 2, {"reason_codes": ["ANCHORS_NOT_FROZEN"]}),
+        _record(run_id, cid, "GATE_EVALUATED", 3, {
+            "gate_id": "DATA_READY", "gate_version": "1", "ordinal": 0,
+            "status": "PASS", "reason_codes": [], "evidence_refs": ["sha256:fixture"],
+        }),
+        _record(run_id, cid, "DECISION_FINALIZED", 4, {"disposition": disposition}),
+    ]
+    if disposition == "ENTRY_AUTHORIZED":
+        rows.extend([
+            _record(run_id, cid, "ENTRY_SCHEDULED", 5, {"entry_time_ms": 1_800_000_000_005}),
+            _record(run_id, cid, "ENTRY_RECORDED", 6, {"entry_price": "100.00"}),
+        ])
+    if terminal == "CENSORED":
+        payload = {"reason_code": "SPLIT_BOUNDARY"}
+    elif terminal == "EXIT_RESOLVED":
+        payload = {"exit_price": "102.00", "exit_reason": "TARGET"}
+    else:
+        payload = {"reason_codes": ["NO_ENTRY"]}
+    rows.append(_record(run_id, cid, terminal, len(rows), payload))
+    rows.append(_record(run_id, None, "RUN_COMPLETED", len(rows), {
+        "candidate_count": 1,
+        "entered_count": 1 if disposition == "ENTRY_AUTHORIZED" else 0,
+        "gate_record_count": 1,
+        "integrity_root_sha256": "",
+    }))
     manifest = {
         "run_id": run_id,
         "journal_schema_version": SCHEMA_VERSION,
         "gate_manifest": [{"gate_id": "DATA_READY", "gate_version": "1", "ordinal": 0}],
     }
-    return records, manifest
+    return _seal(rows), manifest
 
 
 def test_valid_journal_passes_structural_validation():
-    records, manifest = _valid_fixture()
+    records, manifest = _fixture()
     result = validate_journal_v1(records, run_manifest=manifest)
     assert result["valid"] is True
     assert result["candidate_count"] == 1
@@ -87,54 +104,64 @@ def test_valid_journal_passes_structural_validation():
 
 
 def test_missing_gate_row_fails_closed():
-    records, manifest = _valid_fixture()
-    records.pop(2)
-    # Re-seal sequence and hashes so the expected failure is gate coverage.
-    previous = "0" * 64
-    for index, row in enumerate(records):
-        row["sequence_no"] = index
-        row["record_id"] = f"re-{index}"
-        row["integrity"]["previous_record_sha256"] = previous
-        row["integrity"]["canonical_payload_sha256"] = canonical_sha256(row["payload"])
-        row["integrity"].pop("record_sha256", None)
-        row["integrity"]["record_sha256"] = canonical_sha256(row)
-        previous = row["integrity"]["record_sha256"]
-    records[-1]["payload"]["gate_record_count"] = 0
-    records[-1]["payload"]["integrity_root_sha256"] = records[-2]["integrity"]["record_sha256"]
-    # Re-seal final completion record after changing its payload.
-    records[-1]["integrity"]["canonical_payload_sha256"] = canonical_sha256(records[-1]["payload"])
-    records[-1]["integrity"].pop("record_sha256", None)
-    records[-1]["integrity"]["record_sha256"] = canonical_sha256(records[-1])
+    records, manifest = _fixture()
+    records = [r for r in records if r["record_type"] != "GATE_EVALUATED"]
+    _seal(records)
     with pytest.raises(JournalValidationError, match="GATE_MANIFEST_COVERAGE"):
         validate_journal_v1(records, run_manifest=manifest)
 
 
 def test_payload_tampering_is_detected():
-    records, manifest = _valid_fixture()
+    records, manifest = _fixture()
     records[1]["payload"]["observed_facts"]["direction"] = "SHORT"
     with pytest.raises(JournalValidationError, match="PAYLOAD_HASH"):
         validate_journal_v1(records, run_manifest=manifest)
 
 
 def test_partial_structural_identity_is_rejected():
-    records, manifest = _valid_fixture()
+    records, manifest = _fixture()
     records[1]["identity_refs"]["market_structure_id"] = "partial-id"
     with pytest.raises(JournalValidationError, match="PARTIAL_ID"):
         validate_journal_v1(records, run_manifest=manifest)
 
 
 def test_entry_without_authorization_is_rejected():
-    records, manifest = _valid_fixture()
-    records[3]["payload"]["disposition"] = "NO_TRADE"
-    records[3]["integrity"]["canonical_payload_sha256"] = canonical_sha256(records[3]["payload"])
-    records[3]["integrity"].pop("record_sha256", None)
-    # Recompute this and subsequent chain hashes.
-    previous = records[2]["integrity"]["record_sha256"]
-    for row in records[3:]:
-        row["integrity"]["previous_record_sha256"] = previous
-        row["integrity"]["canonical_payload_sha256"] = canonical_sha256(row["payload"])
-        row["integrity"].pop("record_sha256", None)
-        row["integrity"]["record_sha256"] = canonical_sha256(row)
-        previous = row["integrity"]["record_sha256"]
+    records, manifest = _fixture()
+    records[4]["payload"]["disposition"] = "NO_TRADE"
+    _seal(records)
     with pytest.raises(JournalValidationError, match="ENTRY_WITHOUT_AUTHORIZATION"):
+        validate_journal_v1(records, run_manifest=manifest)
+
+
+def test_normal_non_entry_requires_closed_no_entry_terminal():
+    records, manifest = _fixture(disposition="NO_TRADE", terminal="CLOSED_NO_ENTRY")
+    result = validate_journal_v1(records, run_manifest=manifest)
+    assert result["entered_count"] == 0
+
+
+def test_pre_entry_censor_is_terminal_but_not_counted_as_entry():
+    records, manifest = _fixture(disposition="ENTRY_NOT_ELIGIBLE", terminal="CENSORED")
+    result = validate_journal_v1(records, run_manifest=manifest)
+    assert result["entered_count"] == 0
+
+
+def test_pre_entry_censor_cannot_claim_entry_authorized():
+    records, manifest = _fixture(disposition="ENTRY_AUTHORIZED", terminal="CENSORED")
+    # Remove the entry events to model a pre-entry censor while retaining the
+    # wrong decision disposition.
+    records = [r for r in records if r["record_type"] not in {"ENTRY_SCHEDULED", "ENTRY_RECORDED"}]
+    records[-1]["payload"]["entered_count"] = 0
+    _seal(records)
+    with pytest.raises(JournalValidationError, match="ENTRY_RECORD_CARDINALITY"):
+        validate_journal_v1(records, run_manifest=manifest)
+
+
+def test_duplicate_terminal_is_rejected():
+    records, manifest = _fixture(disposition="NO_TRADE", terminal="CLOSED_NO_ENTRY")
+    terminal = next(r for r in records if r["record_type"] == "CLOSED_NO_ENTRY")
+    duplicate = dict(terminal)
+    duplicate["payload"] = {"reason_codes": ["DUPLICATE"]}
+    records.insert(-1, duplicate)
+    _seal(records)
+    with pytest.raises(JournalValidationError, match="LIFECYCLE_TERMINAL_CARDINALITY"):
         validate_journal_v1(records, run_manifest=manifest)
