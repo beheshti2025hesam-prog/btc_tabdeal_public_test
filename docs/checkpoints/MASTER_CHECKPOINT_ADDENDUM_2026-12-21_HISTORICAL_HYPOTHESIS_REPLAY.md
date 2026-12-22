@@ -220,3 +220,8 @@ Next: complete evidence-backed gate manifest binding and legacy event dispositio
 - Exact-head CI for the latest test commit is not yet confirmed. PR #739 remains Draft/Open/Unmerged; no merge, deployment, orders, Paper/Live, or capital action. 2025 remains sealed.
 
 Next implementation slice after CI: terminal-state reconciliation and deterministic run-scoped occurrence-key helper/tests, still without adapter emission or strategy changes.
+
+
+### CI finding and fixture correction — 2026-12-22
+
+The first CI attempt for the new manifest-mismatch test correctly exposed a fixture aliasing issue: the test's RUN_STARTED manifest and external run_manifest shared the same Python list object, so mutating one mutated both. The implementation itself compiled; the test run showed 11 passed / 1 failed because the expected mismatch was not actually constructed. The fixture now changes the external run manifest independently, so the mismatch is real. Correction commit: `69c06c4b9c25d1b878cfc9920264cf9fc723dd85`. Exact-head validator CI has not yet been observed; do not call this slice green until it passes. No strategy/adapter behavior changed.
