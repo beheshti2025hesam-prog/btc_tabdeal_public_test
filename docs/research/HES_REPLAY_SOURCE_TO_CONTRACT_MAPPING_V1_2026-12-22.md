@@ -281,3 +281,10 @@ Source mapping confirmed from the current adapter code:
 **Important limitation:** this contract proves repeatability only for an identical dataset manifest, split, selection policy and ordered selected-candle list. It does not prove ordinal stability when source rows, split bounds, timeframe, stride, or selection ordering change. The helper is not wired into adapters, does not mint structural IDs, and does not alter strategy behavior. Adapter wiring remains a separate reviewed step after boundary semantics and source-row manifest construction are frozen.
 
 Tests added for deterministic manifests, digest sensitivity to dataset/split/timeframe/stride/order/row-count changes, ordinal assignment before downstream filtering, duplicate-ID rejection and fail-closed missing inputs. No adapter, runner, strategy, execution or market-data code was changed.
+
+
+### 8.1 Decision-close / exclusive split boundary fixture contract
+
+Added `validate_split_decision_rows_v1` as a pure helper. A selected decision row must open at/after the inclusive split start and its decision candle close must be strictly before the exclusive split end. This matches the current Range check `observed_epoch >= split.end_open_time_exclusive: continue` and SDE check `signal_time >= split.end_open_time_exclusive: continue`. Range applies stride before constructing the selected sequence; SDE preserves chronological split rows. The helper rejects duplicate/non-increasing timestamps, invalid timestamp types, cadence misalignment, and any decision close at or beyond the split end. It returns ordinals only after validation.
+
+Synthetic fixtures cover both 15m Range (900s) and 4h SDE (14,400s), including the exact-close-equals-exclusive-end rejection. This is a contract fixture, not a production adapter integration; adapter selection and ordinal wiring remain untouched.
