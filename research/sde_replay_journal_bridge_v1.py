@@ -11,7 +11,7 @@ from typing import Any, Mapping, Sequence
 
 from research.historical_replay_journal_validator_v1 import candidate_occurrence_key_v1
 from research.sde_blackbox_replay_adapter_v1 import SDE_JOURNAL_GATE_MANIFEST_V1
-from research.historical_replay_journal_writer_v1 import ReplayJournalWriterV1, JournalWriterError
+from research.historical_replay_journal_writer_v1 import ReplayJournalWriterV1
 
 
 class SDEJournalBridgeError(ValueError):
@@ -221,7 +221,6 @@ def write_sde_wave02_events_to_journal_v1(
                     "legacy_censor_cause": "SPLIT_OR_DATA_END_CONFLATED",
                 }
                 summary["CENSORED"] += 1
-                completion_event_times.append(terminal["event_time"])
 
         writer.record_candidate(
             candidate_event_id=f"occ:v1:{occurrence_key}",
