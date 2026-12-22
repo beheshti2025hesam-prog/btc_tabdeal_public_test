@@ -323,6 +323,10 @@ def run_historical_replay(
     adapter_id = frozen_hypothesis.get("adapter_id")
     if adapter_id not in ALLOWED_ADAPTERS or adapter_id not in adapters:
         raise ValueError("REPLAY_ADAPTER_NOT_AVAILABLE")
+    if adapter_id == "sde_wave02_v2" and (
+        manifest.timeframe != "4h" or manifest.timeframe_seconds != 14_400
+    ):
+        raise ValueError("SDE_REPLAY_DATASET_TIMEFRAME_MISMATCH")
     if not rows or any(int(b.get("open_time", b.get("timestamp"))) <=
                        int(a.get("open_time", a.get("timestamp"))) for a, b in zip(rows, rows[1:])):
         raise ValueError("REPLAY_DATA_NOT_STRICTLY_CHRONOLOGICAL")
