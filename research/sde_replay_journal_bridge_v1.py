@@ -34,6 +34,7 @@ def write_sde_wave02_events_to_journal_v1(
     writer: ReplayJournalWriterV1,
     expected_selected_count: int,
     expected_selection_manifest_sha256: str,
+    expected_split_id: str,
     market_ref: Mapping[str, Any] | None = None,
 ) -> dict[str, int]:
     """Normalize every selected SDE decision into exactly one Journal lifecycle.
@@ -53,6 +54,17 @@ def write_sde_wave02_events_to_journal_v1(
     _need(writer.gate_manifest == SDE_JOURNAL_GATE_MANIFEST_V1,
           "SDE_JOURNAL_GATE_MANIFEST_MISMATCH")
 
+    _need(isinstance(expected_split_id, str) and expected_split_id, "SDE_JOURNAL_SPLIT_ID_REQUIRED")
+    run_metadata = writer.records[0]["payload"].get("run_metadata", {})
+    _need(isinstance(run_metadata, Mapping), "SDE_JOURNAL_RUN_METADATA_REQUIRED")
+    dataset_digest = run_metadata.get("dataset_manifest_sha256")
+    _need(isinstance(dataset_digest, str) and len(dataset_digest) == 64, "SDE_JOURNAL_DATASET_MANIFEST_SHA_REQUIRED")
+    _need(run_metadata.get("evaluation_selection_manifest_sha256") == expected_selection_manifest_sha256, "SDE_JOURNAL_RUN_SELECTION_MANIFEST_MISMATCH")
+    _need(run_metadata.get("split_id") == expected_split_id, "SDE_JOURNAL_RUN_SPLIT_ID_MISMATCH")
+    split_policy = writer.run_manifest.get("split_exit_close_policy")
+    _need(isinstance(split_policy, Mapping) and split_policy.get("policy_id") == "ALLOW_EXIT_CANDLE_CLOSE_EQUAL_TO_SPLIT_END_V1" and split_policy.get("timeframe_seconds") == 14_400, "SDE_JOURNAL_OPTION_A_SPLIT_POLICY_REQUIRED")
+    policy_splits = split_policy.get("splits")
+    _need(isinstance(policy_splits, list) and any(isinstance(x, Mapping) and x.get("split_id") == expected_split_id for x in policy_splits), "SDE_JOURNAL_SPLIT_NOT_IN_OPTION_A_MANIFEST")
     grouped: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
     for event in events:
         _need(isinstance(event, Mapping), "SDE_JOURNAL_EVENT_NOT_OBJECT")
@@ -63,7 +75,6 @@ def write_sde_wave02_events_to_journal_v1(
     _need(len(grouped) == expected_selected_count, "SDE_JOURNAL_SELECTED_COVERAGE_MISMATCH")
     ordinals: list[int] = []
     summary = {"NO_TRADE": 0, "REJECTED": 0, "ENTERED": 0, "RESOLVED": 0, "CENSORED": 0}
-    completion_event_times: list[int] = []
 
     for occurrence_key, rows in grouped.items():
         first = rows[0]
@@ -93,7 +104,7 @@ def write_sde_wave02_events_to_journal_v1(
                   "SDE_JOURNAL_SELECTION_HASH_GROUP_MISMATCH")
             _need(event.get("gate_trace") == first.get("gate_trace"),
                   "SDE_JOURNAL_GATE_TRACE_GROUP_MISMATCH")
-            _need(event.get("split_id") == first.get("split_id"),
+            _need(event.get("split_id") == first.get("split_id") == expected_split_id,
                   "SDE_JOURNAL_SPLIT_GROUP_MISMATCH")
 
         trace = first.get("gate_trace")
@@ -108,7 +119,6 @@ def write_sde_wave02_events_to_journal_v1(
         _need(len(decision_events) == 1, "SDE_JOURNAL_DECISION_EVENT_CARDINALITY")
         decision = decision_events[0]
         decision_time = _epoch_ms(decision.get("event_time"), "SDE_JOURNAL_DECISION_TIME_INVALID")
-        completion_event_times.append(decision_time // 1000)
 
         common_source = {
             "adapter_id": "sde_wave02_v2",
@@ -200,7 +210,6 @@ def write_sde_wave02_events_to_journal_v1(
                     "costs_verified": terminal.get("costs_verified", False),
                 }
                 summary["RESOLVED"] += 1
-                completion_event_times.append(terminal["event_time"])
             else:
                 terminal = censored[0]
                 terminal_type = "CENSORED"
