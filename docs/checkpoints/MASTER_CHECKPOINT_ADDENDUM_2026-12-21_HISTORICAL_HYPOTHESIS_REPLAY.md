@@ -358,3 +358,23 @@ The validated code/test head is followed only by documentation commits; the late
 - Exact code/test head `8b582efd6b7067d2cf78760bd5bc3dae94208934` passed replay contract (51), independent Journal validator (47), full repository regression (2,294 passed, 1 skipped, 113 subtests), Dashboard Single Path and Browser Render Smoke.
 - Remaining distinct work: Range adapter occurrence wiring; canonical Journal writer / adapter-to-Journal mapping; structural opportunity ID taxonomy; later statistical screening/tournament connection. Do not label the entire historical replay system complete from this SDE slice.
 - PR #739 remains OPEN / DRAFT / UNMERGED. No merge, VPS deployment/write, orders, Paper/Live activation or capital action. 2025 sealed; ER64 not rerun.
+
+
+## 2026-12-22 — Append-only Replay Journal Writer v1 isolated slice accepted by exact-head CI
+
+- Created isolated Draft PR #740: `integration/replay-journal-writer-sde-v1-20261222`.
+- Implemented `research/historical_replay_journal_writer_v1.py`: exclusive file creation, append-only JSONL records, per-record canonical payload/hash-chain sealing, fsync, no overwrite, and no fabricated RUN_COMPLETED on interrupted runs.
+- Writer serializes explicit candidate observation, unresolved identity, ordered manifest gate results including NOT_EVALUATED reasons, decision finalization, optional entry schedule/record, and one terminal state. It derives terminal counters and calls the independent Validator before persisting RUN_COMPLETED.
+- Added six deterministic Writer tests, including complete `NO_TRADE → CLOSED_NO_ENTRY`, gate NOT_EVALUATED, Entry/Exit, overwrite protection, incomplete lifecycle and malformed identity.
+- Initial CI exposed a missing default candidate identity on RUN_STARTED; fixed in commit `23473ca37c2596de6d37a804b4240230e8139220`. Exact-head tests then passed.
+
+**Exact code/test head:** `23473ca37c2596de6d37a804b4240230e8139220`.
+- Validator + Writer: **53 passed**.
+- Shared replay contract: **51 passed**.
+- Full repository regression: **2,300 passed, 1 skipped, 113 subtests passed**.
+- Dashboard Single Path: PASS.
+- Browser Render Smoke: PASS.
+
+**Acceptance boundary:** Writer serialization/durability and structural validation are accepted as an isolated slice. SDE adapter-to-Writer integration is NOT complete: the adapter's source branches still need a frozen executable gate manifest and structured per-decision trace; legacy reason strings must not be used to infer gate statuses. Next priority is to add source-site SDE gate tracing and a bridge that maps every selected decision occurrence to exactly one Journal lifecycle while retaining the legacy strategy candidate ID only as provenance. Then run full SDE NO_TRADE through RESOLVED/CLOSED_NO_ENTRY/CENSORED accounting on one exact SHA. Range follows only after SDE passes.
+
+PR #740 remains OPEN / DRAFT / UNMERGED. PR #739 remains separately OPEN / DRAFT / UNMERGED. No merge, VPS/production deployment or writes, Paper/Live activation, orders, capital mutation, or 2025 access. Strategy predicates, thresholds, Mother, Confirmation and Risk Gate behavior remain unchanged.
