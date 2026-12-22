@@ -90,9 +90,7 @@ impl UpdateManifest {
 
     /// Verify downloaded bytes before any installer handoff.
     pub fn verify_bytes(&self, artifact: &[u8]) -> Result<(), UpdateError> {
-        if self.sha256.len() != 64
-            || !self.sha256.bytes().all(|byte| byte.is_ascii_hexdigit())
-        {
+        if self.sha256.len() != 64 || !self.sha256.bytes().all(|byte| byte.is_ascii_hexdigit()) {
             return Err(UpdateError::InvalidDigest);
         }
         let actual = format!("{:x}", Sha256::digest(artifact));
