@@ -219,7 +219,7 @@ def test_sde_censored_at_data_end_uses_same_ambiguous_reason_as_split_end(monkey
     assert not [e for e in events if e["event_type"] == "RESOLVED"]
 
 
-def test_sde_entry_outside_split_is_rejected_without_phantom_censored_trade(monkeypatch):
+def test_sde_decision_at_split_end_is_skipped_without_phantom_candidate(monkeypatch):
     from research.sde_blackbox_replay_adapter_v1 import build_sde_wave02_adapter
 
     rows = _sde_rows(100)
@@ -234,3 +234,76 @@ def test_sde_entry_outside_split_is_rejected_without_phantom_censored_trade(monk
 
     events = callback(rows, hypothesis, split)
     assert not [e for e in events if e["event_type"] in {"CANDIDATE", "ENTRY", "CENSORED"}]
+
+
+def _install_range_candidate(monkeypatch):
+    import research.blackbox_range_replay_adapter_v1 as module
+
+    candidate = SimpleNamespace(
+        state="RESEARCH_CANDIDATE", direction="LONG", reason_codes=(),
+        feature_snapshot={
+            "choppiness_14": 61.0,
+            "ema50_slope_atr_1h": 0.1,
+            "ema50_slope_atr_4h": 0.1,
+        },
+        entry_reference=100.0, stop_loss=99.0, take_profit=110.0,
+        family_id="range_mean_reversion",
+        family_version="hes-range-mean-reversion-v2.0.0-research",
+        policy_version="2.0.0-research",
+    )
+    monkeypatch.setattr(module, "evaluate_range_strategy", lambda **_: candidate)
+    monkeypatch.setattr(module, "diagnose_range_candidate", lambda *_: {
+        "status": "COMPLETE",
+        "checks": {
+            "range_classifier": {"status": "PASS"},
+            "trend_strength": {"status": "PASS"},
+            "higher_timeframe_directional_pressure": {"status": "PASS"},
+        },
+    })
+
+
+def _run_range_censored_fixture(monkeypatch, rows15, split_end):
+    from research.blackbox_range_replay_adapter_v1 import build_blackbox_range_v2_adapter
+
+    base = rows15[0]["open_time"]
+    _install_range_candidate(monkeypatch)
+    callback = build_blackbox_range_v2_adapter(
+        bars_1h_rows=_range_htf_rows(base, "1h", 3600),
+        bars_4h_rows=_range_htf_rows(base, "4h", 14400),
+    )
+    hypothesis = {
+        "hypothesis_id": "FIXTURE-RANGE-CENSORED",
+        "adapter_id": "blackbox_range_v2",
+        "definition": {
+            "regime": "RANGE", "feature": "choppiness_14", "bucket": "Q4",
+            "quantile_cutoffs_frozen_on_discovery_window": [40.0, 50.0, 60.0],
+        },
+    }
+    return callback(rows15, hypothesis, SimpleNamespace(end_open_time_exclusive=split_end))
+
+
+def test_range_censored_at_split_end_does_not_consume_next_split_rows(monkeypatch):
+    base = 1_700_000_000
+    rows15 = _range_rows15(base, 230)
+    split_end = base + 223 * 900
+    events = _run_range_censored_fixture(monkeypatch, rows15, split_end)
+
+    censored = [e for e in events if e["event_type"] == "CENSORED"]
+    assert len(censored) == 1
+    assert censored[0]["exit_reason"] == "INSUFFICIENT_FUTURE_BARS"
+    assert censored[0]["event_time"] == base + 222 * 900
+    assert not [e for e in events if e["event_type"] == "RESOLVED"]
+
+
+def test_range_censored_at_data_end_is_indistinguishable_in_current_journal(monkeypatch):
+    base = 1_700_000_000
+    rows15 = _range_rows15(base, 223)
+    # Split extends beyond available rows: the only boundary is data exhaustion.
+    split_end = base + 230 * 900
+    events = _run_range_censored_fixture(monkeypatch, rows15, split_end)
+
+    censored = [e for e in events if e["event_type"] == "CENSORED"]
+    assert len(censored) == 1
+    assert censored[0]["exit_reason"] == "INSUFFICIENT_FUTURE_BARS"
+    assert censored[0]["event_time"] == base + 222 * 900
+    assert not [e for e in events if e["event_type"] == "RESOLVED"]
