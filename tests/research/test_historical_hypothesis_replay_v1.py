@@ -130,6 +130,7 @@ def test_replay_logs_no_trade_and_is_idempotent(tmp_path):
         output_dir=tmp_path / "runs",
     )
     assert first["event_counts"] == {"CANDIDATE": 1, "NO_TRADE": 1, "REJECTED": 1}
+    assert first["split_exit_close_policy"] == "ALLOW_EXIT_CANDLE_CLOSE_EQUAL_TO_SPLIT_END_V1"
     assert second["idempotent_replay"] is True
     assert adapter_calls == [1]
     ledger_path = tmp_path / "runs" / f"{first['run_id']}.events.jsonl"
