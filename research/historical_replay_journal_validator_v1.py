@@ -477,3 +477,40 @@ def evaluation_ordinal_map_v1(selected_decision_candle_ids: Sequence[str]) -> di
              "JOURNAL_SELECTION_CANDLE_ID_INVALID")
     _require(len(set(ids)) == len(ids), "JOURNAL_SELECTION_DUPLICATE_CANDLE_ID")
     return {candle_id: ordinal for ordinal, candle_id in enumerate(ids)}
+
+
+def validate_split_decision_rows_v1(
+    *, selected_decision_open_times: Sequence[int],
+    split_start_open_time_inclusive: int, split_end_open_time_exclusive: int,
+    timeframe_seconds: int,
+) -> tuple[int, ...]:
+    """Validate exact selected decision rows before ordinal assignment.
+
+    A decision is eligible only when its candle opens inside the split and its
+    close is strictly before the exclusive split end. This matches both current
+    adapters' decision-close boundary check; callers must apply stride first
+    (Range) and preserve chronological split order (SDE).
+    """
+    _require(isinstance(selected_decision_open_times, Sequence)
+             and not isinstance(selected_decision_open_times, (str, bytes))
+             and bool(selected_decision_open_times), "JOURNAL_SELECTION_ROWS_REQUIRED")
+    _require(_is_int(split_start_open_time_inclusive) and split_start_open_time_inclusive >= 0,
+             "JOURNAL_SELECTION_SPLIT_START_INVALID")
+    _require(_is_int(split_end_open_time_exclusive)
+             and split_end_open_time_exclusive > split_start_open_time_inclusive,
+             "JOURNAL_SELECTION_SPLIT_END_INVALID")
+    _require(_is_int(timeframe_seconds) and timeframe_seconds > 0,
+             "JOURNAL_SELECTION_TIMEFRAME_SECONDS_INVALID")
+    stamps = tuple(selected_decision_open_times)
+    _require(all(_is_int(stamp) and stamp >= 0 for stamp in stamps),
+             "JOURNAL_SELECTION_CANDLE_TIME_INVALID")
+    _require(all(a < b for a, b in zip(stamps, stamps[1:])),
+             "JOURNAL_SELECTION_CANDLE_ORDER_INVALID")
+    _require(all(
+        split_start_open_time_inclusive <= stamp
+        and stamp + timeframe_seconds < split_end_open_time_exclusive
+        for stamp in stamps
+    ), "JOURNAL_SELECTION_DECISION_CLOSE_OUTSIDE_SPLIT")
+    _require(all((b - a) % timeframe_seconds == 0 for a, b in zip(stamps, stamps[1:])),
+             "JOURNAL_SELECTION_CANDLE_CADENCE_INVALID")
+    return tuple(range(len(stamps)))
