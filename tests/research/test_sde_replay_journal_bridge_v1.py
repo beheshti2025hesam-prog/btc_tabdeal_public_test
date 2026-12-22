@@ -120,8 +120,8 @@ def _events():
     # The exit candle opens before split end and closes exactly at split end:
     # approved Option A ownership.
     resolved = {
-        "event_type": "RESOLVED", "event_time": trade_open + 2 * TF,
-        "exit_time": trade_open + 3 * TF,
+        "event_type": "RESOLVED", "event_time": trade_open + TF,
+        "exit_time": trade_open + 2 * TF,
         "candidate_event_id": "legacy-strategy-candidate-17",
         "exit_reason": "TARGET", "exit_price": 102.0, "gross_r": 2.0,
         "costs_verified": False, "hypothesis_id": "BULL-VOLATILITY-01",
