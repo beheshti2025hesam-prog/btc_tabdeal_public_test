@@ -102,3 +102,11 @@ RUN_COMPLETED terminal_counts is derived from journal lifecycle records and chec
 ## Replay Journal utility CI acceptance — 2026-12-22
 
 The structural validator and pure occurrence-key helper are covered by 28 passing tests. Full repository regression passed (2,260 passed, 1 skipped, 113 subtests); shared replay contract, dashboard single-path, and browser-render workflows also passed. These checks validate structural accounting and helper determinism only. No adapter integration, strategy behavior, execution authority, or capital action is authorized by this result.
+
+
+### 2026-12-22 — Evaluation selection manifest contract
+- Added pure, research-only `build_evaluation_selection_manifest_v1` and `evaluation_ordinal_map_v1` helpers to the independent Journal validator module.
+- Manifest binds dataset-manifest digest, split ID and half-open boundaries, timeframe/cadence, full selection policy, selected row count, and ordered decision-candle-ID digest. Ordinals are zero-based over the full selected sequence before downstream filtering; duplicate IDs and missing/invalid source selection fail closed.
+- Range ordinal domain is post-stride split rows; SDE ordinal domain is chronological split rows. Both adapters currently skip decisions at/after the exclusive split end, so boundary filtering must be frozen before any future wiring.
+- Tests cover deterministic output, digest sensitivity to dataset/split/timeframe/stride/order/count, duplicate-ID rejection, pre-filter ordinal assignment, and missing-input rejection.
+- Not wired into adapters or runner; no strategy/runtime behavior changed. Exact-manifest repeatability only; no claim of stability across changed data/splits/policies. PR #739 remains Draft/Open/Unmerged; no deployment, activation, orders, or Paper/Live. 2025 remains sealed.
