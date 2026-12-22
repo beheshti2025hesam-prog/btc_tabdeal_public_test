@@ -184,3 +184,46 @@ The following remain out of scope and unchanged:
 10. Define identity-status cardinality and malformed-candidate behavior.
 
 **Conclusion:** Source inspection is complete for the current shared runner, Range adapter/engine/diagnostic path, and SDE adapter/evaluator/regime path at the stated SHA. The mapping records actual behavior and gaps; it is not evidence that the Journal v1 contract is fully implementable without resolving the ten items above.
+
+
+## 8. Contract resolution ledger — follow-up pass (2026-12-22)
+
+This ledger separates what source inspection can safely freeze from decisions that require additional source evidence or a new journal-only schema contract. "Resolved" means a journal representation can be specified without changing the current strategy behavior; it does not mean the existing adapters already emit that representation.
+
+| # | Previously open item | Current disposition | Safe contract / remaining evidence |
+|---:|---|---|---|
+| 1 | Per-run gate IDs/order | PARTIALLY RESOLVED | Range engine first-failure order and adapter post-engine order are mapped in §3. SDE regime/signal/candidate/overlap/outcome branches are mapped in §4. These are source inventories, not yet a frozen executable manifest: preconditions, diagnostic-only checks, and policy gates must remain distinct. No manifest is emitted by either adapter. |
+| 2 | Pre-candidate occurrence identity | DESIGN RESOLVED; SOURCE IMPLEMENTATION GAP | Use a run-scoped occurrence key derived from `run_id + adapter_id/version + decision candle identity + evaluation ordinal`. Range decision candle identity is the 15m source candle; SDE decision candle identity is the 4h source candle. The source row order is strictly chronological and unique in the shared runner, so the ordinal can be the zero-based index in the selected split rows. This key is an occurrence ID only; it is not a structural opportunity ID. Adapters currently omit candidate_event_id on most NO_TRADE/REJECTED/DATA_EXCLUDED events, so journal emission still needs a research-only adapter wrapper or event normalization layer. |
+| 3 | Structural anchor sets per family | UNRESOLVED | Neither adapter emits typed, role-labelled structural anchors sufficient to construct `market_structure_id`. Feature snapshots/window hashes are not substitutes for typed anchors. Keep identity status UNRESOLVED; do not mint partial IDs. |
+| 4 | Cross-adapter structure equivalence | UNRESOLVED | No canonical structure taxonomy or anchor equivalence rule exists across Range and SDE. Identical timestamps/symbols are not evidence of the same market structure. |
+| 5 | Decimal canonicalization/raw source preservation | UNRESOLVED | Range adapter converts OHLCV to binary float; SDE evaluator also consumes float values. No lossless original numeric lexeme is retained in these paths. Validator may validate decimal strings when a schema field explicitly declares one, but must not stringify floats or invent raw precision. |
+| 6 | Timestamp normalization | PARTIALLY RESOLVED | Source adapters use integer epoch seconds. Multiplication by 1,000 is lossless for these integer-second values; preserve original seconds and source-unit metadata beside UTC epoch milliseconds. This does not settle source precision beyond seconds or split boundary interpretation. |
+| 7 | Split interval convention | PARTIALLY RESOLVED | Shared runner and SDE adapter use an exclusive split end for their internal comparisons; Range compares its decision-close instant against the split end. Existing artifact manifests and Range open-time/close-time boundary compatibility still require fixture-level verification. Do not generalize half-open semantics to every historical artifact yet. |
+| 8 | Legacy event to Journal disposition/lifecycle | UNRESOLVED | Legacy `NO_TRADE`, `REJECTED`, `CANDIDATE`, `ENTRY`, `RESOLVED`, `CENSORED`, and `DATA_EXCLUDED` do not carry enough information in all branches to infer the complete decision/lifecycle state. The wrapper must emit explicit decision and terminal records; never map from reason text alone. |
+| 9 | Per-gate evidence minimums | PARTIALLY RESOLVED | Every gate row must carry stable reason-code and evidence-reference arrays; `NOT_EVALUATED` requires a non-empty `not_evaluated_reason`; `NOT_APPLICABLE` requires a stable reason code. Source-level evidence sufficiency is still gate-specific and not certifiable from the current adapter events alone. |
+| 10 | Identity cardinality/malformed identity | PARTIALLY RESOLVED | The independent validator now requires one unresolved-identity record for an observed candidate marked UNRESOLVED, rejects partial structural IDs, and enforces one decision and one terminal lifecycle record. Resolved-ID canonical payload equality, digest recomputation and collision checks remain pending until anchor payload schemas are frozen. |
+
+### 8.1 Occurrence-key contract (journal-only; not strategy identity)
+
+For each source evaluation row, define:
+
+`source_occurrence_key = SHA256(canonical_json({run_id, adapter_id, adapter_version, decision_candle_id, evaluation_ordinal}))`
+
+- `decision_candle_id` is `(venue, market_type, symbol, timeframe, open_time_ms)` using the actual source candle identity.
+- `evaluation_ordinal` is the zero-based position of that row in the strictly chronological selected split rows.
+- `candidate_event_id` is version-prefixed and derived from this occurrence key.
+- The occurrence key is assigned before motif, signal, diagnostic, geometry, overlap or outcome branches so rejected and NO_TRADE observations remain countable.
+- It must not contain hypothesis outcome, stop/target result, exit time, PnL, or future candles.
+- It is scoped to one run; it is not a cross-run or cross-adapter deduplication key.
+
+This is a journal identity convention only. It does not alter which rows are evaluated, any gate predicate, or the emitted trading decision.
+
+### 8.2 Time representation rule
+
+Where the source is integer epoch seconds, `event_time_ms = source_epoch_seconds * 1000` is exact and reversible. Journal provenance must retain `source_timestamp_value`, `source_timestamp_unit=epoch_seconds`, source timeframe, and the specific candle open/close convention used by that event. No sub-second precision may be inferred.
+
+### 8.3 Validator implementation boundary
+
+The validator may enforce only frozen structural rules: envelope shape, sequence and record-time monotonicity, hash-chain integrity, gate-manifest coverage/order/version, identity status cardinality, decision/entry/terminal cardinality, and RUN_COMPLETED reconciliation. It must not re-run signal functions, derive structural anchors, infer missing gate outcomes, or certify data quality from hashes alone.
+
+The schema clarification in `HES_REPLAY_JOURNAL_SCHEMA_V1_2026-12-22.md` makes pre-entry censoring terminal but explicitly non-entered; `entered_count` is derived from `ENTRY_RECORDED`, not from a CENSORED terminal.
