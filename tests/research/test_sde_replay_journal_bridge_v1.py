@@ -190,3 +190,110 @@ def test_sde_bridge_requires_manifest_bound_selection_hash(tmp_path):
         )
     assert [r["record_type"] for r in writer.records] == ["RUN_STARTED"]
     writer.close()
+
+
+def test_real_sde_adapter_to_writer_bridge_covers_each_selected_decision(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from research import sde_wave02_evaluator_v2 as sde
+    import research.sde_blackbox_replay_adapter_v1 as adapter_module
+    from research.sde_blackbox_replay_adapter_v1 import build_sde_wave02_adapter
+
+    base = 1_609_459_200
+    rows = [{
+        "open_time": base + i * TF, "closed": True,
+        "open": 100.0, "high": 100.5, "low": 99.5, "close": 100.0,
+        "quote_volume": 1000.0, "volume": 10.0,
+    } for i in range(100)]
+    rows[62]["high"] = 102.0
+
+    monkeypatch.setattr(
+        adapter_module, "CausalRegimeLabelerV2",
+        lambda **_: SimpleNamespace(label=lambda values: [
+            SimpleNamespace(label="RANGE") for _ in values
+        ]),
+    )
+    monkeypatch.setattr(sde, "wilder_atr", lambda values: [1.0] * len(values))
+    monkeypatch.setattr(
+        sde, "range_signal",
+        lambda values, t, regime, atr: (
+            ({"fixture_signal": True}, None) if t == 61 else (None, "FIXTURE_NO_SIGNAL")
+        ),
+    )
+
+    def candidate_for(hid, signal, t, context, split_end_index):
+        return ({
+            "candidate_event_id": "legacy-real-adapter-candidate",
+            "direction": "LONG", "entry": 100.0,
+            "stop_loss": 99.0, "take_profit": 101.0,
+            "entry_timestamp": sde.ts(context[t + 1]),
+        }, None)
+
+    monkeypatch.setattr(sde, "candidate_for", candidate_for)
+    selected = rows[60:64]
+    split_end = rows[65]["open_time"]
+    split = SimpleNamespace(
+        split_id=SPLIT_ID,
+        start_open_time=selected[0]["open_time"],
+        end_open_time_exclusive=split_end,
+    )
+    selection_policy = {
+        "selection_mode": "ALL_CHRONOLOGICAL_SPLIT_ROWS_AFTER_DECISION_CLOSE_FILTER",
+        "decision_timeframe": "4h", "stride_bars": 1,
+        "ordinal_order": "CHRONOLOGICAL",
+        "ordinal_scope": "BEFORE_REGIME_SIGNAL_CANDIDATE_OR_OUTCOME_FILTERING",
+        "decision_candle_id": "SOURCE_OPEN_TIME_EPOCH_SECONDS",
+        "decision_close_policy": "STRICTLY_BEFORE_SPLIT_END",
+    }
+    hypothesis = {
+        "adapter_id": "sde_wave02_v2",
+        "definition": {"sde_hypothesis_id": "RANGE-VOLUME-PROFILE-01"},
+        "_replay_context": {
+            "run_id": RUN_ID,
+            "dataset_manifest_sha256": DATASET_SHA,
+            "selection_policy": selection_policy,
+        },
+    }
+    adapter = build_sde_wave02_adapter(authorized_context_rows=rows)
+    events = adapter(selected, hypothesis, split)
+    assert events
+    selection_sha = events[0]["evaluation_selection_manifest_sha256"]
+    assert len({e["decision_candle_id"] for e in events}) == 4
+
+    policy = {
+        "policy_id": "ALLOW_EXIT_CANDLE_CLOSE_EQUAL_TO_SPLIT_END_V1",
+        "timeframe_seconds": TF,
+        "splits": [{
+            "split_id": SPLIT_ID,
+            "start_open_time_inclusive_ms": selected[0]["open_time"] * 1000,
+            "end_open_time_exclusive_ms": split_end * 1000,
+        }],
+    }
+    writer = ReplayJournalWriterV1(
+        path=tmp_path / "real-sde.jsonl", run_id=RUN_ID,
+        gate_manifest=SDE_JOURNAL_GATE_MANIFEST_V1,
+        run_metadata={
+            "dataset_manifest_sha256": DATASET_SHA,
+            "evaluation_selection_manifest_sha256": selection_sha,
+            "split_id": SPLIT_ID,
+        },
+        split_exit_close_policy=policy,
+        clock_ms=lambda: 1_800_000_000_000,
+    )
+    summary = write_sde_wave02_events_to_journal_v1(
+        events=events, writer=writer, expected_selected_count=4,
+        expected_selection_manifest_sha256=selection_sha,
+        expected_split_id=SPLIT_ID,
+    )
+    result = writer.complete(event_time_ms=split_end * 1000)
+    writer.close()
+
+    assert summary == {
+        "selected_decisions": 4, "no_trade": 3, "rejected": 0,
+        "entered": 1, "resolved": 1, "censored": 0,
+    }
+    assert result["valid"] is True
+    assert result["candidate_count"] == 4
+    assert result["entered_count"] == 1
+    assert result["terminal_counts"]["CLOSED_NO_ENTRY"] == 3
+    assert result["terminal_counts"]["EXIT_RESOLVED"] == 1
