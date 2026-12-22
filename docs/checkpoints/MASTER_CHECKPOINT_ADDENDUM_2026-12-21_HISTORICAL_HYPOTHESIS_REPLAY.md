@@ -378,3 +378,18 @@ The validated code/test head is followed only by documentation commits; the late
 **Acceptance boundary:** Writer serialization/durability and structural validation are accepted as an isolated slice. SDE adapter-to-Writer integration is NOT complete: the adapter's source branches still need a frozen executable gate manifest and structured per-decision trace; legacy reason strings must not be used to infer gate statuses. Next priority is to add source-site SDE gate tracing and a bridge that maps every selected decision occurrence to exactly one Journal lifecycle while retaining the legacy strategy candidate ID only as provenance. Then run full SDE NO_TRADE through RESOLVED/CLOSED_NO_ENTRY/CENSORED accounting on one exact SHA. Range follows only after SDE passes.
 
 PR #740 remains OPEN / DRAFT / UNMERGED. PR #739 remains separately OPEN / DRAFT / UNMERGED. No merge, VPS/production deployment or writes, Paper/Live activation, orders, capital mutation, or 2025 access. Strategy predicates, thresholds, Mother, Confirmation and Risk Gate behavior remain unchanged.
+
+
+## 2026-12-22 — SDE Wave02 → Journal Writer integration slice accepted on exact SHA
+
+- Added a seven-gate, versioned per-decision source trace at the actual SDE adapter branch sites. Every selected decision, including NO_TRADE, receives a complete ordered trace; downstream gates are explicit NOT_EVALUATED with the upstream stop reason.
+- Added the SDE legacy-event bridge. It recomputes occurrence keys, checks contiguous ordinals and selection-manifest consistency, retains legacy strategy candidate IDs only as provenance, and emits one Journal candidate lifecycle for every selected decision.
+- Added a one-split SDE Journal orchestrator that takes only caller-supplied authorized context/split rows, binds dataset/selection/split/Option A manifests, writes append-only JSONL, and persists RUN_COMPLETED only after independent Validator acceptance.
+- Terminal mapping is conservative: NO_TRADE/REJECTED → CLOSED_NO_ENTRY; Entry + RESOLVED → EXIT_RESOLVED; post-entry censor → CENSORED_POST_ENTRY. The existing conflated SDE split/data-end censor reason is represented as OTHER and preserved verbatim; no cause is invented.
+- Structural IDs remain UNRESOLVED. SDE float prices are preserved as floats with an explicit raw-decimal-lexeme-unavailable marker. No structural opportunity ID or cross-family equivalence is inferred.
+- Exact code/test SHA: `47e8f2fed09188fa9c3cf97861cc4c5d8d88ce97`.
+- Independent Validator + Writer + bridge/orchestrator: **59 passed**; shared replay contract: **52 passed**; full repository: **2,307 passed, 1 skipped, 113 subtests passed**; Dashboard Single Path PASS; Browser Render Smoke PASS.
+
+**Acceptance boundary:** SDE integration contract and synthetic end-to-end Journal lifecycle are accepted. A full authorized historical SDE development split has NOT yet been run through the new Writer. Next priority is one controlled development-split execution, independent persisted-Journal audit, and exact reconciliation against the existing SDE replay event ledger/report. Range follows only after this evidence review. No strategy predicate, threshold, signal, cooldown, Mother, Confirmation, Risk Gate, or execution policy changed.
+
+PR #740 remains OPEN / DRAFT / UNMERGED. PR #739 remains separately OPEN / DRAFT / UNMERGED. No merge, deployment, VPS writes, Paper/Live activation, orders, capital mutation, or 2025 access.
