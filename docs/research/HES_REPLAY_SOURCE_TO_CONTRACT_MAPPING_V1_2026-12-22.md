@@ -243,3 +243,10 @@ Implementation commit: `7c476ec8053c79071c19c1af4c197b256b5fe960`; focused test 
 The independent validator derives six mutually exclusive terminal buckets from candidate lifecycle rows: EXIT_RESOLVED, pre-entry/post-entry CENSORED, CLOSED_NO_ENTRY, and pre-entry/post-entry ERROR. It requires exact equality with RUN_COMPLETED.payload.terminal_counts and verifies that the bucket sum equals finalized candidate count. Entry count remains derived only from ENTRY_RECORDED. Synthetic tests cover incorrect aggregate declarations and separate censor/error timing.
 
 This is a reporting/integrity contract. It does not infer adapter semantics, modify strategy logic, or emit new events. The run manifest and source mapping remain research-only; CI must pass on the exact final commit before this slice is considered verified.
+
+
+## 8.6 Candidate occurrence-key helper — implemented as a pure utility (2026-12-22)
+
+`candidate_occurrence_key_v1` now computes SHA-256 over canonical JSON containing exactly: `run_id`, `adapter_id`, `adapter_version`, `decision_candle_id`, and zero-based `evaluation_ordinal`. It rejects blank/whitespace-padded string components, negative ordinals, and booleans masquerading as integers. The API has no hypothesis, motif, signal, entry, outcome, PnL, or future-candle parameters by design.
+
+The intended source contract remains: Range decision candle ID is the source 15m candle; SDE Wave02 decision candle ID is the source 4h candle; ordinal is the zero-based position in the selected chronological split rows. The caller must assign it before any motif/signal/diagnostic/outcome branch can discard the observation. The helper does not itself enumerate source rows and is not yet wired into either adapter. It creates occurrence identity only, never market_structure_id or structural_opportunity_id. CI must pass before the helper is accepted.
