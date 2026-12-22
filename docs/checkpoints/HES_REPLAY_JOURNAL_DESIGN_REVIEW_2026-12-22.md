@@ -35,6 +35,23 @@ This review is not represented as an independent reviewer sign-off. An independe
 9. **Gate evidence availability:** For every gate, identify the minimum reconstructable evidence fields actually emitted today versus missing. Missing evidence must be marked unavailable, not fabricated.
 10. **Identity status cardinality:** Define behavior when market_structure_id resolves but structural_opportunity_id does not, and when candidate facts are malformed. Candidate occurrence journaling must remain possible even when either structural ID is unresolved.
 
+
+## Source-level observations at reviewed HEAD
+
+The following are direct code observations, not assumptions about intended behavior:
+
+1. **Replay event vocabulary is currently coarse.** The shared runner accepts WINDOW_EVALUATED, NO_TRADE, REJECTED, CANDIDATE, ENTRY, RESOLVED, CENSORED and DATA_EXCLUDED. It does not currently emit per-gate GATE_EVALUATED records or a DECISION_FINALIZED record. Its event chain provides run-local sequence/event IDs and a previous-event hash, but is not yet the richer gate-complete Journal contract.
+2. **Range candidate identity is hypothesis/window dependent.** The Range adapter builds candidate_event_id from hypothesis_id, observed_at and input_window_sha256. This is suitable neither as a cross-hypothesis opportunity identity nor as an adapter-independent structural identity. It should remain legacy occurrence provenance until a later authorized migration; do not silently reinterpret old IDs.
+3. **SDE candidate identity is adapter-produced.** SDE forwards candidate_event_id from candidate_for and includes hypothesis_id in event payloads. The source of candidate_for's ID and its stability across hypotheses must be traced before defining a cross-run occurrence key.
+4. **Range has several pre-candidate dispositions.** Observed branches include insufficient causal warmup, diagnostic incomplete/data excluded, motif not satisfied, engine no candidate, Spot SHORT rejection, next-open/split exclusion, overlap exclusion, and invalid next-open geometry. Some branches have no candidate_event_id because the candidate identity is currently generated only after these checks.
+5. **SDE has several pre-candidate dispositions.** Observed branches include signal warmup/ATR unavailable, regime mismatch/no signal, candidate_for rejection, overlap exclusion and invalid risk geometry. These too can occur before a candidate_event_id is available.
+6. **Censor cause is currently ambiguous in SDE.** The current adapter emits SPLIT_OR_DATA_END_BEFORE_RESOLUTION as one reason. Journal v1's separate SPLIT_BOUNDARY and DATA_END values require an authorized-data-aware determination; do not infer cause from the combined legacy reason.
+7. **Range event payload contains useful but incomplete provenance.** Candidate and entry rows carry prices and input_window_sha256; the resolved/censored row carries outcome_window_sha256. The candidate ID itself is generated from hypothesis and input-window hash. Structural anchor fields are not yet consistently present on the emitted candidate row.
+8. **SDE event payload contains decision_window_sha256 and outcome_window_sha256**, but the candidate row does not by itself establish a shared, typed anchor schema across the SDE families.
+9. **Gate completeness cannot be retrofitted from reason_code alone.** A terminal reason does not prove which preceding gates passed or which later gates were skipped. Existing adapter diagnostics may expose sub-check statuses, but exact gate IDs, order, versions and evidence need a dedicated extraction pass.
+
+These observations mean the next safe implementation unit is not an adapter patch. It is a read-only source-to-contract mapping: exact existing branch/gate inventory, event lifecycle mapping, and provenance/anchor availability. Only after that mapping and independent review should a standalone validator be implemented.
+
 ## Required validator design properties
 
 - Pure functions; no network, exchange access, filesystem mutation, or strategy imports.
