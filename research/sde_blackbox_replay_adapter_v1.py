@@ -362,6 +362,7 @@ def build_sde_wave02_adapter(
                 "stop_loss": stop, "take_profit": target,
                 "hypothesis_id": hid,
                 "decision_window_sha256": decision_window_sha,
+                "gate_trace": gate_trace, "split_id": getattr(split, "split_id", None),
                 **occurrence,
             })
             if resolved is None:
