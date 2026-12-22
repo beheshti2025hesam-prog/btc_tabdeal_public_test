@@ -334,3 +334,16 @@ Validated code/test revision: 01bfb5d2be31b77e02b7a28e5feaa5647dffd75b; source-a
 - Dashboard Single Path: PASS (PR run 51091860246).
 - Native OHLCV Browser Render Smoke was still in progress at the time of this checkpoint update; do not infer success until its run concludes.
 - These tests ran against code/test head `35d33627a05b6115d72c542574503876c5d8374c`. Subsequent `a358a9f13b635f242e9813d801de1d01eccf283a` changed only the source-to-contract documentation. Latest PR head remains Draft/Open/Unmerged.
+
+
+### Final Option A CI closure — 2026-12-22
+
+All five workflows for code/test head `35d33627a05b6115d72c542574503876c5d8374c` completed successfully:
+- Independent Replay Journal Validator: **47 passed**.
+- Shared historical hypothesis replay contract: **50 passed**.
+- Full repository regression: **2,293 passed, 1 skipped, 113 subtests passed**.
+- Native OHLCV Dashboard Single Path: PASS.
+- Native OHLCV Browser Render Smoke: PASS, including 15m/1m chart rendering, Mother multilingual selector/locales, desktop/mobile visual-first checks and screenshot evidence.
+- Workflow IDs: validator `51091860562` (push `51091840754`), replay `51091860512`, full regression `51091860624`, dashboard `51091860246`, browser `51091860263`.
+
+The validated code/test head is followed only by documentation commits; the latest PR branch head is recorded separately in GitHub. This is test acceptance of the Option A boundary contract and validator fixtures, not a merge/deployment or strategy-performance approval.
