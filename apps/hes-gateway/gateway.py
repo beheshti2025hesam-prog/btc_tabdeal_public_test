@@ -15,7 +15,8 @@ from urllib.parse import parse_qsl, urlsplit
 DEFAULT_SOCKET_PATH = "/run/hes-gateway/ingress.sock"
 UPSTREAM_HOST, UPSTREAM_PORT = "127.0.0.1", 8765
 SESSION_COOKIE = "hes_gateway_session"
-SESSION_TTL = 365 * 24 * 60 * 60
+SESSION_TTL = 8 * 60 * 60
+SESSION_MAX_LIFETIME = 12 * 60 * 60
 MAX_BODY, MAX_RESPONSE = 64 * 1024, 12 * 1024 * 1024
 STATIC_GET = {
     "/", "/static/dashboard.css", "/static/dashboard-visual-first.css",
@@ -149,7 +150,21 @@ def _host_origin_reason(handler, expected):
     if not forwarded_host or not hmac.compare_digest(forwarded_host.casefold(), expected.casefold()): return "forwarded_host_mismatch"
     origin = origin_headers[0] if origin_headers else None
     fetch_site = handler.headers.get("Sec-Fetch-Site", "")
-    if origin:
+    if origin == "null":
+        # Android WebView may serialize a same-origin form POST with an opaque
+        # Origin. Accept only Fetch Metadata plus the exact public HTTPS Referer.
+        if fetch_site != "same-origin":
+            return "origin_null_without_same_origin_metadata"
+        referer = handler.headers.get("Referer", "")
+        try: parsed_ref = urlsplit(referer)
+        except ValueError: return "referer_malformed"
+        if (parsed_ref.scheme != "https"
+                or parsed_ref.netloc.casefold() != expected.casefold()
+                or parsed_ref.username or parsed_ref.password
+                or parsed_ref.path not in {"", "/", "/_hes/login"}
+                or parsed_ref.query or parsed_ref.fragment):
+            return "origin_null_referer_mismatch"
+    elif origin:
         try: parsed = urlsplit(origin)
         except ValueError: return "origin_malformed"
         if parsed.scheme != "https" or parsed.netloc.casefold() != expected.casefold(): return "origin_mismatch"
@@ -256,11 +271,13 @@ def _session_valid(token):
     try:
         with _session_db() as conn:
             row = conn.execute(
-                "SELECT expires_at, password_fingerprint FROM device_sessions WHERE token_hash=?", (key,)
+                "SELECT created_at, expires_at, password_fingerprint FROM device_sessions WHERE token_hash=?", (key,)
             ).fetchone()
             fingerprint = _password_fingerprint()
-            if (row is None or int(row[0]) <= now or not fingerprint
-                    or not hmac.compare_digest(str(row[1]), fingerprint)):
+            if (row is None or int(row[1]) <= now
+                    or now - int(row[0]) >= SESSION_MAX_LIFETIME
+                    or not fingerprint
+                    or not hmac.compare_digest(str(row[2]), fingerprint)):
                 conn.execute("DELETE FROM device_sessions WHERE token_hash=?", (key,))
                 with LOCK:
                     REQUEST_EVENTS.pop(key, None)
