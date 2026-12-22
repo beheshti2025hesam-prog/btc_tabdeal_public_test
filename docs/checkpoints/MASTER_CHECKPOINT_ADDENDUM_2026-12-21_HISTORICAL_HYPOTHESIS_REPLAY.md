@@ -235,3 +235,14 @@ The first CI attempt for the new manifest-mismatch test correctly exposed a fixt
 - RUN_COMPLETED must report the exact derived map; sum of buckets must equal finalized candidates. entered_count remains derived solely from ENTRY_RECORDED.
 - No strategy, adapter, runtime, or market data behavior changed. No adapter event emission added.
 - Next: exact-head CI; after green, proceed to deterministic occurrence-key helper and synthetic tests. PR #739 remains Draft/Open/Unmerged; no merge, deployment, orders, Paper/Live, or capital actions; 2025 remains sealed.
+
+
+## Candidate occurrence-key utility — 2026-12-22
+
+- Implementation commit: `9424617cbe7aae7531656f5569b950fa6e59d1ed`.
+- Test commit: `01bfb5d2be31b77e02b7a28e5feaa5647dffd75b`.
+- Helper hashes exactly run_id, adapter_id, adapter_version, decision_candle_id, and nonnegative zero-based evaluation_ordinal.
+- Tests cover deterministic repeatability, sensitivity to every component, and invalid values including bool-as-int.
+- Range decision candle = source 15m candle; SDE Wave02 = source 4h candle; ordinal = zero-based selected chronological split-row index, assigned before filtering branches.
+- Pure helper only; not wired into adapters and does not mint structural opportunity IDs. No strategy, adapter, execution, or market-data behavior changed. CI pending.
+- Continue to hold all safety boundaries: PR #739 Draft/Open/Unmerged; no merge/deploy/orders/Paper/Live; 2025 sealed.
