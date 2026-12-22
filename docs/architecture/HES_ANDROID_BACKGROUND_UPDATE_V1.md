@@ -52,3 +52,14 @@ The Android ARM64 client must discover and download approved HES APK updates in 
 - Preserve the current dashboard appearance and all existing client security boundaries.
 - Do not change VPS services, Tailscale Serve/Funnel state, gateway deployment, trading processes, order routes, Risk Gate, or live trading.
 - A successful CI build is not equivalent to real-device acceptance.
+
+## Ed25519 manifest-authentication implementation boundary
+
+The Rust client now has a pure verification primitive for a `SignedUpdateManifest` envelope:
+- `manifest` contains the typed update metadata.
+- `signature_hex` is an Ed25519 signature encoded as 128 hexadecimal characters.
+- The signature covers the deterministic `serde_json` serialization of the typed `UpdateManifest` struct (field order is the Rust struct declaration order).
+- Verification uses a 32-byte public key supplied by the caller; the key must be pinned in reviewed application configuration and must never be accepted from the downloaded envelope.
+- The signed metadata must be verified before validating or acting on its version, URL, or SHA-256 fields.
+
+This is a tested cryptographic primitive, not yet a complete update channel. The production public key and release origin are intentionally unset pending owner-controlled key generation and release infrastructure. No private key belongs in Git, CI logs, or APK contents. The Android app does not yet fetch this envelope, schedule downloads, verify the installed APK signing certificate, or hand off installation to Android.
