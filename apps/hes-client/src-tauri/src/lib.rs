@@ -1,3 +1,4 @@
+mod update;
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 use tauri::{plugin::Builder as PluginBuilder, State, WebviewWindow};
