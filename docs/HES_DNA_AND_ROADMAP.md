@@ -322,3 +322,11 @@ A pure `candidate_occurrence_key_v1` helper has been added to the independent re
 ## 2026-12-22 — CI acceptance update
 
 The terminal-count reconciliation and deterministic candidate occurrence-key utility passed CI: 28 independent Validator tests; shared replay contract; full repository regression with 2,260 passed, 1 skipped, 113 subtests passed; dashboard single path; and browser render smoke. Adapter wiring is still deferred pending a frozen source-row manifest and explicit authorization. No strategy or runtime logic was changed.
+
+
+### 2026-12-22 — Evaluation selection manifest contract
+- Added pure, research-only `build_evaluation_selection_manifest_v1` and `evaluation_ordinal_map_v1` helpers to the independent Journal validator module.
+- Manifest binds dataset-manifest digest, split ID and half-open boundaries, timeframe/cadence, full selection policy, selected row count, and ordered decision-candle-ID digest. Ordinals are zero-based over the full selected sequence before downstream filtering; duplicate IDs and missing/invalid source selection fail closed.
+- Range ordinal domain is post-stride split rows; SDE ordinal domain is chronological split rows. Both adapters currently skip decisions at/after the exclusive split end, so boundary filtering must be frozen before any future wiring.
+- Tests cover deterministic output, digest sensitivity to dataset/split/timeframe/stride/order/count, duplicate-ID rejection, pre-filter ordinal assignment, and missing-input rejection.
+- Not wired into adapters or runner; no strategy/runtime behavior changed. Exact-manifest repeatability only; no claim of stability across changed data/splits/policies. PR #739 remains Draft/Open/Unmerged; no deployment, activation, orders, or Paper/Live. 2025 remains sealed.
