@@ -188,7 +188,7 @@ def _validate_gate_rows(
     return sum(len(rows) for rows in observed.values())
 
 
-def _validate_candidate_lifecycles(records: Sequence[Mapping[str, Any]]) -> tuple[int, int]:
+def _validate_candidate_lifecycles(records: Sequence[Mapping[str, Any]]) -> tuple[int, int, dict[str, int]]:
     by_candidate: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
     for record in records:
         cid = record.get("candidate_event_id")
@@ -197,6 +197,14 @@ def _validate_candidate_lifecycles(records: Sequence[Mapping[str, Any]]) -> tupl
 
     entered = 0
     finalized = 0
+    terminal_counts = {
+        "EXIT_RESOLVED": 0,
+        "CENSORED_PRE_ENTRY": 0,
+        "CENSORED_POST_ENTRY": 0,
+        "CLOSED_NO_ENTRY": 0,
+        "ERROR_PRE_ENTRY": 0,
+        "ERROR_POST_ENTRY": 0,
+    }
     for cid, rows in by_candidate.items():
         observed = [r for r in rows if r["record_type"] == "CANDIDATE_OBSERVED"]
         decisions = [r for r in rows if r["record_type"] == "DECISION_FINALIZED"]
@@ -232,8 +240,15 @@ def _validate_candidate_lifecycles(records: Sequence[Mapping[str, Any]]) -> tupl
             entered += 1
             _require(positions[id(decisions[0])] < positions[id(scheduled[0])] < positions[id(entries[0])] < positions[id(terminals[0])],
                      "JOURNAL_ENTRY_LIFECYCLE_ORDER_INVALID")
-            _require(terminals[0]["record_type"] in {"EXIT_RESOLVED", "CENSORED", "ERROR"},
+            terminal_type = terminals[0]["record_type"]
+            _require(terminal_type in {"EXIT_RESOLVED", "CENSORED", "ERROR"},
                      "JOURNAL_ENTERED_TERMINAL_STATE_INVALID")
+            if terminal_type == "CENSORED":
+                terminal_counts["CENSORED_POST_ENTRY"] += 1
+            elif terminal_type == "ERROR":
+                terminal_counts["ERROR_POST_ENTRY"] += 1
+            else:
+                terminal_counts["EXIT_RESOLVED"] += 1
         else:
             _require(len(entries) == 0 and len(scheduled) == 0,
                      "JOURNAL_ENTRY_WITHOUT_AUTHORIZATION")
@@ -246,14 +261,21 @@ def _validate_candidate_lifecycles(records: Sequence[Mapping[str, Any]]) -> tupl
             elif terminal_type == "CLOSED_NO_ENTRY":
                 _require(disposition in {"REJECTED", "NO_TRADE", "ENTRY_NOT_ELIGIBLE"},
                          "JOURNAL_CLOSED_NO_ENTRY_DISPOSITION_INVALID")
+            elif terminal_type == "ERROR":
+                terminal_counts["ERROR_PRE_ENTRY"] += 1
             else:
-                _require(terminal_type == "ERROR", "JOURNAL_NON_ENTRY_TERMINAL_STATE_INVALID")
+                _require(False, "JOURNAL_NON_ENTRY_TERMINAL_STATE_INVALID")
+                # _require raises; this line is unreachable.
+            if terminal_type == "CLOSED_NO_ENTRY":
+                terminal_counts["CLOSED_NO_ENTRY"] += 1
+            elif terminal_type == "CENSORED":
+                terminal_counts["CENSORED_PRE_ENTRY"] += 1
 
         for record in rows:
             if record["record_type"] == "CENSORED":
                 _require(record["payload"].get("reason_code") in CENSOR_REASONS,
                          "JOURNAL_CENSOR_REASON_INVALID")
-    return finalized, entered
+    return finalized, entered, terminal_counts
 
 
 def validate_journal_v1(
@@ -303,7 +325,7 @@ def validate_journal_v1(
              "JOURNAL_DUPLICATE_CANDIDATE_OBSERVATION")
 
     gate_count = _validate_gate_rows(records, run_manifest["gate_manifest"], candidate_ids)
-    candidate_count, entered_count = _validate_candidate_lifecycles(records)
+    candidate_count, entered_count, terminal_counts = _validate_candidate_lifecycles(records)
 
     for record in records:
         if record.get("candidate_event_id") is None:
@@ -326,6 +348,10 @@ def validate_journal_v1(
              "JOURNAL_COMPLETED_ENTERED_COUNT_MISMATCH")
     _require(completed.get("gate_record_count") == gate_count,
              "JOURNAL_COMPLETED_GATE_COUNT_MISMATCH")
+    _require(completed.get("terminal_counts") == terminal_counts,
+             "JOURNAL_COMPLETED_TERMINAL_COUNTS_MISMATCH")
+    _require(sum(terminal_counts.values()) == candidate_count,
+             "JOURNAL_TERMINAL_COUNT_RECONCILIATION_FAILED")
     _require(completed.get("integrity_root_sha256") == root,
              "JOURNAL_COMPLETED_INTEGRITY_ROOT_MISMATCH")
 
@@ -336,6 +362,7 @@ def validate_journal_v1(
         "candidate_count": candidate_count,
         "entered_count": entered_count,
         "gate_record_count": gate_count,
+        "terminal_counts": terminal_counts,
         "integrity_root_sha256": root,
         "chain_tip_sha256": chain_tip,
         "validator": "hes.replay_journal_validator.v1",
