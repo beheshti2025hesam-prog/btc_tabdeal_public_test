@@ -246,3 +246,11 @@ The first CI attempt for the new manifest-mismatch test correctly exposed a fixt
 - Range decision candle = source 15m candle; SDE Wave02 = source 4h candle; ordinal = zero-based selected chronological split-row index, assigned before filtering branches.
 - Pure helper only; not wired into adapters and does not mint structural opportunity IDs. No strategy, adapter, execution, or market-data behavior changed. CI pending.
 - Continue to hold all safety boundaries: PR #739 Draft/Open/Unmerged; no merge/deploy/orders/Paper/Live; 2025 sealed.
+
+## Read-only occurrence-key source audit — 2026-12-22
+
+- Range decision candle identity is the source 15m open timestamp in epoch seconds; observed/decision time is close (open + 900). Ordinal must be assigned by enumerating the post-stride selected evaluation rows before any filter branch.
+- SDE Wave02 decision candle identity is the source 4h open timestamp in epoch seconds; signal time is open + TF_SECONDS. Ordinal must enumerate the selected chronological rows before regime/signal/candidate branches.
+- Existing adapter candidate IDs are hypothesis-dependent and are created only after successful candidate construction (Range even after outcome resolution); they do not cover all NO_TRADE/REJECTED observations. Do not reuse them as occurrence IDs.
+- Pure helper remains unconnected. No adapter or strategy source was edited. A frozen source-row manifest is still required to prove ordinal stability under dataset/split changes.
+- This source audit confirms field mapping, not permission to wire IDs into adapters. PR #739 remains Draft/Open/Unmerged; all execution and sealed-data boundaries remain.
