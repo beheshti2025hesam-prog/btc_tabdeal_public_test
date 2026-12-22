@@ -92,3 +92,8 @@ Open source-contract items remain explicit: typed causal structural anchors and 
 ## Validator contract update — 2026-12-22
 
 The independent validator now requires `RUN_STARTED.payload.gate_manifest` and checks canonical equality with `run_manifest.gate_manifest`; it also checks the embedded run ID. The test suite adds fail-closed cases for absent/mismatched manifest and mismatched run ID. This is a journal consistency invariant, not a declaration that current Range/SDE adapters emit or execute the frozen gate set. No strategy or adapter behavior changed. Latest test commit: `66654035df9f3db1561f1cf6cf02543bb3f3cf1b`; CI is pending verification.
+
+
+## Replay Journal terminal accounting — 2026-12-22
+
+RUN_COMPLETED terminal_counts is derived from journal lifecycle records and checked by the independent validator. The six exclusive buckets distinguish resolved exits, no-entry closure, pre/post-entry censoring, and pre/post-entry errors. The sum must reconcile to finalized candidates; entered_count is based solely on ENTRY_RECORDED. This is structural accounting only, not a strategy or adapter change. Exact-head CI remains the acceptance gate.
