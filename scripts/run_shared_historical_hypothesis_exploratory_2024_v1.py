@@ -70,6 +70,93 @@ def _metrics(events: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     }
 
 
+def _deduplicated_range_metrics(events: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """Count shared Range outcomes once across overlapping frozen motifs.
+
+    A hypothesis-specific candidate_event_id is intentionally not an identity
+    boundary: motifs can surface the same underlying market opportunity.
+    """
+    def window_key(event: Mapping[str, Any]) -> tuple[Any, str]:
+        hashes = event.get("input_window_sha256")
+        if isinstance(hashes, Mapping):
+            return event.get("event_time"), json.dumps(hashes, sort_keys=True, separators=(",", ":"))
+        return "event_id", str(event.get("event_id", ""))
+
+    candidates = [event for event in events if event.get("event_type") == "CANDIDATE"]
+    entries = [event for event in events if event.get("event_type") == "ENTRY"]
+    resolved = [event for event in events if event.get("event_type") == "RESOLVED"]
+
+    unique_candidates = {window_key(event) for event in candidates}
+    unique_entries = {window_key(event) for event in entries}
+    resolved_groups: dict[tuple[Any, str, str], list[Mapping[str, Any]]] = {}
+    for event in resolved:
+        key = (*window_key(event), str(event.get("outcome_window_sha256", "")))
+        resolved_groups.setdefault(key, []).append(event)
+
+    unique_resolved = [group[0] for group in resolved_groups.values()]
+    conflicting_duplicate_groups = 0
+    for group in resolved_groups.values():
+        signatures = {
+            (
+                event.get("exit_reason"),
+                event.get("gross_r"),
+                tuple(
+                    (cost_key, event.get("cost_sensitivity", {}).get(cost_key, {}).get("net_r"))
+                    for cost_key in ("20bps_assumed", "30bps_assumed", "40bps_assumed", "50bps_assumed")
+                ),
+            )
+            for event in group
+        }
+        if len(signatures) > 1:
+            conflicting_duplicate_groups += 1
+
+    cost_metrics = {}
+    for cost_key in ("20bps_assumed", "30bps_assumed", "40bps_assumed", "50bps_assumed"):
+        values = [
+            event.get("cost_sensitivity", {}).get(cost_key, {}).get("net_r")
+            for event in unique_resolved
+        ]
+        values = [float(value) for value in values if isinstance(value, (int, float))]
+        positive = sum(value for value in values if value > 0)
+        negative = -sum(value for value in values if value < 0)
+        cost_metrics[cost_key] = {
+            "resolved_n": len(values),
+            "win_rate": sum(value > 0 for value in values) / len(values) if values else None,
+            "mean_net_r": sum(values) / len(values) if values else None,
+            "profit_factor": positive / negative if negative else None,
+            "costs_verified": False,
+        }
+
+    details = []
+    for key, group in resolved_groups.items():
+        event = group[0]
+        details.append({
+            "event_time": event.get("event_time"),
+            "exit_reason": event.get("exit_reason"),
+            "gross_r": event.get("gross_r"),
+            "input_window_sha256": event.get("input_window_sha256"),
+            "outcome_window_sha256": event.get("outcome_window_sha256"),
+            "motif_event_multiplicity": len(group),
+        })
+    details.sort(key=lambda item: (item.get("event_time") or 0, item.get("outcome_window_sha256") or ""))
+
+    return {
+        "identity_rule": "event_time + input_window_sha256 (+ outcome_window_sha256 for resolved outcomes)",
+        "raw_candidate_events": len(candidates),
+        "unique_candidate_opportunities": len(unique_candidates),
+        "duplicate_candidate_events": len(candidates) - len(unique_candidates),
+        "raw_entry_events": len(entries),
+        "unique_entry_opportunities": len(unique_entries),
+        "duplicate_entry_events": len(entries) - len(unique_entries),
+        "raw_resolved_events": len(resolved),
+        "unique_resolved_outcomes": len(unique_resolved),
+        "duplicate_resolved_events": len(resolved) - len(unique_resolved),
+        "conflicting_duplicate_groups": conflicting_duplicate_groups,
+        "cost_sensitivity": cost_metrics,
+        "resolved_details": details,
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--source-dir", type=Path, default=Path(os.environ.get(
@@ -195,6 +282,7 @@ def main() -> None:
             evaluation_cache=evaluation_cache, window_cache=window_cache,
         )
         range_results = []
+        range_events_all = []
         for item in range_motifs:
             definition = dict(item["feature_definition"])
             definition["evaluation_stride_bars"] = 4
@@ -215,6 +303,7 @@ def main() -> None:
             )
             ledger = output_root / "range-motifs-2024" / f"{report['run_id']}.events.jsonl"
             events = [json.loads(line) for line in ledger.read_text().splitlines() if line.strip()]
+            range_events_all.extend(events)
             range_results.append({
                 "hypothesis_id": item["hypothesis_id"],
                 "feature_definition": definition,
@@ -245,6 +334,7 @@ def main() -> None:
             "range_2024_exploratory": {
                 "evaluation_stride_bars": 4,
                 "motif_results": range_results,
+                "deduplicated_metrics": _deduplicated_range_metrics(range_events_all),
                 "unique_cached_windows": len(window_cache),
                 "cached_engine_evaluations": len(evaluation_cache),
             },
