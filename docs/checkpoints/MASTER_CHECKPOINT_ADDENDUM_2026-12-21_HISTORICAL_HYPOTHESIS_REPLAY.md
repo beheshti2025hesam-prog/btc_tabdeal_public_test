@@ -279,3 +279,15 @@ Validated code/test revision: 01bfb5d2be31b77e02b7a28e5feaa5647dffd75b; source-a
 - Not wired into adapters or runner; no strategy/runtime behavior changed. Exact-manifest repeatability only; no claim of stability across changed data/splits/policies. PR #739 remains Draft/Open/Unmerged; no deployment, activation, orders, or Paper/Live. 2025 remains sealed.
 
 - Follow-up boundary hardening: `validate_split_decision_rows_v1` now validates selected decision-candle open times before ordinal assignment. Decision candle close must be strictly before the exclusive split end; duplicate/non-increasing timestamps, invalid timestamp types and cadence misalignment fail closed. Fixtures explicitly cover Range 15m and SDE 4h rows whose close equals the split end. Still not wired into adapters; no runtime/strategy changes.
+
+
+## 2026-12-22 — Range 96-bar cooldown historical impact audit
+
+- Added `docs/checkpoints/RANGE_96_BAR_COOLDOWN_HISTORICAL_IMPACT_2026-12-22.md` (commit `664fa453a9ee0e21a143d9f01f33f03dcf12695f`).
+- Retrospective reconstruction against the already completed full-resolution stride-1 baseline scans: 2023 35,040 windows / 2 unique candidates; 2024 exploratory 35,136 windows / 4 unique candidates.
+- Both unique LONG positions stopped on their first eligible future 15m candle. The old maximum-horizon lock would unnecessarily cover 95 subsequent decision timestamps after each early exit (190 timestamps total).
+- No other unique base-engine candidate appears inside either lock interval. The next 2024 candidate is 4,700 15m bars after the 2024 LONG decision; it is a Spot SHORT rejected by the existing execution constraint. The 2023 LONG has no later candidate in that year's complete candidate list.
+- Measured impact on the six unique baseline candidates: zero candidate opportunities suppressed; baseline totals remain 6 candidates, 4 Spot-short rejections, 2 LONG entries, 2 resolved -1R outcomes.
+- The 190 count refers to timestamps within the unnecessary lock intervals, not skipped engine evaluations. The adapter evaluates engine/motif predicates before applying overlap exclusion.
+- This is a retrospective audit of previously completed, hash-identified scans, not a fresh replay. No 2025 access and no ER64 rerun.
+- Current PR head already contains the isolated actual-exit cooldown correction and deterministic synthetic coverage. This report changes no code and does not authorize merge/deployment/promotion. Keep PR #739 OPEN/DRAFT/UNMERGED; preserve frozen thresholds, half-open split bounds, no VPS writes, no Paper/Live, no orders/capital changes, and 2025 sealed.
