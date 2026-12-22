@@ -97,3 +97,8 @@ The independent validator now requires `RUN_STARTED.payload.gate_manifest` and c
 ## Replay Journal terminal accounting — 2026-12-22
 
 RUN_COMPLETED terminal_counts is derived from journal lifecycle records and checked by the independent validator. The six exclusive buckets distinguish resolved exits, no-entry closure, pre/post-entry censoring, and pre/post-entry errors. The sum must reconcile to finalized candidates; entered_count is based solely on ENTRY_RECORDED. This is structural accounting only, not a strategy or adapter change. Exact-head CI remains the acceptance gate.
+
+
+## Replay Journal utility CI acceptance — 2026-12-22
+
+The structural validator and pure occurrence-key helper are covered by 28 passing tests. Full repository regression passed (2,260 passed, 1 skipped, 113 subtests); shared replay contract, dashboard single-path, and browser-render workflows also passed. These checks validate structural accounting and helper determinism only. No adapter integration, strategy behavior, execution authority, or capital action is authorized by this result.
