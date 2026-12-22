@@ -173,3 +173,18 @@ No policy/threshold changes, merge, deployment, production writes, Paper/Live ac
 
 ### Safety and authority
 No Range v2 policy or production engine threshold changed. The ER64 hypothesis ran in an isolated research process only. No merge to main, deployment, production writes, Paper/Live activation, training eligibility, orders or capital mutation. 2025 remains sealed.
+
+
+## Direction-stratified Range audit checkpoint — 2026-12-22
+
+A third independent evidence review recommends instrumentation before further strategy hypotheses. The reported final candidate sets are direction-skewed (baseline: 4 SHORT / 2 LONG across 2023–2024; ER64: 15 Spot-blocked SHORT / 10 LONG before overlap filtering), but these are configuration-level totals, not stage-by-stage funnel attribution and not proof of a causal execution mismatch. Do not combine the baseline and ER64 outcome samples without reconciling structural event overlap.
+
+Next research order:
+1. Reconcile baseline and frozen ER64 event identities/configuration using existing artifacts only; do not rerun ER64.
+2. Build an outcome-free, event-deduplicated LONG/SHORT gate trace with each gate's pass/fail, first rejection and all rejection flags.
+3. Verify timestamp/candle-close provenance, feature parity, cutoff/look-ahead invariance, and stable structural deduplication.
+4. Only after event definitions and analysis are frozen, separately plan forward-excursion telemetry.
+
+Window-level stride-1 counts remain descriptive pseudo-replicated diagnostics. Do not infer edge from 2 baseline LONG outcomes or 8 ER64 replay outcomes. Sample size must be justified prospectively by power analysis, not a universal minimum. 2024 remains exploratory; 2025 remains sealed. All thresholds, Spot eligibility, exits and execution policies remain frozen. PR #739 stays OPEN/DRAFT/UNMERGED; no deploy, Paper/Live, orders or capital mutation.
+
+Detailed acceptance criteria: `docs/checkpoints/INDEPENDENT_AUDIT_DIRECTION_STRATIFIED_FUNNEL_2026-12-22.md`.
