@@ -87,3 +87,8 @@ HES's historical replay research lane must have a source-mapped, independently v
 The current mapping/validator implementation is in PR #739 on its isolated integration branch. At head `c3034f54c26a2d29f87f2d89f140c137a806e076`, the validator CI and full repository suite passed (9 focused tests; 2,241 passed, 1 skipped, 113 subtests passed). No trading logic or adapter output changed. The PR remains Draft and unmerged; no deployment, Paper/Live, order or capital authority is granted. 2025 remains sealed.
 
 Open source-contract items remain explicit: typed causal structural anchors and cross-adapter equivalence; raw decimal preservation; exact per-artifact split boundary verification; complete legacy event-to-decision/lifecycle mapping; gate-specific evidence sufficiency; and resolved-ID payload/collision verification. These must not be guessed or inferred from reason strings/window hashes.
+
+
+## Validator contract update — 2026-12-22
+
+The independent validator now requires `RUN_STARTED.payload.gate_manifest` and checks canonical equality with `run_manifest.gate_manifest`; it also checks the embedded run ID. The test suite adds fail-closed cases for absent/mismatched manifest and mismatched run ID. This is a journal consistency invariant, not a declaration that current Range/SDE adapters emit or execute the frozen gate set. No strategy or adapter behavior changed. Latest test commit: `66654035df9f3db1561f1cf6cf02543bb3f3cf1b`; CI is pending verification.
