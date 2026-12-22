@@ -254,3 +254,18 @@ The first CI attempt for the new manifest-mismatch test correctly exposed a fixt
 - Existing adapter candidate IDs are hypothesis-dependent and are created only after successful candidate construction (Range even after outcome resolution); they do not cover all NO_TRADE/REJECTED observations. Do not reuse them as occurrence IDs.
 - Pure helper remains unconnected. No adapter or strategy source was edited. A frozen source-row manifest is still required to prove ordinal stability under dataset/split changes.
 - This source audit confirms field mapping, not permission to wire IDs into adapters. PR #739 remains Draft/Open/Unmerged; all execution and sealed-data boundaries remain.
+
+
+## CI acceptance — terminal accounting and occurrence-key utility (2026-12-22)
+
+Validated code/test revision: 01bfb5d2be31b77e02b7a28e5feaa5647dffd75b; source-audit/checkpoint docs subsequently advanced the branch without changing code/tests.
+
+- Independent Replay Journal Validator: PASS, 28 tests.
+- Shared historical hypothesis replay contract: PASS.
+- Full repository regression: PASS — 2,260 passed, 1 skipped, 113 subtests passed.
+- Native OHLCV Dashboard Single Path: PASS.
+- Native OHLCV Browser Render Smoke: PASS.
+- Exact workflow run IDs: validator 51063578270; replay contract 51063578194; full regression 51063578192; dashboard single path 51063578251; browser smoke 51063578233.
+- The read-only adapter audit confirms Range's source decision candle is the 15m open timestamp and SDE Wave02's is the 4h open timestamp. Existing adapter IDs are hypothesis-dependent and do not cover all rejected/no-trade observations. The helper remains unconnected pending source-row manifest guarantees and explicit stage authorization.
+- No adapter/strategy/runtime code changed. PR #739 remains Draft/Open/Unmerged. No merge, deployment, orders, Paper/Live, or capital action; 2025 remains sealed.
+- Next: freeze and test the source-row ordinal contract (including behavior under split/data-manifest changes) as a research-only spec. Do not wire the helper into adapters until separately authorized.
