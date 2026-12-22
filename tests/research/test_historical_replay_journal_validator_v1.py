@@ -350,3 +350,55 @@ def test_selection_manifest_fails_closed_for_missing_dataset_digest_or_rows():
         _selection_manifest(dataset_manifest_sha256="missing")
     with pytest.raises(JournalValidationError, match="JOURNAL_SELECTION_ROWS_REQUIRED"):
         _selection_manifest(selected_decision_candle_ids=[])
+
+
+from research.historical_replay_journal_validator_v1 import validate_split_decision_rows_v1
+
+
+def test_range_split_boundary_excludes_decision_close_at_exclusive_end():
+    # 15m decision candle closes exactly at split end: adapter skips it.
+    with pytest.raises(JournalValidationError, match="JOURNAL_SELECTION_DECISION_CLOSE_OUTSIDE_SPLIT"):
+        validate_split_decision_rows_v1(
+            selected_decision_open_times=[1000, 1900],
+            split_start_open_time_inclusive=1000,
+            split_end_open_time_exclusive=2800,
+            timeframe_seconds=900,
+        )
+    assert validate_split_decision_rows_v1(
+        selected_decision_open_times=[1000],
+        split_start_open_time_inclusive=1000,
+        split_end_open_time_exclusive=2800,
+        timeframe_seconds=900,
+    ) == (0,)
+
+
+def test_sde_split_boundary_excludes_decision_close_at_exclusive_end():
+    with pytest.raises(JournalValidationError, match="JOURNAL_SELECTION_DECISION_CLOSE_OUTSIDE_SPLIT"):
+        validate_split_decision_rows_v1(
+            selected_decision_open_times=[1000, 15400],
+            split_start_open_time_inclusive=1000,
+            split_end_open_time_exclusive=29800,
+            timeframe_seconds=14400,
+        )
+    assert validate_split_decision_rows_v1(
+        selected_decision_open_times=[1000],
+        split_start_open_time_inclusive=1000,
+        split_end_open_time_exclusive=29800,
+        timeframe_seconds=14400,
+    ) == (0,)
+
+
+@pytest.mark.parametrize("stamps,error", [
+    ([1000, 1000], "JOURNAL_SELECTION_CANDLE_ORDER_INVALID"),
+    ([1900, 1000], "JOURNAL_SELECTION_CANDLE_ORDER_INVALID"),
+    ([1000, 2000], "JOURNAL_SELECTION_CANDLE_CADENCE_INVALID"),
+    ([True], "JOURNAL_SELECTION_CANDLE_TIME_INVALID"),
+])
+def test_split_decision_row_contract_rejects_ambiguous_rows(stamps, error):
+    with pytest.raises(JournalValidationError, match=error):
+        validate_split_decision_rows_v1(
+            selected_decision_open_times=stamps,
+            split_start_open_time_inclusive=1000,
+            split_end_open_time_exclusive=50000,
+            timeframe_seconds=900,
+        )
