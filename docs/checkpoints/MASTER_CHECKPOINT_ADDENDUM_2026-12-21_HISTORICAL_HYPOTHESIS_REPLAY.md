@@ -313,3 +313,14 @@ Validated code/test revision: 01bfb5d2be31b77e02b7a28e5feaa5647dffd75b; source-a
 - Tests added: Range STOP/TARGET/TIME at exact split close; SDE STOP/TARGET/TIME at exact split close; runner accepts equality and rejects a close beyond split end.
 - Commits: `7d1aec1f`, `154f3f03`, `712b93e2`, `9badfe71`, `f98d8160`, `be83da39`. Independent audit updated in the same continuation.
 - CI must pass on latest head before treating these tests as verified. PR #739 remains OPEN/DRAFT/UNMERGED. No merge/deploy/VPS writes/Paper/Live/orders/capital changes; 2025 sealed; ER64 not rerun.
+
+
+## 2026-12-22 — Option A now enforced by independent Journal validator
+
+- User approved Option A: split ownership is determined by exit candle open. If the in-split exit candle closes exactly at the exclusive split boundary, its outcome belongs to the preceding split; closes after the boundary are forbidden.
+- Shared replay runner already freezes `ALLOW_EXIT_CANDLE_CLOSE_EQUAL_TO_SPLIT_END_V1` in run identity and validates `exit_time == event_time + timeframe` and `exit_time <= split_end`.
+- Extended `research/historical_replay_journal_validator_v1.py` with optional frozen split-exit policy validation for `EXIT_RESOLVED`: split id, exit candle open membership, timeframe cadence, close-time equality and Option A boundary ownership. RUN_STARTED must exactly bind the same policy as the external run manifest.
+- Added Journal fixtures for boundary equality acceptance, after-boundary rejection, exact manifest binding and unknown-policy rejection.
+- Added Option A semantics to `docs/checkpoints/HES_REPLAY_JOURNAL_SCHEMA_V1_2026-12-22.md`. Full Journal writer/operational integration remains a separate unimplemented scope; this commit adds validator enforcement only.
+- CI on the new validator and tests is pending; do not claim green until exact latest-head workflows finish.
+- PR #739 remains OPEN/DRAFT/UNMERGED. No merge/deploy/VPS writes/Paper/Live/orders/capital actions; 2025 sealed; ER64 not rerun.
