@@ -57,8 +57,9 @@ def _seal(records):
 
 def _fixture(disposition="ENTRY_AUTHORIZED", terminal="EXIT_RESOLVED", pre_entry=False):
     run_id, cid = "run-test-001", "candidate-test-001"
+    gate_manifest = [{"gate_id": "DATA_READY", "gate_version": "1", "ordinal": 0}]
     rows = [
-        _record(run_id, None, "RUN_STARTED", 0, {"run_id": run_id}),
+        _record(run_id, None, "RUN_STARTED", 0, {"run_id": run_id, "gate_manifest": gate_manifest}),
         _record(run_id, cid, "CANDIDATE_OBSERVED", 1, {"observed_facts": {"direction": "LONG"}}),
         _record(run_id, cid, "IDENTITY_UNRESOLVED", 2, {"reason_codes": ["ANCHORS_NOT_FROZEN"]}),
         _record(run_id, cid, "GATE_EVALUATED", 3, {
@@ -88,7 +89,7 @@ def _fixture(disposition="ENTRY_AUTHORIZED", terminal="EXIT_RESOLVED", pre_entry
     manifest = {
         "run_id": run_id,
         "journal_schema_version": SCHEMA_VERSION,
-        "gate_manifest": [{"gate_id": "DATA_READY", "gate_version": "1", "ordinal": 0}],
+        "gate_manifest": gate_manifest,
     }
     return _seal(rows), manifest
 
@@ -101,6 +102,30 @@ def test_valid_journal_passes_structural_validation():
     assert result["entered_count"] == 1
     assert result["gate_record_count"] == 1
     assert result["scope"] == "STRUCTURAL_JOURNAL_ONLY"
+
+
+def test_run_started_must_declare_gate_manifest():
+    records, manifest = _fixture()
+    records[0]["payload"].pop("gate_manifest")
+    _seal(records)
+    with pytest.raises(JournalValidationError, match="RUN_STARTED_GATE_MANIFEST_REQUIRED"):
+        validate_journal_v1(records, run_manifest=manifest)
+
+
+def test_run_started_gate_manifest_must_match_run_manifest_exactly():
+    records, manifest = _fixture()
+    records[0]["payload"]["gate_manifest"][0]["gate_version"] = "2"
+    _seal(records)
+    with pytest.raises(JournalValidationError, match="RUN_STARTED_GATE_MANIFEST_MISMATCH"):
+        validate_journal_v1(records, run_manifest=manifest)
+
+
+def test_run_started_run_id_must_match_manifest():
+    records, manifest = _fixture()
+    records[0]["payload"]["run_id"] = "another-run"
+    _seal(records)
+    with pytest.raises(JournalValidationError, match="RUN_STARTED_RUN_ID_MISMATCH"):
+        validate_journal_v1(records, run_manifest=manifest)
 
 
 def test_missing_gate_row_fails_closed():
@@ -147,8 +172,6 @@ def test_pre_entry_censor_is_terminal_but_not_counted_as_entry():
 
 def test_pre_entry_censor_cannot_claim_entry_authorized():
     records, manifest = _fixture(disposition="ENTRY_AUTHORIZED", terminal="CENSORED")
-    # Remove the entry events to model a pre-entry censor while retaining the
-    # wrong decision disposition.
     records = [r for r in records if r["record_type"] not in {"ENTRY_SCHEDULED", "ENTRY_RECORDED"}]
     records[-1]["payload"]["entered_count"] = 0
     _seal(records)
