@@ -236,3 +236,10 @@ The independent validator now requires the first `RUN_STARTED` record to carry a
 This is a structural consistency check, not proof that the declared gates actually execute in the source adapter. The source-to-contract inventory still does not freeze a production gate manifest for Range or SDE; this change only prevents a journal from declaring one manifest at run start and validating against another. No adapter, strategy, gate predicate, or runtime behavior was changed.
 
 Implementation commit: `7c476ec8053c79071c19c1af4c197b256b5fe960`; focused test update: `66654035df9f3db1561f1cf6cf02543bb3f3cf1b`. Four additional deterministic cases cover missing manifest, exact manifest mismatch, run-ID mismatch, and the valid bound fixture. CI status for the latest test commit must be checked before treating this slice as verified.
+
+
+## 8.5 Terminal-state count reconciliation — implemented, CI pending (2026-12-22)
+
+The independent validator derives six mutually exclusive terminal buckets from candidate lifecycle rows: EXIT_RESOLVED, pre-entry/post-entry CENSORED, CLOSED_NO_ENTRY, and pre-entry/post-entry ERROR. It requires exact equality with RUN_COMPLETED.payload.terminal_counts and verifies that the bucket sum equals finalized candidate count. Entry count remains derived only from ENTRY_RECORDED. Synthetic tests cover incorrect aggregate declarations and separate censor/error timing.
+
+This is a reporting/integrity contract. It does not infer adapter semantics, modify strategy logic, or emit new events. The run manifest and source mapping remain research-only; CI must pass on the exact final commit before this slice is considered verified.
