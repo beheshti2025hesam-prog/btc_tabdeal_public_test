@@ -332,3 +332,10 @@ The terminal-count reconciliation and deterministic candidate occurrence-key uti
 - Not wired into adapters or runner; no strategy/runtime behavior changed. Exact-manifest repeatability only; no claim of stability across changed data/splits/policies. PR #739 remains Draft/Open/Unmerged; no deployment, activation, orders, or Paper/Live. 2025 remains sealed.
 
 - Follow-up boundary hardening: `validate_split_decision_rows_v1` now validates selected decision-candle open times before ordinal assignment. Decision candle close must be strictly before the exclusive split end; duplicate/non-increasing timestamps, invalid timestamp types and cadence misalignment fail closed. Fixtures explicitly cover Range 15m and SDE 4h rows whose close equals the split end. Still not wired into adapters; no runtime/strategy changes.
+
+
+## 2026-12-22 — Range replay cooldown impact (research-only)
+
+The historical 96-bar Range cooldown defect was measured retrospectively against the existing full-resolution 2023 development and 2024 exploratory baseline scans. Two LONG positions exited on their first future 15m candle. The old lock would unnecessarily cover 95 later decision timestamps after each exit, but the complete six-event baseline candidate set contains no other unique candidate in either interval. Therefore measured baseline opportunity suppression is zero (six candidates, four Spot-short rejections, two LONG entries, two resolved -1R outcomes remain unchanged). The next 2024 candidate is 4,700 15m bars after the LONG decision. This result is limited to the small baseline sample and does not establish zero impact elsewhere.
+
+The current Draft PR contains an isolated actual-exit correction with deterministic fixtures; retain it unmerged pending independent review. No strategy threshold or policy change is justified. No fresh replay was run for this audit, ER64 was not rerun, 2025 remains sealed, and no VPS write/deployment, Paper/Live activation, orders or capital mutation is authorized. Detailed evidence: `docs/checkpoints/RANGE_96_BAR_COOLDOWN_HISTORICAL_IMPACT_2026-12-22.md`.
