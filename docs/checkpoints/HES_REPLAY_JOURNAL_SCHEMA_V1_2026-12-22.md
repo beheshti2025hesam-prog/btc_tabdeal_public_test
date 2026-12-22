@@ -219,3 +219,10 @@ For the Journal representation:
 The independent validator accepts equality (`exit_close_time_ms == split.end_open_time_exclusive_ms`) and rejects any later close. It also checks that the exit candle open belongs to the declared split and that the close equals open plus the frozen timeframe. Journals without this optional policy remain under their prior structural-only validation; new Option A journals must include it.
 
 This Journal schema remains a design contract and does not by itself mean the full journal writer or operational replay integration is implemented.
+
+
+## Writer v1 implementation note — 2026-12-22
+
+The schema is now implemented by the isolated research-only `ReplayJournalWriterV1` module. Each run file is created exclusively, records are appended in sequence with canonical payload hashes and previous-record hashes, each write is flushed/fsynced, and an existing path is never overwritten. RUN_COMPLETED is validated in memory against the independent Validator before the completion record is persisted. An interrupted run remains explicitly incomplete; the writer does not synthesize a terminal record.
+
+The SDE Wave02 bridge maps each selected decision occurrence to exactly one candidate lifecycle, includes every row in the frozen seven-gate manifest, and requires explicit NOT_EVALUATED reasons. It retains legacy strategy candidate IDs only in source provenance. The writer remains research-only and does not authorize Mother decisions, Confirmation, Risk, Paper/Live, execution or orders. Exact implementation/test head and CI evidence are recorded in the Master Checkpoint and Source-to-Contract mapping. Structural anchors and exact decimal lexical recovery remain unresolved.
