@@ -95,3 +95,34 @@ A reason-only adapter refinement was replayed on the same authorized 2021-2023 4
 
 - Shared replay core now verifies existing report hashes, run identity, authority flags, event counts and event hash chains before reusing completed immutable runs. It skips adapter re-execution only for a fully verified run; corrupted or partial outputs fail closed.
 - Added `scripts/run_shared_historical_hypothesis_exploratory_2024_v1.py`: exact 2021-2024 prefix caps and terminal timestamp checks; pinned 2021-2022 discovery sidecar; SDE Wave02 plus all frozen Range motifs replayed on the 2024 EXPLORATORY split. The script does not read 2025. This is an exploratory stability check, not independent OOS or promotion evidence.
+
+
+## Full-resolution Range candidate-generation audit — 2026-12-22
+
+### Method and scope
+- Replayed the canonical Range v2 engine at stride 1 over every closed 15m window in 2023 (35,040 windows) and 2024 (35,136 windows), using causal 240-bar 15m/1h/4h windows and the unchanged engine.
+- Each annual scan was split into two non-overlapping chunks; chunk boundaries and total evaluation counts were verified. First-rejection counts plus candidate counts exactly equal the annual window totals.
+- The 2024 split is exploratory only. No 2025 row was read. Costs remain unverified; performance/training eligibility is false.
+
+### Full-resolution results
+- 2023: 35,040 windows, 2 unique base-engine candidates:
+  - SHORT at 2023-06-18 19:45 UTC; rejected by Spot-only economics (no Spot short entry/outcome).
+  - LONG at 2023-10-10 19:00 UTC; next-open entry 27,355.7; stop 27,290.172242314846; target 27,518.47; stop-first outcome -1R.
+- 2024 exploratory: 35,136 windows, 4 unique base-engine candidates:
+  - SHORT at 2024-03-10 13:15 UTC; rejected by Spot-only economics.
+  - SHORT at 2024-03-23 10:45 UTC; rejected by Spot-only economics.
+  - LONG at 2024-06-28 18:15 UTC; next-open entry 60,834.1; stop 60,690.9389726083; stop-first outcome -1R.
+  - SHORT at 2024-08-16 17:15 UTC; rejected by Spot-only economics.
+- Combined: 70,176 windows, 6 unique candidates; 4 non-executable Spot SHORTs and 2 Spot-eligible LONGs, both resolved at -1R. This is a tiny exploratory sample, not a performance claim.
+
+### Sampling and motif findings
+- The previous stride-4 grid missed 2 of the 2023 candidates and 1 of the 2024 candidates because their timestamps were off-grid. Stride 4 is a coarse screen only; candidate-count claims require full stride 1 or an equivalently validated event-driven prefilter.
+- Regenerated the 60 frozen RANGE quartile motifs (minimum support 100) from the exact 2021–2022 outcome-free sidecar, SHA-256 `933b1fb951cc5ef3db9c2a36dffcd0d43ecc083325d6b68d3d78bf1015741072`.
+- All six full-resolution candidate snapshots matched 14–19 of the 60 motifs, covering 70–95% of the 20 available feature dimensions. The motifs recognize broad RANGE context and do not add candidates beyond the base engine.
+- The 2023 stride-4 near-miss set remains 204 unique timestamps: all were RANGE, none were candidates on that sampled grid; 106 failed sweep/reclaim/reversal, 91 failed boundary-touch persistence, 7 failed range-width bounds.
+- Of the 106 sweep near-misses, only 3 directional predicates were one component short; a prior 1–8 bar rejection-wick plus current reclaim diagnostic matched only 1/106.
+- Of the 91 persistence near-misses, 61 failed lower-boundary 12-bar spacing and 43 failed upper-boundary spacing (13 failed both). Touch counts were generally plentiful but clustered too closely.
+- Do not loosen existing thresholds. Next research priority is root-causing the sparse opportunity funnel (especially range classification and boundary-touch persistence) and testing any alternative confirmation design as a separately frozen hypothesis on chronological development/exploratory data.
+
+### Safety
+No policy/threshold changes, merge, deployment, production writes, Paper/Live activation, training eligibility, orders or capital mutation. 2025 remains sealed.
