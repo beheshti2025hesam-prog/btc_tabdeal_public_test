@@ -307,3 +307,8 @@ Next priority: close source-specific gate-manifest and legacy-event mapping with
 The independent Replay Journal validator now binds `RUN_STARTED.payload.gate_manifest` to the supplied run manifest by canonical JSON equality and verifies the embedded run ID. Missing/mismatched declarations fail closed. Four new deterministic cases cover missing manifest, changed manifest, changed run ID, and the valid binding. This is structural journal validation only; it does not certify that adapter gates are correctly declared or executed.
 
 Implementation commits: `7c476ec8053c79071c19c1af4c197b256b5fe960` (validator) and `66654035df9f3db1561f1cf6cf02543bb3f3cf1b` (tests). Await exact-head CI before marking the slice green. Keep PR #739 Draft/Open/Unmerged and preserve all existing no-merge/no-deploy/no-order/no-Paper-or-Live boundaries.
+
+
+## 2026-12-22 — Replay terminal-state reconciliation
+
+The independent validator now derives a six-bucket terminal-state count map from each candidate lifecycle and requires exact equality with RUN_COMPLETED. Pre-entry and post-entry censoring/errors remain separate; entered_count is still derived only from ENTRY_RECORDED. Synthetic coverage now includes count mismatch and lifecycle timing distinctions. No adapter, strategy, execution, or market-data behavior changes. Await exact-head CI. 
