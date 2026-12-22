@@ -302,3 +302,14 @@ Validated code/test revision: 01bfb5d2be31b77e02b7a28e5feaa5647dffd75b; source-a
 - Next: explicitly choose and freeze one convention for both Range 15m and SDE 4h: (A) allow final in-split candle close exactly at split end, or (B) require `exit_time < split.end` and censor equality. Add paired STOP/TARGET/TIME fixtures and enforce consistently across adapters, runner, validator, Journal, and manifests.
 - The new SDE fixture is in the workflow test path, but no workflow run is associated with its commit; it is NOT CI-verified. Prior green runs do not certify the new test.
 - PR #739 remains OPEN/DRAFT/UNMERGED. No merge/deploy/VPS writes/Paper/Live/orders/capital actions; 2025 remains sealed; ER64 not rerun.
+
+
+## 2026-12-22 — Option A split-close policy approved and implemented
+
+- User decision: Option A. A resolved exit candle belongs to the prior split when its candle open is strictly before split end; its close may equal split end, but may not exceed it. No candle opening at/after split end is consumed; unresolved positions remain CENSORED.
+- Range 15m and SDE 4h adapters already enforce candle-open selection below split end, so no adapter outcome policy was loosened.
+- Runner now validates each RESOLVED event: `exit_time == event_time + manifest.timeframe_seconds` and `exit_time <= split.end_open_time_exclusive`. Later closes fail closed.
+- Run identity/report material includes `split_exit_close_policy = ALLOW_EXIT_CANDLE_CLOSE_EQUAL_TO_SPLIT_END_V1`; append-only ledger hash covers the explicit `exit_time`.
+- Tests added: Range STOP/TARGET/TIME at exact split close; SDE STOP/TARGET/TIME at exact split close; runner accepts equality and rejects a close beyond split end.
+- Commits: `7d1aec1f`, `154f3f03`, `712b93e2`, `9badfe71`, `f98d8160`, `be83da39`. Independent audit updated in the same continuation.
+- CI must pass on latest head before treating these tests as verified. PR #739 remains OPEN/DRAFT/UNMERGED. No merge/deploy/VPS writes/Paper/Live/orders/capital changes; 2025 sealed; ER64 not rerun.
