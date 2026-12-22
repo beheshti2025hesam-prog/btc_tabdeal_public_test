@@ -260,7 +260,9 @@ def validate_journal_v1(
                      and refs.get("structural_opportunity_id") is None,
                      "JOURNAL_PARTIAL_ID_MUST_NOT_BE_MINTED")
 
-    root = _validate_integrity(records)
+    root = records[-1]["integrity"].get("previous_record_sha256")
+    _require(_valid_sha(root), "JOURNAL_COMPLETION_ROOT_INVALID")
+    chain_tip = _validate_integrity(records)
     completed = records[-1]["payload"]
     _require(completed.get("candidate_count") == candidate_count,
              "JOURNAL_COMPLETED_CANDIDATE_COUNT_MISMATCH")
@@ -279,6 +281,7 @@ def validate_journal_v1(
         "entered_count": entered_count,
         "gate_record_count": gate_count,
         "integrity_root_sha256": root,
+        "chain_tip_sha256": chain_tip,
         "validator": "hes.replay_journal_validator.v1",
         "scope": "STRUCTURAL_JOURNAL_ONLY",
         "not_certified": [
