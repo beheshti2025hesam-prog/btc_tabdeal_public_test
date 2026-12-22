@@ -98,45 +98,51 @@ def build_sde_wave02_adapter(
             timeframe_seconds=TF_SECONDS,
         )
         decision_candle_ids = [str(stamp) for stamp in decision_open_times]
-        replay_context = hypothesis.get("_replay_context", {})
-        if not isinstance(replay_context, Mapping):
-            raise ValueError("SDE_REPLAY_CONTEXT_INVALID")
-        run_id = replay_context.get("run_id")
-        dataset_digest = replay_context.get("dataset_manifest_sha256")
-        selection_policy = replay_context.get("selection_policy")
-        if not isinstance(run_id, str) or not run_id or not isinstance(dataset_digest, str):
-            raise ValueError("SDE_REPLAY_RUN_CONTEXT_REQUIRED")
-        if not isinstance(selection_policy, Mapping) or not selection_policy:
-            raise ValueError("SDE_REPLAY_SELECTION_POLICY_REQUIRED")
-        selection_manifest = build_evaluation_selection_manifest_v1(
-            dataset_manifest_sha256=dataset_digest,
-            split_id=split.split_id,
-            split_start_open_time_inclusive=split_start,
-            split_end_open_time_exclusive=split.end_open_time_exclusive,
-            timeframe="4h",
-            timeframe_seconds=TF_SECONDS,
-            selection_policy=selection_policy,
-            selected_decision_candle_ids=decision_candle_ids,
-        )
-        ordinals = evaluation_ordinal_map_v1(decision_candle_ids)
-        selection_sha = selection_manifest["manifest_sha256"]
+        replay_context = hypothesis.get("_replay_context")
+        ordinals: dict[str, int] = {}
+        selection_sha: str | None = None
+        run_id = None
+        if replay_context is not None:
+            if not isinstance(replay_context, Mapping):
+                raise ValueError("SDE_REPLAY_CONTEXT_INVALID")
+            run_id = replay_context.get("run_id")
+            dataset_digest = replay_context.get("dataset_manifest_sha256")
+            selection_policy = replay_context.get("selection_policy")
+            if not isinstance(run_id, str) or not run_id or not isinstance(dataset_digest, str):
+                raise ValueError("SDE_REPLAY_RUN_CONTEXT_REQUIRED")
+            if not isinstance(selection_policy, Mapping) or not selection_policy:
+                raise ValueError("SDE_REPLAY_SELECTION_POLICY_REQUIRED")
+            selection_manifest = build_evaluation_selection_manifest_v1(
+                dataset_manifest_sha256=dataset_digest,
+                split_id=getattr(split, "split_id", "standalone_fixture"),
+                split_start_open_time_inclusive=split_start,
+                split_end_open_time_exclusive=split.end_open_time_exclusive,
+                timeframe="4h",
+                timeframe_seconds=TF_SECONDS,
+                selection_policy=selection_policy,
+                selected_decision_candle_ids=decision_candle_ids,
+            )
+            ordinals = evaluation_ordinal_map_v1(decision_candle_ids)
+            selection_sha = selection_manifest["manifest_sha256"]
         events: list[dict[str, Any]] = []
         busy_until = -1
         for t in selected_indices:
             signal_time = sde.ts(context[t]) + TF_SECONDS
             decision_candle_id = str(sde.ts(context[t]))
-            ordinal = ordinals[decision_candle_id]
-            occurrence = {
-                "decision_candle_id": decision_candle_id,
-                "evaluation_ordinal": ordinal,
-                "candidate_occurrence_key": candidate_occurrence_key_v1(
-                    run_id=run_id, adapter_id="sde_wave02_v2",
-                    adapter_version=ADAPTER_VERSION,
-                    decision_candle_id=decision_candle_id,
-                    evaluation_ordinal=ordinal,
-                ),
-                "evaluation_selection_manifest_sha256": selection_sha,
-            }
+            occurrence: dict[str, Any] = {}
+            if selection_sha is not None:
+                ordinal = ordinals[decision_candle_id]
+                occurrence = {
+                    "decision_candle_id": decision_candle_id,
+                    "evaluation_ordinal": ordinal,
+                    "candidate_occurrence_key": candidate_occurrence_key_v1(
+                        run_id=run_id, adapter_id="sde_wave02_v2",
+                        adapter_version=ADAPTER_VERSION,
+                        decision_candle_id=decision_candle_id,
+                        evaluation_ordinal=ordinal,
+                    ),
+                    "evaluation_selection_manifest_sha256": selection_sha,
+                }
             regime = labels[t].label
             decision_window_sha = hashlib.sha256(json.dumps(
                 context[max(0, t - 63):t + 1], sort_keys=True,
