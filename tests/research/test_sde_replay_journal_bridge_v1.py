@@ -197,7 +197,7 @@ def test_real_sde_adapter_to_writer_bridge_covers_each_selected_decision(tmp_pat
 
     from research import sde_wave02_evaluator_v2 as sde
     import research.sde_blackbox_replay_adapter_v1 as adapter_module
-    from research.sde_blackbox_replay_adapter_v1 import build_sde_wave02_adapter
+    from research.sde_journal_replay_run_v1 import run_sde_wave02_journal_replay_v1
 
     base = 1_609_459_200
     rows = [{
@@ -237,66 +237,39 @@ def test_real_sde_adapter_to_writer_bridge_covers_each_selected_decision(tmp_pat
         start_open_time=selected[0]["open_time"],
         end_open_time_exclusive=split_end,
     )
-    selection_policy = {
-        "selection_mode": "ALL_CHRONOLOGICAL_SPLIT_ROWS_AFTER_DECISION_CLOSE_FILTER",
-        "decision_timeframe": "4h", "stride_bars": 1,
-        "ordinal_order": "CHRONOLOGICAL",
-        "ordinal_scope": "BEFORE_REGIME_SIGNAL_CANDIDATE_OR_OUTCOME_FILTERING",
-        "decision_candle_id": "SOURCE_OPEN_TIME_EPOCH_SECONDS",
-        "decision_close_policy": "STRICTLY_BEFORE_SPLIT_END",
-    }
-    hypothesis = {
-        "adapter_id": "sde_wave02_v2",
-        "definition": {"sde_hypothesis_id": "RANGE-VOLUME-PROFILE-01"},
-        "_replay_context": {
-            "run_id": RUN_ID,
-            "dataset_manifest_sha256": DATASET_SHA,
-            "selection_policy": selection_policy,
+    result = run_sde_wave02_journal_replay_v1(
+        authorized_context_rows=rows,
+        selected_split_rows=selected,
+        frozen_hypothesis={
+            "hypothesis_id": "SDE-JOURNAL-BRIDGE-TEST",
+            "adapter_id": "sde_wave02_v2",
+            "definition": {"sde_hypothesis_id": "RANGE-VOLUME-PROFILE-01"},
         },
-    }
-    adapter = build_sde_wave02_adapter(authorized_context_rows=rows)
-    events = adapter(selected, hypothesis, split)
-    assert events
-    selection_sha = events[0]["evaluation_selection_manifest_sha256"]
-    assert len({e["decision_candle_id"] for e in events}) == 4
-
-    policy = {
-        "policy_id": "ALLOW_EXIT_CANDLE_CLOSE_EQUAL_TO_SPLIT_END_V1",
-        "timeframe_seconds": TF,
-        "splits": [{
-            "split_id": SPLIT_ID,
-            "start_open_time_inclusive_ms": selected[0]["open_time"] * 1000,
-            "end_open_time_exclusive_ms": split_end * 1000,
-        }],
-    }
-    writer = ReplayJournalWriterV1(
-        path=tmp_path / "real-sde.jsonl", run_id=RUN_ID,
-        gate_manifest=SDE_JOURNAL_GATE_MANIFEST_V1,
-        run_metadata={
-            "dataset_manifest_sha256": DATASET_SHA,
-            "evaluation_selection_manifest_sha256": selection_sha,
-            "split_id": SPLIT_ID,
-        },
-        split_exit_close_policy=policy,
-        clock_ms=lambda: 1_800_000_000_000,
+        split=split,
+        run_id=RUN_ID,
+        dataset_manifest_sha256=DATASET_SHA,
+        output_path=tmp_path / "real-sde.jsonl",
+        market_ref={"venue": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "4h"},
     )
-    summary = write_sde_wave02_events_to_journal_v1(
-        events=events, writer=writer, expected_selected_count=4,
-        expected_selection_manifest_sha256=selection_sha,
-        expected_split_id=SPLIT_ID,
-    )
-    result = writer.complete(event_time_ms=split_end * 1000)
-    writer.close()
 
-    assert summary == {
+    assert result["summary"] == {
         "selected_decisions": 4, "no_trade": 3, "rejected": 0,
         "entered": 1, "resolved": 1, "censored": 0,
     }
-    assert result["valid"] is True
-    assert result["candidate_count"] == 4
-    assert result["entered_count"] == 1
-    assert result["terminal_counts"]["CLOSED_NO_ENTRY"] == 3
-    assert result["terminal_counts"]["EXIT_RESOLVED"] == 1
+    assert result["adapter_event_count"] == 6
+    assert len(result["selection_manifest_sha256"]) == 64
+    assert result["validation"]["valid"] is True
+    assert result["validation"]["candidate_count"] == 4
+    assert result["validation"]["entered_count"] == 1
+    assert result["validation"]["terminal_counts"]["CLOSED_NO_ENTRY"] == 3
+    assert result["validation"]["terminal_counts"]["EXIT_RESOLVED"] == 1
+
+    rows_out = [json.loads(line) for line in (tmp_path / "real-sde.jsonl").read_text().splitlines()]
+    observed = [r for r in rows_out if r["record_type"] == "CANDIDATE_OBSERVED"]
+    assert len(observed) == 4
+    assert all(r["candidate_event_id"].startswith("occ:v1:") for r in observed)
+    resolved_candidate = next(r for r in observed if r["payload"]["observed_facts"]["direction"] == "LONG")
+    assert resolved_candidate["source_ref"]["legacy_candidate_event_id"] == "legacy-real-adapter-candidate"
 
 
 def test_sde_bridge_preserves_legacy_censor_reason_without_inventing_cause(tmp_path):
