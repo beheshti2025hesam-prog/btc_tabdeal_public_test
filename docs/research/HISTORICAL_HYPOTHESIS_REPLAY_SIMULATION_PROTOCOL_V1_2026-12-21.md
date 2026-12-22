@@ -209,3 +209,10 @@ Normative rules:
 - The runner freezes `split_exit_close_policy = ALLOW_EXIT_CANDLE_CLOSE_EQUAL_TO_SPLIT_END_V1` into run identity/report material and validates every RESOLVED event's exit close against the manifest timeframe and split boundary.
 
 This rule is shared by Range 15m and SDE 4h adapters, the replay runner, and the append-only event ledger. Deterministic fixtures cover STOP, TARGET and TIME exits whose candle close equals the split end for both adapters, plus runner acceptance at equality and rejection beyond the boundary.
+
+
+## SDE shared-replay identity wiring — 2026-12-22
+
+The SDE Wave02 adapter now freezes its complete eligible 4h decision selection and assigns occurrence ordinals before any regime/signal/candidate/outcome branch. Each decision event carries a run-scoped occurrence key and the hash of its dataset/split/timeframe/selection manifest. The shared runner injects the frozen run context and enforces exact decision coverage, ordered contiguous ordinals, unique occurrence keys, consistent manifest hash, and 4h timeframe. Per-split manifest hashes and row counts are retained in the report.
+
+Exact code/test head `8b582efd6b7067d2cf78760bd5bc3dae94208934` passed: replay contract 51 tests; Journal validator 47 tests; full repository 2,294 passed / 1 skipped / 113 subtests; Dashboard Single Path; Browser Render Smoke. This closes the SDE adapter's evaluation-selection/occurrence-identity connection to the shared Blackbox research replay path. It does **not** close Range adapter wiring, canonical Journal writer integration, structural opportunity identity, or statistical/tournament eligibility. The 2025 holdout remains sealed; no deployment or activation.
