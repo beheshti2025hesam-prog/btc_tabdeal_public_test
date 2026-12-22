@@ -24,8 +24,8 @@ pub struct UpdateManifest {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SignedUpdateManifest {
-    pub manifest: UpdateManifest,
-    pub signature_hex: String,
+    manifest: UpdateManifest,
+    signature_hex: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,7 +56,7 @@ impl std::error::Error for UpdateError {}
 impl SignedUpdateManifest {
     /// Authenticate metadata before trusting its URL, version, or digest.
     /// The caller must supply a public key pinned outside the downloaded manifest.
-    pub fn verify_signature(&self, trusted_public_key: &[u8; 32]) -> Result<(), UpdateError> {
+    pub fn verify(self, trusted_public_key: &[u8; 32]) -> Result<UpdateManifest, UpdateError> {
         let key = VerifyingKey::from_bytes(trusted_public_key)
             .map_err(|_| UpdateError::InvalidPublicKey)?;
         let signature_bytes = decode_hex::<64>(&self.signature_hex)?;
@@ -64,7 +64,8 @@ impl SignedUpdateManifest {
         let payload =
             serde_json::to_vec(&self.manifest).map_err(|_| UpdateError::ManifestEncoding)?;
         key.verify_strict(&payload, &signature)
-            .map_err(|_| UpdateError::InvalidSignature)
+            .map_err(|_| UpdateError::InvalidSignature)?;
+        Ok(self.manifest)
     }
 }
 
@@ -179,9 +180,10 @@ mod tests {
     fn verifies_ed25519_signature_before_metadata_is_trusted() {
         let signing_key = SigningKey::from_bytes(&[7_u8; 32]);
         let signed = signed_manifest(&signing_key);
-        assert!(signed
-            .verify_signature(&signing_key.verifying_key().to_bytes())
-            .is_ok());
+        assert_eq!(
+            signed.verify(&signing_key.verifying_key().to_bytes()),
+            Ok(manifest())
+        );
     }
 
     #[test]
@@ -190,14 +192,14 @@ mod tests {
         let other_key = SigningKey::from_bytes(&[8_u8; 32]);
         let signed = signed_manifest(&signing_key);
         assert_eq!(
-            signed.verify_signature(&other_key.verifying_key().to_bytes()),
+            signed.clone().verify(&other_key.verifying_key().to_bytes()),
             Err(UpdateError::InvalidSignature)
         );
 
         let mut tampered = signed;
         tampered.manifest.download_url = "https://evil.example.org/malware.apk".into();
         assert_eq!(
-            tampered.verify_signature(&signing_key.verifying_key().to_bytes()),
+            tampered.verify(&signing_key.verifying_key().to_bytes()),
             Err(UpdateError::InvalidSignature)
         );
     }
@@ -208,7 +210,7 @@ mod tests {
         let mut signed = signed_manifest(&signing_key);
         signed.signature_hex = "not-a-signature".into();
         assert_eq!(
-            signed.verify_signature(&signing_key.verifying_key().to_bytes()),
+            signed.verify(&signing_key.verifying_key().to_bytes()),
             Err(UpdateError::InvalidSignatureEncoding)
         );
     }
