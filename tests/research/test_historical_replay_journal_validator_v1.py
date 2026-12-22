@@ -297,3 +297,56 @@ def test_occurrence_key_rejects_invalid_identity_components(field, value, error)
     args[field] = value
     with pytest.raises(JournalValidationError, match=error):
         candidate_occurrence_key_v1(**args)
+
+
+from research.historical_replay_journal_validator_v1 import (
+    build_evaluation_selection_manifest_v1,
+    evaluation_ordinal_map_v1,
+)
+
+
+def _selection_manifest(**overrides):
+    args = {
+        "dataset_manifest_sha256": "a" * 64,
+        "split_id": "development-2023",
+        "split_start_open_time_inclusive": 1672531200,
+        "split_end_open_time_exclusive": 1704067200,
+        "timeframe": "15m",
+        "timeframe_seconds": 900,
+        "selection_policy": {"stride": 1, "ordering": "chronological"},
+        "selected_decision_candle_ids": ["BTC_USDT:15m:1672531200", "BTC_USDT:15m:1672532100"],
+    }
+    args.update(overrides)
+    return build_evaluation_selection_manifest_v1(**args)
+
+
+def test_selection_manifest_is_deterministic_and_ordinals_precede_filtering():
+    ids = ["BTC_USDT:15m:1672531200", "BTC_USDT:15m:1672532100", "BTC_USDT:15m:1672533000"]
+    assert evaluation_ordinal_map_v1(ids) == {ids[0]: 0, ids[1]: 1, ids[2]: 2}
+    assert _selection_manifest(selected_decision_candle_ids=ids) == _selection_manifest(
+        selected_decision_candle_ids=ids
+    )
+
+
+@pytest.mark.parametrize("change", [
+    {"dataset_manifest_sha256": "b" * 64},
+    {"split_end_open_time_exclusive": 1704066300},
+    {"timeframe": "1h", "timeframe_seconds": 3600},
+    {"selection_policy": {"stride": 2, "ordering": "chronological"}},
+    {"selected_decision_candle_ids": ["BTC_USDT:15m:1672532100", "BTC_USDT:15m:1672531200"]},
+    {"selected_decision_candle_ids": ["BTC_USDT:15m:1672531200"]},
+])
+def test_selection_manifest_digest_changes_when_source_or_selection_changes(change):
+    assert _selection_manifest(**change)["manifest_sha256"] != _selection_manifest()["manifest_sha256"]
+
+
+def test_selection_manifest_rejects_duplicate_decision_candle_ids():
+    with pytest.raises(JournalValidationError, match="JOURNAL_SELECTION_DUPLICATE_CANDLE_ID"):
+        _selection_manifest(selected_decision_candle_ids=["same", "same"])
+
+
+def test_selection_manifest_fails_closed_for_missing_dataset_digest_or_rows():
+    with pytest.raises(JournalValidationError, match="JOURNAL_SELECTION_DATASET_DIGEST_INVALID"):
+        _selection_manifest(dataset_manifest_sha256="missing")
+    with pytest.raises(JournalValidationError, match="JOURNAL_SELECTION_ROWS_REQUIRED"):
+        _selection_manifest(selected_decision_candle_ids=[])
