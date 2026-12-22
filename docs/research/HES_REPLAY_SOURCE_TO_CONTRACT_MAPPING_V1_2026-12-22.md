@@ -342,3 +342,32 @@ Exact-head CI acceptance:
 This accepts the Writer's isolated serialization/durability/structural-validation slice only. **It does not accept SDE-to-Writer integration.** The current SDE source emits legacy events and has no frozen executable Journal gate manifest or complete per-decision structured gate trace. Do not infer gate outcomes from reason strings or classify every NO_TRADE reason as a particular gate. Next: freeze an evidence-backed SDE gate trace at the source branch sites, add a deterministic legacy-event-to-lifecycle bridge preserving the source occurrence key and legacy candidate ID separately, and test the full selected-decision coverage and terminal reconciliation. Only then connect the Writer to SDE. Range remains later.
 
 PR #740 remains OPEN / DRAFT / UNMERGED. No merge, deployment, production/VPS writes, Paper/Live activation, orders, capital mutation, or 2025 access.
+
+
+## 8.10 SDE Wave02 source-site gate trace and Journal run bridge — exact-head acceptance (2026-12-22)
+
+The SDE-to-Writer integration slice is now implemented and tested on isolated Draft PR #740:
+
+- `research/sde_blackbox_replay_adapter_v1.py` emits one ordered seven-row gate trace for every selected 4h decision. The trace is captured at the actual source branch sites and is carried unchanged across all legacy events for that occurrence.
+- Frozen per-decision gate order: `REGIME_DATA_READY`, `HYPOTHESIS_REGIME_MATCH`, `SIGNAL_WARMUP_READY`, `SIGNAL_GENERATED`, `ENTRY_CANDIDATE_VALID`, `OVERLAP_ELIGIBLE`, `ENTRY_RISK_GEOMETRY`. Each row includes version, ordinal, status, reason and the decision-window hash evidence reference. Downstream gates are explicitly `NOT_EVALUATED` with the upstream failed gate named.
+- `ENTRY_CANDIDATE_VALID` is intentionally an aggregate for the existing frozen `candidate_for` function; its internal checks are not falsely promoted into separate gates. Context/candle authorization is run-level precondition, not a per-decision gate. This manifest does not include Mother, Confirmation or Risk Gate authority.
+- `research/sde_replay_journal_bridge_v1.py` groups all legacy events by run-scoped occurrence key, recomputes that key from run ID + adapter/version + decision candle + ordinal, verifies selection-manifest equality, split identity, gate-trace consistency and contiguous full ordinal coverage, then writes exactly one Journal lifecycle per selected decision.
+- Journal `candidate_event_id` is the run-scoped occurrence key. The old SDE strategy candidate ID remains separate in `source_ref.legacy_candidate_event_id`; it is never reused as occurrence or structural identity.
+- `NO_TRADE` and pre-entry `REJECTED` map to `DECISION_FINALIZED` plus `CLOSED_NO_ENTRY`. Candidate/Entry/Resolved map to `ENTRY_AUTHORIZED`, `ENTRY_SCHEDULED`, `ENTRY_RECORDED`, and `EXIT_RESOLVED`. Post-entry censoring remains terminal and is counted separately.
+- SDE's current censor reason `SPLIT_OR_DATA_END_BEFORE_RESOLUTION` does not distinguish split exhaustion from physical data exhaustion. The bridge records Journal reason `OTHER` and preserves the exact legacy reason plus `SPLIT_OR_DATA_END_CONFLATED`; it does not invent a cause.
+- Exit ownership is bound to the approved Option A split policy. The bridge requires the run manifest's exact Option A policy and split identity. The writer validates the complete hash chain and terminal reconciliation before persisting RUN_COMPLETED.
+- `research/sde_journal_replay_run_v1.py` composes the authorized-context SDE adapter, split selection manifest, Writer, bridge and Validator for one supplied split. It accepts caller-supplied rows only, requires the frozen dataset digest, refuses 2025 rows through the adapter, creates a new file exclusively and leaves interrupted runs incomplete.
+- Raw decimal lexemes are still unavailable from the current float-based SDE evaluator. The bridge preserves numeric source values as floats and marks that exact decimal lexical input is unavailable; it does not fabricate decimal strings. Structural anchors remain UNRESOLVED; no market-structure or structural-opportunity ID is minted.
+
+**Exact code/test head:** `47e8f2fed09188fa9c3cf97861cc4c5d8d88ce97`.
+
+Exact-head CI:
+- Independent Validator + Writer + SDE bridge/orchestrator: **59 passed**.
+- Shared historical replay contract (including SDE gate-trace tests): **52 passed**.
+- Full repository regression: **2,307 passed, 1 skipped, 113 subtests passed**.
+- Dashboard Single Path: PASS.
+- Browser Render Smoke: PASS.
+
+This is acceptance of the SDE adapter-to-Journal integration contract on deterministic fixtures. It is **not yet a claim that the full authorized historical development dataset has been run through the new Journal**, nor a performance/strategy acceptance. Next: execute one authorized SDE development split through the orchestrator, reconcile every selected occurrence and all terminal counters against the existing replay report/ledger, inspect the persisted JSONL independently, and only then consider a broader SDE run. Range integration remains after this SDE evidence review.
+
+PR #740 remains OPEN / DRAFT / UNMERGED; PR #739 remains separately OPEN / DRAFT / UNMERGED. No merge, VPS/production deployment or writes, Paper/Live activation, orders, capital mutation, or 2025 access.
