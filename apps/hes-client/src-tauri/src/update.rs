@@ -51,7 +51,8 @@ impl UpdateManifest {
         expected_abi: &str,
         allowed_release_host: &str,
     ) -> Result<(), UpdateError> {
-        let candidate = Version::parse(&self.version).map_err(|_| UpdateError::InvalidVersion)?;
+        let candidate =
+            Version::parse(&self.version).map_err(|_| UpdateError::InvalidVersion)?;
         let installed =
             Version::parse(installed_version).map_err(|_| UpdateError::InvalidVersion)?;
 
@@ -124,31 +125,76 @@ mod tests {
 
     #[test]
     fn accepts_only_a_newer_matching_arm64_release() {
-        assert!(manifest().validate("0.1.0", 1, "com.hes.tradeagent", "arm64-v8a", "releases.example.org").is_ok());
+        assert!(manifest()
+            .validate(
+                "0.1.0",
+                1,
+                "com.hes.tradeagent",
+                "arm64-v8a",
+                "releases.example.org"
+            )
+            .is_ok());
     }
 
     #[test]
     fn rejects_downgrades_and_equal_versions() {
         let mut m = manifest();
         m.version = "0.1.0".into();
-        assert_eq!(m.validate("0.1.0", 1, "com.hes.tradeagent", "arm64-v8a", "releases.example.org"), Err(UpdateError::NotNewer));
+        assert_eq!(
+            m.validate(
+                "0.1.0",
+                1,
+                "com.hes.tradeagent",
+                "arm64-v8a",
+                "releases.example.org"
+            ),
+            Err(UpdateError::NotNewer)
+        );
     }
 
     #[test]
     fn rejects_non_monotonic_version_code() {
         let mut m = manifest();
         m.version_code = 1;
-        assert_eq!(m.validate("0.1.0", 1, "com.hes.tradeagent", "arm64-v8a", "releases.example.org"), Err(UpdateError::InvalidVersionCode));
+        assert_eq!(
+            m.validate(
+                "0.1.0",
+                1,
+                "com.hes.tradeagent",
+                "arm64-v8a",
+                "releases.example.org"
+            ),
+            Err(UpdateError::InvalidVersionCode)
+        );
     }
 
     #[test]
     fn rejects_wrong_package_or_abi() {
         let mut m = manifest();
         m.package_id = "com.attacker.app".into();
-        assert_eq!(m.validate("0.1.0", 1, "com.hes.tradeagent", "arm64-v8a", "releases.example.org"), Err(UpdateError::PackageMismatch));
+        assert_eq!(
+            m.validate(
+                "0.1.0",
+                1,
+                "com.hes.tradeagent",
+                "arm64-v8a",
+                "releases.example.org"
+            ),
+            Err(UpdateError::PackageMismatch)
+        );
+
         let mut m = manifest();
         m.abi = "x86_64".into();
-        assert_eq!(m.validate("0.1.0", 1, "com.hes.tradeagent", "arm64-v8a", "releases.example.org"), Err(UpdateError::AbiMismatch));
+        assert_eq!(
+            m.validate(
+                "0.1.0",
+                1,
+                "com.hes.tradeagent",
+                "arm64-v8a",
+                "releases.example.org"
+            ),
+            Err(UpdateError::AbiMismatch)
+        );
     }
 
     #[test]
@@ -163,7 +209,17 @@ mod tests {
         ] {
             let mut m = manifest();
             m.download_url = url.into();
-            assert_eq!(m.validate("0.1.0", 1, "com.hes.tradeagent", "arm64-v8a", "releases.example.org"), Err(UpdateError::UntrustedDownloadHost), "accepted {url}");
+            assert_eq!(
+                m.validate(
+                    "0.1.0",
+                    1,
+                    "com.hes.tradeagent",
+                    "arm64-v8a",
+                    "releases.example.org"
+                ),
+                Err(UpdateError::UntrustedDownloadHost),
+                "accepted {url}"
+            );
         }
     }
 
