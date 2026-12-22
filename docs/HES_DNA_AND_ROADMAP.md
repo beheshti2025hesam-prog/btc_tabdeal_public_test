@@ -228,25 +228,26 @@ See `docs/dashboard/STRATEGY_REGIME_AND_RANGE_FAMILY_V1.md` for the operator-fac
 - Full repository regression after integration: 1,610 passed, 84 subtests passed. All candidate authority, confirmation, risk, execution and order flags remain false.
 - The engine is not deployed, not connected to live Strategy V2 approval, not activated in the dashboard, and cannot place orders. Continue RANGE/unknown → NO_TRADE unless a separately preregistered future hypothesis earns acceptance.
 
-## Permanent Smart HDD / local footprint contract — 2026-11-23
+## Current application/runtime and VPS migration contract — 2026-12-05
 
-- Hard ceiling: the complete local HES footprint must be strictly below **5,000,000,000 allocated bytes (decimal 5 GB)**. The ceiling covers the project checkout (including releases, candidates and registered worktrees), independent evidence, local backups/offsite staging, HES-owned temporary/restore artifacts, and HES runtime state/logs.
-- Reuse the existing chain only: **IDLM → dependency-aware Smart Cleanup Manager → Smart Storage Manager**. No parallel storage scanner or cleanup manager.
-- Physical accounting is global and inode-aware: count each (st_dev, st_ino) once across the exact IDLM scan; report logical path bytes, unique physical allocated bytes, and shared-inode path bytes separately. allocated_bytes remains the backward-compatible logical path sum; unique_allocated_bytes is the physical budget value.
-- Include HES-owned /tmp and /var/tmp artifacts plus /var/lib/hes-*, /var/log/hes-*, and /var/cache/hes-*. Platform-private temporary paths are excluded. Unknown temporary ownership is counted conservatively and blocks acceptance.
-- Acceptance requires a fresh, complete, error-free scan, zero unclassified temporary paths, a healthy daily guard, and total unique physical HES allocation below 5 decimal GB. A scan, proposed saving, or same-host restore alone is not acceptance evidence.
-- Unknown, permission-denied, open, active, referenced, dirty, unpushed, or unverified data remains KEEP. Never delete raw market data, trade/decision journals, rejection evidence, model artifacts, secrets, Git history, user changes, or the last known-good active/rollback release.
-- No automatic deletion of releases, candidates, worktrees, datasets, models, evidence, or backups. Automatic maintenance remains limited to proven regenerable caches and bounded APT/journald retention.
-- Backup retention reduction remains blocked until remote recovery, replacement-host recovery, and external encryption-key escrow are proven.
+This owner-approved contract supersedes the 2026-11-23 5 GB complete-footprint figure as the application/runtime acceptance gate. The old figure remains a separately reported legacy diagnostic only.
 
-### Smart HDD roadmap gates
-1. **Accounting correctness:** global inode-aware physical inventory, HES temp/runtime scope, unknown-scope fail-closed status, and exact-snapshot provenance.
-2. **Safe compaction:** path-by-path release/worktree manifest; preserve branch refs and dirty/untracked changes; remove only verified duplicate/reproducible working copies.
-3. **Recovery proof:** complete remote restore and clean replacement-host recovery, including key escrow, before backup-generation reduction.
-4. **Backup redesign:** incremental, deduplicated, encrypted, quota-preflighted archives with legacy restore compatibility.
-5. **Acceptance:** fresh complete-scope unique physical allocation below 5 GB, daily maintenance guard healthy, no protected-data loss.
+- **Disk:** HES application/runtime must be strictly below **10,000,000,000 allocated bytes (decimal 10 GB)**. Scope is /opt/hes-trade-agent plus HES-owned runtime state/logs. Use the existing IDLM → dependency-aware Smart Cleanup → Smart Storage Manager chain and global inode-aware physical deduplication. Report logical path bytes and shared-inode bytes separately.
+- **RAM:** aggregate HES service-cgroup memory must remain strictly below **5,000,000,000 bytes (decimal 5 GB)**. Record current aggregate and per-service peaks, then validate under a representative soak. Do not impose new cgroup limits or restart services as an implicit optimization.
+- **Scope separation:** independent evidence, backup/offsite staging, temporary/restore artifacts and platform-private files remain separately measured. Never subtract them from application/runtime to claim compliance. Dropbox's 400,000,000-byte cap is a separate hard guard.
+- **Current disk measurement (2026-12-05):** 592 IDLM items, zero scan errors, zero unclassified temporary items; 487 KEEP, 105 REVIEW_ONLY, 310 live-referenced, zero dependency-unknown, zero deletion authorization. Project checkout 10,365,517,824 bytes + HES runtime/logs 319,365,120 bytes = **10,684,882,944 bytes (10.685 GB)**. This FAILS the strict target by **684,882,945 bytes** above the maximum permitted value. Evidence 1,158,864,896 bytes, backups/staging 18,153,435,136 bytes and temporary/restore artifacts 2,368,729,088 bytes are outside this application/runtime target. Full local HES footprint is 32,365,912,064 bytes.
+- **Current RAM sample (2026-12-05):** all 9 HES service cgroups are active; aggregate memory.current is 1,270,185,984 bytes. Sum of per-service memory.peak is 1,466,376,192 bytes (conservative upper bound, not a simultaneous aggregate peak). This sample is below 5 GB, but a representative soak is still required before acceptance.
+- **Safety:** unknown, permission-denied, open, active, referenced, dirty, unpushed or unverified data remains KEEP. Never delete raw market data, trade/decision journals, rejection evidence, model artifacts, secrets, Git history, user changes, active/rollback releases or recovery evidence. No automatic deletion of releases, candidates, worktrees, datasets, models, evidence or backups. Backup retention reduction remains blocked until current full-snapshot restore, remote restore, replacement-host recovery and external key escrow pass.
 
-Current state: the 5 GB objective is **NOT MET**. The Smart Storage accounting correction is being validated in this draft branch; do not claim compliance until the acceptance gate passes.
+### VPS migration prerequisites and order
+
+1. **Reduce before transfer:** first bring application/runtime below 10 GB and validate HES memory below 5 GB. Prefer exact deduplication and reviewed compaction of reconstructible working copies; preserve all dirty/untracked changes and every protected data class.
+2. **Portability:** retain the 2026-12-04 same-VPS isolated portability result (PASS_WITH_EXCEPTIONS) as application portability evidence only. It is not independent replacement-host or full operating-system recovery proof. The current LXD client reports no configured storage pool or instance; reconcile the recovery-lab inventory before any repeat drill.
+3. **Capacity preflight:** confirm a replacement provider outside Iran at no more than 10 USDT/month, then verify its exact disk/RAM specifications. Assume resources may be similar to or lower than the current VPS; keep exactly one VPS active and do not provision a parallel server in advance. Calculate restore peak plus a safe root-disk reserve. Do not reduce the current VPS HDD until the target disk size and post-reduction budget are proven.
+4. **Recovery:** prove full restore from the exact current snapshot, remote recovery and independent replacement-host/key recovery. Keep backup pruning and destructive cleanup disabled until these pass.
+5. **Transfer and acceptance:** only after steps 1–4, migrate to the approved replacement VPS, verify release pointers, services, data continuity, dashboards, backups and rollback, then retire the old VPS under a separately approved plan.
+
+**Current state:** application/runtime disk target NOT_MET; RAM point-in-time sample below target but soak NOT_PROVEN; same-VPS application portability PASS_WITH_EXCEPTIONS; full-snapshot and replacement-host/key recovery NOT_PROVEN; cleanup authorization FALSE. No deletion, backup pruning, disk reduction or migration is authorized by this measurement.
 
 ### Dependency-scan correctness correction — 2026-11-23
 

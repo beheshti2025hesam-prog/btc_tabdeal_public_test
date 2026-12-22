@@ -135,8 +135,8 @@ def test_backup_integrity_gate_requires_remote_hash_and_size_match():
         "offsite_latest_sidecar_verified": True,
         "offsite_evidence_store_covered": True,
         "remote_hash_check": "NOT_RUN",
-        "offsite_latest": {"size_bytes": 100},
-        "dropbox_remote_latest": {"size_bytes": 100},
+        "offsite_latest": {"size_bytes": 100, "file_count": 4},
+        "dropbox_remote_latest": {"size_bytes": 100, "file_count": 4},
         "dropbox_quota": {"free_bytes": 500},
         "dropbox_quota_guard": "PASS",
     }
@@ -147,6 +147,10 @@ def test_backup_integrity_gate_requires_remote_hash_and_size_match():
     report = _build_report(_audit([]), proc_refs=[], proc_errors=0, unit_refs=[], unit_errors=0,
                                   backup_status=backup)
     assert report["recovery_gate"]["backup_integrity_gate"] == "PASS"
+    backup["dropbox_remote_latest"]["file_count"] = 0
+    report = _build_report(_audit([]), proc_refs=[], proc_errors=0, unit_refs=[], unit_errors=0,
+                           backup_status=backup)
+    assert report["recovery_gate"]["backup_integrity_gate"] == "INCOMPLETE"
 
 
 
@@ -544,10 +548,11 @@ def test_linger_registry_symlink_entry_fails_closed(tmp_path):
 
 def test_full_snapshot_selector_ignores_partial_and_future_snapshots():
     from scripts.ops.hes_smart_cleanup_manager_v1 import _select_latest_full_snapshot
+    from scripts.ops.hes_restic_retention_plan_v1 import EXPECTED_HOST, EXPECTED_TAG, REQUIRED_FULL_PATHS
     from datetime import timedelta
     now = datetime(2026, 11, 16, 18, 0, tzinfo=timezone.utc)
-    roots = [f"/root/{i}" for i in range(41)] + ["/opt/hes-trade-agent", "/srv/hes-evidence"]
-    older = {"id": "older", "hostname": "hes-vps-recovery-v1", "tags": ["hes-full-recovery-v1"],
+    roots = sorted(REQUIRED_FULL_PATHS)
+    older = {"id": "older", "hostname": EXPECTED_HOST, "tags": [EXPECTED_TAG],
              "paths": roots, "time": (now - timedelta(hours=1)).isoformat()}
     partial = {**older, "id": "partial", "paths": ["/srv/hes-evidence"],
                "time": (now + timedelta(minutes=1)).isoformat()}
@@ -565,8 +570,8 @@ def test_restic_backup_gate_requires_evidence_coverage_hash_match_and_quota():
         "offsite_latest_sidecar_verified": True,
         "offsite_evidence_store_covered": True,
         "remote_hash_check": "PASS",
-        "offsite_latest": {"size_bytes": 1000},
-        "dropbox_remote_latest": {"size_bytes": 1000},
+        "offsite_latest": {"size_bytes": 1000, "file_count": 4},
+        "dropbox_remote_latest": {"size_bytes": 1000, "file_count": 4},
         "dropbox_quota": {"free_bytes": 300 * 1024 * 1024},
         "dropbox_quota_guard": "PASS",
         "latest_full_restore_matches": False,

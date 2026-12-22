@@ -86,7 +86,10 @@ def test_missing_path_inventory_fails_closed_as_partial():
 def test_defaults_match_live_production_recovery_snapshot_identity():
     assert EXPECTED_HOST == "hes-vps-recovery-v1"
     assert EXPECTED_TAG == "hes-full-recovery-v1"
-    assert len(REQUIRED_FULL_PATHS) == 44
+    assert {
+        "/etc/passwd", "/etc/shadow", "/opt/hes-trade-agent", "/srv/hes-evidence",
+        "/var/lib/hes-gateio-1m-integrity", "/usr/local/lib/hes-storage-v1",
+    } <= REQUIRED_FULL_PATHS
 
 
 def test_latest_full_snapshot_selector_rejects_future_dated_full_snapshots():

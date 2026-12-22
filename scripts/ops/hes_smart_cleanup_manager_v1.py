@@ -7,7 +7,7 @@ compression, rotation, or service-mutation path. Unknown means KEEP.
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 import json
 import os
 import pwd
@@ -21,7 +21,12 @@ import re
 from typing import Any
 
 PROJECT_ROOT = Path("/opt/hes-trade-agent")
-ACTIVE_POINTERS = (PROJECT_ROOT / "current", PROJECT_ROOT / "current-before-4329a3df")
+ACTIVE_POINTERS = (
+    PROJECT_ROOT / "current",
+    PROJECT_ROOT / "current-before-4329a3df",
+    PROJECT_ROOT / "dashboard-current",
+    PROJECT_ROOT / "precision-current",
+)
 PROTECTED_PREFIXES = ("KEEP_",)
 REVIEWABLE_CLASSES = {"REVIEW_STALE_TEMP", "REVIEW_TEMP", "REVIEW_REGENERABLE_CACHE", "REVIEW_SYSTEM_LOG_RETENTION", "REVIEW_LOG_POLICY"}
 
@@ -584,27 +589,63 @@ def _matches_unit(path: str, refs: list[dict[str, str]]) -> list[dict[str, str]]
     return matches[:30]
 
 
+try:
+    from hes_restic_retention_plan_v1 import EXPECTED_HOST, EXPECTED_TAG, REQUIRED_FULL_PATHS, missing_full_paths
+except ImportError:
+    from scripts.ops.hes_restic_retention_plan_v1 import EXPECTED_HOST, EXPECTED_TAG, REQUIRED_FULL_PATHS, missing_full_paths
+
+
 def _select_latest_full_snapshot(snapshots: list[dict[str, Any]], *, now: datetime | None = None) -> dict[str, Any] | None:
-    """Select only a current, non-future, exact-host/tag full-scope Restic snapshot."""
+    """Select the newest non-future snapshot satisfying the shared full-root contract."""
     now = now or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        return None
+    now = now.astimezone(timezone.utc)
     valid: list[tuple[datetime, dict[str, Any]]] = []
     for snapshot in snapshots:
-        paths = set(snapshot.get("paths") or [])
-        if snapshot.get("hostname") != "hes-vps-recovery-v1":
+        snapshot_id = snapshot.get("id")
+        if not isinstance(snapshot_id, str) or not snapshot_id.strip():
             continue
-        if "hes-full-recovery-v1" not in (snapshot.get("tags") or []):
+        if snapshot.get("hostname") != EXPECTED_HOST or EXPECTED_TAG not in (snapshot.get("tags") or []):
             continue
-        if len(paths) != 43 or "/opt/hes-trade-agent" not in paths or "/srv/hes-evidence" not in paths:
+        if missing_full_paths(snapshot, REQUIRED_FULL_PATHS):
             continue
         try:
             captured = datetime.fromisoformat(str(snapshot.get("time", "")).replace("Z", "+00:00"))
             if captured.tzinfo is None:
-                captured = captured.replace(tzinfo=timezone.utc)
+                continue
+            captured = captured.astimezone(timezone.utc)
         except (TypeError, ValueError):
             continue
-        if captured <= now + timedelta(minutes=5):
+        if captured <= now:
             valid.append((captured, snapshot))
     return max(valid, key=lambda item: item[0])[1] if valid else None
+
+
+def _classify_restore_evidence(evidence: dict[str, Any], latest_snapshot_id: str | None) -> dict[str, Any]:
+    """Keep selected-root restore proof separate from full-snapshot recovery proof."""
+    schema = evidence.get("schema")
+    snapshot_id = evidence.get("snapshot_id")
+    checks = evidence.get("checks") if isinstance(evidence.get("checks"), dict) else {}
+    space = evidence.get("restore_space_preflight") if isinstance(evidence.get("restore_space_preflight"), dict) else {}
+    scoped_pass = bool(
+        schema == "hes_restic_restore_verification_v1"
+        and evidence.get("status") == "PASS"
+        and checks.get("restic_restore") == "PASS"
+        and space.get("status") == "PASS"
+        and snapshot_id and latest_snapshot_id and snapshot_id == latest_snapshot_id
+    )
+    full_pass = bool(
+        schema == "hes_restic_full_snapshot_restore_v1"
+        and evidence.get("status") == "PASS"
+        and evidence.get("full_snapshot_restore") == "PASS"
+        and evidence.get("temporary_target_cleanup") == "PASS"
+        and snapshot_id and latest_snapshot_id and snapshot_id == latest_snapshot_id
+    )
+    return {"scoped_restore_status": "PASS" if scoped_pass else "NOT_PROVEN",
+        "latest_scoped_restore_matches": scoped_pass,
+        "full_restore_status": "PASS" if full_pass else "NOT_PROVEN",
+        "latest_full_restore_matches": full_pass, "restore_drill_snapshot_id": snapshot_id}
 
 
 def _restic_backup_status() -> dict[str, Any]:
@@ -628,6 +669,8 @@ def _restic_backup_status() -> dict[str, Any]:
         "remote_hash_check": "NOT_RUN",
         "full_restore_status": "NOT_PROVEN",
         "latest_full_restore_matches": False,
+        "scoped_restore_status": "NOT_PROVEN",
+        "latest_scoped_restore_matches": False,
         "replacement_host_restore_status": "NOT_PROVEN",
     }
     if not repo.is_dir() or not key.is_file() or not shutil.which("restic"):
@@ -659,7 +702,7 @@ def _restic_backup_status() -> dict[str, Any]:
             }
             result["local_evidence_store_covered"] = "/srv/hes-evidence" in paths
         else:
-            result["restic_status"] = "NO_VALID_43_ROOT_FULL_SNAPSHOT"
+            result["restic_status"] = "NO_VALID_CONTRACT_FULL_SNAPSHOT"
 
         local_bytes = 0
         local_files = 0
@@ -747,6 +790,7 @@ def _restic_backup_status() -> dict[str, Any]:
 
         # A same-host archive restore is recorded separately from replacement-host recovery.
         restore_evidence_candidates = (
+            Path("/var/lib/hes-operational-health/restic-restore-verification.json"),
             Path("/srv/hes-evidence/operations/backup-retention/restic-latest-full-restore-20261116.json"),
             Path("/srv/hes-evidence/operations/backup-retention/restore-drill-20261116.json"),
         )
@@ -754,19 +798,12 @@ def _restic_backup_status() -> dict[str, Any]:
         if restore_evidence is not None:
             try:
                 evidence = json.loads(restore_evidence.read_text(encoding="utf-8"))
-                result["full_restore_status"] = evidence.get("result", "NOT_PROVEN")
-                result["restore_drill_snapshot_id"] = evidence.get("snapshot_id")
-                result["latest_full_restore_matches"] = bool(
-                    evidence.get("result") == "PASS"
-                    and evidence.get("restic_restore_verify") == "PASS"
-                    and evidence.get("temporary_target_cleanup") == "PASS"
-                    and evidence.get("snapshot_id")
-                    and result.get("local_latest")
-                    and evidence.get("snapshot_id") == result["local_latest"].get("snapshot_id")
-                )
+                classified = _classify_restore_evidence(evidence, (result.get("local_latest") or {}).get("snapshot_id"))
+                result.update(classified)
                 result["restore_evidence_path"] = str(restore_evidence)
             except (OSError, ValueError, TypeError):
                 result["full_restore_status"] = "EVIDENCE_UNREADABLE"
+                result["scoped_restore_status"] = "EVIDENCE_UNREADABLE"
     except (OSError, subprocess.TimeoutExpired, ValueError, TypeError, KeyError):
         result["restic_status"] = "UNAVAILABLE_OR_UNPARSEABLE"
     return result
@@ -996,6 +1033,8 @@ def build_manager_report(audit: dict[str, Any], *, now: datetime | None = None,
     backups = backup_status if backup_status is not None else _backup_status()
     remote_size_matches = bool(backups.get("offsite_latest") and backups.get("dropbox_remote_latest")
                                and int(backups["offsite_latest"].get("size_bytes", -1)) == int(backups["dropbox_remote_latest"].get("size_bytes", -2)))
+    remote_file_count_matches = bool(backups.get("offsite_latest") and backups.get("dropbox_remote_latest")
+                                     and int(backups["offsite_latest"].get("file_count", -1)) == int(backups["dropbox_remote_latest"].get("file_count", -2)))
     backup_gate = bool(
         backups.get("local_latest_sidecar_verified")
         and backups.get("local_evidence_store_covered")
@@ -1003,6 +1042,7 @@ def build_manager_report(audit: dict[str, Any], *, now: datetime | None = None,
         and backups.get("offsite_evidence_store_covered")
         and backups.get("remote_hash_check") == "PASS"
         and remote_size_matches
+        and remote_file_count_matches
         and backups.get("dropbox_quota")
         and backups.get("dropbox_quota_guard") == "PASS"
     )
