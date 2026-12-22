@@ -44,7 +44,7 @@ class GatewaySessionRestartTests(unittest.TestCase):
                 with patch.object(third.time, "time", return_value=now + 2):
                     self.assertFalse(third._session_valid(token))
 
-    def test_rolling_idle_expiry_is_persisted_after_restart(self):
+    def test_rolling_idle_expiry_is_persisted_and_capped_by_absolute_lifetime(self):
         with tempfile.TemporaryDirectory() as directory:
             database = str(Path(directory) / "sessions.sqlite3")
             first = load_fresh_gateway("hes_gateway_refresh_one")
@@ -58,15 +58,24 @@ class GatewaySessionRestartTests(unittest.TestCase):
             }):
                 with patch.object(first.time, "time", return_value=now):
                     first._store_session(first._digest(token), now)
-                    cookie = first._refresh_session(token)
 
-                self.assertIn("Max-Age=" + str(first.SESSION_TTL), cookie)
+                # Refresh at hour 7: cookie expiry is capped by the 12-hour
+                # absolute deadline, leaving 5 hours rather than another 8.
+                with patch.object(first.time, "time", return_value=now + 7 * 60 * 60):
+                    cookie = first._refresh_session(token)
+                self.assertIn("Max-Age=" + str(5 * 60 * 60), cookie)
+
                 restarted = load_fresh_gateway("hes_gateway_refresh_two")
                 with patch.object(
                     restarted.time, "time",
-                    return_value=now + restarted.SESSION_TTL - 1,
+                    return_value=now + 8 * 60 * 60 + 1,
                 ):
                     self.assertTrue(restarted._session_valid(token))
+                with patch.object(
+                    restarted.time, "time",
+                    return_value=now + restarted.SESSION_MAX_LIFETIME,
+                ):
+                    self.assertFalse(restarted._session_valid(token))
 
     def test_absolute_lifetime_expires_even_after_idle_refresh(self):
         with tempfile.TemporaryDirectory() as directory:
