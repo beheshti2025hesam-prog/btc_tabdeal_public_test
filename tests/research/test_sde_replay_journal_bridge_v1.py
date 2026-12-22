@@ -298,3 +298,20 @@ def test_sde_bridge_preserves_legacy_censor_reason_without_inventing_cause(tmp_p
     assert censor["payload"]["reason_code"] == "OTHER"
     assert censor["payload"]["legacy_reason_code"] == "SPLIT_OR_DATA_END_BEFORE_RESOLUTION"
     assert censor["payload"]["legacy_censor_cause"] == "SPLIT_OR_DATA_END_CONFLATED"
+
+
+def test_sde_journal_orchestrator_rejects_invalid_dataset_manifest_before_file_creation(tmp_path):
+    from research.sde_journal_replay_run_v1 import run_sde_wave02_journal_replay_v1
+
+    output = tmp_path / "must-not-exist.jsonl"
+    with pytest.raises(ValueError, match="DATASET_MANIFEST_SHA_INVALID"):
+        run_sde_wave02_journal_replay_v1(
+            authorized_context_rows=[],
+            selected_split_rows=[],
+            frozen_hypothesis={},
+            split=None,
+            run_id=RUN_ID,
+            dataset_manifest_sha256="z" * 64,
+            output_path=output,
+        )
+    assert not output.exists()
