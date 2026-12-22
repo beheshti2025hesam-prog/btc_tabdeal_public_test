@@ -289,3 +289,93 @@ Known SDE Wave 02 baseline: Gate.io Public Spot BTC_USDT 4h, 8,766 closed rows c
 Historical simulation is research evidence, not Paper/live performance. Keep SDE research, Blackbox FAMILY_RESEARCH, historical replay outcomes, verified Paper outcomes and independent OOS evidence in distinct evidence classes. No outcome leakage, future data, holdout reuse, cost assumption masquerading as verified economics, Risk/Mother bypass, training eligibility, activation, deployment or orders. Full protocol: `docs/research/HISTORICAL_HYPOTHESIS_REPLAY_SIMULATION_PROTOCOL_V1_2026-12-21.md`.
 
 **Roadmap P0:** implement a shared research-only SDE/Blackbox historical replay queue and runner with manifest-backed dataset inventory, frozen hypotheses, chronological purged splits, full event ledger, idempotent outputs, cost sensitivity and evidence routing. This replaces passive waiting with fast historical screening without weakening acceptance gates.
+
+
+## Replay Source-to-Contract Mapping + independent Validator checkpoint — 2026-12-22
+
+The read-only Source-to-Contract Mapping and first independent Journal validator are now implemented on PR #739's isolated integration branch. Exact source branch inventory covers the shared replay runner, Blackbox Range adapter/engine/diagnostic sidecar, and SDE Wave02 adapter/evaluator/regime labeler. The mapping explicitly separates actual engine branches, adapter post-engine branches, diagnostic-only checks, and missing Journal events. Ten contract topics are tracked as resolved, partially resolved, or unresolved; no source gap is silently promoted into a passing gate.
+
+The independent pure validator checks Journal envelope/schema, ordered gate-manifest coverage and versions, candidate/identity cardinality, decision-entry-terminal ordering, record-time monotonicity, and hash-chain integrity. Lifecycle clarification: pre-entry CENSORED is terminal but not entered; entered_count derives only from ENTRY_RECORDED. CLOSED_NO_ENTRY is now explicit. Synthetic validator suite: 9 passed. Exact-head full repository regression: 2,241 passed, 1 skipped, 113 subtests passed. Replay-contract, validator, Native OHLCV smoke, Dashboard single-path and full repository regression checks passed at head `c3034f54c26a2d29f87f2d89f140c137a806e076`.
+
+Hard boundary: this is journal-contract/research instrumentation only. No strategy logic, thresholds, adapters, historical artifacts, cooldown policy, Mother, Confirmation, Risk Gate, or execution behavior changed. PR #739 remains Draft/Open/Unmerged. No merge, deployment, order activation, Paper/Live execution, or capital mutation. 2025 remains sealed/unread/unauthorized.
+
+Next priority: close source-specific gate-manifest and legacy-event mapping with evidence; validate the proposed run-scoped occurrence-key contract; keep structural anchors/cross-adapter equivalence unresolved until typed causal anchors exist; then extend validator tests for manifest binding, terminal reconciliation and malformed identity. Do not add shadow adapter emission until these contracts receive independent review and separate approval.
+
+
+## 2026-12-22 — RUN_STARTED manifest binding
+
+The independent Replay Journal validator now binds `RUN_STARTED.payload.gate_manifest` to the supplied run manifest by canonical JSON equality and verifies the embedded run ID. Missing/mismatched declarations fail closed. Four new deterministic cases cover missing manifest, changed manifest, changed run ID, and the valid binding. This is structural journal validation only; it does not certify that adapter gates are correctly declared or executed.
+
+Implementation commits: `7c476ec8053c79071c19c1af4c197b256b5fe960` (validator) and `66654035df9f3db1561f1cf6cf02543bb3f3cf1b` (tests). Await exact-head CI before marking the slice green. Keep PR #739 Draft/Open/Unmerged and preserve all existing no-merge/no-deploy/no-order/no-Paper-or-Live boundaries.
+
+
+## 2026-12-22 — Replay terminal-state reconciliation
+
+The independent validator now derives a six-bucket terminal-state count map from each candidate lifecycle and requires exact equality with RUN_COMPLETED. Pre-entry and post-entry censoring/errors remain separate; entered_count is still derived only from ENTRY_RECORDED. Synthetic coverage now includes count mismatch and lifecycle timing distinctions. No adapter, strategy, execution, or market-data behavior changes. Await exact-head CI. 
+
+
+## 2026-12-22 — deterministic occurrence-key utility
+
+A pure `candidate_occurrence_key_v1` helper has been added to the independent research validator. It hashes exactly run ID, adapter ID/version, decision-candle ID, and zero-based evaluation ordinal. Range's source candle is 15m; SDE Wave02's is 4h; the ordinal must come from the selected chronological split rows before filtering branches. This is occurrence identity only—not structural opportunity identity. It is not wired into adapters, and no source/strategy behavior changes. Exact CI is pending.
+
+
+## 2026-12-22 — CI acceptance update
+
+The terminal-count reconciliation and deterministic candidate occurrence-key utility passed CI: 28 independent Validator tests; shared replay contract; full repository regression with 2,260 passed, 1 skipped, 113 subtests passed; dashboard single path; and browser render smoke. Adapter wiring is still deferred pending a frozen source-row manifest and explicit authorization. No strategy or runtime logic was changed.
+
+
+### 2026-12-22 — Evaluation selection manifest contract
+- Added pure, research-only `build_evaluation_selection_manifest_v1` and `evaluation_ordinal_map_v1` helpers to the independent Journal validator module.
+- Manifest binds dataset-manifest digest, split ID and half-open boundaries, timeframe/cadence, full selection policy, selected row count, and ordered decision-candle-ID digest. Ordinals are zero-based over the full selected sequence before downstream filtering; duplicate IDs and missing/invalid source selection fail closed.
+- Range ordinal domain is post-stride split rows; SDE ordinal domain is chronological split rows. Both adapters currently skip decisions at/after the exclusive split end, so boundary filtering must be frozen before any future wiring.
+- Tests cover deterministic output, digest sensitivity to dataset/split/timeframe/stride/order/count, duplicate-ID rejection, pre-filter ordinal assignment, and missing-input rejection.
+- Not wired into adapters or runner; no strategy/runtime behavior changed. Exact-manifest repeatability only; no claim of stability across changed data/splits/policies. PR #739 remains Draft/Open/Unmerged; no deployment, activation, orders, or Paper/Live. 2025 remains sealed.
+
+- Follow-up boundary hardening: `validate_split_decision_rows_v1` now validates selected decision-candle open times before ordinal assignment. Decision candle close must be strictly before the exclusive split end; duplicate/non-increasing timestamps, invalid timestamp types and cadence misalignment fail closed. Fixtures explicitly cover Range 15m and SDE 4h rows whose close equals the split end. Still not wired into adapters; no runtime/strategy changes.
+
+
+## 2026-12-22 — Range replay cooldown impact (research-only)
+
+The historical 96-bar Range cooldown defect was measured retrospectively against the existing full-resolution 2023 development and 2024 exploratory baseline scans. Two LONG positions exited on their first future 15m candle. The old lock would unnecessarily cover 95 later decision timestamps after each exit, but the complete six-event baseline candidate set contains no other unique candidate in either interval. Therefore measured baseline opportunity suppression is zero (six candidates, four Spot-short rejections, two LONG entries, two resolved -1R outcomes remain unchanged). The next 2024 candidate is 4,700 15m bars after the LONG decision. This result is limited to the small baseline sample and does not establish zero impact elsewhere.
+
+The current Draft PR contains an isolated actual-exit correction with deterministic fixtures; retain it unmerged pending independent review. No strategy threshold or policy change is justified. No fresh replay was run for this audit, ER64 was not rerun, 2025 remains sealed, and no VPS write/deployment, Paper/Live activation, orders or capital mutation is authorized. Detailed evidence: `docs/checkpoints/RANGE_96_BAR_COOLDOWN_HISTORICAL_IMPACT_2026-12-22.md`.
+
+
+## 2026-12-22 — Cooldown audit and unresolved split-close convention
+
+Independent review found both Range and SDE cooldown guards release at the actual exit candle index, making a decision at that candle's close eligible. Censored positions retain the lock to the split boundary. Added an SDE Wave02 TIME-exit fixture (12-bar horizon) that asserts the next decision at the exact exit close is eligible; commit: `e87d883ea4599180189da8a304a9917f396a48df`.
+
+A separate boundary ambiguity remains intentionally unresolved: the runner validates event_time < split end, while adapter exit_time is the exit candle close. Thus a final candle may open before the split end and close exactly at it, producing event_time < end but exit_time == end. The project must explicitly choose whether this final close belongs to the preceding split or is CENSORED. Do not silently change behavior; require paired Range 15m and SDE 4h STOP/TARGET/TIME equality fixtures and consistent enforcement. Detailed audit: `docs/checkpoints/COOLDOWN_AND_SPLIT_BOUNDARY_INDEPENDENT_REVIEW_2026-12-22.md`.
+
+Latest test commit has no associated pull_request/push workflow run, so the new test is not CI-verified. PR #739 stays Draft/Open/Unmerged; no merge, VPS write/deploy, Paper/Live, orders, capital mutation, 2025 access, or ER64 rerun.
+
+
+## 2026-12-22 — Approved Option A: split-boundary exit-close ownership
+
+The user approved Option A for historical replay splits. Split membership is determined by candle open time: a final in-split candle may resolve a position even when its close timestamp equals `split.end_open_time_exclusive`; its open must remain strictly before the boundary and its close must never exceed it. No candle opening at/after the split end may be used. If no in-split candle resolves the position, the outcome remains CENSORED.
+
+The replay runner enforces `exit_time == event_time + timeframe_seconds` and `exit_time <= split.end_open_time_exclusive` for RESOLVED events. Run identity/report freezes `ALLOW_EXIT_CANDLE_CLOSE_EQUAL_TO_SPLIT_END_V1`; the append-only ledger hashes the exit time. Range 15m and SDE 4h fixtures cover STOP/TARGET/TIME equality, plus runner acceptance at equality and rejection beyond. Full protocol: `docs/research/HISTORICAL_HYPOTHESIS_REPLAY_SIMULATION_PROTOCOL_V1_2026-12-21.md`. Independent review: `docs/checkpoints/COOLDOWN_AND_SPLIT_BOUNDARY_INDEPENDENT_REVIEW_2026-12-22.md`.
+
+Keep PR #739 Draft/Open/Unmerged until CI and independent review pass. No merge, VPS deployment/write, Paper/Live activation, orders, capital mutation, 2025 access, or ER64 rerun.
+
+
+## 2026-12-22 — Option A enforced in Journal validation
+
+The approved split ownership rule is now represented in the shared replay runner and in the independent HES Journal validator. For Option A, the exit candle belongs to a split by its open timestamp; the close may equal the exclusive split end but may not exceed it. The validator's optional frozen manifest binds policy ID, timeframe, split IDs and half-open bounds, and validates each EXIT_RESOLVED candle open/close pair. RUN_STARTED must match the externally supplied policy exactly. Tests cover equality, after-boundary rejection, manifest mismatch and unknown policy. The complete Journal writer and operational integration remain unimplemented; do not imply otherwise. CI for this latest validator change is pending. PR #739 remains Draft/Open/Unmerged; no deployment or activation, 2025 sealed, ER64 untouched.
+
+
+### Option A Journal validator CI evidence (2026-12-22)
+
+The code/test revision `35d33627a05b6115d72c542574503876c5d8374c` passed the independent Journal validator (**47 tests**), shared historical replay contract (**50 tests**), full repository regression (**2,293 passed, 1 skipped, 113 subtests passed**) and Dashboard Single Path. Native OHLCV Browser Render Smoke was still running when the checkpoint was recorded. A subsequent documentation-only source-to-contract mapping commit does not alter the validated code/tests. Do not mark the browser smoke green until its exact run completes. PR #739 remains Draft/Open/Unmerged; no merge/deployment or activation; 2025 sealed.
+
+
+### Final Option A CI closure — 2026-12-22
+
+All five workflows for code/test head `35d33627a05b6115d72c542574503876c5d8374c` passed: Journal validator 47 tests; shared replay contract 50 tests; full repository regression 2,293 passed / 1 skipped / 113 subtests; Dashboard Single Path; Native OHLCV Browser Render Smoke (including desktop/mobile, 15m/1m and Mother locale checks). Later commits changed documentation only. This validates the boundary contract fixtures and structural validator, not trading performance or promotion. PR #739 stays Draft/Open/Unmerged; no merge/deployment/activation, and 2025 remains sealed.
+
+
+### SDE-to-Blackbox shared replay identity — implemented and CI-verified (2026-12-22)
+
+The SDE Wave02 adapter and shared research runner now bind the exact eligible 4h decision selection to a content-addressed evaluation manifest and run-scoped occurrence IDs. Ordinals are assigned before downstream signal/regime/candidate/outcome filtering. Every emitted event for a decision carries its candle ID, ordinal, occurrence key and selection-manifest hash. The runner enforces full ordered coverage, 4h timeframe, contiguous ordinals, unique keys and a single manifest hash per split; report stores the manifest hash and selected-row count. Exact code/test head `8b582efd6b7067d2cf78760bd5bc3dae94208934` passed 51 replay-contract tests, 47 Journal validator tests, full repository (2,294 passed / 1 skipped / 113 subtests), Dashboard Single Path and Browser Render Smoke.
+
+This completes the SDE-specific selection/occurrence-identity slice only. Range wiring, canonical Journal writer integration, structural opportunity IDs and later statistical/tournament stages remain separate work. PR #739 remains Draft/Open/Unmerged; no deployment/activation; 2025 remains sealed.

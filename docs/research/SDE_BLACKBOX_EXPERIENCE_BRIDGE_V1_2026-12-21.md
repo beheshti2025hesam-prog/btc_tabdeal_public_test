@@ -63,3 +63,8 @@ deployment, mainline merge or orders are changed by this bridge.
 ## Required next stage: historical hypothesis replay
 
 The bridge only imports SDE events as reference-only FAMILY_RESEARCH. That is intentionally not the end of the learning loop. SDE and Blackbox must use the authorized historical datasets already held by HES to simulate each newly discovered hypothesis as early as practical. Those simulations must be stored in a separate experiment ledger, with complete NO_TRADE/rejection attribution, cost sensitivity, uncertainty and reproducible provenance. They must never be relabeled as Paper/live or independent OOS performance. The shared replay queue/runner is the next P0 implementation. The current 2025 Wave 02 boundary remains sealed and unauthorized. See `docs/research/HISTORICAL_HYPOTHESIS_REPLAY_SIMULATION_PROTOCOL_V1_2026-12-21.md`.
+
+
+## Shared historical replay handoff — SDE slice wired (2026-12-22)
+
+The pre-existing SDE Wave02 experience bridge continues to import frozen SDE evidence only as reference-only `FAMILY_RESEARCH`, with explicit preview/append opt-in and all performance/training/authority flags false. Separately, the shared historical replay path now binds every eligible SDE 4h decision to a selection-manifest hash and run-scoped occurrence key before signal filtering. The experiment ledger remains separate from canonical Paper/OOS performance memory and is not promoted into the tournament. The SDE-specific wiring passed exact-head replay contract, Journal validator, full repository, Dashboard and Browser checks. Range adapter identity wiring and canonical Journal writer remain outstanding; no claim of whole-system completion should be inferred.
