@@ -71,21 +71,21 @@ The chain hash is an integrity aid, not a substitute for durable storage, signat
 9. `IDENTITY_UNRESOLVED`: required structural anchors missing/ambiguous; candidate remains countable as an observed event but not as a deduplicated structural opportunity.
 10. `RUN_COMPLETED`: counts by record type, terminal-state counts, integrity root and run status.
 
-Every candidate must reach exactly one final disposition: `REJECTED`, `NO_TRADE`, `ENTRY_RECORDED`, `CENSORED`, or `ERROR`. A candidate with an entry must eventually have exactly one terminal outcome: `EXIT_RESOLVED`, `CENSORED`, or `ERROR`. No silent loop skip is permitted.
+Separate decision disposition from lifecycle terminal state. `DECISION_FINALIZED.disposition` is exactly one of `REJECTED`, `NO_TRADE`, `ENTRY_AUTHORIZED`, `ENTRY_NOT_ELIGIBLE`, or `ERROR`. `ENTRY_RECORDED` is a lifecycle event, not a decision disposition. A candidate without an entry reaches exactly one lifecycle terminal state: `CLOSED_NO_ENTRY` or `ERROR`. A candidate with an entry reaches exactly one lifecycle terminal state: `EXIT_RESOLVED`, `CENSORED`, or `ERROR`. A censor before entry uses `ENTRY_NOT_ELIGIBLE` plus a `CENSORED` record; a censor after entry retains the earlier `ENTRY_AUTHORIZED` decision and terminates the lifecycle as `CENSORED`. No silent loop skip is permitted.
 
 ## 6. Gate result contract
 
 Each applicable gate gets a separate `GATE_EVALUATED` record. Required fields:
 
 - `gate_id`, `gate_version`, `ordinal`
-- `status`: `PASS`, `FAIL`, `VETO`, `NOT_EVALUATED`, or `ERROR`
+- `status`: `PASS`, `FAIL`, `VETO`, `NOT_APPLICABLE`, `NOT_EVALUATED`, or `ERROR`
 - `reason_codes[]` (stable machine codes; never only free text)
 - `evidence_refs[]` (input fields, source candle IDs, diagnostic artifact references)
 - `evaluated_at_ms`
 - `blocking` and `terminal`
 - `not_evaluated_reason` when status is NOT_EVALUATED
 
-Required invariant: every gate in the frozen run gate manifest is represented for every candidate. Gates after a blocking failure are explicitly recorded as `NOT_EVALUATED` with reason `UPSTREAM_BLOCKED`; gates not applicable by declared policy use `NOT_APPLICABLE` as a reason code and remain distinguishable from missing records. Gate order and manifest are frozen in RUN_STARTED.
+Required invariant: every gate in the frozen run gate manifest is represented for every candidate. Gates after a blocking failure are explicitly recorded as `NOT_EVALUATED` with `not_evaluated_reason=UPSTREAM_BLOCKED`; gates not applicable by declared policy use `status=NOT_APPLICABLE` with a stable explanatory reason code. These states remain distinguishable from missing records. Gate order and manifest are frozen in RUN_STARTED.
 
 Gate families include, where present in the run manifest: data integrity/closed-candle, warmup/readiness, market regime/classifier, structural evidence/confirmation, strategy eligibility, direction/spot-side constraints, entry geometry, stop/target/risk geometry, costs/economics, overlap/cooldown, news veto, risk veto, Mother authorization, split/data-boundary eligibility. The manifest is authoritative; this list does not add new gates to an adapter.
 
@@ -113,7 +113,7 @@ RUN_COMPLETED must reconcile:
 
 - observed candidates = final dispositions, with no unclassified remainder;
 - each candidate's gate rows = frozen gate manifest (including NOT_EVALUATED);
-- entered candidates = resolved + censored + error terminal states;
+- entered candidates = EXIT_RESOLVED + CENSORED + ERROR lifecycle terminal states; non-entered candidates reconcile separately to CLOSED_NO_ENTRY or ERROR;
 - unique resolved opportunities count only candidates with resolved structural_opportunity_id;
 - unresolved identities are reported separately and never silently deduplicated;
 - counts split by year/split, adapter, hypothesis, family, direction, gate, reason code, and terminal state;
@@ -121,9 +121,15 @@ RUN_COMPLETED must reconcile:
 
 All counts must be derivable from journal rows, not separately hand-maintained counters.
 
-## 10. Minimum acceptance tests before implementation
+## 10. Independent design review corrections
 
-1. One candidate emits a row for every gate, including NOT_EVALUATED after an upstream block.
+The first draft conflated decision disposition with lifecycle terminal state by listing `ENTRY_RECORDED` as a final disposition while also requiring a later exit/censor terminal state. These are now separate dimensions: the decision is `ENTRY_AUTHORIZED`, while `ENTRY_RECORDED` is an event and the candidate later terminates as resolved/censored/error. The first draft also described `NOT_APPLICABLE` as a reason code without defining it in the gate status enum; it is now an explicit status. This prevents a validator from treating a valid non-applicable gate as missing or not evaluated.
+
+Remaining items requiring independent review before implementation: precise per-adapter gate manifest extraction; canonical anchor taxonomy and source lineage; deterministic candidate occurrence ordinal guarantees; historical instrument metadata effective-time lookup; whether the existing split contract uses the half-open interval for every artifact; and stable mapping of current adapter outcomes to the lifecycle state machine. These are not assumed resolved by this document.
+
+## 11. Minimum acceptance tests before implementation
+
+1. One candidate emits a row for every gate, including NOT_EVALUATED after an upstream block and NOT_APPLICABLE where declared.
 2. No candidate silently vanishes at split-end decision/entry boundaries.
 3. Split-boundary and data-end censoring are distinguishable.
 4. A candidate cannot resolve using rows from the next split.
@@ -134,10 +140,10 @@ All counts must be derivable from journal rows, not separately hand-maintained c
 9. Missing anchors produce UNRESOLVED, never a partial-ID collision.
 10. Reordering JSON keys does not change canonical IDs; changing canonical values does.
 11. Duplicate canonical payloads with different hash labels are detected by payload comparison.
-12. Journal hash-chain tampering, missing sequence numbers and duplicate terminal states are detected.
+12. Journal hash-chain tampering, missing sequence numbers, conflicting decision dispositions and duplicate lifecycle terminal states are detected.
 13. Replay results are deterministic from the same frozen manifest and source artifacts.
 
-## 11. Migration and rollout boundary
+## 12. Migration and rollout boundary
 
 This is a design contract only. Do not alter adapters, evaluators, thresholds, cooldowns, historical artifacts, data manifests, or execution paths under this checkpoint.
 
@@ -150,7 +156,7 @@ After independent review:
 6. request explicit approval before any adapter changes;
 7. do not merge, deploy, enable orders, or access sealed 2025 data.
 
-## 12. Explicitly deferred
+## 13. Explicitly deferred
 
 - Final structure taxonomy and anchor extraction rules for each family.
 - Historical instrument tick-size source and effective-time lookup.
