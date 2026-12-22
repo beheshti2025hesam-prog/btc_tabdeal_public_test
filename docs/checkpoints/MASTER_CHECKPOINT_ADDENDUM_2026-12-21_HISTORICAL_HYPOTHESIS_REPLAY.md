@@ -324,3 +324,13 @@ Validated code/test revision: 01bfb5d2be31b77e02b7a28e5feaa5647dffd75b; source-a
 - Added Option A semantics to `docs/checkpoints/HES_REPLAY_JOURNAL_SCHEMA_V1_2026-12-22.md`. Full Journal writer/operational integration remains a separate unimplemented scope; this commit adds validator enforcement only.
 - CI on the new validator and tests is pending; do not claim green until exact latest-head workflows finish.
 - PR #739 remains OPEN/DRAFT/UNMERGED. No merge/deploy/VPS writes/Paper/Live/orders/capital actions; 2025 sealed; ER64 not rerun.
+
+
+### Option A Journal validator CI evidence (code/test head 35d33627)
+
+- Independent Replay Journal Validator: PASS, **47 tests** (push run 51091840754; PR run 51091860562).
+- Shared historical hypothesis replay contract: PASS, **50 tests** (PR run 51091860512).
+- Full repository regression: PASS, **2,293 passed, 1 skipped, 113 subtests passed** (PR run 51091860624).
+- Dashboard Single Path: PASS (PR run 51091860246).
+- Native OHLCV Browser Render Smoke was still in progress at the time of this checkpoint update; do not infer success until its run concludes.
+- These tests ran against code/test head `35d33627a05b6115d72c542574503876c5d8374c`. Subsequent `a358a9f13b635f242e9813d801de1d01eccf283a` changed only the source-to-contract documentation. Latest PR head remains Draft/Open/Unmerged.
