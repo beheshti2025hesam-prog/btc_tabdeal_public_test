@@ -188,3 +188,23 @@ Next research order:
 Window-level stride-1 counts remain descriptive pseudo-replicated diagnostics. Do not infer edge from 2 baseline LONG outcomes or 8 ER64 replay outcomes. Sample size must be justified prospectively by power analysis, not a universal minimum. 2024 remains exploratory; 2025 remains sealed. All thresholds, Spot eligibility, exits and execution policies remain frozen. PR #739 stays OPEN/DRAFT/UNMERGED; no deploy, Paper/Live, orders or capital mutation.
 
 Detailed acceptance criteria: `docs/checkpoints/INDEPENDENT_AUDIT_DIRECTION_STRATIFIED_FUNNEL_2026-12-22.md`.
+
+
+## Replay Source Mapping + Independent Validator implementation checkpoint — 2026-12-22
+
+Completed on the isolated PR #739 head `c3034f54c26a2d29f87f2d89f140c137a806e076`:
+
+- Added `docs/research/HES_REPLAY_SOURCE_TO_CONTRACT_MAPPING_V1_2026-12-22.md`, inventorying actual shared-runner, Range and SDE source branches and explicitly recording ten contract-resolution statuses.
+- Added pure standalone `research/historical_replay_journal_validator_v1.py` with no strategy/adapter imports or runtime authority.
+- Added nine deterministic synthetic validator tests, including missing gate row, hash tampering, partial identity, unauthorized entry, non-entry terminal, and pre-entry censor accounting.
+- Added isolated CI workflow `.github/workflows/replay-journal-validator.yml`.
+- Clarified Journal lifecycle: `CLOSED_NO_ENTRY` is explicit; pre-entry `CENSORED` is terminal but not entered; `entered_count` is counted from `ENTRY_RECORDED`.
+- Updated Source-to-Contract mapping with occurrence-key proposal, exact timestamp conversion limits, and explicit unresolved anchor/decimal/split/event/evidence issues.
+
+Verification at exact head: focused Validator tests PASS (9); full repository regression PASS (2,241 passed, 1 skipped, 113 subtests); shared replay contract PASS; Native OHLCV render smoke PASS; Dashboard single-path PASS. Earlier failed attempts were test-assertion expectation mismatches and were corrected; the exact current head is green.
+
+Scope audit versus the previously inspected source head shows only five touched files: validator workflow, Journal schema clarification, Source-to-Contract mapping, validator module, and validator tests. No strategy, adapter, execution or historical artifact file was modified.
+
+Status: PR #739 OPEN / DRAFT / UNMERGED. No merge to main, deployment, order activation, Paper/Live, or capital mutation. 2025 remains sealed/unread/unauthorized.
+
+Next: complete evidence-backed gate manifest binding and legacy event disposition mapping; verify artifact-specific split boundaries; freeze identity payload/collision rules only after typed causal anchors exist. Adapter journal emission remains a separately authorized later step.
