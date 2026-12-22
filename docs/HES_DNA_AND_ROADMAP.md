@@ -312,3 +312,8 @@ Implementation commits: `7c476ec8053c79071c19c1af4c197b256b5fe960` (validator) a
 ## 2026-12-22 — Replay terminal-state reconciliation
 
 The independent validator now derives a six-bucket terminal-state count map from each candidate lifecycle and requires exact equality with RUN_COMPLETED. Pre-entry and post-entry censoring/errors remain separate; entered_count is still derived only from ENTRY_RECORDED. Synthetic coverage now includes count mismatch and lifecycle timing distinctions. No adapter, strategy, execution, or market-data behavior changes. Await exact-head CI. 
+
+
+## 2026-12-22 — deterministic occurrence-key utility
+
+A pure `candidate_occurrence_key_v1` helper has been added to the independent research validator. It hashes exactly run ID, adapter ID/version, decision-candle ID, and zero-based evaluation ordinal. Range's source candle is 15m; SDE Wave02's is 4h; the ordinal must come from the selected chronological split rows before filtering branches. This is occurrence identity only—not structural opportunity identity. It is not wired into adapters, and no source/strategy behavior changes. Exact CI is pending.
