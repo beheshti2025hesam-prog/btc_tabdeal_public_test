@@ -189,3 +189,64 @@ def test_range_censored_at_data_end_is_indistinguishable_in_current_journal(monk
     assert censored[0]["exit_reason"] == "INSUFFICIENT_FUTURE_BARS"
     assert censored[0]["event_time"] == base + 222 * 900
     assert not [e for e in events if e["event_type"] == "RESOLVED"]
+
+
+@pytest.mark.parametrize(
+    ("reason", "split_end_index", "low_overrides", "high_overrides"),
+    [
+        ("STOP", 223, {222: 99.0}, {}),
+        ("TARGET", 223, {}, {222: 111.0}),
+        ("TIME", 317, {}, {}),
+    ],
+)
+def test_range_exit_close_equal_to_split_end_is_resolved_and_owned_by_prior_split(
+    monkeypatch, reason, split_end_index, low_overrides, high_overrides
+):
+    base, events = _cooldown_fixture(
+        monkeypatch, candidate_indices=[220], split_end_index=split_end_index,
+        low_overrides=low_overrides, high_overrides=high_overrides,
+    )
+    end = base + split_end_index * 900
+    resolved = [e for e in events if e["event_type"] == "RESOLVED"]
+    assert len(resolved) == 1
+    assert resolved[0]["exit_reason"] == reason
+    assert resolved[0]["event_time"] == end - 900
+    assert resolved[0]["exit_time"] == end
+    assert resolved[0]["event_time"] < end
+    assert not [e for e in events if e["event_type"] == "CENSORED"]
+
+
+@pytest.mark.parametrize("reason", ["STOP", "TARGET", "TIME"])
+def test_sde_exit_close_equal_to_split_end_is_resolved_and_owned_by_prior_split(
+    monkeypatch, reason
+):
+    from research import sde_wave02_evaluator_v2 as sde
+    from research.sde_blackbox_replay_adapter_v1 import build_sde_wave02_adapter
+
+    rows = _sde_rows(100)
+    _install_sde_range_candidate(monkeypatch)
+    # The only signal is at row 70; entry is row 71.
+    if reason == "STOP":
+        rows[72]["low"] = 98.0
+        split_end = rows[73]["open_time"]
+    elif reason == "TARGET":
+        rows[72]["high"] = 111.0
+        split_end = rows[73]["open_time"]
+    else:
+        # RANGE Wave02 has a frozen 12-bar horizon: entry row 71 through exit row 82.
+        # The exit candle closes exactly at row 83's open.
+        split_end = rows[83]["open_time"]
+
+    callback = build_sde_wave02_adapter(authorized_context_rows=rows)
+    hypothesis = {
+        "adapter_id": "sde_wave02_v2",
+        "definition": {"sde_hypothesis_id": "RANGE-VOLUME-PROFILE-01"},
+    }
+    events = callback(rows, hypothesis, SimpleNamespace(end_open_time_exclusive=split_end))
+    resolved = [e for e in events if e["event_type"] == "RESOLVED"]
+    assert len(resolved) == 1
+    assert resolved[0]["exit_reason"] == reason
+    assert resolved[0]["event_time"] == split_end - 14_400
+    assert resolved[0]["exit_time"] == split_end
+    assert resolved[0]["event_time"] < split_end
+    assert not [e for e in events if e["event_type"] == "CENSORED"]
