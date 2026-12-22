@@ -100,6 +100,7 @@ def test_missing_gate_row_fails_closed():
         row["integrity"]["record_sha256"] = canonical_sha256(row)
         previous = row["integrity"]["record_sha256"]
     records[-1]["payload"]["gate_record_count"] = 0
+    records[-1]["payload"]["integrity_root_sha256"] = records[-2]["integrity"]["record_sha256"]
     # Re-seal final completion record after changing its payload.
     records[-1]["integrity"]["canonical_payload_sha256"] = canonical_sha256(records[-1]["payload"])
     records[-1]["integrity"].pop("record_sha256", None)
