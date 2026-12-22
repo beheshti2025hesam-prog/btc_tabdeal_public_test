@@ -225,3 +225,13 @@ Next implementation slice after CI: terminal-state reconciliation and determinis
 ### CI finding and fixture correction — 2026-12-22
 
 The first CI attempt for the new manifest-mismatch test correctly exposed a fixture aliasing issue: the test's RUN_STARTED manifest and external run_manifest shared the same Python list object, so mutating one mutated both. The implementation itself compiled; the test run showed 11 passed / 1 failed because the expected mismatch was not actually constructed. The fixture now changes the external run manifest independently, so the mismatch is real. Correction commit: `69c06c4b9c25d1b878cfc9920264cf9fc723dd85`. Exact-head validator CI has not yet been observed; do not call this slice green until it passes. No strategy/adapter behavior changed.
+
+
+## Terminal-state reconciliation implementation — 2026-12-22
+
+- Validator commit: `1bd9b7e15f9a7a0ddafc556b86c1e1eb08af541e`.
+- Test commit: `0907adaa0ed7e2929c211b7158a7ba938482c895`; an additional error-timing test is queued in the current test update.
+- Validator derives `terminal_counts` with six exclusive buckets: EXIT_RESOLVED, CENSORED_PRE_ENTRY, CENSORED_POST_ENTRY, CLOSED_NO_ENTRY, ERROR_PRE_ENTRY, ERROR_POST_ENTRY.
+- RUN_COMPLETED must report the exact derived map; sum of buckets must equal finalized candidates. entered_count remains derived solely from ENTRY_RECORDED.
+- No strategy, adapter, runtime, or market data behavior changed. No adapter event emission added.
+- Next: exact-head CI; after green, proceed to deterministic occurrence-key helper and synthetic tests. PR #739 remains Draft/Open/Unmerged; no merge, deployment, orders, Paper/Live, or capital actions; 2025 remains sealed.
