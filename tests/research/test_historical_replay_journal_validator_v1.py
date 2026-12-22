@@ -419,7 +419,9 @@ def _option_a_exit_journal():
         }],
     }
     manifest["split_exit_close_policy"] = policy
-    records[0]["payload"]["split_exit_close_policy"] = policy
+    records[0]["payload"]["split_exit_close_policy"] = {
+        **policy, "splits": [dict(row) for row in policy["splits"]],
+    }
     exit_record["payload"].update({
         "split_id": "development-15m",
         "exit_close_time_ms": split_end,
@@ -439,7 +441,10 @@ def test_journal_option_a_accepts_exit_candle_close_equal_to_split_end():
 def test_journal_option_a_rejects_exit_candle_close_after_split_end():
     records, manifest, _, split_end = _option_a_exit_journal()
     manifest["split_exit_close_policy"]["splits"][0]["end_open_time_exclusive_ms"] = split_end - 1
-    records[0]["payload"]["split_exit_close_policy"] = manifest["split_exit_close_policy"]
+    records[0]["payload"]["split_exit_close_policy"] = {
+        **manifest["split_exit_close_policy"],
+        "splits": [dict(row) for row in manifest["split_exit_close_policy"]["splits"]],
+    }
     _seal(records)
     with pytest.raises(JournalValidationError, match="JOURNAL_EXIT_CLOSE_AFTER_SPLIT_END"):
         validate_journal_v1(records, run_manifest=manifest)
@@ -458,7 +463,10 @@ def test_journal_option_a_requires_started_record_to_bind_exact_policy():
 def test_journal_option_a_rejects_unknown_policy_id():
     records, manifest, _, _ = _option_a_exit_journal()
     manifest["split_exit_close_policy"]["policy_id"] = "ALLOW_SOMETHING_ELSE"
-    records[0]["payload"]["split_exit_close_policy"] = manifest["split_exit_close_policy"]
+    records[0]["payload"]["split_exit_close_policy"] = {
+        **manifest["split_exit_close_policy"],
+        "splits": [dict(row) for row in manifest["split_exit_close_policy"]["splits"]],
+    }
     _seal(records)
     with pytest.raises(JournalValidationError, match="JOURNAL_SPLIT_EXIT_POLICY_ID_INVALID"):
         validate_journal_v1(records, run_manifest=manifest)
