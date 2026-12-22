@@ -347,3 +347,14 @@ All five workflows for code/test head `35d33627a05b6115d72c542574503876c5d8374c`
 - Workflow IDs: validator `51091860562` (push `51091840754`), replay `51091860512`, full regression `51091860624`, dashboard `51091860246`, browser `51091860263`.
 
 The validated code/test head is followed only by documentation commits; the latest PR branch head is recorded separately in GitHub. This is test acceptance of the Option A boundary contract and validator fixtures, not a merge/deployment or strategy-performance approval.
+
+
+## 2026-12-22 — SDE-to-Blackbox shared replay identity wiring accepted
+
+- Wired `build_evaluation_selection_manifest_v1`, `evaluation_ordinal_map_v1` and `candidate_occurrence_key_v1` into `research/sde_blackbox_replay_adapter_v1.py`.
+- SDE's selected decision sequence is frozen before all regime/signal/candidate/overlap/geometry/outcome branches; decision candle ID is 4h source open timestamp; ordinal is zero-based chronological position after the strict decision-close boundary filter.
+- All event types for a decision carry the same occurrence identity and selection-manifest digest.
+- `run_historical_replay` injects run context, binds selection policy into run identity, enforces SDE 4h timeframe, and rejects missing, duplicate, inconsistent or incomplete occurrence coverage. Report retains manifest digest and decision count per split.
+- Exact code/test head `8b582efd6b7067d2cf78760bd5bc3dae94208934` passed replay contract (51), independent Journal validator (47), full repository regression (2,294 passed, 1 skipped, 113 subtests), Dashboard Single Path and Browser Render Smoke.
+- Remaining distinct work: Range adapter occurrence wiring; canonical Journal writer / adapter-to-Journal mapping; structural opportunity ID taxonomy; later statistical screening/tournament connection. Do not label the entire historical replay system complete from this SDE slice.
+- PR #739 remains OPEN / DRAFT / UNMERGED. No merge, VPS deployment/write, orders, Paper/Live activation or capital action. 2025 sealed; ER64 not rerun.
