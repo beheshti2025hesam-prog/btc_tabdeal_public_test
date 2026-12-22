@@ -402,3 +402,63 @@ def test_split_decision_row_contract_rejects_ambiguous_rows(stamps, error):
             split_end_open_time_exclusive=50000,
             timeframe_seconds=900,
         )
+
+
+def _option_a_exit_journal():
+    records, manifest = _fixture()
+    exit_record = next(row for row in records if row["record_type"] == "EXIT_RESOLVED")
+    exit_open = exit_record["event_time_ms"]
+    split_end = exit_open + 900_000
+    policy = {
+        "policy_id": "ALLOW_EXIT_CANDLE_CLOSE_EQUAL_TO_SPLIT_END_V1",
+        "timeframe_seconds": 900,
+        "splits": [{
+            "split_id": "development-15m",
+            "start_open_time_inclusive_ms": exit_open,
+            "end_open_time_exclusive_ms": split_end,
+        }],
+    }
+    manifest["split_exit_close_policy"] = policy
+    records[0]["payload"]["split_exit_close_policy"] = policy
+    exit_record["payload"].update({
+        "split_id": "development-15m",
+        "exit_close_time_ms": split_end,
+    })
+    return _seal(records), manifest, exit_record, split_end
+
+
+def test_journal_option_a_accepts_exit_candle_close_equal_to_split_end():
+    records, manifest, _, split_end = _option_a_exit_journal()
+    result = validate_journal_v1(records, run_manifest=manifest)
+    resolved = next(row for row in records if row["record_type"] == "EXIT_RESOLVED")
+    assert result["valid"] is True
+    assert resolved["event_time_ms"] < split_end
+    assert resolved["payload"]["exit_close_time_ms"] == split_end
+
+
+def test_journal_option_a_rejects_exit_candle_close_after_split_end():
+    records, manifest, _, split_end = _option_a_exit_journal()
+    manifest["split_exit_close_policy"]["splits"][0]["end_open_time_exclusive_ms"] = split_end - 1
+    records[0]["payload"]["split_exit_close_policy"] = manifest["split_exit_close_policy"]
+    _seal(records)
+    with pytest.raises(JournalValidationError, match="JOURNAL_EXIT_CLOSE_AFTER_SPLIT_END"):
+        validate_journal_v1(records, run_manifest=manifest)
+
+
+def test_journal_option_a_requires_started_record_to_bind_exact_policy():
+    records, manifest, _, _ = _option_a_exit_journal()
+    records[0]["payload"]["split_exit_close_policy"]["timeframe_seconds"] = 3600
+    _seal(records)
+    with pytest.raises(
+        JournalValidationError, match="JOURNAL_RUN_STARTED_SPLIT_EXIT_POLICY_MISMATCH"
+    ):
+        validate_journal_v1(records, run_manifest=manifest)
+
+
+def test_journal_option_a_rejects_unknown_policy_id():
+    records, manifest, _, _ = _option_a_exit_journal()
+    manifest["split_exit_close_policy"]["policy_id"] = "ALLOW_SOMETHING_ELSE"
+    records[0]["payload"]["split_exit_close_policy"] = manifest["split_exit_close_policy"]
+    _seal(records)
+    with pytest.raises(JournalValidationError, match="JOURNAL_SPLIT_EXIT_POLICY_ID_INVALID"):
+        validate_journal_v1(records, run_manifest=manifest)
