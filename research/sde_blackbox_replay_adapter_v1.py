@@ -13,9 +13,16 @@ import math
 
 from research import sde_wave02_evaluator_v2 as sde
 from research.sde_causal_regime_labeler_v2 import CausalRegimeLabelerV2
+from research.historical_replay_journal_validator_v1 import (
+    build_evaluation_selection_manifest_v1,
+    candidate_occurrence_key_v1,
+    evaluation_ordinal_map_v1,
+    validate_split_decision_rows_v1,
+)
 
 TF_SECONDS = 14_400
 SEALED_2025_START = 1_735_689_600
+ADAPTER_VERSION = "sde_wave02_v2"
 
 
 def build_sde_wave02_adapter(
@@ -73,12 +80,60 @@ def build_sde_wave02_adapter(
                 raise ValueError("SDE_REPLAY_SPLIT_ROW_CONTEXT_MISMATCH")
             selected_indices.append(index)
 
+        # Freeze the exact decision-row sequence before any regime/signal/candidate
+        # branch can discard an observation. Decisions whose candle close equals
+        # the exclusive split end are intentionally not part of this selection.
+        selected_indices = [
+            t for t in selected_indices
+            if sde.ts(context[t]) + TF_SECONDS < split.end_open_time_exclusive
+        ]
+        decision_open_times = [sde.ts(context[t]) for t in selected_indices]
+        validate_split_decision_rows_v1(
+            selected_decision_open_times=decision_open_times,
+            split_start_open_time_inclusive=split.start_open_time,
+            split_end_open_time_exclusive=split.end_open_time_exclusive,
+            timeframe_seconds=TF_SECONDS,
+        )
+        decision_candle_ids = [str(stamp) for stamp in decision_open_times]
+        replay_context = hypothesis.get("_replay_context", {})
+        if not isinstance(replay_context, Mapping):
+            raise ValueError("SDE_REPLAY_CONTEXT_INVALID")
+        run_id = replay_context.get("run_id")
+        dataset_digest = replay_context.get("dataset_manifest_sha256")
+        selection_policy = replay_context.get("selection_policy")
+        if not isinstance(run_id, str) or not run_id or not isinstance(dataset_digest, str):
+            raise ValueError("SDE_REPLAY_RUN_CONTEXT_REQUIRED")
+        if not isinstance(selection_policy, Mapping) or not selection_policy:
+            raise ValueError("SDE_REPLAY_SELECTION_POLICY_REQUIRED")
+        selection_manifest = build_evaluation_selection_manifest_v1(
+            dataset_manifest_sha256=dataset_digest,
+            split_id=split.split_id,
+            split_start_open_time_inclusive=split.start_open_time,
+            split_end_open_time_exclusive=split.end_open_time_exclusive,
+            timeframe="4h",
+            timeframe_seconds=TF_SECONDS,
+            selection_policy=selection_policy,
+            selected_decision_candle_ids=decision_candle_ids,
+        )
+        ordinals = evaluation_ordinal_map_v1(decision_candle_ids)
+        selection_sha = selection_manifest["manifest_sha256"]
         events: list[dict[str, Any]] = []
         busy_until = -1
         for t in selected_indices:
             signal_time = sde.ts(context[t]) + TF_SECONDS
-            if signal_time >= split.end_open_time_exclusive:
-                continue
+            decision_candle_id = str(sde.ts(context[t]))
+            ordinal = ordinals[decision_candle_id]
+            occurrence = {
+                "decision_candle_id": decision_candle_id,
+                "evaluation_ordinal": ordinal,
+                "candidate_occurrence_key": candidate_occurrence_key_v1(
+                    run_id=run_id, adapter_id="sde_wave02_v2",
+                    adapter_version=ADAPTER_VERSION,
+                    decision_candle_id=decision_candle_id,
+                    evaluation_ordinal=ordinal,
+                ),
+                "evaluation_selection_manifest_sha256": selection_sha,
+            }
             regime = labels[t].label
             decision_window_sha = hashlib.sha256(json.dumps(
                 context[max(0, t - 63):t + 1], sort_keys=True,
@@ -106,6 +161,7 @@ def build_sde_wave02_adapter(
                     "reason_code": str(reason or "SDE_NO_SIGNAL"),
                     "market_regime": regime, "hypothesis_id": hid,
                     "decision_window_sha256": decision_window_sha,
+                    **occurrence,
                 })
                 continue
             candidate, reject_reason = sde.candidate_for(hid, signal, t, context, split_end_index)
@@ -114,6 +170,7 @@ def build_sde_wave02_adapter(
                     "event_type": "REJECTED", "event_time": signal_time,
                     "reason_code": str(reject_reason or "SDE_CANDIDATE_REJECTED"),
                     "market_regime": regime, "hypothesis_id": hid,
+                    **occurrence,
                 })
                 continue
             if t < busy_until:
@@ -166,6 +223,7 @@ def build_sde_wave02_adapter(
                 "entry_reference": entry, "stop_loss": stop, "take_profit": target,
                 "max_holding_bars": horizon, "hypothesis_id": hid,
                 "decision_window_sha256": decision_window_sha,
+                **occurrence,
             })
             events.append({
                 "event_type": "ENTRY", "event_time": candidate["entry_timestamp"],
@@ -174,6 +232,7 @@ def build_sde_wave02_adapter(
                 "stop_loss": stop, "take_profit": target,
                 "hypothesis_id": hid,
                 "decision_window_sha256": decision_window_sha,
+                **occurrence,
             })
             if resolved is None:
                 last = future[-1] if future else context[entry_index]
@@ -186,6 +245,7 @@ def build_sde_wave02_adapter(
                     "outcome_window_sha256": hashlib.sha256(json.dumps(
                         future, sort_keys=True, separators=(",", ":"), allow_nan=False,
                     ).encode("utf-8")).hexdigest(),
+                    **occurrence,
                 })
                 busy_until = split_end_index
                 continue
@@ -212,6 +272,7 @@ def build_sde_wave02_adapter(
                     context[entry_index:exit_index + 1], sort_keys=True,
                     separators=(",", ":"), allow_nan=False,
                 ).encode("utf-8")).hexdigest(),
+                **occurrence,
             })
             busy_until = exit_index
 
