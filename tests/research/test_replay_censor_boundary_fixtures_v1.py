@@ -193,21 +193,23 @@ def test_range_censored_at_data_end_is_indistinguishable_in_current_journal(monk
 
 
 @pytest.mark.parametrize(
-    ("reason", "split_end_index", "low_overrides", "high_overrides"),
+    ("reason", "split_end_index", "exit_index", "low_value", "high_value"),
     [
-        ("STOP", 223, {222: 99.0}, {}),
-        ("TARGET", 223, {}, {222: 111.0}),
-        ("TIME", 317, {}, {}),
+        ("STOP", 223, 222, 98.0, 100.5),
+        ("TARGET", 223, 222, 99.5, 111.0),
+        ("TIME", 317, 316, 99.5, 100.5),
     ],
 )
 def test_range_exit_close_equal_to_split_end_is_resolved_and_owned_by_prior_split(
-    monkeypatch, reason, split_end_index, low_overrides, high_overrides
+    monkeypatch, reason, split_end_index, exit_index, low_value, high_value
 ):
-    base, events = _cooldown_fixture(
-        monkeypatch, candidate_indices=[220], split_end_index=split_end_index,
-        low_overrides=low_overrides, high_overrides=high_overrides,
-    )
+    base = 1_700_000_000
+    rows15 = _range_rows15(base, split_end_index + 2)
+    rows15[exit_index]["low"] = low_value
+    rows15[exit_index]["high"] = high_value
     end = base + split_end_index * 900
+    events = _run_range_censored_fixture(monkeypatch, rows15, end)
+
     resolved = [e for e in events if e["event_type"] == "RESOLVED"]
     assert len(resolved) == 1
     assert resolved[0]["exit_reason"] == reason
@@ -226,7 +228,6 @@ def test_sde_exit_close_equal_to_split_end_is_resolved_and_owned_by_prior_split(
 
     rows = _sde_rows(100)
     _install_sde_range_candidate(monkeypatch)
-    # The only signal is at row 70; entry is row 71.
     if reason == "STOP":
         rows[72]["low"] = 98.0
         split_end = rows[73]["open_time"]
@@ -234,8 +235,6 @@ def test_sde_exit_close_equal_to_split_end_is_resolved_and_owned_by_prior_split(
         rows[72]["high"] = 111.0
         split_end = rows[73]["open_time"]
     else:
-        # RANGE Wave02 has a frozen 12-bar horizon: entry row 71 through exit row 82.
-        # The exit candle closes exactly at row 83's open.
         split_end = rows[83]["open_time"]
 
     callback = build_sde_wave02_adapter(authorized_context_rows=rows)
