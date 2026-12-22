@@ -88,9 +88,12 @@ def build_sde_wave02_adapter(
             if sde.ts(context[t]) + TF_SECONDS < split.end_open_time_exclusive
         ]
         decision_open_times = [sde.ts(context[t]) for t in selected_indices]
+        if not selected_indices:
+            return []
+        split_start = getattr(split, "start_open_time", decision_open_times[0])
         validate_split_decision_rows_v1(
             selected_decision_open_times=decision_open_times,
-            split_start_open_time_inclusive=split.start_open_time,
+            split_start_open_time_inclusive=split_start,
             split_end_open_time_exclusive=split.end_open_time_exclusive,
             timeframe_seconds=TF_SECONDS,
         )
@@ -108,7 +111,7 @@ def build_sde_wave02_adapter(
         selection_manifest = build_evaluation_selection_manifest_v1(
             dataset_manifest_sha256=dataset_digest,
             split_id=split.split_id,
-            split_start_open_time_inclusive=split.start_open_time,
+            split_start_open_time_inclusive=split_start,
             split_end_open_time_exclusive=split.end_open_time_exclusive,
             timeframe="4h",
             timeframe_seconds=TF_SECONDS,
