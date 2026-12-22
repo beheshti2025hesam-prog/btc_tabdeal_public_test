@@ -178,6 +178,7 @@ def build_sde_wave02_adapter(
                     "event_type": "REJECTED", "event_time": signal_time,
                     "reason_code": "OVERLAP_EXCLUDED",
                     "market_regime": regime, "hypothesis_id": hid,
+                    **occurrence,
                 })
                 continue
 
@@ -192,6 +193,7 @@ def build_sde_wave02_adapter(
                     "event_type": "REJECTED", "event_time": signal_time,
                     "reason_code": "NEXT_OPEN_INVALIDATES_RISK_GEOMETRY",
                     "market_regime": regime, "hypothesis_id": hid,
+                    **occurrence,
                 })
                 continue
 
