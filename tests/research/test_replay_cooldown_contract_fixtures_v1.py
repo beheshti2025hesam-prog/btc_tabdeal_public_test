@@ -153,6 +153,7 @@ def test_sde_time_exit_releases_cooldown_at_exit_candle_close(monkeypatch):
     import research.sde_blackbox_replay_adapter_v1 as module
 
     rows = _sde_rows(100)
+    rows[71]["low"] = 99.5  # prevent the early STOP fixture; exercise the TIME horizon
     monkeypatch.setattr(
         module, "CausalRegimeLabelerV2",
         lambda **_: SimpleNamespace(label=lambda values: [
