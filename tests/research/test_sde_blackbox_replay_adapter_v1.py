@@ -2,7 +2,10 @@ import random
 
 import pytest
 
-from research.historical_hypothesis_replay_v1 import ChronologicalSplit
+from research.historical_hypothesis_replay_v1 import (
+    HYPOTHESIS_SCHEMA, ChronologicalSplit, freeze_hypothesis,
+    inventory_candle_jsonl, run_historical_replay,
+)
 from research.sde_blackbox_replay_adapter_v1 import build_sde_wave02_adapter
 from research.sde_wave02_evaluator_v2 import TF, HYP
 from research.historical_replay_journal_validator_v1 import candidate_occurrence_key_v1
@@ -97,3 +100,55 @@ def test_sde_adapter_emits_full_no_trade_funnel_inside_split():
         )
     assert sorted(occurrence_rows) == list(range(len(occurrence_rows)))
     assert len(occurrence_rows) == 99  # final candle closes exactly at split end and is excluded
+
+
+def test_shared_runner_binds_sde_selection_manifest_and_occurrence_ids(tmp_path):
+    rows = _rows(100)
+    for row in rows:
+        row.update({
+            "schema": "hes_global_candle_v1",
+            "source": "gateio_public_spot",
+            "symbol": "BTC_USDT",
+            "timeframe": "4h",
+        })
+    source = tmp_path / "sde-4h.jsonl"
+    source.write_text(
+        "".join(__import__("json").dumps(row) + "\\n" for row in rows),
+        encoding="utf-8",
+    )
+    selected, manifest = inventory_candle_jsonl(
+        tmp_path, "sde-4h.jsonl", dataset_id="sde-4h-fixture",
+        venue="gateio_public_spot", market="SPOT", symbol="BTC_USDT",
+        timeframe="4h", timeframe_seconds=TF, access_class="DEVELOPMENT",
+        max_rows=len(rows),
+    )
+    hypothesis = freeze_hypothesis({
+        "schema": HYPOTHESIS_SCHEMA,
+        "hypothesis_id": "SDE-WAVE02-BULL-VOLATILITY-01",
+        "hypothesis_version": "wave02-v2-frozen",
+        "source_system": "SDE", "adapter_id": "sde_wave02_v2",
+        "status": "DISCOVERED",
+        "definition": {"sde_hypothesis_id": "BULL-VOLATILITY-01"},
+        "source_hashes": {"evaluator": "b" * 64},
+    })
+    split = ChronologicalSplit(
+        "sde-dev", selected[0]["open_time"],
+        selected[-1]["open_time"] + TF, "DEVELOPMENT", 0,
+    )
+    adapter = build_sde_wave02_adapter(authorized_context_rows=selected)
+    report = run_historical_replay(
+        frozen_hypothesis=hypothesis, rows=selected, manifest=manifest,
+        splits=[split], adapters={"sde_wave02_v2": adapter},
+        output_dir=tmp_path / "shared-run",
+    )
+    assert report["evaluation_selection_row_count_by_split"] == {"sde-dev": 99}
+    selection_hash = report["evaluation_selection_manifest_sha256_by_split"]["sde-dev"]
+    assert len(selection_hash) == 64
+    ledger = tmp_path / "shared-run" / f"{report['run_id']}.events.jsonl"
+    events = [__import__("json").loads(line) for line in ledger.read_text().splitlines()]
+    assert events
+    assert all(event["evaluation_selection_manifest_sha256"] == selection_hash for event in events)
+    assert sorted({
+        event["evaluation_ordinal"] for event in events
+    }) == list(range(99))
+    assert all(len(event["candidate_occurrence_key"]) == 64 for event in events)
