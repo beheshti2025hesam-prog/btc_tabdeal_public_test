@@ -288,3 +288,18 @@ Tests added for deterministic manifests, digest sensitivity to dataset/split/tim
 Added `validate_split_decision_rows_v1` as a pure helper. A selected decision row must open at/after the inclusive split start and its decision candle close must be strictly before the exclusive split end. This matches the current Range check `observed_epoch >= split.end_open_time_exclusive: continue` and SDE check `signal_time >= split.end_open_time_exclusive: continue`. Range applies stride before constructing the selected sequence; SDE preserves chronological split rows. The helper rejects duplicate/non-increasing timestamps, invalid timestamp types, cadence misalignment, and any decision close at or beyond the split end. It returns ordinals only after validation.
 
 Synthetic fixtures cover both 15m Range (900s) and 4h SDE (14,400s), including the exact-close-equals-exclusive-end rejection. This is a contract fixture, not a production adapter integration; adapter selection and ordinal wiring remain untouched.
+
+
+## 8.2 Split exit-close ownership — Option A (approved 2026-12-22)
+
+Keep the **decision** and **exit** boundary rules distinct:
+
+- Decision candle close exactly at `split_end_open_time_exclusive` remains excluded from the preceding split. Its decision belongs to the next split.
+- Exit candle ownership is based on the exit candle's **open** timestamp. If the exit candle opens before the exclusive split end, its close may equal the boundary and the outcome remains resolved in the preceding split.
+- Exit close strictly after the boundary is forbidden; no candle from the next split may be consumed.
+
+Range 15m and SDE Wave02 4h adapters now expose exit candle open as `event_time` and close as `exit_time`. The shared replay runner freezes `ALLOW_EXIT_CANDLE_CLOSE_EQUAL_TO_SPLIT_END_V1` in run material and checks that exit close equals event time plus the manifest timeframe and is no later than split end.
+
+The independent Journal validator now supports an optional `split_exit_close_policy` in the external run manifest. It validates the exact policy ID, timeframe, split IDs and half-open bounds; every `EXIT_RESOLVED` must identify its split, have an exit candle open inside that split on timeframe cadence, and declare close = open + timeframe with close <= split end. `RUN_STARTED` must bind the exact same policy. Deterministic Journal fixtures cover equality acceptance, after-boundary rejection, manifest mismatch and unknown policy. Full Journal writer/operational integration remains unimplemented; this is validator-level enforcement only.
+
+Latest Journal-validator fixture initially exposed a shared-reference defect in the test setup (not production logic); the fixture was corrected to deep-copy the run-start policy so exact manifest binding is actually tested. Latest-head CI is pending.
