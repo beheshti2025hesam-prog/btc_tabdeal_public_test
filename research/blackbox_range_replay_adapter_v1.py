@@ -335,9 +335,22 @@ def build_blackbox_range_v2_adapter(
             }, sort_keys=True, separators=(",", ":")).encode("utf-8")
             candidate_event_id = "HES-RANGE-REPLAY-" + hashlib.sha256(candidate_identity).hexdigest()[:24]
             if outcome["status"] == "CENSORED":
+                # The position remains open through the split boundary; fail closed.
                 busy_until = split_end_index - 1
             else:
-                busy_until = min(split_end_index - 1, i + 1 + MAX_HOLD_BARS - 1)
+                # Release at the actual exit candle close, not at the maximum
+                # 96-bar horizon. A decision on that candle's close is eligible:
+                # exit_time and the next decision timestamp are the same instant.
+                exit_index = bisect.bisect_left(b15_open_times, outcome["exit_event_time"])
+                if (
+                    exit_index >= split_end_index
+                    or b15[exit_index].timestamp != outcome["exit_event_time"]
+                    or outcome["exit_time"] != outcome["exit_event_time"] + 900
+                ):
+                    # Invalid/unmappable exit evidence must never shorten the lock.
+                    busy_until = split_end_index - 1
+                else:
+                    busy_until = exit_index
             gross_r = ((float(outcome["exit_price"]) - entry) / risk
                        if outcome["exit_price"] is not None else None)
             outcome_window = []

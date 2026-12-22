@@ -76,3 +76,26 @@ The focused adapter tests cover stop-first resolution and event identity but do 
 ## Restrictions preserved
 
 PR #739 remains OPEN / DRAFT / UNMERGED. No merge, deployment, VPS write, Paper/Live activation, order, or capital mutation. No 2025 data access. All strategy thresholds and execution policy remain frozen. This document records source findings only; it does not claim historical impact has been measured.
+
+## Follow-up implementation and deterministic contract tests — 2026-12-22
+
+The confirmed cooldown defect is corrected in an isolated replay-adapter worktree:
+
+- For a resolved outcome, busy_until now maps the exact exit_event_time to its 15m candle index and validates exit_time == exit_event_time + 900.
+- A new decision at that exit candle's close is eligible because the position is already resolved at the same timestamp. Decisions before that close remain overlap-excluded.
+- If the exit event cannot be mapped exactly, the adapter fails closed and retains the lock through the split. Censored outcomes also remain locked through the split.
+- The split contract is explicitly half-open: decision-close and next-open entry timestamps must both be strictly before end_open_time_exclusive. A decision close or entry open exactly at the endpoint is excluded; no boundary operator was loosened.
+
+Deterministic coverage added/updated:
+- Early STOP and TARGET release at actual exit close.
+- TIME exit retains the lock through the 96th future bar and releases at that bar's close.
+- CENSORED outcome retains the lock through the split.
+- Exact split-end decision/entry boundary is excluded.
+- The previous test that asserted the erroneous full 96-bar lock after an early exit was corrected to assert the actual lifecycle.
+
+Validation on the isolated PR-head worktree:
+- Range adapter + cooldown fixtures: 15 passed.
+- Related replay/journal/censor/runner/SDE modules: 69 passed.
+- py_compile: PASS; git diff --check: PASS.
+- No market dataset was replayed for this fix; no 2025 data accessed. No thresholds, strategy policy, Paper/Live authority, service, timer, production checkout, dashboard, or order state changed.
+- Exact-head GitHub CI is pending until the isolated change is pushed. PR remains Draft/unmerged; independent review and controlled release gates remain required.

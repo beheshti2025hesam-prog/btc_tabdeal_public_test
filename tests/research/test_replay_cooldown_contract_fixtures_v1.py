@@ -22,7 +22,7 @@ def _range_htf_rows(base, timeframe, seconds):
     } for i in range(220)]
 
 
-def test_range_early_exit_keeps_full_96_bar_cooldown_and_boundary_is_inclusive(monkeypatch):
+def test_range_early_exit_releases_at_exit_close_and_time_exit_keeps_lock(monkeypatch):
     import research.blackbox_range_replay_adapter_v1 as module
 
     base = 1_700_000_000
@@ -75,13 +75,14 @@ def test_range_early_exit_keeps_full_96_bar_cooldown_and_boundary_is_inclusive(m
     ]
     outcomes = [e for e in events if e["event_type"] == "RESOLVED"]
 
-    # Decision 219 enters at 220 and exits immediately, but Range remains locked
-    # until the adapter's inclusive busy_until boundary; decision 315 is allowed.
+    # Decision 219 enters at 220 and exits immediately. Decision 220 is eligible
+    # at that exit candle's close; its own trade then remains open through the
+    # 96-bar maximum horizon and releases at decision 316's close.
     assert [e["event_time"] for e in candidates] == [
-        base + 220 * 900, base + 316 * 900,
+        base + 220 * 900, base + 221 * 900, base + 317 * 900,
     ]
-    assert len(overlaps) == 96
-    assert [e["exit_reason"] for e in outcomes] == ["STOP", "TARGET"]
+    assert len(overlaps) == 95
+    assert [e["exit_reason"] for e in outcomes] == ["STOP", "TIME", "TARGET"]
 
 
 def _sde_rows(count=100):
