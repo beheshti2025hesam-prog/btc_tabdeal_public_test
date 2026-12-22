@@ -36,6 +36,16 @@ AUTHORITY = {
     "paper_activation": False,
 }
 
+SDE_EVALUATION_SELECTION_POLICY_V1 = {
+    "selection_mode": "ALL_CHRONOLOGICAL_SPLIT_ROWS_AFTER_DECISION_CLOSE_FILTER",
+    "decision_timeframe": "4h",
+    "stride_bars": 1,
+    "ordinal_order": "CHRONOLOGICAL",
+    "ordinal_scope": "BEFORE_REGIME_SIGNAL_CANDIDATE_OR_OUTCOME_FILTERING",
+    "decision_candle_id": "SOURCE_OPEN_TIME_EPOCH_SECONDS",
+    "decision_close_policy": "STRICTLY_BEFORE_SPLIT_END",
+}
+
 
 def canonical_sha256(value: Any) -> str:
     raw = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
@@ -334,11 +344,16 @@ def run_historical_replay(
         }[manifest.access_class]
         if any(split.role != expected_role for split in splits):
             raise ValueError("REPLAY_SPLIT_ROLE_EXCEEDS_DATASET_AUTHORIZATION")
+    evaluation_selection_policy = (
+        SDE_EVALUATION_SELECTION_POLICY_V1 if adapter_id == "sde_wave02_v2"
+        else {"selection_mode": "ADAPTER_DEFINED_V1"}
+    )
     run_material = {
         "schema": SCHEMA, "hypothesis_sha256": frozen_hypothesis["hypothesis_sha256"],
         "dataset_manifest_sha256": manifest.manifest_sha256,
         "splits": [asdict(s) for s in splits], "adapter_id": adapter_id,
         "split_exit_close_policy": SPLIT_EXIT_CLOSE_POLICY,
+        "evaluation_selection_policy": evaluation_selection_policy,
     }
     run_id = "HES-REPLAY-" + canonical_sha256(run_material)[:24]
     destination = Path(output_dir)
@@ -375,6 +390,8 @@ def run_historical_replay(
             raise ValueError("REPLAY_EXISTING_LEDGER_HASH_INVALID")
         return {**existing_report, "idempotent_replay": True}
     raw_events = []
+    selection_manifest_sha256_by_split: dict[str, str] = {}
+    selection_row_count_by_split: dict[str, int] = {}
     for split in splits:
         selected = [row for row in rows
                     if split.start_open_time <= int(row.get("open_time", row.get("timestamp")))
@@ -385,7 +402,47 @@ def run_historical_replay(
                 "reason_code": "SPLIT_HAS_NO_AUTHORIZED_ROWS", "split_id": split.split_id,
             })
             continue
-        produced = list(adapters[adapter_id](selected, frozen_hypothesis, split))
+        adapter_hypothesis: Mapping[str, Any] = frozen_hypothesis
+        if adapter_id == "sde_wave02_v2":
+            adapter_hypothesis = {
+                **frozen_hypothesis,
+                "_replay_context": {
+                    "run_id": run_id,
+                    "dataset_manifest_sha256": manifest.manifest_sha256,
+                    "selection_policy": evaluation_selection_policy,
+                },
+            }
+        produced = list(adapters[adapter_id](selected, adapter_hypothesis, split))
+        if adapter_id == "sde_wave02_v2" and produced:
+            by_ordinal: dict[int, tuple[str, str]] = {}
+            manifest_hashes = set()
+            for item in produced:
+                ordinal = item.get("evaluation_ordinal")
+                candle_id = item.get("decision_candle_id")
+                occurrence_key = item.get("candidate_occurrence_key")
+                selection_hash = item.get("evaluation_selection_manifest_sha256")
+                if (
+                    not isinstance(ordinal, int) or isinstance(ordinal, bool) or ordinal < 0
+                    or not isinstance(candle_id, str) or not candle_id
+                    or not isinstance(occurrence_key, str) or len(occurrence_key) != 64
+                    or not isinstance(selection_hash, str) or len(selection_hash) != 64
+                ):
+                    raise ValueError("SDE_REPLAY_OCCURRENCE_IDENTITY_INCOMPLETE")
+                prior = by_ordinal.get(ordinal)
+                identity = (candle_id, occurrence_key)
+                if prior is not None and prior != identity:
+                    raise ValueError("SDE_REPLAY_OCCURRENCE_IDENTITY_CONFLICT")
+                by_ordinal[ordinal] = identity
+                manifest_hashes.add(selection_hash)
+            if len(manifest_hashes) != 1:
+                raise ValueError("SDE_REPLAY_SELECTION_MANIFEST_INCONSISTENT")
+            ordinals = sorted(by_ordinal)
+            if ordinals != list(range(len(ordinals))):
+                raise ValueError("SDE_REPLAY_EVALUATION_ORDINALS_NOT_CONTIGUOUS")
+            if len({value[1] for value in by_ordinal.values()}) != len(by_ordinal):
+                raise ValueError("SDE_REPLAY_OCCURRENCE_KEY_COLLISION")
+            selection_manifest_sha256_by_split[split.split_id] = next(iter(manifest_hashes))
+            selection_row_count_by_split[split.split_id] = len(by_ordinal)
         last = split.start_open_time
         for event in produced:
             event = dict(event)
@@ -412,6 +469,8 @@ def run_historical_replay(
         **run_material, "run_id": run_id, "hypothesis_id": frozen_hypothesis["hypothesis_id"],
         "dataset_id": manifest.dataset_id, "row_count": manifest.row_count,
         "event_count": len(chained), "event_counts": dict(sorted(counts.items())),
+        "evaluation_selection_manifest_sha256_by_split": dict(sorted(selection_manifest_sha256_by_split.items())),
+        "evaluation_selection_row_count_by_split": dict(sorted(selection_row_count_by_split.items())),
         "events_sha256": verify_event_chain(chained)[1],
         "costs_verified": False, "evidence_class": "HISTORICAL_RESEARCH_SIMULATION",
         "performance_eligible": False, **AUTHORITY,
