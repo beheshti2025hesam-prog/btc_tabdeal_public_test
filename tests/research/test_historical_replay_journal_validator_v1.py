@@ -114,7 +114,7 @@ def test_run_started_must_declare_gate_manifest():
 
 def test_run_started_gate_manifest_must_match_run_manifest_exactly():
     records, manifest = _fixture()
-    records[0]["payload"]["gate_manifest"][0]["gate_version"] = "2"
+    manifest["gate_manifest"] = [{"gate_id": "DATA_READY", "gate_version": "2", "ordinal": 0}]
     _seal(records)
     with pytest.raises(JournalValidationError, match="RUN_STARTED_GATE_MANIFEST_MISMATCH"):
         validate_journal_v1(records, run_manifest=manifest)
