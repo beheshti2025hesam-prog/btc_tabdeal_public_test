@@ -208,3 +208,15 @@ Scope audit versus the previously inspected source head shows only five touched 
 Status: PR #739 OPEN / DRAFT / UNMERGED. No merge to main, deployment, order activation, Paper/Live, or capital mutation. 2025 remains sealed/unread/unauthorized.
 
 Next: complete evidence-backed gate manifest binding and legacy event disposition mapping; verify artifact-specific split boundaries; freeze identity payload/collision rules only after typed causal anchors exist. Adapter journal emission remains a separately authorized later step.
+
+
+## Follow-up implementation — RUN_STARTED gate-manifest binding (2026-12-22)
+
+- Validator commit: `7c476ec8053c79071c19c1af4c197b256b5fe960`.
+- Test commit: `66654035df9f3db1561f1cf6cf02543bb3f3cf1b`.
+- `RUN_STARTED.payload.gate_manifest` is required and must canonically equal `run_manifest.gate_manifest`; `RUN_STARTED.payload.run_id` must match the run manifest.
+- New negative fixtures cover missing manifest, changed gate version (manifest mismatch), and mismatched run ID. The valid fixture now carries the manifest from run start.
+- No adapter/strategy/runtime changes. This does not certify the truth of the declared gate inventory.
+- Exact-head CI for the latest test commit is not yet confirmed. PR #739 remains Draft/Open/Unmerged; no merge, deployment, orders, Paper/Live, or capital action. 2025 remains sealed.
+
+Next implementation slice after CI: terminal-state reconciliation and deterministic run-scoped occurrence-key helper/tests, still without adapter emission or strategy changes.
