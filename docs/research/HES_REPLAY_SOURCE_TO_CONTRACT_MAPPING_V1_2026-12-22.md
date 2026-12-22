@@ -261,3 +261,8 @@ A read-only source audit of the current adapters confirms the helper's input map
 - The pure helper therefore remains separate and correct as a contract utility, but adapter integration is still prohibited in this stage. No adapter or strategy files were changed.
 
 Source locations inspected: research/blackbox_range_replay_adapter_v1.py (selected_indices and decision loop; candidate ID construction), research/sde_blackbox_replay_adapter_v1.py (selected_indices and signal loop), and research/sde_wave02_evaluator_v2.py (ts and candidate_for). This audit confirms the input semantics but does not certify ordinal stability across future source-row insertion or changed split manifests; that requires a frozen row-manifest contract.
+
+
+## 8.8 CI acceptance — utility and structural validator (2026-12-22)
+
+The code/test commit containing terminal reconciliation and candidate_occurrence_key_v1 passed the independent validator workflow (28 tests), shared replay contract workflow, full repository regression (2,260 passed, 1 skipped, 113 subtests passed), dashboard single-path workflow, and browser render smoke. The subsequent source-audit/checkpoint commits changed documentation only; no code or tests changed after the validated code/test commit. This accepts the pure helper and structural terminal-count checks as tested utilities only. Adapter wiring, source-row manifest freezing, and strategy/runtime changes remain deferred.
