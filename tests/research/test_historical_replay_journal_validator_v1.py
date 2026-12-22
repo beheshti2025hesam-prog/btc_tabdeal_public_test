@@ -3,6 +3,7 @@ import pytest
 from research.historical_replay_journal_validator_v1 import (
     JournalValidationError,
     SCHEMA_VERSION,
+    candidate_occurrence_key_v1,
     canonical_sha256,
     validate_journal_v1,
 )
@@ -238,3 +239,61 @@ def test_pre_entry_and_post_entry_errors_are_separately_reconciled():
     post_result = validate_journal_v1(post_records, run_manifest=post_manifest)
     assert post_result["terminal_counts"]["ERROR_PRE_ENTRY"] == 0
     assert post_result["terminal_counts"]["ERROR_POST_ENTRY"] == 1
+
+
+def test_occurrence_key_is_deterministic_for_same_inputs():
+    args = {
+        "run_id": "run-2024-a",
+        "adapter_id": "range",
+        "adapter_version": "2.1",
+        "decision_candle_id": "BTC_USDT:15m:1735689600",
+        "evaluation_ordinal": 42,
+    }
+    assert candidate_occurrence_key_v1(**args) == candidate_occurrence_key_v1(**args)
+
+
+@pytest.mark.parametrize(
+    ("field", "changed"),
+    [
+        ("run_id", "run-2024-b"),
+        ("adapter_id", "sde-wave02"),
+        ("adapter_version", "2.2"),
+        ("decision_candle_id", "BTC_USDT:15m:1735690500"),
+        ("evaluation_ordinal", 43),
+    ],
+)
+def test_occurrence_key_changes_when_any_identity_component_changes(field, changed):
+    args = {
+        "run_id": "run-2024-a",
+        "adapter_id": "range",
+        "adapter_version": "2.1",
+        "decision_candle_id": "BTC_USDT:15m:1735689600",
+        "evaluation_ordinal": 42,
+    }
+    changed_args = dict(args)
+    changed_args[field] = changed
+    assert candidate_occurrence_key_v1(**args) != candidate_occurrence_key_v1(**changed_args)
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "error"),
+    [
+        ("run_id", "", "OCCURRENCE_KEY_RUN_ID_INVALID"),
+        ("adapter_id", " ", "OCCURRENCE_KEY_ADAPTER_ID_INVALID"),
+        ("adapter_version", "", "OCCURRENCE_KEY_ADAPTER_VERSION_INVALID"),
+        ("decision_candle_id", " candle-1", "OCCURRENCE_KEY_DECISION_CANDLE_ID_INVALID"),
+        ("evaluation_ordinal", -1, "OCCURRENCE_KEY_EVALUATION_ORDINAL_INVALID"),
+        ("evaluation_ordinal", True, "OCCURRENCE_KEY_EVALUATION_ORDINAL_INVALID"),
+    ],
+)
+def test_occurrence_key_rejects_invalid_identity_components(field, value, error):
+    args = {
+        "run_id": "run-2024-a",
+        "adapter_id": "range",
+        "adapter_version": "2.1",
+        "decision_candle_id": "BTC_USDT:15m:1735689600",
+        "evaluation_ordinal": 42,
+    }
+    args[field] = value
+    with pytest.raises(JournalValidationError, match=error):
+        candidate_occurrence_key_v1(**args)
