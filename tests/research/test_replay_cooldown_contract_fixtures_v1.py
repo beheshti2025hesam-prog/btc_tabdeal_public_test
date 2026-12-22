@@ -113,7 +113,7 @@ def test_sde_early_exit_releases_cooldown_at_exit_candle_close(monkeypatch):
     monkeypatch.setattr(
         sde, "range_signal",
         lambda values, t, regime, atr: (
-            ({"fixture_signal": True}, None) if t in {70, 82} else (None, "FIXTURE_NO_SIGNAL")
+            ({"fixture_signal": True}, None) if t >= 70 else (None, "FIXTURE_NO_SIGNAL")
         ),
     )
 
@@ -163,7 +163,7 @@ def test_sde_time_exit_releases_cooldown_at_exit_candle_close(monkeypatch):
     monkeypatch.setattr(
         sde, "range_signal",
         lambda values, t, regime, atr: (
-            ({"fixture_signal": True}, None) if t >= 70 else (None, "FIXTURE_NO_SIGNAL")
+            ({"fixture_signal": True}, None) if t in {70, 82} else (None, "FIXTURE_NO_SIGNAL")
         ),
     )
 
