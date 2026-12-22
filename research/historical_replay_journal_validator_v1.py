@@ -416,3 +416,64 @@ def validate_journal_v1(
             "artifact-specific split convention verification",
         ],
     }
+
+
+def build_evaluation_selection_manifest_v1(
+    *, dataset_manifest_sha256: str, split_id: str,
+    split_start_open_time_inclusive: int, split_end_open_time_exclusive: int,
+    timeframe: str, timeframe_seconds: int, selection_policy: Mapping[str, Any],
+    selected_decision_candle_ids: Sequence[str],
+) -> dict[str, Any]:
+    """Freeze the exact ordered decision-row selection used to assign ordinals.
+
+    Ordinals are zero-based positions in selected_decision_candle_ids. The
+    manifest is run/adapter independent; bind it to a run through run_id in
+    candidate_occurrence_key_v1. No strategy or outcome fields are accepted.
+    """
+    _require(_valid_sha(dataset_manifest_sha256), "JOURNAL_SELECTION_DATASET_DIGEST_INVALID")
+    _require(isinstance(split_id, str) and bool(split_id) and split_id.strip() == split_id,
+             "JOURNAL_SELECTION_SPLIT_ID_INVALID")
+    _require(_is_int(split_start_open_time_inclusive) and split_start_open_time_inclusive >= 0,
+             "JOURNAL_SELECTION_SPLIT_START_INVALID")
+    _require(_is_int(split_end_open_time_exclusive)
+             and split_end_open_time_exclusive > split_start_open_time_inclusive,
+             "JOURNAL_SELECTION_SPLIT_END_INVALID")
+    _require(isinstance(timeframe, str) and bool(timeframe) and timeframe.strip() == timeframe,
+             "JOURNAL_SELECTION_TIMEFRAME_INVALID")
+    _require(_is_int(timeframe_seconds) and timeframe_seconds > 0,
+             "JOURNAL_SELECTION_TIMEFRAME_SECONDS_INVALID")
+    _require(isinstance(selection_policy, Mapping) and bool(selection_policy),
+             "JOURNAL_SELECTION_POLICY_REQUIRED")
+    _require(isinstance(selected_decision_candle_ids, Sequence)
+             and not isinstance(selected_decision_candle_ids, (str, bytes))
+             and bool(selected_decision_candle_ids), "JOURNAL_SELECTION_ROWS_REQUIRED")
+    ids = list(selected_decision_candle_ids)
+    _require(all(isinstance(x, str) and bool(x) and x.strip() == x for x in ids),
+             "JOURNAL_SELECTION_CANDLE_ID_INVALID")
+    _require(len(set(ids)) == len(ids), "JOURNAL_SELECTION_DUPLICATE_CANDLE_ID")
+    body = {
+        "schema": "hes_replay_evaluation_selection_manifest_v1",
+        "dataset_manifest_sha256": dataset_manifest_sha256,
+        "split_id": split_id,
+        "split_start_open_time_inclusive": split_start_open_time_inclusive,
+        "split_end_open_time_exclusive": split_end_open_time_exclusive,
+        "timeframe": timeframe,
+        "timeframe_seconds": timeframe_seconds,
+        "selection_policy": dict(selection_policy),
+        "selected_row_count": len(ids),
+        "ordered_decision_candle_ids_sha256": canonical_sha256(ids),
+    }
+    return {**body, "manifest_sha256": canonical_sha256(body)}
+
+
+def evaluation_ordinal_map_v1(selected_decision_candle_ids: Sequence[str]) -> dict[str, int]:
+    """Return ordinals before downstream strategy/diagnostic/outcome filtering."""
+    _require(isinstance(selected_decision_candle_ids, Sequence)
+             and not isinstance(selected_decision_candle_ids, (str, bytes)),
+             "JOURNAL_SELECTION_ROWS_INVALID")
+    ids = list(selected_decision_candle_ids)
+    _require(bool(ids), "JOURNAL_SELECTION_ROWS_REQUIRED")
+    _require(all(isinstance(x, str) and bool(x) and x.strip() == x for x in ids),
+             "JOURNAL_SELECTION_CANDLE_ID_INVALID")
+    _require(len(set(ids)) == len(ids), "JOURNAL_SELECTION_DUPLICATE_CANDLE_ID")
+    return {candle_id: ordinal for ordinal, candle_id in enumerate(ids)}
