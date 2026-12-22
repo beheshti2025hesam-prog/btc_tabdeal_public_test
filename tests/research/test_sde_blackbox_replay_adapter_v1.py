@@ -113,7 +113,7 @@ def test_shared_runner_binds_sde_selection_manifest_and_occurrence_ids(tmp_path)
         })
     source = tmp_path / "sde-4h.jsonl"
     source.write_text(
-        "".join(__import__("json").dumps(row) + "\\n" for row in rows),
+        "".join(__import__("json").dumps(row) + "\n" for row in rows),
         encoding="utf-8",
     )
     selected, manifest = inventory_candle_jsonl(
