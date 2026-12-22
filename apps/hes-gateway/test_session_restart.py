@@ -95,6 +95,12 @@ class GatewaySessionRestartTests(unittest.TestCase):
                 restarted = load_fresh_gateway("hes_gateway_absolute_two")
                 with patch.object(
                     restarted.time, "time",
+                    return_value=now + 7 * 60 * 60,
+                ):
+                    cookie = restarted._refresh_session(token)
+                self.assertIn("Max-Age=" + str(5 * 60 * 60), cookie)
+                with patch.object(
+                    restarted.time, "time",
                     return_value=now + restarted.SESSION_MAX_LIFETIME - 1,
                 ):
                     self.assertTrue(restarted._session_valid(token))
