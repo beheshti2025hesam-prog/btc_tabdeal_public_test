@@ -197,7 +197,7 @@ def test_range_censored_at_data_end_is_indistinguishable_in_current_journal(monk
     [
         ("STOP", 223, 222, 98.0, 100.5),
         ("TARGET", 223, 222, 99.5, 111.0),
-        ("TIME", 317, 316, 99.5, 100.5),
+        ("TIME", 316, 315, 99.5, 100.5),
     ],
 )
 def test_range_exit_close_equal_to_split_end_is_resolved_and_owned_by_prior_split(
