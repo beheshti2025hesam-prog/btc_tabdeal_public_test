@@ -317,3 +317,28 @@ The pure selection/identity helpers are now wired into the **SDE Wave02 adapter 
 - CI on code/test head `8b582efd6b7067d2cf78760bd5bc3dae94208934`: shared replay contract **51 passed**; independent Journal validator **47 passed**; full repository regression **2,294 passed, 1 skipped, 113 subtests passed**; Dashboard Single Path PASS; Browser Render Smoke PASS.
 
 **Scope boundary:** this wiring is complete for SDE Wave02. The Range adapter has not yet been wired to this occurrence manifest/ordinal contract. The occurrence key is not a market-structure ID or structural-opportunity ID. The Journal validator is not a Journal writer; the shared replay event ledger remains the current experiment ledger. No strategy gates, Blackbox tournament eligibility, Paper/Live authority, production runtime or execution behavior changed. 2025 remains sealed.
+
+
+## 8.9 Append-only Journal Writer v1 — isolated implementation and CI acceptance (2026-12-22)
+
+A separate research-only Writer implementation is now available in Draft PR #740:
+
+- Module: `research/historical_replay_journal_writer_v1.py`.
+- It creates each JSONL run with exclusive-create semantics (existing paths are never overwritten), writes sealed records in append-only order, flushes/fsyncs each record, and closes the descriptor without manufacturing a completion record for interrupted runs.
+- It binds RUN_STARTED to the exact gate manifest and optional approved split-exit policy; every candidate lifecycle receives one explicit observation, identity status, ordered gate rows, final disposition, optional scheduled/recorded entry, and exactly one terminal state.
+- RUN_COMPLETED is constructed in memory and persisted only after the independent Validator accepts the complete record/hash chain and derived candidate/entry/gate/terminal counters.
+- NOT_EVALUATED gates require explicit reasons; unresolved identity cannot carry partial structural IDs. Legacy source candidate IDs remain available in source provenance and are not repurposed as occurrence identity.
+- Deterministic Writer tests cover NO_TRADE → CLOSED_NO_ENTRY, explicit NOT_EVALUATED, ENTRY → EXIT_RESOLVED, exclusive file creation, incomplete lifecycle refusal, and partial-identity rejection.
+
+Exact code/test head: `23473ca37c2596de6d37a804b4240230e8139220`.
+
+Exact-head CI acceptance:
+- Independent Validator + Writer: **53 passed**.
+- Shared historical replay contract: **51 passed**.
+- Full repository regression: **2,300 passed, 1 skipped, 113 subtests passed**.
+- Dashboard Single Path: PASS.
+- Browser Render Smoke: PASS.
+
+This accepts the Writer's isolated serialization/durability/structural-validation slice only. **It does not accept SDE-to-Writer integration.** The current SDE source emits legacy events and has no frozen executable Journal gate manifest or complete per-decision structured gate trace. Do not infer gate outcomes from reason strings or classify every NO_TRADE reason as a particular gate. Next: freeze an evidence-backed SDE gate trace at the source branch sites, add a deterministic legacy-event-to-lifecycle bridge preserving the source occurrence key and legacy candidate ID separately, and test the full selected-decision coverage and terminal reconciliation. Only then connect the Writer to SDE. Range remains later.
+
+PR #740 remains OPEN / DRAFT / UNMERGED. No merge, deployment, production/VPS writes, Paper/Live activation, orders, capital mutation, or 2025 access.
