@@ -178,3 +178,17 @@ The v1 wording previously left the pre-entry censor case ambiguous: it allowed a
 - Terminal counts distinguish pre-entry and post-entry censoring using the presence/absence of `ENTRY_RECORDED`.
 
 This is a journal accounting clarification only. It does not change split boundaries, candidate eligibility, cooldown, signals, entries, exits, or strategy decisions.
+
+
+## 15. Executable terminal-count reconciliation (2026-12-22)
+
+`RUN_COMPLETED.payload.terminal_counts` is a required derived count map with exactly these keys:
+
+- `EXIT_RESOLVED`
+- `CENSORED_PRE_ENTRY`
+- `CENSORED_POST_ENTRY`
+- `CLOSED_NO_ENTRY`
+- `ERROR_PRE_ENTRY`
+- `ERROR_POST_ENTRY`
+
+Each candidate contributes exactly one count. Censor and error timing is classified by the presence of `ENTRY_RECORDED`, not by a free-form reason. The independent validator derives this map from lifecycle records and requires exact equality with RUN_COMPLETED; the sum must equal observed/finalized candidate count. `entered_count` remains derived exclusively from ENTRY_RECORDED. This is accounting validation only and does not change strategy or adapter behavior.
