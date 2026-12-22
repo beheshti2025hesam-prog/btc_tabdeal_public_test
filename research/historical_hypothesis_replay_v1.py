@@ -391,8 +391,17 @@ def run_historical_replay(
                 raise ValueError("REPLAY_ADAPTER_SPLIT_MISMATCH")
             event["split_id"] = split.split_id
             stamp = event.get("event_time")
-            if not isinstance(stamp, int) or stamp < last or stamp >= split.end_open_time_exclusive:
+            if not isinstance(stamp, int) or isinstance(stamp, bool) or stamp < last or stamp >= split.end_open_time_exclusive:
                 raise ValueError("REPLAY_ADAPTER_EVENT_OUTSIDE_CHRONOLOGICAL_SPLIT")
+            if event.get("event_type") == "RESOLVED":
+                exit_time = event.get("exit_time")
+                expected_exit_time = stamp + manifest.timeframe_seconds
+                if (
+                    not isinstance(exit_time, int) or isinstance(exit_time, bool)
+                    or exit_time != expected_exit_time
+                    or exit_time > split.end_open_time_exclusive
+                ):
+                    raise ValueError("REPLAY_RESOLVED_EXIT_CLOSE_OUTSIDE_SPLIT")
             last = stamp
             raw_events.append(event)
     chained = _event_chain(raw_events, run_id)
