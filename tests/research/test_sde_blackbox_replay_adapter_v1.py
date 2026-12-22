@@ -152,3 +152,55 @@ def test_shared_runner_binds_sde_selection_manifest_and_occurrence_ids(tmp_path)
         event["evaluation_ordinal"] for event in events
     }) == list(range(99))
     assert all(len(event["candidate_occurrence_key"]) == 64 for event in events)
+
+
+def test_sde_adapter_emits_complete_source_site_gate_trace_for_every_occurrence():
+    from research.sde_blackbox_replay_adapter_v1 import SDE_JOURNAL_GATE_MANIFEST_V1
+
+    rows = _rows(100)
+    adapter = build_sde_wave02_adapter(authorized_context_rows=rows)
+    split = ChronologicalSplit(
+        "gate-trace-dev", rows[0]["open_time"], rows[-1]["open_time"] + TF,
+        "DEVELOPMENT", 0,
+    )
+    hypothesis = {
+        "adapter_id": "sde_wave02_v2",
+        "definition": {"sde_hypothesis_id": "RANGE-VOLUME-PROFILE-01"},
+        "_replay_context": {
+            "run_id": "SDE-GATE-TRACE-TEST",
+            "dataset_manifest_sha256": "c" * 64,
+            "selection_policy": {
+                "selection_mode": "ALL_CHRONOLOGICAL_SPLIT_ROWS_AFTER_DECISION_CLOSE_FILTER",
+                "decision_timeframe": "4h", "stride_bars": 1,
+                "ordinal_order": "CHRONOLOGICAL",
+                "ordinal_scope": "BEFORE_REGIME_SIGNAL_CANDIDATE_OR_OUTCOME_FILTERING",
+                "decision_candle_id": "SOURCE_OPEN_TIME_EPOCH_SECONDS",
+                "decision_close_policy": "STRICTLY_BEFORE_SPLIT_END",
+            },
+        },
+    }
+
+    events = adapter(rows, hypothesis, split)
+    assert events
+    expected_ids = [item["gate_id"] for item in SDE_JOURNAL_GATE_MANIFEST_V1]
+    by_occurrence = {}
+    for event in events:
+        assert event["gate_trace"]
+        trace = event["gate_trace"]
+        assert [row["gate_id"] for row in trace] == expected_ids
+        assert [row["ordinal"] for row in trace] == list(range(len(expected_ids)))
+        assert all(row["gate_version"] == "sde-wave02-trace-v1" for row in trace)
+        for row in trace:
+            assert row["status"] in {"PASS", "FAIL", "NOT_EVALUATED"}
+            assert isinstance(row["reason_codes"], list)
+            assert isinstance(row["evidence_refs"], list)
+            if row["status"] == "NOT_EVALUATED":
+                assert row["not_evaluated_reason"]
+            else:
+                assert row["reason_codes"] or row["status"] == "PASS"
+        key = event["candidate_occurrence_key"]
+        if key in by_occurrence:
+            assert by_occurrence[key] == trace
+        else:
+            by_occurrence[key] = trace
+    assert len(by_occurrence) == 99
