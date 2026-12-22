@@ -84,6 +84,14 @@ def _fixture(disposition="ENTRY_AUTHORIZED", terminal="EXIT_RESOLVED", pre_entry
         "candidate_count": 1,
         "entered_count": 1 if disposition == "ENTRY_AUTHORIZED" else 0,
         "gate_record_count": 1,
+        "terminal_counts": {
+            "EXIT_RESOLVED": 1 if disposition == "ENTRY_AUTHORIZED" and terminal == "EXIT_RESOLVED" else 0,
+            "CENSORED_PRE_ENTRY": 1 if disposition != "ENTRY_AUTHORIZED" and terminal == "CENSORED" else 0,
+            "CENSORED_POST_ENTRY": 1 if disposition == "ENTRY_AUTHORIZED" and terminal == "CENSORED" else 0,
+            "CLOSED_NO_ENTRY": 1 if disposition != "ENTRY_AUTHORIZED" and terminal == "CLOSED_NO_ENTRY" else 0,
+            "ERROR_PRE_ENTRY": 1 if disposition != "ENTRY_AUTHORIZED" and terminal == "ERROR" else 0,
+            "ERROR_POST_ENTRY": 1 if disposition == "ENTRY_AUTHORIZED" and terminal == "ERROR" else 0,
+        },
         "integrity_root_sha256": "",
     }))
     manifest = {
@@ -101,6 +109,7 @@ def test_valid_journal_passes_structural_validation():
     assert result["candidate_count"] == 1
     assert result["entered_count"] == 1
     assert result["gate_record_count"] == 1
+    assert result["terminal_counts"]["EXIT_RESOLVED"] == 1
     assert result["scope"] == "STRUCTURAL_JOURNAL_ONLY"
 
 
@@ -187,4 +196,33 @@ def test_duplicate_terminal_is_rejected():
     records.insert(-1, duplicate)
     _seal(records)
     with pytest.raises(JournalValidationError, match="LIFECYCLE_TERMINAL_CARDINALITY"):
+        validate_journal_v1(records, run_manifest=manifest)
+
+
+
+def test_run_completed_terminal_count_mismatch_fails_closed():
+    records, manifest = _fixture(disposition="NO_TRADE", terminal="CLOSED_NO_ENTRY")
+    records[-1]["payload"]["terminal_counts"]["CLOSED_NO_ENTRY"] = 0
+    _seal(records)
+    with pytest.raises(JournalValidationError, match="COMPLETED_TERMINAL_COUNTS_MISMATCH"):
+        validate_journal_v1(records, run_manifest=manifest)
+
+
+def test_pre_entry_and_post_entry_censor_counts_are_separate():
+    pre_records, pre_manifest = _fixture(disposition="ENTRY_NOT_ELIGIBLE", terminal="CENSORED")
+    pre_result = validate_journal_v1(pre_records, run_manifest=pre_manifest)
+    assert pre_result["terminal_counts"]["CENSORED_PRE_ENTRY"] == 1
+    assert pre_result["terminal_counts"]["CENSORED_POST_ENTRY"] == 0
+
+    post_records, post_manifest = _fixture(disposition="ENTRY_AUTHORIZED", terminal="CENSORED")
+    post_result = validate_journal_v1(post_records, run_manifest=post_manifest)
+    assert post_result["terminal_counts"]["CENSORED_PRE_ENTRY"] == 0
+    assert post_result["terminal_counts"]["CENSORED_POST_ENTRY"] == 1
+
+
+def test_terminal_counts_must_reconcile_to_candidate_count():
+    records, manifest = _fixture(disposition="NO_TRADE", terminal="CLOSED_NO_ENTRY")
+    records[-1]["payload"]["terminal_counts"]["ERROR_PRE_ENTRY"] = 1
+    _seal(records)
+    with pytest.raises(JournalValidationError, match="COMPLETED_TERMINAL_COUNTS_MISMATCH"):
         validate_journal_v1(records, run_manifest=manifest)
