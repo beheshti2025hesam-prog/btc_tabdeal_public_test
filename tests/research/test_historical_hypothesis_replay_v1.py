@@ -184,3 +184,50 @@ def test_development_manifest_cannot_be_relabelled_as_exploratory(tmp_path):
             frozen_hypothesis=_hyp(), rows=rows, manifest=manifest, splits=[split],
             adapters={"blackbox_range_v2": lambda *_: []}, output_dir=tmp_path / "invalid-role",
         )
+
+
+def test_runner_accepts_resolved_exit_close_equal_to_split_end(tmp_path):
+    rows, manifest = _manifest(tmp_path, _rows())
+    split_end = rows[-1]["open_time"] + manifest.timeframe_seconds
+    split = ChronologicalSplit("dev", rows[0]["open_time"], split_end, "DEVELOPMENT", 0)
+
+    def adapter(selected, frozen, selected_split):
+        return [
+            {"event_type": "CANDIDATE", "event_time": rows[5]["open_time"]},
+            {"event_type": "ENTRY", "event_time": rows[6]["open_time"]},
+            {
+                "event_type": "RESOLVED", "event_time": rows[7]["open_time"],
+                "exit_time": split_end, "exit_reason": "TIME",
+            },
+        ]
+
+    result = run_historical_replay(
+        frozen_hypothesis=_hyp(), rows=rows, manifest=manifest,
+        splits=[split], adapters={"blackbox_range_v2": adapter},
+        output_dir=tmp_path / "option-a-accepted",
+    )
+    ledger = tmp_path / "option-a-accepted" / f"{result['run_id']}.events.jsonl"
+    events = [json.loads(line) for line in ledger.read_text(encoding="utf-8").splitlines()]
+    resolved = [event for event in events if event["event_type"] == "RESOLVED"]
+    assert len(resolved) == 1
+    assert resolved[0]["event_time"] < split_end
+    assert resolved[0]["exit_time"] == split_end
+
+
+def test_runner_rejects_resolved_exit_close_after_split_end(tmp_path):
+    rows, manifest = _manifest(tmp_path, _rows())
+    split_end = rows[-1]["open_time"] + manifest.timeframe_seconds
+    split = ChronologicalSplit("dev", rows[0]["open_time"], split_end, "DEVELOPMENT", 0)
+
+    def adapter(selected, frozen, selected_split):
+        return [
+            {"event_type": "RESOLVED", "event_time": rows[7]["open_time"],
+             "exit_time": split_end + manifest.timeframe_seconds, "exit_reason": "TIME"},
+        ]
+
+    with pytest.raises(ValueError, match="REPLAY_RESOLVED_EXIT_CLOSE_OUTSIDE_SPLIT"):
+        run_historical_replay(
+            frozen_hypothesis=_hyp(), rows=rows, manifest=manifest,
+            splits=[split], adapters={"blackbox_range_v2": adapter},
+            output_dir=tmp_path / "option-a-reject-after-end",
+        )
