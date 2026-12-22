@@ -226,3 +226,15 @@ def test_terminal_counts_must_reconcile_to_candidate_count():
     _seal(records)
     with pytest.raises(JournalValidationError, match="COMPLETED_TERMINAL_COUNTS_MISMATCH"):
         validate_journal_v1(records, run_manifest=manifest)
+
+
+def test_pre_entry_and_post_entry_errors_are_separately_reconciled():
+    pre_records, pre_manifest = _fixture(disposition="ERROR", terminal="ERROR")
+    pre_result = validate_journal_v1(pre_records, run_manifest=pre_manifest)
+    assert pre_result["terminal_counts"]["ERROR_PRE_ENTRY"] == 1
+    assert pre_result["terminal_counts"]["ERROR_POST_ENTRY"] == 0
+
+    post_records, post_manifest = _fixture(disposition="ENTRY_AUTHORIZED", terminal="ERROR")
+    post_result = validate_journal_v1(post_records, run_manifest=post_manifest)
+    assert post_result["terminal_counts"]["ERROR_PRE_ENTRY"] == 0
+    assert post_result["terminal_counts"]["ERROR_POST_ENTRY"] == 1
