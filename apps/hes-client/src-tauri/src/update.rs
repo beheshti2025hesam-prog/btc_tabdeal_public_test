@@ -51,8 +51,7 @@ impl UpdateManifest {
         expected_abi: &str,
         allowed_release_host: &str,
     ) -> Result<(), UpdateError> {
-        let candidate =
-            Version::parse(&self.version).map_err(|_| UpdateError::InvalidVersion)?;
+        let candidate = Version::parse(&self.version).map_err(|_| UpdateError::InvalidVersion)?;
         let installed =
             Version::parse(installed_version).map_err(|_| UpdateError::InvalidVersion)?;
 
@@ -83,9 +82,7 @@ impl UpdateManifest {
             return Err(UpdateError::UntrustedDownloadHost);
         }
 
-        if self.sha256.len() != 64
-            || !self.sha256.bytes().all(|byte| byte.is_ascii_hexdigit())
-        {
+        if self.sha256.len() != 64 || !self.sha256.bytes().all(|byte| byte.is_ascii_hexdigit()) {
             return Err(UpdateError::InvalidDigest);
         }
         Ok(())
