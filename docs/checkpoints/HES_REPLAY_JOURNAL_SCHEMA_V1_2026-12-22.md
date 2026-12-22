@@ -199,3 +199,23 @@ Each candidate contributes exactly one count. Censor and error timing is classif
 The research-only helper `candidate_occurrence_key_v1` hashes canonical JSON of exactly `{run_id, adapter_id, adapter_version, decision_candle_id, evaluation_ordinal}`. All four string fields must be nonempty, trimmed strings; evaluation_ordinal must be a nonnegative integer (boolean is invalid). The source caller owns deterministic chronological enumeration and must assign the zero-based ordinal before any branch can suppress the candidate observation. Range uses its source 15m decision candle; SDE Wave02 uses its source 4h decision candle.
 
 This helper is an occurrence key only. It does not identify a market structure or opportunity and is not connected to adapter emission in this stage. Hypothesis/motif/signal/outcome/PnL/future data is deliberately absent from the API. 
+
+
+## 12. Split-boundary exit-close ownership — Option A (approved 2026-12-22)
+
+The split is half-open by **exit candle open time**. The exit candle belongs to a split when:
+
+`split.start_open_time_inclusive <= exit_candle.open_time < split.end_open_time_exclusive`
+
+If that candle resolves the position, its close may equal the exclusive split boundary and the outcome remains `EXIT_RESOLVED` in the preceding split. A close after the boundary is invalid; no candle from the next split may be consumed.
+
+For the Journal representation:
+- `EXIT_RESOLVED.event_time_ms` is the exit candle's **open** timestamp.
+- `EXIT_RESOLVED.payload.exit_close_time_ms` is the exit candle's **close** timestamp.
+- `EXIT_RESOLVED.payload.split_id` identifies the owning split.
+- `RUN_STARTED.payload.split_exit_close_policy` must exactly match the externally supplied run manifest policy.
+- The frozen policy ID is `ALLOW_EXIT_CANDLE_CLOSE_EQUAL_TO_SPLIT_END_V1`; the manifest also binds timeframe seconds and every split's inclusive start / exclusive end in milliseconds.
+
+The independent validator accepts equality (`exit_close_time_ms == split.end_open_time_exclusive_ms`) and rejects any later close. It also checks that the exit candle open belongs to the declared split and that the close equals open plus the frozen timeframe. Journals without this optional policy remain under their prior structural-only validation; new Option A journals must include it.
+
+This Journal schema remains a design contract and does not by itself mean the full journal writer or operational replay integration is implemented.
