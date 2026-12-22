@@ -238,6 +238,12 @@ def _store_session(key, now):
     if not fingerprint:
         raise RuntimeError("gateway_password_configuration_missing")
     with _session_db() as conn:
+        # Opportunistically prune abandoned device sessions at login so the
+        # persistent store cannot grow forever from expired, unused devices.
+        conn.execute(
+            "DELETE FROM device_sessions WHERE expires_at<=? OR created_at+?<=?",
+            (int(now), SESSION_MAX_LIFETIME, int(now)),
+        )
         conn.execute(
             "INSERT INTO device_sessions(token_hash, created_at, expires_at, password_fingerprint) VALUES(?,?,?,?)",
             (key, int(now), int(now + SESSION_TTL), fingerprint),
@@ -248,12 +254,18 @@ def _refresh_session(token):
     key, now = _digest(token), int(time.time())
     fingerprint = _password_fingerprint()
     with _session_db() as conn:
+        row = conn.execute(
+            "SELECT created_at FROM device_sessions WHERE token_hash=?", (key,)
+        ).fetchone()
+        if row is None:
+            raise RuntimeError("gateway_session_missing")
+        max_age = max(0, min(SESSION_TTL, int(row[0]) + SESSION_MAX_LIFETIME - now))
         conn.execute(
             "UPDATE device_sessions SET expires_at=?, password_fingerprint=? WHERE token_hash=?",
-            (now + SESSION_TTL, fingerprint, key),
+            (now + max_age, fingerprint, key),
         )
     return "%s=%s; Max-Age=%d; Path=/; Secure; HttpOnly; SameSite=Strict" % (
-        SESSION_COOKIE, token, SESSION_TTL
+        SESSION_COOKIE, token, max_age
     )
 
 
@@ -271,13 +283,12 @@ def _session_valid(token):
     try:
         with _session_db() as conn:
             row = conn.execute(
-                "SELECT created_at, expires_at, password_fingerprint FROM device_sessions WHERE token_hash=?", (key,)
+                "SELECT expires_at, password_fingerprint, created_at FROM device_sessions WHERE token_hash=?", (key,)
             ).fetchone()
             fingerprint = _password_fingerprint()
-            if (row is None or int(row[1]) <= now
-                    or now - int(row[0]) >= SESSION_MAX_LIFETIME
-                    or not fingerprint
-                    or not hmac.compare_digest(str(row[2]), fingerprint)):
+            if (row is None or int(row[0]) <= now
+                    or int(row[2]) + SESSION_MAX_LIFETIME <= now or not fingerprint
+                    or not hmac.compare_digest(str(row[1]), fingerprint)):
                 conn.execute("DELETE FROM device_sessions WHERE token_hash=?", (key,))
                 with LOCK:
                     REQUEST_EVENTS.pop(key, None)
