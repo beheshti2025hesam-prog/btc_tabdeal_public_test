@@ -1,7 +1,7 @@
 mod update;
+use serde::Deserialize;
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
-use serde::Deserialize;
 use tauri::{plugin::Builder as PluginBuilder, AppHandle, Manager, State, WebviewWindow};
 use url::Url;
 
@@ -72,8 +72,6 @@ pub fn is_allowed_navigation(url: &Url, expected_origin: Option<&str>) -> bool {
         None => is_local_bootstrap(url),
     }
 }
-
-
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct UpdaterConfig {
@@ -190,10 +188,7 @@ fn updater_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry, Option<UpdaterConf
             app.manage(UpdaterConfigState(api.config().clone().unwrap_or_default()));
             #[cfg(target_os = "android")]
             {
-                let handle = api.register_android_plugin(
-                    "app.tauri.hes_updater",
-                    "HesUpdaterPlugin",
-                )?;
+                let handle = api.register_android_plugin("app.tauri.hes_updater", "HesUpdaterPlugin")?;
                 app.manage(AndroidUpdaterHandle(handle));
             }
             Ok(())
@@ -205,8 +200,6 @@ fn updater_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry, Option<UpdaterConf
         ])
         .build()
 }
-
-
 struct AllowedServerOrigin(Arc<Mutex<Option<String>>>);
 
 #[tauri::command]
