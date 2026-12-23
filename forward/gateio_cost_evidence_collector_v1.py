@@ -302,28 +302,31 @@ def _load_seen_slots(journal: Path) -> tuple[set[str], int]:
 
 def _append_event(journal: Path, event: dict[str, Any]) -> dict[str, Any]:
     journal.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    with journal.open("a+", encoding="utf-8") as handle:
+    with journal.open("a+b") as handle:
         fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
         handle.seek(0, os.SEEK_END)
+        end = handle.tell()
         previous_hash = None
-        if handle.tell() > 0:
-            handle.seek(0)
-            last_line = ""
-            for line in handle:
-                if line.strip():
-                    last_line = line
-            if last_line:
-                previous_hash = json.loads(last_line).get("event_sha256")
+        if end:
+            tail_size = min(4096, end)
+            handle.seek(end - tail_size)
+            tail = handle.read(tail_size)
+            last_line = tail.rstrip(b"\n").split(b"\n")[-1]
+            if not last_line and end > tail_size:
+                raise CostEvidenceError("JOURNAL_LAST_LINE_UNAVAILABLE")
+            previous_hash = json.loads(last_line.decode("utf-8")).get("event_sha256")
         event["previous_event_sha256"] = previous_hash
         event["event_sha256"] = _sha256(_canonical_bytes(event))
+        encoded = (
+            json.dumps(event, sort_keys=True, separators=(",", ":")) + "\n"
+        ).encode("utf-8")
         handle.seek(0, os.SEEK_END)
-        handle.write(json.dumps(event, sort_keys=True, separators=(",", ":")) + "\n")
+        handle.write(encoded)
         handle.flush()
         os.fsync(handle.fileno())
         fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
     os.chmod(journal, 0o600)
     return event
-
 
 def _capture_one(
     product: str,
