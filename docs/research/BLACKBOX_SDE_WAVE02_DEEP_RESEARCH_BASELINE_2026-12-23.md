@@ -42,6 +42,12 @@ For each strategy family, the journal marks every non-target regime (including T
 - RANGE family: 6,420 out-of-family / transition / insufficient-data rows = 6,420.
 - Total: 7,213 + 6 + 7,765 + 6,420 = **21,404**.
 
+The read-only analyzer independently decomposes the 21,404 records across all six journals into:
+- Other (non-target) BULL/BEAR/RANGE regimes: **9,800**
+- TRANSITION: **11,436**
+- INSUFFICIENT_DATA: **162** (54 rows × three family evaluations)
+- Target-regime rows still carrying the combined reason: **6**
+
 Therefore **21,398 of the 21,404 records are explained by regime mismatch, TRANSITION, or INSUFFICIENT_DATA**. Only six records are in the BULL target regime while carrying the combined reason; they occur on six consecutive 4h bars in the 2021 development run. The event schema does not expose a distinct warmup subreason, so those six must be traced to evaluator logic before calling them confirmed warmup failures.
 
 This changes the diagnosis: the dominant count is not evidence that the system is stuck warming up. It is predominantly the expected cost of running three regime-specific hypotheses over all market regimes while excluding non-target regimes. Do not relax regime filters to increase the raw candidate count.
@@ -66,6 +72,13 @@ The 133 SIGNAL events reconcile to 119 ENTRY events and 119 RESOLVED events:
 
 The persisted SDE event types also include 26,154 NO_TRADE events. These are historical research events, not live/paper outcomes and not a claim of executable edge. The lifecycle analyzer must use original journal ordering and event hashes; it must not infer one-to-one lifecycle links from aggregate counts.
 
+## Analyzer verification
+- `scripts/analyze_sde_wave02_opportunity_funnel_v1.py` ran against all six original source journals: **PASS (6/6)**.
+- The analyzer recomputed event hashes and previous-hash links, verified the terminal RUN_COMPLETED counts and hash anchors, checked chronological ordering, source manifest consistency, disabled execution authority, and the 2025 boundary.
+- All six deterministic test functions passed through a standard-library direct harness. The VPS Python environment does not have pytest installed, so this is not reported as a pytest invocation.
+- Exact 2025-01-01 boundary NO_TRADE events were retained; any decision event later than the boundary fails closed.
+- The analyzer surfaced the 11 RANGE REJECTED records as missing-candidate-ID warnings; it did not attempt to reconstruct identifiers.
+
 ## Separate current forward / family-evidence diagnostics
 These are separate cohorts from the 26,550 SDE historical rows:
 - Current Black Box family-evidence audit saw 230 family outcomes (Range 78, Trend 152); **0** were verified eligible. Both families have zero verified train outcomes and zero verified independent OOS outcomes.
@@ -74,11 +87,10 @@ These are separate cohorts from the 26,550 SDE historical rows:
 - Strategy-family raw outcome counts (Range 20 wins / 58 losses; Trend 51 wins / 93 losses / 8 timeouts) are not performance-eligible and must not be presented as win rates or accepted edge.
 
 ## Next implementation sequence
-1. Run the new read-only SDE funnel analyzer over the six immutable source journals and verify its integrity checks and deterministic fixtures.
-2. Trace the six BULL target-regime rows carrying `REGIME_OR_WARMUP` to evaluator warmup logic; keep unknown causes explicit if the evaluator does not expose them.
-3. Investigate the 11 RANGE rejected records' missing stable candidate identity at the source schema; do not infer or reconstruct IDs.
-4. Compare the family-specific filters only inside each hypothesis's target regime, with identical denominators and split boundaries; keep 2024 exploratory separate from 2021–2023 development.
-5. Produce a second-stage research report only after the analyzer and tests pass. No parameter tuning, filter relaxation, training, or tournament eligibility changes in this phase.
+1. Trace the six BULL target-regime rows carrying `REGIME_OR_WARMUP` to evaluator warmup logic; keep unknown causes explicit if the evaluator does not expose them.
+2. Investigate the 11 RANGE rejected records' missing stable candidate identity at the source schema; do not infer or reconstruct IDs.
+3. Compare the family-specific filters only inside each hypothesis's target regime, with identical denominators and split boundaries; keep 2024 exploratory separate from 2021–2023 development.
+4. Produce a second-stage research report only after the remaining source-level questions are resolved. No parameter tuning, filter relaxation, training, or tournament eligibility changes in this phase.
 
 ## Operational guardrails
 - 2025 remains sealed; do not read it.
