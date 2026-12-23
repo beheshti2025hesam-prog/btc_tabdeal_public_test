@@ -72,8 +72,16 @@ def attribute_cost_observation_to_regime(
     reason: str | None = None
     if cost_scope != analysis_scope or regime_scope != analysis_scope:
         reason = "ANALYSIS_SCOPE_MISMATCH"
-    elif regime_snapshot.get("timeframe") != "15m":
-        reason = "REGIME_TIMEFRAME_NOT_15M"
+    elif observation.get("observation_status") != "OBSERVED_PUBLIC_BOOK_SNAPSHOT":
+        reason = "COST_OBSERVATION_NOT_VALID"
+    elif observation.get("authenticated") is not False:
+        reason = "COST_SOURCE_NOT_PUBLIC"
+    elif observation.get("execution_enabled") is not False or observation.get("orders_placed") is not False:
+        reason = "EXECUTION_FLAGS_NOT_FALSE"
+    elif not _is_sha256(observation.get("raw_response_sha256")):
+        reason = "COST_RAW_HASH_INVALID"
+    elif regime_snapshot.get("timeframe") != "15m" or regime_snapshot.get("closed") is not True:
+        reason = "REGIME_NOT_CLOSED_15M"
     elif not _is_sha256(regime_snapshot.get("evidence_sha256")):
         reason = "REGIME_EVIDENCE_HASH_INVALID"
     elif regime_snapshot.get("regime") not in REGIME_LABELS:
@@ -81,6 +89,15 @@ def attribute_cost_observation_to_regime(
 
     metrics = observation.get("metrics")
     metrics = metrics if isinstance(metrics, Mapping) else {}
+    if reason is None and metrics.get("exchange_timestamp_status") != "WITHIN_CLOCK_TOLERANCE":
+        reason = "COST_EXCHANGE_TIMESTAMP_NOT_TRUSTED"
+    if reason is None:
+        try:
+            spread_value = float(metrics.get("spread_bps"))
+            if not math.isfinite(spread_value) or spread_value < 0:
+                reason = "COST_SPREAD_INVALID"
+        except (TypeError, ValueError):
+            reason = "COST_SPREAD_INVALID"
     cost_at = _parse_utc(metrics.get("exchange_current_utc"))
     regime_at = _parse_utc(regime_snapshot.get("observed_at_utc"))
     if reason is None and cost_at is None:
