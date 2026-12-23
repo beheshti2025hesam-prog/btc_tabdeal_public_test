@@ -1,66 +1,66 @@
-# SDE Gate.io Historical Cost Evidence v1 — Progress
+# SDE Cost Evidence — Reuse Audit and Scope Correction
 
-**Design:** `docs/superpowers/specs/2026-12-23-sde-gateio-historical-cost-evidence-v1-design.md`  
-**Plan:** `docs/superpowers/plans/2026-12-23-sde-gateio-historical-cost-evidence-v1-plan.md`  
-**Status:** Discovery complete; implementation not started.  
-**Code/test base:** `c2d2bb09b691aead5d201741bd7c0d2ccde4e1c6`.
+**Date:** 2026-12-23  
+**Status:** SUPERSEDED EXPLORATION / DO NOT IMPLEMENT A SECOND ESTIMATOR  
+**SDE branch:** `research/sde-strategy-research-evolution-v1-20261223`
 
-## Discovery completed — 2026-12-23
+## Finding that changes the implementation path
 
-- Existing Wave02 20/30/32/40/50 bps and Range 20/30/40/50 bps are unverified sensitivity assumptions. Range strategy screen itself uses `ZERO_COST_SCREEN_UNVERIFIED`.
-- Existing Tabdeal FAPI cost modules are venue/instrument-specific and must not be reused as Gate.io Spot evidence.
-- Gate official Historical Quotation docs show Spot market-depth data from August 2021; hourly orderbooks contain a full `set` snapshot plus 100ms-aggregated `take/make` updates. Spot deals archive begins January 2023.
-- Public `GET /spot/trades` older than 30 days returned HTTP 400 with `INVALID_PARAM_VALUE` and directs clients to historical downloads.
-- `GET /wallet/fee` is account-specific and requires API-key authentication; no credentials or private account data were accessed.
+Before proceeding with the exploratory Gate historical-archive prototype, an audit found that the project already has the approved cost-evidence workstream:
 
-### Archive availability probes (VPS, read-only HEAD)
+- PR #746: Gate.io execution-cost provenance contract.
+- PR #747: product-specific Gate.io public-book collector, append-only evidence journal, fixed 28-day 60-second collection, atomic audit snapshots, and report-only BULL/BEAR/RANGE attribution.
+- Existing Tabdeal FAPI book-cost and fee-reconciliation modules remain venue-specific and must not be relabelled as Gate.io evidence.
+- The approved contract explicitly says to reuse the existing read-only book-cost adapter and validation rules; do not create a second estimator.
 
-- HTTP 200: 2021-08, 2021-12, 2022-01, 2022-12, 2023-01, 2023-12, 2024-12 hourly orderbooks.
-- HTTP 404: 2021-07 hourly orderbook.
-- HTTP 200: 2024-01 monthly Spot deals archive.
-- No 2025 archive URL or data was queried.
+The contract also fixes an essential scope distinction:
+- Gate.io Public Spot BTC_USDT is the analysis-data source.
+- The currently documented expected execution scope is Tabdeal Perpetual Futures BTC_USDT.
+- Gate.io Spot/Futures public-book observations cannot satisfy the Tabdeal execution-cost verifier.
 
-### Parsed archive samples (temporary files, deleted after test)
+Therefore the historical Gate archive parser prototype explored in this SDE branch was **not adopted**. Its module, tests, design spec and implementation plan were removed from the current PR tree. The temporary source archives were deleted and no raw archive was committed or retained. The exploration must not be treated as realized execution-cost evidence.
 
-**2024-01-01 00:00–01:00 UTC orderbook**
-- Compressed 2,808,999 bytes; decoded 19,755,355 bytes.
-- SHA-256 `26cfed330f79792114a188a666dfde9d6df384bb860392131aff329b729a1ffc`.
-- 357,963 rows; 23,032 `set`, 167,839 `make`, 167,092 `take`.
-- 334,931 update rows; update IDs contiguous when next begin ID is previous begin ID + previous merged count; zero gaps.
-- At 00:30 UTC, reconstructed book had no missing `take` levels, no over-takes, monotonic timestamps and a non-crossed best bid/ask.
-- Single-snapshot example only: mid 42,424.15, spread 0.02357 bps; BUY 100/500/1,000 USDT slippage 0.01179 bps; SELL 100/500/1,000 USDT slippage 0.01179/0.05214/0.06732 bps.
+## Canonical cost-evidence workstream status
 
-**2021-08-01 00:00–01:00 UTC orderbook**
-- Compressed 4,059,258 bytes; decoded 31,224,492 bytes.
-- SHA-256 `c91947976c47732971d5b9d2221688082767f3e9f9b67a339a21e8d1bca53dc9`.
-- 497,333 rows; 20,612 `set`, 237,845 `make`, 238,876 `take`.
+The original 28-day collector remains the single foreground process in its isolated worktree. It was not restarted, duplicated, moved into a service, or replaced.
 
-## Current decisions
+Latest verified point-in-time state (2026-12-23 20:30 UTC):
+- Run ID: `f207a906e163895c8fb321c5567b1307a4b859a4c0c378758bac3aff4abce913`.
+- Window: 2026-12-23 09:34 UTC to 2027-01-20 09:34 UTC; 60-second cadence; 40,320 slots per product.
+- Audit: PASS; 1,318 journal events = 1,314 scheduled product-slot events + 4 manual smoke rows (excluded from coverage).
+- Spot: 657 recorded slots, 630 valid timestamped observations, 13 fetch failures, 11 missed slots, 3 stale timestamps.
+- USDT Futures: 657 recorded slots, 638 valid timestamped observations, 8 fetch failures, 11 missed slots.
+- Overall valid coverage: 1,268 / 80,640 = 1.5724%; scheduled coverage: 1,314 / 80,640 = 1.6295%. Status remains IN_PROGRESS / INSUFFICIENT_EVIDENCE; 95% overall and 90% per-product thresholds are not met.
+- Scheduled journal SHA-256: `6e037819401d0d5c50b4ed658038af3328b1216890640c6fa1a58620325faf52`.
+- Audit snapshot canonical SHA-256: `c9cd32e58e1e62c74b69f00da176d6b5aff68ba5f9574647d6d0e3e4bbb38e6d`.
 
-- Use archived historical book state at candidate entry and declared exit timestamps; exit is explicitly `CANDLE_CLOSE_PROXY` in v1.
-- Use 100/500/1,000 USDT scenario notionals; derive base quantity from entry mid and reuse the same base quantity at exit.
-- Spread is diagnostic only; side-specific slippage vs mid already includes half-spread.
-- Pre-2021-08 candidates remain `BOOK_DATA_UNAVAILABLE`; no fixed-bps fallback is called verified.
-- SHORT candidates on Spot remain `SPOT_SHORT_UNSUPPORTED` until margin/borrow evidence exists.
-- Market-impact evidence and account-specific fee evidence remain separate. `costs_verified=false` and `performance_eligible=false` stay enforced.
+The idempotent report-only attribution processor appended 468 new events; 578 attribution events now exist:
+- BEAR: 215 Spot spread snapshots; P50 0.021169 bps, P95 0.021338 bps.
+- RANGE: 362 Spot spread snapshots; P50 0.021319 bps, P95 0.129420 bps.
+- BULL: 0 attributed samples.
+- 56 valid Spot observations remain unattributed because no matching regime snapshot exists.
 
-## Next action
+These are descriptive Gate.io Spot spread observations only. They are not actual fills, not realized slippage, not Tabdeal Perpetual Futures costs, and not net-performance evidence. No candidate, strategy rule, Mother decision, Confirmation Gate, Risk Gate or execution permission was changed.
 
-Start Task 1 with synthetic TDD fixtures for archive parsing, update-ID continuity, book reconstruction and Decimal buy/sell sweeps. Do not download full historical archives or write production data.
+## Remaining cost blockers
 
+- Finish the already-running 28-day collection and meet the predeclared coverage thresholds.
+- Obtain authoritative account/product-specific fee evidence through the approved secure boundary or a suitably masked export; no API key or secret may be pasted into ChatGPT or committed.
+- Obtain matched authorized fill/arrival evidence before claiming realized slippage.
+- Verify funding and all other material product charges for the exact execution product.
+- Keep Gate.io market-data evidence separate from the Tabdeal Perpetual Futures execution-cost scope.
+- Preserve the frozen 32 bps historical stress assumption as unverified; do not rescore or select a cheaper scenario based on outcomes.
 
-## Implementation update — 2026-12-23
+## SDE outcome status and next priority
 
-- TDD RED confirmed before module creation: the new cost-evidence test suite failed because `research.gateio_spot_historical_orderbook_cost_v1` did not yet exist.
-- Added `research/gateio_spot_historical_orderbook_cost_v1.py` and `tests/research/test_gateio_spot_historical_orderbook_cost_v1.py`.
-- Focused synthetic suite: **20 passed**.
-- The downloader is bounded to 20 MiB, validates the exact official Gate archive host/path, reads in chunks, checks Content-Length, and rejects all timestamps at/after 2025 before network access.
-- The parser validates gzip/CSV schema, a single full-depth snapshot, positive Decimal levels, monotonic timestamps, exact `begin-id` continuity using previous `merged` count, and all `make/take` changes across the complete hour. It rejects missing/over-takes, crossed books, unsupported symbol, insufficient depth and out-of-hour targets.
-- Actual VPS end-to-end source test through the module fetched and reconstructed 2021-08-01 00:30 UTC and 2024-01-01 00:30 UTC from official archives. Both source hashes and row counts matched the earlier raw probes; full-hour updates passed sequence and book-invariant checks.
-- The 2024-01 sample produced observed spread 0.02357148 bps; same-timestamp market-impact round-trip samples were 0.02357148/0.06392592/0.07910592 bps for 100/500/1,000 USDT. These are one-time snapshots only, not historical averages or strategy results.
-- The 2021-08 sample produced observed spread 1.21787626 bps at its selected timestamp. This demonstrates why a single fixed slippage value is not a historical cost model.
-- Fees remain UNVERIFIED; all-in costs and performance eligibility remain false. Raw archives were held in temporary memory/download scope and deleted; no persistent archive cache was created.
+The frozen Wave02 review already evaluated BULL, BEAR and RANGE under the preregistered 20/30/32/40/50 bps sensitivity scenarios. No hypothesis was accepted; all six cohorts remain underpowered and the 2024 exploratory split does not validate the development results. Do not repeat the review, tune thresholds, or reinterpret the three BEAR exploratory wins as a stable edge.
 
-## Next implementation step
+The next SDE priority after this reuse/scope audit is the independent anti-overfitting review of the frozen outcomes and journals, while the existing 28-day collector continues in the background. Any future rescore must use a new immutable run and the exact verified execution-cost scope; 2025 remains sealed.
 
-Integrate the cost-evidence provider into the existing shared replay event path (one Journal only), bind the versioned cost model ID into new replay run material, and attach source-hashed entry/exit market-impact evidence to resolved/censored candidate events. Preserve the explicit `CANDLE_CLOSE_PROXY` exit timing, missing-data statuses, Spot-short unsupported status and all false authority flags.
+## Safety and change record
+
+- No 2025 data read.
+- No private account endpoint, credential, balance or fill data accessed.
+- No production journal append, Blackbox production append, scheduler/service installation, deployment, release-pointer change, order or Paper/Live activation.
+- PR #750 remains Draft/Open/Unmerged.
+- The historical archive prototype was deliberately removed from the current PR tree to prevent a duplicate estimator and an execution-scope mismatch.
