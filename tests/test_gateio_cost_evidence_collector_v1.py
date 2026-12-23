@@ -141,3 +141,39 @@ def test_append_only_journal_hash_chain_and_raw_hash_audit(tmp_path):
     audit = audit_journal(root)
     assert audit["status"] == "FAIL"
     assert "LINE_1_RAW_HASH_MISMATCH" in audit["errors"]
+
+
+def test_coverage_audit_uses_scheduled_slots_not_successful_rows(tmp_path):
+    start_epoch = 1800000000
+    manifest = {
+        "schema": "hes_gateio_cost_evidence_manifest_v1",
+        "start_epoch": start_epoch,
+        "end_epoch": start_epoch + 120,
+        "collection_state": "RUN_COMPLETED",
+    }
+    (tmp_path / "run_manifest.json").write_text(json.dumps(manifest))
+    journal = tmp_path / "scheduled_journal.jsonl"
+    for product in ("spot", "perpetual_futures"):
+        slot_id = _sha256(f"{product}|BTC_USDT|{start_epoch}".encode())
+        _append_event(journal, {
+            "schema": "hes_gateio_cost_observation_v1",
+            "slot_id": slot_id,
+            "scheduled_slot_utc": datetime.fromtimestamp(
+                start_epoch, timezone.utc
+            ).isoformat(),
+            "venue": "gateio",
+            "product": product,
+            "symbol": "BTC_USDT",
+            "observation_status": "OBSERVED_PUBLIC_BOOK_SNAPSHOT",
+            "metrics": {"exchange_timestamp_status": "WITHIN_CLOCK_TOLERANCE"},
+            "execution_enabled": False,
+            "orders_placed": False,
+        })
+
+    result = audit_journal(tmp_path)
+    assert result["status"] == "PASS"
+    assert result["coverage_status"] == "INSUFFICIENT"
+    assert result["coverage"]["spot"]["expected_slots"] == 2
+    assert result["coverage"]["spot"]["recorded_slots"] == 1
+    assert result["coverage"]["spot"]["missing_slots"] == 1
+    assert result["coverage"]["_overall"]["valid_observation_coverage_fraction"] == 0.5
