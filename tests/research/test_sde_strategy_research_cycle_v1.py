@@ -1,7 +1,7 @@
 from __future__ import annotations
 import json
 import pytest
-from research.sde_strategy_research_cycle_v1 import HashChainQueue, blackbox_research_packet, build_shared_replay_hypothesis, enqueue_hypothesis, freeze_intake, generate_bounded_variants, score_research_evidence
+from research.sde_strategy_research_cycle_v1 import HashChainQueue, blackbox_research_packet, build_shared_replay_hypothesis, enqueue_hypothesis, freeze_intake, generate_bounded_variants, ingest_discovered_hypotheses, score_research_evidence
 H = "a"*64
 BASE = {"hypothesis_id":"SDE-RANGE-001","hypothesis_version":"1","intake_source":"MANUAL","adapter_id":"sde_wave02_v2","definition":{"family_id":"range","threshold":0.5},"source_hashes":{"dataset":H,"strategy":"b"*64}}
 
@@ -67,3 +67,19 @@ def test_sde_bridge_rejects_unregistered_strategy_identifier():
     frozen = freeze_intake({**BASE, "definition": {"sde_hypothesis_id": "UNREGISTERED"}})
     with pytest.raises(ValueError, match="NOT_IN_FROZEN_REGISTRY"):
         build_shared_replay_hypothesis(frozen)
+
+
+def test_internal_discoveries_flow_through_same_queue_contract(tmp_path):
+    queue = HashChainQueue(tmp_path / "discoveries.jsonl")
+    rows = ingest_discovered_hypotheses(
+        queue,
+        [{"hypothesis_id": "BB-RANGE-MOTIF-1",
+          "feature_definition": {"family_id": "range_mean_reversion", "regime": "RANGE",
+                                "feature": "choppiness_14", "operator": "gte", "value": 0.4}}],
+        intake_source="AUTO_MARKET", adapter_id="blackbox_range_v2",
+        source_hashes={"discovery_sidecar": "e" * 64},
+        multiple_testing_family="BB-RANGE-2026-12",
+    )
+    assert len(rows) == 1
+    assert rows[0]["payload"]["intake_source"] == "AUTO_MARKET"
+    assert len(queue.read()) == 1
