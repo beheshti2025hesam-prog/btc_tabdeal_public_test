@@ -47,6 +47,12 @@
       <p class="boundary-note" data-i18n="boundary">آدرس باید میزبان رسمی HES و HTTPS روی پورت ۴۴۳ یا ۸۴۴۳ باشد. آدرس‌های دیگر پذیرفته نمی‌شوند.</p>
     </section>
 
+    <section id="biometric-lock" class="update-card biometric-lock" aria-labelledby="biometric-lock-title" hidden>
+      <h2 id="biometric-lock-title" data-i18n="biometricLockTitle">قفل امن HES</h2>
+      <p id="biometric-lock-status" class="status" role="status" aria-live="polite" data-i18n="biometricLockPrompt">برای ادامه، هویت خود را تأیید کنید.</p>
+      <button id="biometric-unlock-button" type="button" data-i18n="biometricUnlock">ورود با اثرانگشت</button>
+    </section>
+
     <section id="update-panel" class="update-card" aria-labelledby="update-title" hidden>
       <h2 id="update-title" data-i18n="updateTitle">به‌روزرسانی HES</h2>
       <p class="update-intro" data-i18n="updateIntro">بررسی نسخه رسمی و نصب امن</p>
@@ -54,6 +60,15 @@
       <div class="update-actions">
         <button id="update-check-button" type="button" data-i18n="updateCheck">بررسی به‌روزرسانی</button>
         <button id="update-install-button" type="button" data-i18n="updateInstall" hidden>نصب نسخه آماده</button>
+      </div>
+    </section>
+
+    <section id="biometric-settings" class="update-card" aria-labelledby="biometric-settings-title" hidden>
+      <h2 id="biometric-settings-title" data-i18n="biometricSettingsTitle">ورود امن</h2>
+      <p id="biometric-settings-status" class="update-intro" role="status" aria-live="polite" data-i18n="biometricSettingsIntro">قفل برنامه با اثرانگشت یا قفل صفحه گوشی</p>
+      <div class="biometric-actions">
+        <button id="biometric-enable-button" type="button" data-i18n="biometricEnable">فعال‌سازی ورود با اثرانگشت</button>
+        <button id="biometric-disable-button" type="button" data-i18n="biometricDisable" hidden>غیرفعال‌سازی قفل</button>
       </div>
     </section>
 
