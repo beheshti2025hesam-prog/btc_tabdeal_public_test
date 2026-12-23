@@ -474,7 +474,10 @@ def _storage_tree_size(path: Path, *, max_files: int = 100_000) -> dict[str, Any
     total = 0
     files_seen = 0
     complete = True
-    for root, dirs, filenames in os.walk(path, followlinks=False):
+    def _mark_incomplete(_error: OSError) -> None:
+        nonlocal complete
+        complete = False
+    for root, dirs, filenames in os.walk(path, followlinks=False, onerror=_mark_incomplete):
         dirs[:] = [name for name in dirs if not (Path(root) / name).is_symlink()]
         for name in filenames:
             item = Path(root) / name
@@ -502,8 +505,11 @@ def build_storage_health_payload() -> dict[str, Any]:
     }
     try:
         payload["host_filesystem"] = _storage_volume(Path(__file__).resolve().parents[1])
+        if payload["host_filesystem"]["free_bytes"] < 2 * 1024 * 1024 * 1024:
+            payload["alerts"].append("HOST_FILESYSTEM_FREE_SPACE_LOW")
     except OSError:
         payload["host_filesystem"] = {"status": "UNAVAILABLE"}
+        payload["alerts"].append("HOST_FILESYSTEM_TELEMETRY_UNAVAILABLE")
 
     queue_raw = os.environ.get("HES_SDE_RESEARCH_QUEUE_PATH", "").strip()
     if not queue_raw:
