@@ -158,6 +158,7 @@ def test_coverage_audit_uses_scheduled_slots_not_successful_rows(tmp_path):
         slot_id = _sha256(f"{product}|BTC_USDT|{start_epoch}".encode())
         _append_event(journal, {
             "schema": "hes_gateio_cost_observation_v1",
+            "capture_mode": "SCHEDULED_60S",
             "slot_id": slot_id,
             "scheduled_slot_utc": datetime.fromtimestamp(
                 start_epoch, timezone.utc
@@ -202,3 +203,34 @@ def test_scheduled_manifest_is_separate_from_evidence_manifest(tmp_path):
     assert audit["coverage_status"] == "IN_PROGRESS"
     assert audit["coverage"]["_overall"]["expected_slots"] == 2
     assert audit["coverage"]["_overall"]["recorded_slots"] == 0
+
+
+def test_manual_smoke_does_not_count_toward_scheduled_coverage(tmp_path):
+    start_epoch = 1800000000
+    manifest = {
+        "schema": "hes_gateio_cost_evidence_manifest_v1",
+        "start_epoch": start_epoch,
+        "end_epoch": start_epoch + 60,
+        "cadence_seconds": 60,
+        "scheduled_slots_per_product": 1,
+        "collection_state": "RUNNING",
+    }
+    (tmp_path / "scheduled_run_manifest.json").write_text(json.dumps(manifest))
+    _append_event(tmp_path / "scheduled_journal.jsonl", {
+        "schema": "hes_gateio_cost_observation_v1",
+        "capture_mode": "MANUAL_SMOKE",
+        "slot_id": None,
+        "venue": "gateio",
+        "product": "spot",
+        "symbol": "BTC_USDT",
+        "observation_status": "OBSERVED_PUBLIC_BOOK_SNAPSHOT",
+        "metrics": {"exchange_timestamp_status": "WITHIN_CLOCK_TOLERANCE"},
+        "execution_enabled": False,
+        "orders_placed": False,
+    })
+    result = audit_journal(tmp_path)
+    assert result["status"] == "PASS"
+    assert result["coverage_status"] == "IN_PROGRESS"
+    assert result["coverage"]["spot"]["valid_timestamped_observations"] == 0
+    assert result["coverage"]["spot"]["recorded_slots"] == 0
+    assert result["coverage"]["spot"]["valid_observation_coverage_fraction"] == 0.0
