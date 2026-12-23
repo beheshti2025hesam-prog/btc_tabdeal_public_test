@@ -189,7 +189,7 @@ def test_short_spot_cost_is_explicitly_unsupported():
         _archive(_valid_rows()), target_timestamps=[HOUR + 2]
     )
     with pytest.raises(CostEvidenceError, match="SPOT_SHORT_UNSUPPORTED"):
-        build_long_spot_cost_evidence(
+        build_spot_cost_evidence(
             entry_book=snapshots[HOUR + 2],
             exit_book=snapshots[HOUR + 2],
             quote_notional_usdt=Decimal("200"),
