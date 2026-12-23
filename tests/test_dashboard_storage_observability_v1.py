@@ -34,7 +34,7 @@ class StorageHealthPayloadTests(unittest.TestCase):
             output = root / "replay-output"
             output.mkdir()
             (output / "run.json").write_text('{"status":"complete"}', encoding="utf-8")
-            usage = __import__("shutil")._ntuple_diskusage(100 * 1024**3, 99 * 1024**3, 1024**3)
+            expected_queue_bytes = queue.stat().st_size\n            usage = __import__("shutil")._ntuple_diskusage(100 * 1024**3, 99 * 1024**3, 1024**3)
             with patch.dict(os.environ, {
                 "HES_SDE_RESEARCH_QUEUE_PATH": str(queue),
                 "HES_SDE_REPLAY_OUTPUT_ROOT": str(output),
@@ -43,7 +43,7 @@ class StorageHealthPayloadTests(unittest.TestCase):
 
         self.assertEqual(payload["queue"]["status"], "OK")
         self.assertEqual(payload["queue"]["events"], 2)
-        self.assertEqual(payload["queue"]["bytes"], queue.stat().st_size if queue.exists() else 2 * len(json.dumps({"event_type": "REPLAY_COMPLETED"})) + 2)
+        self.assertEqual(payload["queue"]["bytes"], expected_queue_bytes)
         self.assertEqual(payload["replay_output"]["status"], "OK")
         self.assertEqual(payload["replay_output"]["files"], 1)
         self.assertGreater(payload["replay_output"]["bytes"], 0)
