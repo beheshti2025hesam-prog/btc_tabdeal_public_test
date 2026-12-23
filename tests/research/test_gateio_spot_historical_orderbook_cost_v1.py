@@ -7,8 +7,11 @@ from decimal import Decimal
 
 import pytest
 
+import research.gateio_spot_historical_orderbook_cost_v1 as cost_module
+
 from research.gateio_spot_historical_orderbook_cost_v1 import (
     CostEvidenceError,
+    download_gateio_orderbook_archive,
     build_gateio_orderbook_archive_url,
     build_spot_cost_evidence,
     fetch_historical_orderbook_snapshots,
@@ -46,6 +49,56 @@ def test_archive_url_is_utc_hourly_and_symbol_bounded():
     )
     with pytest.raises(CostEvidenceError, match="ORDERBOOK_SYMBOL_NOT_ALLOWLISTED"):
         build_gateio_orderbook_archive_url(HOUR, symbol="ETH_USDT")
+
+
+class _FakeResponse:
+    def __init__(self, raw, *, declared_length=None, chunk_size=7):
+        self.raw = raw
+        self.headers = {"Content-Length": str(
+            len(raw) if declared_length is None else declared_length
+        )}
+        self.status = 200
+        self.chunk_size = chunk_size
+        self.offset = 0
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return False
+
+    def read(self, size):
+        size = min(size, self.chunk_size)
+        chunk = self.raw[self.offset:self.offset + size]
+        self.offset += len(chunk)
+        return chunk
+
+
+def test_downloader_reads_all_bounded_chunks_and_checks_content_length(monkeypatch):
+    raw = _archive(_valid_rows())
+    response = _FakeResponse(raw, chunk_size=5)
+    monkeypatch.setattr(cost_module.urllib.request, "urlopen", lambda *_a, **_k: response)
+    url = build_gateio_orderbook_archive_url(HOUR)
+    assert download_gateio_orderbook_archive(url) == raw
+
+
+def test_downloader_rejects_truncated_content_length(monkeypatch):
+    raw = _archive(_valid_rows())
+    response = _FakeResponse(raw, declared_length=len(raw) + 1, chunk_size=11)
+    monkeypatch.setattr(cost_module.urllib.request, "urlopen", lambda *_a, **_k: response)
+    url = build_gateio_orderbook_archive_url(HOUR)
+    with pytest.raises(CostEvidenceError, match="ORDERBOOK_ARCHIVE_TRUNCATED"):
+        download_gateio_orderbook_archive(url)
+
+
+def test_downloader_rejects_2025_archive_url_before_network(monkeypatch):
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("2025 archive access must be blocked before network")
+
+    monkeypatch.setattr(cost_module.urllib.request, "urlopen", forbidden)
+    url = "https://download.gatedata.org/spot/orderbooks/202501/BTC_USDT-2025010100.csv.gz"
+    with pytest.raises(CostEvidenceError, match="ORDERBOOK_2025_ACCESS_PROHIBITED"):
+        download_gateio_orderbook_archive(url)
 
 
 def test_archive_url_rejects_pre_coverage_and_2025_without_network():
