@@ -441,6 +441,29 @@ def run_scheduled_collection(
     *,
     duration_seconds: int = DURATION_SECONDS,
 ) -> None:
+    """Run one bounded collector instance; reject concurrent scheduled runs."""
+    root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    os.chmod(root, 0o700)
+    lock_path = root / "collector.lock"
+    with lock_path.open("a+", encoding="utf-8") as lock_handle:
+        try:
+            fcntl.flock(lock_handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise RuntimeError("another scheduled Gate.io cost collector is already running") from None
+        os.chmod(lock_path, 0o600)
+        try:
+            _run_scheduled_collection_locked(
+                root, duration_seconds=duration_seconds
+            )
+        finally:
+            fcntl.flock(lock_handle.fileno(), fcntl.LOCK_UN)
+
+
+def _run_scheduled_collection_locked(
+    root: Path = DEFAULT_ROOT,
+    *,
+    duration_seconds: int = DURATION_SECONDS,
+) -> None:
     """Run UTC-aligned 60-second observations for a fixed bounded window.
 
     This is an explicit foreground command. No service, timer, or daemon is
@@ -455,8 +478,15 @@ def run_scheduled_collection(
     seen, _ = _load_seen_slots(journal)
     if manifest_path.exists():
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if manifest.get("schema") != MANIFEST_SCHEMA:
+            raise ValueError("scheduled_run_manifest_schema_mismatch")
+        if int(manifest.get("cadence_seconds", 0)) != CADENCE_SECONDS:
+            raise ValueError("scheduled_run_manifest_cadence_mismatch")
         start_epoch = int(manifest["start_epoch"])
         end_epoch = int(manifest["end_epoch"])
+        expected_slots = int(manifest.get("scheduled_slots_per_product", 0))
+        if end_epoch <= start_epoch or end_epoch - start_epoch != expected_slots * CADENCE_SECONDS:
+            raise ValueError("scheduled_run_manifest_window_mismatch")
     else:
         start_epoch = int(math.ceil(time.time() / CADENCE_SECONDS) * CADENCE_SECONDS)
         end_epoch = start_epoch + duration_seconds
