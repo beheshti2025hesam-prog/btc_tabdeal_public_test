@@ -20,7 +20,7 @@ REGISTRY = {
         "retrieval_method": "MANUAL_FETCH",
         "max_response_bytes": 4096,
         "freshness_days": 180,
-        "license_status": "OPEN_ACCESS",
+        "allowed_license_statuses": ["CC_BY_4_0"],
         "license_evidence_uri": "https://research.example/license",
         "attribution": "Research Example",
         "approved_at_utc": "2026-12-01T00:00:00Z",
@@ -40,6 +40,8 @@ def item(**overrides):
         "published_at_utc": "2026-12-20T00:00:00Z",
         "fetched_at_utc": NOW,
         "content_type": "text/html",
+        "license_status": "CC_BY_4_0",
+        "license_evidence_uri": "https://research.example/papers/range#license",
         "raw_content": raw,
         "response_bytes": len(raw.encode()),
         "extracted_text": "  Range   strategy paper ",
@@ -103,9 +105,16 @@ def test_disabled_or_unlicensed_sources_fail_closed():
     disabled = {"fixture-paper": {**REGISTRY["fixture-paper"], "enabled": False}}
     with pytest.raises(ValueError, match="DISABLED"):
         validate_external_source_item(disabled, item(), now_utc=NOW)
-    unlicensed = {"fixture-paper": {**REGISTRY["fixture-paper"], "license_status": "UNKNOWN"}}
+    unlicensed = {"fixture-paper": {**REGISTRY["fixture-paper"], "allowed_license_statuses": ["OPEN_ACCESS"]}}
     with pytest.raises(ValueError, match="LICENSE_NOT_APPROVED"):
         validate_external_source_item(unlicensed, item(), now_utc=NOW)
+
+
+def test_free_to_read_without_reuse_license_is_rejected():
+    with pytest.raises(ValueError, match="LICENSE_NOT_APPROVED"):
+        validate_external_source_item(REGISTRY, item(license_status="OPEN_ACCESS"), now_utc=NOW)
+    with pytest.raises(ValueError, match="LICENSE_NOT_APPROVED"):
+        validate_external_source_item(REGISTRY, item(license_status="CC_BY_NC_4_0"), now_utc=NOW)
 
 
 def test_external_intake_requires_provenance_and_legacy_path_is_blocked(tmp_path):
