@@ -1,7 +1,7 @@
 # Master Checkpoint Addendum — SDE Strategy Research & Evolution
 **Recorded:** 2026-12-23  
 **PR:** #750 — Draft/Open/Unmerged  
-**Verified code/test head:** `c8d68ad9242249c926075d7f963c9e8e418b42c3` (SDE dataset identity + Range/Wave02 Blackbox bridge; full regression green)  
+**Verified code/test head:** `c2d2bb09b691aead5d201741bd7c0d2ccde4e1c6` (SDE dataset identity + Range/Wave02 Blackbox bridge + persisted audit escalation test)  
 **Base:** shared historical replay PR #739 (Draft/Open/Unmerged)  
 **Authority:** isolated research implementation only; no merge, deploy, promotion, Paper/Live activation or orders.
 
@@ -239,3 +239,14 @@ This closes the exact-code-head test gate for the current metadata ingestion, Jo
 
 ### OpenAlex/Crossref evidence clarification
 A manual, bounded VPS test performed one metadata-only live GET per approved provider through the adapter, froze both responses into a temporary queue, verified provenance/hash/idempotency, then deleted the temporary artifacts. This establishes provider reachability only. It did not activate an HES runtime fetcher, persistent production Journal ingestion, crawler, worker or scheduler. Full-text/abstract/PDF ingestion remains disabled.
+
+
+## Latest exact-head verification — 2026-12-23
+
+- Code/test HEAD: `c2d2bb09b691aead5d201741bd7c0d2ccde4e1c6`.
+- Focused replay + Blackbox tests on VPS: 30 passed.
+- GitHub Actions Full Repository Regression #3411: 2,390 passed, 1 skipped, 113 subtests passed.
+- Dashboard Single Path #3664, Browser Render Smoke #3796 and Universal Indicator Engine #444 succeeded.
+- Prior independent VPS full regression on immediately previous code/test HEAD `c8d68ad9242249c926075d7f963c9e8e418b42c3`: 2,389 passed, 1 skipped, 113 subtests passed.
+- Latest exact-head full-suite VPS snapshot was not completed because the temporary GitHub archive download stalled before pytest; exact-head GitHub full suite and exact-head VPS focused tests are green.
+- Subsequent branch commits are documentation/PR metadata only; no code/test changes after `c2d2bb0`.
