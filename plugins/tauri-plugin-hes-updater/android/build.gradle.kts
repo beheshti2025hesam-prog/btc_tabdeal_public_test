@@ -30,7 +30,7 @@ kotlin {
 dependencies {
     implementation("androidx.core:core-ktx:1.9.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
-    implementation("net.i2p.crypto:eddsa:0.3.0")
+    // Patched 0.3.1 keeps the EdDSA API but removes the JDK-internal sun.security.x509 reference.\n    implementation("com.bloxbean.cardano:net-i2p-crypto-eddsa:0.3.1")
     implementation(project(":tauri-android"))
     testImplementation("junit:junit:4.13.2")
 }
