@@ -78,3 +78,48 @@ The initial mismatch was caused by `manifest.json` retaining early-run counters 
 - Futures depth sweeps remain disabled pending independent validation of contract multiplier and quote-notional conversion.
 - Gate.io public evidence remains ineligible to satisfy the documented Tabdeal Perpetual Futures execution-cost scope.
 - Regime spread snapshots remain descriptive only and cannot qualify net performance or alter strategy decisions.
+
+
+## Latest runtime refresh — 2026-12-23 20:30 UTC
+
+The original 28-day foreground collector is still running in its isolated worktree. No restart or second collector was created.
+
+### Scheduled public-book coverage
+
+A read-only audit passed, then the approved `--audit --audit-snapshot` path atomically refreshed the point-in-time audit file and evidence-manifest counters. The batch attribution processor then verified the same scheduled-journal hash and refreshed the report-only regime summary.
+
+- Run ID: `f207a906e163895c8fb321c5567b1307a4b859a4c0c378758bac3aff4abce913`.
+- Window: 2026-12-23 09:34 UTC to 2027-01-20 09:34 UTC; 60-second cadence; 40,320 expected slots per product.
+- Audit snapshot: 1,318 journal events = 1,314 scheduled product-slot events + 4 manual smoke events (smoke rows excluded from coverage).
+- Spot: 657 recorded slots; 630 valid timestamped observations; 13 fetch failures; 11 missed slots; 3 stale timestamps; zero invalid payloads/future timestamps.
+- USDT Futures: 657 recorded slots; 638 valid timestamped observations; 8 fetch failures; 11 missed slots; zero stale/invalid/future observations.
+- Overall valid coverage: 1,268 / 80,640 = **1.5724%**. Scheduled-slot coverage: 1,314 / 80,640 = **1.6295%**. State remains `IN_PROGRESS` / `INSUFFICIENT_EVIDENCE`; required 95% overall and 90% per-product thresholds are not met.
+- Scheduled journal SHA-256: `6e037819401d0d5c50b4ed658038af3328b1216890640c6fa1a58620325faf52`.
+- Canonical audit snapshot SHA-256: `c9cd32e58e1e62c74b69f00da176d6b5aff68ba5f9574647d6d0e3e4bbb38e6d`.
+- Raw snapshot-file SHA-256: `b13d267ff97f865f0b55bc047839ed6568cf08639ddb8c75aa50681e7c2c9b3d`.
+- Evidence manifest raw SHA-256 after refresh and attribution pointer update: `83e702779d699077acaff87b40f7b7ed5ae59ab24ae051da6997236ca9385970`.
+
+### Report-only regime attribution refresh
+
+The existing idempotent batch processor appended **468** new report-only attribution events; total attribution events are now **578**. It deduplicates by source cost-event hash and preserves the single existing attribution journal.
+
+| Regime | Attributed Spot snapshots | Spread P50 | Spread P95 |
+|---|---:|---:|---:|
+| BEAR | 215 | 0.021169 bps | 0.021338 bps |
+| RANGE | 362 | 0.021319 bps | 0.129420 bps |
+| BULL | 0 | — | — |
+
+- 56 valid Spot observations have no matching closed-regime snapshot and remain unattributed; no regime is guessed or backfilled.
+- Regime attribution journal SHA-256: `b549ebe3a9d09fadd3c4cd985db589e8d969eb1967ad1d3ea3f9d53130a12df6`.
+- Regime summary raw SHA-256: `7caed0c273d41d9e99bdd260a48e23fc7ec217b388f1ec89b509350762e1e59c`.
+- Regime summary canonical SHA-256: `3b10444a99ae001aa614e63ac998dfd86ab1f477aaf89f1da6990b0aa8e4b4c5`.
+- Summary source scheduled-journal SHA-256 matches the audit snapshot journal SHA above.
+
+These are Gate.io Spot public-book spread snapshots, not realized fills, not Tabdeal Perpetual Futures costs, and not net-performance evidence. Execution-scope match remains false; candidate effect is NONE; no strategy rules changed.
+
+### Current blockers remain
+
+- The 28-day coverage window is still in progress and far below required coverage.
+- Personal account fee rates, matched-fill realized slippage and realized funding cashflows remain unverified.
+- Futures depth sweep remains disabled pending independent contract-multiplier conversion validation.
+- Gate.io Spot/Futures evidence cannot satisfy the current Tabdeal Perpetual Futures execution-cost scope.
