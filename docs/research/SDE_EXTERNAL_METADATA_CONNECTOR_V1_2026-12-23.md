@@ -76,3 +76,11 @@ request has been made, and no scheduled/background worker is enabled. Do not
 treat this implementation as accepted until the exact latest HEAD passes the
 focused tests and full repository regression. No merge, VPS deployment,
 Paper/Live activation or orders.
+
+
+## Live provider verification — 2026-12-23
+
+The HES VPS performed a one-shot HTTP GET against each exact allowlisted endpoint using the required metadata-only `select` projection and a one-record cap. Both returned HTTP 200. The exact `research.sde_external_metadata_ingestion_v1` adapter was then run from source commit `c043fd2635de4a21b7c74b67aef97e2689cca9fb`: each live response was normalized, hash-bound, frozen and appended to a temporary isolated HashChainQueue. The two events preserved provider identity, CC0 license evidence, metadata SHA-256, exact response-body SHA-256, and explicit metadata-only / no-full-text flags. A second ingestion of each captured response produced no duplicate Journal event.
+
+This smoke test used a temporary Journal which was deleted after verification. It did not append to the persistent HES Journal or alter production state. It validates real provider connectivity and the current adapter-to-Journal code path, but it does not activate a persistent worker or scheduler.
+
