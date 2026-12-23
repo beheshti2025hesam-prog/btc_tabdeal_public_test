@@ -309,11 +309,19 @@ def _append_event(journal: Path, event: dict[str, Any]) -> dict[str, Any]:
         end = handle.tell()
         previous_hash = None
         if end:
-            tail_size = min(4096, end)
-            handle.seek(end - tail_size)
-            tail = handle.read(tail_size)
-            last_line = tail.rstrip(b"\n").split(b"\n")[-1]
-            if not last_line and end > tail_size:
+            position = end
+            tail = b""
+            last_line = b""
+            while position > 0:
+                start = max(0, position - 4096)
+                handle.seek(start)
+                chunk = handle.read(position - start)
+                tail = chunk + tail
+                if b"\\n" in chunk or start == 0:
+                    last_line = tail.rstrip(b"\\n").split(b"\\n")[-1]
+                    break
+                position = start
+            if not last_line:
                 raise CostEvidenceError("JOURNAL_LAST_LINE_UNAVAILABLE")
             previous_hash = json.loads(last_line.decode("utf-8")).get("event_sha256")
         event["previous_event_sha256"] = previous_hash
