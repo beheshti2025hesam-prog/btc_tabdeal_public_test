@@ -56,15 +56,15 @@ Direct row-level inspection of the six journals gives the following target-regim
 
 The next research question is now narrower and more useful: within the correctly matched regime, are compression / volume / breakout / value-area requirements calibrated to the hypothesis's intended market structure, and are SIGNAL-to-ENTRY lifecycle losses correctly attributed? This is a diagnostic question, not permission to tune thresholds. The evaluator's current reason code does not prove which filter should change.
 
-Other lifecycle facts from the persisted SDE event stream:
-- SIGNAL: 133
-- ENTRY: 119
-- RESOLVED: 119
-- OVERLAP_EXCLUDED: 14
-- REJECTED: 11
-- NO_TRADE: 26,154
+### Candidate lifecycle and identity
+The 133 SIGNAL events reconcile to 119 ENTRY events and 119 RESOLVED events:
+- BEAR: 18 SIGNAL → 18 ENTRY → 18 RESOLVED.
+- BULL: 18 SIGNAL; 15 ENTRY / RESOLVED; 3 OVERLAP_EXCLUDED.
+- RANGE: 97 SIGNAL; 86 ENTRY / RESOLVED; 11 OVERLAP_EXCLUDED.
+- All 14 OVERLAP_EXCLUDED IDs match a prior SIGNAL; all ENTRY and RESOLVED IDs reconcile to their expected prior lifecycle event.
+- The 11 RANGE `REJECTED` events with reason `ENTRY_GAP_THROUGH_TARGET` have no `candidate_event_id` or nested candidate identity. They cannot be safely joined to SIGNAL events; the analyzer reports them as identity warnings instead of fabricating links.
 
-These are historical research events, not live/paper outcomes and not a claim of executable edge. The lifecycle analyzer must use original journal ordering and event hashes; it must not infer one-to-one lifecycle links from aggregate counts.
+The persisted SDE event types also include 26,154 NO_TRADE events. These are historical research events, not live/paper outcomes and not a claim of executable edge. The lifecycle analyzer must use original journal ordering and event hashes; it must not infer one-to-one lifecycle links from aggregate counts.
 
 ## Separate current forward / family-evidence diagnostics
 These are separate cohorts from the 26,550 SDE historical rows:
@@ -74,12 +74,11 @@ These are separate cohorts from the 26,550 SDE historical rows:
 - Strategy-family raw outcome counts (Range 20 wins / 58 losses; Trend 51 wins / 93 losses / 8 timeouts) are not performance-eligible and must not be presented as win rates or accepted edge.
 
 ## Next implementation sequence
-1. Build a read-only SDE funnel analyzer that reads the six immutable source journals and emits exact per-hypothesis/per-split event and reason counts, including target-regime versus non-target-regime decomposition.
+1. Run the new read-only SDE funnel analyzer over the six immutable source journals and verify its integrity checks and deterministic fixtures.
 2. Trace the six BULL target-regime rows carrying `REGIME_OR_WARMUP` to evaluator warmup logic; keep unknown causes explicit if the evaluator does not expose them.
-3. Reconcile SIGNAL → ENTRY → RESOLVED, overlap, and rejection transitions by stable candidate identity; flag orphaned or mismatched lifecycle events.
+3. Investigate the 11 RANGE rejected records' missing stable candidate identity at the source schema; do not infer or reconstruct IDs.
 4. Compare the family-specific filters only inside each hypothesis's target regime, with identical denominators and split boundaries; keep 2024 exploratory separate from 2021–2023 development.
-5. Add deterministic fixtures and tests for each decomposition and lifecycle invariant; verify hashes and the exact 2025 boundary rule.
-6. Only after the read-only analyzer and tests pass, produce a second-stage research report. No parameter tuning, filter relaxation, training, or tournament eligibility changes in this phase.
+5. Produce a second-stage research report only after the analyzer and tests pass. No parameter tuning, filter relaxation, training, or tournament eligibility changes in this phase.
 
 ## Operational guardrails
 - 2025 remains sealed; do not read it.
