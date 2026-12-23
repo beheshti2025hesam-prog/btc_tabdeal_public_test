@@ -123,3 +123,17 @@ The manual Universal Indicator Engine V1 run #369 and the PR-triggered run #368 
 ### Corrected adapter status
 
 The current adapter contract is now explicit: SDE Wave02 has no optimizer tunables; Range variants are restricted to actual consumed fields and behaviorally tested; Indicator is excluded from SDE replay intake until an independent replay adapter exists. This replaces any older blanket statement that parameter schemas are entirely unwired. The SDE → Blackbox writer primitive exists but is not called by a recurring worker.
+
+
+## Trusted external source intake — first bounded implementation slice (2026-12-23)
+
+Implemented on the current research branch, pending exact-head CI:
+- Added `research/sde_trusted_source_registry_v1.py` with pure validation only; it performs no network access or source retrieval.
+- Requires an explicit caller-supplied enabled source registry record, exact host/path scope, approval reference, trust tier, retrieval method, approved license class, attribution, freshness policy and bounded response cap. No production source records/domains have been pre-approved or embedded.
+- Enforces HTTPS, rejects credentials, IP/private/local hosts, out-of-scope redirects and paths, encoded traversal/separators, sensitive or duplicate query keys, unsupported content types, oversized/mismatched bodies, stale timestamps and missing extractor identity.
+- Binds raw-content, normalized-text, registry and canonical-URL SHA-256 values into compact immutable provenance. Full source bodies are not copied into the SDE queue.
+- Added `ingest_external_discovery_batch`: validates and freezes the whole batch before the first append; exact hypothesis enqueue remains idempotent and uses the existing append-only hash-chain queue.
+- Closed the legacy bypass: generic internal discovery ingestion rejects `AUTO_EXTERNAL`; `freeze_intake` accepts external records only when called through the private validator token path and the provenance hashes match. Non-external hypotheses omit the optional provenance field to preserve their prior content hashes.
+- Added adversarial tests for URL scope, private hosts, token leakage, encoded traversal, stale/unlicensed sources, forged provenance, batch atomicity and provenance persistence.
+
+**Not implemented / not authorized:** no actual approved external domains, no HTTP client/fetcher, no web crawler, no scheduled worker, no automatic source retrieval, no recurring schedule. The fixture domain `research.example` exists only inside tests. Current code head `7ea98d0e0ac1c84eb6e043db3be98543ccec8336` has not yet passed CI; the earlier exact-head CI pass at `9f382a5...` does not validate these newer changes. Re-run the Universal Indicator Engine V1 workflow and full regression on this new head before treating this slice as accepted.
