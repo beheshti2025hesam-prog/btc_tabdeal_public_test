@@ -41,7 +41,7 @@ def item(**overrides):
         "fetched_at_utc": NOW,
         "content_type": "text/html",
         "license_status": "CC_BY_4_0",
-        "license_evidence_uri": "https://research.example/papers/range#license",
+        "license_evidence_uri": "https://research.example/papers/range",
         "raw_content": raw,
         "response_bytes": len(raw.encode()),
         "extracted_text": "  Range   strategy paper ",
