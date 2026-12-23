@@ -38,3 +38,10 @@ button:disabled { opacity: .55; cursor: wait; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; margin-top: 24px; color: #71839b; font-size: 11px; line-height: 1.5; }
 @media (max-width: 560px) { .shell { width: min(100% - 24px, 720px); padding-top: 28px; } .connect-card { border-radius: 18px; } .topbar { align-items: flex-start; } .brand-logo { flex-basis: 76px; width: 76px; height: 76px; } footer { flex-direction: column; } }
+
+.biometric-lock { border-color: #3b8f91; }
+.biometric-lock button { background: #d7b46a; }
+.biometric-actions { display: flex; gap: 10px; }
+.biometric-actions button { flex: 1 1 0; min-width: 0; }
+.biometric-actions button[hidden] { display: none; }
+@media (max-width: 560px) { .biometric-actions { flex-direction: column; gap: 0; } }
