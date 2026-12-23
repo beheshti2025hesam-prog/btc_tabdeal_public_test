@@ -16,7 +16,7 @@ Official references:
 - https://help.openalex.org/api/
 - https://help.openalex.org/data/works/attributes/
 - https://help.openalex.org/data/locations/
-- https://help.openalex.org/products/fulltext/
+- https://help.openalex.org/access/fulltext/
 
 ### 2. Crossref — second candidate for DOI metadata enrichment
 
