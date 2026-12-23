@@ -1,0 +1,589 @@
+"""Gate.io public order-book cost evidence collector.
+
+Research-only: public GET endpoints, immutable raw response hashes, and an
+append-only hash-linked journal. No credentials, private account calls, orders,
+or strategy-policy integration are provided by this module.
+"""
+from __future__ import annotations
+
+import argparse
+import fcntl
+import hashlib
+import json
+import math
+import os
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+from typing import Any, Mapping, Sequence
+
+SCHEMA = "hes_gateio_cost_observation_v1"
+MANIFEST_SCHEMA = "hes_gateio_cost_evidence_manifest_v1"
+CADENCE_SECONDS = 60
+DURATION_SECONDS = 28 * 24 * 60 * 60
+MAX_EXCHANGE_CLOCK_LAG_MS = 10_000
+MAX_EXCHANGE_CLOCK_FUTURE_MS = 5_000
+SWEEP_NOTIONALS_USDT = (100, 500, 1000, 1500)
+DEFAULT_ROOT = Path("/opt/hes-trade-agent/data/research/gateio_cost_evidence_v1")
+
+PRODUCTS = {
+    "spot": {
+        "venue": "gateio",
+        "product": "spot",
+        "symbol": "BTC_USDT",
+        "endpoint": "https://api.gateio.ws/api/v4/spot/order_book",
+        "params": {"currency_pair": "BTC_USDT", "limit": "100", "with_id": "true"},
+        "timestamp_unit": "milliseconds",
+    },
+    "perpetual_futures": {
+        "venue": "gateio",
+        "product": "perpetual_futures",
+        "symbol": "BTC_USDT",
+        "endpoint": "https://api.gateio.ws/api/v4/futures/usdt/order_book",
+        "params": {"contract": "BTC_USDT", "limit": "100", "with_id": "true"},
+        "timestamp_unit": "seconds",
+    },
+}
+
+
+class CostEvidenceError(ValueError):
+    """A source payload cannot be accepted as a valid cost observation."""
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _iso(value: datetime) -> str:
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise ValueError("timestamp_must_be_timezone_aware")
+    return value.astimezone(timezone.utc).isoformat()
+
+
+def _canonical_bytes(value: object) -> bytes:
+    return json.dumps(
+        value, sort_keys=True, separators=(",", ":"), ensure_ascii=True,
+        allow_nan=False,
+    ).encode("utf-8")
+
+
+def _sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _positive_decimal(value: object, field: str) -> Decimal:
+    if isinstance(value, bool):
+        raise CostEvidenceError(f"{field}_INVALID")
+    try:
+        parsed = Decimal(str(value))
+    except (InvalidOperation, ValueError, TypeError):
+        raise CostEvidenceError(f"{field}_INVALID") from None
+    if not parsed.is_finite() or parsed <= 0:
+        raise CostEvidenceError(f"{field}_INVALID")
+    return parsed
+
+
+def _parse_levels(
+    payload: Mapping[str, Any], product: str, side: str
+) -> tuple[tuple[Decimal, Decimal], ...]:
+    raw = payload.get(side)
+    if not isinstance(raw, list) or not raw:
+        raise CostEvidenceError(f"{side.upper()}_MISSING_OR_EMPTY")
+    levels: list[tuple[Decimal, Decimal]] = []
+    for index, row in enumerate(raw):
+        try:
+            if product == "spot":
+                if not isinstance(row, (list, tuple)) or len(row) != 2:
+                    raise CostEvidenceError(f"{side.upper()}_LEVEL_{index}_SHAPE_INVALID")
+                price, size = row
+            else:
+                if not isinstance(row, Mapping):
+                    raise CostEvidenceError(f"{side.upper()}_LEVEL_{index}_SHAPE_INVALID")
+                price, size = row.get("p"), row.get("s")
+            levels.append((
+                _positive_decimal(price, f"{side}_{index}_PRICE"),
+                _positive_decimal(size, f"{side}_{index}_SIZE"),
+            ))
+        except CostEvidenceError:
+            raise
+    prices = [price for price, _ in levels]
+    if len(set(prices)) != len(prices):
+        raise CostEvidenceError(f"{side.upper()}_DUPLICATE_PRICE_LEVEL")
+    expected = sorted(prices, reverse=(side == "bids"))
+    if prices != expected:
+        raise CostEvidenceError(f"{side.upper()}_PRICE_ORDER_INVALID")
+    return tuple(levels)
+
+
+def _sweep_quote_notional(
+    levels: Sequence[tuple[Decimal, Decimal]],
+    notional: Decimal,
+    mid: Decimal,
+    *,
+    buy: bool,
+) -> dict[str, str | int]:
+    remaining = notional
+    filled_base = Decimal("0")
+    filled_quote = Decimal("0")
+    consumed = 0
+    for price, base_size in levels:
+        available_quote = price * base_size
+        used_quote = min(remaining, available_quote)
+        filled_base += used_quote / price
+        filled_quote += used_quote
+        remaining -= used_quote
+        consumed += 1
+        if remaining <= 0:
+            break
+    if remaining > 0 or filled_base <= 0:
+        return {
+            "status": "INSUFFICIENT_VISIBLE_DEPTH",
+            "unfilled_quote_usdt": str(remaining),
+            "levels_consumed": consumed,
+        }
+    vwap = filled_quote / filled_base
+    impact = ((vwap - mid) if buy else (mid - vwap)) / mid * Decimal("10000")
+    if impact < 0:
+        raise CostEvidenceError("BOOK_SWEEP_IMPROVES_THROUGH_MID_INVALID")
+    return {
+        "status": "ESTIMATED_SNAPSHOT_ONLY_NOT_REALIZED_SLIPPAGE",
+        "vwap_price": str(vwap),
+        "impact_bps_vs_mid": str(impact),
+        "levels_consumed": consumed,
+    }
+
+
+def parse_order_book(
+    raw_payload: bytes | str,
+    *,
+    product: str,
+    received_at: datetime,
+) -> dict[str, Any]:
+    """Validate one exact product schema and return non-authoritative snapshot metrics."""
+    if product not in PRODUCTS:
+        raise CostEvidenceError("PRODUCT_UNSUPPORTED")
+    if received_at.tzinfo is None or received_at.utcoffset() is None:
+        raise CostEvidenceError("RECEIVE_TIMESTAMP_MUST_BE_TIMEZONE_AWARE")
+    raw = raw_payload.encode("utf-8") if isinstance(raw_payload, str) else raw_payload
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise CostEvidenceError("ORDER_BOOK_INVALID_JSON") from None
+    if not isinstance(payload, Mapping):
+        raise CostEvidenceError("ORDER_BOOK_PAYLOAD_NOT_OBJECT")
+
+    bids = _parse_levels(payload, product, "bids")
+    asks = _parse_levels(payload, product, "asks")
+    best_bid, best_ask = bids[0][0], asks[0][0]
+    if best_bid >= best_ask:
+        raise CostEvidenceError("ORDER_BOOK_CROSSED_OR_LOCKED")
+    mid = (best_bid + best_ask) / Decimal("2")
+    spread = (best_ask - best_bid) / mid * Decimal("10000")
+
+    current = payload.get("current")
+    update = payload.get("update")
+    try:
+        current_d = Decimal(str(current))
+        update_d = Decimal(str(update))
+    except (InvalidOperation, ValueError, TypeError):
+        raise CostEvidenceError("EXCHANGE_TIMESTAMP_INVALID") from None
+    if not current_d.is_finite() or not update_d.is_finite() or current_d <= 0 or update_d <= 0:
+        raise CostEvidenceError("EXCHANGE_TIMESTAMP_INVALID")
+
+    divisor = Decimal("1000") if product == "spot" else Decimal("1")
+    exchange_current = float(current_d / divisor)
+    exchange_update = float(update_d / divisor)
+    lag_ms = (received_at.timestamp() - exchange_current) * 1000.0
+    if lag_ms < -MAX_EXCHANGE_CLOCK_FUTURE_MS:
+        timestamp_status = "EXCHANGE_TIMESTAMP_IN_FUTURE"
+    elif lag_ms > MAX_EXCHANGE_CLOCK_LAG_MS:
+        timestamp_status = "EXCHANGE_TIMESTAMP_STALE"
+    else:
+        timestamp_status = "WITHIN_CLOCK_TOLERANCE"
+
+    result: dict[str, Any] = {
+        "best_bid": str(best_bid),
+        "best_ask": str(best_ask),
+        "mid": str(mid),
+        "spread_bps": str(spread),
+        "exchange_current_raw": str(current),
+        "exchange_update_raw": str(update),
+        "exchange_timestamp_unit": PRODUCTS[product]["timestamp_unit"],
+        "exchange_current_utc": datetime.fromtimestamp(
+            exchange_current, timezone.utc
+        ).isoformat(),
+        "exchange_update_utc": datetime.fromtimestamp(
+            exchange_update, timezone.utc
+        ).isoformat(),
+        "exchange_current_lag_ms": round(lag_ms, 3),
+        "exchange_timestamp_status": timestamp_status,
+        "book_id_opaque": payload.get("id"),
+    }
+
+    if product == "spot":
+        result["sweeps_quote_usdt"] = {
+            str(notional): {
+                "buy": _sweep_quote_notional(
+                    asks, Decimal(notional), mid, buy=True
+                ),
+                "sell": _sweep_quote_notional(
+                    bids, Decimal(notional), mid, buy=False
+                ),
+            }
+            for notional in SWEEP_NOTIONALS_USDT
+        }
+    else:
+        result["depth_sweep_status"] = "NOT_COMPUTED_CONTRACT_MULTIPLIER_REVIEW_REQUIRED"
+        result["depth_sweep_reason"] = (
+            "Futures sizes are contracts; the exact contract multiplier and "
+            "quote-notional conversion must be independently validated first."
+        )
+    return result
+
+
+def _fetch_public_book(
+    product: str,
+    *,
+    opener=urllib.request.urlopen,
+    timeout: float = 10.0,
+) -> tuple[int | None, bytes, datetime, datetime, str | None]:
+    spec = PRODUCTS[product]
+    query = urllib.parse.urlencode(spec["params"])
+    url = spec["endpoint"] + "?" + query
+    request_started = _utc_now()
+    request = urllib.request.Request(
+        url,
+        headers={
+            "Accept": "application/json",
+            "User-Agent": "HES-Gateio-Cost-Evidence/1.0",
+        },
+        method="GET",
+    )
+    status: int | None = None
+    raw = b""
+    error: str | None = None
+    try:
+        with opener(request, timeout=timeout) as response:
+            status = getattr(response, "status", 200)
+            raw = response.read()
+    except urllib.error.HTTPError as exc:
+        status = exc.code
+        try:
+            raw = exc.read()
+        except OSError:
+            raw = b""
+        error = "HTTP_ERROR"
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        error = type(exc).__name__
+    received_at = _utc_now()
+    return status, raw, request_started, received_at, error
+
+
+def _load_seen_slots(journal: Path) -> tuple[set[str], int]:
+    seen: set[str] = set()
+    count = 0
+    if not journal.exists():
+        return seen, count
+    with journal.open("r", encoding="utf-8") as handle:
+        for line in handle:
+            if not line.strip():
+                continue
+            event = json.loads(line)
+            count += 1
+            slot_id = event.get("slot_id")
+            if isinstance(slot_id, str):
+                seen.add(slot_id)
+    return seen, count
+
+
+def _append_event(journal: Path, event: dict[str, Any]) -> dict[str, Any]:
+    journal.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with journal.open("a+", encoding="utf-8") as handle:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        handle.seek(0, os.SEEK_END)
+        previous_hash = None
+        if handle.tell() > 0:
+            handle.seek(0)
+            last_line = ""
+            for line in handle:
+                if line.strip():
+                    last_line = line
+            if last_line:
+                previous_hash = json.loads(last_line).get("event_sha256")
+        event["previous_event_sha256"] = previous_hash
+        event["event_sha256"] = _sha256(_canonical_bytes(event))
+        handle.seek(0, os.SEEK_END)
+        handle.write(json.dumps(event, sort_keys=True, separators=(",", ":")) + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+    os.chmod(journal, 0o600)
+    return event
+
+
+def _capture_one(
+    product: str,
+    *,
+    root: Path,
+    slot_epoch: int | None,
+    capture_mode: str,
+    opener=urllib.request.urlopen,
+) -> dict[str, Any]:
+    spec = PRODUCTS[product]
+    status, raw, request_started, received_at, fetch_error = _fetch_public_book(
+        product, opener=opener
+    )
+    raw_hash = _sha256(raw) if raw else None
+    raw_path: str | None = None
+    if raw:
+        raw_dir = root / "raw" / product
+        raw_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        stamp = received_at.strftime("%Y%m%dT%H%M%S%fZ")
+        filename = f"{stamp}_{raw_hash[:16]}.json"
+        destination = raw_dir / filename
+        temporary = destination.with_suffix(".tmp")
+        with temporary.open("xb") as handle:
+            handle.write(raw)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(temporary, 0o600)
+        os.replace(temporary, destination)
+        raw_path = str(destination.relative_to(root))
+
+    metrics: dict[str, Any] = {}
+    parse_error: str | None = None
+    if status == 200 and raw:
+        try:
+            metrics = parse_order_book(
+                raw, product=product, received_at=received_at
+            )
+        except CostEvidenceError as exc:
+            parse_error = str(exc)
+    if status != 200 or not raw:
+        observation_status = "FETCH_FAILED"
+    elif parse_error:
+        observation_status = "INVALID_SOURCE_PAYLOAD"
+    else:
+        observation_status = "OBSERVED_PUBLIC_BOOK_SNAPSHOT"
+
+    slot_text = (
+        datetime.fromtimestamp(slot_epoch, timezone.utc).isoformat()
+        if slot_epoch is not None else None
+    )
+    slot_id = (
+        _sha256(f"{product}|BTC_USDT|{slot_epoch}".encode())
+        if slot_epoch is not None else None
+    )
+    event: dict[str, Any] = {
+        "schema": SCHEMA,
+        "event_type": "PUBLIC_ORDER_BOOK_OBSERVATION",
+        "capture_mode": capture_mode,
+        "slot_id": slot_id,
+        "scheduled_slot_utc": slot_text,
+        "venue": spec["venue"],
+        "product": spec["product"],
+        "symbol": spec["symbol"],
+        "source_endpoint": spec["endpoint"],
+        "http_method": "GET",
+        "authenticated": False,
+        "http_status": status,
+        "request_started_at_utc": _iso(request_started),
+        "response_received_at_utc": _iso(received_at),
+        "raw_response_bytes": len(raw),
+        "raw_response_sha256": raw_hash,
+        "raw_response_path": raw_path,
+        "observation_status": observation_status,
+        "fetch_error_class": fetch_error,
+        "parse_error": parse_error,
+        "metrics": metrics,
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+    return event
+
+
+def _write_manifest(root: Path, manifest: dict[str, Any]) -> None:
+    path = root / "manifest.json"
+    temporary = path.with_suffix(".json.tmp")
+    with temporary.open("w", encoding="utf-8") as handle:
+        json.dump(manifest, handle, sort_keys=True, indent=2)
+        handle.write("\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.chmod(temporary, 0o600)
+    os.replace(temporary, path)
+    os.chmod(path, 0o600)
+
+
+def collect_once(root: Path = DEFAULT_ROOT) -> list[dict[str, Any]]:
+    """Take one unscheduled public snapshot per product; never qualifies coverage."""
+    root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    os.chmod(root, 0o700)
+    journal = root / "scheduled_journal.jsonl"
+    events = []
+    for product in PRODUCTS:
+        event = _capture_one(
+            product, root=root, slot_epoch=None, capture_mode="MANUAL_SMOKE"
+        )
+        events.append(_append_event(journal, event))
+    return events
+
+
+def run_scheduled_collection(
+    root: Path = DEFAULT_ROOT,
+    *,
+    duration_seconds: int = DURATION_SECONDS,
+) -> None:
+    """Run UTC-aligned 60-second observations for a fixed bounded window.
+
+    This is an explicit foreground command. No service, timer, or daemon is
+    installed or enabled by this module.
+    """
+    if duration_seconds <= 0 or duration_seconds % CADENCE_SECONDS:
+        raise ValueError("duration_must_be_positive_multiple_of_cadence")
+    root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    os.chmod(root, 0o700)
+    journal = root / "scheduled_journal.jsonl"
+    manifest_path = root / "run_manifest.json"
+    seen, _ = _load_seen_slots(journal)
+    if manifest_path.exists():
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        start_epoch = int(manifest["start_epoch"])
+        end_epoch = int(manifest["end_epoch"])
+    else:
+        start_epoch = int(math.ceil(time.time() / CADENCE_SECONDS) * CADENCE_SECONDS)
+        end_epoch = start_epoch + duration_seconds
+        manifest = {
+            "schema": MANIFEST_SCHEMA,
+            "run_id": _sha256(f"gateio-btc-usdt|{start_epoch}|{end_epoch}".encode()),
+            "start_epoch": start_epoch,
+            "start_utc": datetime.fromtimestamp(start_epoch, timezone.utc).isoformat(),
+            "end_epoch": end_epoch,
+            "end_utc": datetime.fromtimestamp(end_epoch, timezone.utc).isoformat(),
+            "cadence_seconds": CADENCE_SECONDS,
+            "scheduled_slots_per_product": duration_seconds // CADENCE_SECONDS,
+            "collection_state": "RUNNING",
+            "execution_enabled": False,
+            "orders_placed": False,
+        }
+        _write_manifest(root, manifest)
+
+    slot = start_epoch
+    while slot < end_epoch:
+        slot_id_by_product = {
+            product: _sha256(f"{product}|BTC_USDT|{slot}".encode())
+            for product in PRODUCTS
+        }
+        missing_products = [
+            product for product in PRODUCTS
+            if slot_id_by_product[product] not in seen
+        ]
+        if not missing_products:
+            slot += CADENCE_SECONDS
+            continue
+        now = time.time()
+        if now < slot:
+            time.sleep(min(slot - now, 1.0))
+            continue
+        if now - slot > 30:
+            for product in missing_products:
+                spec = PRODUCTS[product]
+                event = {
+                    "schema": SCHEMA,
+                    "event_type": "MISSED_SCHEDULED_SLOT",
+                    "capture_mode": "SCHEDULED_60S",
+                    "slot_id": slot_id_by_product[product],
+                    "scheduled_slot_utc": datetime.fromtimestamp(
+                        slot, timezone.utc
+                    ).isoformat(),
+                    "venue": spec["venue"],
+                    "product": spec["product"],
+                    "symbol": spec["symbol"],
+                    "observation_status": "MISSED_PROCESS_GAP_NOT_BACKFILLED",
+                    "execution_enabled": False,
+                    "orders_placed": False,
+                }
+                _append_event(journal, event)
+                seen.add(slot_id_by_product[product])
+        else:
+            for product in missing_products:
+                event = _capture_one(
+                    product,
+                    root=root,
+                    slot_epoch=slot,
+                    capture_mode="SCHEDULED_60S",
+                )
+                _append_event(journal, event)
+                seen.add(slot_id_by_product[product])
+        slot += CADENCE_SECONDS
+
+    manifest["collection_state"] = "RUN_COMPLETED"
+    manifest["completed_at_utc"] = _iso(_utc_now())
+    _write_manifest(root, manifest)
+
+
+def audit_journal(root: Path = DEFAULT_ROOT) -> dict[str, Any]:
+    """Verify event hash links and every retained raw-response digest."""
+    journal = root / "scheduled_journal.jsonl"
+    if not journal.exists():
+        return {"status": "MISSING", "events": 0, "errors": ["JOURNAL_MISSING"]}
+    previous: str | None = None
+    errors: list[str] = []
+    count = 0
+    with journal.open("r", encoding="utf-8") as handle:
+        for line_number, line in enumerate(handle, start=1):
+            if not line.strip():
+                continue
+            count += 1
+            try:
+                event = json.loads(line)
+                stored_hash = event.get("event_sha256")
+                stored_previous = event.get("previous_event_sha256")
+                body = dict(event)
+                body.pop("event_sha256", None)
+                if stored_previous != previous:
+                    errors.append(f"LINE_{line_number}_CHAIN_PREDECESSOR_MISMATCH")
+                if stored_hash != _sha256(_canonical_bytes(body)):
+                    errors.append(f"LINE_{line_number}_EVENT_HASH_MISMATCH")
+                raw_path = event.get("raw_response_path")
+                raw_hash = event.get("raw_response_sha256")
+                if raw_path:
+                    target = root / raw_path
+                    if not target.is_file() or _sha256(target.read_bytes()) != raw_hash:
+                        errors.append(f"LINE_{line_number}_RAW_HASH_MISMATCH")
+                previous = stored_hash
+            except Exception:
+                errors.append(f"LINE_{line_number}_UNREADABLE")
+    return {
+        "status": "PASS" if not errors else "FAIL",
+        "events": count,
+        "last_event_sha256": previous,
+        "errors": errors,
+    }
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--once", action="store_true", help="one unscheduled smoke capture")
+    group.add_argument("--run-28d", action="store_true", help="run the bounded 28-day collector")
+    group.add_argument("--audit", action="store_true", help="verify journal and raw hashes")
+    args = parser.parse_args(argv)
+    if args.once:
+        result = collect_once(args.root)
+    elif args.run_28d:
+        run_scheduled_collection(args.root)
+        result = {"collection_state": "RUN_COMPLETED"}
+    else:
+        result = audit_journal(args.root)
+    print(json.dumps(result, sort_keys=True, default=str))
+    return 0 if (not isinstance(result, dict) or result.get("status") != "FAIL") else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
