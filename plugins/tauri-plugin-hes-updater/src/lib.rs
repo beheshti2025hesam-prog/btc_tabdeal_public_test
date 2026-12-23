@@ -135,7 +135,9 @@ fn check_for_update<R: Runtime>(
             .run_mobile_plugin("getUpdateStatus", serde_json::json!({}))
             .map_err(|error| format!("Could not read the current HES update status: {error}"))?;
         if matches!(
-            current_status.get("state").and_then(serde_json::Value::as_str),
+            current_status
+                .get("state")
+                .and_then(serde_json::Value::as_str),
             Some("downloading" | "verified")
         ) {
             return Ok(current_status);
