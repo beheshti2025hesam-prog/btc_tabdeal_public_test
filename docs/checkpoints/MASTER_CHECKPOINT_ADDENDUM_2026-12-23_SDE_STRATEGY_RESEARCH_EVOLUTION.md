@@ -192,3 +192,23 @@ The adapter has not been run against live providers; no external HTTP request,
 scheduled worker, VPS deployment, merge, Paper/Live activation or order occurred.
 Focused tests and full regression still require execution against the exact
 latest PR HEAD. Do not mark this slice accepted until CI evidence exists.
+
+
+## Live OpenAlex/Crossref ingestion smoke — 2026-12-23
+
+**Code under test:** exact source files fetched from commit `c043fd2635de4a21b7c74b67aef97e2689cca9fb` (the last fully green CI head before the new recovery-test commit).
+
+A one-shot, read-only provider connectivity check from the HES VPS returned HTTP 200 from both allowlisted endpoints using one record per provider and the exact metadata-only projections:
+- OpenAlex: 4,627 response bytes; SHA-256 `a8982f1155be77afc7130c1f4c8abaadcf32e8809918d5839718e03e06e18bac`.
+- Crossref: 578 response bytes; SHA-256 `4eb64960af62f41e5111e4c12f029aeb2d51dbb47b62888801ea38c7f66c5271`.
+
+Then the exact PR-head ingestion adapter was executed on the VPS against both live providers. Each response was normalized, frozen, and appended to a temporary isolated `HashChainQueue`. The resulting two Journal events retained provider identity, CC0 license evidence, metadata hash, exact response hash, `metadata_only=true`, and `full_text_ingested=false`. All decision, Mother, Risk Gate bypass, training, performance, paper, execution and order authority flags remained false. Re-ingesting the same captured provider response returned the original event SHA and added no duplicate event for either provider.
+
+**Persistence boundary:** this was an isolated temporary Journal used only for the smoke test and was deleted at test completion. No persistent HES Journal, production data, VPS service, scheduler or deployed code was changed. This proves live provider connectivity and the adapter-to-queue provenance contract, but does not mean a persistent production SDE ingestion run has occurred.
+
+## Resume recovery fault-injection follow-up — 2026-12-23
+
+Added a test that simulates a process crash after the canonical replay report and event ledger have been written, but before the SDE queue receives `REPLAY_COMPLETED`. On restart, the shared replay runner must verify/reuse the immutable output, append the completion event, and avoid invoking the strategy adapter a second time. A subsequent run must skip the completed hypothesis. Commit: `e7a33da7403bd4d4be814ae5dd1a5db852b9b189`.
+
+**Verification:** exact-head CI for this new recovery test is pending. The prior green CI applies to `c043fd2635de4a21b7c74b67aef97e2689cca9fb`, not the new test commit.
+
