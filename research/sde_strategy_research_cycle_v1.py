@@ -197,6 +197,28 @@ class HashChainQueue:
                 digest = payload.get("hypothesis_sha256")
                 prior = next((r for r in rows if r["event_type"] == event_type and r["payload"].get("hypothesis_sha256") == digest), None)
                 if prior: return prior
+                # External metadata retrieval timestamps change on a later fetch.
+                # Preserve atomic, process-safe deduplication using stable source
+                # identity and exact response provenance, under this queue lock.
+                incoming_hypothesis = payload.get("hypothesis")
+                incoming_provenance = incoming_hypothesis.get("source_provenance") if isinstance(incoming_hypothesis, Mapping) else None
+                if isinstance(incoming_provenance, Mapping) and incoming_provenance.get("schema") == "hes_sde_external_metadata_provenance_v1":
+                    identity = (
+                        payload.get("hypothesis_id"),
+                        incoming_provenance.get("metadata_sha256"),
+                        incoming_provenance.get("response_sha256"),
+                    )
+                    prior = next((
+                        row for row in rows
+                        if row.get("event_type") == event_type
+                        and isinstance(row.get("payload", {}).get("hypothesis"), Mapping)
+                        and (
+                            row["payload"].get("hypothesis_id"),
+                            row["payload"]["hypothesis"].get("source_provenance", {}).get("metadata_sha256"),
+                            row["payload"]["hypothesis"].get("source_provenance", {}).get("response_sha256"),
+                        ) == identity
+                    ), None)
+                    if prior: return prior
             if len(rows) >= self.max_events:
                 raise ValueError("SDE_QUEUE_EVENT_COUNT_LIMIT_EXCEEDED")
             if _available_disk_bytes(self.path.parent) < self.minimum_free_bytes:
