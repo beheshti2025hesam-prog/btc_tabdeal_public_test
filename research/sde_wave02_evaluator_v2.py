@@ -354,18 +354,18 @@ def main():
      "preregistration_sha256":prereg_hash[hid]}
     results["splits"].setdefault(split,{})[hid]=summary
  for split in splits:
- # Holm correction across all three predeclared hypotheses for primary cost
- pmap={hid:results["splits"][split][hid]["results"]["32bps_primary_unverified"]["month_block_bootstrap"]["p_one_sided"] for hid in HYP}
- adj=holm(pmap)
- for hid in HYP:
-  res=results["splits"][split][hid]["results"]["32bps_primary_unverified"]
-  res["holm"]=adj[hid]
-  res["acceptance_gate"]={"n_ge_100":res["resolved_n"]>=100,
-   "positive_mean_net_r":bool(res["mean_net_r"] is not None and res["mean_net_r"]>0),
-   "pf_gt_1":bool(res["profit_factor_net"]=="INF" or (isinstance(res["profit_factor_net"],(int,float)) and res["profit_factor_net"]>1)),
-   "positive_bootstrap_lower_ci":bool(res["month_block_bootstrap"]["ci_95"] and res["month_block_bootstrap"]["ci_95"][0]>0),
-   "holm_significant":adj[hid]["significant"]}
-  res["accepted_in_split"]=all(res["acceptance_gate"].values())
+  # Holm correction across all three predeclared hypotheses for primary cost
+  pmap={hid:results["splits"][split][hid]["results"]["32bps_primary_unverified"]["month_block_bootstrap"]["p_one_sided"] for hid in HYP}
+  adj=holm(pmap)
+  for hid in HYP:
+   res=results["splits"][split][hid]["results"]["32bps_primary_unverified"]
+   res["holm"]=adj[hid]
+   res["acceptance_gate"]={"n_ge_100":res["resolved_n"]>=100,
+    "positive_mean_net_r":bool(res["mean_net_r"] is not None and res["mean_net_r"]>0),
+    "pf_gt_1":bool(res["profit_factor_net"]=="INF" or (isinstance(res["profit_factor_net"],(int,float)) and res["profit_factor_net"]>1)),
+    "positive_bootstrap_lower_ci":bool(res["month_block_bootstrap"]["ci_95"] and res["month_block_bootstrap"]["ci_95"][0]>0),
+    "holm_significant":adj[hid]["significant"]}
+   res["accepted_in_split"]=all(res["acceptance_gate"].values())
  # no 2025 access unless both prior splits pass every gate; never auto-open holdout
  results["final_2025_authorized"]=False
  results["strategy_acceptance"]= {hid:("NOT_ACCEPTED" if not all(results["splits"][s][hid]["results"]["32bps_primary_unverified"]["accepted_in_split"] for s in splits) else "ELIGIBLE_FOR_SEPARATE_2025_AUTHORIZATION") for hid in HYP}
