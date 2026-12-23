@@ -43,10 +43,12 @@
 - Focused verification on exact HEAD `c8d68ad9242249c926075d7f963c9e8e418b42c3`: 29 passed in 0.42s.
 
 ### Task 3 — Persisted audit and docs
-- Status: audit implementation and focused append/idempotency audit tests complete; full repository regression pending.
+- Status: complete for this isolated research-only bridge implementation; no production append or activation.
 - No production Blackbox memory append was performed. Tests used temporary directories only.
 - No production services, scheduler, worker, trading authority, Mother, Confirmation or Risk Gate were changed.
 - No 2025 data was read; tests use synthetic timestamps and stop at the 2025 boundary.
 
 ### Full regression
-- Running `pytest -q` on a temporary source snapshot of exact HEAD `c8d68ad9242249c926075d7f963c9e8e418b42c3`; result pending.
+- Passed on a temporary source snapshot of exact code/test HEAD `c8d68ad9242249c926075d7f963c9e8e418b42c3`: **2,389 passed, 1 skipped, 113 subtests passed** in 49.02s.
+- Focused replay + Blackbox suite on the same exact HEAD: **29 passed** in 0.42s.
+- A subsequent documentation/progress-only commit records these results; no code/test changed after the verified code/test HEAD.
