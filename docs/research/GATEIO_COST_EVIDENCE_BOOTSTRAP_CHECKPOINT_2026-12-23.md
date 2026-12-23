@@ -37,29 +37,32 @@ A later Spot smoke observation was attributed to the fresh 15m regime report:
 - Attribution status: ATTRIBUTED for the analysis scope Gate.io Spot BTC_USDT; execution-scope match is false because the expected execution scope is Tabdeal Perpetual Futures BTC_USDT.
 - Candidate effect NONE; strategy rules unchanged; confirmation/risk gates not bypassed; execution and orders remain false.
 
-The earlier 09:08 and 09:10 bootstrap snapshots were not retroactively assigned to the 09:15 regime; doing so would introduce lookahead. BULL and BEAR mappings are covered by tests, but no real BULL/BEAR sample has yet been attributed.
+The earlier 09:08 and 09:10 bootstrap snapshots were not retroactively assigned to the 09:15 regime; doing so would introduce lookahead. BULL and BEAR mappings are covered by tests, but no real BULL/BEAR sample has yet been attributed. The exact report blob used at initial attribution was not retained at that moment; a subsequent report blob was preserved and all underlying regime, close-time, 15m input-batch, run-manifest and strategy-source hashes were confirmed identical. The reconfirmation is explicitly recorded as a later verification, not substituted as the original source.
 
 ## Integrity
 
 - Bootstrap journal: 4 events; raw-response hashes rechecked successfully.
 - Collector smoke journal: 4 events; event hash chain and raw-response hashes audited successfully.
-- Regime attribution journal: 1 event, linked to the cost-event hash and regime-report hash.
-- All eight raw response files passed SHA-256 revalidation.
+- Regime attribution journal: 2 hash-linked events (initial attribution + source-snapshot reconfirmation).
+- All eight public market-response files passed SHA-256 revalidation; the preserved strategy report snapshot also passed its raw SHA-256 check.
 - Raw files, journals and manifests: mode 0600; evidence root: mode 0700.
 
 | Artifact | SHA-256 |
 |---|---|
 | Bootstrap journal | 5c91c553e69dc6da86c44f2844b067fbe5ca9494b8e5ef2fa0660077406bf378 |
 | Collector smoke journal | cf932d34ae00857b50c8f7281e4e84f0f0f18a3c28c550452d386e6474388e3e |
-| Regime attribution journal | b2f0bbb39975729d971ad5c35301592d2e7199e922af035d9aa725c69f72ff5a |
+| Regime attribution journal | f550bd073bbe83b9cece8d642acb7e8eda20b30ccecd8f23c35be2524a8f442c |
 | Regime summary | 4b18fd46c0e0c003bc2a1ffd629b8331341a858578c198be3fa7c0b098879c65 |
-| Manifest | d6fcee7b71b7678ece99dc95f1f6e528d5ba2d7b2cd94de7cf9f725fc1c036d7 |
+| Manifest | 12e96a615872fd7f4bc22cda7dd0a65e65844cb5915aaa7dba3b51c98cdaef03 |
 
 Additional attribution provenance:
 - Cost raw-response SHA-256: 147b1acb14a57ca5d8f666726de926a7897d848ab6b9c352ac73e342df6978e2
 - Cost event SHA-256: 88833380574dbb263126953d33fec638c3f3222087b75ddb214a4484628592e5
 - Regime report SHA-256: e3aa9cda1dc4df957ca5ce2db0df3fc7d785d8580b5f7b104aad259e460b31ec
 - Attribution event SHA-256: 1dd371681a1afd7f48775d1f47e5cf2cad48b8142cb4c3cf3cf0d4b5ca27bd99
+- Reconfirmation report SHA-256: fb7ad6e616e55304b1f2533713f5d3fc590c76f61a2084ce5830ed55ac0b1c90
+- Reconfirmation event SHA-256: 1b91b103daa136f146d9770d74937cc48b5b05468c41e5b0d45e9d201003b54d
+- Reconfirmation report path: raw/regime_source/strategy_policy_v2_eval_report_20261223T092224553656Z_fb7ad6e616e5.json
 
 ## Scheduled coverage state
 
