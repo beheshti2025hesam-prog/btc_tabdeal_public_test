@@ -265,7 +265,7 @@ class HesUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
         if (normalizeFingerprint(args.trustedSignerSha256) != trustedSignerSha256) {
             throw SecurityException("Update signer does not match the pinned release configuration.")
         }
-        if (!args.version.matches(Regex("""[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?"""))) {
+        if (!args.version.matches(Regex("""[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?"""))) {
             throw IllegalArgumentException("Invalid update version.")
         }
         if (args.versionCode <= installedVersionCode()) {
