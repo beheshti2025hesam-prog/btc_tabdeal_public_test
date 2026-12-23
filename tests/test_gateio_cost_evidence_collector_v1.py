@@ -11,6 +11,7 @@ from forward.gateio_cost_evidence_collector_v1 import (
     CostEvidenceError,
     _append_event,
     _sha256,
+    _write_manifest,
     audit_journal,
     parse_order_book,
 )
@@ -151,7 +152,7 @@ def test_coverage_audit_uses_scheduled_slots_not_successful_rows(tmp_path):
         "end_epoch": start_epoch + 120,
         "collection_state": "RUN_COMPLETED",
     }
-    (tmp_path / "run_manifest.json").write_text(json.dumps(manifest))
+    (tmp_path / "scheduled_run_manifest.json").write_text(json.dumps(manifest))
     journal = tmp_path / "scheduled_journal.jsonl"
     for product in ("spot", "perpetual_futures"):
         slot_id = _sha256(f"{product}|BTC_USDT|{start_epoch}".encode())
@@ -177,3 +178,26 @@ def test_coverage_audit_uses_scheduled_slots_not_successful_rows(tmp_path):
     assert result["coverage"]["spot"]["recorded_slots"] == 1
     assert result["coverage"]["spot"]["missing_slots"] == 1
     assert result["coverage"]["_overall"]["valid_observation_coverage_fraction"] == 0.5
+
+
+def test_scheduled_manifest_is_separate_from_evidence_manifest(tmp_path):
+    evidence_manifest = {"schema": "hes_gateio_cost_evidence_manifest_v1", "scope": ["gateio", "spot", "BTC_USDT"]}
+    (tmp_path / "manifest.json").write_text(json.dumps(evidence_manifest))
+    run_manifest = {
+        "schema": "hes_gateio_cost_evidence_manifest_v1",
+        "start_epoch": 1800000000,
+        "end_epoch": 1800000060,
+        "cadence_seconds": 60,
+        "scheduled_slots_per_product": 1,
+        "collection_state": "RUNNING",
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+    _write_manifest(tmp_path, run_manifest)
+    assert json.loads((tmp_path / "manifest.json").read_text()) == evidence_manifest
+    assert json.loads((tmp_path / "scheduled_run_manifest.json").read_text()) == run_manifest
+    audit = audit_journal(tmp_path)
+    assert audit["status"] == "PASS"
+    assert audit["coverage_status"] == "IN_PROGRESS"
+    assert audit["coverage"]["_overall"]["expected_slots"] == 2
+    assert audit["coverage"]["_overall"]["recorded_slots"] == 0
