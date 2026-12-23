@@ -11,13 +11,13 @@ from forward.sde_blackbox_experience_bridge_v1 import (
 )
 
 
-def _replay_fixture(root: Path):
+def _replay_fixture(root: Path, *, adapter_id="sde_wave02_v2", timeframe="4h", timeframe_seconds=14_400):
     run_id = "HES-REPLAY-TEST-001"
     events = _event_chain([
         {"event_type": "NO_TRADE", "event_time": 1640995200,
-         "reason_code": "REGIME_NOT_MATCHED", "market_regime": "RANGE"},
+         "reason_code": "REGIME_NOT_MATCHED", "market_regime": "RANGE", "split_id": "dev"},
         {"event_type": "RESOLVED", "event_time": 1641009600,
-         "direction": "LONG", "market_regime": "BULL", "gross_r": 1.2},
+         "direction": "LONG", "market_regime": "BULL", "gross_r": 1.2, "split_id": "dev"},
     ], run_id)
     count, chain_sha = verify_event_chain(events)
     report = {
@@ -26,13 +26,24 @@ def _replay_fixture(root: Path):
         "hypothesis_id": "SDE-TEST-001",
         "hypothesis_sha256": "a" * 64,
         "dataset_manifest_sha256": "b" * 64,
-        "adapter_id": "sde_wave02_v2",
+        "dataset_identity": {
+            "venue": "gateio_public_spot", "market": "SPOT", "symbol": "BTC_USDT",
+            "timeframe": timeframe, "timeframe_seconds": timeframe_seconds,
+        },
+        "splits": [{
+            "split_id": "dev", "start_open_time": 1_609_459_200,
+            "end_open_time_exclusive": 1_735_689_600,
+            "role": "DEVELOPMENT", "purge_seconds": 0,
+        }],
+        "adapter_id": adapter_id,
         "event_count": count,
         "events_sha256": chain_sha,
         "costs_verified": False,
         "evidence_class": "HISTORICAL_RESEARCH_SIMULATION",
         "performance_eligible": False,
         "rows_2025_read": False,
+        "research_only": True,
+        "candidate_generation_authorized": False,
         "execution_enabled": False,
         "orders_placed": False,
         "paper_activation": False,
@@ -63,6 +74,72 @@ def test_replay_preview_maps_every_event_to_reference_only_memory(tmp_path):
     assert all(row["training_eligible"] is False for row in events)
     assert all(row["provenance_complete"] is False for row in events)
     assert all(row["costs_verified"] is False and row["net_r"] is None for row in events)
+
+    assert events[0]["gate_decision"] == "NO_TRADE"
+    assert events[0]["research_event_type"] == "NO_TRADE"
+    assert events[0]["research_adapter_id"] == "sde_wave02_v2"
+    assert events[0]["research_split"] == "DEVELOPMENT"
+    assert events[0]["research_split_id"] == "dev"
+    assert events[0]["research_eligible"] is False
+    assert events[0]["decision_authority"] is False
+    assert events[0]["research_dataset_identity"]["timeframe_seconds"] == 14_400
+
+
+@pytest.mark.parametrize(("timeframe", "seconds"), [("15m", 900), ("1h", 3600), ("4h", 14_400)])
+def test_range_replay_preview_accepts_supported_timeframes_and_preserves_identity(tmp_path, timeframe, seconds):
+    report, ledger = _replay_fixture(
+        tmp_path, adapter_id="blackbox_range_v2",
+        timeframe=timeframe, timeframe_seconds=seconds,
+    )
+    events, summary = preview_sde_replay_experiences(tmp_path, report, ledger)
+    assert summary["adapter_id"] == "blackbox_range_v2"
+    assert summary["dataset_identity"]["timeframe"] == timeframe
+    assert all(row["research_dataset_identity"]["timeframe_seconds"] == seconds for row in events)
+    assert all(row["research_origin"] == "SDE_SHARED_REPLAY" for row in events)
+
+
+def test_replay_preview_rejects_timeframe_seconds_mismatch(tmp_path):
+    report, ledger = _replay_fixture(
+        tmp_path, adapter_id="blackbox_range_v2", timeframe="15m", timeframe_seconds=3600,
+    )
+    with pytest.raises(ValueError, match="SDE_REPLAY_DATASET_IDENTITY_INVALID"):
+        preview_sde_replay_experiences(tmp_path, report, ledger)
+
+
+def test_replay_preview_rejects_unknown_adapter(tmp_path):
+    report, ledger = _replay_fixture(tmp_path, adapter_id="untrusted_adapter")
+    with pytest.raises(ValueError, match="SDE_REPLAY_ADAPTER_NOT_ALLOWLISTED"):
+        preview_sde_replay_experiences(tmp_path, report, ledger)
+
+
+def test_replay_preview_rejects_split_touching_2025(tmp_path):
+    report, ledger = _replay_fixture(tmp_path)
+    data = json.loads((tmp_path / report).read_text())
+    data["splits"][0]["end_open_time_exclusive"] = 1_735_689_601
+    data.pop("report_sha256")
+    data["report_sha256"] = canonical_sha256(data)
+    (tmp_path / report).write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ValueError, match="SDE_REPLAY_SPLIT_OUTSIDE_AUTHORIZED_2021_2024"):
+        preview_sde_replay_experiences(tmp_path, report, ledger)
+
+
+def test_replay_preview_rejects_event_without_authorized_split(tmp_path):
+    report, ledger = _replay_fixture(tmp_path)
+    events = _event_chain([{
+        "event_type": "NO_TRADE", "event_time": 1640995200,
+        "reason_code": "REGIME_NOT_MATCHED", "market_regime": "RANGE",
+        "split_id": "unknown",
+    }], "HES-REPLAY-TEST-001")
+    (tmp_path / ledger).write_text(
+        "".join(json.dumps(row, sort_keys=True) + "\n" for row in events), encoding="utf-8"
+    )
+    data = json.loads((tmp_path / report).read_text())
+    data["event_count"], data["events_sha256"] = verify_event_chain(events)
+    data.pop("report_sha256")
+    data["report_sha256"] = canonical_sha256(data)
+    (tmp_path / report).write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ValueError, match="SDE_REPLAY_EVENT_SPLIT_NOT_AUTHORIZED"):
+        preview_sde_replay_experiences(tmp_path, report, ledger)
 
 
 def test_replay_append_is_explicit_idempotent_and_non_promoting(tmp_path):
