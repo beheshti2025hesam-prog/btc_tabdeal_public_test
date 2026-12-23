@@ -186,3 +186,41 @@ def test_replay_output_budget_blocks_additional_runs(tmp_path):
     with pytest.raises(ValueError, match="OUTPUT_STORAGE_LIMIT"):
         run_queued_hypotheses(queue, rows=[], manifest=None, splits=[],
             adapters={}, output_dir=output, minimum_free_bytes=0, max_output_bytes=10)
+
+
+def test_replay_event_volume_is_bounded_before_ledger_write(tmp_path):
+    from research.historical_hypothesis_replay_v1 import ChronologicalSplit, DatasetManifest
+    queue = HashChainQueue(tmp_path / "event-limit.jsonl", minimum_free_bytes=0)
+    record = {
+        "hypothesis_id": "BB-RANGE-EVENT-LIMIT",
+        "intake_source": "MANUAL",
+        "adapter_id": "blackbox_range_v2",
+        "definition": {"family_id": "range_mean_reversion", "regime": "RANGE",
+                       "feature": "choppiness_14", "operator": "gte", "value": 0.3},
+        "source_hashes": {"dataset": "a" * 64},
+    }
+    enqueue_hypothesis(queue, freeze_intake(record))
+    rows = [{"open_time": i * 3600, "closed": True} for i in range(3)]
+    manifest = DatasetManifest(
+        schema="hes_historical_dataset_manifest_v1", dataset_id="tiny-event-cap",
+        venue="fixture", market="SPOT", symbol="BTC_TEST", timeframe="1h",
+        timeframe_seconds=3600, access_class="DEVELOPMENT",
+        first_open_time=0, last_open_time=7200, row_count=3, closed_rows=3,
+        duplicate_count=0, gap_count=0, invalid_ohlcv_count=0,
+        authorized_prefix_rows_only=True, source_prefix_sha256="b" * 64,
+        manifest_sha256="c" * 64,
+    )
+    split = ChronologicalSplit("development", 0, 10800, "DEVELOPMENT", 0)
+
+    def adapter(selected, frozen, current_split):
+        return [{"event_type": "NO_TRADE", "event_time": row["open_time"],
+                 "reason_code": "FIXTURE_NO_SIGNAL"} for row in selected]
+
+    with pytest.raises(ValueError, match="EVENT_COUNT_LIMIT"):
+        run_queued_hypotheses(queue, rows=rows, manifest=manifest, splits=[split],
+            adapters={"blackbox_range_v2": adapter}, output_dir=tmp_path / "limited-runs",
+            minimum_free_bytes=0, max_events_per_run=2)
+    events = queue.read()
+    assert [row["event_type"] for row in events] == [
+        "HYPOTHESIS_ENQUEUED", "REPLAY_STARTED", "HYPOTHESIS_BLOCKED"]
+    assert events[-1]["payload"]["reason_code"] == "SDE_REPLAY_EVENT_COUNT_LIMIT_EXCEEDED"
