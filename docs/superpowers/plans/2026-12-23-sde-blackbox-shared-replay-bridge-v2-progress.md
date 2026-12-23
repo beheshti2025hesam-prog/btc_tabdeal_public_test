@@ -39,8 +39,8 @@
 - The bridge verifies canonical run ID ↔ dataset identity binding, report hash, event hash chain, adapter, venue/market/symbol/timeframe, split roles/bounds, event-to-split membership, and 2021–2024 event timestamps.
 - Every imported row remains `FAMILY_RESEARCH`, with original event type, explicit split role + split ID, source/report/manifest/hypothesis/event hashes and research dataset identity. NO_TRADE/REJECTED/DATA_EXCLUDED map to NO_TRADE.
 - Persisted-memory audit now requires adapter, dataset identity, split identity, provenance and all false authority/eligibility fields.
-- Test fixture commit: `9034259aecb8bb896ccab8b538776e6df52e92fc`; additional fail-closed tests commit: `c8d68ad9242249c926075d7f963c9e8e418b42c3`.
-- Focused verification on exact HEAD `c8d68ad9242249c926075d7f963c9e8e418b42c3`: 29 passed in 0.42s.
+- Test fixture commit: `9034259aecb8bb896ccab8b538776e6df52e92fc`; additional fail-closed tests commit: `c8d68ad9242249c926075d7f963c9e8e418b42c3`; persisted audit escalation test commit: `c2d2bb09b691aead5d201741bd7c0d2ccde4e1c6`.
+- Focused verification on exact HEAD `c2d2bb09b691aead5d201741bd7c0d2ccde4e1c6`: 30 passed in 0.48s.
 
 ### Task 3 — Persisted audit and docs
 - Status: complete for this isolated research-only bridge implementation; no production append or activation.
