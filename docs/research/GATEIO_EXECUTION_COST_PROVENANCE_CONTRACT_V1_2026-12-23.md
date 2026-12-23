@@ -165,6 +165,12 @@ The public book collector must be product-specific. These endpoints are unauthen
 
 The Spot and Futures payloads are different schemas and timestamp units. A parser must be selected by the explicit product field and reject a payload from the other product. Do not infer product from a symbol alone.
 
+For USDT perpetual futures, the public order-book `s` field is contract size, not Spot base-asset quantity. Therefore a USDT-quoted sweep must NOT multiply `price × s` as though `s` were BTC. Before any futures notional sweep is computed, capture and hash the exact public contract record from `GET /futures/usdt/contracts/BTC_USDT`; validate `type`, `quanto_multiplier`, `status`, size precision and all applicable contract fields. Gate documents `quanto_multiplier` as the underlying-asset units represented by one contract. Until that record and its conversion formula are independently validated, Futures observations may report only book shape, best bid/ask and spread; depth-impact-by-USDT remains `NOT_COMPUTABLE_CONTRACT_MULTIPLIER_UNVERIFIED`.
+
+The public contract record's `maker_fee_rate` and `taker_fee_rate` are market contract schedule fields, not proof of the account's personal rates. They must remain a separate benchmark from `GET /wallet/fee`.
+
+For perpetual funding context, Gate documents public `GET /futures/usdt/funding_rate?contract=BTC_USDT&from=...&to=...`, returning timestamp `t` (Unix seconds) and decimal rate `r`. This is a historical market funding-rate series, not the user's realized funding cashflow. Preserve it separately; do not convert it into realized account cost without position size, direction, holding interval, contract conversion and settlement evidence.
+
 The optional `id`/update-ID field is retained as opaque source metadata in each observation. Even where the official Futures documentation describes an incrementing book ID, this contract does not promote it to a cross-session identity, complete event sequence, replay detector, or proof of gap-free sampling. Raw-payload SHA-256 plus the scheduled observation identity remain the evidence identity. The existing exchange-sequence capability registry remains authoritative for any stronger sequence claim.
 
 Official endpoint references:
@@ -198,6 +204,8 @@ Consequently:
 - Gate API v4 Wallet — personal fee query, `GET /wallet/fee`, product-specific fields and authentication requirement: https://www.gate.com/docs/developers/apiv4/en/wallet/
 - Gate API v4 Spot — public `GET /spot/order_book`, response timestamp units and book fields: https://www.gate.com/docs/developers/apiv4/en/spot/
 - Gate API v4 Futures — public `GET /futures/{settle}/order_book`, response timestamp units and book fields: https://www.gate.com/docs/developers/apiv4/en/futures/
+- Gate API v4 Futures — public contract metadata including `quanto_multiplier`, order-size units and public maker/taker schedule: https://www.gate.com/docs/developers/apiv4/en/futures/
+- Gate API v4 Futures — public historical funding-rate endpoint: https://www.gate.com/docs/developers/apiv4/en/futures/
 - Gate API v4 Futures — contract maker/taker rates and authenticated `GET /futures/{settle}/fee`: https://www.gate.com/docs/developers/apiv4/en/futures/
 - Gate Help Center — maker/taker distinction and position-value fee calculation: https://www.gate.com/help/futures/futures-logic/22079/futures-trading-fee-calculation
 - Existing HES Tabdeal public depth estimator and capture remain the reusable implementation for the Tabdeal product only; they are not silently generalized to Gate.io.
