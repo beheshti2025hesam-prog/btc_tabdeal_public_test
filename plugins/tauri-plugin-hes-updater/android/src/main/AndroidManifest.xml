@@ -8,5 +8,13 @@
             android:name="app.tauri.hes_updater.UpdateInstallStatusReceiver"
             android:enabled="true"
             android:exported="false" />
+        <receiver
+            android:name="app.tauri.hes_updater.HesUpdaterDownloadCompleteReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.DOWNLOAD_COMPLETE" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>
