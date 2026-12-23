@@ -26,14 +26,45 @@ The source report records `REGIME_OR_WARMUP` as the largest funnel reason in all
 | RANGE-VOLUME-PROFILE-01 | 4,751 | 1,669 |
 | **Total** | **16,040** | **5,364** |
 
-Combined `REGIME_OR_WARMUP` count: **21,404**. This is a combined reason code; it does not prove that all these rows are warmup failures. The next analyzer must decompose warmup, insufficient-data, disallowed regime, transition regime, and any other underlying cause from the original journals/evaluator. Do not relax filters based on this aggregate.
+Combined `REGIME_OR_WARMUP` count: **21,404**. The combined label initially looks like a warmup bottleneck, but direct inspection of all six original journals decomposes it much more precisely.
 
-Other recorded dominant family-specific filters include:
-- BULL: `COMPRESSION_NOT_LOW`, `QUOTE_VOLUME_NOT_CONFIRMED`, `NO_BREAKOUT`.
-- BEAR: `COMPRESSION_NOT_LOW`, `QUOTE_VOLUME_NOT_CONFIRMED`, `NO_BREAKDOWN`.
-- RANGE: `NO_VALUE_AREA_REENTRY`, plus `ENTRY_GAP_THROUGH_TARGET` and overlap exclusions.
+### Decomposition by the recorded market regime
+The source report's 8,766-candle regime totals are:
+- BULL: 1,553
+- BEAR: 1,001
+- RANGE: 2,346
+- TRANSITION: 3,812
+- INSUFFICIENT_DATA: 54
 
-The persisted SDE event type counts show 133 SIGNAL events and 119 ENTRY / 119 RESOLVED events across the three hypotheses. These are historical research events, not live/paper outcomes and not a claim of executable edge.
+For each strategy family, the journal marks every non-target regime (including TRANSITION and INSUFFICIENT_DATA) as `REGIME_OR_WARMUP`. The exact arithmetic is:
+- BULL family: 7,213 out-of-family / transition / insufficient-data rows + 6 rows already labelled BULL but still assigned `REGIME_OR_WARMUP` = 7,219.
+- BEAR family: 7,765 out-of-family / transition / insufficient-data rows = 7,765.
+- RANGE family: 6,420 out-of-family / transition / insufficient-data rows = 6,420.
+- Total: 7,213 + 6 + 7,765 + 6,420 = **21,404**.
+
+Therefore **21,398 of the 21,404 records are explained by regime mismatch, TRANSITION, or INSUFFICIENT_DATA**. Only six records are in the BULL target regime while carrying the combined reason; they occur on six consecutive 4h bars in the 2021 development run. The event schema does not expose a distinct warmup subreason, so those six must be traced to evaluator logic before calling them confirmed warmup failures.
+
+This changes the diagnosis: the dominant count is not evidence that the system is stuck warming up. It is predominantly the expected cost of running three regime-specific hypotheses over all market regimes while excluding non-target regimes. Do not relax regime filters to increase the raw candidate count.
+
+### Filters inside each target regime
+Direct row-level inspection of the six journals gives the following target-regime breakdown:
+| Target family/regime | Target-regime rows | Recorded next-stage reasons |
+|---|---:|---|
+| BULL | 1,553 | 6 combined-reason rows; 1,270 `COMPRESSION_NOT_LOW`; 219 `QUOTE_VOLUME_NOT_CONFIRMED`; 40 `NO_BREAKOUT`; 18 SIGNAL |
+| BEAR | 1,001 | 845 `COMPRESSION_NOT_LOW`; 122 `QUOTE_VOLUME_NOT_CONFIRMED`; 16 `NO_BREAKDOWN`; 18 SIGNAL |
+| RANGE | 2,346 | 2,238 `NO_VALUE_AREA_REENTRY`; 97 SIGNAL; 11 `ENTRY_GAP_THROUGH_TARGET` |
+
+The next research question is now narrower and more useful: within the correctly matched regime, are compression / volume / breakout / value-area requirements calibrated to the hypothesis's intended market structure, and are SIGNAL-to-ENTRY lifecycle losses correctly attributed? This is a diagnostic question, not permission to tune thresholds. The evaluator's current reason code does not prove which filter should change.
+
+Other lifecycle facts from the persisted SDE event stream:
+- SIGNAL: 133
+- ENTRY: 119
+- RESOLVED: 119
+- OVERLAP_EXCLUDED: 14
+- REJECTED: 11
+- NO_TRADE: 26,154
+
+These are historical research events, not live/paper outcomes and not a claim of executable edge. The lifecycle analyzer must use original journal ordering and event hashes; it must not infer one-to-one lifecycle links from aggregate counts.
 
 ## Separate current forward / family-evidence diagnostics
 These are separate cohorts from the 26,550 SDE historical rows:
@@ -43,10 +74,10 @@ These are separate cohorts from the 26,550 SDE historical rows:
 - Strategy-family raw outcome counts (Range 20 wins / 58 losses; Trend 51 wins / 93 losses / 8 timeouts) are not performance-eligible and must not be presented as win rates or accepted edge.
 
 ## Next implementation sequence
-1. Build a read-only SDE funnel analyzer that reads the six immutable source journals and emits exact per-hypothesis/per-split event and reason counts.
-2. Decompose `REGIME_OR_WARMUP` into its actual underlying causes using original event fields and evaluator logic; report missing evidence separately from policy-disallowed regimes.
+1. Build a read-only SDE funnel analyzer that reads the six immutable source journals and emits exact per-hypothesis/per-split event and reason counts, including target-regime versus non-target-regime decomposition.
+2. Trace the six BULL target-regime rows carrying `REGIME_OR_WARMUP` to evaluator warmup logic; keep unknown causes explicit if the evaluator does not expose them.
 3. Reconcile SIGNAL → ENTRY → RESOLVED, overlap, and rejection transitions by stable candidate identity; flag orphaned or mismatched lifecycle events.
-4. Compare BULL / BEAR / RANGE with identical denominators and split boundaries; keep 2024 exploratory separate from 2021–2023 development.
+4. Compare the family-specific filters only inside each hypothesis's target regime, with identical denominators and split boundaries; keep 2024 exploratory separate from 2021–2023 development.
 5. Add deterministic fixtures and tests for each decomposition and lifecycle invariant; verify hashes and the exact 2025 boundary rule.
 6. Only after the read-only analyzer and tests pass, produce a second-stage research report. No parameter tuning, filter relaxation, training, or tournament eligibility changes in this phase.
 
