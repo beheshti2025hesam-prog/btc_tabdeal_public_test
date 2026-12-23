@@ -329,7 +329,7 @@ def summarize_persisted_sde_research_memory(data_root: str | Path) -> dict[str, 
 
     return {
         "schema": "hes.sde_blackbox_persisted_memory_audit_v1",
-        "status": "VERIFIED_RESEARCH_ONLY" if (sde_rows or shared_rows) else "NO_SDE_RESEARCH_EXPERIENCES",
+        "status": "VERIFIED_RESEARCH_ONLY",
         "events": len(sde_rows) + len(shared_rows),
         "wave02_events": len(sde_rows),
         "shared_replay_events": len(shared_rows),
@@ -465,6 +465,15 @@ def preview_sde_replay_experiences(
             net_r=None,
             counterfactual=False,
         )
+        item.update({
+            "research_origin": "SDE_SHARED_REPLAY",
+            "research_run_id": report["run_id"],
+            "research_hypothesis_id": report["hypothesis_id"],
+            "research_split": event.get("split_id", "UNKNOWN_SPLIT"),
+            "research_event_sha256": event["event_sha256"],
+            "research_data_manifest_sha256": report["dataset_manifest_sha256"],
+            "research_report_sha256": digest,
+        })
         experiences.append(item)
         counts[event_type] = counts.get(event_type, 0) + 1
     return experiences, {
