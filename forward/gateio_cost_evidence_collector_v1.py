@@ -466,6 +466,8 @@ def run_scheduled_collection(
             "end_utc": datetime.fromtimestamp(end_epoch, timezone.utc).isoformat(),
             "cadence_seconds": CADENCE_SECONDS,
             "scheduled_slots_per_product": duration_seconds // CADENCE_SECONDS,
+            "required_overall_valid_coverage_fraction": 0.95,
+            "required_per_product_valid_coverage_fraction": 0.90,
             "collection_state": "RUNNING",
             "execution_enabled": False,
             "orders_placed": False,
@@ -527,13 +529,34 @@ def run_scheduled_collection(
 
 
 def audit_journal(root: Path = DEFAULT_ROOT) -> dict[str, Any]:
-    """Verify event hash links and every retained raw-response digest."""
+    """Verify hash integrity and independently report scheduled time coverage."""
     journal = root / "scheduled_journal.jsonl"
     if not journal.exists():
-        return {"status": "MISSING", "events": 0, "errors": ["JOURNAL_MISSING"]}
+        return {
+            "status": "MISSING",
+            "coverage_status": "NOT_STARTED",
+            "events": 0,
+            "errors": ["JOURNAL_MISSING"],
+        }
+
     previous: str | None = None
     errors: list[str] = []
     count = 0
+    seen_slots: dict[str, set[str]] = {
+        product: set() for product in PRODUCTS
+    }
+    quality: dict[str, dict[str, int]] = {
+        product: {
+            "valid_timestamped_observations": 0,
+            "observed_but_stale_timestamp": 0,
+            "observed_but_future_timestamp": 0,
+            "fetch_failed": 0,
+            "invalid_source_payload": 0,
+            "missed_slots": 0,
+        }
+        for product in PRODUCTS
+    }
+
     with journal.open("r", encoding="utf-8") as handle:
         for line_number, line in enumerate(handle, start=1):
             if not line.strip():
@@ -549,22 +572,123 @@ def audit_journal(root: Path = DEFAULT_ROOT) -> dict[str, Any]:
                     errors.append(f"LINE_{line_number}_CHAIN_PREDECESSOR_MISMATCH")
                 if stored_hash != _sha256(_canonical_bytes(body)):
                     errors.append(f"LINE_{line_number}_EVENT_HASH_MISMATCH")
+                if event.get("execution_enabled") is not False:
+                    errors.append(f"LINE_{line_number}_EXECUTION_FLAG_NOT_FALSE")
+                if event.get("orders_placed") is not False:
+                    errors.append(f"LINE_{line_number}_ORDER_FLAG_NOT_FALSE")
+
+                product = event.get("product")
+                if product in PRODUCTS:
+                    slot_id = event.get("slot_id")
+                    if isinstance(slot_id, str):
+                        if slot_id in seen_slots[product]:
+                            errors.append(f"LINE_{line_number}_DUPLICATE_SLOT")
+                        seen_slots[product].add(slot_id)
+                    status = event.get("observation_status")
+                    metrics = event.get("metrics")
+                    metrics = metrics if isinstance(metrics, Mapping) else {}
+                    if status == "OBSERVED_PUBLIC_BOOK_SNAPSHOT":
+                        timestamp_status = metrics.get("exchange_timestamp_status")
+                        if timestamp_status == "WITHIN_CLOCK_TOLERANCE":
+                            quality[product]["valid_timestamped_observations"] += 1
+                        elif timestamp_status == "EXCHANGE_TIMESTAMP_STALE":
+                            quality[product]["observed_but_stale_timestamp"] += 1
+                        elif timestamp_status == "EXCHANGE_TIMESTAMP_IN_FUTURE":
+                            quality[product]["observed_but_future_timestamp"] += 1
+                    elif status == "FETCH_FAILED":
+                        quality[product]["fetch_failed"] += 1
+                    elif status == "INVALID_SOURCE_PAYLOAD":
+                        quality[product]["invalid_source_payload"] += 1
+                    elif status == "MISSED_PROCESS_GAP_NOT_BACKFILLED":
+                        quality[product]["missed_slots"] += 1
+                elif event.get("slot_id") is not None:
+                    errors.append(f"LINE_{line_number}_PRODUCT_SCOPE_INVALID")
+
                 raw_path = event.get("raw_response_path")
                 raw_hash = event.get("raw_response_sha256")
                 if raw_path:
-                    target = root / raw_path
-                    if not target.is_file() or _sha256(target.read_bytes()) != raw_hash:
-                        errors.append(f"LINE_{line_number}_RAW_HASH_MISMATCH")
+                    target = (root / raw_path).resolve()
+                    try:
+                        target.relative_to(root.resolve())
+                    except ValueError:
+                        errors.append(f"LINE_{line_number}_RAW_PATH_ESCAPES_ROOT")
+                    else:
+                        if not target.is_file() or _sha256(target.read_bytes()) != raw_hash:
+                            errors.append(f"LINE_{line_number}_RAW_HASH_MISMATCH")
                 previous = stored_hash
             except Exception:
                 errors.append(f"LINE_{line_number}_UNREADABLE")
+
+    coverage_status = "NOT_STARTED"
+    coverage: dict[str, Any] = {}
+    run_manifest_path = root / "run_manifest.json"
+    if run_manifest_path.exists():
+        try:
+            run_manifest = json.loads(run_manifest_path.read_text(encoding="utf-8"))
+            start_epoch = int(run_manifest["start_epoch"])
+            end_epoch = int(run_manifest["end_epoch"])
+            if end_epoch <= start_epoch or (end_epoch - start_epoch) % CADENCE_SECONDS:
+                raise ValueError("invalid_scheduled_window")
+            expected_per_product = (end_epoch - start_epoch) // CADENCE_SECONDS
+            total_expected = expected_per_product * len(PRODUCTS)
+            total_valid = 0
+            total_recorded = 0
+            all_recorded = True
+            all_product_coverage_met = True
+            for product in PRODUCTS:
+                expected_ids = {
+                    _sha256(f"{product}|BTC_USDT|{slot}".encode())
+                    for slot in range(start_epoch, end_epoch, CADENCE_SECONDS)
+                }
+                recorded_ids = seen_slots[product] & expected_ids
+                missing = expected_per_product - len(recorded_ids)
+                valid = quality[product]["valid_timestamped_observations"]
+                valid_fraction = valid / expected_per_product if expected_per_product else 0.0
+                schedule_fraction = len(recorded_ids) / expected_per_product if expected_per_product else 0.0
+                total_valid += valid
+                total_recorded += len(recorded_ids)
+                all_recorded = all_recorded and missing == 0
+                all_product_coverage_met = all_product_coverage_met and valid_fraction >= 0.90
+                coverage[product] = {
+                    **quality[product],
+                    "expected_slots": expected_per_product,
+                    "recorded_slots": len(recorded_ids),
+                    "missing_slots": missing,
+                    "scheduled_slot_coverage_fraction": round(schedule_fraction, 6),
+                    "valid_observation_coverage_fraction": round(valid_fraction, 6),
+                }
+            overall_valid_fraction = total_valid / total_expected if total_expected else 0.0
+            overall_schedule_fraction = total_recorded / total_expected if total_expected else 0.0
+            if run_manifest.get("collection_state") == "RUN_COMPLETED":
+                coverage_status = (
+                    "COMPLETE"
+                    if all_recorded and overall_valid_fraction >= 0.95 and all_product_coverage_met
+                    else "INSUFFICIENT"
+                )
+            else:
+                coverage_status = "IN_PROGRESS"
+            coverage["_overall"] = {
+                "expected_slots": total_expected,
+                "recorded_slots": total_recorded,
+                "valid_timestamped_observations": total_valid,
+                "scheduled_slot_coverage_fraction": round(overall_schedule_fraction, 6),
+                "valid_observation_coverage_fraction": round(overall_valid_fraction, 6),
+                "required_overall_valid_coverage_fraction": 0.95,
+                "required_per_product_valid_coverage_fraction": 0.90,
+                "collection_state": run_manifest.get("collection_state"),
+            }
+        except Exception:
+            errors.append("RUN_MANIFEST_INVALID")
+            coverage_status = "INVALID_MANIFEST"
+
     return {
         "status": "PASS" if not errors else "FAIL",
+        "coverage_status": coverage_status,
         "events": count,
         "last_event_sha256": previous,
+        "coverage": coverage,
         "errors": errors,
     }
-
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
