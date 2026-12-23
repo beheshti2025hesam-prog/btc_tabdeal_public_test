@@ -87,3 +87,18 @@ def test_internal_discoveries_flow_through_same_queue_contract(tmp_path):
 
 def test_identical_intake_is_content_address_deterministic():
     assert freeze_intake(BASE)["hypothesis_sha256"] == freeze_intake(BASE)["hypothesis_sha256"]
+
+
+def test_invalid_discovery_batch_does_not_partially_enqueue(tmp_path):
+    queue = HashChainQueue(tmp_path / "atomic-batch.jsonl")
+    discoveries = [
+        {"hypothesis_id": "GOOD-1", "definition": {"family_id": "range", "value": 0.3}},
+        {"hypothesis_id": "", "definition": {"family_id": "range", "value": 0.4}},
+    ]
+    with pytest.raises(ValueError, match="RECORD_INCOMPLETE"):
+        ingest_discovered_hypotheses(
+            queue, discoveries, intake_source="AUTO_MARKET",
+            adapter_id="blackbox_range_v2", source_hashes={"discovery": "f" * 64},
+            multiple_testing_family="range-discovery",
+        )
+    assert queue.read() == []
