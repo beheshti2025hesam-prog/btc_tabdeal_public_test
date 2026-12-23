@@ -7,6 +7,7 @@ from research.historical_hypothesis_replay_v1 import _event_chain, canonical_sha
 from forward.sde_blackbox_experience_bridge_v1 import (
     append_sde_replay_experiences,
     preview_sde_replay_experiences,
+    summarize_persisted_sde_research_memory,
 )
 
 
@@ -81,6 +82,11 @@ def test_replay_append_is_explicit_idempotent_and_non_promoting(tmp_path):
     assert len(rows) == 2
     assert all(row["training_eligible"] is False for row in rows)
     assert all(row["experience_type"] == "FAMILY_RESEARCH" for row in rows)
+    assert all(row["research_origin"] == "SDE_SHARED_REPLAY" for row in rows)
+    audit = summarize_persisted_sde_research_memory(tmp_path)
+    assert audit["shared_replay_events"] == 2
+    assert audit["shared_replay_runs"] == 1
+    assert audit["training_eligible"] == 0
 
 
 def test_replay_preview_rejects_hash_chain_tampering(tmp_path):
