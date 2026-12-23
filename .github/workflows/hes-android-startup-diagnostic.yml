@@ -49,6 +49,8 @@ jobs:
           if ! grep -Fxq -- '-dontwarn sun.security.x509.X509Key' "$RULES"; then
             printf '\n# EdDSA provider references this JDK-internal type optionally on Android.\n-dontwarn sun.security.x509.X509Key\n' >> "$RULES"
           fi
+      - name: Install icon rendering dependencies
+        run: sudo apt-get update && sudo apt-get install -y librsvg2-bin python3-pil
       - name: Generate application icons
         working-directory: apps/hes-client
         run: tauri icon assets/hes-app-icon.svg
