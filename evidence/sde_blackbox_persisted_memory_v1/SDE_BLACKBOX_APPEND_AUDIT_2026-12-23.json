@@ -1,0 +1,144 @@
+{
+  "schema": "hes.sde_blackbox_persisted_memory_audit_v1",
+  "recorded_on": "2026-12-23",
+  "status": "PERSISTED_VERIFIED_RESEARCH_ONLY",
+  "repository": "beheshti2025hesam-prog/btc_tabdeal_public_test",
+  "bridge_pr": 737,
+  "bridge_code_head_at_append": "611f49ecdee1feaf321ced4716745e14e2e86de6",
+  "source_pr": 741,
+  "source_code_head": "d3d60269a2a64bcdc4da1d952a63fa6fe620efd0",
+  "source_report": {
+    "path": "evidence/sde_wave02_v2_run_20261223/SDE_WAVE_02_RESULTS_2021_2024_V2.json",
+    "sha256": "f334a03c2a8e874975ee97dd626b268fd4337168cd1b945874b296dacb4c9425",
+    "rows_2021_2024": 8766,
+    "rows_2025_read": false,
+    "final_2025_authorized": false,
+    "costs_unverified": true
+  },
+  "destination": "data/forward/blackbox_experience_memory_v1.jsonl",
+  "operation": {
+    "method": "append_and_seal_experience_events",
+    "appended": 26550,
+    "exact_replays_on_first_append": 0,
+    "idempotency_replay_appended": 0,
+    "idempotency_replay_exact_replays": 26550,
+    "terminal_run_completed_records_excluded": 6,
+    "source_journals_verified": 6
+  },
+  "source_journals": [
+    {
+      "split": "development_2021_2023",
+      "hypothesis_id": "BULL-VOLATILITY-01",
+      "market_events": 6592,
+      "sha256": "d15f277a688a8c7abfc6a59beb92883615f48c3ff32c1961e469676cf5beefd0",
+      "global_run_sequence": 1
+    },
+    {
+      "split": "exploratory_2024",
+      "hypothesis_id": "BULL-VOLATILITY-01",
+      "market_events": 2207,
+      "sha256": "e93b59936798ea2065f87d83b469c42bd53b584c4b6bdc7cfba9d70452d215c1",
+      "global_run_sequence": 2
+    },
+    {
+      "split": "development_2021_2023",
+      "hypothesis_id": "BEAR-VOLATILITY-01",
+      "market_events": 6600,
+      "sha256": "4246ed08cac7ff6a1c4f436fdf2e887af582f87029b3c537abba665d3ad32e50",
+      "global_run_sequence": 3
+    },
+    {
+      "split": "exploratory_2024",
+      "hypothesis_id": "BEAR-VOLATILITY-01",
+      "market_events": 2202,
+      "sha256": "3ac90c082c59522dc3bfcabb1a56e257425c7c9ba770822df99679b871842625",
+      "global_run_sequence": 4
+    },
+    {
+      "split": "development_2021_2023",
+      "hypothesis_id": "RANGE-VOLUME-PROFILE-01",
+      "market_events": 6725,
+      "sha256": "22428fd358726d668f277d6cd254cc11aae0975895f057736203282076304c4a",
+      "global_run_sequence": 5
+    },
+    {
+      "split": "exploratory_2024",
+      "hypothesis_id": "RANGE-VOLUME-PROFILE-01",
+      "market_events": 2224,
+      "sha256": "59e26ce16fc945e0ba00b137bce91bf565b4d1e6d81682f8cbf72c6a5eb2284a",
+      "global_run_sequence": 6
+    }
+  ],
+  "persisted_audit": {
+    "status": "VERIFIED_RESEARCH_ONLY",
+    "sde_events": 26550,
+    "split_counts": {
+      "development_2021_2023": 19917,
+      "exploratory_2024": 6633
+    },
+    "hypothesis_counts": {
+      "BULL-VOLATILITY-01": 8799,
+      "BEAR-VOLATILITY-01": 8802,
+      "RANGE-VOLUME-PROFILE-01": 8949
+    },
+    "training_eligible": 0,
+    "research_eligible": 0,
+    "decision_authority": false,
+    "paper_activation": false,
+    "execution_enabled": false,
+    "orders_placed": false,
+    "consumed_by_canonical_training_stream": false
+  },
+  "logical_memory_audit": {
+    "records_after_append": 71474,
+    "unique_event_ids": 71474,
+    "sde_records_in_canonical_collector": 0,
+    "canonical_collector_events": 44464,
+    "hot_file_bytes_after_seal": 9033,
+    "new_segment": "segment-00000002-040eb05e779e-b89340f5.jsonl.zst",
+    "new_segment_records": 36289,
+    "new_segment_compressed_sha256": "47dc4d9445fdea612890236cdec11c942da0d5de480031205ef7daf731545018",
+    "segment_manifest_sha256": "74db32cc59c7988abc3bc513462ba1ab88e9b4ecda5589df927a7c2e9cbd08f0"
+  },
+  "eligibility_contract": {
+    "experience_type": "FAMILY_RESEARCH",
+    "research_eligible": false,
+    "training_eligible": false,
+    "matured": false,
+    "provenance_complete": false,
+    "costs_verified": false,
+    "net_r": null,
+    "outcome_class": null,
+    "counterfactual": false
+  },
+  "boundary_note": {
+    "count": 3,
+    "event_type": "NO_TRADE",
+    "split": "exploratory_2024",
+    "observed_at": "2025-01-01T00:00:00+00:00",
+    "signal_time_unix": 1735689600,
+    "regime_decision_time_unix": 1735689600,
+    "rows_2025_read": false,
+    "review_required_before_future_time_boundary_reinterpretation": true
+  },
+  "blackbox_readiness_after_append": {
+    "status": "RESEARCH_FOUNDATION_READY_BRAIN_TRAINING_BLOCKED",
+    "decision": "NO_TRADE",
+    "signal_candidates": 0,
+    "hypothesis_candidates_used_for_training": false,
+    "blocking_reasons": [
+      "INSUFFICIENT_GATE_APPROVED_MATURED_TRADE_OUTCOMES",
+      "NO_GATE_APPROVED_STRATEGY_CANDIDATES"
+    ]
+  },
+  "scope": {
+    "no_main_merge": true,
+    "no_deployment": true,
+    "no_service_restart": true,
+    "no_training_run": true,
+    "no_tournament_run": true,
+    "no_policy_mutation": true,
+    "no_paper_or_live_activation": true,
+    "no_orders": true
+  }
+}
