@@ -3,7 +3,6 @@ Manual and automatic ideas share one intake/queue contract. This module freezes
 hypotheses, creates bounded variants, journals lifecycle events and gates evidence.
 """
 from __future__ import annotations
-from datetime import datetime, timezone
 import fcntl, hashlib, itertools, json, math, os
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -46,7 +45,7 @@ def freeze_intake(record: Mapping[str, Any]) -> dict[str, Any]:
       "intake_source": source, "source_system": str(record.get("source_system", source)), "adapter_id": adapter,
       "definition": dict(definition), "source_hashes": dict(sorted(hashes.items())), "parent_hypothesis_sha256": parent,
       "multiple_testing_family": str(record.get("multiple_testing_family") or hid.split("-")[0]),
-      "created_at_utc": str(record.get("created_at_utc") or datetime.now(timezone.utc).isoformat()), **RESEARCH_AUTHORITY}
+      "created_at_utc": record.get("created_at_utc"), **RESEARCH_AUTHORITY}
     body["hypothesis_sha256"] = canonical_sha256(body)
     body["preregistration_sha256"] = canonical_sha256({"hypothesis_sha256": body["hypothesis_sha256"],
       "source_hashes": body["source_hashes"], "multiple_testing_family": body["multiple_testing_family"]})
