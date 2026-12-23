@@ -86,8 +86,11 @@ def audit_ledger(path: Path):
     if not holdout_sealed:
         errors.append("2025 holdout access marker detected")
     passed = hash_chain_valid and run_completed and count_match and anchor_match and counts_match and chronology_verified and holdout_sealed
+    completion_metadata = {key: completion.get(key) for key in (
+        "hypothesis_id", "split", "regime_execution_order", "regime_execution_rank",
+        "split_execution_order", "split_execution_rank", "global_run_sequence")}
     return {"passed": passed, "events": len(events), "market_events": len(market_events),
-            "final_event_sha256": previous, "checks": {
+            "final_event_sha256": previous, "completion_metadata": completion_metadata, "checks": {
                 "hash_chain_valid": hash_chain_valid, "run_completed": run_completed,
                 "completed_event_count_matches": count_match, "completion_hash_anchor_matches": anchor_match,
                 "event_type_counts_match": counts_match, "chronology_verified": chronology_verified,
@@ -100,6 +103,28 @@ def audit_directory(directory: Path):
     reports = {}
     for name in sorted(EXPECTED & actual):
         reports[name] = audit_ledger(directory / name)
+    expected_regimes = ["BULL-VOLATILITY-01", "BEAR-VOLATILITY-01", "RANGE-VOLUME-PROFILE-01"]
+    expected_splits = ["development_2021_2023", "exploratory_2024"]
+    sequence_errors = {}
+    for regime_rank, hypothesis in enumerate(expected_regimes, 1):
+        for split_rank, split in enumerate(expected_splits, 1):
+            name = f"{split}__{hypothesis}__journal_v2.jsonl"
+            report = reports.get(name)
+            if report is None:
+                continue
+            meta = report["completion_metadata"]
+            expected_sequence = (regime_rank - 1) * len(expected_splits) + split_rank
+            valid = (meta.get("hypothesis_id") == hypothesis and meta.get("split") == split
+                and meta.get("regime_execution_order") == expected_regimes
+                and meta.get("regime_execution_rank") == regime_rank
+                and meta.get("split_execution_order") == expected_splits
+                and meta.get("split_execution_rank") == split_rank
+                and meta.get("global_run_sequence") == expected_sequence)
+            report["checks"]["regime_sequence_verified"] = valid
+            if not valid:
+                report["passed"] = False
+                report["errors"].append("BULL then BEAR then RANGE global run sequence mismatch")
+                sequence_errors[name] = "BULL then BEAR then RANGE global run sequence mismatch"
     all_passed = not missing and not unexpected and len(reports) == len(EXPECTED) and all(x["passed"] for x in reports.values())
     return {"schema": "hes.sde_wave02_independent_audit.v1",
             "journals_audited": len(reports), "all_passed": all_passed,
