@@ -133,7 +133,7 @@ def download_gateio_orderbook_archive(
         r"/spot/orderbooks/(\d{6})/BTC_USDT-(\d{10})\.csv\.gz",
         parsed.path,
     )
-    if parsed.scheme != "https" or parsed.netloc != "download.gatedata.org" or match is None:
+    if parsed.scheme != "https" or parsed.netloc != "download.gatedata.org" or parsed.query or parsed.fragment or match is None:
         raise CostEvidenceError("ORDERBOOK_ARCHIVE_URL_NOT_ALLOWLISTED")
     try:
         archive_hour = datetime.strptime(match.group(2), "%Y%m%d%H").replace(tzinfo=timezone.utc)
@@ -163,8 +163,13 @@ def download_gateio_orderbook_archive(
                     raise CostEvidenceError("ORDERBOOK_ARCHIVE_TOO_LARGE")
                 chunks.append(chunk)
             raw = b"".join(chunks)
-            if expected_length is not None and len(raw) != int(expected_length):
-                raise CostEvidenceError("ORDERBOOK_ARCHIVE_TRUNCATED")
+            if expected_length is not None:
+                try:
+                    expected_bytes = int(expected_length)
+                except (TypeError, ValueError) as exc:
+                    raise CostEvidenceError("ORDERBOOK_ARCHIVE_CONTENT_LENGTH_INVALID") from exc
+                if len(raw) != expected_bytes:
+                    raise CostEvidenceError("ORDERBOOK_ARCHIVE_TRUNCATED")
     except urllib.error.HTTPError as exc:
         if exc.code == 404:
             raise CostEvidenceError("ORDERBOOK_ARCHIVE_NOT_FOUND") from exc
