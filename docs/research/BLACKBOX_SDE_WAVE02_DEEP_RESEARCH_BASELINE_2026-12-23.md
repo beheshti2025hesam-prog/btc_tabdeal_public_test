@@ -48,7 +48,7 @@ The analyzer independently decomposes the total across all six journals into:
 - INSUFFICIENT_DATA: **162** (54 rows × three family evaluations)
 - Actual target-regime warmup: **6**
 
-The six BULL target-regime rows are confirmed warmup, not merely suspected: their candle indices are **t=54..59**, while `compression_signal()` explicitly returns `REGIME_OR_WARMUP` when `t < 63` (or ATR is unavailable). These six rows are therefore explained by the declared 63-bar warmup condition.
+The six BULL target-regime rows are confirmed warmup, not merely suspected: their candle indices are **t=54..59**, while `compression_signal()` explicitly returns `REGIME_OR_WARMUP` when `t < 63` (or ATR is unavailable). These six rows are therefore explained by the declared 63-bar preliminary guard.
 
 This changes the diagnosis: the dominant count is not evidence that HES is stuck warming up. **Only 6 of 21,404 combined-reason records are true target-regime warmup; the other 21,398 are expected regime mismatch, TRANSITION, or INSUFFICIENT_DATA.** Do not relax regime filters to increase the raw candidate count.
 
@@ -85,6 +85,9 @@ Among bars that passed compression, the current quote-volume / prior-20-bar medi
 
 The component counts overlap and are not additive. The full re-entry condition is a conjunction: a recent cross outside the value area, prior close still outside on the matching side, and current close back inside. The 11 entry-gap rejections occur after the signal condition and explain why 108 raw re-entry conditions become 97 final SIGNAL events. The profile remains a 20-bin candle-volume approximation, not true trade-level volume-at-price, as explicitly disclosed in the preregistration.
 
+**Warmup-index guard discrepancy found during test development**
+The preregistered 55 reference ranges end at indices t-9 through t-63, and each reference range contains eight bars. Therefore the earliest complete reference window starts at t-70; full compression metrics require **t≥70**. The historical evaluator's explicit preliminary guard is only `t<63`, but its subsequent window-length check still rejects t=63..69 as `REGIME_OR_WARMUP`. No target-regime BULL/BEAR rows occur at t=60..69 in this archived dataset, so this discrepancy does not change the six observed warmup rows or the completed Wave 02 outputs. The filter-distribution analyzer uses the mathematically complete t≥70 boundary and tests it explicitly. A future evaluator revision should make the guard explicit at t<70; do not mutate the evaluator version or hashes used by the completed historical run.
+
 Interpretation: compression and volume gates are selective by design, while RANGE re-entry is a rare conjunction by definition. None of these descriptive distributions establish that a filter is too strict or that relaxing it improves net edge. The 2024 split remains exploratory; no threshold sweep, optimization, or outcome-based parameter selection was performed.
 
 ### Candidate lifecycle and identity
@@ -103,7 +106,7 @@ The persisted SDE event types also include 26,154 NO_TRADE events. These are his
 - `scripts/analyze_sde_wave02_opportunity_funnel_v1.py` ran against all six original source journals: **PASS (6/6)**.
 - `scripts/analyze_sde_wave02_filter_distribution_v1.py` reran the frozen evaluator on 8,766 pre-2025 rows: **PASS**; manifest and policy hashes matched.
 - The funnel analyzer recomputed event hashes and previous-hash links, verified terminal RUN_COMPLETED counts and hash anchors, checked chronological ordering, source manifest consistency, disabled execution authority, and the 2025 boundary.
-- All six deterministic funnel-analyzer test functions passed through a standard-library direct harness. The VPS Python environment does not have pytest installed, so this is not reported as a pytest invocation.
+- Ten deterministic test functions passed through a standard-library direct harness (six funnel tests and four filter-distribution tests). The VPS Python environment does not have pytest installed, so this is not reported as a pytest invocation.
 - Exact 2025-01-01 boundary NO_TRADE events were retained; any decision event later than the boundary fails closed.
 - The analyzer surfaced the 11 RANGE REJECTED records as missing-candidate-ID warnings; it did not attempt to reconstruct identifiers.
 
@@ -117,7 +120,8 @@ These are separate cohorts from the 26,550 SDE historical rows:
 ## Next implementation sequence
 1. Compare candidate outcome quality and costs only under the frozen rules, without optimizing thresholds; keep 2024 exploratory separate from 2021–2023 development.
 2. Review a proposal-identity field for pre-candidate REJECTED events as a separate schema change; do not backfill fabricated IDs into existing journals.
-3. Produce a second-stage research report after these source-level questions are resolved. No parameter tuning, filter relaxation, training, or tournament eligibility changes in this phase.
+3. Make the compression warmup guard explicit at t<70 in a future evaluator revision with a new evaluator hash; preserve the historical Wave 02 source and evidence unchanged.
+4. Produce a second-stage research report after these source-level questions are resolved. No parameter tuning, filter relaxation, training, or tournament eligibility changes in this phase.
 
 ## Operational guardrails
 - 2025 remains sealed; do not read it.
