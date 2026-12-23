@@ -377,6 +377,6 @@ def main():
  print(json.dumps({"result_file":str(out_json),"regime_counts":dict(regime_counts),
   "rows":len(rows),"splits":{s:{h:{"candidates":x["candidate_count"],
   "primary":x["results"]["32bps_primary_unverified"],"ledger_events":x["ledger"]["events"],
-  "ledger_verified":x["ledger_verified"]} for h,x in v.items()} for s,v in results["splits"].items()},
+  "ledger_verified":x["ledger_verified"],"event_order_verified":x["event_order_verified"],"run_completed":x["run_completed"]} for h,x in v.items()} for s,v in results["splits"].items()},
   "strategy_acceptance":results["strategy_acceptance"],"rows_2025_read":False},indent=2,allow_nan=False))
 if __name__=="__main__": main()
