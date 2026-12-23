@@ -2,6 +2,7 @@ from __future__ import annotations
 import json
 import pytest
 from research.sde_strategy_research_cycle_v1 import HashChainQueue, blackbox_research_packet, build_shared_replay_hypothesis, enqueue_hypothesis, freeze_intake, generate_bounded_variants, ingest_discovered_hypotheses, run_queued_hypotheses, score_research_evidence
+from research.blackbox_range_replay_adapter_v1 import _motif_matches
 H = "a"*64
 BASE = {"hypothesis_id":"SDE-RANGE-001","hypothesis_version":"1","intake_source":"MANUAL","adapter_id":"sde_wave02_v2","definition":{"family_id":"range","threshold":0.5},"source_hashes":{"dataset":H,"strategy":"b"*64}}
 
@@ -37,13 +38,35 @@ def test_optimizer_rejects_sde_parameters_the_adapter_does_not_consume():
         generate_bounded_variants(parent, {"threshold": [0.4, 0.6]})
 
 
-def test_optimizer_rejects_indicator_variants_until_native_adapter_exists():
+def test_indicator_intake_is_rejected_until_native_replay_adapter_exists():
+    with pytest.raises(ValueError, match="ADAPTER_INVALID"):
+        freeze_intake({
+            **BASE, "adapter_id": "blackbox_indicator_v1",
+            "definition": {"indicator": "rsi", "threshold": 50.0},
+        })
+
+
+def test_each_range_variant_axis_changes_the_frozen_motif_predicate():
+    base_definition = {
+        "regime": "RANGE", "feature": "choppiness_14",
+        "operator": "gte", "value": 58.0, "bucket": "Q4",
+        "quantile_cutoffs_frozen_on_discovery_window": [40.0, 50.0, 60.0],
+    }
     parent = freeze_intake({
-        **BASE, "adapter_id": "blackbox_indicator_v1",
-        "definition": {"indicator": "rsi", "threshold": 50.0},
+        **BASE, "adapter_id": "blackbox_range_v2", "definition": base_definition,
     })
-    with pytest.raises(ValueError, match="NOT_CONSUMED_BY_ADAPTER"):
-        generate_bounded_variants(parent, {"threshold": [45.0, 55.0]})
+    features = {"choppiness_14": 61.0, "range_width_atr": 3.0}
+
+    def variant_for(key, value):
+        return generate_bounded_variants(parent, {key: [value]})[0]["definition"]
+
+    assert _motif_matches(features, base_definition, "RANGE")
+    assert not _motif_matches(features, variant_for("regime", "NO_TRADE"), "RANGE")
+    assert not _motif_matches(features, variant_for("feature", "range_width_atr"), "RANGE")
+    assert not _motif_matches(features, variant_for("bucket", "Q3"), "RANGE")
+    assert not _motif_matches(features, variant_for("operator", "lte"), "RANGE")
+    assert not _motif_matches(features, variant_for("value", 62.0), "RANGE")
+    assert parent["definition"] == base_definition
 
 def test_optimizer_cannot_add_unknown_parameter():
     with pytest.raises(ValueError,match="NOT_IN_DEFINITION"): generate_bounded_variants(freeze_intake(BASE),{"unknown":[1]})
