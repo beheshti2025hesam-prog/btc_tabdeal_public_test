@@ -379,3 +379,18 @@ All five workflows for code/test head `35d33627a05b6115d72c542574503876c5d8374c`
 The SDE Wave02 adapter and shared research runner now bind the exact eligible 4h decision selection to a content-addressed evaluation manifest and run-scoped occurrence IDs. Ordinals are assigned before downstream signal/regime/candidate/outcome filtering. Every emitted event for a decision carries its candle ID, ordinal, occurrence key and selection-manifest hash. The runner enforces full ordered coverage, 4h timeframe, contiguous ordinals, unique keys and a single manifest hash per split; report stores the manifest hash and selected-row count. Exact code/test head `8b582efd6b7067d2cf78760bd5bc3dae94208934` passed 51 replay-contract tests, 47 Journal validator tests, full repository (2,294 passed / 1 skipped / 113 subtests), Dashboard Single Path and Browser Render Smoke.
 
 This completes the SDE-specific selection/occurrence-identity slice only. Range wiring, canonical Journal writer integration, structural opportunity IDs and later statistical/tournament stages remain separate work. PR #739 remains Draft/Open/Unmerged; no deployment/activation; 2025 remains sealed.
+
+
+### Permanent architecture rule — bounded storage, evidence preservation and dashboard visibility (2026-12-23)
+
+**Priority: P1 operational safety / storage governance.** This rule applies to SDE and, where relevant, all HES research workers and evidence-producing subsystems.
+
+- SDE append-only queue limits: 64 MiB total, 100,000 events, 256 KiB/event. Refuse new writes below 512 MiB filesystem-free reserve.
+- Historical replay dispatch must not start a new run below 2 GiB free disk. Replay output root maximum: 1 GiB. Maximum emitted events per replay: 250,000.
+- All limits fail closed with explicit, observable reason codes. Never silently truncate, compact, overwrite or automatically delete immutable research evidence, journals, replay outputs or provenance.
+- Avoid storage multiplication: do not persist duplicate raw market datasets, unnecessary downloaded archives, per-run Python environments, copied source trees or redundant result payloads. Prefer references, hashes and compact summaries where sufficient; preserve the authoritative evidence and reproducibility contract.
+- Dashboard requirements: expose filesystem capacity/free bytes and utilization; SDE queue bytes/event count; replay-output bytes/run count; growth rate and recent trend; active quota thresholds; last quota-stop timestamp/reason; and clear warning/critical states. Distinguish host-wide disk pressure from SDE-owned consumption. Do not imply the dashboard widget is implemented until separately built and tested.
+- Archive/cleanup is a separate governed operation: require explicit operator approval, verified content hashes, an auditable manifest and a recoverability check. No automatic retention expiry for immutable evidence.
+- Roadmap sequence: (1) enforce quotas in writers/dispatchers, (2) add dashboard telemetry/alerts, (3) validate behavior under low-disk and quota-exhaustion tests, (4) only then enable recurring workers. Storage pressure must pause research safely, never compromise capital controls or delete evidence.
+
+This policy is a permanent anti-regression constraint and must be carried forward into future SDE, Blackbox, Range/IMR, dashboard and worker changes.
