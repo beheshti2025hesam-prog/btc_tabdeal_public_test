@@ -8,7 +8,7 @@ use tauri::plugin::PluginHandle;
 
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct UpdaterConfig {
+pub struct UpdaterConfig {
     release_host: String,
     manifest_public_key_hex: String,
     trusted_signer_sha256: String,
@@ -37,6 +37,7 @@ fn ensure_local_bootstrap<R: Runtime>(window: &WebviewWindow<R>) -> Result<(), S
 fn start_verified_download<R: Runtime>(
     app: &AppHandle<R>,
     signed_manifest_json: &str,
+    installed_version: &str,
 ) -> Result<serde_json::Value, String> {
     #[cfg(target_os = "android")]
     {
@@ -52,7 +53,7 @@ fn start_verified_download<R: Runtime>(
         let manifest = update::verify_signed_manifest_json(signed_manifest_json, &public_key)
             .map_err(|error| format!("Update manifest verification failed: {error}"))?;
         match manifest.validate(
-            env!("CARGO_PKG_VERSION"),
+            installed_version,
             0,
             "com.hes.tradeagent",
             "arm64-v8a",
@@ -81,7 +82,7 @@ fn start_verified_download<R: Runtime>(
     }
     #[cfg(not(target_os = "android"))]
     {
-        let _ = (app, signed_manifest_json);
+        let _ = (app, signed_manifest_json, installed_version);
         Err("Background APK updates are supported only on Android.".into())
     }
 }
@@ -93,7 +94,24 @@ fn download_update<R: Runtime>(
     signed_manifest_json: String,
 ) -> Result<serde_json::Value, String> {
     ensure_local_bootstrap(&window)?;
-    start_verified_download(&app, &signed_manifest_json)
+    #[cfg(target_os = "android")]
+    {
+        let handle = app.state::<AndroidUpdaterHandle<R>>();
+        let current_status: serde_json::Value = handle
+            .0
+            .run_mobile_plugin("getUpdateStatus", serde_json::json!({}))
+            .map_err(|error| format!("Could not read the installed HES version: {error}"))?;
+        let installed_version = current_status
+            .get("installedVersionName")
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| "Installed HES version name is unavailable.".to_string())?;
+        return start_verified_download(&app, &signed_manifest_json, installed_version);
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, signed_manifest_json);
+        Err("Background APK updates are supported only on Android.".into())
+    }
 }
 
 #[tauri::command]
@@ -132,7 +150,11 @@ fn check_for_update<R: Runtime>(
             .ok_or_else(|| {
                 "The HES release channel returned an invalid manifest envelope.".to_string()
             })?;
-        return start_verified_download(&app, signed_manifest_json);
+        let installed_version = current_status
+            .get("installedVersionName")
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| "Installed HES version name is unavailable.".to_string())?;
+        return start_verified_download(&app, signed_manifest_json, installed_version);
     }
     #[cfg(not(target_os = "android"))]
     {
