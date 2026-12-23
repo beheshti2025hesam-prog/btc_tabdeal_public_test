@@ -10,6 +10,16 @@ from typing import Any, Mapping, Sequence
 SCHEMA = "hes_sde_strategy_research_cycle_v1"
 QUEUE_EVENT_SCHEMA = "hes_sde_research_queue_event_v1"
 ALLOWED_ADAPTERS = frozenset({"sde_wave02_v2", "blackbox_range_v2", "blackbox_indicator_v1"})
+# Only fields read by the corresponding replay adapter may be optimizer axes.
+# SDE Wave02 is a frozen registry (not a parameterized strategy); Indicator has
+# no native replay adapter in this branch yet and therefore exposes no tunables.
+VARIANT_PARAMETER_ALLOWLIST = {
+    "sde_wave02_v2": frozenset(),
+    "blackbox_range_v2": frozenset({
+        "regime", "feature", "bucket", "operator", "value", "evaluation_stride_bars",
+    }),
+    "blackbox_indicator_v1": frozenset(),
+}
 ALLOWED_SOURCES = frozenset({"MANUAL", "AUTO_EXTERNAL", "AUTO_MARKET", "BLACKBOX_FEEDBACK"})
 FORBIDDEN_DEFINITION_KEYS = frozenset({"net_r", "gross_r", "outcome", "win_rate", "profit_factor", "label", "target_label"})
 RESEARCH_AUTHORITY = {"research_only": True, "decision_authority": False, "mother_decision_authority": False,
@@ -102,6 +112,8 @@ def generate_bounded_variants(parent: Mapping[str, Any], parameter_grid: Mapping
         definition = dict(parent["definition"])
         for key, value in zip(keys, combination):
             if key not in definition: raise ValueError("SDE_OPTIMIZER_PARAMETER_NOT_IN_DEFINITION")
+            if key not in VARIANT_PARAMETER_ALLOWLIST.get(parent.get("adapter_id"), frozenset()):
+                raise ValueError("SDE_OPTIMIZER_PARAMETER_NOT_CONSUMED_BY_ADAPTER")
             if isinstance(value, bool) or not isinstance(value, (int, float, str)) or (isinstance(value, float) and not math.isfinite(value)):
                 raise ValueError("SDE_OPTIMIZER_VALUE_INVALID")
             definition[key] = value
