@@ -6,8 +6,8 @@ from research.blackbox_range_replay_adapter_v1 import _motif_matches
 H = "a"*64
 BASE = {"hypothesis_id":"SDE-RANGE-001","hypothesis_version":"1","intake_source":"MANUAL","adapter_id":"sde_wave02_v2","definition":{"family_id":"range","threshold":0.5},"source_hashes":{"dataset":H,"strategy":"b"*64}}
 
-def test_manual_and_auto_share_one_frozen_contract():
-    manual=freeze_intake(BASE); auto=freeze_intake({**BASE,"intake_source":"AUTO_EXTERNAL","hypothesis_id":"AUTO-001"})
+def test_manual_and_internal_auto_share_one_frozen_contract():
+    manual=freeze_intake(BASE); auto=freeze_intake({**BASE,"intake_source":"AUTO_MARKET","hypothesis_id":"AUTO-001"})
     assert manual["status"]==auto["status"]=="PREREGISTERED" and manual["preregistration_sha256"]
     assert manual["research_only"] and not manual["execution_enabled"]
 
