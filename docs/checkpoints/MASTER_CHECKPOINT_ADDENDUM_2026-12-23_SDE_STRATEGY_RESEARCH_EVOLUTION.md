@@ -92,3 +92,34 @@ VPS baseline at the 2026-12-23 inspection: 79 GiB filesystem, 62 GiB used, 13 Gi
 - Every imported event is `FAMILY_RESEARCH`; training/research eligibility stays zero, provenance and costs remain unverified, net R remains null, and no authority flags are raised.
 - Added dedicated tests for preview mapping, explicit append/idempotency, ledger tampering and 2025 timestamp rejection.
 - This closes the missing writer primitive, not the recurring worker. Exact-head CI is pending for this follow-up.
+
+
+## Exact-head verification and adapter parameter contract — 2026-12-23
+
+**Verified code/test head:** `9f382a5307c3bf18abd3ef3d7a8fce8b62d3bc56` on PR #750. The following GitHub Actions runs completed successfully against this exact PR revision:
+- Universal Indicator Engine V1, manual dispatch run #369 (`51405074326`): formula parity/full repository regression, Python compile, DOM/localization/fail-closed smoke, desktop/Persian RTL/mobile browser acceptance, JavaScript syntax and artifact upload all succeeded.
+- Universal Indicator Engine V1, pull-request run #368 (`51400702074`): all steps succeeded.
+- Gate.io Dashboard Full Repository Regression run #3328 (`51400702087`): exact-candidate full repository pytest job succeeded.
+- Native OHLCV Dashboard Single Path run #3581 (`51400702162`): exact-source dashboard/API/frontend acceptance succeeded.
+- Native OHLCV Browser Render Smoke run #3713 (`51400702236`): exact-source desktop/mobile, 15m/1m rendering and Mother locale checks succeeded.
+
+This closes the exact-head CI gate for the current SDE parameter-consumption slice. It is software/contract verification, not evidence of profitable trading or strategy promotion.
+
+### Adapter parameter-consumption truth table
+
+- `sde_wave02_v2`: no optimizer tunables are currently exposed. Its hypothesis identifier is checked against the frozen Wave02 registry; arbitrary definition keys are rejected rather than being presented as effective variants.
+- `blackbox_range_v2`: accepted axes are limited to adapter-consumed fields: `regime`, `feature`, `bucket`, `operator`, `value`, and `evaluation_stride_bars`. Schema validation rejects invalid regimes, features, buckets, operators, and stride types/ranges. Behavioral tests prove each of the five motif axes (`regime`, `feature`, `bucket`, `operator`, `value`) can alter predicate matching against fixed data. Bucket-only legacy motifs retain their prior behavior; when a threshold predicate is also present, bucket narrows the domain and does not shadow operator/value evaluation.
+- `blackbox_indicator_v1`: excluded from SDE replay intake until a real independent replay adapter exists. This does not delete or disable the separate Universal Indicator Engine; it prevents falsely claiming that SDE variants are tested by an adapter that is not present.
+
+## Next implementation stage: trusted external source discovery
+
+The next stage is design and isolated implementation of a bounded, provenance-first source registry and discovery intake. It must not enable an unattended scheduler or external execution. Requirements: explicit source/domain allowlist; source identity and trust tier; licensing/attribution and permitted-fetch policy; freshness and bounded request cadence; canonical URL and content-hash deduplication; immutable compact provenance; extraction/version lineage; untrusted-content isolation; bounded payload/storage; no arbitrary code execution; no copying large source archives; and fail-closed rejection of unknown domains, missing provenance, disallowed licenses, stale material and oversized payloads. External material may generate hypotheses only; all candidates must pass the existing frozen intake/preregistration/replay path. No Mother, Confirmation, Risk Gate, dataset authority, promotion or trading authority changes.
+
+
+## Roadmap status update — exact-head CI closed (2026-12-23)
+
+The manual Universal Indicator Engine V1 run #369 and the PR-triggered run #368 both passed on exact head `9f382a5307c3bf18abd3ef3d7a8fce8b62d3bc56`. The Full Repository Regression, Dashboard Single Path and Browser Render Smoke runs also passed on that exact head. The current schema/adapter-consumption slice is therefore CI-verified. The next priority is trusted external source registry/discovery design and bounded intake; see `docs/research/SDE_TRUSTED_EXTERNAL_SOURCE_DISCOVERY_CHARTER_V1_2026-12-23.md`. This does not authorize recurring scheduling, merge, deployment, dataset expansion, strategy promotion or trading.
+
+### Corrected adapter status
+
+The current adapter contract is now explicit: SDE Wave02 has no optimizer tunables; Range variants are restricted to actual consumed fields and behaviorally tested; Indicator is excluded from SDE replay intake until an independent replay adapter exists. This replaces any older blanket statement that parameter schemas are entirely unwired. The SDE → Blackbox writer primitive exists but is not called by a recurring worker.
