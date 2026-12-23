@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Read-only family learning bridge; reports evidence and gates model training."""
 from __future__ import annotations
-import json, os
+import json, os, sys
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 CODE_ROOT=Path(__file__).resolve().parents[1]
+if str(CODE_ROOT) not in sys.path: sys.path.insert(0,str(CODE_ROOT))
+from forward.sealed_jsonl_segments_v1 import has_sealed_segments, read_jsonl_records
 ROOT=Path(os.environ.get("HES_DATA_ROOT","/opt/hes-trade-agent")).expanduser().resolve()
 JOURNAL=ROOT/"data/forward/indicator_strategy_shadow_journal_v1.jsonl"
 OUTCOMES=ROOT/"data/forward/indicator_strategy_shadow_outcomes_v1.jsonl"
@@ -15,13 +17,12 @@ REPORT=ROOT/"data/forward/indicator_strategy_learning_v1_report.json"
 MIN_RESOLVED_FOR_TRAINING=100
 
 def read(path):
-    if not path.exists(): return []
-    rows=[]
-    for n,line in enumerate(path.read_text().splitlines(),1):
-        if not line.strip(): raise ValueError(f"BLANK_LEDGER_LINE:{path.name}:{n}")
-        item=json.loads(line)
+    # Read the complete logical journal, including verified immutable Zstandard
+    # segments and the current hot tail. This preserves legacy plain-JSONL support.
+    if not path.exists() and not has_sealed_segments(path): return []
+    rows=read_jsonl_records(path)
+    for n,item in enumerate(rows,1):
         if not isinstance(item,dict): raise ValueError(f"INVALID_LEDGER_ROW:{path.name}:{n}")
-        rows.append(item)
     return rows
 
 def build_report(journal_path=JOURNAL, outcomes_path=OUTCOMES, report_path=REPORT,
