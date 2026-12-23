@@ -125,6 +125,39 @@ def test_replay_preview_rejects_unknown_adapter(tmp_path):
         preview_sde_replay_experiences(tmp_path, report, ledger)
 
 
+def test_replay_preview_rejects_dataset_identity_rebinding_without_new_run_id(tmp_path):
+    report, ledger = _replay_fixture(tmp_path)
+    data = json.loads((tmp_path / report).read_text())
+    data["dataset_identity"]["venue"] = "gateio"
+    data.pop("report_sha256")
+    data["report_sha256"] = canonical_sha256(data)
+    (tmp_path / report).write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ValueError, match="SDE_REPLAY_RUN_ID_DATASET_BINDING_MISMATCH"):
+        preview_sde_replay_experiences(tmp_path, report, ledger)
+
+
+def test_replay_preview_rejects_authority_escalation(tmp_path):
+    report, ledger = _replay_fixture(tmp_path)
+    data = json.loads((tmp_path / report).read_text())
+    data["risk_gate_bypass"] = True
+    data.pop("report_sha256")
+    data["report_sha256"] = canonical_sha256(data)
+    (tmp_path / report).write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ValueError, match="SDE_REPLAY_AUTHORITY_FLAGS_INVALID"):
+        preview_sde_replay_experiences(tmp_path, report, ledger)
+
+
+def test_replay_preview_rejects_validation_split_role(tmp_path):
+    report, ledger = _replay_fixture(tmp_path)
+    data = json.loads((tmp_path / report).read_text())
+    data["splits"][0]["role"] = "VALIDATION"
+    data.pop("report_sha256")
+    data["report_sha256"] = canonical_sha256(data)
+    (tmp_path / report).write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ValueError, match="SDE_REPLAY_SPLIT_OUTSIDE_AUTHORIZED_2021_2024"):
+        preview_sde_replay_experiences(tmp_path, report, ledger)
+
+
 def test_replay_preview_rejects_split_touching_2025(tmp_path):
     report, ledger = _replay_fixture(tmp_path)
     data = json.loads((tmp_path / report).read_text())
