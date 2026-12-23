@@ -152,3 +152,45 @@ def test_indicator_journal_auto_seal_refuses_symlink_paths(tmp_path, monkeypatch
     result = paper.seal_indicator_journals_if_needed(max_hot_bytes=1)
     assert result["decisions"]["status"] == "BLOCKED_SYMLINK"
     assert target.read_text() == '{"event_id":"protected"}\n'
+
+
+def test_learning_bridge_reads_sealed_forward_indicator_journals(tmp_path):
+    historical_j = tmp_path / "historical.jsonl"
+    historical_o = tmp_path / "historical_out.jsonl"
+    forward_j = tmp_path / "forward.jsonl"
+    forward_o = tmp_path / "forward_out.jsonl"
+    report = tmp_path / "report.json"
+    historical_j.write_text("")
+    historical_o.write_text("")
+
+    decision = {
+        "event_id": "forward-candidate-sealed-1",
+        "strategy_family_id": "indicator_strategy",
+        "strategy_variant_id": "trend_confirmation",
+        "market_regime": "BULLISH",
+        "research_only": True,
+        "status": "OPENED",
+    }
+    outcome = {
+        "event_id": "forward-outcome-sealed-1",
+        "candidate_event_id": "forward-candidate-sealed-1",
+        "strategy_variant_id": "trend_confirmation",
+        "market_regime": "BULLISH",
+        "direction": "LONG",
+        "research_only": True,
+        "economics_status": "ASSUMPTION_BASED_SPOT_REFERENCE",
+        "net_return_pct_assumption_20bps": 0.2,
+    }
+    decision_writer = paper.ForwardJournalV1(forward_j)
+    outcome_writer = paper.ForwardJournalV1(forward_o)
+    decision_writer.append_event(decision)
+    outcome_writer.append_event(outcome)
+    decision_writer.seal()
+    outcome_writer.seal()
+
+    result = build_report(historical_j, historical_o, report, forward_j, forward_o)
+    assert result["forward_paper"]["decision_records"] == 1
+    assert result["forward_paper"]["outcome_records"] == 1
+    assert result["forward_paper"]["variants"]["trend_confirmation"]["resolved"] == 1
+    assert result["forward_paper"]["training_eligible_labels"] == 0
+    assert result["training_gate"]["eligible_forward_paper_labels"] == 0
