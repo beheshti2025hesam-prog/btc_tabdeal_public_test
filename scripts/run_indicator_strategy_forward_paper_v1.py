@@ -8,6 +8,7 @@ from pathlib import Path
 CODE_ROOT=Path(__file__).resolve().parents[1]
 if str(CODE_ROOT) not in sys.path: sys.path.insert(0,str(CODE_ROOT))
 DATA_ROOT=Path(os.environ.get("HES_DATA_ROOT","/opt/hes-trade-agent")).expanduser().resolve()
+INSTALL_ROOT=Path(os.environ.get("HES_INSTALL_ROOT","/opt/hes-trade-agent")).expanduser().resolve()
 from forward.global_market_data_reader_v1 import load_market_input, read_closed_candles, SOURCE, SYMBOL
 from forward.universal_indicator_engine_v1 import OHLCVBar, build_snapshot
 from forward.indicator_strategy_family_v1 import evaluate_indicator_family, geometry, VARIANTS
@@ -27,6 +28,45 @@ POLL_SECONDS=20
 ACTIVE_LEDGER_MAX_HOT_BYTES = 8 * 1024 * 1024
 
 
+
+def rollback_reader_compatibility(root: Path = INSTALL_ROOT) -> dict:
+    """Require the current rollback release to read sealed journals before any sealing."""
+    pointers = sorted(p for p in root.glob("current-before-*") if p.is_symlink())
+    if len(pointers) != 1:
+        return {
+            "status": "BLOCKED_ROLLBACK_POINTER_MISSING_OR_AMBIGUOUS",
+            "pointer_count": len(pointers),
+        }
+    rollback_root = pointers[0].resolve()
+    required = {
+        "segment_reader": rollback_root / "forward" / "sealed_jsonl_segments_v1.py",
+        "learning_bridge": rollback_root / "scripts" / "run_indicator_strategy_learning_v1.py",
+        "runtime_healthcheck": rollback_root / "scripts" / "ops" / "hes_runtime_healthcheck_v1.py",
+    }
+    missing = [key for key, path in required.items() if not path.is_file()]
+    if missing:
+        return {
+            "status": "BLOCKED_ROLLBACK_READER_INCOMPATIBLE",
+            "pointer": str(pointers[0]),
+            "rollback_release": str(rollback_root),
+            "missing_components": missing,
+        }
+    learning_text = required["learning_bridge"].read_text(encoding="utf-8")
+    health_text = required["runtime_healthcheck"].read_text(encoding="utf-8")
+    compatible = (
+        "sealed_jsonl_segments_v1" in learning_text
+        and "read_jsonl_records" in learning_text
+        and "read_jsonl_records" in health_text
+    )
+    return {
+        "status": "PASS" if compatible else "BLOCKED_ROLLBACK_READER_INCOMPATIBLE",
+        "pointer": str(pointers[0]),
+        "rollback_release": str(rollback_root),
+        "segment_reader_present": True,
+        "learning_bridge_segment_reader": "PASS" if compatible else "FAIL",
+        "runtime_healthcheck_segment_reader": "read_jsonl_records" in health_text,
+    }
+
 def _journal_record_count(path: Path) -> int:
     """Count the complete logical journal, including verified sealed segments."""
     if not path.exists() and not has_sealed_segments(path):
@@ -34,8 +74,11 @@ def _journal_record_count(path: Path) -> int:
     return len(read_jsonl_records(path))
 
 
-def seal_indicator_journals_if_needed(*, max_hot_bytes: int = ACTIVE_LEDGER_MAX_HOT_BYTES) -> dict[str, dict]:
-    """Seal only the two ForwardJournalV1-owned indicator ledgers above a fixed hot-tail limit.
+def seal_indicator_journals_if_needed(
+    *, max_hot_bytes: int = ACTIVE_LEDGER_MAX_HOT_BYTES,
+    rollback_compatibility: dict | None = None,
+) -> dict[str, dict]:
+    """Seal allowlisted indicator ledgers only when the rollback release can read segments.
 
     The shared segment lock is the writer coordination contract. Each new segment
     is round-trip checked by the existing segment writer before its manifest is
@@ -43,6 +86,16 @@ def seal_indicator_journals_if_needed(*, max_hot_bytes: int = ACTIVE_LEDGER_MAX_
     """
     if type(max_hot_bytes) is not int or max_hot_bytes < 1:
         raise ValueError("max_hot_bytes must be a positive integer")
+    rollback = rollback_compatibility or rollback_reader_compatibility()
+    if rollback.get("status") != "PASS":
+        return {
+            label: {
+                "status": "BLOCKED_ROLLBACK_INCOMPATIBLE",
+                "sealed": False,
+                "rollback_compatibility": rollback,
+            }
+            for label in ("decisions", "outcomes")
+        }
     result: dict[str, dict] = {}
     for label, path in (("decisions", DECISIONS), ("outcomes", OUTCOMES)):
         if path.is_symlink():
@@ -308,11 +361,15 @@ def run_once(process_mode="ONE_SHOT"):
     else:
         raise ValueError("STATE_SCHEMA_INVALID")
     _save_state(state)
-    storage_compaction=seal_indicator_journals_if_needed()
+    rollback_compatibility=rollback_reader_compatibility()
+    storage_compaction=seal_indicator_journals_if_needed(
+        rollback_compatibility=rollback_compatibility
+    )
     decisions_count=_journal_record_count(DECISIONS)
     outcomes_count=_journal_record_count(OUTCOMES)
     report={"schema":"hes_indicator_strategy_forward_paper_report_v1","updated_at":utc_now(),
-        "storage_compaction":{"max_hot_bytes":ACTIVE_LEDGER_MAX_HOT_BYTES,"journals":storage_compaction},
+        "storage_compaction":{"max_hot_bytes":ACTIVE_LEDGER_MAX_HOT_BYTES,
+            "rollback_compatibility":rollback_compatibility,"journals":storage_compaction},
         "status":("DAEMON_LOOP_ACTIVE" if process_mode=="DAEMON" else "ONE_SHOT_CURSOR_ADVANCED" if count else "ONE_SHOT_NO_NEW_CLOSED_BAR" if state["processed_1m_bars"] else "BOOTSTRAPPED_WAITING_FOR_NEXT_15M_SIGNAL"),
         "process_mode":process_mode,
         "source":SOURCE,"symbol":SYMBOL,"latest_closed_15m_time":int(frames["15m"][-1]["close_time"]),
