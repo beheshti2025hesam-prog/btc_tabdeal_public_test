@@ -332,6 +332,8 @@ def summarize_persisted_sde_research_memory(data_root: str | Path) -> dict[str, 
             raise ValueError(f"SDE_SHARED_MEMORY_ADAPTER_INVALID:{index}")
         if row.get("research_split") not in ("DEVELOPMENT", "EXPLORATORY"):
             raise ValueError(f"SDE_SHARED_MEMORY_SPLIT_INVALID:{index}")
+        if not isinstance(row.get("research_split_id"), str) or not row["research_split_id"]:
+            raise ValueError(f"SDE_SHARED_MEMORY_SPLIT_ID_INVALID:{index}")
         if row.get("research_event_type") not in (
             "WINDOW_EVALUATED", "NO_TRADE", "REJECTED", "CANDIDATE",
             "ENTRY", "RESOLVED", "CENSORED", "DATA_EXCLUDED",
@@ -502,17 +504,6 @@ def preview_sde_replay_experiences(
             raise ValueError(f"SDE_REPLAY_PROVENANCE_HASH_INVALID:{key}")
     if not report.get("run_id") or not report.get("hypothesis_id"):
         raise ValueError("SDE_REPLAY_RUN_IDENTITY_MISSING")
-    run_material_keys = (
-        "schema", "hypothesis_sha256", "dataset_manifest_sha256", "dataset_identity",
-        "splits", "adapter_id", "split_exit_close_policy", "evaluation_selection_policy",
-    )
-    if any(key not in report for key in run_material_keys):
-        raise ValueError("SDE_REPLAY_RUN_MATERIAL_INCOMPLETE")
-    run_material = {key: report[key] for key in run_material_keys}
-    expected_run_id = "HES-REPLAY-" + canonical_sha256(run_material)[:24]
-    if report.get("run_id") != expected_run_id:
-        raise ValueError("SDE_REPLAY_RUN_ID_DATASET_BINDING_MISMATCH")
-
     digest = report.get("report_sha256")
     body = {key: value for key, value in report.items() if key != "report_sha256"}
     if digest != canonical_sha256(body):
@@ -537,6 +528,17 @@ def preview_sde_replay_experiences(
         ):
             raise ValueError("SDE_REPLAY_SPLIT_OUTSIDE_AUTHORIZED_2021_2024")
         split_by_id[split_id] = split
+
+    run_material_keys = (
+        "schema", "hypothesis_sha256", "dataset_manifest_sha256", "dataset_identity",
+        "splits", "adapter_id", "split_exit_close_policy", "evaluation_selection_policy",
+    )
+    if any(key not in report for key in run_material_keys):
+        raise ValueError("SDE_REPLAY_RUN_MATERIAL_INCOMPLETE")
+    run_material = {key: report[key] for key in run_material_keys}
+    expected_run_id = "HES-REPLAY-" + canonical_sha256(run_material)[:24]
+    if report.get("run_id") != expected_run_id:
+        raise ValueError("SDE_REPLAY_RUN_ID_DATASET_BINDING_MISMATCH")
 
     events = [json.loads(line) for line in ledger_raw.decode("utf-8").splitlines() if line.strip()]
     count, chain_sha = verify_event_chain(events)
