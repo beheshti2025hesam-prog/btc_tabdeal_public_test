@@ -311,7 +311,6 @@ def summarize_persisted_sde_research_memory(data_root: str | Path) -> dict[str, 
         split_counts[row["research_split"]] = split_counts.get(row["research_split"], 0) + 1
         hypothesis_counts[hypothesis] = hypothesis_counts.get(hypothesis, 0) + 1
 
-    return {
     shared_run_ids: set[str] = set()
     for index, row in enumerate(shared_rows, 1):
         if row.get("schema") != "hes_blackbox_experience_event_v1" or row.get("experience_type") != "FAMILY_RESEARCH":
@@ -328,6 +327,7 @@ def summarize_persisted_sde_research_memory(data_root: str | Path) -> dict[str, 
             raise ValueError(f"SDE_SHARED_MEMORY_IDENTITY_INVALID:{index}")
         shared_run_ids.add(row["research_run_id"])
 
+    return {
         "schema": "hes.sde_blackbox_persisted_memory_audit_v1",
         "status": "VERIFIED_RESEARCH_ONLY" if (sde_rows or shared_rows) else "NO_SDE_RESEARCH_EXPERIENCES",
         "events": len(sde_rows) + len(shared_rows),
