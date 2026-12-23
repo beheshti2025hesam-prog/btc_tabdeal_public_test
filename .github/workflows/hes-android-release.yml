@@ -92,17 +92,19 @@ jobs:
           KEYSTORE="$RUNNER_TEMP/hes-android-release.p12"
           KEYSTORE_LIST="$RUNNER_TEMP/hes-android-keystore-list.txt"
           if ! keytool -list -keystore "$KEYSTORE" -storetype PKCS12 -storepass "$ANDROID_KEY_PASSWORD" >"$KEYSTORE_LIST" 2>"$RUNNER_TEMP/hes-android-keytool.err"; then
-            if grep -Eqi 'password was incorrect|keystore was tampered with|failed to decrypt safe contents entry' "$RUNNER_TEMP/hes-android-keytool.err"; then
+            KEYTOOL_DIAG="$RUNNER_TEMP/hes-android-keytool-diagnostic.txt"
+            cat "$KEYSTORE_LIST" "$RUNNER_TEMP/hes-android-keytool.err" > "$KEYTOOL_DIAG"
+            if grep -Eqi 'password was incorrect|keystore was tampered with|failed to decrypt safe contents entry' "$KEYTOOL_DIAG"; then
               echo "::error::PKCS12 password verification failed. Check ANDROID_KEY_PASSWORD against the existing keystore; no secret values were displayed."
-            elif grep -Eqi 'not a valid|keystore format|DerInputStream|toDerInputStream' "$RUNNER_TEMP/hes-android-keytool.err"; then
+            elif grep -Eqi 'not a valid|keystore format|DerInputStream|toDerInputStream|invalid keystore format' "$KEYTOOL_DIAG"; then
               echo "::error::Decoded file is not a readable PKCS12 keystore. Check the original keystore file and its Base64 encoding."
             else
               echo "::error::PKCS12 inspection failed; emitting sanitized keytool diagnostics (no secret values are printed)."
-              if [[ -s "$RUNNER_TEMP/hes-android-keytool.err" ]]; then
-                sed -E 's#(/[^ ]+)+#<path>#g; s#(password|passphrase)[=:][^ ]+#\\1=<redacted>#Ig' "$RUNNER_TEMP/hes-android-keytool.err" | tail -n 12
-              else
-                echo "keytool returned no diagnostic text."
-              fi
+            fi
+            if [[ -s "$KEYTOOL_DIAG" ]]; then
+              sed -E 's#(/[^ ]+)+#<path>#g; s#(password|passphrase)[=:][^ ]+#\\1=<redacted>#Ig' "$KEYTOOL_DIAG" | tail -n 12
+            else
+              echo "keytool returned no diagnostic text."
             fi
             exit 1
           fi
