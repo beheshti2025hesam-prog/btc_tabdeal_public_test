@@ -26,15 +26,9 @@ SIGNING_BLOCK = """
     }
 """
 
-RELEASE_BUILD_TYPE = """
-        getByName("release") {
-            signingConfig = signingConfigs.getByName("release")
-        }
-"""
-
 
 def configure_gradle(source: str) -> str:
-    if 'signingConfigs.getByName("release")' in source:
+    if 'signingConfig = signingConfigs.getByName("release")' in source:
         if 'keyAlias = keystoreProperties["keyAlias"] as String' not in source:
             raise ValueError("Existing Release signing configuration is incomplete")
         return source
@@ -45,10 +39,13 @@ def configure_gradle(source: str) -> str:
         raise ValueError("Generated app/build.gradle.kts lacks android { or buildTypes {")
 
     updated = source[:android_open.end()] + "\n" + SIGNING_BLOCK + source[android_open.end():]
-    build_types = re.search(r"(?m)^\s*buildTypes\s*\{", updated)
-    assert build_types is not None
-    insertion = build_types.end()
-    updated = updated[:insertion] + "\n" + RELEASE_BUILD_TYPE + updated[insertion:]
+    release_block = re.search(r'(?m)^(\s*)getByName\("release"\)\s*\{', updated)
+    if not release_block:
+        raise ValueError('Generated buildTypes block lacks getByName("release")')
+    insertion = release_block.end()
+    indent = release_block.group(1) + "    "
+    signing_line = f'\n{indent}signingConfig = signingConfigs.getByName("release")'
+    updated = updated[:insertion] + signing_line + updated[insertion:]
 
     if "import java.util.Properties" not in updated:
         updated = "import java.util.Properties\nimport java.io.FileInputStream\n" + updated
