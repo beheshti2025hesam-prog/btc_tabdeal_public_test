@@ -2,6 +2,11 @@ name: HES Android signed Release candidate
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feat/hes-android-biometric-lock-v1-20261223
+    paths:
+      - .release-trigger/android-signed-release
 
 permissions:
   contents: read
@@ -12,7 +17,7 @@ concurrency:
 
 jobs:
   android-release:
-    if: github.ref == 'refs/heads/feat/hes-android-biometric-lock-v1-20261223'
+    if: github.ref == 'refs/heads/feat/hes-android-biometric-lock-v1-20261223' && github.actor == 'beheshti2025hesam-prog'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
