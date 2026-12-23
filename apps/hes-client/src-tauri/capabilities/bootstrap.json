@@ -6,6 +6,7 @@
   ],
   "local": true,
   "permissions": [
-    "connect-to-server"
+    "connect-to-server",
+    "hes-updater:default"
   ]
 }
