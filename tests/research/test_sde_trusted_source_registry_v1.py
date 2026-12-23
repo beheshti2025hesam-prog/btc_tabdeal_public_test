@@ -93,6 +93,7 @@ def test_valid_source_returns_compact_hash_bound_provenance():
     ({"url": "http://research.example/papers/range"}, "SCHEME"),
     ({"published_at_utc": "2020-01-01T00:00:00Z"}, "STALE"),
     ({"content_type": "application/octet-stream"}, "CONTENT_TYPE_UNSUPPORTED"),
+    ({"license_evidence_uri": "https://evil.example/papers/license"}, "LICENSE_EVIDENCE_OUT_OF_SCOPE"),
     ({"raw_content": "x" * 5000, "response_bytes": 5000}, "RESPONSE_TOO_LARGE"),
     ({"fetched_at_utc": "2026-12-23T12:00:00"}, "FETCH_TIME_INVALID"),
 ])
