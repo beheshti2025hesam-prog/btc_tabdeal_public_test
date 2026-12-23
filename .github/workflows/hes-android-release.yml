@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: release/hes-android-signed-apk-v1-20261223
+          ref: ${{ github.ref }}
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
           distribution: temurin
@@ -86,8 +86,18 @@ jobs:
             echo "::error::Decoded Android signing keystore is empty."
             exit 1
           fi
-          if ! keytool -list -keystore "$RUNNER_TEMP/hes-android-release.p12" -storetype PKCS12 -storepass "$ANDROID_KEY_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null; then
-            echo "::error::Keystore validation failed. Check the PKCS12 file, ANDROID_KEY_PASSWORD, and ANDROID_KEY_ALIAS in repository secrets."
+          KEYSTORE="$RUNNER_TEMP/hes-android-release.p12"
+          KEYSTORE_LIST="$RUNNER_TEMP/hes-android-keystore-list.txt"
+          if ! keytool -list -keystore "$KEYSTORE" -storetype PKCS12 -storepass "$ANDROID_KEY_PASSWORD" >"$KEYSTORE_LIST" 2>"$RUNNER_TEMP/hes-android-keytool.err"; then
+            echo "::error::PKCS12 could not be opened. Verify the keystore file and ANDROID_KEY_PASSWORD; secret values were not displayed."
+            exit 1
+          fi
+          if ! keytool -list -v -keystore "$KEYSTORE" -storetype PKCS12 -storepass "$ANDROID_KEY_PASSWORD" >"$KEYSTORE_LIST" 2>"$RUNNER_TEMP/hes-android-keytool.err"; then
+            echo "::error::PKCS12 detail inspection failed after the password check."
+            exit 1
+          fi
+          if ! grep -Fq "Alias name: $ANDROID_KEY_ALIAS" "$KEYSTORE_LIST"; then
+            echo "::error::ANDROID_KEY_ALIAS does not match an alias in the validated PKCS12 keystore."
             exit 1
           fi
           echo "Android PKCS12 keystore and alias validated successfully (secret values not displayed)."
