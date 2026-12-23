@@ -131,8 +131,6 @@ def validate_external_source_item(
         raise ValueError("SDE_EXTERNAL_SOURCE_TRUST_TIER_INVALID")
     if not isinstance(source["retrieval_method"], str) or source["retrieval_method"] not in {"MANUAL_FETCH", "APPROVED_CONNECTOR"}:
         raise ValueError("SDE_EXTERNAL_SOURCE_RETRIEVAL_METHOD_INVALID")
-    if not isinstance(source["license_status"], str) or source["license_status"] not in ALLOWED_LICENSES:
-        raise ValueError("SDE_EXTERNAL_SOURCE_LICENSE_NOT_APPROVED")
     allowed_licenses = source["allowed_license_statuses"]
     if (not isinstance(allowed_licenses, Sequence) or isinstance(allowed_licenses, (str, bytes))
             or not allowed_licenses or any(not isinstance(code, str) or code not in ALLOWED_LICENSES for code in allowed_licenses)):
