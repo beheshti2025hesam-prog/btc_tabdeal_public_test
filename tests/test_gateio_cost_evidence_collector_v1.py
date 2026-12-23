@@ -114,6 +114,7 @@ def test_append_only_journal_hash_chain_and_raw_hash_audit(tmp_path):
 
     first = {
         "schema": "hes_gateio_cost_observation_v1",
+        "capture_mode": "SCHEDULED_60S",
         "slot_id": "slot-1",
         "raw_response_path": "raw/spot/fixture.json",
         "raw_response_sha256": _sha256(raw),
@@ -125,6 +126,7 @@ def test_append_only_journal_hash_chain_and_raw_hash_audit(tmp_path):
     }
     second = {
         "schema": "hes_gateio_cost_observation_v1",
+        "capture_mode": "SCHEDULED_60S",
         "slot_id": "slot-2",
         "observation_status": "MISSED_PROCESS_GAP_NOT_BACKFILLED",
         "execution_enabled": False,
