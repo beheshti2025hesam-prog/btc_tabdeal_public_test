@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Event, Lock, Thread
-import hashlib, json, os, time
+import hashlib, json, os, time, shutil
 from decimal import Decimal
 from math import isfinite
 from urllib.parse import parse_qs, urlparse
@@ -454,6 +454,115 @@ def _mother_chat_readers(message: str = ""):
     }
 
 
+def _storage_volume(path: Path) -> dict[str, int]:
+    usage = shutil.disk_usage(path)
+    return {"total_bytes": usage.total, "used_bytes": usage.used, "free_bytes": usage.free}
+
+
+def _storage_tree_size(path: Path, *, max_files: int = 100_000) -> dict[str, Any]:
+    total = 0
+    files_seen = 0
+    complete = True
+    for root, dirs, filenames in os.walk(path, followlinks=False):
+        dirs[:] = [name for name in dirs if not (Path(root) / name).is_symlink()]
+        for name in filenames:
+            item = Path(root) / name
+            if item.is_symlink():
+                continue
+            files_seen += 1
+            if files_seen > max_files:
+                complete = False
+                return {"bytes": total, "files": files_seen - 1, "complete": complete}
+            try:
+                total += item.stat(follow_symlinks=False).st_size
+            except FileNotFoundError:
+                complete = False
+    return {"bytes": total, "files": files_seen, "complete": complete}
+
+
+def build_storage_health_payload() -> dict[str, Any]:
+    """Read-only, bounded storage telemetry. Paths are supplied only by service configuration."""
+    payload: dict[str, Any] = {
+        "schema": "hes_storage_health_v1",
+        "observed_at_utc": datetime.now(timezone.utc).isoformat(),
+        "execution_enabled": False,
+        "orders_placed": False,
+        "alerts": [],
+    }
+    try:
+        payload["host_filesystem"] = _storage_volume(Path(__file__).resolve().parents[1])
+    except OSError:
+        payload["host_filesystem"] = {"status": "UNAVAILABLE"}
+
+    queue_raw = os.environ.get("HES_SDE_RESEARCH_QUEUE_PATH", "").strip()
+    if not queue_raw:
+        payload["queue"] = {"status": "NOT_CONFIGURED"}
+    else:
+        queue_path = Path(queue_raw)
+        try:
+            if queue_path.is_symlink() or not queue_path.is_file():
+                raise FileNotFoundError("queue_path_missing_or_not_regular_file")
+            queue_bytes = queue_path.stat().st_size
+            volume = _storage_volume(queue_path.parent)
+            event_count = 0
+            malformed = 0
+            if queue_bytes <= 64 * 1024 * 1024:
+                with queue_path.open("rb") as stream:
+                    for raw_line in stream:
+                        if not raw_line.strip():
+                            continue
+                        try:
+                            json.loads(raw_line)
+                            event_count += 1
+                        except (ValueError, UnicodeDecodeError):
+                            malformed += 1
+                status = "OK" if malformed == 0 else "INVALID_EVENTS"
+            else:
+                event_count = None
+                malformed = None
+                status = "LIMIT_EXCEEDED"
+            payload["queue"] = {
+                "status": status, "bytes": queue_bytes, "max_bytes": 64 * 1024 * 1024,
+                "events": event_count, "max_events": 100_000,
+                "malformed_events": malformed, "volume": volume,
+            }
+            if queue_bytes > 64 * 1024 * 1024 or (event_count is not None and event_count > 100_000):
+                payload["alerts"].append("SDE_QUEUE_LIMIT_EXCEEDED")
+            if volume["free_bytes"] < 512 * 1024 * 1024:
+                payload["alerts"].append("SDE_QUEUE_FREE_SPACE_LOW")
+            if malformed:
+                payload["alerts"].append("SDE_QUEUE_INVALID_EVENTS")
+        except OSError:
+            payload["queue"] = {"status": "UNAVAILABLE"}
+
+    output_raw = os.environ.get("HES_SDE_REPLAY_OUTPUT_ROOT", "").strip()
+    if not output_raw:
+        payload["replay_output"] = {"status": "NOT_CONFIGURED"}
+    else:
+        output_path = Path(output_raw)
+        try:
+            if output_path.is_symlink() or not output_path.is_dir():
+                raise FileNotFoundError("replay_output_path_missing_or_not_directory")
+            usage = _storage_volume(output_path)
+            tree = _storage_tree_size(output_path)
+            status = "OK" if tree["complete"] else "PARTIAL_SCAN"
+            payload["replay_output"] = {
+                "status": status, "bytes": tree["bytes"], "max_bytes": 1024 * 1024 * 1024,
+                "files": tree["files"], "scan_complete": tree["complete"],
+                "volume": usage,
+            }
+            if tree["bytes"] > 1024 * 1024 * 1024:
+                payload["alerts"].append("SDE_REPLAY_OUTPUT_LIMIT_EXCEEDED")
+            if usage["free_bytes"] < 2 * 1024 * 1024 * 1024:
+                payload["alerts"].append("SDE_REPLAY_FREE_SPACE_LOW")
+            if not tree["complete"]:
+                payload["alerts"].append("SDE_REPLAY_OUTPUT_SCAN_INCOMPLETE")
+        except OSError:
+            payload["replay_output"] = {"status": "UNAVAILABLE"}
+
+    return payload
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "HESReadOnlyDashboard/1.0"
     def _send(self,status,body,content_type,extra_headers=None):
@@ -468,6 +577,13 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers(); self.wfile.write(body)
     def do_GET(self):
         p=urlparse(self.path)
+        if p.path == "/api/storage-health":
+            try:
+                payload = build_storage_health_payload()
+                body = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+                return self._send(200, body, "application/json")
+            except Exception:
+                return self._send(503, b'{"error":"storage_health_unavailable","fail_closed":true}', "application/json")
         if p.path == "/api/mother-chat/history":
             try:
                 client = self.client_address[0] if self.client_address else "unknown"
