@@ -3,7 +3,9 @@ from pathlib import Path
 
 import pytest
 
-from research.historical_hypothesis_replay_v1 import _event_chain, canonical_sha256, verify_event_chain
+from research.historical_hypothesis_replay_v1 import (
+    SDE_EVALUATION_SELECTION_POLICY_V1, _event_chain, canonical_sha256, verify_event_chain,
+)
 from forward.sde_blackbox_experience_bridge_v1 import (
     append_sde_replay_experiences,
     preview_sde_replay_experiences,
@@ -12,7 +14,30 @@ from forward.sde_blackbox_experience_bridge_v1 import (
 
 
 def _replay_fixture(root: Path, *, adapter_id="sde_wave02_v2", timeframe="4h", timeframe_seconds=14_400):
-    run_id = "HES-REPLAY-TEST-001"
+    identity = {
+        "venue": "gateio_public_spot", "market": "SPOT", "symbol": "BTC_USDT",
+        "timeframe": timeframe, "timeframe_seconds": timeframe_seconds,
+    }
+    splits = [{
+        "split_id": "dev", "start_open_time": 1_609_459_200,
+        "end_open_time_exclusive": 1_735_689_600,
+        "role": "DEVELOPMENT", "purge_seconds": 0,
+    }]
+    evaluation_policy = (
+        SDE_EVALUATION_SELECTION_POLICY_V1 if adapter_id == "sde_wave02_v2"
+        else {"selection_mode": "ADAPTER_DEFINED_V1"}
+    )
+    run_material = {
+        "schema": "hes_historical_replay_v1",
+        "hypothesis_sha256": "a" * 64,
+        "dataset_manifest_sha256": "b" * 64,
+        "dataset_identity": identity,
+        "splits": splits,
+        "adapter_id": adapter_id,
+        "split_exit_close_policy": "ALLOW_EXIT_CANDLE_CLOSE_EQUAL_TO_SPLIT_END_V1",
+        "evaluation_selection_policy": evaluation_policy,
+    }
+    run_id = "HES-REPLAY-" + canonical_sha256(run_material)[:24]
     events = _event_chain([
         {"event_type": "NO_TRADE", "event_time": 1640995200,
          "reason_code": "REGIME_NOT_MATCHED", "market_regime": "RANGE", "split_id": "dev"},
@@ -21,21 +46,9 @@ def _replay_fixture(root: Path, *, adapter_id="sde_wave02_v2", timeframe="4h", t
     ], run_id)
     count, chain_sha = verify_event_chain(events)
     report = {
-        "schema": "hes_historical_replay_v1",
+        **run_material,
         "run_id": run_id,
         "hypothesis_id": "SDE-TEST-001",
-        "hypothesis_sha256": "a" * 64,
-        "dataset_manifest_sha256": "b" * 64,
-        "dataset_identity": {
-            "venue": "gateio_public_spot", "market": "SPOT", "symbol": "BTC_USDT",
-            "timeframe": timeframe, "timeframe_seconds": timeframe_seconds,
-        },
-        "splits": [{
-            "split_id": "dev", "start_open_time": 1_609_459_200,
-            "end_open_time_exclusive": 1_735_689_600,
-            "role": "DEVELOPMENT", "purge_seconds": 0,
-        }],
-        "adapter_id": adapter_id,
         "event_count": count,
         "events_sha256": chain_sha,
         "costs_verified": False,
@@ -129,7 +142,7 @@ def test_replay_preview_rejects_event_without_authorized_split(tmp_path):
         "event_type": "NO_TRADE", "event_time": 1640995200,
         "reason_code": "REGIME_NOT_MATCHED", "market_regime": "RANGE",
         "split_id": "unknown",
-    }], "HES-REPLAY-TEST-001")
+    }], json.loads((tmp_path / report).read_text())["run_id"])
     (tmp_path / ledger).write_text(
         "".join(json.dumps(row, sort_keys=True) + "\n" for row in events), encoding="utf-8"
     )
@@ -184,8 +197,8 @@ def test_replay_preview_rejects_2025_event(tmp_path):
     rows = [json.loads(line) for line in path.read_text().splitlines()]
     events = _event_chain([
         {"event_type": "NO_TRADE", "event_time": 1735689600,
-         "reason_code": "OUT_OF_SCOPE", "market_regime": "BULL"}
-    ], "HES-REPLAY-TEST-001")
+         "reason_code": "OUT_OF_SCOPE", "market_regime": "BULL", "split_id": "dev"}
+    ], json.loads((tmp_path / report).read_text())["run_id"])
     path.write_text("".join(json.dumps(row, sort_keys=True) + "\n" for row in events), encoding="utf-8")
     data = json.loads((tmp_path / report).read_text())
     data["event_count"], data["events_sha256"] = verify_event_chain(events)
