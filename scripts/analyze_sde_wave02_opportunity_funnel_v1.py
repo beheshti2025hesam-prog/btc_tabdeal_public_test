@@ -105,6 +105,7 @@ def _lifecycle_report(market_events: list[dict[str, Any]]) -> dict[str, Any]:
     proposal_ids: list[str] = []
     missing_proposal = 0
     malformed_proposal = 0
+    invalid_proposal_schema = 0
     for event in market_events:
         kind = event.get("event_type")
         if kind not in kinds:
@@ -116,6 +117,8 @@ def _lifecycle_report(market_events: list[dict[str, Any]]) -> dict[str, Any]:
             elif not _valid_proposal_id(proposal_id):
                 malformed_proposal += 1
             else:
+                if event.get("proposal_identity_schema") != "hes.sde_wave02_proposal_identity.v1":
+                    invalid_proposal_schema += 1
                 proposal_ids.append(proposal_id)
             # REJECTED is a pre-candidate proposal disposition, never a candidate ID.
             if _candidate_id(event) is not None:
@@ -148,6 +151,7 @@ def _lifecycle_report(market_events: list[dict[str, Any]]) -> dict[str, Any]:
             "missing_proposal_id_count_legacy": missing_proposal,
             "duplicate_proposal_id_count": len(proposal_ids) - len(set(proposal_ids)),
             "malformed_proposal_id_count": malformed_proposal,
+            "invalid_proposal_identity_schema_count": invalid_proposal_schema,
         },
         "entry_without_signal": sorted(entry_ids - signal_ids),
         "resolved_without_entry": sorted(resolved_ids - entry_ids),
@@ -273,6 +277,8 @@ def analyze_journal(path: Path, expected_hypothesis: str, expected_split: str) -
         errors.append("duplicate proposal_event_id detected")
     if proposal_identity["malformed_proposal_id_count"]:
         errors.append("malformed proposal_event_id detected")
+    if proposal_identity["invalid_proposal_identity_schema_count"]:
+        errors.append("proposal identity schema version missing or unsupported")
     if lifecycle["missing_candidate_id_counts"].get("REJECTED_HAS_CANDIDATE_ID"):
         errors.append("REJECTED event must not carry candidate_event_id")
     passed = (
@@ -356,6 +362,7 @@ def analyze_directory(directory: Path) -> dict[str, Any]:
             or report["lifecycle"]["proposal_identity"]["missing_proposal_id_count_legacy"]
             or report["lifecycle"]["proposal_identity"]["duplicate_proposal_id_count"]
             or report["lifecycle"]["proposal_identity"]["malformed_proposal_id_count"]
+            or report["lifecycle"]["proposal_identity"]["invalid_proposal_identity_schema_count"]
         },
         "failed_journals": {
             filename: report["errors"]
