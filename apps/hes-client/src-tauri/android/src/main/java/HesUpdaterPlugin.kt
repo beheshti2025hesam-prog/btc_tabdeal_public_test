@@ -107,7 +107,7 @@ class HesUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
                 val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 val previousId = prefs.getLong(KEY_DOWNLOAD_ID, -1L)
                 if (previousId > 0L && isDownloadActive(previousId)) {
-                    invoke.resolve(statusObject("downloading", previousId, null))
+                    invoke.resolveObject(statusObject("downloading", previousId, null))
                     return@execute
                 }
 
@@ -145,7 +145,7 @@ class HesUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
                     .putString(KEY_FILE, destination.absolutePath)
                     .putString(KEY_STATE, "downloading")
                     .apply()
-                invoke.resolve(statusObject("downloading", id, null))
+                invoke.resolveObject(statusObject("downloading", id, null))
             } catch (error: Exception) {
                 invoke.reject(error.message ?: "Could not start the background download.")
             }
@@ -169,7 +169,7 @@ class HesUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
                     }
                 }
                 val state = prefs.getString(KEY_STATE, "idle") ?: "idle"
-                invoke.resolve(
+                invoke.resolveObject(
                     statusObject(
                         state,
                         id,
@@ -198,7 +198,7 @@ class HesUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
                         Uri.parse("package:$PACKAGE_ID")
                     ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     activity.startActivity(settings)
-                    invoke.resolve(
+                    invoke.resolveObject(
                         JSONObject()
                             .put("state", "permission_required")
                             .put("message", "Allow HES to request installation, then tap Install again.")
@@ -230,7 +230,7 @@ class HesUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
                     )
                     session.commit(pending.intentSender)
                 }
-                invoke.resolve(
+                invoke.resolveObject(
                     JSONObject()
                         .put("state", "installer_opened")
                         .put("version", verification.version)
