@@ -171,3 +171,17 @@ The UI must distinguish **host disk pressure** from **SDE quota exhaustion**. A 
 - Any archive/cleanup requires explicit operator approval, SHA-256 verification, an auditable archive manifest and a successful recoverability check.
 - Avoid storing duplicate raw candles/datasets, unnecessary external-source archives, per-run Python environments, copied code trees and redundant large payloads. Prefer content-addressed references and compact derived summaries without weakening reproducibility.
 - Never use quota exhaustion as a reason to silently discard a candidate, NO_TRADE, rejection, outcome or audit record. Stop safely and surface the blocker.
+
+
+### Implementation status — dashboard storage telemetry (2026-12-23)
+
+The read-only dashboard now exposes `GET /api/storage-health` and a compact Storage Health panel. It reports host-filesystem total/used/free bytes and utilization, configured SDE queue bytes/event count, replay-output bytes/file count, volume free space, measurement time, quota warnings and a session-local replay-output growth estimate. The replay tree scan is bounded to 100,000 files; an incomplete scan is explicitly marked and must not be interpreted as a complete size.
+
+The service must explicitly configure these environment variables before SDE-specific metrics can be populated:
+
+- `HES_SDE_RESEARCH_QUEUE_PATH`: exact append-only SDE queue JSONL file.
+- `HES_SDE_REPLAY_OUTPUT_ROOT`: exact SDE replay output directory.
+
+No path is guessed or auto-discovered. Missing configuration is shown as **NOT_CONFIGURED**; configured but missing/unreadable paths are shown as **UNAVAILABLE** and raised as alerts. The endpoint does not expose absolute paths and does not mutate, compact, archive or delete evidence.
+
+The current panel is an initial telemetry slice, not full acceptance of every requirement above. Last quota-stop timestamp/subsystem/reason and an authoritative run count still require a canonical read-only event source. The growth estimate is session-local (since the browser first sampled the endpoint), not a durable historical trend. Do not claim those remaining fields are implemented until their evidence source and tests exist. No storage cleanup or trading authority is introduced.
