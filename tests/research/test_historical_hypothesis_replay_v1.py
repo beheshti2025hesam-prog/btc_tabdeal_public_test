@@ -5,7 +5,7 @@ import pytest
 
 from research.historical_hypothesis_replay_v1 import (
     ALLOWED_ADAPTERS, ChronologicalSplit, HYPOTHESIS_SCHEMA,
-    freeze_hypothesis, inventory_candle_jsonl, run_historical_replay,
+    canonical_sha256, freeze_hypothesis, inventory_candle_jsonl, run_historical_replay,
     validate_splits, verify_event_chain,
 )
 
@@ -232,3 +232,41 @@ def test_runner_rejects_resolved_exit_close_after_split_end(tmp_path):
             splits=[split], adapters={"blackbox_range_v2": adapter},
             output_dir=tmp_path / "option-a-reject-after-end",
         )
+
+def test_replay_report_binds_dataset_identity_to_immutable_run_id(tmp_path):
+    rows, manifest = _manifest(tmp_path, _rows())
+    hypothesis = _hyp()
+    split = ChronologicalSplit(
+        "dev", rows[0]["open_time"], rows[-1]["open_time"] + 900, "DEVELOPMENT", 0
+    )
+    report = run_historical_replay(
+        frozen_hypothesis=hypothesis, rows=rows, manifest=manifest,
+        splits=[split], adapters={"blackbox_range_v2": lambda *_: []},
+        output_dir=tmp_path / "dataset-identity-runs",
+    )
+    identity = {
+        "venue": manifest.venue,
+        "market": manifest.market,
+        "symbol": manifest.symbol,
+        "timeframe": manifest.timeframe,
+        "timeframe_seconds": manifest.timeframe_seconds,
+    }
+    assert report["dataset_identity"] == identity
+    run_material = {
+        "schema": report["schema"],
+        "hypothesis_sha256": hypothesis["hypothesis_sha256"],
+        "dataset_manifest_sha256": manifest.manifest_sha256,
+        "dataset_identity": identity,
+        "splits": [{
+            "split_id": split.split_id,
+            "start_open_time": split.start_open_time,
+            "end_open_time_exclusive": split.end_open_time_exclusive,
+            "role": split.role,
+            "purge_seconds": split.purge_seconds,
+        }],
+        "adapter_id": "blackbox_range_v2",
+        "split_exit_close_policy": report["split_exit_close_policy"],
+        "evaluation_selection_policy": report["evaluation_selection_policy"],
+    }
+    assert report["run_id"] == "HES-REPLAY-" + canonical_sha256(run_material)[:24]
+
