@@ -1,0 +1,10 @@
+"$schema" = "schemas/schema.json"
+
+[default]
+description = "Allows the local HES bootstrap to check for signed updates, view download status, and request user-confirmed installation."
+permissions = [
+  "allow-check-for-update",
+  "allow-download-update",
+  "allow-get-update-status",
+  "allow-install-update",
+]
