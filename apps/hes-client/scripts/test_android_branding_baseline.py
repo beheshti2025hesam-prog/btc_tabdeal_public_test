@@ -24,11 +24,11 @@ class AndroidBrandingAndDashboardAssetRegressionTests(unittest.TestCase):
         self.assertTrue(logo.is_file())
         ET.parse(logo)
 
-    def test_dashboard_brand_mark_is_a_small_valid_svg(self):
+    def test_dashboard_brand_mark_is_the_approved_512px_svg(self):
         logo = ROOT / "web/static/hes-mark.svg"
         self.assertTrue(logo.is_file())
-        self.assertLess(logo.stat().st_size, 4096)
-        ET.parse(logo)
+        root = ET.parse(logo).getroot()
+        self.assertEqual(root.get("viewBox"), "0 0 512 512")
 
     def test_dashboard_chart_library_is_self_hosted_and_wired(self):
         dashboard = (ROOT / "web/dashboard.py").read_text(encoding="utf-8")
