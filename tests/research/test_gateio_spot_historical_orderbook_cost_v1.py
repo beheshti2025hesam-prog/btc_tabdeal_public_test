@@ -4,14 +4,13 @@ import csv
 import gzip
 import io
 from decimal import Decimal
-from collections import Counter
 
 import pytest
 
 from research.gateio_spot_historical_orderbook_cost_v1 import (
     CostEvidenceError,
     build_gateio_orderbook_archive_url,
-    build_long_spot_cost_evidence,
+    build_spot_cost_evidence,
     fetch_historical_orderbook_snapshots,
     parse_hourly_orderbook_archive,
     sweep_base_quantity,
@@ -172,7 +171,7 @@ def test_long_spot_cost_evidence_reuses_base_quantity_and_keeps_fees_unverified(
     snapshots, _ = parse_hourly_orderbook_archive(
         _archive(_valid_rows()), target_timestamps=[HOUR + 2]
     )
-    evidence = build_long_spot_cost_evidence(
+    evidence = build_spot_cost_evidence(
         entry_book=snapshots[HOUR + 2],
         exit_book=snapshots[HOUR + 2],
         quote_notional_usdt=Decimal("200"),
