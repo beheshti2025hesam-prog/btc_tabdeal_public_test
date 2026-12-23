@@ -70,6 +70,7 @@ pub fn is_allowed_navigation(url: &Url, expected_origin: Option<&str>) -> bool {
         None => is_local_bootstrap(url),
     }
 }
+
 struct AllowedServerOrigin(Arc<Mutex<Option<String>>>);
 
 #[tauri::command]
