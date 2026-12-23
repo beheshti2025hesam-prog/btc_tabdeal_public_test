@@ -14,10 +14,36 @@ def test_rejects_outcome_label_leakage():
     with pytest.raises(ValueError,match="LABEL_LEAKAGE"): freeze_intake({**BASE,"definition":{"threshold":1,"win_rate":0.99}})
 
 def test_variants_are_bounded_immutable_and_linked():
-    parent=freeze_intake(BASE); variants=generate_bounded_variants(parent,{"threshold":[0.4,0.5,0.6]})
-    assert len(variants)==3 and all(v["parent_hypothesis_sha256"]==parent["hypothesis_sha256"] for v in variants)
-    assert parent["definition"]["threshold"]==0.5
-    with pytest.raises(ValueError,match="CAP_EXCEEDED"): generate_bounded_variants(parent,{"threshold":list(range(9))},max_variants=8)
+    range_parent = freeze_intake({
+        **BASE,
+        "adapter_id": "blackbox_range_v2",
+        "definition": {
+            "family_id": "range_mean_reversion", "regime": "RANGE",
+            "feature": "choppiness_14", "operator": "gte", "value": 58.0,
+        },
+    })
+    variants = generate_bounded_variants(range_parent, {"value": [56.0, 58.0, 60.0]})
+    assert len(variants) == 3
+    assert [v["definition"]["value"] for v in variants] == [56.0, 58.0, 60.0]
+    assert all(v["parent_hypothesis_sha256"] == range_parent["hypothesis_sha256"] for v in variants)
+    assert range_parent["definition"]["value"] == 58.0
+    with pytest.raises(ValueError, match="CAP_EXCEEDED"):
+        generate_bounded_variants(range_parent, {"value": list(range(9))}, max_variants=8)
+
+
+def test_optimizer_rejects_sde_parameters_the_adapter_does_not_consume():
+    parent = freeze_intake(BASE)
+    with pytest.raises(ValueError, match="NOT_CONSUMED_BY_ADAPTER"):
+        generate_bounded_variants(parent, {"threshold": [0.4, 0.6]})
+
+
+def test_optimizer_rejects_indicator_variants_until_native_adapter_exists():
+    parent = freeze_intake({
+        **BASE, "adapter_id": "blackbox_indicator_v1",
+        "definition": {"indicator": "rsi", "threshold": 50.0},
+    })
+    with pytest.raises(ValueError, match="NOT_CONSUMED_BY_ADAPTER"):
+        generate_bounded_variants(parent, {"threshold": [45.0, 55.0]})
 
 def test_optimizer_cannot_add_unknown_parameter():
     with pytest.raises(ValueError,match="NOT_IN_DEFINITION"): generate_bounded_variants(freeze_intake(BASE),{"unknown":[1]})
