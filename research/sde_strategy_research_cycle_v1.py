@@ -212,10 +212,11 @@ class HashChainQueue:
                         row for row in rows
                         if row.get("event_type") == event_type
                         and isinstance(row.get("payload", {}).get("hypothesis"), Mapping)
+                        and isinstance(row["payload"]["hypothesis"].get("source_provenance"), Mapping)
                         and (
                             row["payload"].get("hypothesis_id"),
-                            row["payload"]["hypothesis"].get("source_provenance", {}).get("metadata_sha256"),
-                            row["payload"]["hypothesis"].get("source_provenance", {}).get("response_sha256"),
+                            row["payload"]["hypothesis"]["source_provenance"].get("metadata_sha256"),
+                            row["payload"]["hypothesis"]["source_provenance"].get("response_sha256"),
                         ) == identity
                     ), None)
                     if prior: return prior
