@@ -29,8 +29,9 @@ ACTIVE_LEDGER_MAX_HOT_BYTES = 8 * 1024 * 1024
 
 
 
-def rollback_reader_compatibility(root: Path = INSTALL_ROOT) -> dict:
+def rollback_reader_compatibility(root: Path | None = None) -> dict:
     """Require the current rollback release to read sealed journals before any sealing."""
+    root = root or INSTALL_ROOT
     pointers = sorted(p for p in root.glob("current-before-*") if p.is_symlink())
     if len(pointers) != 1:
         return {
