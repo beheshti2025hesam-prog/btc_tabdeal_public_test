@@ -64,3 +64,14 @@ The architecture contract was reconciled against the current Kotlin/Rust impleme
 - APK verification and installation remain fail-closed; Android still requires explicit user confirmation. No silent install.
 - CI workflow now runs on pushes to this isolated development branch.
 - Remaining evidence: successful CI compile/test, device test of scheduled execution under doze/reboot/force-stop constraints, and end-to-end verification that a background-downloaded APK is integrity-checked and presented for explicit install.
+
+
+## Background APK verification follow-up — 2026-12-23
+
+- CI run 51324757677 completed successfully: Android build, Rust tests, macOS build and Windows build all passed.
+- Android Debug APK artifact from that run: `hes-client-android-arm64-debug-apk`, artifact ID `17660140207`, size 13,688,762 bytes. This artifact predates the background APK-verification follow-up and must not be used as evidence for that new code.
+- Added a manifest DownloadManager completion receiver and a one-time WorkManager verification worker.
+- The periodic background download now persists its pinned signer fingerprint; after DownloadManager completion, the verifier checks digest, package ID, versionName/versionCode, ARM64-only native libraries, and signing certificate against both the configured trusted signer and installed app signer.
+- The verifier only records `verified` or a failure state. It never launches PackageInstaller or installs silently.
+- The follow-up changes are on `dev/hes-android-next-v1-20261223`; PR #749 remains Draft and unmerged.
+- Next acceptance gates: green CI for the follow-up commit; inspect Android job logs/artifact; physical-device verification of completion and integrity status while UI is closed; test app restart/reboot/doze/force-stop; verify explicit install prompt remains user-controlled.
