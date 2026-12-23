@@ -39,14 +39,14 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12"
-      - name: Hydrate frozen SDE Wave 02 evidence from PR #729 head
+      - name: Hydrate completed SDE Wave 02 evidence from PR #741 head
         env:
-          SOURCE_SHA: "9becd771c3c069d60715325db95fd5ebf85b6d9d"
+          SOURCE_SHA: "d3d60269a2a64bcdc4da1d952a63fa6fe620efd0"
         run: |
           git fetch --no-tags --depth=1 origin "$SOURCE_SHA"
           git archive FETCH_HEAD \
-            evidence/sde_wave02_v2_final_20261221c \
-            reports/research/SDE_WAVE_02_RESULTS_2021_2024_V2_2026-12-21.json \
+            evidence/sde_wave02_v2_run_20261223 \
+            evidence/sde_wave02_v2_run_20261223/SDE_WAVE_02_RESULTS_2021_2024_V2.json \
             | tar -x
       - name: Install pytest
         run: python -m pip install --disable-pip-version-check pytest
