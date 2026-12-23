@@ -99,3 +99,17 @@ Verified from the current source:
 - The release host, Ed25519 public key, and trusted release signer are intentionally unconfigured. Therefore the production update channel correctly fails closed.
 
 The current CI workflow builds an ARM64 Debug APK and runs Rust/unit and source-level checks; it does not run Android emulator integration tests or produce a production-signed Release APK. CI success and the owner's preliminary phone test must not be represented as full release acceptance.
+
+
+## Background APK verification — 2026-12-23
+
+A follow-up implementation now closes the gap where a WorkManager-triggered DownloadManager transfer could finish while the app UI was closed without the APK being integrity-checked until a later launch:
+
+- The periodic worker persists the configured trusted signer fingerprint with the expected version, versionCode, SHA-256 and app-private APK path.
+- A manifest-registered, non-exported receiver listens for DownloadManager completion and queues a unique one-time WorkManager verification task for the matching recorded download ID.
+- The verification worker checks DownloadManager success, file existence, SHA-256, APK package ID, versionName, versionCode, ARM64-only native library contents, and APK signing certificate against both the configured pinned fingerprint and the installed app signer.
+- The worker writes `verified` only after every check passes; security failures are recorded as `verification_failed`. Transient failures are retried.
+- This worker does not invoke PackageInstaller and cannot silently install. The user must still open the app and explicitly request installation; Android retains its confirmation step.
+- This background path is intended for the periodic WorkManager download, where the trusted signer is persisted by the background worker. Existing foreground update flow retains its own completion verification path.
+
+CI run 51324757677 completed successfully across Android, Rust, macOS and Windows before this follow-up change. A new CI run is required to validate this implementation. The APK artifact from that earlier successful run is a Debug build and is not evidence that the new verifier compiles. Physical-device testing remains mandatory, especially with the app UI closed and across reboot/doze/force-stop behavior.
