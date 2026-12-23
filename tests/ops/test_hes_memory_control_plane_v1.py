@@ -216,3 +216,11 @@ def test_delete_unknown_when_replica_is_unreadable():
     kwargs["remaining_replicas"][0]["readable"] = False
     result = evaluate_delete(**kwargs)
     assert result["decision"] == "UNKNOWN"
+
+
+def test_delete_unknown_when_verified_graph_omits_target_object():
+    kwargs = valid_delete_kwargs()
+    kwargs["dependency_graph"]["object_ids"] = ["hes:config:v1"]
+    result = evaluate_delete(**kwargs)
+    assert result["decision"] == "UNKNOWN"
+    assert "OBJECT_NOT_IN_DEPENDENCY_CLOSURE" in result["unknowns"]
