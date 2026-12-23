@@ -118,7 +118,7 @@ def enqueue_hypothesis(queue: HashChainQueue, hypothesis: Mapping[str, Any]) -> 
     return queue.append("HYPOTHESIS_ENQUEUED", {"hypothesis_id": hypothesis["hypothesis_id"],
       "hypothesis_sha256": hypothesis["hypothesis_sha256"], "preregistration_sha256": hypothesis["preregistration_sha256"],
       "adapter_id": hypothesis["adapter_id"], "intake_source": hypothesis["intake_source"],
-      "source_hashes": hypothesis["source_hashes"]})
+      "source_hashes": hypothesis["source_hashes"], "hypothesis": dict(hypothesis)})
 
 def score_research_evidence(evidence: Mapping[str, Any], *, minimum_n: int = 100, maximum_drawdown_r: float = 10.0) -> dict[str, Any]:
     """Conservative ranking gate; no promotion is granted by this score."""
@@ -211,3 +211,56 @@ def ingest_discovered_hypotheses(queue: HashChainQueue, discoveries: Sequence[Ma
         }))
     # Validate the whole batch before the first append to avoid partial ingestion.
     return [enqueue_hypothesis(queue, frozen) for frozen in frozen_batch]
+
+
+def run_queued_hypotheses(queue: HashChainQueue, *, rows: Sequence[Mapping[str, Any]],
+                          manifest: Any, splits: Sequence[Any],
+                          adapters: Mapping[str, Any], output_dir: str | Path) -> list[dict[str, Any]]:
+    """Dispatch queued hypotheses through the canonical shared historical replay runner.
+
+    The caller must supply already-authorized rows, manifest, chronological splits and
+    adapter callbacks. Completed immutable runs are skipped; a crash after replay but
+    before queue completion is safely resumed by the shared runner's idempotent output.
+    """
+    from research.historical_hypothesis_replay_v1 import run_historical_replay
+    events = queue.read()
+    enqueued = [row["payload"] for row in events if row["event_type"] == "HYPOTHESIS_ENQUEUED"]
+    completed = {row["payload"].get("hypothesis_sha256") for row in events
+                 if row["event_type"] == "REPLAY_COMPLETED"}
+    reports = []
+    for payload in enqueued:
+        digest = payload.get("hypothesis_sha256")
+        if digest in completed:
+            continue
+        hypothesis = payload.get("hypothesis")
+        if not isinstance(hypothesis, Mapping) or hypothesis.get("hypothesis_sha256") != digest:
+            raise ValueError("SDE_QUEUE_HYPOTHESIS_PAYLOAD_MISSING_OR_MISMATCHED")
+        queue.append("REPLAY_STARTED", {"hypothesis_id": hypothesis["hypothesis_id"],
+                     "hypothesis_sha256": digest})
+        try:
+            frozen = build_shared_replay_hypothesis(hypothesis)
+            adapter_id = frozen["adapter_id"]
+            if adapter_id not in adapters:
+                raise ValueError("SDE_QUEUE_REPLAY_ADAPTER_UNAVAILABLE")
+            report = run_historical_replay(
+                frozen_hypothesis=frozen, rows=rows, manifest=manifest, splits=splits,
+                adapters={adapter_id: adapters[adapter_id]},
+                output_dir=Path(output_dir) / digest,
+            )
+        except Exception as exc:
+            queue.append("HYPOTHESIS_BLOCKED", {
+                "hypothesis_id": hypothesis.get("hypothesis_id"),
+                "hypothesis_sha256": digest,
+                "reason_code": str(exc)[:240] or type(exc).__name__,
+            })
+            raise
+        queue.append("REPLAY_COMPLETED", {
+            "hypothesis_id": hypothesis["hypothesis_id"], "hypothesis_sha256": digest,
+            "run_id": report["run_id"], "report_sha256": report["report_sha256"],
+            "events_sha256": report["events_sha256"], "event_count": report["event_count"],
+            "evidence_class": report["evidence_class"],
+            "performance_eligible": False, "training_eligible": False,
+        })
+        reports.append(report)
+        completed.add(digest)
+    return reports
