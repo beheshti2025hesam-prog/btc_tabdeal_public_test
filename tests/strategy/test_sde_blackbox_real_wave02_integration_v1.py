@@ -1,6 +1,6 @@
-"""End-to-end contract check against frozen PR #729 Wave 02 artifacts.
+"""End-to-end contract check against frozen PR #741 Wave 02 artifacts.
 
-The focused workflow hydrates these exact evidence files from PR #729 before
+The focused workflow hydrates these exact evidence files from PR #741 before
 running this test. Any append is confined to pytest's temporary directory.
 """
 from pathlib import Path
@@ -17,7 +17,7 @@ from forward.sde_blackbox_experience_bridge_v1 import (
 def test_real_wave02_artifacts_bridge_and_blackbox_roundtrip_as_ineligible_research(tmp_path):
     root = Path.cwd()
     report = root / (
-        "evidence/sde_wave02_v2_final_20261221c/"
+        "evidence/sde_wave02_v2_run_20261223/"
         "SDE_WAVE_02_RESULTS_2021_2024_V2.json"
     )
     if not report.is_file():
@@ -39,6 +39,8 @@ def test_real_wave02_artifacts_bridge_and_blackbox_roundtrip_as_ineligible_resea
         row["events"] for row in summary["ledger_summaries"]
     )
     assert summary["event_count"] == len(events) > 0
+    assert summary["completion_count"] == 6
+    assert summary["market_event_count"] == len(events)
     assert summary["append_performed"] is False
     assert summary["training_eligible_count"] == 0
     assert summary["research_eligible_count"] == 0
