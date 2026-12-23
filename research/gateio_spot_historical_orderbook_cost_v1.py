@@ -151,7 +151,20 @@ def download_gateio_orderbook_archive(
             status = getattr(response, "status", 200)
             if status != 200:
                 raise CostEvidenceError("ORDERBOOK_ARCHIVE_HTTP_ERROR")
-            raw = response.read(MAX_ARCHIVE_BYTES + 1)
+            expected_length = response.headers.get("Content-Length")
+            chunks = []
+            total = 0
+            while True:
+                chunk = response.read(1024 * 1024)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > MAX_ARCHIVE_BYTES:
+                    raise CostEvidenceError("ORDERBOOK_ARCHIVE_TOO_LARGE")
+                chunks.append(chunk)
+            raw = b"".join(chunks)
+            if expected_length is not None and len(raw) != int(expected_length):
+                raise CostEvidenceError("ORDERBOOK_ARCHIVE_TRUNCATED")
     except urllib.error.HTTPError as exc:
         if exc.code == 404:
             raise CostEvidenceError("ORDERBOOK_ARCHIVE_NOT_FOUND") from exc
