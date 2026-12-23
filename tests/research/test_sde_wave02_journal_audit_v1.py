@@ -27,8 +27,9 @@ def test_independent_audit_rejects_missing_run_completed(tmp_path):
     path = tmp_path / "missing.jsonl"
     import research.sde_wave02_evaluator_v2 as runner
     runner.chain_write(path, [{"event_type": "NO_TRADE", "signal_time": 100}])
-    with pytest.raises(ValueError, match="RUN_COMPLETED"):
-        audit.audit_ledger(path)
+    result = audit.audit_ledger(path)
+    assert result["passed"] is False
+    assert any("RUN_COMPLETED" in error for error in result["errors"])
 
 def test_independent_audit_rejects_chronology_inversion_even_with_valid_hashes(tmp_path):
     path = tmp_path / "out_of_order.jsonl"
@@ -38,8 +39,10 @@ def test_independent_audit_rejects_chronology_inversion_even_with_valid_hashes(t
         {"event_type": "NO_TRADE", "signal_time": 100},
         {"event_type": "RUN_COMPLETED", "run_status": "COMPLETED", "completed_market_event_count": 2, "market_event_type_counts": {"NO_TRADE": 2}},
     ])
-    with pytest.raises(ValueError, match="chronology"):
-        audit.audit_ledger(path)
+    result = audit.audit_ledger(path)
+    assert result["checks"]["hash_chain_valid"] is True
+    assert result["checks"]["chronology_verified"] is False
+    assert any("chronology" in error for error in result["errors"])
 
 def test_runner_orders_events_and_requires_terminal_completion():
     import research.sde_wave02_evaluator_v2 as runner
@@ -54,3 +57,15 @@ def test_runner_orders_events_and_requires_terminal_completion():
         "completed_market_event_count": 2,
     }])
     assert not runner.verify_event_order(ordered)
+
+
+def test_directory_audit_reports_all_six_journals_without_stopping_early(tmp_path):
+    import research.sde_wave02_evaluator_v2 as runner
+    for split in ("development_2021_2023", "exploratory_2024"):
+        for hyp in ("BULL-VOLATILITY-01", "BEAR-VOLATILITY-01", "RANGE-VOLUME-PROFILE-01"):
+            path = tmp_path / f"{split}__{hyp}__journal_v2.jsonl"
+            runner.chain_write(path, [{"event_type": "NO_TRADE", "signal_time": 100}])
+    result = audit.audit_directory(tmp_path)
+    assert result["journals_audited"] == 6
+    assert result["all_passed"] is False
+    assert len(result["failed_journals"]) == 6
