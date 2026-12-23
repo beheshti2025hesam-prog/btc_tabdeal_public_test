@@ -183,6 +183,16 @@ The official `GET /wallet/fee` response expresses rates as decimal fractions. Co
 
 This Gate.io evidence package is scoped only to the Gate.io product explicitly recorded in each observation. The current HES expected execution scope documented by the central transaction-cost verifier is Tabdeal Perpetual Futures `BTC_USDT`, while Gate.io Public Spot is the analysis-data source. Gate.io book/fee evidence must therefore NOT be injected into, relabelled as, or used to satisfy the Tabdeal execution-cost verifier. Any future change of execution venue/product requires a separate owner-approved execution-scope revision and verifier integration. This research contract does not make that change.
 
+## 10B. Runtime and verifier deployment boundary (checked 2026-12-23)
+
+The VPS active-release pointer resolves to immutable release `4f0d9365a39b650e9509bc43d154cd6927330f7b`. That release does not contain `forward/transaction_cost_verifier_v1.py`, `forward/execution_scope_v1.py`, or the Tabdeal book-cost estimator. The verifier implementation and its checkpoint are present in the separate dirty development working tree, but are not part of the active immutable release.
+
+Consequently:
+- This PR is a research contract only; it does not claim that Gate.io cost evidence is currently consumed by the active BULL/BEAR/RANGE analysis path.
+- No current active strategy or range shadow service is modified by this PR.
+- The central verifier's fail-closed contract remains the intended acceptance authority for a future separately reviewed integration, but operational availability in the active release must be proven again at that integration gate.
+- No release pointer, active service, scheduled collector, or strategy policy is changed by this documentation update.
+
 ## 11. Official references
 
 - Gate API v4 Wallet — personal fee query, `GET /wallet/fee`, product-specific fields and authentication requirement: https://www.gate.com/docs/developers/apiv4/en/wallet/
