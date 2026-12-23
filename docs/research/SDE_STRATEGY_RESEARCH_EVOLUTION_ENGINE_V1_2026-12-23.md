@@ -131,3 +131,21 @@ Latest previously verified CI head `8f70f9fb23622b6352bfefd9a85265fd2ea891bc`: a
 Follow-up hardening on the same isolated PR branch: canonical DOI normalization/validation; explicit normalized metadata/source/license/hash revalidation at freeze boundary; response byte-count and SHA-256 verification against exact bounded response bytes; OpenAlex select projection narrowed to omit primary_location (avoids incidental PDF/landing-page metadata); official OpenAlex CC0 evidence URI corrected. Added tests for DOI normalization, tampered metadata/license/source, response hash mismatch and byte-size mismatch. Full regression workflow now supports `workflow_dispatch` for exact branch verification.
 
 **Current acceptance status:** code review improvements committed, exact latest HEAD CI not yet run. Do not mark the new tests green based on prior HEAD. Next action: run `.github/workflows/gateio-dashboard-full-suite.yml` manually with branch `research/sde-strategy-research-evolution-v1-20261223`; fix only failures from that run, then record the exact tested SHA. No external API retrieval, recurring worker, scheduler or production activation has occurred. OpenAlex/Crossref remain code-allowlisted metadata-only, but automated retrieval is still absent. 2025 sealed; Mother/Confirmation/Risk Gate untouched; no merge/deploy/orders/Paper/Live.
+
+
+## Shared replay → Blackbox bridge v2 — 2026-12-23
+
+The canonical replay report now binds `dataset_identity` (venue, market, symbol, timeframe, timeframe_seconds) into immutable run material, `run_id` and report hash. The existing Blackbox bridge accepts only `sde_wave02_v2` and `blackbox_range_v2`; Wave02 remains 4h-only, while Range supports 15m/1h/4h with exact timeframe_seconds consistency.
+
+Before preview or append, the bridge verifies the canonical run-ID binding, report hash, event hash chain/count, dataset identity, adapter allowlist, DEVELOPMENT/EXPLORATORY split roles and 2021–2024 bounds, event-to-split membership and event timestamps. Any 2025-touching split, out-of-range event, unsupported identity, unknown adapter, missing/raised authority flag or tampered report/ledger fails closed. Original event type and split role/ID are retained. NO_TRADE, REJECTED and DATA_EXCLUDED map to Blackbox NO_TRADE.
+
+Every imported record remains FAMILY_RESEARCH only: research_eligible=false, training_eligible=false, matured=false, provenance_complete=false, costs_verified=false, net_r=null, and all decision/Mother/Confirmation/Risk-bypass/execution/order/Paper flags false. The record carries adapter, normalized dataset identity, run/hypothesis/split identity and event/manifest/report/hypothesis/source hashes. Persisted-memory audit enforces these constraints. Existing explicit opt-in, locked, fsync'd, idempotent Blackbox append is reused; no parallel Journal or automatic append is introduced.
+
+Verification on exact code/test HEAD `c8d68ad9242249c926075d7f963c9e8e418b42c3`, using a temporary VPS source snapshot:
+- Focused replay + Blackbox tests: 29 passed.
+- Full repository regression: 2,389 passed, 1 skipped, 113 subtests passed (49.02s).
+- No production Blackbox memory append, scheduler/worker activation, deployment, Mother/Confirmation/Risk Gate mutation, Paper/Live activation or orders. No 2025 data read.
+
+### OpenAlex/Crossref retrieval clarification
+
+A bounded, manual VPS verification did perform one live metadata-only GET against each approved provider through the adapter, then froze the responses into a temporary test queue and verified provenance/hash/idempotency. The temporary artifacts were deleted. This proves provider reachability and adapter contract only; it did **not** activate an HES runtime fetcher, persistent production Journal ingestion, crawler, worker or scheduler. Full text/abstract/PDF ingestion remains disabled; only approved bibliographic metadata is retained.
