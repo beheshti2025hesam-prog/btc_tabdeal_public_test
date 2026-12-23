@@ -74,7 +74,7 @@ The companion report-only module maps the latest already-closed, hash-verified 1
 - DOWNTREND → BEAR / trend_breakout
 - RANGE → RANGE / range_mean_reversion
 
-It rejects lookahead, stale regime evidence and scope mismatches. The resulting context is descriptive metadata only. It does not change candidate generation, confirmation, risk, entry, exit, RR, activation or execution. It is not eligible for net-performance qualification because the current expected execution scope remains Tabdeal Perpetual Futures.
+It rejects lookahead, stale regime evidence and scope mismatches. The currently persisted strategy_policy_v2_latest report is dated 2026-10-25, so it is not a valid contemporaneous regime reference for the 2026-12-23 bootstrap observations. No BULL/BEAR/RANGE attribution has therefore been applied to those samples yet; the report-only join awaits a fresh, hash-verified 15m regime snapshot. The resulting context is descriptive metadata only. It does not change candidate generation, confirmation, risk, entry, exit, RR, activation or execution. It is not eligible for net-performance qualification because the current expected execution scope remains Tabdeal Perpetual Futures.
 
 ## Next gates
 
