@@ -7,4 +7,6 @@ permissions = [
   "allow-download-update",
   "allow-get-update-status",
   "allow-install-update",
+  "allow-get-biometric-state",
+  "allow-authenticate-biometric",
 ]
