@@ -256,3 +256,74 @@ def test_explicit_append_rejects_paths_outside_repository_and_source_overwrite(t
         append_sde_wave02_experiences(
             tmp_path, report, confirm_research_only=True
         )
+
+
+
+def test_bridge_rejects_missing_terminal_completion_marker(tmp_path):
+    report_path, report = _fixture(tmp_path)
+    item = report["splits"]["development_2021_2023"]["BULL-VOLATILITY-01"]
+    ledger_path = tmp_path / item["ledger"]["path"]
+    rows = [json.loads(line) for line in ledger_path.read_text().splitlines()]
+    rows = rows[:-1]
+    payload = b"".join(
+        (json.dumps(row, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\\n").encode()
+        for row in rows
+    )
+    ledger_path.write_bytes(payload)
+    item["ledger"]["events"] = len(rows)
+    item["ledger"]["final_event_sha256"] = rows[-1]["event_sha256"]
+    item["ledger"]["ledger_file_sha256"] = _sha(payload)
+    report_path.write_text(json.dumps(report, sort_keys=True), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="SDE_LEDGER_COMPLETION_MARKER_INVALID"):
+        preview_sde_wave02_experiences(tmp_path)
+
+
+def test_bridge_rejects_completion_count_mismatch_even_with_rehashed_marker(tmp_path):
+    report_path, report = _fixture(tmp_path)
+    item = report["splits"]["development_2021_2023"]["BULL-VOLATILITY-01"]
+    ledger_path = tmp_path / item["ledger"]["path"]
+    rows = [json.loads(line) for line in ledger_path.read_text().splitlines()]
+    terminal = rows[-1]
+    terminal["completed_market_event_count"] = 3
+    terminal.pop("event_sha256")
+    terminal["event_sha256"] = _sha(_canonical(terminal))
+    payload = b"".join(
+        (json.dumps(row, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\\n").encode()
+        for row in rows
+    )
+    ledger_path.write_bytes(payload)
+    item["ledger"]["final_event_sha256"] = terminal["event_sha256"]
+    item["ledger"]["ledger_file_sha256"] = _sha(payload)
+    report_path.write_text(json.dumps(report, sort_keys=True), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="SDE_LEDGER_COMPLETION_METADATA_INVALID"):
+        preview_sde_wave02_experiences(tmp_path)
+
+
+def test_bridge_rejects_chronology_inversion_even_with_rehashed_chain(tmp_path):
+    report_path, report = _fixture(tmp_path)
+    item = report["splits"]["development_2021_2023"]["BULL-VOLATILITY-01"]
+    ledger_path = tmp_path / item["ledger"]["path"]
+    rows = [json.loads(line) for line in ledger_path.read_text().splitlines()]
+    rows[0]["signal_time"] = rows[1]["outcome"]["exit_timestamp"] + 14400
+    rows[0].pop("event_sha256")
+    rows[0]["event_sha256"] = _sha(_canonical(rows[0]))
+    rows[1]["previous_event_sha256"] = rows[0]["event_sha256"]
+    rows[1].pop("event_sha256")
+    rows[1]["event_sha256"] = _sha(_canonical(rows[1]))
+    rows[2]["completed_market_event_sha256"] = rows[1]["event_sha256"]
+    rows[2]["previous_event_sha256"] = rows[1]["event_sha256"]
+    rows[2].pop("event_sha256")
+    rows[2]["event_sha256"] = _sha(_canonical(rows[2]))
+    payload = b"".join(
+        (json.dumps(row, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\\n").encode()
+        for row in rows
+    )
+    ledger_path.write_bytes(payload)
+    item["ledger"]["final_event_sha256"] = rows[-1]["event_sha256"]
+    item["ledger"]["ledger_file_sha256"] = _sha(payload)
+    report_path.write_text(json.dumps(report, sort_keys=True), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="SDE_LEDGER_CHRONOLOGY_INVALID"):
+        preview_sde_wave02_experiences(tmp_path)
