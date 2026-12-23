@@ -18,10 +18,9 @@ The APK SHA-256 above is the immutable binary identity. The exact source commit 
 These blob identities are preserved as comparison anchors from the approved 2026-12-18 source line:
 
 - Launcher source `apps/hes-client/assets/hes-app-icon.svg`: `63755bad00175dfd83027e107ed978cf104b0cd2`
-- Dashboard brand mark `web/static/hes-mark.svg`: `c16d7b5960ac720e220c703509cfb5ba82e182e4`
 - Self-hosted Lightweight Charts asset: `36daf643c249fabfdf70cde8e539805406ccadab`
 
-The approved launcher artwork uses a 512×512 canvas, a circular clip path, and a centered 300×300 foreground image at x=106/y=106. Do not enlarge the foreground to the circle edge.
+The approved launcher artwork uses a 512×512 canvas, a circular clip path, and a centered 300×300 foreground image at x=106/y=106. Do not enlarge the foreground to the circle edge. The connected dashboard uses its separately versioned 512×512 HES mark; it is not embedded in the golden APK binary.
 
 ## Non-regression requirements
 
@@ -39,9 +38,9 @@ CI source-level checks are necessary but not sufficient. Final acceptance also r
 
 ## Current incident / corrective work
 
-PR #742 was built from `feat/hes-cross-platform-client-v1-20261215`, not directly from the approved 2026-12-18 baseline line. The PR branch contained a launcher foreground placement of 464×464 at x=24/y=24, instead of the approved 300×300 at x=106/y=106. It also carried a 1 MB embedded-image dashboard mark instead of the approved 958-byte SVG mark.
+PR #742 was built from `feat/hes-cross-platform-client-v1-20261215`, not directly from the approved 2026-12-18 baseline line. The PR branch contained a launcher foreground placement of 464×464 at x=24/y=24, instead of the approved 300×300 at x=106/y=106. The dashboard mark was separately checked against its existing 512×512 contract; the temporary attempt to replace it with an older 340×340 mark was rejected by the dashboard CI contract and reverted.
 
-The launcher geometry and dashboard mark have been restored on the isolated PR branch. A regression test now checks the approved icon inset, local bootstrap logo packaging, dashboard mark validity/size, and self-hosted chart asset wiring.
+The launcher geometry has been restored on the isolated PR branch. The dashboard mark remains at its required 512×512 source contract. A regression test checks the approved icon inset, local bootstrap logo packaging, dashboard mark dimensions, and self-hosted chart asset wiring.
 
 The reported live chart-loading failure is not considered resolved by these source checks. It must be reproduced and verified on the exact APK and a physical device before acceptance.
 
