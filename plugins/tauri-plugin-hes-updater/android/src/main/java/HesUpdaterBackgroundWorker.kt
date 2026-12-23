@@ -31,6 +31,7 @@ private const val PREF_VERSION_CODE = "version_code"
 private const val PREF_SHA256 = "sha256"
 private const val PREF_FILE = "file_path"
 private const val PREF_STATE = "state"
+private const val PREF_TRUSTED_SIGNER = "trusted_signer_sha256"
 
 class HesUpdaterBackgroundWorker(
     context: Context,
@@ -96,6 +97,7 @@ class HesUpdaterBackgroundWorker(
                 .putString(PREF_VERSION, version)
                 .putLong(PREF_VERSION_CODE, candidateCode)
                 .putString(PREF_SHA256, manifest.getString("sha256").lowercase(Locale.ROOT))
+                .putString(PREF_TRUSTED_SIGNER, trustedSigner)
                 .putString(PREF_FILE, destination.absolutePath)
                 .putString(PREF_STATE, "downloading")
                 .apply()
