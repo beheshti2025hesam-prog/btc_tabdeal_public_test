@@ -10,6 +10,7 @@ import pytest
 from forward.gateio_cost_evidence_collector_v1 import (
     CostEvidenceError,
     _append_event,
+    _attach_regime_source,
     _sha256,
     _write_manifest,
     audit_journal,
@@ -236,3 +237,94 @@ def test_manual_smoke_does_not_count_toward_scheduled_coverage(tmp_path):
     assert result["coverage"]["spot"]["valid_timestamped_observations"] == 0
     assert result["coverage"]["spot"]["recorded_slots"] == 0
     assert result["coverage"]["spot"]["valid_observation_coverage_fraction"] == 0.0
+
+
+def _valid_regime_report(updated_at: str, closed_epoch: int) -> dict:
+    return {
+        "source": "gateio_public_spot",
+        "symbol": "BTC_USDT",
+        "updated_at": updated_at,
+        "closed_15m_candle_time": closed_epoch,
+        "execution_enabled": False,
+        "orders_placed": False,
+        "strategy_source_sha256": "a" * 64,
+        "run_manifest_sha256": "b" * 64,
+        "market_data_provenance": {
+            "timeframes": {
+                "15m": {
+                    "last_closed_candle_time": closed_epoch,
+                    "input_batch_sha256": "c" * 64,
+                }
+            }
+        },
+        "latest_gate_evidence": {
+            "execution_enabled": False,
+            "orders_placed": False,
+            "strategy_family_route": {"regime": "RANGE"},
+        },
+    }
+
+
+def _valid_cost_event():
+    return {
+        "venue": "gateio",
+        "product": "spot",
+        "symbol": "BTC_USDT",
+        "raw_response_sha256": "d" * 64,
+        "observation_status": "OBSERVED_PUBLIC_BOOK_SNAPSHOT",
+        "authenticated": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+        "metrics": {
+            "exchange_current_utc": "2026-12-23T09:05:00+00:00",
+            "exchange_timestamp_status": "WITHIN_CLOCK_TOLERANCE",
+            "spread_bps": "0.2",
+        },
+    }
+
+
+def test_capture_prior_closed_regime_report_with_hash_and_provenance(tmp_path):
+    report_path = tmp_path / "strategy_report.json"
+    closed_epoch = int(datetime(2026, 12, 23, 8, 45, tzinfo=timezone.utc).timestamp())
+    report_path.write_text(json.dumps(_valid_regime_report(
+        "2026-12-23T09:00:00+00:00", closed_epoch
+    )))
+    event = _attach_regime_source(
+        _valid_cost_event(), root=tmp_path, report_path=report_path
+    )
+    assert event["regime_source_status"] == "PRIOR_CLOSED_15M_REPORT_CAPTURED"
+    assert event["regime_snapshot"]["regime"] == "RANGE"
+    assert event["regime_snapshot"]["timeframe"] == "15m"
+    assert event["regime_snapshot"]["closed"] is True
+    assert event["regime_snapshot"]["evidence_sha256"] == event["regime_source_report_sha256"]
+    archived = tmp_path / event["regime_source_report_path"]
+    assert hashlib.sha256(archived.read_bytes()).hexdigest() == event["regime_source_report_sha256"]
+
+
+def test_capture_rejects_regime_report_generated_after_cost_observation(tmp_path):
+    report_path = tmp_path / "strategy_report.json"
+    closed_epoch = int(datetime(2026, 12, 23, 8, 45, tzinfo=timezone.utc).timestamp())
+    report_path.write_text(json.dumps(_valid_regime_report(
+        "2026-12-23T09:06:00+00:00", closed_epoch
+    )))
+    event = _attach_regime_source(
+        _valid_cost_event(), root=tmp_path, report_path=report_path
+    )
+    assert event["regime_source_status"] == "LOOKAHEAD_REPORT_NOT_ALLOWED"
+    assert "regime_snapshot" not in event
+
+
+def test_capture_rejects_stale_regime_report_and_futures_scope(tmp_path):
+    report_path = tmp_path / "strategy_report.json"
+    closed_epoch = int(datetime(2026, 12, 23, 8, 30, tzinfo=timezone.utc).timestamp())
+    report_path.write_text(json.dumps(_valid_regime_report(
+        "2026-12-23T08:40:00+00:00", closed_epoch
+    )))
+    stale = _attach_regime_source(
+        _valid_cost_event(), root=tmp_path, report_path=report_path
+    )
+    futures = _valid_cost_event()
+    futures["product"] = "perpetual_futures"
+    mismatch = _attach_regime_source(futures, root=tmp_path, report_path=report_path)
+    assert stale["regime_source_status"] == "REGIME_REPORT_TOO_OLD"
+    assert mismatch["regime_source_status"] == "ANALYSIS_SCOPE_MISMATCH"
