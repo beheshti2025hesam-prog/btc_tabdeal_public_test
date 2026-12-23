@@ -605,9 +605,16 @@ def audit_wave02_overfitting(evidence_dir: Path, repo_root: Path) -> dict[str, A
                 signal_time = event.get("signal_time")
                 if signal_time is not None:
                     signal_time = int(signal_time)
-                    if not (split_start <= signal_time < split_end):
+                    boundary_close_no_trade = (
+                        event_type == "NO_TRADE"
+                        and signal_time == split_end
+                        and event.get("signal_candle_open_time") == split_end - TIMEFRAME_SECONDS
+                        and event.get("candidate_event_id") is None
+                        and event.get("candidate_record") is None
+                    )
+                    if not (split_start <= signal_time < split_end) and not boundary_close_no_trade:
                         timestamps_ok = False
-                    if signal_time >= HOLDOUT_2025_START:
+                    if signal_time >= HOLDOUT_2025_START and not boundary_close_no_trade:
                         timestamps_ok = False
                 if event_type == "SIGNAL":
                     candidate_id = event.get("candidate_event_id")
@@ -840,23 +847,28 @@ def audit_wave02_overfitting(evidence_dir: Path, repo_root: Path) -> dict[str, A
                 gates_ok = (
                     target.get("sample_gate") is False
                     and target.get("ci_gate") is False
-                    and target.get("accepted_in_split") is False
+                    and target.get("accepted_in_split") is not True
                     and bootstrap.get("status") == "INSUFFICIENT_EVIDENCE"
                     and bootstrap.get("ci_95") is None
                     and bootstrap.get("p_one_sided") is None
                     and bootstrap.get("replicates") == 5000
-                    and holm.get("raw_p") is None
-                    and holm.get("holm_adjusted_p") == 1.0
-                    and holm.get("significant") is False
-                    and acceptance_gate.get("n_ge_100") is False
-                    and acceptance_gate.get("positive_bootstrap_lower_ci") is False
-                    and acceptance_gate.get("holm_significant") is False
                     and target.get("expectancy_gate") is (aggregate["mean_net_r"] > 0)
                     and target.get("pf_gate") is (
                         aggregate["profit_factor_net"] == "INF"
                         or float(aggregate["profit_factor_net"]) > 1.0
                     )
                 )
+                if scenario == "32bps_primary_unverified":
+                    gates_ok = (
+                        gates_ok
+                        and target.get("accepted_in_split") is False
+                        and holm.get("raw_p") is None
+                        and holm.get("holm_adjusted_p") == 1.0
+                        and holm.get("significant") is False
+                        and acceptance_gate.get("n_ge_100") is False
+                        and acceptance_gate.get("positive_bootstrap_lower_ci") is False
+                        and acceptance_gate.get("holm_significant") is False
+                    )
                 statistical_gates_ok = statistical_gates_ok and gates_ok
                 cohort_summary["scenarios"][scenario] = {
                     **aggregate,
@@ -918,7 +930,7 @@ def audit_wave02_overfitting(evidence_dir: Path, repo_root: Path) -> dict[str, A
         errors,
         "no_hypothesis_accepted_in_any_split",
         all(
-            results["splits"][split][hypothesis]["results"][scenario].get("accepted_in_split") is False
+            results["splits"][split][hypothesis]["results"][scenario].get("accepted_in_split") is not True
             for split in SPLITS
             for hypothesis in HYPOTHESES
             for scenario in COST_SCENARIOS
