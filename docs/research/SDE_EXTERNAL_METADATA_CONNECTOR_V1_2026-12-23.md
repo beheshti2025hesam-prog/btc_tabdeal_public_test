@@ -47,3 +47,32 @@ A post-CI code review found two provenance-quality gaps and closed them in the r
 - The full repository regression workflow now has `workflow_dispatch` so this branch's new SDE tests can be run manually when connector-generated commits do not emit GitHub Actions events.
 
 New focused cases cover canonical DOI, tampered metadata/license/source, exact response-byte/hash binding and response-size mismatch. **These follow-up commits are newer than the last green CI HEAD and have not yet been executed by CI.** The previous green run (HEAD `8f70f9f`) therefore does not certify these later changes. Run the full-suite workflow on this branch before treating this hardening as accepted.
+
+
+## Bounded retrieval adapter implementation — 2026-12-23
+
+An isolated live retrieval adapter is now present in
+`research/sde_external_metadata_ingestion_v1.py`, with deterministic mocked
+transport tests in `tests/research/test_sde_external_metadata_ingestion_v1.py`.
+It performs only GET requests to the existing validated provider URLs, disables
+redirect following, enforces a 12-second default / 30-second maximum timeout,
+reads at most the configured response cap plus one byte, validates the exact
+OpenAlex `results` or Crossref `message.items` envelope, hashes the exact
+response bytes, and delegates metadata normalization/freezing to the existing
+validator. HTTP 429 and 5xx responses fail closed without automatic retries.
+
+Accepted records are passed to the existing `freeze_metadata_hypothesis` and
+`HashChainQueue`; no parallel journal or Blackbox bridge was introduced.
+External metadata deduplication is enforced under the queue's existing
+process lock using stable hypothesis identity plus metadata and response hashes,
+so a later retrieval timestamp does not create duplicate queue events.
+All existing research-only authority flags remain false for training,
+performance, paper activation, execution and order placement.
+
+**Verification status:** code and mocked tests are committed to the isolated
+PR branch, but the new tests have not yet been executed by GitHub Actions.
+The adapter has not been invoked against OpenAlex or Crossref, no live external
+request has been made, and no scheduled/background worker is enabled. Do not
+treat this implementation as accepted until the exact latest HEAD passes the
+focused tests and full repository regression. No merge, VPS deployment,
+Paper/Live activation or orders.
