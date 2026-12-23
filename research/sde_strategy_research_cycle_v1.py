@@ -81,11 +81,21 @@ def freeze_intake(record: Mapping[str, Any]) -> dict[str, Any]:
     if not isinstance(hashes, Mapping) or not hashes: raise ValueError("SDE_SOURCE_PROVENANCE_MISSING")
     if any(not isinstance(v, str) or len(v) != 64 or any(c not in "0123456789abcdef" for c in v) for v in hashes.values()):
         raise ValueError("SDE_SOURCE_HASH_INVALID")
+    source_provenance = record.get("source_provenance")
+    if source == "AUTO_EXTERNAL":
+        if not isinstance(source_provenance, Mapping) or source_provenance.get("schema") != "hes_sde_external_source_provenance_v1":
+            raise ValueError("SDE_EXTERNAL_SOURCE_PROVENANCE_REQUIRED")
+        if source_provenance.get("source_hashes") != dict(hashes):
+            raise ValueError("SDE_EXTERNAL_SOURCE_HASH_BINDING_INVALID")
+    elif source_provenance is not None:
+        raise ValueError("SDE_EXTERNAL_PROVENANCE_SOURCE_MISMATCH")
     parent = record.get("parent_hypothesis_sha256")
     if parent is not None and (not isinstance(parent, str) or len(parent) != 64): raise ValueError("SDE_PARENT_HASH_INVALID")
     body = {"schema": SCHEMA, "hypothesis_id": hid, "hypothesis_version": str(record.get("hypothesis_version", "1")),
       "intake_source": source, "source_system": str(record.get("source_system", source)), "adapter_id": adapter,
-      "definition": dict(definition), "source_hashes": dict(sorted(hashes.items())), "parent_hypothesis_sha256": parent,
+      "definition": dict(definition), "source_hashes": dict(sorted(hashes.items())),
+      "source_provenance": dict(source_provenance) if source_provenance is not None else None,
+      "parent_hypothesis_sha256": parent,
       "multiple_testing_family": str(record.get("multiple_testing_family") or hid.split("-")[0]),
       "created_at_utc": record.get("created_at_utc"), **RESEARCH_AUTHORITY}
     body["hypothesis_sha256"] = canonical_sha256(body)
@@ -274,6 +284,8 @@ def ingest_discovered_hypotheses(queue: HashChainQueue, discoveries: Sequence[Ma
     """Freeze and enqueue a batch from an internal discovery or Blackbox feedback feed."""
     if intake_source not in {"AUTO_MARKET", "BLACKBOX_FEEDBACK", "AUTO_EXTERNAL"}:
         raise ValueError("SDE_DISCOVERY_INTAKE_SOURCE_INVALID")
+    if intake_source == "AUTO_EXTERNAL":
+        raise ValueError("SDE_EXTERNAL_REQUIRES_TRUSTED_SOURCE_VALIDATION")
     if not discoveries:
         return []
     frozen_batch = []
