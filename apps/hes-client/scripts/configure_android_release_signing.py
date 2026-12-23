@@ -39,19 +39,19 @@ def configure_gradle(source: str) -> str:
             raise ValueError("Existing Release signing configuration is incomplete")
         return source
 
-    android_open = re.search(r"(?m)^android\\s*\\{", source)
-    build_types = re.search(r"(?m)^\\s*buildTypes\\s*\\{", source)
+    android_open = re.search(r"(?m)^android\s*\{", source)
+    build_types = re.search(r"(?m)^\s*buildTypes\s*\{", source)
     if not android_open or not build_types:
         raise ValueError("Generated app/build.gradle.kts lacks android { or buildTypes {")
 
-    updated = source[:android_open.end()] + "\\n" + SIGNING_BLOCK + source[android_open.end():]
-    build_types = re.search(r"(?m)^\\s*buildTypes\\s*\\{", updated)
+    updated = source[:android_open.end()] + "\n" + SIGNING_BLOCK + source[android_open.end():]
+    build_types = re.search(r"(?m)^\s*buildTypes\s*\{", updated)
     assert build_types is not None
     insertion = build_types.end()
-    updated = updated[:insertion] + "\\n" + RELEASE_BUILD_TYPE + updated[insertion:]
+    updated = updated[:insertion] + "\n" + RELEASE_BUILD_TYPE + updated[insertion:]
 
-    if "java.util.Properties" not in updated:
-        updated = "import java.util.Properties\\nimport java.io.FileInputStream\\n" + updated
+    if "import java.util.Properties" not in updated:
+        updated = "import java.util.Properties\nimport java.io.FileInputStream\n" + updated
     return updated
 
 
