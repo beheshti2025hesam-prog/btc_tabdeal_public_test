@@ -133,15 +133,16 @@ def validate_external_source_item(
     canonical_url, host, path = canonicalize_source_url(final_url)
     if host not in hosts:
         raise ValueError("SDE_EXTERNAL_SOURCE_REDIRECT_OUT_OF_SCOPE")
-    requested_canonical, requested_host, _ = canonicalize_source_url(requested_url)
+    requested_canonical, requested_host, requested_path = canonicalize_source_url(requested_url)
     if requested_host not in hosts:
         raise ValueError("SDE_EXTERNAL_SOURCE_URL_OUT_OF_SCOPE")
-    allowed_path = any(
-        path == prefix or (str(prefix).endswith("/") and path.startswith(str(prefix)))
-        or (not str(prefix).endswith("/") and path.startswith(str(prefix) + "/"))
-        for prefix in prefixes if isinstance(prefix, str) and prefix.startswith("/")
-    )
-    if not allowed_path:
+    def path_allowed(candidate: str) -> bool:
+        return any(
+            candidate == prefix or (str(prefix).endswith("/") and candidate.startswith(str(prefix)))
+            or (not str(prefix).endswith("/") and candidate.startswith(str(prefix) + "/"))
+            for prefix in prefixes if isinstance(prefix, str) and prefix.startswith("/")
+        )
+    if not path_allowed(path) or not path_allowed(requested_path):
         raise ValueError("SDE_EXTERNAL_SOURCE_PATH_OUT_OF_SCOPE")
 
     content_type = item.get("content_type")
