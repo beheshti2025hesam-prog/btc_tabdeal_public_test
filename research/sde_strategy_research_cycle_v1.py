@@ -182,3 +182,33 @@ def build_shared_replay_hypothesis(hypothesis: Mapping[str, Any]) -> dict[str, A
         "status": "PREREGISTERED",
         "preregistration_sha256": hypothesis["preregistration_sha256"],
     })
+
+
+def ingest_discovered_hypotheses(queue: HashChainQueue, discoveries: Sequence[Mapping[str, Any]], *,
+                                 intake_source: str, adapter_id: str,
+                                 source_hashes: Mapping[str, str],
+                                 multiple_testing_family: str) -> list[dict[str, Any]]:
+    """Freeze and enqueue a batch from an internal discovery or Blackbox feedback feed."""
+    if intake_source not in {"AUTO_MARKET", "BLACKBOX_FEEDBACK", "AUTO_EXTERNAL"}:
+        raise ValueError("SDE_DISCOVERY_INTAKE_SOURCE_INVALID")
+    if not discoveries:
+        return []
+    accepted = []
+    for item in discoveries:
+        definition = item.get("definition", item.get("feature_definition"))
+        hid = item.get("hypothesis_id")
+        if not isinstance(definition, Mapping) or not isinstance(hid, str) or not hid:
+            raise ValueError("SDE_DISCOVERY_RECORD_INCOMPLETE")
+        frozen = freeze_intake({
+            "hypothesis_id": hid,
+            "hypothesis_version": str(item.get("hypothesis_version", "1")),
+            "intake_source": intake_source,
+            "source_system": str(item.get("source_system", intake_source)),
+            "adapter_id": adapter_id,
+            "definition": definition,
+            "source_hashes": source_hashes,
+            "parent_hypothesis_sha256": item.get("parent_hypothesis_sha256"),
+            "multiple_testing_family": multiple_testing_family,
+        })
+        accepted.append(enqueue_hypothesis(queue, frozen))
+    return accepted
