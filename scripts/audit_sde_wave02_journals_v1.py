@@ -53,6 +53,13 @@ def audit_ledger(path: Path):
         raise ValueError("RUN_COMPLETED has invalid run_status")
     if completion.get("completed_market_event_count") != len(market_events):
         raise ValueError("RUN_COMPLETED market event count mismatch")
+    if completion.get("completed_market_event_sha256") != (market_events[-1].get("event_sha256") if market_events else ZERO):
+        raise ValueError("RUN_COMPLETED does not bind to final market event hash")
+    actual_counts = {}
+    for event in market_events:
+        actual_counts[event["event_type"]] = actual_counts.get(event["event_type"], 0) + 1
+    if completion.get("market_event_type_counts") != actual_counts:
+        raise ValueError("RUN_COMPLETED event-type counts mismatch")
     times = [event_time(event) for event in market_events]
     if times != sorted(times):
         raise ValueError("market event chronology is not monotonic")
