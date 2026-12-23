@@ -223,6 +223,7 @@ class HesUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
                         DownloadManager.STATUS_RUNNING,
                         DownloadManager.STATUS_PENDING,
                         DownloadManager.STATUS_PAUSED -> prefs.edit().putString(KEY_STATE, "downloading").apply()
+                            else -> prefs.edit().putString(KEY_STATE, "download_failed").apply()
                         }
                     }
                 }
@@ -235,7 +236,10 @@ class HesUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
                     ).put("versionCode", prefs.getLong(KEY_VERSION_CODE, 0L))
                 )
             } catch (error: Exception) {
-                invoke.reject(error.message ?: "Could not read update status.")
+                val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                prefs.edit().putString(KEY_STATE, "verification_failed").apply()
+                val id = prefs.getLong(KEY_DOWNLOAD_ID, -1L)
+                invoke.resolveObject(statusObject("verification_failed", id, prefs.getString(KEY_VERSION, null)))
             }
         }
     }
