@@ -328,4 +328,30 @@ mod tests {
         m.sha256 = "not-a-digest".into();
         assert_eq!(m.verify_bytes(b"abc"), Err(UpdateError::InvalidDigest));
     }
+
+    #[test]
+    fn signed_manifest_json_rejects_unknown_fields() {
+        let json = r#"{
+            "manifest": {
+                "version": "0.2.0",
+                "version_code": 2,
+                "package_id": "com.hes.tradeagent",
+                "abi": "arm64-v8a",
+                "download_url": "https://releases.example.org/android/app.apk",
+                "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+                "release_notes": "Test",
+                "published_at": 1798000000,
+                "unexpected": "must-not-be-ignored"
+            },
+            "signature_hex": "00"
+        }"#;
+        assert!(serde_json::from_str::<SignedUpdateManifest>(json).is_err());
+    }
+
+    #[test]
+    fn signed_manifest_json_requires_both_envelope_fields() {
+        assert!(serde_json::from_str::<SignedUpdateManifest>(r#"{"manifest":{}}"#).is_err());
+        assert!(serde_json::from_str::<SignedUpdateManifest>(r#"{"signature_hex":"00"}"#).is_err());
+        assert!(serde_json::from_str::<SignedUpdateManifest>("not-json").is_err());
+    }
 }
