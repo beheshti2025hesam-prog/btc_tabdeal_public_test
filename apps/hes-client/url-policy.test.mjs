@@ -128,6 +128,14 @@ test("bootstrap wires language selection and secure connection submission", asyn
     ["#update-status", makeElement()],
     ["#update-check-button", makeElement()],
     ["#update-install-button", makeElement()],
+    ["#biometric-lock", makeElement()],
+    ["#biometric-lock-status", makeElement()],
+    ["#biometric-unlock-button", makeElement()],
+    ["#biometric-settings", makeElement()],
+    ["#biometric-settings-status", makeElement()],
+    ["#biometric-enable-button", makeElement()],
+    ["#biometric-disable-button", makeElement()],
+    [".connect-card", makeElement()],
   ]);
   const documentMock = {
     title: "",

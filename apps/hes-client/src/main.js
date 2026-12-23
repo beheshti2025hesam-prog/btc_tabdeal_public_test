@@ -11,6 +11,14 @@ const updatePanel = document.querySelector("#update-panel");
 const updateStatus = document.querySelector("#update-status");
 const updateCheckButton = document.querySelector("#update-check-button");
 const updateInstallButton = document.querySelector("#update-install-button");
+const biometricLockPanel = document.querySelector("#biometric-lock");
+const biometricLockStatus = document.querySelector("#biometric-lock-status");
+const biometricUnlockButton = document.querySelector("#biometric-unlock-button");
+const biometricSettingsPanel = document.querySelector("#biometric-settings");
+const biometricSettingsStatus = document.querySelector("#biometric-settings-status");
+const biometricEnableButton = document.querySelector("#biometric-enable-button");
+const biometricDisableButton = document.querySelector("#biometric-disable-button");
+const connectCard = document.querySelector(".connect-card");
 const isAndroidApp = /Android/i.test(navigator.userAgent);
 let updatePollTimer = null;
 
@@ -33,7 +41,7 @@ const messages = {
     connecting: "در حال بررسی آدرس امن و اتصال به HES…",
     navigationPending: "درخواست اتصال پذیرفته شد؛ در انتظار باز شدن صفحه HES…",
     navigationTimeout: "فرمان اتصال اجرا شد، اما صفحه HES باز نشد. اتصال شبکه یا گزارش خطای برنامه را بررسی می‌کنیم.",
-    updateTitle: "به‌روزرسانی HES", updateIntro: "بررسی نسخه رسمی و نصب امن", updateCheck: "بررسی به‌روزرسانی", updateInstall: "نصب نسخه آماده", updateChecking: "در حال بررسی نسخه جدید…", updateDownloading: "نسخه جدید در پس‌زمینه در حال دانلود است.", updateReady: "فایل بررسی شد؛ برای نصب تأیید کنید.", updateInstalled: "نسخه جدید نصب شده است.", updateUpToDate: "برنامه به‌روز است.", updateDisabled: "کانال رسمی انتشار هنوز پیکربندی نشده است.", updatePermission: "اجازه نصب از این برنامه را فعال کنید و دوباره نصب را بزنید.", updateInstaller: "صفحه نصب اندروید باز شد؛ نصب را آنجا تأیید کنید.", updateError: "بررسی به‌روزرسانی ناموفق بود."
+    updateTitle: "به‌روزرسانی HES", updateIntro: "بررسی نسخه رسمی و نصب امن", updateCheck: "بررسی به‌روزرسانی", updateInstall: "نصب نسخه آماده", updateChecking: "در حال بررسی نسخه جدید…", updateDownloading: "نسخه جدید در پس‌زمینه در حال دانلود است.", updateReady: "فایل بررسی شد؛ برای نصب تأیید کنید.", updateInstalled: "نسخه جدید نصب شده است.", updateUpToDate: "برنامه به‌روز است.", updateDisabled: "کانال رسمی انتشار هنوز پیکربندی نشده است.", updatePermission: "اجازه نصب از این برنامه را فعال کنید و دوباره نصب را بزنید.", updateInstaller: "صفحه نصب اندروید باز شد؛ نصب را آنجا تأیید کنید.", updateError: "بررسی به‌روزرسانی ناموفق بود.", biometricLockTitle: "قفل امن HES", biometricLockPrompt: "برای ادامه، هویت خود را تأیید کنید.", biometricUnlock: "ورود با اثرانگشت", biometricSettingsTitle: "ورود امن", biometricSettingsIntro: "قفل برنامه با اثرانگشت یا قفل صفحه گوشی", biometricEnable: "فعال‌سازی ورود با اثرانگشت", biometricDisable: "غیرفعال‌سازی قفل", biometricEnabled: "قفل بیومتریک فعال است؛ در اجرای بعدی تأیید هویت لازم است.", biometricDisabled: "قفل بیومتریک غیرفعال است.", biometricUnavailable: "اثر انگشت یا قفل امن صفحه روی این گوشی آماده نیست.", biometricAuthFailed: "تأیید هویت انجام نشد. دوباره تلاش کنید.", biometricBridgeError: "قابلیت احراز هویت امن در دسترس نیست."
   },
   en: {
     pageTitle: "HES Trade Agent", urlPlaceholder: "https://hes-app.tail27d155.ts.net:8443",
@@ -53,7 +61,7 @@ const messages = {
     connecting: "Validating the secure address and connecting to HES…",
     navigationPending: "Connection request accepted; waiting for the HES page…",
     navigationTimeout: "The connection command ran, but the HES page did not open. Check network access or app diagnostics.",
-    updateTitle: "HES update", updateIntro: "Check the official release and install safely", updateCheck: "Check for updates", updateInstall: "Install verified update", updateChecking: "Checking for a new version…", updateDownloading: "The update is downloading in the background.", updateReady: "The APK passed verification. Confirm to install.", updateInstalled: "The latest version is installed.", updateUpToDate: "The app is up to date.", updateDisabled: "The official release channel is not configured yet.", updatePermission: "Allow HES to install apps in Android settings, then tap Install again.", updateInstaller: "Android installer opened. Confirm the installation there.", updateError: "Update check failed."
+    updateTitle: "HES update", updateIntro: "Check the official release and install safely", updateCheck: "Check for updates", updateInstall: "Install verified update", updateChecking: "Checking for a new version…", updateDownloading: "The update is downloading in the background.", updateReady: "The APK passed verification. Confirm to install.", updateInstalled: "The latest version is installed.", updateUpToDate: "The app is up to date.", updateDisabled: "The official release channel is not configured yet.", updatePermission: "Allow HES to install apps in Android settings, then tap Install again.", updateInstaller: "Android installer opened. Confirm the installation there.", updateError: "Update check failed.", biometricLockTitle: "HES app lock", biometricLockPrompt: "Verify your identity to continue.", biometricUnlock: "Unlock with fingerprint", biometricSettingsTitle: "Secure sign-in", biometricSettingsIntro: "Protect HES with biometrics or your phone screen lock", biometricEnable: "Enable biometric sign-in", biometricDisable: "Disable app lock", biometricEnabled: "Biometric lock is enabled. Verification is required next time you open HES.", biometricDisabled: "Biometric lock is disabled.", biometricUnavailable: "A supported fingerprint or secure screen lock is not available.", biometricAuthFailed: "Authentication failed. Please try again.", biometricBridgeError: "Secure authentication is unavailable."
   },
   de: {
     pageTitle: "HES Trade Agent", urlPlaceholder: "https://hes-app.tail27d155.ts.net:8443",
@@ -73,7 +81,7 @@ const messages = {
     connecting: "Sichere Adresse wird geprüft und Verbindung zu HES wird hergestellt…",
     navigationPending: "Verbindungsanfrage angenommen; HES-Seite wird geöffnet…",
     navigationTimeout: "Der Verbindungsbefehl wurde ausgeführt, aber die HES-Seite wurde nicht geöffnet. Netzwerk oder App-Diagnose prüfen.",
-    updateTitle: "HES-Aktualisierung", updateIntro: "Offizielle Version prüfen und sicher installieren", updateCheck: "Nach Updates suchen", updateInstall: "Geprüftes Update installieren", updateChecking: "Suche nach einer neuen Version…", updateDownloading: "Das Update wird im Hintergrund heruntergeladen.", updateReady: "Die APK wurde geprüft. Bestätigen Sie die Installation.", updateInstalled: "Die aktuelle Version ist installiert.", updateUpToDate: "Die App ist aktuell.", updateDisabled: "Der offizielle Release-Kanal ist noch nicht konfiguriert.", updatePermission: "Erlauben Sie HES die App-Installation in Android und tippen Sie erneut auf Installieren.", updateInstaller: "Der Android-Installer ist geöffnet. Bestätigen Sie dort die Installation.", updateError: "Update-Prüfung fehlgeschlagen."
+    updateTitle: "HES-Aktualisierung", updateIntro: "Offizielle Version prüfen und sicher installieren", updateCheck: "Nach Updates suchen", updateInstall: "Geprüftes Update installieren", updateChecking: "Suche nach einer neuen Version…", updateDownloading: "Das Update wird im Hintergrund heruntergeladen.", updateReady: "Die APK wurde geprüft. Bestätigen Sie die Installation.", updateInstalled: "Die aktuelle Version ist installiert.", updateUpToDate: "Die App ist aktuell.", updateDisabled: "Der offizielle Release-Kanal ist noch nicht konfiguriert.", updatePermission: "Erlauben Sie HES die App-Installation in Android und tippen Sie erneut auf Installieren.", updateInstaller: "Der Android-Installer ist geöffnet. Bestätigen Sie dort die Installation.", updateError: "Update-Prüfung fehlgeschlagen.", biometricLockTitle: "HES-App-Sperre", biometricLockPrompt: "Bestätigen Sie Ihre Identität, um fortzufahren.", biometricUnlock: "Mit Fingerabdruck entsperren", biometricSettingsTitle: "Sichere Anmeldung", biometricSettingsIntro: "HES mit Biometrie oder Displaysperre schützen", biometricEnable: "Biometrische Anmeldung aktivieren", biometricDisable: "App-Sperre deaktivieren", biometricEnabled: "Biometrische Sperre aktiv. Beim nächsten Start ist eine Bestätigung erforderlich.", biometricDisabled: "Biometrische Sperre ist deaktiviert.", biometricUnavailable: "Kein unterstützter Fingerabdruck oder sichere Displaysperre verfügbar.", biometricAuthFailed: "Authentifizierung fehlgeschlagen. Bitte erneut versuchen.", biometricBridgeError: "Sichere Authentifizierung ist nicht verfügbar."
   },
   fr: {
     pageTitle: "HES Trade Agent", urlPlaceholder: "https://hes-app.tail27d155.ts.net:8443",
@@ -93,7 +101,7 @@ const messages = {
     connecting: "Validation de l’adresse sécurisée et connexion à HES…",
     navigationPending: "Demande acceptée ; ouverture de la page HES…",
     navigationTimeout: "La commande a été exécutée, mais la page HES ne s’est pas ouverte. Vérifiez le réseau ou le diagnostic de l’application.",
-    updateTitle: "Mise à jour HES", updateIntro: "Vérifier la version officielle et installer en sécurité", updateCheck: "Vérifier les mises à jour", updateInstall: "Installer la mise à jour vérifiée", updateChecking: "Recherche d’une nouvelle version…", updateDownloading: "La mise à jour se télécharge en arrière-plan.", updateReady: "L’APK est vérifié. Confirmez pour installer.", updateInstalled: "La dernière version est installée.", updateUpToDate: "L’application est à jour.", updateDisabled: "Le canal officiel de publication n’est pas encore configuré.", updatePermission: "Autorisez HES à installer des applications dans Android, puis appuyez à nouveau sur Installer.", updateInstaller: "L’installateur Android est ouvert. Confirmez l’installation ici.", updateError: "Échec de la vérification des mises à jour."
+    updateTitle: "Mise à jour HES", updateIntro: "Vérifier la version officielle et installer en sécurité", updateCheck: "Vérifier les mises à jour", updateInstall: "Installer la mise à jour vérifiée", updateChecking: "Recherche d’une nouvelle version…", updateDownloading: "La mise à jour se télécharge en arrière-plan.", updateReady: "L’APK est vérifié. Confirmez pour installer.", updateInstalled: "La dernière version est installée.", updateUpToDate: "L’application est à jour.", updateDisabled: "Le canal officiel de publication n’est pas encore configuré.", updatePermission: "Autorisez HES à installer des applications dans Android, puis appuyez à nouveau sur Installer.", updateInstaller: "L’installateur Android est ouvert. Confirmez l’installation ici.", updateError: "Échec de la vérification des mises à jour.", biometricLockTitle: "Verrouillage HES", biometricLockPrompt: "Confirmez votre identité pour continuer.", biometricUnlock: "Déverrouiller par empreinte", biometricSettingsTitle: "Connexion sécurisée", biometricSettingsIntro: "Protégez HES par biométrie ou verrouillage du téléphone", biometricEnable: "Activer la connexion biométrique", biometricDisable: "Désactiver le verrouillage", biometricEnabled: "Verrouillage biométrique activé. Une vérification sera requise au prochain lancement.", biometricDisabled: "Verrouillage biométrique désactivé.", biometricUnavailable: "Aucune empreinte compatible ou aucun verrouillage sécurisé disponible.", biometricAuthFailed: "Échec de l’authentification. Réessayez.", biometricBridgeError: "L’authentification sécurisée est indisponible."
   }
 };
 
@@ -197,6 +205,12 @@ async function checkForUpdates({ automatic = false } = {}) {
 }
 
 updatePanel.hidden = !isAndroidApp;
+biometricLockPanel.hidden = true;
+biometricSettingsPanel.hidden = !isAndroidApp;
+if (isAndroidApp) {
+  button.disabled = true;
+  connectCard.hidden = true;
+}
 if (isAndroidApp) {
   updateCheckButton.addEventListener("click", () => checkForUpdates());
   updateInstallButton.addEventListener("click", async () => {
@@ -251,17 +265,95 @@ form.addEventListener("submit", async (event) => {
   await connectToServer(input.value);
 });
 
-// Check the Android update channel before reconnecting. A verified APK pauses
-// auto-navigation so the user can explicitly approve installation first.
-if (savedServerUrl) {
-  button.disabled = true;
-  status.textContent = messages[language].connecting;
-  updaterStartup.then((updateReady) => {
+function renderBiometricState(state) {
+  biometricEnableButton.hidden = Boolean(state.enabled);
+  biometricDisableButton.hidden = !state.enabled;
+  biometricEnableButton.disabled = !state.available;
+  if (state.enabled) biometricSettingsStatus.textContent = messages[language].biometricEnabled;
+  else if (!state.available) biometricSettingsStatus.textContent = messages[language].biometricUnavailable;
+  else biometricSettingsStatus.textContent = messages[language].biometricDisabled;
+}
+
+async function startAfterBiometricGate() {
+  const updateReady = await updaterStartup;
+  if (savedServerUrl) {
     if (updateReady) {
       button.disabled = false;
       status.textContent = messages[language].updateReady;
       return;
     }
     queueMicrotask(() => connectToServer(savedServerUrl, { automatic: true }));
-  });
+  } else {
+    button.disabled = false;
+  }
 }
+
+async function initializeBiometricGate() {
+  if (!isAndroidApp) return true;
+  try {
+    const invoke = window.__TAURI__?.core?.invoke;
+    if (typeof invoke !== "function") throw new Error(messages[language].biometricBridgeError);
+    const state = await invoke("plugin:hes-updater|get_biometric_state");
+    renderBiometricState(state);
+    if (state.enabled) {
+      connectCard.hidden = true;
+      updatePanel.hidden = true;
+      biometricSettingsPanel.hidden = true;
+      biometricLockPanel.hidden = false;
+      biometricLockStatus.textContent = messages[language].biometricLockPrompt;
+      return false;
+    }
+    connectCard.hidden = false;
+    updatePanel.hidden = false;
+    biometricSettingsPanel.hidden = false;
+    return true;
+  } catch (error) {
+    connectCard.hidden = true;
+    updatePanel.hidden = true;
+    biometricSettingsPanel.hidden = true;
+    biometricLockPanel.hidden = false;
+    biometricLockStatus.textContent = error instanceof Error
+      ? error.message
+      : messages[language].biometricBridgeError;
+    biometricUnlockButton.disabled = true;
+    return false;
+  }
+}
+
+async function runBiometricAction(action) {
+  const activeButton = action === "unlock" ? biometricUnlockButton
+    : action === "enable" ? biometricEnableButton : biometricDisableButton;
+  activeButton.disabled = true;
+  try {
+    const invoke = window.__TAURI__?.core?.invoke;
+    if (typeof invoke !== "function") throw new Error(messages[language].biometricBridgeError);
+    const result = await invoke("plugin:hes-updater|authenticate_biometric", { action });
+    if (action === "unlock") {
+      biometricLockPanel.hidden = true;
+      connectCard.hidden = false;
+      updatePanel.hidden = false;
+      biometricSettingsPanel.hidden = false;
+      renderBiometricState({ available: true, enabled: true });
+      await startAfterBiometricGate();
+      return;
+    }
+    renderBiometricState({ available: true, enabled: Boolean(result.enabled) });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : messages[language].biometricAuthFailed;
+    if (action === "unlock") biometricLockStatus.textContent = message;
+    else biometricSettingsStatus.textContent = message;
+  } finally {
+    activeButton.disabled = false;
+  }
+}
+
+if (isAndroidApp) {
+  biometricUnlockButton.addEventListener("click", () => runBiometricAction("unlock"));
+  biometricEnableButton.addEventListener("click", () => runBiometricAction("enable"));
+  biometricDisableButton.addEventListener("click", () => runBiometricAction("disable"));
+}
+
+// Never auto-connect until the local biometric gate has allowed this session.
+initializeBiometricGate().then((unlocked) => {
+  if (unlocked) return startAfterBiometricGate();
+});

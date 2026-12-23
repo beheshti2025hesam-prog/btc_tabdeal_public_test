@@ -1,0 +1,135 @@
+name: HES Android signed Release candidate
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/hes-android-biometric-lock-v1-20261223
+    paths:
+      - .release-trigger/android-signed-release
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hes-android-signed-release-candidate
+  cancel-in-progress: false
+
+jobs:
+  android-release:
+    if: github.ref == 'refs/heads/feat/hes-android-biometric-lock-v1-20261223' && github.actor == 'beheshti2025hesam-prog'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      EXPECTED_SIGNER_SHA256: 4b48a1ec9cd116292a62c381ea8b868adc4caf6d371e9e793bcac64de378ae5d
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - name: Install Android icon rendering dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y librsvg2-bin
+          python3 -m pip install --disable-pip-version-check Pillow
+      - name: Install Android SDK and NDK
+        run: |
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: "1.100.1"
+          targets: aarch64-linux-android
+      - name: Install pinned Tauri CLI
+        run: npm install --global @tauri-apps/cli@2.13.1
+      - name: Initialize Android project and branded assets
+        working-directory: apps/hes-client
+        run: |
+          tauri android init --ci
+          tauri icon assets/hes-app-icon.svg
+          python3 scripts/android_icon_foreground.py --source assets/hes-app-icon.svg --res src-tauri/gen/android/app/src/main/res
+      - name: Configure protected Android Release signing
+        working-directory: apps/hes-client
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$ANDROID_KEYSTORE_BASE64"
+          test -n "$ANDROID_KEY_ALIAS"
+          test -n "$ANDROID_KEY_PASSWORD"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/hes-android-release.jks"
+          test -s "$RUNNER_TEMP/hes-android-release.jks"
+          mkdir -p src-tauri/gen/android
+          {
+            printf 'keyAlias=%s\n' "$ANDROID_KEY_ALIAS"
+            printf 'password=%s\n' "$ANDROID_KEY_PASSWORD"
+            printf 'storeFile=%s\n' "$RUNNER_TEMP/hes-android-release.jks"
+          } > src-tauri/gen/android/keystore.properties
+          chmod 600 "$RUNNER_TEMP/hes-android-release.jks" src-tauri/gen/android/keystore.properties
+          python3 scripts/configure_android_release_signing.py --gradle src-tauri/gen/android/app/build.gradle.kts
+      - name: Build ARM64 Release APK
+        working-directory: apps/hes-client
+        env:
+          CARGO_PROFILE_RELEASE_DEBUG: "0"
+        run: tauri android build --apk --ci --target aarch64
+      - name: Verify package, architecture, Release mode and signing identity
+        working-directory: apps/hes-client
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t APKS < <(find src-tauri/gen/android/app/build/outputs/apk -type f -name '*.apk')
+          test "${#APKS[@]}" -eq 1
+          APK="${APKS[0]}"
+          AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          BADGING="$("$AAPT" dump badging "$APK")"
+          printf '%s\n' "$BADGING" | grep -Fq "name='com.hes.tradeagent'"
+          if printf '%s\n' "$BADGING" | grep -q 'application-debuggable'; then
+            echo "Debuggable APK rejected by Release gate" >&2
+            exit 1
+          fi
+          VERSION_CODE="$(printf '%s\n' "$BADGING" | sed -n "s/.*versionCode='\([^']*\)'.*/\1/p" | head -1)"
+          VERSION_NAME="$(printf '%s\n' "$BADGING" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -1)"
+          test -n "$VERSION_CODE"
+          test -n "$VERSION_NAME"
+          test "$VERSION_CODE" -gt 0
+          unzip -Z1 "$APK" | grep -Fxq 'lib/arm64-v8a/libhes_client.so'
+          if unzip -Z1 "$APK" | grep -Eq '^lib/(armeabi-v7a|x86|x86_64)/'; then
+            echo "Unexpected non-ARM64 native library found" >&2
+            exit 1
+          fi
+          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/hes-apk-signature.txt"
+          grep -Fq "Signer #1 certificate SHA-256 digest: $EXPECTED_SIGNER_SHA256" "$RUNNER_TEMP/hes-apk-signature.txt"
+          mkdir -p release-output
+          cp "$APK" release-output/hes-android-arm64-release.apk
+          APK_SHA256="$(sha256sum release-output/hes-android-arm64-release.apk | cut -d' ' -f1)"
+          printf '%s  %s\n' "$APK_SHA256" "hes-android-arm64-release.apk" > release-output/hes-android-arm64-release.apk.sha256
+          cat > release-output/metadata.json <<EOF
+          {
+            "packageId": "com.hes.tradeagent",
+            "abi": "arm64-v8a",
+            "version": "$VERSION_NAME",
+            "versionCode": $VERSION_CODE,
+            "buildType": "release",
+            "signerCertificateSha256": "$EXPECTED_SIGNER_SHA256",
+            "apkSha256": "$APK_SHA256",
+            "sourceCommit": "$GITHUB_SHA"
+          }
+          EOF
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hes-android-arm64-release-candidate
+          path: apps/hes-client/release-output/*
+          if-no-files-found: error
+          retention-days: 30
+      - name: Remove temporary signing material
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/hes-android-release.jks"
+          rm -f apps/hes-client/src-tauri/gen/android/keystore.properties

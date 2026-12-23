@@ -7,6 +7,7 @@ on:
       - dev/hes-android-next-v1-20261223
   pull_request:
     branches:
+      - dev/hes-android-next-v1-20261223
       - main
       - feat/hes-cross-platform-client-v1-20261215
       - feat/hes-android-kotlin-updater-v1-20261223

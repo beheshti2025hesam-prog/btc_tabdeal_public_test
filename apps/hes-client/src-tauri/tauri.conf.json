@@ -31,7 +31,7 @@
     "hes-updater": {
       "releaseHost": "",
       "manifestPublicKeyHex": "",
-      "trustedSignerSha256": ""
+      "trustedSignerSha256": "4b48a1ec9cd116292a62c381ea8b868adc4caf6d371e9e793bcac64de378ae5d"
     }
   },
   "bundle": {

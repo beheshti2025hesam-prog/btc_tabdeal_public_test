@@ -182,3 +182,18 @@ A read-only source audit of `apps/hes-client/src/main.js` found only two client-
 The audited client bootstrap explicitly tells users not to enter passwords, access tokens, Tailscale keys, SSH keys, or exchange keys into the app. No use of `sessionStorage`, IndexedDB, or cookies was found in this bootstrap file. This is a limited source audit, not proof that no other native/plugin component stores data.
 
 For a possible one-time signer migration, preserve these two preferences where practical, and allow the server origin to be re-entered if a safe export/restore path cannot be established. Do not promise full app-data migration until the actual installed device's app data and Android backup behavior are tested. Do not request or copy credentials as part of this migration.
+
+## Optional Android biometric app lock — 2026-12-23
+
+An optional local app-lock capability is implemented in the Android bootstrap. It is separate from HES server authentication and does not change the remote dashboard or trading authorization.
+
+- AndroidX BiometricPrompt is used for strong biometric authentication. On Android 11+, the system device credential is also allowed as a recovery fallback; on older supported Android versions the prompt uses strong biometrics.
+- The owner explicitly enables the feature from the local bootstrap. Enabling and disabling both require a successful system authentication prompt.
+- When enabled, the next app launch shows a local lock screen. The bootstrap does not auto-connect to the saved HES server until authentication succeeds.
+- The native plugin stores only a boolean preference (biometric_lock_enabled) in app-private SharedPreferences. It does not read, store, export, or process fingerprint templates or biometric data.
+- The preference is expected to survive an in-place APK update because Android preserves app-private data for same-package, same-signer updates. A one-time signer migration remains subject to the separate migration/data-preservation gates above.
+- If the phone has no supported enrolled biometric or secure device credential, the feature cannot be enabled. If the native biometric bridge fails while a lock is enabled, the app fails closed and does not auto-connect.
+- The feature is opt-in and disabled by default. It is a local access barrier, not a substitute for server-side authentication, device encryption, or Android's own lock screen.
+- The feature has not yet passed CI or physical-device acceptance at the time this checkpoint was written. Required device checks: enable/disable, fingerprint success/failure, device-credential fallback, cold restart lock, no auto-connect before unlock, correct unlock continuation, and preservation of the setting over a signed in-place update.
+
+No biometric permission is requested at Android runtime and no trading, order, VPS, server, or Risk Gate behavior is changed.
