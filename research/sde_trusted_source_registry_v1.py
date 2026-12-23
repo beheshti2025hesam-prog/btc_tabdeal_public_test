@@ -124,13 +124,13 @@ def validate_external_source_item(
     prefixes = source["allowed_path_prefixes"]
     if not isinstance(prefixes, Sequence) or isinstance(prefixes, (str, bytes)) or not prefixes:
         raise ValueError("SDE_EXTERNAL_SOURCE_PATH_SCOPE_INVALID")
-    if source["source_class"] not in ALLOWED_SOURCE_CLASSES:
+    if not isinstance(source["source_class"], str) or source["source_class"] not in ALLOWED_SOURCE_CLASSES:
         raise ValueError("SDE_EXTERNAL_SOURCE_CLASS_INVALID")
-    if source["trust_tier"] not in {"A", "B", "C"}:
+    if not isinstance(source["trust_tier"], str) or source["trust_tier"] not in {"A", "B", "C"}:
         raise ValueError("SDE_EXTERNAL_SOURCE_TRUST_TIER_INVALID")
-    if source["retrieval_method"] not in {"MANUAL_FETCH", "APPROVED_CONNECTOR"}:
+    if not isinstance(source["retrieval_method"], str) or source["retrieval_method"] not in {"MANUAL_FETCH", "APPROVED_CONNECTOR"}:
         raise ValueError("SDE_EXTERNAL_SOURCE_RETRIEVAL_METHOD_INVALID")
-    if source["license_status"] not in ALLOWED_LICENSES:
+    if not isinstance(source["license_status"], str) or source["license_status"] not in ALLOWED_LICENSES:
         raise ValueError("SDE_EXTERNAL_SOURCE_LICENSE_NOT_APPROVED")
     if not isinstance(source["license_evidence_uri"], str) or not source["license_evidence_uri"].startswith("https://"):
         raise ValueError("SDE_EXTERNAL_SOURCE_LICENSE_EVIDENCE_INVALID")
@@ -166,7 +166,7 @@ def validate_external_source_item(
         raise ValueError("SDE_EXTERNAL_SOURCE_PATH_OUT_OF_SCOPE")
 
     content_type = item.get("content_type")
-    if content_type not in ALLOWED_CONTENT_TYPES:
+    if not isinstance(content_type, str) or content_type not in ALLOWED_CONTENT_TYPES:
         raise ValueError("SDE_EXTERNAL_SOURCE_CONTENT_TYPE_UNSUPPORTED")
     raw_content = item.get("raw_content")
     if isinstance(raw_content, str):
@@ -256,14 +256,16 @@ def ingest_external_discovery_batch(
     for item in discoveries:
         validated = validate_external_source_item(registry, item, now_utc=now_utc)
         hypothesis_id, definition = item.get("hypothesis_id"), item.get("definition")
-        if not isinstance(hypothesis_id, str) or not hypothesis_id.strip() or not isinstance(definition, Mapping):
+        adapter_id = item.get("adapter_id")
+        if (not isinstance(hypothesis_id, str) or not hypothesis_id.strip()
+                or not isinstance(definition, Mapping) or not isinstance(adapter_id, str)):
             raise ValueError("SDE_EXTERNAL_HYPOTHESIS_INCOMPLETE")
         frozen.append(freeze_intake({
             "hypothesis_id": hypothesis_id,
             "hypothesis_version": str(item.get("hypothesis_version", "1")),
             "intake_source": "AUTO_EXTERNAL",
             "source_system": "SDE_TRUSTED_EXTERNAL_SOURCE_REGISTRY",
-            "adapter_id": item.get("adapter_id"),
+            "adapter_id": adapter_id,
             "definition": definition,
             "source_hashes": validated["source_hashes"],
             "source_provenance": validated["source_provenance"],
