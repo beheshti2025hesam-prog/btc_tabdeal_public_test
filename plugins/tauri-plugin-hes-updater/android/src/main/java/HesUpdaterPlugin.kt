@@ -14,6 +14,11 @@ import android.os.Build
 import android.os.Environment
 import android.provider.Settings
 import android.webkit.WebView
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -27,6 +32,7 @@ import java.security.MessageDigest
 import java.net.URL
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipFile
 import javax.net.ssl.HttpsURLConnection
 
@@ -44,6 +50,7 @@ private const val ACTION_INSTALL_STATUS = "com.hes.tradeagent.UPDATE_INSTALL_STA
 class UpdaterConfig {
     var releaseHost: String = ""
     var trustedSignerSha256: String = ""
+    var manifestPublicKeyHex: String = ""
 }
 
 @InvokeArg
@@ -85,6 +92,7 @@ class HesUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
         val config = getConfig(UpdaterConfig::class.java)
         releaseHost = config.releaseHost.trim().lowercase(Locale.ROOT)
         trustedSignerSha256 = normalizeFingerprint(config.trustedSignerSha256)
+        schedulePeriodicChecks(config)
         val filter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
         if (Build.VERSION.SDK_INT >= 33) {
             activity.registerReceiver(downloadReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
@@ -92,6 +100,40 @@ class HesUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
             @Suppress("DEPRECATION")
             activity.registerReceiver(downloadReceiver, filter)
         }
+    }
+
+
+    private fun schedulePeriodicChecks(config: UpdaterConfig) {
+        val host = config.releaseHost.trim().lowercase(Locale.ROOT)
+        val publicKey = config.manifestPublicKeyHex.trim()
+        val signer = normalizeFingerprint(config.trustedSignerSha256)
+        if (host.isBlank() || publicKey.isBlank() || signer.isBlank()) {
+            WorkManager.getInstance(activity).cancelUniqueWork(HesUpdaterBackgroundWorker.UNIQUE_WORK)
+            return
+        }
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+        val request = PeriodicWorkRequestBuilder<HesUpdaterBackgroundWorker>(12, TimeUnit.HOURS)
+            .setConstraints(constraints)
+            .setInputData(
+                androidx.work.workDataOf(
+                    HesUpdaterBackgroundWorker.KEY_RELEASE_HOST to host,
+                    HesUpdaterBackgroundWorker.KEY_PUBLIC_KEY_HEX to publicKey,
+                    HesUpdaterBackgroundWorker.KEY_TRUSTED_SIGNER to signer
+                )
+            )
+            .setBackoffCriteria(
+                androidx.work.BackoffPolicy.EXPONENTIAL,
+                30,
+                TimeUnit.MINUTES
+            )
+            .build()
+        WorkManager.getInstance(activity).enqueueUniquePeriodicWork(
+            HesUpdaterBackgroundWorker.UNIQUE_WORK,
+            ExistingPeriodicWorkPolicy.KEEP,
+            request
+        )
     }
 
     @Command
