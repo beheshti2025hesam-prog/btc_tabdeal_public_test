@@ -12,6 +12,7 @@ from forward.global_market_data_reader_v1 import load_market_input, read_closed_
 from forward.universal_indicator_engine_v1 import OHLCVBar, build_snapshot
 from forward.indicator_strategy_family_v1 import evaluate_indicator_family, geometry, VARIANTS
 from forward.forward_journal_v1 import ForwardJournalV1
+from forward.sealed_jsonl_segments_v1 import has_sealed_segments, inspect_jsonl_segments, read_jsonl_records, seal_if_over
 
 BASE=DATA_ROOT/"data/forward"
 STATE=BASE/"indicator_strategy_forward_paper_state_v1.json"
@@ -21,6 +22,79 @@ REPORT=BASE/"indicator_strategy_forward_paper_report_v1.json"
 COST_BPS=20
 MAX_HOLD_MINUTES=1440
 POLL_SECONDS=20
+
+
+ACTIVE_LEDGER_MAX_HOT_BYTES = 16 * 1024 * 1024
+
+
+def _journal_record_count(path: Path) -> int:
+    """Count the complete logical journal, including verified sealed segments."""
+    if not path.exists() and not has_sealed_segments(path):
+        return 0
+    return len(read_jsonl_records(path))
+
+
+def seal_indicator_journals_if_needed(*, max_hot_bytes: int = ACTIVE_LEDGER_MAX_HOT_BYTES) -> dict[str, dict]:
+    """Seal only the two ForwardJournalV1-owned indicator ledgers above a fixed hot-tail limit.
+
+    The shared segment lock is the writer coordination contract. Each new segment
+    is round-trip checked by the existing segment writer before its manifest is
+    committed. This helper never removes the segment archive or changes retention.
+    """
+    if type(max_hot_bytes) is not int or max_hot_bytes < 1:
+        raise ValueError("max_hot_bytes must be a positive integer")
+    result: dict[str, dict] = {}
+    for label, path in (("decisions", DECISIONS), ("outcomes", OUTCOMES)):
+        if path.is_symlink():
+            result[label] = {"status": "BLOCKED_SYMLINK", "sealed": False}
+            continue
+        if not path.exists():
+            result[label] = {"status": "ABSENT", "sealed": False}
+            continue
+        if not path.is_file():
+            result[label] = {"status": "BLOCKED_NOT_REGULAR", "sealed": False}
+            continue
+        try:
+            before = path.stat().st_size
+            if before < max_hot_bytes:
+                result[label] = {
+                    "status": "BELOW_THRESHOLD",
+                    "sealed": False,
+                    "hot_bytes": before,
+                    "threshold_bytes": max_hot_bytes,
+                }
+                continue
+            segment = seal_if_over(path, max_hot_bytes=max_hot_bytes)
+            if segment is None:
+                result[label] = {
+                    "status": "NO_SEAL_NEEDED",
+                    "sealed": False,
+                    "hot_bytes": path.stat().st_size if path.exists() else 0,
+                    "threshold_bytes": max_hot_bytes,
+                }
+                continue
+            inventory = inspect_jsonl_segments(path, verify=False)
+            result[label] = {
+                "status": "SEALED_ROUNDTRIP_VERIFIED" if inventory.get("status") == "MANIFEST_AND_COMPRESSED_HASHES_VERIFIED" else "SEALED_INVENTORY_UNEXPECTED",
+                "sealed": True,
+                "source_bytes": segment.get("source_bytes"),
+                "compressed_bytes": segment.get("compressed_bytes"),
+                "record_count": segment.get("record_count"),
+                "source_sha256": segment.get("source_sha256"),
+                "compressed_sha256": segment.get("compressed_sha256"),
+                "hot_bytes_after": inventory.get("hot_bytes"),
+                "segment_count": inventory.get("segment_count"),
+                "inventory_status": inventory.get("status"),
+            }
+        except Exception as exc:
+            # Compaction is maintenance-only: record the failure, preserve the
+            # journal, and never let this optional step alter decision authority.
+            result[label] = {
+                "status": "BLOCKED_FAIL_CLOSED",
+                "sealed": False,
+                "error": type(exc).__name__ + ":" + str(exc)[:180],
+            }
+    return result
 
 def utc_now():
     return datetime.now(timezone.utc).isoformat()
@@ -217,26 +291,28 @@ def run_once(process_mode="ONE_SHOT"):
     frames=src["timeframes"]
     frames["1m"]=read_closed_candles("1m",root=DATA_ROOT,min_bars=220)
     old=_load_state()
+    decisions=ForwardJournalV1(DECISIONS);outcomes=ForwardJournalV1(OUTCOMES)
     if old is None:
         state=_new_state(frames)
         count=0
     elif old.get("schema")=="hes_indicator_strategy_forward_paper_state_v2":
         state=old
-        decisions=ForwardJournalV1(DECISIONS);outcomes=ForwardJournalV1(OUTCOMES)
         count=process_new_closed_minutes(frames,state,decisions,outcomes,_save_state)
     elif old.get("schema")=="hes_indicator_strategy_forward_paper_state_v1":
         # Prior bootstrap-only state had no decision/outcome records; migrate cursor without backfill.
-        dcount=sum(1 for _ in DECISIONS.open()) if DECISIONS.exists() else 0
-        ocount=sum(1 for _ in OUTCOMES.open()) if OUTCOMES.exists() else 0
+        dcount=_journal_record_count(DECISIONS)
+        ocount=_journal_record_count(OUTCOMES)
         if dcount or ocount: raise ValueError("LEGACY_STATE_HAS_LEDGER_DATA_REQUIRES_MANUAL_RECONCILIATION")
         state=_new_state(frames,migration_from=old.get("schema"))
         count=0
     else:
         raise ValueError("STATE_SCHEMA_INVALID")
     _save_state(state)
-    decisions_count=sum(1 for _ in DECISIONS.open()) if DECISIONS.exists() else 0
-    outcomes_count=sum(1 for _ in OUTCOMES.open()) if OUTCOMES.exists() else 0
+    storage_compaction=seal_indicator_journals_if_needed()
+    decisions_count=_journal_record_count(DECISIONS)
+    outcomes_count=_journal_record_count(OUTCOMES)
     report={"schema":"hes_indicator_strategy_forward_paper_report_v1","updated_at":utc_now(),
+        "storage_compaction":{"max_hot_bytes":ACTIVE_LEDGER_MAX_HOT_BYTES,"journals":storage_compaction},
         "status":("DAEMON_LOOP_ACTIVE" if process_mode=="DAEMON" else "ONE_SHOT_CURSOR_ADVANCED" if count else "ONE_SHOT_NO_NEW_CLOSED_BAR" if state["processed_1m_bars"] else "BOOTSTRAPPED_WAITING_FOR_NEXT_15M_SIGNAL"),
         "process_mode":process_mode,
         "source":SOURCE,"symbol":SYMBOL,"latest_closed_15m_time":int(frames["15m"][-1]["close_time"]),
