@@ -224,7 +224,7 @@ def normalize_metadata_batch(
         seen.add(canonical_id)
         if doi is not None and not isinstance(doi, str):
             raise ValueError("SDE_METADATA_DOI_INVALID")
-        doi_value = doi.strip().lower() if isinstance(doi, str) else None
+        doi_value = _canonical_doi(doi)
         metadata = {
             "provider": source["provider"],
             "provider_record_id": provider_id,
@@ -262,7 +262,7 @@ def _canonical_doi(value: object) -> str | None:
     if value.lower().startswith(("https://doi.org/", "http://doi.org/")):
         value = value.split("/", 3)[-1]
     value = value.lower()
-    if not re.fullmatch(r"10\\.\\d{4,9}/[^\\s]+", value):
+    if not re.fullmatch(r"10\.\d{4,9}/[^\s]+", value):
         raise ValueError("SDE_METADATA_DOI_INVALID")
     return value
 
