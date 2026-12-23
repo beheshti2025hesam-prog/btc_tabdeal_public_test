@@ -143,3 +143,46 @@ def test_queue_dispatches_to_real_shared_replay_and_resumes_idempotently(tmp_pat
         adapters={"blackbox_range_v2": adapter}, output_dir=tmp_path / "runs")
     assert second == []
     assert len(queue.read()) == 3
+
+
+def test_queue_storage_limits_fail_closed_without_pruning(tmp_path):
+    path = tmp_path / "bounded.jsonl"
+    queue = HashChainQueue(path, max_queue_bytes=4096, max_events=1,
+                           max_event_bytes=4096, minimum_free_bytes=0)
+    hypothesis = freeze_intake(BASE)
+    first = enqueue_hypothesis(queue, hypothesis)
+    original = path.read_bytes()
+    assert enqueue_hypothesis(queue, hypothesis)["event_sha256"] == first["event_sha256"]
+    with pytest.raises(ValueError, match="EVENT_COUNT_LIMIT"):
+        queue.append("REPLAY_STARTED", {"hypothesis_sha256": hypothesis["hypothesis_sha256"]})
+    assert path.read_bytes() == original
+
+
+def test_queue_rejects_oversized_event_before_write(tmp_path):
+    path = tmp_path / "event-cap.jsonl"
+    queue = HashChainQueue(path, max_queue_bytes=4096, max_events=10,
+                           max_event_bytes=300, minimum_free_bytes=0)
+    with pytest.raises(ValueError, match="EVENT_SIZE_LIMIT"):
+        enqueue_hypothesis(queue, freeze_intake(BASE))
+    assert not path.exists() or path.read_bytes() == b""
+
+
+def test_queue_rejects_when_free_space_reserve_is_reached(tmp_path):
+    queue = HashChainQueue(tmp_path / "reserve.jsonl", minimum_free_bytes=10**30)
+    with pytest.raises(ValueError, match="FREE_SPACE_RESERVE"):
+        enqueue_hypothesis(queue, freeze_intake(BASE))
+    assert queue.read() == []
+
+
+def test_replay_output_budget_blocks_additional_runs(tmp_path):
+    queue = HashChainQueue(tmp_path / "output-budget.jsonl", minimum_free_bytes=0)
+    hypothesis = freeze_intake({**BASE, "adapter_id": "blackbox_range_v2",
+        "definition": {"family_id": "range_mean_reversion", "regime": "RANGE",
+                       "feature": "choppiness_14", "operator": "gte", "value": 0.3}})
+    enqueue_hypothesis(queue, hypothesis)
+    output = tmp_path / "runs"
+    output.mkdir()
+    (output / "existing.bin").write_bytes(b"x" * 20)
+    with pytest.raises(ValueError, match="OUTPUT_STORAGE_LIMIT"):
+        run_queued_hypotheses(queue, rows=[], manifest=None, splits=[],
+            adapters={}, output_dir=output, minimum_free_bytes=0, max_output_bytes=10)
