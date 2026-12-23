@@ -113,6 +113,7 @@ def _range_reentry_components(rows: list[dict[str, Any]], t: int, evaluator) -> 
         and value_area["val"] <= current_close < value_area["vah"]
     )
     return {
+        "valid_value_area": True,
         "recent_cross_any": short_cross or long_cross,
         "previous_close_outside": (
             previous_close > value_area["vah"] or previous_close < value_area["val"]
@@ -163,7 +164,7 @@ def analyze_filter_distributions() -> dict[str, Any]:
         "data_manifest_sha256": manifest_sha,
         "regime_policy_sha256": labeler.policy_sha256,
         "threshold_contract": {
-            "compression": "current 8-bar range <= nearest-rank 20th percentile of prior 55 non-overlapping-in-time 8-bar reference ranges",
+            "compression": "current 8-bar range <= nearest-rank 20th percentile of the 55 prior rolling 8-bar reference ranges ending at t-9 through t-63",
             "quote_volume": "current quote_volume >= 1.5 * median quote_volume of preceding 20 bars",
             "breakout": "close beyond current 8-bar compression high (BULL) or low (BEAR)",
             "range_profile": "55-bar trailing volume profile, 20 bins, 70% value area; recent cross and close re-entry required",
