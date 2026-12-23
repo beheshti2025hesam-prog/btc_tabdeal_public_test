@@ -67,3 +67,12 @@ The current 400 MB Dropbox policy cannot hold the 18.42 GB Restic repository. Th
 - Current blocker to reaching <40 GB is offsite backup transfer: MEGA is configured but unreachable over TLS from the VPS. Do not remove Restic, encrypted recovery archives, research datasets, release snapshots, or dirty worktrees until MEGA connectivity is restored and remote hashes + a restore drill pass.
 
 - Connectivity qualification: HTTPS to GitHub and Google succeeds from the VPS, while MEGA domains/API endpoints consistently stall after TCP connect at TLS ClientHello, including forced TLS 1.2/1.3 and HTTP/1.1 attempts. This is MEGA-endpoint-specific filtering/routing or a remote-side block, not a blanket HTTPS outage. The Gate.io HTTPS probe also timed out in this test window. No credentials were changed.
+
+## Follow-up — second pass and alternate destination audit (2026-12-23)
+
+- Fresh root usage after safe workspace reduction: 65,494,364,160 bytes (~65.49 GB), still about 25.49 GB above the <40 GB target.
+- Retested configured rclone remotes read-only. `hesmega:` still times out during API/TLS negotiation. `hesdropbox:` is reachable but has only 548.224 MiB free, which is insufficient for the approximately 18.42 GB Restic repository. `hesbox:` is configured with an empty token and cannot be used until its authorization is reconnected. No remote writes were attempted.
+- Tailscale is online, but no exit node is configured or advertised by peers; it therefore provides no alternate egress route for the MEGA connection. No route or VPN setting was changed.
+- Rechecked temporary storage candidates. Research flow datasets, dedupe outputs/manifests, dirty worktrees, soak diagnostics, the Playwright browser executable, and the 1.37 GB encrypted recovery archive were retained. No safe additional large deletion was identified.
+- One attempted read-only Git object ancestry check exceeded its 90-second limit; it made no changes and its result is inconclusive.
+- The storage target remains blocked on a verified independent backup destination. No Restic prune, backup deletion, remote upload, Box reconnect, service/timer change, route change, deployment, filesystem resize, or merge was performed.
