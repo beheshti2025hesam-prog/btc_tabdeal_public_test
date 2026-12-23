@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .blackbox_experience_memory_v1 import append_experience_events, build_experience_event
+from .blackbox_experience_memory_v1 import append_and_seal_experience_events, build_experience_event
 
 REPORT_SCHEMA = "hes.sde_wave02_evaluation.v2"
 EVENT_SCHEMA = "hes.sde_wave02_event.v2"
@@ -438,11 +438,12 @@ def append_sde_wave02_experiences(
     if resolved_target in {path.resolve(strict=True) for path in source_paths}:
         raise ValueError("BLACKBOX_MEMORY_PATH_OVERLAPS_SDE_SOURCE")
     resolved_target.parent.mkdir(parents=True, exist_ok=True)
-    append_result = append_experience_events(resolved_target, events)
+    storage_result = append_and_seal_experience_events(resolved_target, events)
     return {
         **summary,
         "append_performed": True,
-        "append_result": append_result,
+        "append_result": storage_result["append"],
+        "seal_result": storage_result["seal"],
         "memory_path": str(memory_path),
         "training_eligible_count": 0,
         "research_eligible_count": 0,
