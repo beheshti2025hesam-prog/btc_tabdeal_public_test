@@ -44,7 +44,8 @@ SDE storage is bounded by fail-closed quotas; the engine does not silently prune
 - Queue JSONL: 64 MiB maximum, 100,000 events maximum, 256 KiB per event maximum.
 - Queue writes stop when free disk space falls below 512 MiB.
 - Historical replay dispatch stops before starting a new run when free space is below 2 GiB.
-- SDE replay output root is capped at 1 GiB; reaching the cap blocks new runs. A run that crosses the cap is retained intact for diagnosis and no further run is started.
+- SDE replay output root is capped at 1 GiB; reaching the cap completes and retains the current immutable run, then blocks the next run.
+- Each replay is capped at 250,000 emitted events; exceeding the cap fails the hypothesis before the canonical replay ledger is written.
 - Variant fan-out remains bounded at 256 hypotheses maximum (default 64).
 - No raw market candles, downloaded source archives, duplicate datasets, per-run Python environments, or copied strategy source are persisted by this lifecycle.
 - No automatic cleanup, truncation, compaction, or deletion of append-only queue/replay evidence. Any future retention/archive policy must be separately reviewed, content-hash verified, and explicitly approved.
