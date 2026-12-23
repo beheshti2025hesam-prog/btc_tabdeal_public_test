@@ -65,6 +65,9 @@ def test_canonical_url_normalizes_host_and_query_and_rejects_non_https():
     ("https://127.0.0.1/papers/x", "HOST_NOT_PUBLIC"),
     ("https://localhost/papers/x", "HOST_NOT_PUBLIC"),
     ("https://research.example/papers/x?access_token=secret", "SENSITIVE_QUERY"),
+    ("https://research.example/papers/x?api-key=secret", "SENSITIVE_QUERY"),
+    ("https://research.example/papers/x?a=1&a=2", "DUPLICATE_QUERY_KEY"),
+    ("https://research.example/papers/%2fprivate", "PATH_INVALID"),
     ("https://research.example/papers/%2e%2e/private", "PATH_INVALID"),
 ])
 def test_url_canonicalizer_rejects_private_hosts_secrets_and_encoded_traversal(url, reason):
