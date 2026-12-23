@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import hashlib
 import pytest
 
@@ -124,6 +125,33 @@ def test_invalid_hash_and_timestamp_fail_closed():
         normalize_metadata_batch("crossref_metadata_v1", [crossref_record()],
             retrieved_at_utc="2026-12-23T18:00:00", response_bytes=len(RESPONSE),
             response_sha256=RESPONSE_HASH)
+
+
+def test_doi_url_is_normalized_to_canonical_doi():
+    normalized = normalize_metadata_batch("openalex_metadata_v1", [openalex_record()],
+        retrieved_at_utc=NOW, response_bytes=len(RESPONSE), response_sha256=RESPONSE_HASH)[0]
+    assert normalized["metadata"]["doi"] == "10.1234/example"
+
+
+def test_freeze_rejects_tampered_metadata_hash_license_and_source():
+    normalized = normalize_metadata_batch("openalex_metadata_v1", [openalex_record()],
+        retrieved_at_utc=NOW, response_bytes=len(RESPONSE), response_sha256=RESPONSE_HASH)[0]
+    kwargs = dict(hypothesis_id="EXT-META-TAMPER", adapter_id="blackbox_range_v2",
+        definition={"family_id": "range_mean_reversion", "regime": "RANGE",
+                    "feature": "choppiness_14", "operator": "gte", "value": 0.6},
+        multiple_testing_family="EXT-META-2026-12")
+    tampered = copy.deepcopy(normalized)
+    tampered["metadata"]["title"] = "tampered title"
+    with pytest.raises(ValueError, match="HASH_MISMATCH"):
+        freeze_metadata_hypothesis(tampered, **kwargs)
+    tampered = copy.deepcopy(normalized)
+    tampered["license_status"] = "OPEN_ACCESS"
+    with pytest.raises(ValueError, match="LICENSE_OR_SCOPE"):
+        freeze_metadata_hypothesis(tampered, **kwargs)
+    tampered = copy.deepcopy(normalized)
+    tampered["source_id"] = "arxiv_metadata_v1"
+    with pytest.raises(ValueError, match="NOT_ALLOWLISTED"):
+        freeze_metadata_hypothesis(tampered, **kwargs)
 
 
 def test_metadata_hypothesis_enters_research_only_core_intake():
