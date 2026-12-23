@@ -20,7 +20,7 @@ These blob identities are preserved as comparison anchors from the approved 2026
 - Launcher source `apps/hes-client/assets/hes-app-icon.svg`: `63755bad00175dfd83027e107ed978cf104b0cd2`
 - Self-hosted Lightweight Charts asset: `36daf643c249fabfdf70cde8e539805406ccadab`
 
-The approved launcher artwork uses a 512×512 canvas, a circular clip path, and a centered 300×300 foreground image at x=106/y=106. Do not enlarge the foreground to the circle edge. The connected dashboard uses its separately versioned 512×512 HES mark; it is not embedded in the golden APK binary.
+The approved launcher artwork uses a 512×512 canvas, a circular clip path, and a centered 300×300 foreground image at x=106/y=106. Do not enlarge the foreground to the circle edge. The local bootstrap logo must reference `./assets/hes-app-icon.svg`, matching the approved app shell; do not silently substitute a separate embedded-image logo file. The connected dashboard uses its separately versioned 512×512 HES mark; it is not embedded in the golden APK binary.
 
 ## Non-regression requirements
 
