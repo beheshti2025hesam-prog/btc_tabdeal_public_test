@@ -310,6 +310,9 @@ def _append_event(journal: Path, event: dict[str, Any]) -> dict[str, Any]:
         previous_hash = None
         if end:
             position = end
+            handle.seek(end - 1)
+            if handle.read(1) == b"\n":
+                position -= 1
             tail = b""
             last_line = b""
             while position > 0:
@@ -317,8 +320,8 @@ def _append_event(journal: Path, event: dict[str, Any]) -> dict[str, Any]:
                 handle.seek(start)
                 chunk = handle.read(position - start)
                 tail = chunk + tail
-                if b"\\n" in chunk or start == 0:
-                    last_line = tail.rstrip(b"\\n").split(b"\\n")[-1]
+                if b"\n" in chunk or start == 0:
+                    last_line = tail.split(b"\n")[-1]
                     break
                 position = start
             if not last_line:
