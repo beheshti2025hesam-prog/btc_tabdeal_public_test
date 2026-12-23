@@ -152,3 +152,22 @@ Before any future update candidate is offered, CI must:
 3. Assert package ID is unchanged and versionCode is strictly greater.
 4. Run an upgrade-over-existing-install test and verify app data/settings survive.
 5. Keep the existing installation untouched if any check fails.
+
+
+### Signing-key recovery investigation — 2026-12-23
+
+A read-only recovery audit was completed after the owner confirmed installation of the Debug APK from run `51332588889`:
+- The APK artifact contains only `universal/debug/app-universal-debug.apk`; no keystore or signing-key file is included.
+- The repository's current Actions artifact inventory contains four Android APK artifacts (runs `51332588889`, `51326267886`, `51324757677`, and `51324749594`); no artifact is named or sized as a keystore/signing-key backup.
+- Repository code search for `debug.keystore`, `keystore`, and `storeFile` returned no matching tracked source/configuration.
+- The Android CI job runs on GitHub-hosted `ubuntu-24.04`, initializes a generated Android project, and invokes a Debug build without configuring a persistent signing keystore. The generated default Debug signing key is therefore runner-local and is not preserved by the workflow.
+- No GitHub secrets or private-key values were accessed or requested during this audit.
+
+**Conclusion:** the private key for the currently installed Debug APK cannot be recovered from the APK certificate, the published workflow artifacts, or tracked repository contents examined here. Do not generate a different key and represent it as an in-place update. Do not ask the owner to uninstall the working app without first presenting the unavoidable consequences and receiving explicit approval.
+
+Next safe path:
+1. Preserve the current app untouched.
+2. Establish an owner-controlled permanent Release signing key in a secure local/managed keystore and protected CI secret flow; never transmit the private key through chat or commit it.
+3. Build and verify a stable signed Release channel for future installs and updates.
+4. Separately prepare a carefully reviewed one-time migration plan for the already-installed Debug-signed app. The plan must first establish whether all user data can be exported/restored safely; if not, do not proceed.
+5. Obtain explicit owner approval before any migration that requires uninstalling/replacing the installed Debug-signed package. After migration, all subsequent versions must update in place with the permanent signer.
