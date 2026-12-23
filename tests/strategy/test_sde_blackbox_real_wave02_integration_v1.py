@@ -35,8 +35,12 @@ def test_real_wave02_artifacts_bridge_and_blackbox_roundtrip_as_ineligible_resea
         "development_2021_2023",
         "exploratory_2024",
     }
-    assert summary["event_count"] == sum(
-        row["events"] for row in summary["ledger_summaries"]
+    assert summary["market_event_count"] == sum(
+        row["market_events"] for row in summary["ledger_summaries"]
+    )
+    assert summary["event_count"] == summary["market_event_count"]
+    assert sum(row["events"] for row in summary["ledger_summaries"]) == (
+        summary["event_count"] + summary["completion_count"]
     )
     assert summary["event_count"] == len(events) > 0
     assert summary["completion_count"] == 6
