@@ -173,6 +173,16 @@ fn check_for_update(
             return Err("The signed HES Android update channel is not configured.".into());
         }
         let handle = app.state::<AndroidUpdaterHandle>();
+        let current_status: serde_json::Value = handle
+            .0
+            .run_mobile_plugin("getUpdateStatus", serde_json::json!({}))
+            .map_err(|error| format!("Could not read the current HES update status: {error}"))?;
+        if matches!(
+            current_status.get("state").and_then(serde_json::Value::as_str),
+            Some("downloading" | "verified")
+        ) {
+            return Ok(current_status);
+        }
         let response: serde_json::Value = handle
             .0
             .run_mobile_plugin("fetchManifest", serde_json::json!({}))
