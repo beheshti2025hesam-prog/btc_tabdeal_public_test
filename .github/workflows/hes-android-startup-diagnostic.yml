@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: hes-android-startup-diagnostic
+  group: hes-android-startup-diagnostic-v2
   cancel-in-progress: true
 
 jobs:
@@ -99,8 +99,8 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/hes-android-diagnostic"
           cp "$RUNNER_TEMP"/emulator.log "$RUNNER_TEMP"/logcat.txt "$RUNNER_TEMP"/crash-summary.txt "$RUNNER_TEMP"/app-pid.txt "$RUNNER_TEMP/hes-android-diagnostic/" 2>/dev/null || true
-          timeout 20s adb logcat -d -b crash -v threadtime > "$RUNNER_TEMP/hes-android-diagnostic/crash-buffer.txt" 2>/dev/null || true
-          timeout 20s adb shell dumpsys package com.hes.tradeagent > "$RUNNER_TEMP/hes-android-diagnostic/package-info.txt" 2>/dev/null || true
+          timeout --foreground 10s adb logcat -d -b crash -v threadtime > "$RUNNER_TEMP/hes-android-diagnostic/crash-buffer.txt" 2>/dev/null || true
+          timeout --foreground 10s adb shell dumpsys package com.hes.tradeagent > "$RUNNER_TEMP/hes-android-diagnostic/package-info.txt" 2>/dev/null || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
