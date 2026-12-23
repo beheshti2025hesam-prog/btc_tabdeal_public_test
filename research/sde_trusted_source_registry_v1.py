@@ -172,8 +172,11 @@ def validate_external_source_item(
     if not isinstance(license_status, str) or license_status not in ALLOWED_LICENSES or license_status not in allowed_licenses:
         raise ValueError("SDE_EXTERNAL_SOURCE_LICENSE_NOT_APPROVED")
     item_license_evidence_uri = item.get("license_evidence_uri")
-    if not isinstance(item_license_evidence_uri, str) or not item_license_evidence_uri.startswith("https://"):
+    if not isinstance(item_license_evidence_uri, str):
         raise ValueError("SDE_EXTERNAL_SOURCE_LICENSE_EVIDENCE_INVALID")
+    _, license_host, license_path = canonicalize_source_url(item_license_evidence_uri)
+    if license_host not in hosts or not path_allowed(license_path):
+        raise ValueError("SDE_EXTERNAL_SOURCE_LICENSE_EVIDENCE_OUT_OF_SCOPE")
     content_type = item.get("content_type")
     if not isinstance(content_type, str) or content_type not in ALLOWED_CONTENT_TYPES:
         raise ValueError("SDE_EXTERNAL_SOURCE_CONTENT_TYPE_UNSUPPORTED")
