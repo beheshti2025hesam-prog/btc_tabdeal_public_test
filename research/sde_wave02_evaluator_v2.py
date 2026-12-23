@@ -224,6 +224,7 @@ def chain_write(path, events):
  with path.open("x") as f:
   for ev in events:
    row={**ev,"previous_event_sha256":prev}
+   if row.get("event_type")=="RUN_COMPLETED": row["completed_market_event_sha256"]=prev
    material=json.dumps(row,sort_keys=True,separators=(",",":"),allow_nan=False).encode()
    h=digest(material); row["event_sha256"]=h
    f.write(json.dumps(row,sort_keys=True,separators=(",",":"),allow_nan=False)+"\n")
