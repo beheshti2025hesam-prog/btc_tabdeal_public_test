@@ -16,6 +16,7 @@ EVALUATOR_SHA = "d7792b72dff72090e406def09c1f13da8366b4542c8877460ce958da296c4e4
 TF = 14400
 AUTH = {"research_only": True, "decision_authority": False, "candidate_generation_authorized": False,
         "risk_gate_bypass": False, "paper_activation": False, "execution_enabled": False, "orders_placed": False}
+SDE_EVALUATOR_REVISION = "2.1-proposal-identity-warmup-guard"
 HYP = {
  "BULL-VOLATILITY-01": ("BULL", "LONG", 24, "docs/research/BULL_VOLATILITY_01_PREREG_V1_2026-12-20.md"),
  "BEAR-VOLATILITY-01": ("BEAR", "SHORT", 24, "docs/research/BEAR_VOLATILITY_01_PREREG_V1_2026-12-20.md"),
@@ -277,6 +278,7 @@ def main():
  splits={"development_2021_2023":(1609459200,1704067200),"exploratory_2024":(1704067200,1735689600)}
  results={"schema":"hes.sde_wave02_evaluation.v2","registry_sha256":sha_file(REGISTRY),
   "data_manifest_sha256":MANIFEST_SHA,"policy_sha256":labeler.policy_sha256,
+  "sde_evaluator_revision":SDE_EVALUATOR_REVISION,"sde_evaluator_module_sha256":sha_file(Path(__file__)),
   "policy_module_sha256":sha_file(POLICY),"historical_evaluator_sha256":sha_file(EVALUATOR),
   "rows_2021_2024":len(rows),"rows_2025_read":False,"regime_counts":dict(regime_counts),
   "costs_unverified":True,"splits":{},"authority":AUTH}
@@ -297,6 +299,8 @@ def main():
      "market_regime":label,"regime_decision_time":labels[t].decision_time,
      "preregistration_sha256":prereg_hash[hid],"evaluator_sha256":EVALUATOR_SHA,
      "data_manifest_sha256":MANIFEST_SHA,"regime_policy_sha256":POLICY_SHA,
+     "sde_evaluator_revision":SDE_EVALUATOR_REVISION,
+     "sde_evaluator_module_sha256":sha_file(Path(__file__)),
      "candle_slice_sha256":decision_slice,**AUTH}
     if sig is None:
      funnel[reason]+=1; decision_events.append({**base,"reason":reason}); continue
