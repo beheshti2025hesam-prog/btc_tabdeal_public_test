@@ -335,7 +335,8 @@ def test_build_report_integrates_growth_governor_and_keeps_recovery_gates_closed
     governor = result["growth_governor"]
     assert governor["schema"] == "hes_storage_growth_governor_v1"
     assert governor["mode"] == "READ_ONLY_GROWTH_AND_ADMISSION_PLAN"
-    assert governor["admission"]["decision"] == "ALLOW_WITH_CAP"
+    assert governor["admission"]["decision"] == "THROTTLE"
+    assert governor["admission"]["parallel_heavy_runs"] == 1
     assert governor["resize_gate"]["ready"] is False
     assert "replacement_host_restore_not_proven" in governor["resize_gate"]["blockers"]
     assert governor["policy"]["restic_prune_authorized"] is False

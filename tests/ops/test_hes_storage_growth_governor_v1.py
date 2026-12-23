@@ -62,8 +62,9 @@ def test_reserve_is_preserved_and_low_headroom_throttles():
 def test_current_headroom_allows_only_bounded_work():
     result = build_plan(disk=disk(used=66_000_000_000, free=13_000_000_000), inventory=inventory(),
                         expected_run_growth_bytes=500_000_000, now=NOW)
-    assert result["admission"]["decision"] == "ALLOW_WITH_CAP"
-    assert result["admission"]["parallel_heavy_runs"] == 2
+    assert result["admission"]["decision"] == "THROTTLE"
+    assert result["admission"]["parallel_heavy_runs"] == 1
+    assert result["admission"]["reason"] == "growth_forecast_unavailable_limit_parallelism"
 
 
 def test_growth_forecast_increases_projected_peak():
@@ -107,7 +108,8 @@ def test_compression_candidate_requires_reader_integrity_and_rollback():
         "reader_compatibility", "roundtrip_verified", "checksum_verified",
         "no_open_handles", "no_active_consumers", "atomic_write_supported",
         "rollback_ready", "manifest_ready")}
-    item = {"path": "/data/journal.jsonl", "classification": "REVIEW_TEXT_COMPRESSIBLE",
+    item = {"path": "/data/journal.jsonl", "kind": "file",
+            "classification": "REVIEW_TEXT_COMPRESSIBLE",
             "unique_allocated_bytes": 1000,
             "compression_evidence": {**evidence, "compressed_bytes": 200}}
     result = plan_safe_actions([item])
@@ -163,3 +165,14 @@ def test_forecast_growth_is_reserved_before_admitting_new_runs():
     assert result["admission"]["forecast_growth_bytes_in_reserve"] == 24_000_000_000
     assert result["admission"]["minimum_free_bytes_required"] == 34_500_000_000
     assert result["admission"]["decision"] == "BLOCK"
+
+
+def test_compression_candidate_must_be_a_regular_file():
+    evidence = {k: True for k in (
+        "reader_compatibility", "roundtrip_verified", "checksum_verified",
+        "no_open_handles", "no_active_consumers", "atomic_write_supported",
+        "rollback_ready", "manifest_ready")}
+    item = {"path": "/data/journal-dir", "kind": "directory",
+            "classification": "REVIEW_TEXT_COMPRESSIBLE", "unique_allocated_bytes": 1000,
+            "compression_evidence": {**evidence, "compressed_bytes": 200}}
+    assert plan_safe_actions([item])["compression_candidates"] == []

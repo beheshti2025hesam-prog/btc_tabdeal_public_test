@@ -45,7 +45,7 @@ def growth_forecast(history: list[dict[str, Any]] | None, *, now: datetime,
         except (KeyError, TypeError, ValueError):
             return {"status": "INVALID_HISTORY", "growth_bytes_per_hour": None,
                     "projected_growth_bytes": None, "samples": len(history or [])}
-        if stamp > now.replace(tzinfo=stamp.tzinfo):
+        if stamp > now.astimezone(stamp.tzinfo):
             return {"status": "FUTURE_HISTORY", "growth_bytes_per_hour": None,
                     "projected_growth_bytes": None, "samples": len(history or [])}
         rows.append((stamp, used))
@@ -97,6 +97,8 @@ def _safe_cache_candidate(item: dict[str, Any]) -> tuple[bool, str]:
 def _compression_candidate(item: dict[str, Any]) -> tuple[bool, str, int]:
     if item.get("classification") != "REVIEW_TEXT_COMPRESSIBLE":
         return False, "not_text_compression_candidate", 0
+    if item.get("kind") != "file":
+        return False, "compression_candidate_is_not_a_regular_file", 0
     evidence = item.get("compression_evidence")
     if not isinstance(evidence, dict):
         return False, "compression_evidence_missing", 0
@@ -176,6 +178,8 @@ def build_plan(*, disk: dict[str, Any], inventory: dict[str, Any],
         admission, admission_reason = "BLOCK", "inventory_scope_incomplete_or_scan_errors"
     elif free < required_headroom:
         admission, admission_reason = "BLOCK", "run_would_consume_required_restore_reserve"
+    elif forecast["status"] != "PASS":
+        admission, admission_reason = "THROTTLE", "growth_forecast_unavailable_limit_parallelism"
     elif free < required_headroom + max(expected, 1_000_000_000):
         admission, admission_reason = "THROTTLE", "low_headroom_limit_run_scratch_and_parallelism"
     else:

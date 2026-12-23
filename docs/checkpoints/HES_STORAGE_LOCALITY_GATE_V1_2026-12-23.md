@@ -51,4 +51,6 @@ The current 400 MB Dropbox policy cannot hold the 18.42 GB Restic repository. Th
 - Live 24-hour median-pairwise growth forecast: 1,932,711,642 bytes from 30 recent valid reports. With 10 GB restore reserve and 500 MB default scratch allowance, admission is THROTTLE with one heavy run at a time; the forecast is included in required headroom.
 - Live resize gate remains BLOCKED: used bytes exceed 40 GB and replacement-host restore, independent key escrow, remote readback/hash/manifest/restore, and human approval are not proven. No deletion, compression, Restic prune, backup-retention change, move, service/timer change, or filesystem resize is authorized.
 - Production services, timers, backup data, dashboard, releases and trading remain untouched. Only temporary read-only reports were written under /var/tmp.
-- Latest focused regression group: 151 tests PASS; py_compile and git diff --check PASS.
+- Latest focused regression group after fail-closed forecast and regular-file compression gates: 152 tests PASS; py_compile and git diff --check PASS.
+
+- Additional safety hardening: missing/invalid growth history now forces THROTTLE (one heavy run maximum); compression canaries must identify a regular file, not a directory. Live forecast remains PASS and the live admission remains THROTTLE.
