@@ -134,9 +134,10 @@ def _lifecycle_report(market_events: list[dict[str, Any]]) -> dict[str, Any]:
     overlap_ids = sets["OVERLAP_EXCLUDED"]
     dispositions = entry_ids | overlap_ids
     return {
-        "event_counts": {kind: (len(ids[kind]) if kind in ids else sum(
-            1 for event in market_events if event.get("event_type") == kind
-        )) + missing_candidate.get(kind, 0) for kind in kinds},
+        "event_counts": _counter(Counter(
+            event.get("event_type") for event in market_events
+            if event.get("event_type") in kinds
+        )),
         "unique_candidate_ids": {kind: len(sets[kind]) for kind in ids},
         "missing_candidate_id_counts": _counter(missing_candidate),
         "duplicate_candidate_id_counts": {
@@ -267,6 +268,13 @@ def analyze_journal(path: Path, expected_hypothesis: str, expected_split: str) -
         errors.append("event decision time exceeds the documented 2025 boundary")
 
     lifecycle = _lifecycle_report(market_events)
+    proposal_identity = lifecycle["proposal_identity"]
+    if proposal_identity["duplicate_proposal_id_count"]:
+        errors.append("duplicate proposal_event_id detected")
+    if proposal_identity["malformed_proposal_id_count"]:
+        errors.append("malformed proposal_event_id detected")
+    if lifecycle["missing_candidate_id_counts"].get("REJECTED_HAS_CANDIDATE_ID"):
+        errors.append("REJECTED event must not carry candidate_event_id")
     passed = (
         not errors and hash_chain_valid and terminal_valid and count_match
         and type_counts_match and anchor_match and chronology_valid
