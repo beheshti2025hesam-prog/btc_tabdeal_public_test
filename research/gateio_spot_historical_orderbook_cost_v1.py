@@ -351,23 +351,22 @@ def parse_hourly_orderbook_archive(
                     snapshots_raw[target] = (dict(book["2"]), dict(book["1"]))
                     target_index += 1
 
-                # Updates after the last requested timestamp are still validated,
-                # but need not be applied to the requested book state.
-                if target_index < len(targets) and timestamp_d <= Decimal(targets[-1]):
-                    levels = book[side]
-                    if action == "make":
-                        levels[price] = levels.get(price, Decimal("0")) + amount
+                # Continue applying the full hour after target snapshots have
+                # been captured, so the complete archive stream is integrity-checked.
+                levels = book[side]
+                if action == "make":
+                    levels[price] = levels.get(price, Decimal("0")) + amount
+                else:
+                    available = levels.get(price)
+                    if available is None:
+                        raise CostEvidenceError("ORDERBOOK_TAKE_LEVEL_MISSING")
+                    if amount > available:
+                        raise CostEvidenceError("ORDERBOOK_TAKE_EXCEEDS_LEVEL")
+                    remaining = available - amount
+                    if remaining == 0:
+                        del levels[price]
                     else:
-                        available = levels.get(price)
-                        if available is None:
-                            raise CostEvidenceError("ORDERBOOK_TAKE_LEVEL_MISSING")
-                        if amount > available:
-                            raise CostEvidenceError("ORDERBOOK_TAKE_EXCEEDS_LEVEL")
-                        remaining = available - amount
-                        if remaining == 0:
-                            del levels[price]
-                        else:
-                            levels[price] = remaining
+                        levels[price] = remaining
 
             decoded_bytes = text_stream.buffer.tell() if hasattr(text_stream, "buffer") else 0
     except CostEvidenceError:
