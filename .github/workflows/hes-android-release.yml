@@ -71,12 +71,26 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           set -euo pipefail
-          test -n "$ANDROID_KEY_BASE64"
-          test -n "$ANDROID_KEY_PASSWORD"
-          test -n "$ANDROID_KEY_ALIAS"
-          printf '%s' "$ANDROID_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/hes-android-release.p12"
-          test -s "$RUNNER_TEMP/hes-android-release.p12"
-          keytool -list -keystore "$RUNNER_TEMP/hes-android-release.p12" -storetype PKCS12 -storepass "$ANDROID_KEY_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          for secret_name in ANDROID_KEY_BASE64 ANDROID_KEY_PASSWORD ANDROID_KEY_ALIAS; do
+            if [[ -z "${!secret_name}" ]]; then
+              echo "::error::Required repository secret is missing or empty: ${secret_name}"
+              exit 1
+            fi
+            echo "Validated presence of ${secret_name} (value not displayed)."
+          done
+          if ! printf '%s' "$ANDROID_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/hes-android-release.p12"; then
+            echo "::error::ANDROID_KEY_BASE64 is not valid base64."
+            exit 1
+          fi
+          if [[ ! -s "$RUNNER_TEMP/hes-android-release.p12" ]]; then
+            echo "::error::Decoded Android signing keystore is empty."
+            exit 1
+          fi
+          if ! keytool -list -keystore "$RUNNER_TEMP/hes-android-release.p12" -storetype PKCS12 -storepass "$ANDROID_KEY_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null; then
+            echo "::error::Keystore validation failed. Check the PKCS12 file, ANDROID_KEY_PASSWORD, and ANDROID_KEY_ALIAS in repository secrets."
+            exit 1
+          fi
+          echo "Android PKCS12 keystore and alias validated successfully (secret values not displayed)."
       - name: Align and sign release APK
         env:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
