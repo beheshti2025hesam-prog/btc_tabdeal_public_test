@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.util.Log
 import androidx.core.content.pm.PackageInfoCompat
 import androidx.work.Worker
 import androidx.work.WorkerParameters
@@ -99,9 +100,10 @@ class HesUpdaterBackgroundWorker(
                 .putString(PREF_STATE, "downloading")
                 .apply()
             Result.success()
-        } catch (_: SecurityException) {
-            // Invalid signatures, hostnames, package identity, or signer pins are permanent failures.
-            Result.failure()
+        } catch (error: SecurityException) {
+            // Reject this release, but keep the periodic schedule alive for the next interval.
+            Log.w(TAG, "Background update metadata rejected: ${error.message}")
+            Result.success()
         } catch (_: Exception) {
             Result.retry()
         }
@@ -275,6 +277,7 @@ class HesUpdaterBackgroundWorker(
             !host.endsWith(".") && !host.contains("..")
 
     companion object {
+        private const val TAG = "HESUpdaterWorker"
         const val UNIQUE_WORK = "hes-android-periodic-update-check-v1"
         const val KEY_RELEASE_HOST = "release_host"
         const val KEY_PUBLIC_KEY_HEX = "manifest_public_key_hex"
