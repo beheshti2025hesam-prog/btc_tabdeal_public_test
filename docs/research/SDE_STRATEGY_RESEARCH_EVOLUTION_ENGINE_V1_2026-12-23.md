@@ -50,3 +50,12 @@ SDE storage is bounded by fail-closed quotas; the engine does not silently prune
 - No raw market candles, downloaded source archives, duplicate datasets, per-run Python environments, or copied strategy source are persisted by this lifecycle.
 - No automatic cleanup, truncation, compaction, or deletion of append-only queue/replay evidence. Any future retention/archive policy must be separately reviewed, content-hash verified, and explicitly approved.
 - Quota errors are explicit and retryable after an approved archive/retention action.
+
+
+## SDE replay → Blackbox durable reference writer (2026-12-23)
+
+The bridge now includes `preview_sde_replay_experiences` and an explicitly gated `append_sde_replay_experiences` path for completed shared-replay runs. It verifies the report's canonical hash, the complete replay event hash chain, report/ledger event counts, run identity, SDE adapter identity and the 2021–2024 event-time boundary before creating compact references in the canonical Blackbox experience memory.
+
+Every imported row is `FAMILY_RESEARCH`, with `training_eligible=false`, `provenance_complete=false`, `costs_verified=false`, and `net_r=null`. The complete event ledger remains the source of truth; Blackbox receives references, not duplicate raw replay payloads. Append requires explicit `confirm_research_only=True`, uses the existing locked/fsync/idempotent Blackbox writer, and rejects unsafe/symlinked paths or source overwrite. Replaying the same import yields exact replays rather than duplicate memory rows.
+
+This closes the missing *writer primitive* for SDE shared-replay output. It does **not** yet install or enable an automatic recurring worker; scheduler/worker recovery, source discovery, adapter-owned optimizer parameter consumption, and independent validation remain separate acceptance gates.
