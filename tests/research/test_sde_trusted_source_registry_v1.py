@@ -94,7 +94,7 @@ def test_disabled_or_unlicensed_sources_fail_closed():
         validate_external_source_item(unlicensed, item(), now_utc=NOW)
 
 
-def test_external_intake_requires_provenance_and_legacy_path_is_blocked():
+def test_external_intake_requires_provenance_and_legacy_path_is_blocked(tmp_path):
     with pytest.raises(ValueError, match="PROVENANCE_REQUIRED"):
         freeze_intake({
             "hypothesis_id": "EXT-1", "intake_source": "AUTO_EXTERNAL",
@@ -102,16 +102,11 @@ def test_external_intake_requires_provenance_and_legacy_path_is_blocked():
             "definition": {"family_id": "range", "value": 0.5},
             "source_hashes": {"source": "a" * 64},
         })
-    queue = HashChainQueue(tmp_path_path := __import__("pathlib").Path("/tmp/sde-source-registry-test-queue.jsonl"),
-                           minimum_free_bytes=0)
-    try:
-        with pytest.raises(ValueError, match="TRUSTED_SOURCE_VALIDATION"):
-            ingest_discovered_hypotheses(queue, [], intake_source="AUTO_EXTERNAL",
-                adapter_id="blackbox_range_v2", source_hashes={"source": "a" * 64},
-                multiple_testing_family="external")
-    finally:
-        if tmp_path_path.exists():
-            tmp_path_path.unlink()
+    queue = HashChainQueue(tmp_path / "legacy-external.jsonl", minimum_free_bytes=0)
+    with pytest.raises(ValueError, match="TRUSTED_SOURCE_VALIDATION"):
+        ingest_discovered_hypotheses(queue, [], intake_source="AUTO_EXTERNAL",
+            adapter_id="blackbox_range_v2", source_hashes={"source": "a" * 64},
+            multiple_testing_family="external")
 
 
 def test_batch_validation_is_atomic_and_persists_provenance(tmp_path):
