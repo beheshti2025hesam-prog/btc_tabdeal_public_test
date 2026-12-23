@@ -1,0 +1,45 @@
+# HES Android Forward Baseline Checkpoint — 2026-12-23
+
+## Frozen source baseline
+
+- Status: PINNED REFERENCE — do not commit follow-up work to this branch.
+- Repository: `beheshti2025hesam-prog/btc_tabdeal_public_test`
+- Reference branch: `baseline/hes-android-v1-20261223`
+- Exact source commit: `9a7cc4742a63082277903da1e0c8bb4a701c0d06`
+- Origin PR: #742 (keep Draft and unmerged until release gates are explicitly accepted).
+- CI run: https://github.com/beheshti2025hesam-prog/btc_tabdeal_public_test/actions/runs/51295506610
+- CI result: all four workflows passed: Android client, Rust tests, macOS build, Windows build.
+
+The reference branch was verified to resolve to the exact source commit above. Future work must start from this commit on a new development branch. Do not force-update or reuse the reference branch for development.
+
+## Associated Android debug artifact
+
+- Workflow artifact: `hes-client-android-arm64-debug-apk`
+- Artifact ID: `17646628620`
+- Artifact URL: https://github.com/beheshti2025hesam-prog/btc_tabdeal_public_test/actions/runs/51295506610/artifacts/17646628620
+- ZIP SHA-256: `424d31c5a77cb9ba188f7c827241680c0cafe4ddcc1a7be2cebc2d004e9ed702`
+- APK: `universal/debug/app-universal-debug.apk`
+- APK size: 31,285,819 bytes
+- Build type: ARM64 Debug; debug signing certificate SHA-256: `aa6d16b58f88259643335e7b107036d349f7b6a25f3420102fe90ea4ae92d8fc`
+
+This is a reproducible CI debug artifact, not a production Release APK. Keep the older 2026-12-18 golden APK hash in `HES_ANDROID_GOLDEN_BASELINE_V1.md` as a separate historical binary identity; do not overwrite or conflate the two artifacts.
+
+## Forward development branch
+
+- Branch: `dev/hes-android-next-v1-20261223`
+- Created from the exact frozen source commit above.
+- All next changes and experiments belong on this branch or short-lived branches created from it; never on the baseline reference branch.
+
+## Release and acceptance gates — still required
+
+1. Physical ARM64 Android device verification: install/upgrade, launcher and round icon masks, local bootstrap logo, dashboard load, BTC/ETH/SOL charts, updater failure handling, cancellation, interrupted download, signer/digest mismatch, and preservation of app data/settings.
+2. Resolve and verify the live chart-loading issue recorded in the golden-baseline document against the exact APK; source-level checks alone are insufficient.
+3. Provision owner-controlled release infrastructure and trust anchors: HTTPS release host, Ed25519 public key, and permanent Android release signer fingerprint. Private keys must remain outside Git and CI logs. Until configured, updater must remain fail-closed.
+4. Implement and test periodic update checks independent of app launch.
+5. Produce and verify a production-signed Release APK only after protected signing credentials and the device acceptance gates are available.
+
+## Safety boundary
+
+- Keep PR #742 Draft and unmerged.
+- Do not merge to main, deploy to VPS, publish a production release, or activate trading/orders as part of this checkpoint.
+- Do not claim physical-device or production-updater acceptance from CI-only evidence.
