@@ -613,27 +613,33 @@ def audit_journal(root: Path = DEFAULT_ROOT) -> dict[str, Any]:
                 product = event.get("product")
                 if product in PRODUCTS:
                     slot_id = event.get("slot_id")
-                    if isinstance(slot_id, str):
-                        if slot_id in seen_slots[product]:
-                            errors.append(f"LINE_{line_number}_DUPLICATE_SLOT")
-                        seen_slots[product].add(slot_id)
-                    status = event.get("observation_status")
-                    metrics = event.get("metrics")
-                    metrics = metrics if isinstance(metrics, Mapping) else {}
-                    if status == "OBSERVED_PUBLIC_BOOK_SNAPSHOT":
-                        timestamp_status = metrics.get("exchange_timestamp_status")
-                        if timestamp_status == "WITHIN_CLOCK_TOLERANCE":
-                            quality[product]["valid_timestamped_observations"] += 1
-                        elif timestamp_status == "EXCHANGE_TIMESTAMP_STALE":
-                            quality[product]["observed_but_stale_timestamp"] += 1
-                        elif timestamp_status == "EXCHANGE_TIMESTAMP_IN_FUTURE":
-                            quality[product]["observed_but_future_timestamp"] += 1
-                    elif status == "FETCH_FAILED":
-                        quality[product]["fetch_failed"] += 1
-                    elif status == "INVALID_SOURCE_PAYLOAD":
-                        quality[product]["invalid_source_payload"] += 1
-                    elif status == "MISSED_PROCESS_GAP_NOT_BACKFILLED":
-                        quality[product]["missed_slots"] += 1
+                    capture_mode = event.get("capture_mode")
+                    if capture_mode == "SCHEDULED_60S":
+                        if not isinstance(slot_id, str):
+                            errors.append(f"LINE_{line_number}_SCHEDULED_SLOT_ID_MISSING")
+                        else:
+                            if slot_id in seen_slots[product]:
+                                errors.append(f"LINE_{line_number}_DUPLICATE_SLOT")
+                            seen_slots[product].add(slot_id)
+                        status = event.get("observation_status")
+                        metrics = event.get("metrics")
+                        metrics = metrics if isinstance(metrics, Mapping) else {}
+                        if status == "OBSERVED_PUBLIC_BOOK_SNAPSHOT":
+                            timestamp_status = metrics.get("exchange_timestamp_status")
+                            if timestamp_status == "WITHIN_CLOCK_TOLERANCE":
+                                quality[product]["valid_timestamped_observations"] += 1
+                            elif timestamp_status == "EXCHANGE_TIMESTAMP_STALE":
+                                quality[product]["observed_but_stale_timestamp"] += 1
+                            elif timestamp_status == "EXCHANGE_TIMESTAMP_IN_FUTURE":
+                                quality[product]["observed_but_future_timestamp"] += 1
+                        elif status == "FETCH_FAILED":
+                            quality[product]["fetch_failed"] += 1
+                        elif status == "INVALID_SOURCE_PAYLOAD":
+                            quality[product]["invalid_source_payload"] += 1
+                        elif status == "MISSED_PROCESS_GAP_NOT_BACKFILLED":
+                            quality[product]["missed_slots"] += 1
+                    elif slot_id is not None:
+                        errors.append(f"LINE_{line_number}_UNSCHEDULED_EVENT_HAS_SLOT_ID")
                 elif event.get("slot_id") is not None:
                     errors.append(f"LINE_{line_number}_PRODUCT_SCOPE_INVALID")
 
