@@ -190,3 +190,29 @@ def test_operation_state_machine_accepts_verified_path_with_evidence_and_approva
         "VERIFIED", "COMMITTED", evidence_refs=["verify:1"],
         approval_ref="approval:1",
     )["allowed"]
+
+
+def test_delete_unknown_when_replica_hash_or_dependency_coverage_is_not_proven():
+    kwargs = valid_delete_kwargs()
+    kwargs["remaining_replicas"][0]["hash_valid"] = False
+    result = evaluate_delete(**kwargs)
+    assert result["decision"] == "UNKNOWN"
+    kwargs = valid_delete_kwargs()
+    kwargs["remaining_replicas"][0]["dependencies_included"] = False
+    result = evaluate_delete(**kwargs)
+    assert result["decision"] == "UNKNOWN"
+
+
+def test_delete_unknown_when_retention_hold_state_is_unknown():
+    kwargs = valid_delete_kwargs()
+    kwargs["retention_hold"] = None
+    result = evaluate_delete(**kwargs)
+    assert result["decision"] == "UNKNOWN"
+    assert "RETENTION_HOLD_STATE_UNKNOWN" in result["unknowns"]
+
+
+def test_delete_unknown_when_replica_is_unreadable():
+    kwargs = valid_delete_kwargs()
+    kwargs["remaining_replicas"][0]["readable"] = False
+    result = evaluate_delete(**kwargs)
+    assert result["decision"] == "UNKNOWN"
