@@ -75,46 +75,10 @@ jobs:
           fi
           BOOTED=false
           for i in $(seq 1 48); do
-            if timeout --foreground 10s adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' | grep -q '^1
-      - name: Install and launch app; capture startup crash
-        id: startup
-        continue-on-error: true
-        run: |
-          set -euo pipefail
-          mapfile -t APKS < <(find apps/hes-client/src-tauri/gen/android/app/build/outputs/apk -type f -name '*.apk')
-          test "${#APKS[@]}" -eq 1
-          adb install -r "${APKS[0]}"
-          adb logcat -c
-          adb shell monkey -p com.hes.tradeagent 1
-          sleep 15
-          adb shell pidof com.hes.tradeagent > "$RUNNER_TEMP/app-pid.txt" || true
-          adb logcat -d -v threadtime > "$RUNNER_TEMP/logcat.txt"
-          if [[ ! -s "$RUNNER_TEMP/app-pid.txt" ]]; then
-            echo "APP_PROCESS_EXITED=true" >> "$GITHUB_OUTPUT"
-            grep -E -i 'FATAL EXCEPTION|AndroidRuntime|Fatal signal|UnsatisfiedLinkError|ClassNotFoundException|NoClassDefFoundError|SecurityException|Unable to start' "$RUNNER_TEMP/logcat.txt" | tail -n 160 > "$RUNNER_TEMP/crash-summary.txt" || true
-            exit 1
-          fi
-          echo "APP_PROCESS_EXITED=false" >> "$GITHUB_OUTPUT"
-          grep -E -i 'FATAL EXCEPTION|AndroidRuntime|Fatal signal|UnsatisfiedLinkError|ClassNotFoundException|NoClassDefFoundError|SecurityException|Unable to start' "$RUNNER_TEMP/logcat.txt" | tail -n 160 > "$RUNNER_TEMP/crash-summary.txt" || true
-      - name: Collect diagnostic evidence
-        if: always()
-        run: |
-          mkdir -p "$RUNNER_TEMP/hes-android-diagnostic"
-          cp "$RUNNER_TEMP"/emulator.log "$RUNNER_TEMP"/logcat.txt "$RUNNER_TEMP"/crash-summary.txt "$RUNNER_TEMP"/app-pid.txt "$RUNNER_TEMP/hes-android-diagnostic/" 2>/dev/null || true
-          timeout --foreground 10s adb logcat -d -b crash -v threadtime > "$RUNNER_TEMP/hes-android-diagnostic/crash-buffer.txt" 2>/dev/null || true
-          timeout --foreground 10s adb shell dumpsys package com.hes.tradeagent > "$RUNNER_TEMP/hes-android-diagnostic/package-info.txt" 2>/dev/null || true
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: HES-Android-Startup-Diagnostic
-          path: ${{ runner.temp }}/hes-android-diagnostic/
-          if-no-files-found: warn
-      - name: Fail if app process exited during startup
-        if: steps.startup.outputs.APP_PROCESS_EXITED == 'true'
-        run: |
-          echo "::error::HES app process exited during the 15-second emulator startup window. Inspect the uploaded diagnostic artifact."
-          exit 1
-; then BOOTED=true; break; fi
+            if timeout --foreground 10s adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' | grep -q '^1$'; then
+              BOOTED=true
+              break
+            fi
             sleep 5
           done
           if [[ "$BOOTED" != "true" ]]; then
