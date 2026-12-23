@@ -1,7 +1,7 @@
 from __future__ import annotations
 import json
 import pytest
-from research.sde_strategy_research_cycle_v1 import HashChainQueue, blackbox_research_packet, enqueue_hypothesis, freeze_intake, generate_bounded_variants, score_research_evidence
+from research.sde_strategy_research_cycle_v1 import HashChainQueue, blackbox_research_packet, build_shared_replay_hypothesis, enqueue_hypothesis, freeze_intake, generate_bounded_variants, score_research_evidence
 H = "a"*64
 BASE = {"hypothesis_id":"SDE-RANGE-001","hypothesis_version":"1","intake_source":"MANUAL","adapter_id":"sde_wave02_v2","definition":{"family_id":"range","threshold":0.5},"source_hashes":{"dataset":H,"strategy":"b"*64}}
 
@@ -49,3 +49,21 @@ def test_blackbox_packet_is_research_only_and_provenance_bound():
     packet=blackbox_research_packet(hyp,report,{"screen":"development-only"})
     assert packet["blackbox_consumption_mode"]=="RESEARCH_REFERENCE_ONLY" and packet["evidence_class"]=="FAMILY_RESEARCH"
     assert not packet["training_eligible"] and not packet["execution_enabled"]
+
+
+def test_frozen_intake_bridges_to_canonical_shared_replay_contract():
+    from research.historical_hypothesis_replay_v1 import HYPOTHESIS_SCHEMA
+    record = {**BASE, "adapter_id": "blackbox_range_v2",
+              "definition": {"family_id": "range_mean_reversion", "regime": "RANGE",
+                             "feature": "choppiness_14", "operator": "gte", "value": 0.2}}
+    frozen = freeze_intake(record)
+    replay = build_shared_replay_hypothesis(frozen)
+    assert replay["schema"] == HYPOTHESIS_SCHEMA
+    assert replay["adapter_id"] == "blackbox_range_v2"
+    assert replay["research_only"] and not replay["execution_enabled"]
+
+
+def test_sde_bridge_rejects_unregistered_strategy_identifier():
+    frozen = freeze_intake({**BASE, "definition": {"sde_hypothesis_id": "UNREGISTERED"}})
+    with pytest.raises(ValueError, match="NOT_IN_FROZEN_REGISTRY"):
+        build_shared_replay_hypothesis(frozen)
