@@ -355,6 +355,11 @@ def run_historical_replay(
     run_material = {
         "schema": SCHEMA, "hypothesis_sha256": frozen_hypothesis["hypothesis_sha256"],
         "dataset_manifest_sha256": manifest.manifest_sha256,
+        "dataset_identity": {
+            "venue": manifest.venue, "market": manifest.market,
+            "symbol": manifest.symbol, "timeframe": manifest.timeframe,
+            "timeframe_seconds": manifest.timeframe_seconds,
+        },
         "splits": [asdict(s) for s in splits], "adapter_id": adapter_id,
         "split_exit_close_policy": SPLIT_EXIT_CLOSE_POLICY,
         "evaluation_selection_policy": evaluation_selection_policy,
