@@ -26,7 +26,8 @@ MAX_GLOBAL_RESPONSE_BYTES = 64 * 1024
 ALLOWED_SOURCE_CLASSES = frozenset({
     "ACADEMIC_RESEARCH", "EXCHANGE_METHODOLOGY", "TECHNICAL_PUBLICATION",
 })
-ALLOWED_LICENSES = frozenset({"OPEN_ACCESS", "PUBLIC_DOMAIN", "PERMISSION_GRANTED"})
+# Free-to-read is not equivalent to a reuse license. Exclude NC/ND and unknown OA.
+ALLOWED_LICENSES = frozenset({"CC0", "PUBLIC_DOMAIN", "CC_BY_4_0", "PERMISSION_GRANTED"})
 ALLOWED_CONTENT_TYPES = frozenset({"text/html", "text/plain", "application/pdf"})
 
 
@@ -110,7 +111,7 @@ def validate_external_source_item(
         raise ValueError("SDE_EXTERNAL_SOURCE_DISABLED")
     required = ("canonical_domain", "allowed_hosts", "allowed_path_prefixes",
                 "source_class", "trust_tier", "retrieval_method", "max_response_bytes",
-                "freshness_days", "license_status", "license_evidence_uri",
+                "freshness_days", "allowed_license_statuses", "license_evidence_uri",
                 "attribution", "approved_at_utc", "approval_ref")
     if any(source.get(key) in (None, "", []) for key in required):
         raise ValueError("SDE_EXTERNAL_SOURCE_REGISTRY_INCOMPLETE")
@@ -131,6 +132,10 @@ def validate_external_source_item(
     if not isinstance(source["retrieval_method"], str) or source["retrieval_method"] not in {"MANUAL_FETCH", "APPROVED_CONNECTOR"}:
         raise ValueError("SDE_EXTERNAL_SOURCE_RETRIEVAL_METHOD_INVALID")
     if not isinstance(source["license_status"], str) or source["license_status"] not in ALLOWED_LICENSES:
+        raise ValueError("SDE_EXTERNAL_SOURCE_LICENSE_NOT_APPROVED")
+    allowed_licenses = source["allowed_license_statuses"]
+    if (not isinstance(allowed_licenses, Sequence) or isinstance(allowed_licenses, (str, bytes))
+            or not allowed_licenses or any(not isinstance(code, str) or code not in ALLOWED_LICENSES for code in allowed_licenses)):
         raise ValueError("SDE_EXTERNAL_SOURCE_LICENSE_NOT_APPROVED")
     if not isinstance(source["license_evidence_uri"], str) or not source["license_evidence_uri"].startswith("https://"):
         raise ValueError("SDE_EXTERNAL_SOURCE_LICENSE_EVIDENCE_INVALID")
@@ -165,6 +170,12 @@ def validate_external_source_item(
     if not path_allowed(path) or not path_allowed(requested_path):
         raise ValueError("SDE_EXTERNAL_SOURCE_PATH_OUT_OF_SCOPE")
 
+    license_status = item.get("license_status")
+    if not isinstance(license_status, str) or license_status not in ALLOWED_LICENSES or license_status not in allowed_licenses:
+        raise ValueError("SDE_EXTERNAL_SOURCE_LICENSE_NOT_APPROVED")
+    item_license_evidence_uri = item.get("license_evidence_uri")
+    if not isinstance(item_license_evidence_uri, str) or not item_license_evidence_uri.startswith("https://"):
+        raise ValueError("SDE_EXTERNAL_SOURCE_LICENSE_EVIDENCE_INVALID")
     content_type = item.get("content_type")
     if not isinstance(content_type, str) or content_type not in ALLOWED_CONTENT_TYPES:
         raise ValueError("SDE_EXTERNAL_SOURCE_CONTENT_TYPE_UNSUPPORTED")
@@ -226,8 +237,9 @@ def validate_external_source_item(
         "normalized_text_sha256": text_hash,
         "extractor_id": extractor_id,
         "extractor_version": extractor_version,
-        "license_status": source["license_status"],
-        "license_evidence_uri": source["license_evidence_uri"],
+        "license_status": license_status,
+        "license_evidence_uri": item_license_evidence_uri,
+        "license_policy_evidence_uri": source["license_evidence_uri"],
         "attribution": source["attribution"],
         "trust_tier": source["trust_tier"],
         "source_hashes": source_hashes,
