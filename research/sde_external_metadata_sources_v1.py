@@ -41,7 +41,7 @@ SOURCE_REGISTRY = {
         "requests_per_second": 1,
         "max_concurrency": 1,
         "allowed_query_keys": ["filter", "select", "per-page", "cursor", "mailto"],
-        "required_select": "id,doi,title,publication_date,authorships,primary_location",
+        "required_select": "id,doi,title,publication_date,authorships",
         "enabled": True,
     },
     "crossref_metadata_v1": {
@@ -174,6 +174,7 @@ def normalize_metadata_batch(
     records: Sequence[Mapping[str, object]],
     *,
     retrieved_at_utc: str,
+    response_body: bytes,
     response_bytes: int,
     response_sha256: str,
 ) -> list[dict[str, object]]:
@@ -189,8 +190,15 @@ def normalize_metadata_batch(
         raise ValueError("SDE_METADATA_BATCH_LIMIT_EXCEEDED")
     if isinstance(response_bytes, bool) or not isinstance(response_bytes, int) or not 1 <= response_bytes <= int(source["max_response_bytes"]):
         raise ValueError("SDE_METADATA_RESPONSE_SIZE_INVALID")
+    if not isinstance(response_body, bytes) or not response_body:
+        raise ValueError("SDE_METADATA_RESPONSE_BODY_INVALID")
+    if len(response_body) != response_bytes or response_bytes > int(source["max_response_bytes"]):
+        raise ValueError("SDE_METADATA_RESPONSE_SIZE_MISMATCH")
+    actual_response_hash = hashlib.sha256(response_body).hexdigest()
     if not isinstance(response_sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", response_sha256):
         raise ValueError("SDE_METADATA_RESPONSE_HASH_INVALID")
+    if actual_response_hash != response_sha256:
+        raise ValueError("SDE_METADATA_RESPONSE_HASH_MISMATCH")
     retrieved = _utc(retrieved_at_utc)
     output = []
     seen = set()
@@ -206,8 +214,7 @@ def normalize_metadata_batch(
             doi = raw.get("doi")
             authors = _authors_openalex(raw.get("authorships"))
             publication_date = _publication_date_openalex(raw)
-            venue = raw.get("primary_location")
-            source_name = venue.get("source", {}).get("display_name") if isinstance(venue, Mapping) and isinstance(venue.get("source"), Mapping) else None
+            source_name = None
         else:
             provider_id = _text(raw.get("DOI"), "SDE_METADATA_ID_INVALID", 512)
             title_values = raw.get("title")
