@@ -33,7 +33,7 @@ SOURCE_REGISTRY = {
         "api_host": "api.openalex.org",
         "api_path_prefix": "/works",
         "license_status": "CC0",
-        "license_evidence_uri": "https://openalex.org/",
+        "license_evidence_uri": "https://help.openalex.org/access/pricing/",
         "terms_evidence_uri": "https://help.openalex.org/api/",
         "metadata_only": True,
         "max_response_bytes": MAX_RESPONSE_BYTES,
@@ -253,6 +253,55 @@ def normalize_metadata_batch(
     return output
 
 
+def _canonical_doi(value: object) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError("SDE_METADATA_DOI_INVALID")
+    value = value.strip()
+    if value.lower().startswith(("https://doi.org/", "http://doi.org/")):
+        value = value.split("/", 3)[-1]
+    value = value.lower()
+    if not re.fullmatch(r"10\\.\\d{4,9}/[^\\s]+", value):
+        raise ValueError("SDE_METADATA_DOI_INVALID")
+    return value
+
+
+def _validate_normalized_metadata(normalized: Mapping[str, object]) -> tuple[dict[str, object], dict[str, str]]:
+    if normalized.get("schema") != SCHEMA or normalized.get("metadata_only") is not True:
+        raise ValueError("SDE_METADATA_PROVENANCE_REQUIRED")
+    if normalized.get("full_text_ingested") is not False or normalized.get("license_status") != "CC0":
+        raise ValueError("SDE_METADATA_LICENSE_OR_SCOPE_INVALID")
+    source_id = normalized.get("source_id")
+    source = SOURCE_REGISTRY.get(source_id) if isinstance(source_id, str) else None
+    if source is None or source.get("enabled") is not True:
+        raise ValueError("SDE_METADATA_SOURCE_NOT_ALLOWLISTED")
+    if normalized.get("license_evidence_uri") != source["license_evidence_uri"] or normalized.get("terms_evidence_uri") != source["terms_evidence_uri"]:
+        raise ValueError("SDE_METADATA_LICENSE_EVIDENCE_INVALID")
+    metadata = normalized.get("metadata")
+    if not isinstance(metadata, Mapping):
+        raise ValueError("SDE_METADATA_BODY_INVALID")
+    expected_keys = {"provider", "provider_record_id", "doi", "title", "authors", "publication_date", "venue", "metadata_license"}
+    if set(metadata) != expected_keys or metadata.get("provider") != source["provider"] or metadata.get("metadata_license") != "CC0":
+        raise ValueError("SDE_METADATA_BODY_INVALID")
+    if _canonical_doi(metadata.get("doi")) != metadata.get("doi"):
+        raise ValueError("SDE_METADATA_DOI_INVALID")
+    metadata_hash = canonical_sha256(dict(metadata))
+    if normalized.get("metadata_sha256") != metadata_hash:
+        raise ValueError("SDE_METADATA_HASH_MISMATCH")
+    response_hash = normalized.get("response_sha256")
+    response_bytes = normalized.get("response_bytes")
+    if not isinstance(response_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", response_hash):
+        raise ValueError("SDE_METADATA_RESPONSE_HASH_INVALID")
+    if isinstance(response_bytes, bool) or not isinstance(response_bytes, int) or not 1 <= response_bytes <= int(source["max_response_bytes"]):
+        raise ValueError("SDE_METADATA_RESPONSE_SIZE_INVALID")
+    retrieved = _utc(normalized.get("retrieved_at_utc"))
+    return dict(metadata), {
+        "external_metadata": metadata_hash,
+        "external_api_response": response_hash,
+    }
+
+
 def freeze_metadata_hypothesis(
     normalized: Mapping[str, object],
     *,
@@ -262,15 +311,13 @@ def freeze_metadata_hypothesis(
     multiple_testing_family: str,
 ) -> dict[str, object]:
     """Freeze a hypothesis with CC0 metadata hashes; metadata remains evidence, not authority."""
-    if normalized.get("schema") != SCHEMA or normalized.get("metadata_only") is not True:
-        raise ValueError("SDE_METADATA_PROVENANCE_REQUIRED")
-    metadata_hash = normalized.get("metadata_sha256")
-    response_hash = normalized.get("response_sha256")
-    hashes = {"external_metadata": str(metadata_hash), "external_api_response": str(response_hash)}
+    metadata, hashes = _validate_normalized_metadata(normalized)
+    metadata_hash = hashes["external_metadata"]
+    response_hash = hashes["external_api_response"]
     provenance = {
         "schema": SCHEMA,
         "source_id": normalized.get("source_id"),
-        "provider": normalized.get("metadata", {}).get("provider"),
+        "provider": metadata.get("provider"),
         "metadata_sha256": metadata_hash,
         "response_sha256": response_hash,
         "license_status": "CC0",
