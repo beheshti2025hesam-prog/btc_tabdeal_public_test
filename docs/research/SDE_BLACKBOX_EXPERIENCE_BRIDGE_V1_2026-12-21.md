@@ -24,12 +24,12 @@ The bridge verifies:
   completion event counts, final-market-event hash/time anchors, chronological order,
   global BULL → BEAR → RANGE sequence, and per-event SHA-256 chain;
 - hypothesis, split, preregistration, data-manifest, evaluator and regime-policy
-  hashes on every journal event;
+  hashes on every market event; terminal completion records are validated against the journal identity and completion contract;
 - safe repository-relative source paths, rejecting symlinks and path traversal.
 
 ## Blackbox mapping
 
-Each SDE event becomes a reference-only Blackbox experience:
+Each SDE market event becomes a reference-only Blackbox experience. The terminal `RUN_COMPLETED` record is validated as integrity metadata and deliberately excluded:
 
 - `experience_type=FAMILY_RESEARCH`;
 - `training_eligible=false`, `provenance_complete=false`,
