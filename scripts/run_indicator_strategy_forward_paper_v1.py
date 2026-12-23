@@ -24,7 +24,7 @@ MAX_HOLD_MINUTES=1440
 POLL_SECONDS=20
 
 
-ACTIVE_LEDGER_MAX_HOT_BYTES = 16 * 1024 * 1024
+ACTIVE_LEDGER_MAX_HOT_BYTES = 8 * 1024 * 1024
 
 
 def _journal_record_count(path: Path) -> int:
