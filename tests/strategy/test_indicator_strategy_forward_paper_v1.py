@@ -197,6 +197,18 @@ def test_learning_bridge_reads_sealed_forward_indicator_journals(tmp_path):
 
 
 def test_indicator_journal_auto_seal_blocks_when_rollback_reader_is_missing(tmp_path, monkeypatch):
+    active = tmp_path / "releases" / "active"
+    (active / "scripts" / "ops").mkdir(parents=True)
+    (active / "forward").mkdir()
+    (active / "forward" / "sealed_jsonl_segments_v1.py").write_text("# reader module\n")
+    (active / "scripts" / "run_indicator_strategy_learning_v1.py").write_text(
+        "from forward.sealed_jsonl_segments_v1 import has_sealed_segments, read_jsonl_records\n"
+        "rows = read_jsonl_records(path)\n"
+    )
+    (active / "scripts" / "ops" / "hes_runtime_healthcheck_v1.py").write_text(
+        "from forward.sealed_jsonl_segments_v1 import read_jsonl_records\n"
+    )
+
     legacy = tmp_path / "releases" / "legacy"
     (legacy / "scripts" / "ops").mkdir(parents=True)
     (legacy / "forward").mkdir()
@@ -205,6 +217,7 @@ def test_indicator_journal_auto_seal_blocks_when_rollback_reader_is_missing(tmp_
     pointer = tmp_path / "current-before-legacy"
     pointer.symlink_to(legacy, target_is_directory=True)
     monkeypatch.setattr(paper, "INSTALL_ROOT", tmp_path)
+    monkeypatch.setattr(paper, "CODE_ROOT", active)
 
     decisions = tmp_path / "indicator-decisions.jsonl"
     outcomes = tmp_path / "indicator-outcomes.jsonl"
@@ -222,22 +235,23 @@ def test_indicator_journal_auto_seal_blocks_when_rollback_reader_is_missing(tmp_
     assert not decisions.with_name(decisions.name + ".segments").exists()
 
 
-def test_rollback_reader_compatibility_passes_only_when_all_legacy_consumers_support_segments(tmp_path):
-    legacy = tmp_path / "releases" / "compatible"
-    (legacy / "scripts" / "ops").mkdir(parents=True)
-    (legacy / "forward").mkdir()
-    (legacy / "forward" / "sealed_jsonl_segments_v1.py").write_text("# reader module\n")
-    (legacy / "scripts" / "run_indicator_strategy_learning_v1.py").write_text(
+def test_rollback_reader_compatibility_passes_only_when_active_and_rollback_consumers_support_segments(tmp_path):
+    compatible = tmp_path / "releases" / "compatible"
+    (compatible / "scripts" / "ops").mkdir(parents=True)
+    (compatible / "forward").mkdir()
+    (compatible / "forward" / "sealed_jsonl_segments_v1.py").write_text("# reader module\n")
+    (compatible / "scripts" / "run_indicator_strategy_learning_v1.py").write_text(
         "from forward.sealed_jsonl_segments_v1 import has_sealed_segments, read_jsonl_records\n"
+        "rows = read_jsonl_records(path)\n"
     )
-    (legacy / "scripts" / "ops" / "hes_runtime_healthcheck_v1.py").write_text(
+    (compatible / "scripts" / "ops" / "hes_runtime_healthcheck_v1.py").write_text(
         "from forward.sealed_jsonl_segments_v1 import read_jsonl_records\n"
     )
     pointer = tmp_path / "current-before-compatible"
-    pointer.symlink_to(legacy, target_is_directory=True)
+    pointer.symlink_to(compatible, target_is_directory=True)
 
-    result = paper.rollback_reader_compatibility(tmp_path)
+    result = paper.rollback_reader_compatibility(tmp_path, active_root=compatible)
     assert result["status"] == "PASS"
-    assert result["segment_reader_present"] is True
-    assert result["learning_bridge_segment_reader"] == "PASS"
-    assert result["runtime_healthcheck_segment_reader"] is True
+    assert result["active_reader"]["segment_reader_present"] is True
+    assert result["rollback_reader"]["learning_bridge"] == "PASS"
+    assert result["rollback_reader"]["runtime_healthcheck"] == "PASS"
