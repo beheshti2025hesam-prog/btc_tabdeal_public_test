@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -27,14 +28,15 @@ class StorageHealthPayloadTests(unittest.TestCase):
             root = Path(temporary)
             queue = root / "research.jsonl"
             queue.write_text(
-                json.dumps({"event_type": "HYPOTHESIS_ENQUEUED"}) + "\\n" +
-                json.dumps({"event_type": "REPLAY_COMPLETED"}) + "\\n",
+                json.dumps({"event_type": "HYPOTHESIS_ENQUEUED"}) + "\n" +
+                json.dumps({"event_type": "REPLAY_COMPLETED"}) + "\n",
                 encoding="utf-8",
             )
+            expected_queue_bytes = queue.stat().st_size
             output = root / "replay-output"
             output.mkdir()
             (output / "run.json").write_text('{"status":"complete"}', encoding="utf-8")
-            expected_queue_bytes = queue.stat().st_size\n            usage = __import__("shutil")._ntuple_diskusage(100 * 1024**3, 99 * 1024**3, 1024**3)
+            usage = shutil._ntuple_diskusage(100 * 1024**3, 99 * 1024**3, 1024**3)
             with patch.dict(os.environ, {
                 "HES_SDE_RESEARCH_QUEUE_PATH": str(queue),
                 "HES_SDE_REPLAY_OUTPUT_ROOT": str(output),
