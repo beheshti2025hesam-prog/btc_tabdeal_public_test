@@ -9,6 +9,7 @@ on:
     paths:
       - "apps/hes-client/src/**"
       - "apps/hes-client/src-tauri/**"
+      - "plugins/tauri-plugin-hes-updater/**"
       - "apps/hes-client/assets/**"
       - "apps/hes-client/url-policy.mjs"
       - "apps/hes-client/url-policy.test.mjs"
