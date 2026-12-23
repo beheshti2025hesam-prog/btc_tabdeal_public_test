@@ -58,7 +58,11 @@
 
 - The exact-head TDD RED run on `4f47b149069aa60808d8cacf3448cfe3d61ec28e` failed only because `dataset_identity` was absent, as expected. The implementation is already present in the current branch; no duplicate implementation was added.
 - Focused replay + Blackbox writer tests on exact PR #750 HEAD `53e6fdfb76bfa3078db569a88a2b6a8ef387bb3b`: **30 passed in 0.42s**.
-- A fresh-clone full repository regression on that exact HEAD is currently running as SentinelX job `job_3797ccf7a3fd`; do not restart it.
+- Fresh-clone full repository regression on that exact HEAD completed successfully: **2,390 passed, 1 skipped, 113 subtests passed** in 54.53s (SentinelX job `job_3797ccf7a3fd`). The temporary clone was removed; the production worktree/services were untouched.
 - Independent Wave02 anti-overfitting audit is complete in PR #745: 42/42 integrity checks passed, all six cohorts remain NOT_ACCEPTED, 2025 remains sealed.
 - The duplicate historical Gate archive cost prototype was removed from PR #750 after the reuse audit. Cost evidence remains in the canonical PR #746/#747 workstream; no second estimator or collector was created.
 - PR #750 remains Draft/Open/Unmerged. No production Blackbox append, scheduler/worker activation, deployment, strategy authority change, Paper/Live activation, orders or 2025 access.
+
+
+- Current exact-head verification is complete. Subsequent commits on this branch after `53e6fdfb76bfa3078db569a88a2b6a8ef387bb3b` changed documentation only; no implementation or test source changed after the full regression.
+- One-off read-only Tabdeal FAPI public-depth probe (2026-12-23 20:47 UTC) confirmed endpoint access without credentials. For 100/500/1,000 USDT quote notionals, observed spread was 0.1691 bps and depth-walk slippage was approximately 0.0845 bps per side. The existing 11 bps/side fee stress remains unverified; this single snapshot is not a historical distribution or verified execution cost and was not persisted as a production evidence record.
