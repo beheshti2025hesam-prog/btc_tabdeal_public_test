@@ -171,3 +171,14 @@ Next safe path:
 3. Build and verify a stable signed Release channel for future installs and updates.
 4. Separately prepare a carefully reviewed one-time migration plan for the already-installed Debug-signed app. The plan must first establish whether all user data can be exported/restored safely; if not, do not proceed.
 5. Obtain explicit owner approval before any migration that requires uninstalling/replacing the installed Debug-signed package. After migration, all subsequent versions must update in place with the permanent signer.
+
+
+### Installed client data inventory for any future migration — 2026-12-23
+
+A read-only source audit of `apps/hes-client/src/main.js` found only two client-side WebView localStorage keys:
+- `hes.client.server-origin`: the approved HES server origin entered by the owner.
+- `hes.client.language`: the selected UI language.
+
+The audited client bootstrap explicitly tells users not to enter passwords, access tokens, Tailscale keys, SSH keys, or exchange keys into the app. No use of `sessionStorage`, IndexedDB, or cookies was found in this bootstrap file. This is a limited source audit, not proof that no other native/plugin component stores data.
+
+For a possible one-time signer migration, preserve these two preferences where practical, and allow the server origin to be re-entered if a safe export/restore path cannot be established. Do not promise full app-data migration until the actual installed device's app data and Android backup behavior are tested. Do not request or copy credentials as part of this migration.
