@@ -112,3 +112,12 @@ The structural validator and pure occurrence-key helper are covered by 28 passin
 - Not wired into adapters or runner; no strategy/runtime behavior changed. Exact-manifest repeatability only; no claim of stability across changed data/splits/policies. PR #739 remains Draft/Open/Unmerged; no deployment, activation, orders, or Paper/Live. 2025 remains sealed.
 
 - Follow-up boundary hardening: `validate_split_decision_rows_v1` now validates selected decision-candle open times before ordinal assignment. Decision candle close must be strictly before the exclusive split end; duplicate/non-increasing timestamps, invalid timestamp types and cadence misalignment fail closed. Fixtures explicitly cover Range 15m and SDE 4h rows whose close equals the split end. Still not wired into adapters; no runtime/strategy changes.
+
+
+## SDE autonomous strategy discovery and evolution — 2026-12-23
+
+SDE must have automatic and manual strategy intake, a shared immutable hypothesis registry/queue, deterministic historical replay, controlled versioned optimization, and two-way research-only Blackbox feedback. Every discovery must be replayed or remain visibly `DISCOVERED_UNTESTED`; no idea may disappear between discovery and validation.
+
+The optimizer must not maximize raw win rate alone. The long-term >90% goal requires observed net win rate >90% and Wilson 95% lower bound >90% on untouched independent validation, positive net expectancy, net PF >1, adequate sample support, controlled drawdown/tail risk, regime/period robustness, verified target-venue costs, and multiple-testing correction. Every variant consumes the frozen test budget and gets immutable parent/child lineage.
+
+Reuse existing SDE registry, novelty/multiple-testing, Blackbox discovery/learning cycle, Range snapshots, SDE bridge, shared replay runner and Journal writer. Do not duplicate the backtester, memory ledger, queue or scheduler. Historical research and FAMILY_RESEARCH remain distinct from Paper/OOS performance and training eligibility. Wave02 2025 remains sealed/unread/unauthorized; 2024 remains exploratory/already inspected. No Mother, Confirmation, Risk Gate, Paper/Live, execution or order authority may be changed by this research system. See `docs/research/SDE_AUTONOMOUS_STRATEGY_DISCOVERY_AND_EVOLUTION_V1_2026-12-23.md`.
