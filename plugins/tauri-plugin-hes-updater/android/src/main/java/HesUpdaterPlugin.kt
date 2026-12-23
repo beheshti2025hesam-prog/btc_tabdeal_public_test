@@ -19,6 +19,10 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -44,6 +48,7 @@ private const val KEY_VERSION_CODE = "version_code"
 private const val KEY_SHA256 = "sha256"
 private const val KEY_FILE = "file_path"
 private const val KEY_STATE = "state"
+private const val KEY_BIOMETRIC_ENABLED = "biometric_lock_enabled"
 private const val ACTION_INSTALL_STATUS = "com.hes.tradeagent.UPDATE_INSTALL_STATUS"
 
 @InvokeArg
@@ -51,6 +56,11 @@ class UpdaterConfig {
     var releaseHost: String = ""
     var trustedSignerSha256: String = ""
     var manifestPublicKeyHex: String = ""
+}
+
+@InvokeArg
+class BiometricActionArgs {
+    lateinit var action: String
 }
 
 @InvokeArg
@@ -134,6 +144,107 @@ class HesUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
             ExistingPeriodicWorkPolicy.UPDATE,
             request
         )
+    }
+
+    private fun biometricAuthenticators(): Int =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        } else {
+            BiometricManager.Authenticators.BIOMETRIC_STRONG
+        }
+
+    @Command
+    fun getBiometricState(invoke: Invoke) {
+        try {
+            val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val availability = BiometricManager.from(activity).canAuthenticate(biometricAuthenticators())
+            val available = availability == BiometricManager.BIOMETRIC_SUCCESS
+            invoke.resolveObject(
+                JSONObject()
+                    .put("available", available)
+                    .put("enabled", prefs.getBoolean(KEY_BIOMETRIC_ENABLED, false))
+                    .put("reason", if (available) "ready" else availability.toString())
+            )
+        } catch (error: Exception) {
+            invoke.reject(error.message ?: "Could not read Android biometric availability.")
+        }
+    }
+
+    @Command
+    fun authenticateBiometric(invoke: Invoke) {
+        val args = try {
+            invoke.parseArgs(BiometricActionArgs::class.java)
+        } catch (_: Exception) {
+            invoke.reject("Invalid biometric action.")
+            return
+        }
+        if (args.action !in setOf("unlock", "enable", "disable")) {
+            invoke.reject("Unsupported biometric action.")
+            return
+        }
+
+        val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (args.action == "unlock" && !prefs.getBoolean(KEY_BIOMETRIC_ENABLED, false)) {
+            invoke.reject("Biometric lock is not enabled.")
+            return
+        }
+        val availability = BiometricManager.from(activity).canAuthenticate(biometricAuthenticators())
+        if (availability != BiometricManager.BIOMETRIC_SUCCESS) {
+            invoke.reject("A supported biometric or device screen lock is not available on this phone.")
+            return
+        }
+        val fragmentActivity = activity as? FragmentActivity
+        if (fragmentActivity == null) {
+            invoke.reject("The Android activity does not support secure biometric prompts.")
+            return
+        }
+
+        activity.runOnUiThread {
+            try {
+                val prompt = BiometricPrompt(
+                    fragmentActivity,
+                    ContextCompat.getMainExecutor(activity),
+                    object : BiometricPrompt.AuthenticationCallback() {
+                        override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                            val enabled = when (args.action) {
+                                "enable" -> true
+                                "disable" -> false
+                                else -> prefs.getBoolean(KEY_BIOMETRIC_ENABLED, false)
+                            }
+                            if (args.action == "enable" || args.action == "disable") {
+                                prefs.edit().putBoolean(KEY_BIOMETRIC_ENABLED, enabled).apply()
+                            }
+                            invoke.resolveObject(
+                                JSONObject()
+                                    .put("authenticated", true)
+                                    .put("enabled", enabled)
+                            )
+                        }
+
+                        override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                            invoke.reject(errString.toString())
+                        }
+                    }
+                )
+                val promptBuilder = BiometricPrompt.PromptInfo.Builder()
+                    .setTitle("HES Trade Agent")
+                    .setSubtitle(
+                        when (args.action) {
+                            "enable" -> "Confirm to enable biometric app lock"
+                            "disable" -> "Confirm to disable biometric app lock"
+                            else -> "Unlock HES Trade Agent"
+                        }
+                    )
+                    .setAllowedAuthenticators(biometricAuthenticators())
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                    promptBuilder.setNegativeButtonText("Cancel")
+                }
+                prompt.authenticate(promptBuilder.build())
+            } catch (error: Exception) {
+                invoke.reject(error.message ?: "Could not start Android biometric authentication.")
+            }
+        }
     }
 
     @Command
