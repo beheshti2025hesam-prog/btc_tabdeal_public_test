@@ -123,3 +123,26 @@ These are Gate.io Spot public-book spread snapshots, not realized fills, not Tab
 - Personal account fee rates, matched-fill realized slippage and realized funding cashflows remain unverified.
 - Futures depth sweep remains disabled pending independent contract-multiplier conversion validation.
 - Gate.io Spot/Futures evidence cannot satisfy the current Tabdeal Perpetual Futures execution-cost scope.
+
+
+## Latest read-only runtime audit — 2026-12-23 20:49:07 UTC
+
+The original collector process remains alive (PID \`1958227\`, original isolated worktree, \`--run-28d\`). A plain \`--audit\` was run with the shared journal lock; this was read-only and did not update the manifest, write an audit snapshot, restart the collector, or create another process.
+
+- Audit: \`status=PASS\`, \`coverage_status=IN_PROGRESS\`, \`errors=[]\`.
+- Journal events: **1,356**; latest event SHA-256: \`ff7cca1df28e1c319c3739dded6efbf666e0a61656705127664f1924b9ea0fd4\`.
+- Scheduled slots recorded: **1,352 / 80,640** (1.6766%).
+- Valid timestamped observations: **1,306 / 80,640** (1.6195%).
+
+| Metric | Spot | USDT perpetual |
+|---|---:|---:|
+| Recorded scheduled slots | 676 | 676 |
+| Valid timestamped observations | 649 | 657 |
+| Valid coverage | 1.6096% | 1.6295% |
+| Fetch failures | 13 | 8 |
+| Missed process slots | 11 | 11 |
+| Stale timestamps | 3 | 0 |
+| Future timestamps | 0 | 0 |
+| Invalid payloads | 0 | 0 |
+
+Coverage remains far below the required 95% overall / 90% per-product thresholds. This is a live read-only audit point, not a canonical manifest snapshot; the prior 20:30 atomic audit snapshot remains the persisted point-in-time record. The collector continues unchanged until 2027-01-20 09:34 UTC.
