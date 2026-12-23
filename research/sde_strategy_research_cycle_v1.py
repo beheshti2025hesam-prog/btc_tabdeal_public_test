@@ -25,6 +25,7 @@ DEFAULT_QUEUE_MAX_EVENT_BYTES = 256 * 1024
 DEFAULT_QUEUE_MIN_FREE_BYTES = 512 * 1024 * 1024
 DEFAULT_REPLAY_MIN_FREE_BYTES = 2 * 1024 * 1024 * 1024
 DEFAULT_REPLAY_OUTPUT_MAX_BYTES = 1024 * 1024 * 1024
+DEFAULT_REPLAY_MAX_EVENTS = 250_000
 
 
 def _available_disk_bytes(path: Path) -> int:
@@ -277,7 +278,8 @@ def run_queued_hypotheses(queue: HashChainQueue, *, rows: Sequence[Mapping[str, 
                           manifest: Any, splits: Sequence[Any],
                           adapters: Mapping[str, Any], output_dir: str | Path,
                           minimum_free_bytes: int = DEFAULT_REPLAY_MIN_FREE_BYTES,
-                          max_output_bytes: int = DEFAULT_REPLAY_OUTPUT_MAX_BYTES) -> list[dict[str, Any]]:
+                          max_output_bytes: int = DEFAULT_REPLAY_OUTPUT_MAX_BYTES,
+                          max_events_per_run: int = DEFAULT_REPLAY_MAX_EVENTS) -> list[dict[str, Any]]:
     """Dispatch queued hypotheses through the canonical shared historical replay runner.
 
     The caller must supply already-authorized rows, manifest, chronological splits and
@@ -291,7 +293,7 @@ def run_queued_hypotheses(queue: HashChainQueue, *, rows: Sequence[Mapping[str, 
                  if row["event_type"] == "REPLAY_COMPLETED"}
     reports = []
     output_root = Path(output_dir)
-    if minimum_free_bytes < 0 or max_output_bytes <= 0:
+    if minimum_free_bytes < 0 or max_output_bytes <= 0 or max_events_per_run <= 0:
         raise ValueError("SDE_REPLAY_STORAGE_LIMITS_INVALID")
     for payload in enqueued:
         digest = payload.get("hypothesis_sha256")
@@ -313,9 +315,19 @@ def run_queued_hypotheses(queue: HashChainQueue, *, rows: Sequence[Mapping[str, 
             adapter_id = frozen["adapter_id"]
             if adapter_id not in adapters:
                 raise ValueError("SDE_QUEUE_REPLAY_ADAPTER_UNAVAILABLE")
+            emitted_events = 0
+
+            def bounded_adapter(selected, frozen_hypothesis, split):
+                nonlocal emitted_events
+                for event in adapters[adapter_id](selected, frozen_hypothesis, split):
+                    emitted_events += 1
+                    if emitted_events > max_events_per_run:
+                        raise ValueError("SDE_REPLAY_EVENT_COUNT_LIMIT_EXCEEDED")
+                    yield event
+
             report = run_historical_replay(
                 frozen_hypothesis=frozen, rows=rows, manifest=manifest, splits=splits,
-                adapters={adapter_id: adapters[adapter_id]},
+                adapters={adapter_id: bounded_adapter},
                 output_dir=Path(output_dir) / digest,
             )
         except Exception as exc:
