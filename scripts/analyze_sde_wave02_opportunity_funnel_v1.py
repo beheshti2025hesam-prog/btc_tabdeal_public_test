@@ -76,6 +76,13 @@ def _counter(counter: Counter) -> dict[str, int]:
     return {str(key): int(value) for key, value in sorted(counter.items(), key=lambda x: str(x[0]))}
 
 
+def _valid_proposal_id(value: Any) -> bool:
+    return (
+        isinstance(value, str) and len(value) == 24
+        and all(character in "0123456789abcdef" for character in value)
+    )
+
+
 def _load_jsonl(path: Path) -> list[dict[str, Any]]:
     events: list[dict[str, Any]] = []
     for line_number, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
@@ -93,15 +100,30 @@ def _load_jsonl(path: Path) -> list[dict[str, Any]]:
 
 def _lifecycle_report(market_events: list[dict[str, Any]]) -> dict[str, Any]:
     kinds = ("SIGNAL", "ENTRY", "RESOLVED", "OVERLAP_EXCLUDED", "REJECTED")
-    ids: dict[str, list[str]] = {kind: [] for kind in kinds}
-    missing: Counter = Counter()
+    ids: dict[str, list[str]] = {kind: [] for kind in kinds if kind != "REJECTED"}
+    missing_candidate: Counter = Counter()
+    proposal_ids: list[str] = []
+    missing_proposal = 0
+    malformed_proposal = 0
     for event in market_events:
         kind = event.get("event_type")
-        if kind not in ids:
+        if kind not in kinds:
+            continue
+        if kind == "REJECTED":
+            proposal_id = event.get("proposal_event_id")
+            if proposal_id is None:
+                missing_proposal += 1  # legacy Wave 02 journals remain readable
+            elif not _valid_proposal_id(proposal_id):
+                malformed_proposal += 1
+            else:
+                proposal_ids.append(proposal_id)
+            # REJECTED is a pre-candidate proposal disposition, never a candidate ID.
+            if _candidate_id(event) is not None:
+                missing_candidate["REJECTED_HAS_CANDIDATE_ID"] += 1
             continue
         candidate_id = _candidate_id(event)
         if candidate_id is None:
-            missing[kind] += 1
+            missing_candidate[kind] += 1
         else:
             ids[kind].append(candidate_id)
 
@@ -110,21 +132,27 @@ def _lifecycle_report(market_events: list[dict[str, Any]]) -> dict[str, Any]:
     entry_ids = sets["ENTRY"]
     resolved_ids = sets["RESOLVED"]
     overlap_ids = sets["OVERLAP_EXCLUDED"]
-    rejected_ids = sets["REJECTED"]
-    dispositions = entry_ids | overlap_ids | rejected_ids
+    dispositions = entry_ids | overlap_ids
     return {
-        "event_counts": {kind: len(ids[kind]) + missing[kind] for kind in kinds},
-        "unique_candidate_ids": {kind: len(sets[kind]) for kind in kinds},
-        "missing_candidate_id_counts": _counter(missing),
+        "event_counts": {kind: (len(ids[kind]) if kind in ids else sum(
+            1 for event in market_events if event.get("event_type") == kind
+        )) + missing_candidate.get(kind, 0) for kind in kinds},
+        "unique_candidate_ids": {kind: len(sets[kind]) for kind in ids},
+        "missing_candidate_id_counts": _counter(missing_candidate),
         "duplicate_candidate_id_counts": {
-            kind: len(ids[kind]) - len(sets[kind]) for kind in kinds
+            kind: len(ids[kind]) - len(sets[kind]) for kind in ids
+        },
+        "proposal_identity": {
+            "unique_proposal_ids": len(set(proposal_ids)),
+            "missing_proposal_id_count_legacy": missing_proposal,
+            "duplicate_proposal_id_count": len(proposal_ids) - len(set(proposal_ids)),
+            "malformed_proposal_id_count": malformed_proposal,
         },
         "entry_without_signal": sorted(entry_ids - signal_ids),
         "resolved_without_entry": sorted(resolved_ids - entry_ids),
         "overlap_without_signal": sorted(overlap_ids - signal_ids),
         "signal_without_disposition": sorted(signal_ids - dispositions),
         "entry_without_resolution": sorted(entry_ids - resolved_ids),
-        "rejected_ids_not_linked_to_signal": sorted(rejected_ids - signal_ids),
     }
 
 
@@ -311,9 +339,15 @@ def analyze_directory(directory: Path) -> dict[str, Any]:
         "aggregate_reason_counts": _counter(all_reasons),
         "aggregate_regime_or_warmup_decomposition": _counter(all_regime_reasons),
         "identity_warnings": {
-            filename: report["lifecycle"]["missing_candidate_id_counts"]
+            filename: {
+                "missing_candidate_id_counts": report["lifecycle"]["missing_candidate_id_counts"],
+                "proposal_identity": report["lifecycle"]["proposal_identity"],
+            }
             for filename, report in reports.items()
             if report["lifecycle"]["missing_candidate_id_counts"]
+            or report["lifecycle"]["proposal_identity"]["missing_proposal_id_count_legacy"]
+            or report["lifecycle"]["proposal_identity"]["duplicate_proposal_id_count"]
+            or report["lifecycle"]["proposal_identity"]["malformed_proposal_id_count"]
         },
         "failed_journals": {
             filename: report["errors"]
