@@ -276,7 +276,7 @@ def parse_hourly_orderbook_archive(
                 previous_timestamp = timestamp_d
                 if first_timestamp is None:
                     first_timestamp = timestamp_d
-                    if timestamp_d != Decimal(hour_start):
+                    if row[2] == "set" and timestamp_d != Decimal(hour_start):
                         raise CostEvidenceError("ORDERBOOK_TARGET_OUTSIDE_HOUR")
                 last_timestamp = timestamp_d
                 if timestamp_d > Decimal(hour_end) + MAX_HOUR_TAIL_SPILL_SECONDS:
