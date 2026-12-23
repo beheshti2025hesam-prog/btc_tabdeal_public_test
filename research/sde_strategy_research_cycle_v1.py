@@ -303,7 +303,7 @@ def run_queued_hypotheses(queue: HashChainQueue, *, rows: Sequence[Mapping[str, 
         if not isinstance(hypothesis, Mapping) or hypothesis.get("hypothesis_sha256") != digest:
             raise ValueError("SDE_QUEUE_HYPOTHESIS_PAYLOAD_MISSING_OR_MISMATCHED")
         # Stop before creating another immutable run; never auto-delete evidence.
-        disk_check_path = output_root.parent if output_root.parent.exists() else Path(".")
+        disk_check_path = output_root if output_root.exists() else (output_root.parent if output_root.parent.exists() else Path("."))
         if _available_disk_bytes(disk_check_path) < minimum_free_bytes:
             raise ValueError("SDE_STORAGE_FREE_SPACE_RESERVE_REACHED")
         if _tree_size_bytes(output_root) >= max_output_bytes:
