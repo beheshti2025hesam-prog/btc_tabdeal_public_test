@@ -159,13 +159,18 @@ class HesUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
                 val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 val id = prefs.getLong(KEY_DOWNLOAD_ID, -1L)
                 if (id > 0L) {
-                    val status = queryDownloadStatus(id)
-                    when (status) {
+                    val candidateCode = prefs.getLong(KEY_VERSION_CODE, 0L)
+                    if (candidateCode > 0L && installedVersionCode() >= candidateCode) {
+                        prefs.edit().putString(KEY_STATE, "installed").apply()
+                    } else {
+                        val status = queryDownloadStatus(id)
+                        when (status) {
                         DownloadManager.STATUS_SUCCESSFUL -> verifyAndStore()
                         DownloadManager.STATUS_FAILED -> prefs.edit().putString(KEY_STATE, "download_failed").apply()
                         DownloadManager.STATUS_RUNNING,
                         DownloadManager.STATUS_PENDING,
                         DownloadManager.STATUS_PAUSED -> prefs.edit().putString(KEY_STATE, "downloading").apply()
+                        }
                     }
                 }
                 val state = prefs.getString(KEY_STATE, "idle") ?: "idle"
@@ -311,6 +316,10 @@ class HesUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
             throw SecurityException("Downloaded APK package ID mismatch.")
         }
         val candidateVersionCode = packageVersionCode(archive)
+        val expectedVersion = prefs.getString(KEY_VERSION, "") ?: ""
+        if (archive.versionName != expectedVersion) {
+            throw SecurityException("APK versionName does not match the signed release manifest.")
+        }
         if (candidateVersionCode != prefs.getLong(KEY_VERSION_CODE, -1L) ||
             candidateVersionCode <= installedVersionCode()
         ) {
