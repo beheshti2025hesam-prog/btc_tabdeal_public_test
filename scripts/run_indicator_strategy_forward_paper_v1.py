@@ -32,7 +32,13 @@ ACTIVE_LEDGER_MAX_HOT_BYTES = 8 * 1024 * 1024
 def rollback_reader_compatibility(root: Path | None = None) -> dict:
     """Require the current rollback release to read sealed journals before any sealing."""
     root = root or INSTALL_ROOT
-    pointers = sorted(p for p in root.glob("current-before-*") if p.is_symlink())
+    try:
+        pointers = sorted(p for p in root.glob("current-before-*") if p.is_symlink())
+    except OSError as exc:
+        return {
+            "status": "BLOCKED_ROLLBACK_POINTER_UNREADABLE",
+            "error": type(exc).__name__,
+        }
     if len(pointers) != 1:
         return {
             "status": "BLOCKED_ROLLBACK_POINTER_MISSING_OR_AMBIGUOUS",
@@ -44,16 +50,24 @@ def rollback_reader_compatibility(root: Path | None = None) -> dict:
         "learning_bridge": rollback_root / "scripts" / "run_indicator_strategy_learning_v1.py",
         "runtime_healthcheck": rollback_root / "scripts" / "ops" / "hes_runtime_healthcheck_v1.py",
     }
-    missing = [key for key, path in required.items() if not path.is_file()]
-    if missing:
+    try:
+        missing = [key for key, path in required.items() if not path.is_file()]
+        if missing:
+            return {
+                "status": "BLOCKED_ROLLBACK_READER_INCOMPATIBLE",
+                "pointer": str(pointers[0]),
+                "rollback_release": str(rollback_root),
+                "missing_components": missing,
+            }
+        learning_text = required["learning_bridge"].read_text(encoding="utf-8")
+        health_text = required["runtime_healthcheck"].read_text(encoding="utf-8")
+    except OSError as exc:
         return {
-            "status": "BLOCKED_ROLLBACK_READER_INCOMPATIBLE",
+            "status": "BLOCKED_ROLLBACK_READER_UNREADABLE",
             "pointer": str(pointers[0]),
             "rollback_release": str(rollback_root),
-            "missing_components": missing,
+            "error": type(exc).__name__,
         }
-    learning_text = required["learning_bridge"].read_text(encoding="utf-8")
-    health_text = required["runtime_healthcheck"].read_text(encoding="utf-8")
     compatible = (
         "sealed_jsonl_segments_v1" in learning_text
         and "read_jsonl_records" in learning_text
