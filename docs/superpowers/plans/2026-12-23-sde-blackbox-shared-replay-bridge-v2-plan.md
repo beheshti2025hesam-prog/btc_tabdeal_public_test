@@ -57,8 +57,8 @@
 - Consumes: verified shared replay report `dataset_identity`, canonical event ledger and existing `build_experience_event`.
 - Produces: `FAMILY_RESEARCH` memory references carrying `research_adapter_id`, run/hypothesis/split identity, event/report/manifest hashes and the exact venue/market/symbol/timeframe from the report.
 
-- [x] **Step 1: Write failing tests** for `blackbox_range_v2` on 15m/1h/4h, Wave02 on 4h, original event-type preservation, correct `NO_TRADE` mapping, and research-only authority flags.
-- [x] **Step 2: Run the focused writer tests.** Expected: Range preview fails with the current Wave02-only adapter guard.
+- [x] **Step 1: Add focused tests** for `blackbox_range_v2` on 15m/1h/4h, Wave02 on 4h, original event-type preservation, correct `NO_TRADE` mapping, and research-only authority flags.
+- [x] **Step 2: Run the focused writer tests** against the completed bridge and verify the supported Range/Wave02 cases pass.
 - [x] **Step 3: Implement the minimal shared bridge extension.** Validate adapter allowlist, dataset identity/timeframe consistency, report and ledger hashes, DEVELOPMENT/EXPLORATORY split bounds, 2021–2024 event timestamps and every authority flag. Keep the existing append API and idempotency.
 - [x] **Step 4: Add failing-closed cases** for unsupported adapters, bad dataset metadata, 2025 split/event, report/ledger tampering, authority escalation and duplicate/conflicting append.
 - [x] **Step 5: Run the focused writer tests.** Expected: all Range/Wave02 bridge tests pass; no non-eligible evidence gains eligibility.
@@ -72,7 +72,7 @@
 - Modify: `docs/research/SDE_STRATEGY_RESEARCH_EVOLUTION_ENGINE_V1_2026-12-23.md`
 - Modify: `docs/checkpoints/MASTER_CHECKPOINT_ADDENDUM_2026-12-23_SDE_STRATEGY_RESEARCH_EVOLUTION.md`
 
-- [x] **Step 1: Write a failing audit test** requiring persisted shared-replay memory rows to include an allowlisted adapter ID, dataset identity and false authority/eligibility flags.
+- [x] **Step 1: Add a persisted audit test** requiring shared-replay memory rows to include an allowlisted adapter ID, dataset identity and false authority/eligibility flags.
 - [x] **Step 2: Run the focused audit test** to prove missing/raised persisted authority and eligibility fields fail closed.
 - [x] **Step 3: Implement the minimal persisted-memory audit checks.**
 - [x] **Step 4: Run focused replay + bridge tests.** Expected: pass.
