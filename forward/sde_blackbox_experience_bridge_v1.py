@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -117,10 +118,37 @@ def _event_time(row: dict[str, Any]) -> str:
     raise ValueError("SDE_EVENT_TIMESTAMP_MISSING")
 
 
+def _event_order_timestamp(row: dict[str, Any]) -> int:
+    event_type = row.get("event_type")
+    nested = row.get("candidate_record")
+    outcome = row.get("outcome")
+    sources = [row]
+    if isinstance(nested, dict):
+        sources.append(nested)
+    if isinstance(outcome, dict):
+        sources.append(outcome)
+    keys = {
+        "SIGNAL": ("signal_time", "regime_decision_time"),
+        "NO_TRADE": ("signal_time", "regime_decision_time"),
+        "REJECTED": ("signal_time", "regime_decision_time"),
+        "ENTRY": ("entry_timestamp",),
+        "OVERLAP_EXCLUDED": ("entry_timestamp",),
+        "RESOLVED": ("exit_timestamp", "exit_time"),
+        "CENSORED": ("exit_timestamp", "exit_time"),
+    }.get(event_type, ())
+    for source in sources:
+        for key in keys:
+            value = source.get(key)
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                return int(value)
+    raise ValueError(f"SDE_LEDGER_EVENT_TIMESTAMP_INVALID:{event_type}")
+
+
 def _verify_ledger(path: Path, expected_file_sha: str, expected: dict[str, str]) -> list[dict[str, Any]]:
     if _file_sha256(path) != expected_file_sha:
         raise ValueError("SDE_LEDGER_FILE_HASH_MISMATCH")
     rows: list[dict[str, Any]] = []
+    market_rows: list[dict[str, Any]] = []
     previous = "0" * 64
     with path.open("r", encoding="utf-8") as stream:
         for line_no, line in enumerate(stream, 1):
@@ -133,31 +161,71 @@ def _verify_ledger(path: Path, expected_file_sha: str, expected: dict[str, str])
             material = {key: value for key, value in row.items() if key != "event_sha256"}
             if row.get("previous_event_sha256") != previous or _canonical_sha256(material) != event_hash:
                 raise ValueError(f"SDE_LEDGER_CHAIN_INVALID:{line_no}")
-            if row.get("event_type") not in ALLOWED_EVENT_TYPES:
-                raise ValueError(f"SDE_LEDGER_EVENT_TYPE_INVALID:{line_no}")
-            if any(row.get(key) is not False for key in (
-                "candidate_generation_authorized", "decision_authority",
-                "execution_enabled", "orders_placed", "paper_activation",
-                "risk_gate_bypass",
-            )) or row.get("research_only") is not True:
-                raise ValueError(f"SDE_LEDGER_AUTHORITY_INVALID:{line_no}")
-            for key, value in expected.items():
-                if row.get(key) != value:
-                    raise ValueError(f"SDE_LEDGER_PROVENANCE_MISMATCH:{line_no}:{key}")
-            if _event_regime(row) not in REGIME_MAP:
-                raise ValueError(f"SDE_LEDGER_REGIME_INVALID:{line_no}")
+            event_type = row.get("event_type")
+            if event_type != "RUN_COMPLETED":
+                if event_type not in ALLOWED_EVENT_TYPES:
+                    raise ValueError(f"SDE_LEDGER_EVENT_TYPE_INVALID:{line_no}")
+                for key, value in expected.items():
+                    if row.get(key) != value:
+                        raise ValueError(f"SDE_LEDGER_PROVENANCE_MISMATCH:{line_no}:{key}")
+                if _event_regime(row) not in REGIME_MAP:
+                    raise ValueError(f"SDE_LEDGER_REGIME_INVALID:{line_no}")
+                market_rows.append(row)
+            else:
+                if any(row.get(key) is not False for key in (
+                    "candidate_generation_authorized", "decision_authority",
+                    "execution_enabled", "orders_placed", "paper_activation",
+                    "risk_gate_bypass",
+                )) or row.get("research_only") is not True:
+                    raise ValueError(f"SDE_LEDGER_AUTHORITY_INVALID:{line_no}")
+                if row.get("hypothesis_id") != expected["hypothesis_id"] or row.get("split") != expected["split"]:
+                    raise ValueError(f"SDE_LEDGER_COMPLETION_IDENTITY_INVALID:{line_no}")
             if not isinstance(event_hash, str) or len(event_hash) != 64:
                 raise ValueError(f"SDE_LEDGER_EVENT_HASH_INVALID:{line_no}")
             previous = event_hash
             rows.append(row)
     if not rows:
         raise ValueError("SDE_LEDGER_EMPTY")
-    return rows
+    terminal = [index for index, row in enumerate(rows) if row.get("event_type") == "RUN_COMPLETED"]
+    if len(terminal) != 1 or terminal[0] != len(rows) - 1:
+        raise ValueError("SDE_LEDGER_COMPLETION_MARKER_INVALID")
+    completion = rows[-1]
+    if completion.get("run_status") != "COMPLETED" or completion.get("rows_2025_read") is not False:
+        raise ValueError("SDE_LEDGER_COMPLETION_METADATA_INVALID")
+    if not isinstance(completion.get("completed_at_utc"), str) or not completion["completed_at_utc"]:
+        raise ValueError("SDE_LEDGER_COMPLETION_METADATA_INVALID")
+    if completion.get("completed_market_event_count") != len(market_rows):
+        raise ValueError("SDE_LEDGER_COMPLETION_METADATA_INVALID")
+    if completion.get("completed_market_event_sha256") != market_rows[-1].get("event_sha256"):
+        raise ValueError("SDE_LEDGER_COMPLETION_HASH_ANCHOR_INVALID")
+    expected_counts = dict(Counter(row["event_type"] for row in market_rows))
+    if completion.get("market_event_type_counts") != expected_counts:
+        raise ValueError("SDE_LEDGER_COMPLETION_EVENT_COUNTS_INVALID")
+    timestamps = [_event_order_timestamp(row) for row in market_rows]
+    if any(right < left for left, right in zip(timestamps, timestamps[1:])):
+        raise ValueError("SDE_LEDGER_CHRONOLOGY_INVALID")
+    if completion.get("final_market_event_time") != timestamps[-1]:
+        raise ValueError("SDE_LEDGER_COMPLETION_TIME_ANCHOR_INVALID")
 
+    regime_order = [
+        "BULL-VOLATILITY-01", "BEAR-VOLATILITY-01", "RANGE-VOLUME-PROFILE-01"
+    ]
+    split_order = ["development_2021_2023", "exploratory_2024"]
+    regime_rank = regime_order.index(expected["hypothesis_id"]) + 1
+    split_rank = split_order.index(expected["split"]) + 1
+    if (
+        completion.get("regime_execution_order") != regime_order
+        or completion.get("split_execution_order") != split_order
+        or completion.get("regime_execution_rank") != regime_rank
+        or completion.get("split_execution_rank") != split_rank
+        or completion.get("global_run_sequence") != (regime_rank - 1) * len(split_order) + split_rank
+    ):
+        raise ValueError("SDE_LEDGER_COMPLETION_SEQUENCE_INVALID")
+    return rows
 
 def preview_sde_wave02_experiences(
     repository_root: str | Path,
-    report_relative_path: str = "evidence/sde_wave02_v2_final_20261221c/SDE_WAVE_02_RESULTS_2021_2024_V2.json",
+    report_relative_path: str = "evidence/sde_wave02_v2_run_20261223/SDE_WAVE_02_RESULTS_2021_2024_V2.json",
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Verify all six frozen SDE journals and return non-eligible Blackbox memory references.
 
@@ -200,7 +268,8 @@ def preview_sde_wave02_experiences(
             rows = _verify_ledger(path, file_sha, expected)
             if len(rows) != ledger.get("events") or rows[-1]["event_sha256"] != ledger.get("final_event_sha256"):
                 raise ValueError("SDE_LEDGER_SUMMARY_MISMATCH")
-            for row in rows:
+            completion = rows[-1]
+            for row in rows[:-1]:
                 event_type = row["event_type"]
                 event = build_experience_event(
                     source_ref=relative,
@@ -239,14 +308,21 @@ def preview_sde_wave02_experiences(
                 events.append(event)
             ledger_summaries.append({
                 "path": relative, "sha256": file_sha, "events": len(rows),
+                "market_events": len(rows) - 1,
+                "global_run_sequence": completion["global_run_sequence"],
                 "hypothesis_id": hypothesis_id, "split": split_name,
             })
+    sequences = sorted(row["global_run_sequence"] for row in ledger_summaries)
+    if sequences != [1, 2, 3, 4, 5, 6]:
+        raise ValueError("SDE_GLOBAL_RUN_SEQUENCE_INVALID")
     summary = {
         "schema": "hes.sde_blackbox_experience_bridge_preview_v1",
         "source_report": report_relative_path,
         "source_report_sha256": _file_sha256(report_path),
         "ledger_count": len(ledger_summaries),
         "event_count": len(events),
+        "market_event_count": sum(row["market_events"] for row in ledger_summaries),
+        "completion_count": len(ledger_summaries),
         "training_eligible_count": sum(row.get("training_eligible") is True for row in events),
         "research_eligible_count": sum(row.get("research_eligible") is True for row in events),
         "ledger_summaries": ledger_summaries,
