@@ -149,3 +149,16 @@ Verification on exact code/test HEAD `c8d68ad9242249c926075d7f963c9e8e418b42c3`,
 ### OpenAlex/Crossref retrieval clarification
 
 A bounded, manual VPS verification did perform one live metadata-only GET against each approved provider through the adapter, then froze the responses into a temporary test queue and verified provenance/hash/idempotency. The temporary artifacts were deleted. This proves provider reachability and adapter contract only; it did **not** activate an HES runtime fetcher, persistent production Journal ingestion, crawler, worker or scheduler. Full text/abstract/PDF ingestion remains disabled; only approved bibliographic metadata is retained.
+
+
+## Latest exact-head verification update — 2026-12-23
+
+After adding a persisted Blackbox-memory audit test that rejects decision-authority escalation, the exact code/test HEAD is `c2d2bb09b691aead5d201741bd7c0d2ccde4e1c6`.
+- Focused replay + Blackbox tests on VPS: **30 passed**.
+- GitHub Actions Full Repository Regression #3411: **2,390 passed, 1 skipped, 113 subtests passed**.
+- Dashboard Single Path #3664, Browser Render Smoke #3796 and Universal Indicator Engine #444: success.
+- Prior independent VPS full regression on immediately previous code/test HEAD `c8d68ad9242249c926075d7f963c9e8e418b42c3`: **2,389 passed, 1 skipped, 113 subtests passed**.
+- A repeat full-suite VPS snapshot attempt on `c2d2bb0` was cancelled because the temporary GitHub archive download stalled before pytest began; it was not a test failure. The exact-head GitHub full suite and exact-head VPS focused tests passed.
+- Following commits are documentation/PR metadata only; no code or test changes after `c2d2bb0`.
+
+PR #750 remains Draft/Open/Unmerged. No production Blackbox memory append, worker/scheduler activation, deployment, Mother/Confirmation/Risk Gate mutation, training/performance authority, Paper/Live activation, orders or 2025 access.
