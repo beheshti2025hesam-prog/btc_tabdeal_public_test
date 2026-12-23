@@ -117,11 +117,20 @@ These are separate cohorts from the 26,550 SDE historical rows:
 - Current 24h matured NO_TRADE diagnostic: 192 decision rows, 190 complete gap-free 24h decisions. It reports 155 `NO_INDEPENDENT_CANDIDATE` and 37 `STRUCTURE_ONLY_CANDIDATE_NO_PROPOSAL`; primary attribution is 155 `CONFIRMATION_REJECT` and 37 `CANDIDATE_GENERATION_LOCKED`. These are diagnostic categories, not missed trades or proof of avoided losses.
 - Strategy-family raw outcome counts (Range 20 wins / 58 losses; Trend 51 wins / 93 losses / 8 timeouts) are not performance-eligible and must not be presented as win rates or accepted edge.
 
+## Follow-on contract implementation (separate branch; historical evidence unchanged)
+A separate implementation branch, `research/sde-wave02-proposal-identity-warmup-guard-v1-20261223`, now contains:
+- Compression guard changed to explicit `t<70`, matching the earliest complete 55 prior rolling 8-bar reference windows. The old Wave 02 journals and evaluator outputs are immutable and are not regenerated.
+- Deterministic `proposal_event_id` for pre-candidate `REJECTED` records. The identity binds schema version, hypothesis, split, signal time, rejection reason, decision-candle-slice hash, and signal details. It is intentionally distinct from `candidate_event_id`; no trade candidate is fabricated.
+- Evaluator revision and source-module SHA-256 stamps in newly generated run metadata and decision events.
+- Read-only funnel audit understands both new proposal identities and legacy journals. Missing IDs in the eleven historical RANGE rejections remain explicitly classified as legacy gaps; duplicate or malformed new IDs fail the audit.
+- Verification on an isolated VPS temp directory: **15/15 deterministic test functions PASS**; the six immutable Wave 02 journals still audit **PASS (6/6)** with the eleven expected legacy identity warnings. This was a standard-library direct harness, not a pytest invocation.
+
+This implementation is a forward-compatible contract revision only. It does not backfill identities, rewrite historical journals, alter frozen preregistration thresholds, or change Mother/Risk Gate authority.
+
 ## Next implementation sequence
-1. Compare candidate outcome quality and costs only under the frozen rules, without optimizing thresholds; keep 2024 exploratory separate from 2021–2023 development.
-2. Review a proposal-identity field for pre-candidate REJECTED events as a separate schema change; do not backfill fabricated IDs into existing journals.
-3. Make the compression warmup guard explicit at t<70 in a future evaluator revision with a new evaluator hash; preserve the historical Wave 02 source and evidence unchanged.
-4. Produce a second-stage research report after these source-level questions are resolved. No parameter tuning, filter relaxation, training, or tournament eligibility changes in this phase.
+1. Complete PR review/CI for the contract revision; preserve it as Draft/unmerged until evidence and regression gates are independently reviewed.
+2. Only after that, compare candidate outcome quality and costs under frozen rules, keeping 2024 exploratory separate from 2021–2023 development.
+3. Produce a second-stage research report after source-level questions are resolved. No parameter tuning, filter relaxation, training, or tournament eligibility changes in this phase.
 
 ## Operational guardrails
 - 2025 remains sealed; do not read it.
