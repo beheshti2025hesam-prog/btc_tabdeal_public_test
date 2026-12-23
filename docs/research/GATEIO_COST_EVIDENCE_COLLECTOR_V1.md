@@ -35,6 +35,7 @@ The product parsers are intentionally separate. The optional book ID is retained
 - Exact raw response bytes are stored separately and SHA-256 hashed.
 - Raw files, journal and manifests use restrictive file modes.
 - Journal events link to the preceding event hash; each event hash covers the canonical event payload and predecessor hash.
+- Append logic reads the complete final journal line in bounded chunks, including events larger than 4 KiB, before selecting the predecessor hash.
 - The evidence manifest is `manifest.json`; the independent scheduled-window manifest is `scheduled_run_manifest.json`. They are separate so a run cannot overwrite the evidence inventory.
 - The audit checks event-chain integrity, raw-response hashes, archived regime-report hashes, execution flags, duplicate slot IDs, scheduled denominators, missing slots, exchange timestamp health and per-product/overall valid coverage.
 - Only `SCHEDULED_60S` events with scheduled slot IDs contribute to scheduled coverage. Manual smoke observations never inflate valid coverage.
@@ -87,8 +88,8 @@ The bootstrap capture and the collector's scheduled journal are separate. A boot
 ## Validation
 
 - Unit tests cover Spot/Futures schema separation, timestamp units, crossed books, invalid timestamps, Futures no-sweep behavior, hash chaining, raw-file tampering and explicit scheduled-slot denominators.
-- Latest isolated focused tests: **19 passed**; full repository regression: **2,123 passed, 113 subtests passed**.
-- All three GitHub workflows passed on the code-bearing PR head before this run-checkpoint documentation update.
+- Latest isolated focused tests: **20 passed**; full repository regression: **2,124 passed, 113 subtests passed**.
+- All three GitHub workflows passed on code head f2b0aba61b51ec5de620bce7451b4ddd093f1c06.
 - A bounded 28-day collection was started from an isolated PR worktree; no active HES release pointer was changed and no systemd service/timer was installed or enabled.
 - Scheduled coverage remains IN_PROGRESS until the fixed window ends and the independent audit passes its 95% overall / 90% per-product valid-observation thresholds.
 
