@@ -24,7 +24,7 @@ jobs:
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
       ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-      EXPECTED_SIGNER_SHA256: 9986a2ece5e414dd904ad4d5c35915ed86662bb772fae0d08e4416850129294c
+      EXPECTED_SIGNER_SHA256: 4b48a1ec9cd116292a62c381ea8b868adc4caf6d371e9e793bcac64de378ae5d
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
