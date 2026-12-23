@@ -3,7 +3,7 @@
 **Status:** RESEARCH-ONLY BASELINE; NO STRATEGY ACCEPTANCE
 
 ## Purpose
-Establish a reproducible baseline for the next read-only research layer: compare BULL / BEAR / RANGE opportunity generation, explain the dominant NO_TRADE funnel stages, and keep historical SDE evidence separate from current forward/paper evidence. This note does not authorize candidate generation, training, tournament promotion, Paper/Live activation, orders, policy changes, merge to main, or deployment.
+Establish a reproducible baseline for the next Black Box research layer: compare BULL / BEAR / RANGE opportunity generation, explain NO_TRADE funnel stages, and keep historical SDE evidence separate from current forward/paper evidence. This note does not authorize candidate generation, training, tournament promotion, Paper/Live activation, orders, policy changes, merge to main, or deployment.
 
 ## Source and persistence integrity
 - Source evaluation: `evidence/sde_wave02_v2_run_20261223/SDE_WAVE_02_RESULTS_2021_2024_V2.json` (PR #741).
@@ -26,7 +26,7 @@ The source report records `REGIME_OR_WARMUP` as the largest funnel reason in all
 | RANGE-VOLUME-PROFILE-01 | 4,751 | 1,669 |
 | **Total** | **16,040** | **5,364** |
 
-Combined `REGIME_OR_WARMUP` count: **21,404**. The combined label initially looks like a warmup bottleneck, but direct inspection of all six original journals decomposes it much more precisely.
+Combined `REGIME_OR_WARMUP` count: **21,404**. The combined label initially looks like a warmup bottleneck, but direct inspection of all six original journals and the exact evaluator code decomposes it.
 
 ### Decomposition by the recorded market regime
 The source report's 8,766-candle regime totals are:
@@ -36,31 +36,31 @@ The source report's 8,766-candle regime totals are:
 - TRANSITION: 3,812
 - INSUFFICIENT_DATA: 54
 
-For each strategy family, the journal marks every non-target regime (including TRANSITION and INSUFFICIENT_DATA) as `REGIME_OR_WARMUP`. The exact arithmetic is:
-- BULL family: 7,213 out-of-family / transition / insufficient-data rows + 6 rows already labelled BULL but still assigned `REGIME_OR_WARMUP` = 7,219.
+For each strategy family, every non-target regime (including TRANSITION and INSUFFICIENT_DATA) is recorded as `REGIME_OR_WARMUP`. The exact arithmetic is:
+- BULL family: 7,213 out-of-family / transition / insufficient-data rows + 6 target-regime warmup rows = 7,219.
 - BEAR family: 7,765 out-of-family / transition / insufficient-data rows = 7,765.
 - RANGE family: 6,420 out-of-family / transition / insufficient-data rows = 6,420.
 - Total: 7,213 + 6 + 7,765 + 6,420 = **21,404**.
 
-The read-only analyzer independently decomposes the 21,404 records across all six journals into:
+The analyzer independently decomposes the total across all six journals into:
 - Other (non-target) BULL/BEAR/RANGE regimes: **9,800**
 - TRANSITION: **11,436**
 - INSUFFICIENT_DATA: **162** (54 rows × three family evaluations)
-- Target-regime rows still carrying the combined reason: **6**
+- Actual target-regime warmup: **6**
 
-Therefore **21,398 of the 21,404 records are explained by regime mismatch, TRANSITION, or INSUFFICIENT_DATA**. Only six records are in the BULL target regime while carrying the combined reason; they occur on six consecutive 4h bars in the 2021 development run. The event schema does not expose a distinct warmup subreason, so those six must be traced to evaluator logic before calling them confirmed warmup failures.
+The six BULL target-regime rows are confirmed warmup, not merely suspected: their candle indices are **t=54..59**, while `compression_signal()` explicitly returns `REGIME_OR_WARMUP` when `t < 63` (or ATR is unavailable). These six rows are therefore explained by the declared 63-bar warmup condition.
 
-This changes the diagnosis: the dominant count is not evidence that the system is stuck warming up. It is predominantly the expected cost of running three regime-specific hypotheses over all market regimes while excluding non-target regimes. Do not relax regime filters to increase the raw candidate count.
+This changes the diagnosis: the dominant count is not evidence that HES is stuck warming up. **Only 6 of 21,404 combined-reason records are true target-regime warmup; the other 21,398 are expected regime mismatch, TRANSITION, or INSUFFICIENT_DATA.** Do not relax regime filters to increase the raw candidate count.
 
 ### Filters inside each target regime
 Direct row-level inspection of the six journals gives the following target-regime breakdown:
 | Target family/regime | Target-regime rows | Recorded next-stage reasons |
 |---|---:|---|
-| BULL | 1,553 | 6 combined-reason rows; 1,270 `COMPRESSION_NOT_LOW`; 219 `QUOTE_VOLUME_NOT_CONFIRMED`; 40 `NO_BREAKOUT`; 18 SIGNAL |
+| BULL | 1,553 | 6 warmup; 1,270 `COMPRESSION_NOT_LOW`; 219 `QUOTE_VOLUME_NOT_CONFIRMED`; 40 `NO_BREAKOUT`; 18 SIGNAL |
 | BEAR | 1,001 | 845 `COMPRESSION_NOT_LOW`; 122 `QUOTE_VOLUME_NOT_CONFIRMED`; 16 `NO_BREAKDOWN`; 18 SIGNAL |
 | RANGE | 2,346 | 2,238 `NO_VALUE_AREA_REENTRY`; 97 SIGNAL; 11 `ENTRY_GAP_THROUGH_TARGET` |
 
-The next research question is now narrower and more useful: within the correctly matched regime, are compression / volume / breakout / value-area requirements calibrated to the hypothesis's intended market structure, and are SIGNAL-to-ENTRY lifecycle losses correctly attributed? This is a diagnostic question, not permission to tune thresholds. The evaluator's current reason code does not prove which filter should change.
+The next research question is now narrower: within the correctly matched regime, are compression / volume / breakout / value-area requirements calibrated to the hypothesis's intended market structure, and are SIGNAL-to-ENTRY lifecycle losses correctly attributed? This is diagnostic work, not permission to tune thresholds. The evaluator's current reason code does not prove which filter should change.
 
 ### Candidate lifecycle and identity
 The 133 SIGNAL events reconcile to 119 ENTRY events and 119 RESOLVED events:
@@ -68,13 +68,15 @@ The 133 SIGNAL events reconcile to 119 ENTRY events and 119 RESOLVED events:
 - BULL: 18 SIGNAL; 15 ENTRY / RESOLVED; 3 OVERLAP_EXCLUDED.
 - RANGE: 97 SIGNAL; 86 ENTRY / RESOLVED; 11 OVERLAP_EXCLUDED.
 - All 14 OVERLAP_EXCLUDED IDs match a prior SIGNAL; all ENTRY and RESOLVED IDs reconcile to their expected prior lifecycle event.
-- The 11 RANGE `REJECTED` events with reason `ENTRY_GAP_THROUGH_TARGET` have no `candidate_event_id` or nested candidate identity. They cannot be safely joined to SIGNAL events; the analyzer reports them as identity warnings instead of fabricating links.
+- The 11 RANGE `REJECTED` events with reason `ENTRY_GAP_THROUGH_TARGET` have no `candidate_event_id` or nested candidate identity. Source inspection confirms this is how the evaluator currently emits pre-candidate rejection events: it records the reason and signal details, but no stable proposal identity. They cannot be safely joined to SIGNAL events; the analyzer reports them as identity warnings rather than fabricating links.
 
-The persisted SDE event types also include 26,154 NO_TRADE events. These are historical research events, not live/paper outcomes and not a claim of executable edge. The lifecycle analyzer must use original journal ordering and event hashes; it must not infer one-to-one lifecycle links from aggregate counts.
+A future research-schema improvement should add a deterministic `proposal_event_id` to pre-candidate REJECTED events, distinct from `candidate_event_id` (because candidate geometry validation did not pass). This is a recommendation for a separately reviewed change; no source journal is rewritten here.
+
+The persisted SDE event types also include 26,154 NO_TRADE events. These are historical research events, not live/paper outcomes and not a claim of executable edge. The lifecycle analyzer uses original journal ordering and event hashes; it does not infer one-to-one lifecycle links from aggregate counts.
 
 ## Analyzer verification
 - `scripts/analyze_sde_wave02_opportunity_funnel_v1.py` ran against all six original source journals: **PASS (6/6)**.
-- The analyzer recomputed event hashes and previous-hash links, verified the terminal RUN_COMPLETED counts and hash anchors, checked chronological ordering, source manifest consistency, disabled execution authority, and the 2025 boundary.
+- The analyzer recomputed event hashes and previous-hash links, verified terminal RUN_COMPLETED counts and hash anchors, checked chronological ordering, source manifest consistency, disabled execution authority, and the 2025 boundary.
 - All six deterministic test functions passed through a standard-library direct harness. The VPS Python environment does not have pytest installed, so this is not reported as a pytest invocation.
 - Exact 2025-01-01 boundary NO_TRADE events were retained; any decision event later than the boundary fails closed.
 - The analyzer surfaced the 11 RANGE REJECTED records as missing-candidate-ID warnings; it did not attempt to reconstruct identifiers.
@@ -87,10 +89,9 @@ These are separate cohorts from the 26,550 SDE historical rows:
 - Strategy-family raw outcome counts (Range 20 wins / 58 losses; Trend 51 wins / 93 losses / 8 timeouts) are not performance-eligible and must not be presented as win rates or accepted edge.
 
 ## Next implementation sequence
-1. Trace the six BULL target-regime rows carrying `REGIME_OR_WARMUP` to evaluator warmup logic; keep unknown causes explicit if the evaluator does not expose them.
-2. Investigate the 11 RANGE rejected records' missing stable candidate identity at the source schema; do not infer or reconstruct IDs.
-3. Compare the family-specific filters only inside each hypothesis's target regime, with identical denominators and split boundaries; keep 2024 exploratory separate from 2021–2023 development.
-4. Produce a second-stage research report only after the remaining source-level questions are resolved. No parameter tuning, filter relaxation, training, or tournament eligibility changes in this phase.
+1. Compare family-specific filters only inside each hypothesis's target regime, with identical denominators and split boundaries; keep 2024 exploratory separate from 2021–2023 development.
+2. Review a proposal-identity field for pre-candidate REJECTED events as a separate schema change; do not backfill fabricated IDs into existing journals.
+3. Produce a second-stage research report after these source-level questions are resolved. No parameter tuning, filter relaxation, training, or tournament eligibility changes in this phase.
 
 ## Operational guardrails
 - 2025 remains sealed; do not read it.
