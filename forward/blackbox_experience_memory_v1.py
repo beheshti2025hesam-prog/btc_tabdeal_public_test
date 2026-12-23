@@ -734,6 +734,8 @@ def append_hypothesis_events(path: str | Path, events: Iterable[dict[str, Any]])
     """Append immutable hypothesis events and bind every post-discovery state to one preregistration."""
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
+    if target.is_symlink():
+        raise ValueError("HYPOTHESIS_LEDGER_SYMLINK_FORBIDDEN")
     counts = {"appended": 0, "exact_replays": 0}
 
     def apply_transition(state: dict[str, Any], event: dict[str, Any]) -> dict[str, Any]:
@@ -765,7 +767,11 @@ def append_hypothesis_events(path: str | Path, events: Iterable[dict[str, Any]])
             "source_manifest_sha256": manifest,
         }
 
-    with target.open("a+", encoding="utf-8") as stream:
+    flags = os.O_RDWR | os.O_CREAT
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    fd = os.open(target, flags, 0o600)
+    with os.fdopen(fd, "r+", encoding="utf-8") as stream:
         fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
         stream.seek(0)
         existing: dict[str, str] = {}
@@ -830,6 +836,7 @@ def append_hypothesis_events(path: str | Path, events: Iterable[dict[str, Any]])
             existing[event["event_id"]] = digest
             counts["appended"] += 1
         stream.flush()
+        os.fsync(stream.fileno())
     return counts
 
 
