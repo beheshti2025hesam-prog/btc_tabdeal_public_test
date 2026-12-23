@@ -104,7 +104,17 @@ def test_invalid_discovery_batch_does_not_partially_enqueue(tmp_path):
     assert queue.read() == []
 
 
-def test_queue_dispatches_to_real_shared_replay_and_resumes_idempotently(tmp_path):
+def test_queue_dispatches_to_real_shared_replay_and_resumes_idempotently(tmp_path, monkeypatch):
+    import research.sde_strategy_research_cycle_v1 as sde_cycle
+    from pathlib import Path
+    checked_disk_paths = []
+    real_available_disk_bytes = sde_cycle._available_disk_bytes
+
+    def track_disk_path(path):
+        checked_disk_paths.append(Path(path))
+        return real_available_disk_bytes(path)
+
+    monkeypatch.setattr(sde_cycle, "_available_disk_bytes", track_disk_path)
     from research.historical_hypothesis_replay_v1 import ChronologicalSplit, DatasetManifest
     queue = HashChainQueue(tmp_path / "dispatch.jsonl")
     record = {
@@ -132,15 +142,18 @@ def test_queue_dispatches_to_real_shared_replay_and_resumes_idempotently(tmp_pat
         return [{"event_type": "NO_TRADE", "event_time": row["open_time"],
                  "reason_code": "FIXTURE_NO_SIGNAL"} for row in selected]
 
+    output_dir = tmp_path / "runs"
+    output_dir.mkdir()
     first = run_queued_hypotheses(queue, rows=rows, manifest=manifest, splits=[split],
-        adapters={"blackbox_range_v2": adapter}, output_dir=tmp_path / "runs")
+        adapters={"blackbox_range_v2": adapter}, output_dir=output_dir)
+    assert output_dir in checked_disk_paths
     assert len(first) == 1
     assert first[0]["evidence_class"] == "HISTORICAL_RESEARCH_SIMULATION"
     assert first[0]["performance_eligible"] is False
     assert [row["event_type"] for row in queue.read()] == [
         "HYPOTHESIS_ENQUEUED", "REPLAY_STARTED", "REPLAY_COMPLETED"]
     second = run_queued_hypotheses(queue, rows=rows, manifest=manifest, splits=[split],
-        adapters={"blackbox_range_v2": adapter}, output_dir=tmp_path / "runs")
+        adapters={"blackbox_range_v2": adapter}, output_dir=output_dir)
     assert second == []
     assert len(queue.read()) == 3
 
