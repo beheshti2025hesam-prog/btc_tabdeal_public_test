@@ -116,11 +116,19 @@ def test_append_only_journal_hash_chain_and_raw_hash_audit(tmp_path):
         "slot_id": "slot-1",
         "raw_response_path": "raw/spot/fixture.json",
         "raw_response_sha256": _sha256(raw),
+        "execution_enabled": False,
+        "orders_placed": False,
+        "product": "spot",
+        "observation_status": "OBSERVED_PUBLIC_BOOK_SNAPSHOT",
+        "metrics": {"exchange_timestamp_status": "WITHIN_CLOCK_TOLERANCE"},
     }
     second = {
         "schema": "hes_gateio_cost_observation_v1",
         "slot_id": "slot-2",
         "observation_status": "MISSED_PROCESS_GAP_NOT_BACKFILLED",
+        "execution_enabled": False,
+        "orders_placed": False,
+        "product": "spot",
     }
     saved_first = _append_event(journal, first)
     saved_second = _append_event(journal, second)
