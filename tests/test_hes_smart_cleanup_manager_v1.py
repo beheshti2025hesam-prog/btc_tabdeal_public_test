@@ -766,20 +766,10 @@ def test_compact_core_backup_adapter_does_not_pass_backup_gate_from_manifest_cla
         backup = manager._compact_core_backup_status()
 
     report = manager.build_manager_report(
-        manager._test_audit_fixture() if hasattr(manager, "_test_audit_fixture") else {
-            "schema": "hes_data_lifecycle_audit_v1",
-            "generated_at": datetime.now(timezone.utc).isoformat(),
-            "mode": "READ_ONLY_DRY_RUN",
-            "disk": {"total_bytes": 1000, "used_bytes": 800, "free_bytes": 200, "free_percent": 20},
-            "worktree_registry": {"repo_root": "/opt/hes-trade-agent", "paths": ["/opt/hes-trade-agent"]},
-            "scan_summary": {"item_count": 0, "scan_errors": 0, "logical_allocated_bytes": 0,
-                             "unique_allocated_bytes": 0, "shared_inode_path_bytes": 0,
-                             "unclassified_temp_items": 0, "unclassified_temp_bytes": 0,
-                             "missing_roots": [], "global_inode_dedup": True},
-            "items": [],
-        },
+        _audit([]),
         proc_refs=[], proc_errors=0, unit_refs=[], unit_errors=0,
         backup_status=backup, active_targets=[], pointer_errors=[],
+        scheduled_refs=[], scheduled_errors=0,
     )
     assert report["recovery_gate"]["backup_integrity_gate"] == "INCOMPLETE"
     assert report["recovery_gate"]["cleanup_authorization"] is False
