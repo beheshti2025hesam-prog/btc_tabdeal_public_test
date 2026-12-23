@@ -72,10 +72,13 @@ def _motif_matches(features: Mapping[str, Any], definition: Mapping[str, Any], r
             return False
         q1, q2, q3 = map(float, cutoffs)
         assigned = "Q1" if float(value) <= q1 else "Q2" if float(value) <= q2 else "Q3" if float(value) <= q3 else "Q4"
-        # A bucket narrows the feature domain; it must not shadow the explicit
-        # threshold predicate. Both declared variant axes are consumed.
+        # Preserve legacy bucket-only Blackbox motifs. When a threshold
+        # predicate is also declared, the bucket narrows its feature domain
+        # rather than shadowing the operator/value variant axes.
         if assigned != bucket:
             return False
+        if definition.get("operator") is None and "value" not in definition:
+            return True
     operator = definition.get("operator")
     if operator not in ALLOWED_OPERATORS:
         return False
