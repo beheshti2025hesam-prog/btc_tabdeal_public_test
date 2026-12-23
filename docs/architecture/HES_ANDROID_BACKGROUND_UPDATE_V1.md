@@ -69,7 +69,9 @@ The first native implementation slice is now on the isolated branch `feat/hes-an
 
 The `hes-updater` configuration currently contains empty values for `releaseHost`, `manifestPublicKeyHex`, and `trustedSignerSha256`. This is intentional: the production release origin and permanent signing identities have not yet been provisioned. The updater refuses to download or install while any of these trust anchors is missing.
 
-This slice does **not** yet implement automatic manifest polling on launch/periodic schedule, a user-facing update screen/button, production release publishing, permanent signing-key setup, CI/device test evidence, or a real-device upgrade test. Do not describe the updater as production-ready. Next gates: complete CI build/test, add the local-bootstrap update UI and metadata polling, provision the owner-controlled public trust anchors, then test upgrade/cancel/failure/data-preservation on a physical ARM64 device. No merge, VPS deployment, or trading/order changes are part of this work.
+The local bootstrap now checks the pinned release manifest on Android startup before auto-connecting; it pauses auto-navigation when a verified APK is ready and presents an explicit Install action. Manifest retrieval uses the fixed path `/android/stable/manifest.json`, HTTPS only, no redirects, bounded timeouts, and a 256 KiB response limit. The current native download is resumed/status-checked on later launches.
+
+Still incomplete: periodic scheduled checks independent of app launch, production release publishing, permanent signing-key setup, CI/device test evidence, and a real-device upgrade test. The three trust anchors remain intentionally empty, so the update channel is disabled until owner-controlled release infrastructure and keys are provisioned. Do not describe the updater as production-ready. Next gates: complete CI build/test, provision the owner-controlled public trust anchors, then test upgrade/cancel/failure/data-preservation on a physical ARM64 device. No merge, VPS deployment, or trading/order changes are part of this work.
 
 ## Ed25519 manifest-authentication implementation boundary
 
