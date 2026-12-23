@@ -35,7 +35,9 @@ The product parsers are intentionally separate. The optional book ID is retained
 - Exact raw response bytes are stored separately and SHA-256 hashed.
 - Raw files, journal and manifests use restrictive file modes.
 - Journal events link to the preceding event hash; each event hash covers the canonical event payload and predecessor hash.
-- The audit checks event-chain integrity, raw-response hashes, execution flags, duplicate slot IDs, scheduled denominators, missing slots, exchange timestamp health and per-product/overall valid coverage.
+- The evidence manifest is `manifest.json`; the independent scheduled-window manifest is `scheduled_run_manifest.json`. They are separate so a run cannot overwrite the evidence inventory.
+- The audit checks event-chain integrity, raw-response hashes, archived regime-report hashes, execution flags, duplicate slot IDs, scheduled denominators, missing slots, exchange timestamp health and per-product/overall valid coverage.
+- Only `SCHEDULED_60S` events with scheduled slot IDs contribute to scheduled coverage. Manual smoke observations never inflate valid coverage.
 - The audit reports integrity and coverage separately. A valid hash chain does not imply adequate temporal coverage or valid costs.
 
 ## What this collector does not prove
@@ -54,10 +56,12 @@ Gate.io Public Spot is the canonical analysis source. The current documented exp
 
 ## BULL / BEAR / RANGE report-only attribution
 
-The companion `forward/gateio_regime_cost_context_v1.py` module attaches an observation to the latest already-closed, hash-verified 15m regime snapshot at or before the book's exchange timestamp. It rejects future regime evidence (lookahead), stale regime snapshots and scope mismatches.
+The companion `forward/gateio_regime_cost_context_v1.py` module attaches an observation to the latest already-closed, hash-verified 15m regime snapshot at or before the book's exchange timestamp. The collector now archives the exact HES strategy-evaluator report by SHA-256 and stores its provenance in each eligible Spot event. It rejects reports generated after the book timestamp, future candle closes, stale reports/candles, invalid 15m input hashes and scope mismatches.
 
 - `UPTREND` is reported as BULL; `DOWNTREND` as BEAR; `RANGE` as RANGE.
 - BULL and BEAR retain the existing trend-breakout family identity; RANGE retains the existing research-only range family identity.
+- Each Spot event can carry the archived report hash/path plus a compact regime_snapshot with closed-candle time, report update time, 15m input-batch hash, run-manifest hash and strategy-source hash.
+- Futures book events are deliberately not assigned the Spot strategy regime.
 - The output is descriptive cost-context metadata only. It does not feed candidate generation, confirmation, risk, entry, exit, RR, or activation rules.
 - Gate.io Spot is the analysis scope, but the documented expected execution scope remains Tabdeal Perpetual Futures. Therefore this overlay is never eligible for net-performance qualification.
 
@@ -83,5 +87,16 @@ The bootstrap capture and the collector's scheduled journal are separate. A boot
 ## Validation
 
 - Unit tests cover Spot/Futures schema separation, timestamp units, crossed books, invalid timestamps, Futures no-sweep behavior, hash chaining, raw-file tampering and explicit scheduled-slot denominators.
-- Latest isolated test run: **7 passed**.
-- No service/timer was installed or enabled; no scheduled 28-day run has been started.
+- Latest isolated focused tests: **19 passed**; full repository regression: **2,123 passed, 113 subtests passed**.
+- All three GitHub workflows passed on the code-bearing PR head before this run-checkpoint documentation update.
+- A bounded 28-day collection was started from an isolated PR worktree; no active HES release pointer was changed and no systemd service/timer was installed or enabled.
+- Scheduled coverage remains IN_PROGRESS until the fixed window ends and the independent audit passes its 95% overall / 90% per-product valid-observation thresholds.
+
+## Scheduled-run manifest and regime-source capture hardening
+
+- The scheduled window is stored in scheduled_run_manifest.json; manifest.json remains the evidence inventory. The collector uses a non-blocking run lock and resumes the same fixed window without resetting its start/end timestamps.
+- Manual smoke rows are excluded from both scheduled coverage numerator and denominator. Every missed scheduled slot is explicitly journaled and is never backfilled.
+- For each valid Gate.io Spot observation, the collector attempts to archive the exact current HES strategy_policy_v2_eval_report.json by content hash. It attaches a report-only 15m regime snapshot only when the report update and closed-candle time are both no later than the exchange book timestamp, the report and closed candle are each no more than 15 minutes old, and source/input/run/strategy hashes and safety flags validate.
+- The regime snapshot uses the 15m candle close as observed_at_utc; the later report-generation timestamp is retained separately. This prevents a freshly generated report from making an old candle appear fresh.
+- The event journal hash covers the attached regime metadata; the audit independently verifies the archived report bytes against their SHA-256.
+- Mapping remains UPTREND → BULL, DOWNTREND → BEAR, RANGE → RANGE. No strategy family rule, Mother decision, Confirmation Gate, Risk Gate, entry/exit rule or execution permission is changed.
