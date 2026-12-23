@@ -44,7 +44,7 @@ No hypothesis meets the preregistered 100 resolved-position minimum in both spli
 
 ## Journal lifecycle and independent audit (V1)
 
-The runner writes each of the six split/hypothesis journals in nondecreasing event-time order:
+The runner executes regimes in the required sequence: both BULL splits first, then both BEAR splits, then both RANGE splits. Holm-Bonferroni acceptance gates are calculated only after all three families have completed both splits. The runner writes each of the six split/hypothesis journals in nondecreasing event-time order:
 - SIGNAL / NO_TRADE / REJECTED: decision `signal_time`.
 - ENTRY / OVERLAP_EXCLUDED: candidate `entry_timestamp`.
 - RESOLVED / CENSORED: outcome `exit_timestamp`.
