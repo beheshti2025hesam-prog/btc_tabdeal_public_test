@@ -1,7 +1,7 @@
 from __future__ import annotations
 import json
 import pytest
-from research.sde_strategy_research_cycle_v1 import HashChainQueue, blackbox_research_packet, build_shared_replay_hypothesis, enqueue_hypothesis, freeze_intake, generate_bounded_variants, ingest_discovered_hypotheses, score_research_evidence
+from research.sde_strategy_research_cycle_v1 import HashChainQueue, blackbox_research_packet, build_shared_replay_hypothesis, enqueue_hypothesis, freeze_intake, generate_bounded_variants, ingest_discovered_hypotheses, run_queued_hypotheses, score_research_evidence
 H = "a"*64
 BASE = {"hypothesis_id":"SDE-RANGE-001","hypothesis_version":"1","intake_source":"MANUAL","adapter_id":"sde_wave02_v2","definition":{"family_id":"range","threshold":0.5},"source_hashes":{"dataset":H,"strategy":"b"*64}}
 
@@ -102,3 +102,44 @@ def test_invalid_discovery_batch_does_not_partially_enqueue(tmp_path):
             multiple_testing_family="range-discovery",
         )
     assert queue.read() == []
+
+
+def test_queue_dispatches_to_real_shared_replay_and_resumes_idempotently(tmp_path):
+    from research.historical_hypothesis_replay_v1 import ChronologicalSplit, DatasetManifest
+    queue = HashChainQueue(tmp_path / "dispatch.jsonl")
+    record = {
+        "hypothesis_id": "BB-RANGE-QUEUE-1", "intake_source": "MANUAL",
+        "adapter_id": "blackbox_range_v2",
+        "definition": {"family_id": "range_mean_reversion", "regime": "RANGE",
+                       "feature": "choppiness_14", "operator": "gte", "value": 0.3},
+        "source_hashes": {"dataset": "a" * 64},
+    }
+    hypothesis = freeze_intake(record)
+    enqueue_hypothesis(queue, hypothesis)
+    rows = [{"open_time": i * 3600, "closed": True} for i in range(3)]
+    manifest = DatasetManifest(
+        schema="hes_historical_dataset_manifest_v1", dataset_id="tiny-test",
+        venue="fixture", market="SPOT", symbol="BTC_TEST", timeframe="1h",
+        timeframe_seconds=3600, access_class="DEVELOPMENT",
+        first_open_time=0, last_open_time=7200, row_count=3, closed_rows=3,
+        duplicate_count=0, gap_count=0, invalid_ohlcv_count=0,
+        authorized_prefix_rows_only=True, source_prefix_sha256="b" * 64,
+        manifest_sha256="c" * 64,
+    )
+    split = ChronologicalSplit("development", 0, 10800, "DEVELOPMENT", 0)
+
+    def adapter(selected, frozen, current_split):
+        return [{"event_type": "NO_TRADE", "event_time": row["open_time"],
+                 "reason_code": "FIXTURE_NO_SIGNAL"} for row in selected]
+
+    first = run_queued_hypotheses(queue, rows=rows, manifest=manifest, splits=[split],
+        adapters={"blackbox_range_v2": adapter}, output_dir=tmp_path / "runs")
+    assert len(first) == 1
+    assert first[0]["evidence_class"] == "HISTORICAL_RESEARCH_SIMULATION"
+    assert first[0]["performance_eligible"] is False
+    assert [row["event_type"] for row in queue.read()] == [
+        "HYPOTHESIS_ENQUEUED", "REPLAY_STARTED", "REPLAY_COMPLETED"]
+    second = run_queued_hypotheses(queue, rows=rows, manifest=manifest, splits=[split],
+        adapters={"blackbox_range_v2": adapter}, output_dir=tmp_path / "runs")
+    assert second == []
+    assert len(queue.read()) == 3
