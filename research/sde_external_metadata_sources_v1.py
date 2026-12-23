@@ -102,7 +102,7 @@ def _authors_crossref(authors: object) -> list[str]:
 
 def _publication_date_openalex(row: Mapping[str, object]) -> str | None:
     value = row.get("publication_date")
-    return value if isinstance(value, str) and re.fullmatch(r"\\d{4}(?:-\\d{2}(?:-\\d{2})?)?", value) else None
+    return value if isinstance(value, str) and re.fullmatch(r"\d{4}(?:-\d{2}(?:-\d{2})?)?", value) else None
 
 
 def _publication_date_crossref(row: Mapping[str, object]) -> str | None:
