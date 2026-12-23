@@ -112,3 +112,13 @@ The structural validator and pure occurrence-key helper are covered by 28 passin
 - Not wired into adapters or runner; no strategy/runtime behavior changed. Exact-manifest repeatability only; no claim of stability across changed data/splits/policies. PR #739 remains Draft/Open/Unmerged; no deployment, activation, orders, or Paper/Live. 2025 remains sealed.
 
 - Follow-up boundary hardening: `validate_split_decision_rows_v1` now validates selected decision-candle open times before ordinal assignment. Decision candle close must be strictly before the exclusive split end; duplicate/non-increasing timestamps, invalid timestamp types and cadence misalignment fail closed. Fixtures explicitly cover Range 15m and SDE 4h rows whose close equals the split end. Still not wired into adapters; no runtime/strategy changes.
+
+
+### Permanent HES invariant — bounded disk use and immutable evidence (2026-12-23)
+
+- Keep research storage bounded and predictable. SDE defaults: queue ≤64 MiB, ≤100,000 events, ≤256 KiB/event; stop queue writes below 512 MiB free disk; stop starting replay below 2 GiB free disk; replay output root ≤1 GiB; ≤250,000 emitted events per replay.
+- Enforce limits fail-closed. A quota breach creates an explicit blocked/stopped result and must not bypass Mother, Confirmation, Risk Gate or human-approval boundaries.
+- Immutable queue, Journal, provenance and replay evidence must never be automatically deleted, truncated or compacted. Any archive/cleanup requires explicit approval, SHA-256 verification, manifest and recoverability evidence.
+- Prevent unnecessary disk growth: no duplicate raw datasets, unnecessary source archives, per-run virtual environments, copied source trees or redundant large payloads. Use content-addressed references/hashes where they preserve auditability and replayability.
+- Dashboard is required to make storage health decision-visible: host free space/utilization, SDE queue and replay-output usage, growth rate, quota thresholds, and quota-stop reason/time. Host-wide and SDE-specific usage must be clearly separated. UI implementation remains a distinct deliverable until verified.
+- These constraints are permanent project DNA and apply to future SDE, Blackbox, Range/IMR and automated research-worker work. Storage exhaustion pauses research safely; it never triggers silent evidence loss or any trading-authority change.
