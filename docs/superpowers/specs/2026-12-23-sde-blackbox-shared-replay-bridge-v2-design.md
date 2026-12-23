@@ -8,7 +8,7 @@
 
 Route immutable SDE shared-replay events from the already-supported Wave02 adapter and the Range adapter into the existing Blackbox experience memory as compact, provenance-bound `FAMILY_RESEARCH` references. This closes the missing Range path without creating a second journal or allowing research evidence to become training/performance evidence.
 
-## Current state
+## Initial audit findings (before implementation)
 
 - `forward/sde_blackbox_experience_bridge_v1.py` already verifies a replay report hash, canonical event hash chain, report/ledger identity and event timestamps before producing Blackbox memory references.
 - `preview_sde_replay_experiences` currently accepts only `sde_wave02_v2` and hardcodes `timeframe="4h"`.
@@ -50,3 +50,14 @@ Extend the existing shared replay report and the existing Blackbox bridge:
 - Repeated append produces exact replays and no duplicate memory rows.
 - Persisted-memory audit validates the new adapter and provenance fields.
 - Focused tests and full repository regression pass.
+
+
+## Implementation status — complete, 2026-12-23
+
+- The canonical replay report now binds `dataset_identity` (venue, market, symbol, timeframe, timeframe_seconds) into immutable run material and run ID.
+- The shared bridge accepts only `sde_wave02_v2` and `blackbox_range_v2`; Range supports 15m/1h/4h and Wave02 remains 4h.
+- The bridge validates the report/run identity, report hash, event ledger chain, dataset identity, split roles/bounds, event-to-split membership, provenance and research-only authority flags before producing memory references.
+- Persisted-memory audit requires adapter ID, dataset identity, split identity, provenance and false authority/eligibility flags.
+- Focused replay + Blackbox writer tests on PR #750 HEAD `53e6fdfb76bfa3078db569a88a2b6a8ef387bb3b`: 30 passed.
+- Full repository regression on that exact HEAD is running separately; see the progress ledger for its job/result.
+- No production Blackbox append, parallel Journal, scheduler/worker activation, deployment, merge, Paper/Live activation, training/performance eligibility, or orders.
