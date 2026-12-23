@@ -116,7 +116,7 @@ class HesUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
                 connection.setRequestProperty("Accept", "application/json")
 
                 if (connection.responseCode != HttpsURLConnection.HTTP_OK) {
-                    throw IllegalStateException("HES release manifest request failed with HTTP \${connection.responseCode}.")
+                    throw IllegalStateException("HES release manifest request failed with HTTP ${connection.responseCode}.")
                 }
                 if (connection.contentLengthLong > 262_144L) {
                     throw SecurityException("HES release manifest exceeds the size limit.")
