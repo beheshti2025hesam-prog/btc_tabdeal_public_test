@@ -21,3 +21,32 @@
 
 ## Rulings
 - None.
+
+
+## Execution update — 2026-12-23
+
+### Task 1 — Dataset identity
+- Status: implementation complete; RED → GREEN verified.
+- RED confirmed on exact test commit `4f47b149069aa60808d8cacf3448cfe3d61ec28e`: `KeyError: dataset_identity`.
+- Implementation commit: `1e88d34fbee075d467e12d0ff2fa9b7fbe99145c`.
+- `dataset_identity` now carries venue/market/symbol/timeframe/timeframe_seconds inside immutable run material and therefore the deterministic run ID and report hash.
+- Focused verification on final bridge test head: 29 passed (includes the historical replay dataset-identity tests).
+
+### Task 2 — Shared Blackbox bridge for Range
+- Status: implementation complete; focused tests green.
+- Bridge commits: `f5650811d8f85f48a64ed1947d92fffc34674197`, `6dbb72b5e4a94c0a09e4859b8c6a4c43afaa476d`, `c8c54bee18c6dec9192ff65b2c1981be6458be28`, `7dece1848b242915e0db2d34fe9f363ccdd4beb1`, `82ea4dccde9f5eb4723d49bc5c75b982c3823606`.
+- Range adapter accepts 15m/1h/4h with exact timeframe_seconds; Wave02 remains 4h only. Only `sde_wave02_v2` and `blackbox_range_v2` are allowlisted.
+- The bridge verifies canonical run ID ↔ dataset identity binding, report hash, event hash chain, adapter, venue/market/symbol/timeframe, split roles/bounds, event-to-split membership, and 2021–2024 event timestamps.
+- Every imported row remains `FAMILY_RESEARCH`, with original event type, explicit split role + split ID, source/report/manifest/hypothesis/event hashes and research dataset identity. NO_TRADE/REJECTED/DATA_EXCLUDED map to NO_TRADE.
+- Persisted-memory audit now requires adapter, dataset identity, split identity, provenance and all false authority/eligibility fields.
+- Test fixture commit: `9034259aecb8bb896ccab8b538776e6df52e92fc`; additional fail-closed tests commit: `c8d68ad9242249c926075d7f963c9e8e418b42c3`.
+- Focused verification on exact HEAD `c8d68ad9242249c926075d7f963c9e8e418b42c3`: 29 passed in 0.42s.
+
+### Task 3 — Persisted audit and docs
+- Status: audit implementation and focused append/idempotency audit tests complete; full repository regression pending.
+- No production Blackbox memory append was performed. Tests used temporary directories only.
+- No production services, scheduler, worker, trading authority, Mother, Confirmation or Risk Gate were changed.
+- No 2025 data was read; tests use synthetic timestamps and stop at the 2025 boundary.
+
+### Full regression
+- Running `pytest -q` on a temporary source snapshot of exact HEAD `c8d68ad9242249c926075d7f963c9e8e418b42c3`; result pending.
