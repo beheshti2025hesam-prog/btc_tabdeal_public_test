@@ -136,3 +136,38 @@ The canonical `blackbox_experience_memory_v1.jsonl` ledger supports the existing
 - This is compression only: no retention expiry, pruning, deletion, relabeling, or training-eligibility changes.
 
 A temporary copy of the current 35,174-record experience ledger was tested on 2026-12-14: 31,723,572 logical bytes became a 3,443,095-byte Zstandard segment (**89.15% storage saving**); logical SHA-256 and all records were preserved, and an exact replay appended zero duplicate records. The production ledger was not changed.
+
+
+## SDE storage budgets and dashboard observability contract (2026-12-23)
+
+### Enforced SDE budgets
+
+| Resource | Limit / behavior |
+|---|---:|
+| Append-only hypothesis queue | 64 MiB maximum |
+| Queue event count | 100,000 maximum |
+| Single queue event | 256 KiB maximum |
+| Queue free-space reserve | Stop writes below 512 MiB free |
+| Replay dispatch free-space reserve | Do not start a new run below 2 GiB free |
+| Replay output root | 1 GiB maximum; finish the current immutable run, then stop before another |
+| Events emitted by one replay | 250,000 maximum |
+
+Quota handling is fail-closed and must produce an explicit reason code. It must not bypass strategy isolation, Mother arbitration, Confirmation, Risk Gate or human approval. Immutable research evidence is never automatically deleted, truncated, overwritten or compacted.
+
+### Dashboard storage-health requirements
+
+The dashboard should provide a compact storage-health view with:
+- Host filesystem total, used and free bytes, utilization percentage and measurement time.
+- SDE-owned queue size (bytes and event count) and replay-output size (bytes and run count).
+- Storage growth rate and recent trend, with host-wide usage clearly separated from SDE-specific usage.
+- The configured thresholds above, current distance to each threshold, and warning/critical states.
+- Last quota stop/pause timestamp, subsystem, reason code and whether work may safely resume.
+
+The UI must distinguish **host disk pressure** from **SDE quota exhaustion**. A storage guard pauses research; it does not delete evidence or authorize trading. Do not label this dashboard view as implemented until the telemetry source, responsive UI, stale-data handling and alert behavior have passed tests.
+
+### Retention and space-efficiency rules
+
+- No automatic expiry/deletion of immutable queue, Journal, provenance or replay evidence.
+- Any archive/cleanup requires explicit operator approval, SHA-256 verification, an auditable archive manifest and a successful recoverability check.
+- Avoid storing duplicate raw candles/datasets, unnecessary external-source archives, per-run Python environments, copied code trees and redundant large payloads. Prefer content-addressed references and compact derived summaries without weakening reproducibility.
+- Never use quota exhaustion as a reason to silently discard a candidate, NO_TRADE, rejection, outcome or audit record. Stop safely and surface the blocker.
