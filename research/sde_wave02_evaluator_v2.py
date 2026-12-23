@@ -16,6 +16,7 @@ EVALUATOR_SHA = "d7792b72dff72090e406def09c1f13da8366b4542c8877460ce958da296c4e4
 TF = 14400
 AUTH = {"research_only": True, "decision_authority": False, "candidate_generation_authorized": False,
         "risk_gate_bypass": False, "paper_activation": False, "execution_enabled": False, "orders_placed": False}
+SDE_EVALUATOR_REVISION = "2.1-proposal-identity-warmup-guard"
 HYP = {
  "BULL-VOLATILITY-01": ("BULL", "LONG", 24, "docs/research/BULL_VOLATILITY_01_PREREG_V1_2026-12-20.md"),
  "BEAR-VOLATILITY-01": ("BEAR", "SHORT", 24, "docs/research/BEAR_VOLATILITY_01_PREREG_V1_2026-12-20.md"),
@@ -84,9 +85,10 @@ def value_area(rows,t):
  return {"val":lo+left*width,"vah":lo+(right+1)*width,"poc":lo+(poc+.5)*width,
          "profile_low":lo,"profile_high":hi,"poc_bin":poc,"value_area_volume_fraction":included/total}
 def compression_signal(rows,t,regime,atr,expected_regime):
- # t is signal candle index; use t-8..t-1 compression and reference end t-9..t-63
+ # t is signal candle index; full 55 x 8-bar reference history requires t>=70.
+ # Reference windows end at t-9..t-63; earliest window starts at t-70.
  if regime != expected_regime: return None,"REGIME_OR_WARMUP"
- if t<63 or atr[t] is None: return None,"REGIME_OR_WARMUP"
+ if t<70 or atr[t] is None: return None,"REGIME_OR_WARMUP"
  comp=rows[t-8:t]
  cr=max(float(x["high"]) for x in comp)-min(float(x["low"]) for x in comp)
  refs=[]
@@ -123,6 +125,19 @@ def range_signal(rows,t,regime,atr):
   stop=min(float(x["low"]) for x in rows[long_cross:t+1])-.10*atr[t]
   return {"direction":"LONG","stop":stop,"target":va["poc"],"cross_index":long_cross,**va},None
  return None,"NO_VALUE_AREA_REENTRY"
+def proposal_event_id(hid, split, signal_time, reason, decision_slice, signal_details):
+ # Stable identity for a rejected proposal; deliberately distinct from candidate_event_id.
+ material = {
+  "schema": "hes.sde_wave02_proposal_identity.v1",
+  "hypothesis_id": hid,
+  "split": split,
+  "signal_time": int(signal_time),
+  "rejection_reason": str(reason),
+  "decision_candle_slice_sha256": str(decision_slice),
+  "signal_details": signal_details,
+ }
+ payload=json.dumps(material,sort_keys=True,separators=(",",":"),allow_nan=False).encode()
+ return digest(payload)[:24]
 def candidate_for(hid, signal, t, rows, split_end):
  entry_i=t+1
  if entry_i>=split_end: return None,"NEXT_OPEN_OUTSIDE_SPLIT"
@@ -259,10 +274,12 @@ def main():
  evaluator=load_module(EVALUATOR,"hes_shared_historical_eval")
  if sha_file(EVALUATOR)!=EVALUATOR_SHA: raise RuntimeError("SHARED_EVALUATOR_SHA_MISMATCH")
  rows=load_rows(); labels=labeler.label(rows); atr=wilder_atr(rows)
+ sde_evaluator_sha256=sha_file(Path(__file__))
  regime_counts=Counter(x.label for x in labels)
  splits={"development_2021_2023":(1609459200,1704067200),"exploratory_2024":(1704067200,1735689600)}
  results={"schema":"hes.sde_wave02_evaluation.v2","registry_sha256":sha_file(REGISTRY),
   "data_manifest_sha256":MANIFEST_SHA,"policy_sha256":labeler.policy_sha256,
+  "sde_evaluator_revision":SDE_EVALUATOR_REVISION,"sde_evaluator_module_sha256":sde_evaluator_sha256,
   "policy_module_sha256":sha_file(POLICY),"historical_evaluator_sha256":sha_file(EVALUATOR),
   "rows_2021_2024":len(rows),"rows_2025_read":False,"regime_counts":dict(regime_counts),
   "costs_unverified":True,"splits":{},"authority":AUTH}
@@ -283,12 +300,17 @@ def main():
      "market_regime":label,"regime_decision_time":labels[t].decision_time,
      "preregistration_sha256":prereg_hash[hid],"evaluator_sha256":EVALUATOR_SHA,
      "data_manifest_sha256":MANIFEST_SHA,"regime_policy_sha256":POLICY_SHA,
+     "sde_evaluator_revision":SDE_EVALUATOR_REVISION,
+     "sde_evaluator_module_sha256":sde_evaluator_sha256,
      "candle_slice_sha256":decision_slice,**AUTH}
     if sig is None:
      funnel[reason]+=1; decision_events.append({**base,"reason":reason}); continue
     candidate,rej=candidate_for(hid,sig,t,rows,ei)
     if candidate is None:
-     funnel[rej]+=1; decision_events.append({**base,"event_type":"REJECTED","status":"REJECTED","reason":rej,"signal_details":sig}); continue
+     proposal_id=proposal_event_id(hid,split,base["signal_time"],rej,decision_slice,sig)
+     funnel[rej]+=1; decision_events.append({**base,"event_type":"REJECTED","status":"REJECTED",
+      "reason":rej,"proposal_event_id":proposal_id,"proposal_identity_schema":"hes.sde_wave02_proposal_identity.v1",
+      "signal_details":sig}); continue
     candidate["split"]=split; candidate["decision_candle_slice_sha256"]=decision_slice
     funnel["SIGNAL"]+=1; funnel["CANDIDATES"]+=1
     cand.append(candidate)
