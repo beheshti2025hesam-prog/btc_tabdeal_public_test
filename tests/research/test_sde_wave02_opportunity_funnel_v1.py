@@ -216,7 +216,8 @@ def test_duplicate_proposal_ids_fail_journal_audit(tmp_path):
     proposal_id = "a1b2c3d4e5f60718293a4b5c"
     events = [
         _event("REJECTED", 400, market_regime="BULL",
-               reason="ENTRY_GAP_THROUGH_TARGET", proposal_event_id=proposal_id),
+               reason="ENTRY_GAP_THROUGH_TARGET", proposal_event_id=proposal_id,
+               proposal_identity_schema="hes.sde_wave02_proposal_identity.v1"),
         _event("REJECTED", 500, market_regime="BULL",
                reason="ENTRY_GAP_THROUGH_TARGET", proposal_event_id=proposal_id),
     ]
