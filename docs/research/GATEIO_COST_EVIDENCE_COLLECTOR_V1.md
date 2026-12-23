@@ -52,6 +52,15 @@ Cost observations may later be attached as a separate, versioned analysis metada
 
 Gate.io Public Spot is the canonical analysis source. The current documented expected execution scope remains Tabdeal Perpetual Futures \`BTC_USDT\`; Gate.io observations cannot satisfy Tabdeal execution-cost verification. Any future execution-scope change requires a separate owner-approved decision and reviewed integration.
 
+## BULL / BEAR / RANGE report-only attribution
+
+The companion `forward/gateio_regime_cost_context_v1.py` module attaches an observation to the latest already-closed, hash-verified 15m regime snapshot at or before the book's exchange timestamp. It rejects future regime evidence (lookahead), stale regime snapshots and scope mismatches.
+
+- `UPTREND` is reported as BULL; `DOWNTREND` as BEAR; `RANGE` as RANGE.
+- BULL and BEAR retain the existing trend-breakout family identity; RANGE retains the existing research-only range family identity.
+- The output is descriptive cost-context metadata only. It does not feed candidate generation, confirmation, risk, entry, exit, RR, or activation rules.
+- Gate.io Spot is the analysis scope, but the documented expected execution scope remains Tabdeal Perpetual Futures. Therefore this overlay is never eligible for net-performance qualification.
+
 ## Usage
 
 \`\`\`bash
