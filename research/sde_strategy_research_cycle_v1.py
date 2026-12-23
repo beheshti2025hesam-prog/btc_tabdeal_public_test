@@ -21,6 +21,8 @@ VARIANT_PARAMETER_ALLOWLIST = {
 }
 ALLOWED_SOURCES = frozenset({"MANUAL", "AUTO_EXTERNAL", "AUTO_MARKET", "BLACKBOX_FEEDBACK"})
 FORBIDDEN_DEFINITION_KEYS = frozenset({"net_r", "gross_r", "outcome", "win_rate", "profit_factor", "label", "target_label"})
+_SDE_EXTERNAL_SOURCE_VALIDATION_TOKEN = object()
+
 RESEARCH_AUTHORITY = {"research_only": True, "decision_authority": False, "mother_decision_authority": False,
  "confirmation_approved": False, "risk_approved": False, "risk_gate_bypass": False,
  "training_eligible": False, "performance_eligible": False, "paper_activation": False,
@@ -69,7 +71,7 @@ def _contains_forbidden(value: Any) -> bool:
     if isinstance(value, (list, tuple)): return any(_contains_forbidden(v) for v in value)
     return False
 
-def freeze_intake(record: Mapping[str, Any]) -> dict[str, Any]:
+def freeze_intake(record: Mapping[str, Any], *, _source_validation_token: object | None = None) -> dict[str, Any]:
     """Normalize manual/automatic/Blackbox ideas into a preregistered immutable record."""
     source, hid, adapter = record.get("intake_source"), record.get("hypothesis_id"), record.get("adapter_id")
     definition, hashes = record.get("definition"), record.get("source_hashes")
@@ -83,6 +85,8 @@ def freeze_intake(record: Mapping[str, Any]) -> dict[str, Any]:
         raise ValueError("SDE_SOURCE_HASH_INVALID")
     source_provenance = record.get("source_provenance")
     if source == "AUTO_EXTERNAL":
+        if _source_validation_token is not _SDE_EXTERNAL_SOURCE_VALIDATION_TOKEN:
+            raise ValueError("SDE_EXTERNAL_REQUIRES_TRUSTED_SOURCE_VALIDATION")
         if not isinstance(source_provenance, Mapping) or source_provenance.get("schema") != "hes_sde_external_source_provenance_v1":
             raise ValueError("SDE_EXTERNAL_SOURCE_PROVENANCE_REQUIRED")
         if source_provenance.get("source_hashes") != dict(hashes):
