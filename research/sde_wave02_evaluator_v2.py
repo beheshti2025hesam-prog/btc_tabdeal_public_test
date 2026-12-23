@@ -274,11 +274,12 @@ def main():
  evaluator=load_module(EVALUATOR,"hes_shared_historical_eval")
  if sha_file(EVALUATOR)!=EVALUATOR_SHA: raise RuntimeError("SHARED_EVALUATOR_SHA_MISMATCH")
  rows=load_rows(); labels=labeler.label(rows); atr=wilder_atr(rows)
+ sde_evaluator_sha256=sha_file(Path(__file__))
  regime_counts=Counter(x.label for x in labels)
  splits={"development_2021_2023":(1609459200,1704067200),"exploratory_2024":(1704067200,1735689600)}
  results={"schema":"hes.sde_wave02_evaluation.v2","registry_sha256":sha_file(REGISTRY),
   "data_manifest_sha256":MANIFEST_SHA,"policy_sha256":labeler.policy_sha256,
-  "sde_evaluator_revision":SDE_EVALUATOR_REVISION,"sde_evaluator_module_sha256":sha_file(Path(__file__)),
+  "sde_evaluator_revision":SDE_EVALUATOR_REVISION,"sde_evaluator_module_sha256":sde_evaluator_sha256,
   "policy_module_sha256":sha_file(POLICY),"historical_evaluator_sha256":sha_file(EVALUATOR),
   "rows_2021_2024":len(rows),"rows_2025_read":False,"regime_counts":dict(regime_counts),
   "costs_unverified":True,"splits":{},"authority":AUTH}
@@ -300,7 +301,7 @@ def main():
      "preregistration_sha256":prereg_hash[hid],"evaluator_sha256":EVALUATOR_SHA,
      "data_manifest_sha256":MANIFEST_SHA,"regime_policy_sha256":POLICY_SHA,
      "sde_evaluator_revision":SDE_EVALUATOR_REVISION,
-     "sde_evaluator_module_sha256":sha_file(Path(__file__)),
+     "sde_evaluator_module_sha256":sde_evaluator_sha256,
      "candle_slice_sha256":decision_slice,**AUTH}
     if sig is None:
      funnel[reason]+=1; decision_events.append({**base,"reason":reason}); continue
