@@ -92,7 +92,13 @@ jobs:
           KEYSTORE="$RUNNER_TEMP/hes-android-release.p12"
           KEYSTORE_LIST="$RUNNER_TEMP/hes-android-keystore-list.txt"
           if ! keytool -list -keystore "$KEYSTORE" -storetype PKCS12 -storepass "$ANDROID_KEY_PASSWORD" >"$KEYSTORE_LIST" 2>"$RUNNER_TEMP/hes-android-keytool.err"; then
-            echo "::error::PKCS12 could not be opened. Verify the keystore file and ANDROID_KEY_PASSWORD; secret values were not displayed."
+            if grep -Eqi 'password was incorrect|keystore was tampered with|failed to decrypt safe contents entry' "$RUNNER_TEMP/hes-android-keytool.err"; then
+              echo "::error::PKCS12 password verification failed. Check ANDROID_KEY_PASSWORD against the existing keystore; no secret values were displayed."
+            elif grep -Eqi 'not a valid|keystore format|DerInputStream|toDerInputStream' "$RUNNER_TEMP/hes-android-keytool.err"; then
+              echo "::error::Decoded file is not a readable PKCS12 keystore. Check the original keystore file and its Base64 encoding."
+            else
+              echo "::error::PKCS12 inspection failed for an unclassified reason. The diagnostic log is retained only in the ephemeral runner."
+            fi
             exit 1
           fi
           if ! keytool -list -v -keystore "$KEYSTORE" -storetype PKCS12 -storepass "$ANDROID_KEY_PASSWORD" >"$KEYSTORE_LIST" 2>"$RUNNER_TEMP/hes-android-keytool.err"; then
