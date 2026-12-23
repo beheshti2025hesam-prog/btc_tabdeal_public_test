@@ -181,17 +181,19 @@ def evaluate_delete(
     blockers: list[str] = []
     unknowns: list[str] = []
 
-    if not object_id.strip() or not source_domain.strip():
+    if not isinstance(object_id, str) or not object_id.strip() or not isinstance(source_domain, str) or not source_domain.strip():
         unknowns.append("SOURCE_ID_OR_DOMAIN_MISSING")
     if dependency_graph.get("status") != "PASS":
         unknowns.append("DEPENDENCY_GRAPH_NOT_PROVEN_COMPLETE")
     if dependency_graph.get("unknown_edges") or dependency_graph.get("cycle_nodes"):
         unknowns.append("DEPENDENCY_GRAPH_HAS_UNKNOWNS_OR_CYCLES")
-    if retention_hold:
+    if retention_hold is True:
         blockers.append("RETENTION_HOLD_ACTIVE")
+    elif retention_hold is not False:
+        unknowns.append("RETENTION_HOLD_STATE_UNKNOWN")
     if active_rollback_compatibility != "PASS":
         unknowns.append("ACTIVE_ROLLBACK_COMPATIBILITY_NOT_PROVEN")
-    if not human_approval_ref or not human_approval_ref.strip():
+    if not isinstance(human_approval_ref, str) or not human_approval_ref.strip():
         unknowns.append("HUMAN_APPROVAL_MISSING")
 
     valid_independent_replica = False
