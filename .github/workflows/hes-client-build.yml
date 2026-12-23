@@ -204,12 +204,26 @@ jobs:
           test "$SIZE" -lt 100000000
           unzip -Z1 "$APK" | grep -Fxq 'lib/arm64-v8a/libhes_client.so'
           RES="src-tauri/gen/android/app/src/main/res"
-          for icon in ic_launcher.png ic_launcher_round.png ic_launcher_foreground.png; do
-            EXPECTED_ICON_SHA="$(sha256sum "$RES/mipmap-xxxhdpi/$icon" | cut -d' ' -f1)"
-            ACTUAL_ICON_SHA="$(unzip -p "$APK" "res/mipmap-xxxhdpi-v4/$icon" | sha256sum | cut -d' ' -f1)"
-            echo "$icon expected=$EXPECTED_ICON_SHA apk=$ACTUAL_ICON_SHA"
-            test "$EXPECTED_ICON_SHA" = "$ACTUAL_ICON_SHA"
+          for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            for icon in ic_launcher.png ic_launcher_round.png ic_launcher_foreground.png; do
+              EXPECTED_ICON_SHA="$(sha256sum "$RES/mipmap-$density/$icon" | cut -d' ' -f1)"
+              APK_DENSITY="$density"
+              case "$density" in
+                mdpi) APK_DENSITY="mdpi" ;;
+                hdpi) APK_DENSITY="hdpi" ;;
+                xhdpi) APK_DENSITY="xhdpi" ;;
+                xxhdpi) APK_DENSITY="xxhdpi" ;;
+                xxxhdpi) APK_DENSITY="xxxhdpi" ;;
+              esac
+              ACTUAL_ICON_SHA="$(unzip -p "$APK" "res/mipmap-$APK_DENSITY-v4/$icon" | sha256sum | cut -d' ' -f1)"
+              echo "$density/$icon expected=$EXPECTED_ICON_SHA apk=$ACTUAL_ICON_SHA"
+              test "$EXPECTED_ICON_SHA" = "$ACTUAL_ICON_SHA"
+            done
           done
+          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          test -x "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee apk-signature-verification.txt
+          grep -q 'Verified using v2 scheme (APK Signature Scheme v2): true' apk-signature-verification.txt
           if unzip -Z1 "$APK" | grep -Eq '^lib/(armeabi-v7a|x86|x86_64)/'; then
             echo "Unexpected non-ARM64 native library found" >&2
             exit 1
