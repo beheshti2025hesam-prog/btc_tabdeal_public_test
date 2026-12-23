@@ -75,3 +75,22 @@ The architecture contract was reconciled against the current Kotlin/Rust impleme
 - The verifier only records `verified` or a failure state. It never launches PackageInstaller or installs silently.
 - The follow-up changes are on `dev/hes-android-next-v1-20261223`; PR #749 remains Draft and unmerged.
 - Next acceptance gates: green CI for the follow-up commit; inspect Android job logs/artifact; physical-device verification of completion and integrity status while UI is closed; test app restart/reboot/doze/force-stop; verify explicit install prompt remains user-controlled.
+
+
+## Follow-up CI verification — 2026-12-23 12:15 UTC
+
+- Follow-up implementation commit under review: `6565a8d04653d8d890f9102c6d808aedcc78cbf6` on `dev/hes-android-next-v1-20261223`.
+- Workflow run `51326267886`, attempt 1: Android ARM64 Debug build passed; Rust/unit checks passed; Windows build passed; macOS job was cancelled. The overall workflow therefore did not pass.
+- The macOS job was explicitly re-run (attempt 2), but GitHub again reported the job as cancelled before producing build steps or an artifact. This is not a macOS pass and does not establish a source/build failure; it remains unresolved CI evidence.
+- Three independent dashboard/repository workflows associated with this commit completed successfully: Native OHLCV Dashboard Single Path, Native OHLCV Browser Render Smoke, and Gate.io Dashboard Full Repository Regression.
+- PR #749 was rechecked: OPEN, Draft, unmerged; head remains `6565a8d04653d8d890f9102c6d808aedcc78cbf6`; base remains the frozen baseline `9a7cc4742a63082277903da1e0c8bb4a701c0d06`.
+- The Android job builds only an ARM64 Debug APK and performs signature-scheme self-verification. It does not prove compatibility with the production-installed signing identity. No Release APK or production signing key was created or used.
+- No exact physical-device test record was available to this session. Background download, post-download verification with UI closed, doze/reboot/force-stop behavior, WebView rendering, and Android's user-confirmed PackageInstaller handoff remain open acceptance gates.
+- No VPS, baseline, dashboard source, trading process, order route, Risk Gate, or live trading state was changed. No merge or release was performed.
+
+### Immediate next actions
+
+1. Resolve why the macOS job is cancelled by the GitHub runner/concurrency environment; obtain one complete macOS build result before treating cross-platform CI as green.
+2. Obtain the exact test APK SHA-256 and device/build details from the physical phone test, then record scenario-by-scenario outcomes. Without direct device access, this cannot be truthfully marked complete by CI.
+3. Keep production trust anchors empty until the owner-controlled release host, Ed25519 manifest key, and official Android signing identity are provisioned securely.
+4. Only after the device matrix and cross-platform CI pass, build the production-signed Release APK and verify its signer against the installed production app before any GitHub release publication.
