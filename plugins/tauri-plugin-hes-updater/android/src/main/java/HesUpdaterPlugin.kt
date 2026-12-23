@@ -131,7 +131,7 @@ class HesUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
             .build()
         WorkManager.getInstance(activity).enqueueUniquePeriodicWork(
             HesUpdaterBackgroundWorker.UNIQUE_WORK,
-            ExistingPeriodicWorkPolicy.KEEP,
+            ExistingPeriodicWorkPolicy.UPDATE,
             request
         )
     }
