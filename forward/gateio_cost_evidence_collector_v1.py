@@ -789,6 +789,19 @@ def audit_journal(root: Path = DEFAULT_ROOT) -> dict[str, Any]:
                     else:
                         if not target.is_file() or _sha256(target.read_bytes()) != raw_hash:
                             errors.append(f"LINE_{line_number}_RAW_HASH_MISMATCH")
+                regime_path = event.get("regime_source_report_path")
+                regime_hash = event.get("regime_source_report_sha256")
+                if bool(regime_path) != bool(regime_hash):
+                    errors.append(f"LINE_{line_number}_REGIME_REPORT_REFERENCE_INCOMPLETE")
+                elif regime_path:
+                    target = (root / regime_path).resolve()
+                    try:
+                        target.relative_to(root.resolve())
+                    except ValueError:
+                        errors.append(f"LINE_{line_number}_REGIME_REPORT_PATH_ESCAPES_ROOT")
+                    else:
+                        if not target.is_file() or _sha256(target.read_bytes()) != regime_hash:
+                            errors.append(f"LINE_{line_number}_REGIME_REPORT_HASH_MISMATCH")
                 previous = stored_hash
             except Exception:
                 errors.append(f"LINE_{line_number}_UNREADABLE")
