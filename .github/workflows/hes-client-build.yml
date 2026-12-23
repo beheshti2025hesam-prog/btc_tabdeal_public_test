@@ -48,7 +48,7 @@ jobs:
           toolchain: "1.100.1"
           components: rustfmt
       - name: Install Python test dependencies
-        run: python3 -m pip install --disable-pip-version-check -r requirements.txt pytest
+        run: python3 -m pip install --disable-pip-version-check -r requirements.txt pytest Pillow
       - name: Gateway security policy tests
         run: python3 -B -m unittest discover -s apps/hes-gateway -p 'test_*.py'
       - name: HES AI authentication and dashboard UI tests
@@ -130,6 +130,11 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - name: Install Android icon rendering dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y librsvg2-bin
+          python3 -m pip install --disable-pip-version-check Pillow
       - name: Install Android SDK and NDK
         run: |
           sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018"
@@ -148,6 +153,9 @@ jobs:
       - name: Generate application icons
         working-directory: apps/hes-client
         run: tauri icon assets/hes-app-icon.svg
+      - name: Generate safe-inset adaptive Android foreground
+        working-directory: apps/hes-client
+        run: python3 scripts/android_icon_foreground.py --source assets/hes-app-icon.svg --res src-tauri/gen/android/app/src/main/res
       - name: Verify branded Android launcher icons
         working-directory: apps/hes-client
         shell: bash
@@ -162,6 +170,18 @@ jobs:
               test -s "$FILE"
               test "$(stat -c '%Y' "$FILE")" -ge "$SOURCE_MTIME"
             done
+            python3 - "$RES/mipmap-$density/ic_launcher_foreground.png" <<'PY'
+          import sys
+          from PIL import Image
+          image = Image.open(sys.argv[1]).convert("RGBA")
+          alpha = image.getchannel("A")
+          bbox = alpha.getbbox()
+          assert bbox is not None, "empty adaptive foreground"
+          w, h = image.size
+          left, top, right, bottom = bbox
+          margin = min(left, top, w-right, h-bottom) / min(w, h)
+          assert margin >= 0.18, f"adaptive foreground unsafe inset: {bbox}, margin={margin:.3f}"
+          PY
           done
           MANIFEST="src-tauri/gen/android/app/src/main/AndroidManifest.xml"
           test -s "$MANIFEST"
