@@ -34,3 +34,16 @@ Normalized metadata can be attached to a preregistered AUTO_EXTERNAL hypothesis 
 This change enables and allowlists the two metadata providers in code. It does **not** make an external HTTP request or activate a network fetcher. A caller must still supply a bounded provider response and its retrieval timestamp, byte count and SHA-256. A separately reviewed retrieval worker is still required before automated discovery can run.
 
 No changes to the sealed 2025 dataset, Mother, Confirmation or Risk Gate. No merge, deploy, scheduled worker, Paper/Live activation or orders.
+
+
+## Integrity hardening follow-up — 2026-12-23
+
+A post-CI code review found two provenance-quality gaps and closed them in the research branch:
+
+- OpenAlex's CC0 evidence now points to its official data licensing/pricing statement rather than the generic homepage.
+- DOI URLs are normalized to canonical DOI identifiers and malformed DOI values are rejected.
+- The metadata freeze boundary revalidates the allowlisted source, provider identity, exact metadata field set, CC0 status, evidence URIs, canonical DOI, normalized metadata hash, response hash shape/size and retrieval timestamp. Tampered metadata/license/source is rejected before core intake.
+- The normalizer now receives the exact bounded response bytes and verifies byte length and SHA-256 against the supplied digest. OpenAlex field projection was narrowed to omit `primary_location`, avoiding incidental PDF/landing-page metadata.
+- The full repository regression workflow now has `workflow_dispatch` so this branch's new SDE tests can be run manually when connector-generated commits do not emit GitHub Actions events.
+
+New focused cases cover canonical DOI, tampered metadata/license/source, exact response-byte/hash binding and response-size mismatch. **These follow-up commits are newer than the last green CI HEAD and have not yet been executed by CI.** The previous green run (HEAD `8f70f9f`) therefore does not certify these later changes. Run the full-suite workflow on this branch before treating this hardening as accepted.
