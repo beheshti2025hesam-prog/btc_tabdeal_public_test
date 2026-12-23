@@ -483,6 +483,9 @@ def _attach_regime_source(
     if (cost_at - report_at).total_seconds() > 900:
         event["regime_source_status"] = "REGIME_REPORT_TOO_OLD"
         return event
+    if (cost_at - closed_at).total_seconds() > 900:
+        event["regime_source_status"] = "REGIME_SNAPSHOT_TOO_OLD"
+        return event
     if (
         report.get("source") != "gateio_public_spot"
         or report.get("symbol") != "BTC_USDT"
