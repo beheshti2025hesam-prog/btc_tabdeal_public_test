@@ -1,0 +1,59 @@
+{
+  "files": [
+    {
+      "path": "SDE_WAVE_02_INDEPENDENT_AUDIT_V1.json",
+      "sha256": "63044e540af400ed2e873540459a554c97feef970ebf2de60150e8660f37d3bf",
+      "size_bytes": 6773
+    },
+    {
+      "path": "SDE_WAVE_02_RESULTS_2021_2024_V2.json",
+      "sha256": "f334a03c2a8e874975ee97dd626b268fd4337168cd1b945874b296dacb4c9425",
+      "size_bytes": 38119
+    },
+    {
+      "path": "development_2021_2023__BEAR-VOLATILITY-01__journal_v2.jsonl",
+      "sha256": "4246ed08cac7ff6a1c4f436fdf2e887af582f87029b3c537abba665d3ad32e50",
+      "size_bytes": 7239045
+    },
+    {
+      "path": "development_2021_2023__BULL-VOLATILITY-01__journal_v2.jsonl",
+      "sha256": "d15f277a688a8c7abfc6a59beb92883615f48c3ff32c1961e469676cf5beefd0",
+      "size_bytes": 7212159
+    },
+    {
+      "path": "development_2021_2023__RANGE-VOLUME-PROFILE-01__journal_v2.jsonl",
+      "sha256": "22428fd358726d668f277d6cd254cc11aae0975895f057736203282076304c4a",
+      "size_bytes": 7706575
+    },
+    {
+      "path": "exploratory_2024__BEAR-VOLATILITY-01__journal_v2.jsonl",
+      "sha256": "3ac90c082c59522dc3bfcabb1a56e257425c7c9ba770822df99679b871842625",
+      "size_bytes": 2395300
+    },
+    {
+      "path": "exploratory_2024__BULL-VOLATILITY-01__journal_v2.jsonl",
+      "sha256": "e93b59936798ea2065f87d83b469c42bd53b584c4b6bdc7cfba9d70452d215c1",
+      "size_bytes": 2412529
+    },
+    {
+      "path": "exploratory_2024__RANGE-VOLUME-PROFILE-01__journal_v2.jsonl",
+      "sha256": "59e26ce16fc945e0ba00b137bce91bf565b4d1e6d81682f8cbf72c6a5eb2284a",
+      "size_bytes": 2483942
+    }
+  ],
+  "independent_audit_passed": true,
+  "regime_execution_order": [
+    "BULL-VOLATILITY-01",
+    "BEAR-VOLATILITY-01",
+    "RANGE-VOLUME-PROFILE-01"
+  ],
+  "rows_2021_2024": 8766,
+  "rows_2025_read": false,
+  "run_head_sha": "7bf92a37e52c97f6da49af07ea0b2692574fb3cf",
+  "schema": "hes.sde_wave02_evidence_manifest.v1",
+  "source_data_manifest_sha256": "62f9e8303f71f814913a32370be986692f0dc5cdadf8be24ea5b04c92f0ebfab",
+  "split_execution_order": [
+    "development_2021_2023",
+    "exploratory_2024"
+  ]
+}

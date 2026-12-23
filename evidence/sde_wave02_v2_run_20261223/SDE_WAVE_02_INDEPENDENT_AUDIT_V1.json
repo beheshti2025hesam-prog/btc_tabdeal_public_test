@@ -1,0 +1,208 @@
+{
+  "all_passed": true,
+  "failed_journals": {},
+  "journals": {
+    "development_2021_2023__BEAR-VOLATILITY-01__journal_v2.jsonl": {
+      "checks": {
+        "chronology_verified": true,
+        "completed_event_count_matches": true,
+        "completion_hash_anchor_matches": true,
+        "event_type_counts_match": true,
+        "hash_chain_valid": true,
+        "holdout_2025_sealed": true,
+        "regime_sequence_verified": true,
+        "run_completed": true
+      },
+      "completion_metadata": {
+        "global_run_sequence": 3,
+        "hypothesis_id": "BEAR-VOLATILITY-01",
+        "regime_execution_order": [
+          "BULL-VOLATILITY-01",
+          "BEAR-VOLATILITY-01",
+          "RANGE-VOLUME-PROFILE-01"
+        ],
+        "regime_execution_rank": 2,
+        "split": "development_2021_2023",
+        "split_execution_order": [
+          "development_2021_2023",
+          "exploratory_2024"
+        ],
+        "split_execution_rank": 1
+      },
+      "errors": [],
+      "events": 6601,
+      "final_event_sha256": "1ef015d1dc1f64cf4016ea2fb8294c8c47d82815a43fb47bffa03a73934cc227",
+      "market_events": 6600,
+      "passed": true
+    },
+    "development_2021_2023__BULL-VOLATILITY-01__journal_v2.jsonl": {
+      "checks": {
+        "chronology_verified": true,
+        "completed_event_count_matches": true,
+        "completion_hash_anchor_matches": true,
+        "event_type_counts_match": true,
+        "hash_chain_valid": true,
+        "holdout_2025_sealed": true,
+        "regime_sequence_verified": true,
+        "run_completed": true
+      },
+      "completion_metadata": {
+        "global_run_sequence": 1,
+        "hypothesis_id": "BULL-VOLATILITY-01",
+        "regime_execution_order": [
+          "BULL-VOLATILITY-01",
+          "BEAR-VOLATILITY-01",
+          "RANGE-VOLUME-PROFILE-01"
+        ],
+        "regime_execution_rank": 1,
+        "split": "development_2021_2023",
+        "split_execution_order": [
+          "development_2021_2023",
+          "exploratory_2024"
+        ],
+        "split_execution_rank": 1
+      },
+      "errors": [],
+      "events": 6593,
+      "final_event_sha256": "f76768ea4702fa771c76432746e333315a514bcf6d2bae9143fbbbd58a6aa0c8",
+      "market_events": 6592,
+      "passed": true
+    },
+    "development_2021_2023__RANGE-VOLUME-PROFILE-01__journal_v2.jsonl": {
+      "checks": {
+        "chronology_verified": true,
+        "completed_event_count_matches": true,
+        "completion_hash_anchor_matches": true,
+        "event_type_counts_match": true,
+        "hash_chain_valid": true,
+        "holdout_2025_sealed": true,
+        "regime_sequence_verified": true,
+        "run_completed": true
+      },
+      "completion_metadata": {
+        "global_run_sequence": 5,
+        "hypothesis_id": "RANGE-VOLUME-PROFILE-01",
+        "regime_execution_order": [
+          "BULL-VOLATILITY-01",
+          "BEAR-VOLATILITY-01",
+          "RANGE-VOLUME-PROFILE-01"
+        ],
+        "regime_execution_rank": 3,
+        "split": "development_2021_2023",
+        "split_execution_order": [
+          "development_2021_2023",
+          "exploratory_2024"
+        ],
+        "split_execution_rank": 1
+      },
+      "errors": [],
+      "events": 6726,
+      "final_event_sha256": "12fa8f21726a6d2d0700696514601614a280e1e940d1d241099ba0bd3904cdc1",
+      "market_events": 6725,
+      "passed": true
+    },
+    "exploratory_2024__BEAR-VOLATILITY-01__journal_v2.jsonl": {
+      "checks": {
+        "chronology_verified": true,
+        "completed_event_count_matches": true,
+        "completion_hash_anchor_matches": true,
+        "event_type_counts_match": true,
+        "hash_chain_valid": true,
+        "holdout_2025_sealed": true,
+        "regime_sequence_verified": true,
+        "run_completed": true
+      },
+      "completion_metadata": {
+        "global_run_sequence": 4,
+        "hypothesis_id": "BEAR-VOLATILITY-01",
+        "regime_execution_order": [
+          "BULL-VOLATILITY-01",
+          "BEAR-VOLATILITY-01",
+          "RANGE-VOLUME-PROFILE-01"
+        ],
+        "regime_execution_rank": 2,
+        "split": "exploratory_2024",
+        "split_execution_order": [
+          "development_2021_2023",
+          "exploratory_2024"
+        ],
+        "split_execution_rank": 2
+      },
+      "errors": [],
+      "events": 2203,
+      "final_event_sha256": "5bea38f11564ee32f5d788541de32db0daf0503c2b8c1a99efd46f477ae5ba80",
+      "market_events": 2202,
+      "passed": true
+    },
+    "exploratory_2024__BULL-VOLATILITY-01__journal_v2.jsonl": {
+      "checks": {
+        "chronology_verified": true,
+        "completed_event_count_matches": true,
+        "completion_hash_anchor_matches": true,
+        "event_type_counts_match": true,
+        "hash_chain_valid": true,
+        "holdout_2025_sealed": true,
+        "regime_sequence_verified": true,
+        "run_completed": true
+      },
+      "completion_metadata": {
+        "global_run_sequence": 2,
+        "hypothesis_id": "BULL-VOLATILITY-01",
+        "regime_execution_order": [
+          "BULL-VOLATILITY-01",
+          "BEAR-VOLATILITY-01",
+          "RANGE-VOLUME-PROFILE-01"
+        ],
+        "regime_execution_rank": 1,
+        "split": "exploratory_2024",
+        "split_execution_order": [
+          "development_2021_2023",
+          "exploratory_2024"
+        ],
+        "split_execution_rank": 2
+      },
+      "errors": [],
+      "events": 2208,
+      "final_event_sha256": "a6218bc457444f15dea3e81f53116888922da6868dd86d76f77e2b7c8c1c2b87",
+      "market_events": 2207,
+      "passed": true
+    },
+    "exploratory_2024__RANGE-VOLUME-PROFILE-01__journal_v2.jsonl": {
+      "checks": {
+        "chronology_verified": true,
+        "completed_event_count_matches": true,
+        "completion_hash_anchor_matches": true,
+        "event_type_counts_match": true,
+        "hash_chain_valid": true,
+        "holdout_2025_sealed": true,
+        "regime_sequence_verified": true,
+        "run_completed": true
+      },
+      "completion_metadata": {
+        "global_run_sequence": 6,
+        "hypothesis_id": "RANGE-VOLUME-PROFILE-01",
+        "regime_execution_order": [
+          "BULL-VOLATILITY-01",
+          "BEAR-VOLATILITY-01",
+          "RANGE-VOLUME-PROFILE-01"
+        ],
+        "regime_execution_rank": 3,
+        "split": "exploratory_2024",
+        "split_execution_order": [
+          "development_2021_2023",
+          "exploratory_2024"
+        ],
+        "split_execution_rank": 2
+      },
+      "errors": [],
+      "events": 2225,
+      "final_event_sha256": "6f8459193d0b8f6416141d218a08226ad1e8e07199c77849e4417ed82e8bebfc",
+      "market_events": 2224,
+      "passed": true
+    }
+  },
+  "journals_audited": 6,
+  "missing_journals": [],
+  "schema": "hes.sde_wave02_independent_audit.v1",
+  "unexpected_journals": []
+}
