@@ -24,12 +24,13 @@ android {
 }
 """
 
-    def test_injects_release_keystore_and_signing_config(self):
+    def test_injects_signing_into_existing_release_build_type(self):
         configured = configure_gradle(self.gradle)
         self.assertIn('create("release")', configured)
         self.assertIn('keyAlias = keystoreProperties["keyAlias"] as String', configured)
         self.assertIn('signingConfig = signingConfigs.getByName("release")', configured)
         self.assertIn("import java.util.Properties", configured)
+        self.assertEqual(configured.count('getByName("release")'), 1)
 
     def test_is_idempotent(self):
         once = configure_gradle(self.gradle)
