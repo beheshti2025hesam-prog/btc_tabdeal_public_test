@@ -16,6 +16,14 @@ class AndroidBrandingAndDashboardAssetRegressionTests(unittest.TestCase):
         self.assertEqual(image.get("width"), "300")
         self.assertEqual(image.get("height"), "300")
         self.assertEqual(image.get("clip-path"), "url(#icon-circle)")
+        from android_icon_foreground import foreground_svg
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            generated = ET.fromstring(foreground_svg(path))
+        self.assertEqual(generated.get("viewBox"), "0 0 512 512")
+        self.assertEqual(len([n for n in generated if n.tag.endswith("circle")]), 0)
+        foreground = next(n for n in generated if n.tag.endswith("image"))
+        self.assertEqual((foreground.get("x"), foreground.get("y"), foreground.get("width"), foreground.get("height")), ("106", "106", "300", "300"))
 
     def test_local_bootstrap_logo_is_packaged(self):
         html = (ROOT / "apps/hes-client/src/index.html").read_text(encoding="utf-8")
