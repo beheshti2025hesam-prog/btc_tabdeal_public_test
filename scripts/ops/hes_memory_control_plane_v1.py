@@ -185,6 +185,8 @@ def evaluate_delete(
         unknowns.append("SOURCE_ID_OR_DOMAIN_MISSING")
     if dependency_graph.get("status") != "PASS":
         unknowns.append("DEPENDENCY_GRAPH_NOT_PROVEN_COMPLETE")
+    if object_id not in dependency_graph.get("object_ids", []):
+        unknowns.append("OBJECT_NOT_IN_DEPENDENCY_CLOSURE")
     if dependency_graph.get("unknown_edges") or dependency_graph.get("cycle_nodes"):
         unknowns.append("DEPENDENCY_GRAPH_HAS_UNKNOWNS_OR_CYCLES")
     if retention_hold is True:
