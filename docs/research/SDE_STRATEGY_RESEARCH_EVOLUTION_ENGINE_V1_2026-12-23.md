@@ -17,7 +17,7 @@ Status: isolated research implementation on Draft PR; no merge/deploy/activation
 
 research/sde_strategy_research_cycle_v1.py provides unified MANUAL / AUTO_EXTERNAL / AUTO_MARKET / BLACKBOX_FEEDBACK intake, immutable preregistration and parent lineage, bounded Cartesian variants (maximum 256), process-locked append-only queue with idempotent enqueue and hash-chain verification, conservative evidence score and provenance-bound Blackbox research packet.
 
-It deliberately does not schedule a daemon, fetch external sources, run a replay itself, mark evidence as independently validated, or mutate Mother/Confirmation/Risk Gate. Existing shared replay runner remains the execution engine; adapter dispatch and durable runtime scheduling are a subsequent integration gate.
+Internal Blackbox discovery batches can be frozen and enqueued through the same contract; a bridge converts a preregistered intake into the canonical shared-replay hypothesis schema and rejects SDE identifiers outside the frozen Wave02 registry. This does not yet invoke the runner from the queue. It deliberately does not schedule a daemon, fetch external sources, mark evidence as independently validated, or mutate Mother/Confirmation/Risk Gate. Existing shared replay runner remains the execution engine; queue-to-runner dispatch, adapter parameter-consumption, external-source ingestion and durable runtime scheduling are subsequent integration gates.
 
 ## Safety and dataset policy
 
