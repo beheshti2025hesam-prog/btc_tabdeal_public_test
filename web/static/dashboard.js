@@ -410,7 +410,9 @@ refreshPrecisionEntry();setInterval(refreshPrecisionEntry,15000);
   SDE_REPLAY_FREE_SPACE_LOW:'Replay volume is below the 2 GiB free-space reserve.',
   SDE_REPLAY_OUTPUT_SCAN_INCOMPLETE:'Replay output scan is incomplete; displayed size is a lower bound.',
   SDE_QUEUE_TELEMETRY_UNAVAILABLE:'Configured queue path is unavailable; queue usage cannot be verified.',
-  SDE_REPLAY_TELEMETRY_UNAVAILABLE:'Configured replay path is unavailable; output usage cannot be verified.'
+  SDE_REPLAY_TELEMETRY_UNAVAILABLE:'Configured replay path is unavailable; output usage cannot be verified.',
+  HOST_FILESYSTEM_FREE_SPACE_LOW:'Host filesystem is below the 2 GiB critical free-space reserve.',
+  HOST_FILESYSTEM_TELEMETRY_UNAVAILABLE:'Host filesystem capacity could not be measured.'
  };
  let previous=null;
  async function refresh(){
