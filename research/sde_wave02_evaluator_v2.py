@@ -343,7 +343,7 @@ def main():
     "completed_at_utc":completed_at,"completed_market_event_count":len(market_events),
     "market_event_type_counts":dict(Counter(e["event_type"] for e in market_events)),
     "final_market_event_time":max((event_order_timestamp(e) for e in market_events),default=None),
-    **AUTH}
+    "rows_2025_read":False,**AUTH}
    all_events=market_events+[completion_event]
    if not verify_event_order(all_events): raise RuntimeError("EVENT_ORDER_OR_RUN_COMPLETION_INVALID")
    ledger=out/f"{split}__{hid}__journal_v2.jsonl"
