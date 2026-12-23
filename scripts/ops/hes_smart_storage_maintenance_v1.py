@@ -96,6 +96,25 @@ def temp_review_summary(idlm_report: dict, limit: int = 20) -> dict:
     }
 
 
+def storage_guard_summary(result) -> dict:
+    return {
+        "status": "PASS" if result.returncode == 0 else "BLOCKED",
+        "returncode": int(result.returncode),
+        "stdout": result.stdout[-4000:],
+        "stderr": result.stderr[-4000:],
+    }
+
+
+def persist_maintenance_report(out: pathlib.Path, stamp: str, result: dict) -> pathlib.Path:
+    """Atomically persist the maintenance result before returning a blocked exit code."""
+    report_path = out / f"hes-storage-maintenance-{stamp}.json"
+    temporary_path = report_path.with_suffix(".tmp")
+    temporary_path.write_text(json.dumps(result, indent=2) + "\n")
+    os.chmod(temporary_path, 0o640)
+    temporary_path.replace(report_path)
+    return report_path
+
+
 def main():
     now=dt.datetime.now(dt.timezone.utc)
     stamp=now.strftime('%Y-%m-%dT%H%M%SZ')
@@ -128,17 +147,12 @@ def main():
             'journal_vacuum_returncode':journal.returncode,
             'filesystem_resize_preflight':resize_preflight,
             'temp_review':temp_review_summary(json.loads(idlm.read_text())),
-            'storage_guard':{'status':'PASS' if storage_guard.returncode==0 else 'BLOCKED',
-                             'returncode':storage_guard.returncode,
-                             'stdout':storage_guard.stdout[-4000:],
-                             'stderr':storage_guard.stderr[-4000:]},
+            'storage_guard':storage_guard_summary(storage_guard),
             'policy':{'target_gb':5,'filesystem_target_gb':40,'minimum_free_after_resize_gb':10,
                       'unknown_paths':'KEEP','release_worktree_data_evidence_backup_model_cleanup':'NOT_AUTOMATED',
                       'restic_prune':'NOT_AUTOMATED','full_restore_gate_required_for_backup_retention':True,
                       'filesystem_resize_authorized':False,'automatic_project_data_cleanup_authorized':False}}
-    rp=out/f'hes-storage-maintenance-{stamp}.json'
-    tmp=rp.with_suffix('.tmp')
-    tmp.write_text(json.dumps(result,indent=2)+'\n'); os.chmod(tmp,0o640); tmp.replace(rp)
+    rp=persist_maintenance_report(out,stamp,result)
     d=json.loads(storage.read_text()); b=d['storage_budget']
     print(f"HES_STORAGE_MAINTENANCE_REPORT_WRITTEN report={rp} target_gb=5 complete_footprint_gb={b.get('total_local_hes_gb')} over_target_bytes={b.get('over_target_bytes')} resize={resize_preflight['status']} guard={'PASS' if storage_guard.returncode==0 else 'BLOCKED'} cleanup_authorized=0")
     return 0 if storage_guard.returncode==0 else 2
