@@ -1,7 +1,7 @@
 # HES Android Release Signing and One-Time Migration v1
 
 Date: 2026-12-23  
-Status: signing identity generated; protected CI release workflow added; owner-side GitHub secret provisioning and final device acceptance remain open.
+Status: permanent signing identity generated and locally verified on 2026-12-23; encrypted private bundle prepared; owner-side GitHub secret provisioning and final device acceptance remain open.
 
 ## Why a one-time migration is required
 
@@ -16,7 +16,7 @@ A new permanent Android Release keystore has been generated outside the reposito
 - Keystore alias: \`hes-release\`
 - Key algorithm: RSA 3072
 - Validity: 10,000 days
-- Certificate SHA-256: \`9986a2ece5e414dd904ad4d5c35915ed86662bb772fae0d08e4416850129294c\`
+- Certificate SHA-256: \`4b48a1ec9cd116292a62c381ea8b868adc4caf6d371e9e793bcac64de378ae5d\`
 - Keystore and passwords are supplied separately in the private signing bundle; never commit them or paste them into issues, pull requests, chat, logs, or repository files.
 - Keep at least two secure backups of the private keystore. Loss of this key prevents future in-place updates signed with this identity.
 
