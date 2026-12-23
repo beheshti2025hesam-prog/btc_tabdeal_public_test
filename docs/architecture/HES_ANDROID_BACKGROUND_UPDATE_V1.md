@@ -1,6 +1,6 @@
 # HES Android Background Update Contract v1
 
-Status: implementation required; this document is an acceptance contract, not evidence that updates are implemented.
+Status: implementation in progress; native startup-check, verified-download, and explicit Android installer handoff are implemented. Production update-channel acceptance remains blocked by intentionally empty trust anchors and outstanding release/device gates.
 
 ## Goal
 
@@ -9,7 +9,7 @@ The Android ARM64 client must discover and download approved HES APK updates in 
 ## Platform decision
 
 - Do not use `tauri-plugin-updater` for Android. The official Tauri updater plugin does not support Android installation.
-- Use an Android-native background download mechanism (prefer Android DownloadManager or WorkManager, selected after a small device-tested spike).
+- Use Android `DownloadManager` for APK transfer, WorkManager for independent periodic checks, and Android `PackageInstaller` for the user-confirmed in-place update handoff.
 - Use Android's package installer intent for the final install step. Do not claim or attempt silent self-installation on ordinary unmanaged devices.
 - Desktop updater behavior, if added later, must be independently configured and must not be presented as Android support.
 
@@ -48,7 +48,7 @@ The Android ARM64 client must discover and download approved HES APK updates in 
 
 ## Existing HES boundaries
 
-- PR #663 remains open and Draft; no merge.
+- PR #742 remains open and Draft; no merge.
 - Preserve the current dashboard appearance and all existing client security boundaries.
 - Do not change VPS services, Tailscale Serve/Funnel state, gateway deployment, trading processes, order routes, Risk Gate, or live trading.
 - A successful CI build is not equivalent to real-device acceptance.
@@ -71,16 +71,114 @@ The `hes-updater` configuration currently contains empty values for `releaseHost
 
 The local bootstrap now checks the pinned release manifest on Android startup before auto-connecting; it pauses auto-navigation when a verified APK is ready and presents an explicit Install action. The app depends on the standalone plugin crate, so updater logic and its permissions are not embedded into the client shell. Manifest retrieval uses the fixed path `/android/stable/manifest.json`, HTTPS only, no redirects, bounded timeouts, and a 256 KiB response limit. The current native download is resumed/status-checked on later launches.
 
-Still incomplete: periodic scheduled checks independent of app launch, production release publishing, permanent signing-key setup, CI/device test evidence, and a real-device upgrade test. The three trust anchors remain intentionally empty, so the update channel is disabled until owner-controlled release infrastructure and keys are provisioned. Do not describe the updater as production-ready. Next gates: complete CI build/test, provision the owner-controlled public trust anchors, then test upgrade/cancel/failure/data-preservation on a physical ARM64 device. No merge, VPS deployment, or trading/order changes are part of this work.
+A WorkManager periodic worker is now implemented: it schedules a unique 12-hour network-connected check, persists across app process restarts/reboots through WorkManager, fetches the fixed HTTPS manifest, verifies the Ed25519 signature using the configured pinned public key, validates package/ABI/versionCode/URL/digest metadata and installed signer, then queues the APK with Android DownloadManager. The cadence is best-effort under Android battery and background-execution policies, not an exact timer. The worker is scheduled only when all three trust anchors are configured; empty or invalid configuration remains fail-closed. A verified download is still offered for explicit installation only after the app's native integrity checks; no silent install is attempted.
+
+Still incomplete: production release publishing, permanent signing-key setup, Android device verification of periodic execution while the app is force-stopped/dozing, and automated tests of WorkManager timing/reboot behavior. The three trust anchors remain intentionally empty, so the update channel is disabled until owner-controlled release infrastructure and keys are provisioned. The 2026-12-23 CI run passed the Android, Rust, macOS, and Windows jobs. The owner reports testing the app on a personal physical Android phone; the exact device/build identity and individual test cases/results have not yet been recorded, so this is preliminary device-test evidence and does not close the full acceptance matrix. Next gates: capture the exact tested APK identity and device results, resolve/verify the live chart-loading issue, implement independent periodic scheduling with tests, and provision owner-controlled release trust anchors. No merge, VPS deployment, production release, or trading/order changes are part of this work.
 
 ## Ed25519 manifest-authentication implementation boundary
 
-The Rust client now has a pure verification primitive for a `SignedUpdateManifest` envelope:
+The Rust client has a pure verification primitive for a `SignedUpdateManifest` envelope:
 - `manifest` contains the typed update metadata.
 - `signature_hex` is an Ed25519 signature encoded as 128 hexadecimal characters.
 - The signature covers the deterministic `serde_json` serialization of the typed `UpdateManifest` struct (field order is the Rust struct declaration order).
 - Verification uses a 32-byte public key supplied by the caller; the key must be pinned in reviewed application configuration and must never be accepted from the downloaded envelope.
-- The Rust envelope keeps its manifest and signature fields private. Its `verify(trusted_public_key)` method returns the typed manifest only after strict signature verification succeeds; callers cannot extract the metadata through the public API first.
-- The signed metadata must be verified before validating or acting on its version, URL, or SHA-256 fields.
+- The Rust envelope keeps its manifest and signature fields private. Its `verify(trusted_public_key)` method returns the typed manifest only after strict signature verification succeeds.
+- The current Android check path fetches the manifest envelope through the native Kotlin HTTPS command, then verifies it in Rust before acting on version, URL, or digest fields.
 
-This is a tested cryptographic primitive, not yet a complete update channel. The production public key and release origin are intentionally unset pending owner-controlled key generation and release infrastructure. No private key belongs in Git, CI logs, or APK contents. The Android app does not yet fetch this envelope, schedule downloads, verify the installed APK signing certificate, or hand off installation to Android.
+## Implementation status clarification — 2026-12-23
+
+This section supersedes any older wording in this document that says the Android app does not yet fetch the manifest, verify the APK signer, or hand off installation. Those statements are stale relative to the implementation checkpoint above.
+
+Verified from the current source:
+- Android startup invokes the Rust `check_for_update` command.
+- Kotlin fetches the fixed HTTPS manifest path with redirects disabled and bounded time/size limits.
+- Rust verifies the Ed25519 signature and validates package, ABI, version, HTTPS host, and release metadata before passing a download request to Kotlin.
+- Kotlin uses Android `DownloadManager`, persists download state, and re-checks completed APK digest, package identity, version, ARM64 contents, and signing-certificate fingerprint.
+- The explicit Install action re-verifies the APK and opens Android `PackageInstaller`; Android retains final user confirmation.
+- The five-second JavaScript timer only polls the status of an active download while the bootstrap UI is open. Independent scheduled checks are performed by the native WorkManager periodic worker (12-hour best-effort interval), not by the JavaScript timer.
+- The release host, Ed25519 public key, and trusted release signer are intentionally unconfigured. Therefore the production update channel correctly fails closed.
+
+The current CI workflow builds an ARM64 Debug APK and runs Rust/unit and source-level checks; it does not run Android emulator integration tests or produce a production-signed Release APK. CI success and the owner's preliminary phone test must not be represented as full release acceptance.
+
+
+## Background APK verification — 2026-12-23
+
+A follow-up implementation now closes the gap where a WorkManager-triggered DownloadManager transfer could finish while the app UI was closed without the APK being integrity-checked until a later launch:
+
+- The periodic worker persists the configured trusted signer fingerprint with the expected version, versionCode, SHA-256 and app-private APK path.
+- A manifest-registered, non-exported receiver listens for DownloadManager completion and queues a unique one-time WorkManager verification task for the matching recorded download ID.
+- The verification worker checks DownloadManager success, file existence, SHA-256, APK package ID, versionName, versionCode, ARM64-only native library contents, and APK signing certificate against both the configured pinned fingerprint and the installed app signer.
+- The worker writes `verified` only after every check passes; security failures are recorded as `verification_failed`. Transient failures are retried.
+- This worker does not invoke PackageInstaller and cannot silently install. The user must still open the app and explicitly request installation; Android retains its confirmation step.
+- This background path is intended for the periodic WorkManager download, where the trusted signer is persisted by the background worker. Existing foreground update flow retains its own completion verification path.
+
+CI run 51324757677 completed successfully across Android, Rust, macOS and Windows before this follow-up change. A new CI run is required to validate this implementation. The APK artifact from that earlier successful run is a Debug build and is not evidence that the new verifier compiles. Physical-device testing remains mandatory, especially with the app UI closed and across reboot/doze/force-stop behavior.
+
+
+## Owner requirement — upgrade in place, never routine reinstall (2026-12-23)
+
+The owner has installed the current Android build and reports that it works correctly. From this point forward, the default delivery method for every HES Android change is an in-place application update over the already-installed app. Do not ask the owner to uninstall the current app, clear its data, or manually reinstall each new APK as a routine development workflow.
+
+Mandatory compatibility rules:
+- Keep the application ID `com.hes.tradeagent` stable.
+- Keep the Android release signing identity stable across all update releases. A signer mismatch must block the update; never work around it by uninstalling the installed app.
+- Increase `versionCode` for every distributable update; never ship a lower/equal versionCode as an update.
+- Use Android PackageInstaller to replace the existing package in place after explicit user confirmation. Do not implement an uninstall-then-install sequence.
+- Preserve app-private data, user settings, local state, and credentials during successful upgrades. Do not clear app data as part of update preparation or failure recovery.
+- If an update cannot be applied in place because package identity, signer, version, or integrity checks fail, keep the current working installation untouched and report the exact blocker. Request a reinstall only if a genuine platform-level recovery is unavoidable, explain the data impact, and obtain the owner's explicit approval first.
+- Every release candidate must include an upgrade-over-existing-install test and a post-upgrade data/settings-preservation check. A clean install test alone is insufficient.
+
+This is a product-level acceptance requirement, not permission to weaken signature, integrity, Android confirmation, or release-key protections. The current trust anchors remain intentionally empty, so this policy does not enable the production update channel until the owner-controlled release identity and manifest key are provisioned.
+
+
+## Installed APK signing identity audit — 2026-12-23
+
+The owner downloaded and installed the ARM64 Debug APK from workflow run `51332588889` and reports that the app works correctly.
+
+The downloaded artifact was independently inspected:
+- APK SHA-256: `5eaff24f6d49113907c90ee1890a323553bf897a4b502bbe12dbcf87f9d2d32b`
+- APK signing-certificate SHA-256: `2e63dca618a47e6b9136206643c79362dae19383ba09859bafb288988281a043`
+- Build type: Debug.
+
+A previously produced CI Debug APK had signing-certificate SHA-256 `aa6d16b58f88259643335e7b107036d349f7b6a25f3420102fe90ea4ae92d8fc`, which is different. The current workflow creates a Debug APK on a hosted CI runner and does not configure a persistent, owner-controlled signing keystore. Therefore Debug APK signing identity is not established as stable across CI runs.
+
+Android requires an update APK to be signed by the installed app's signing identity (or a valid signing-key rotation lineage). A different signer cannot be used for an in-place update. The private key corresponding to the installed Debug certificate is not present in the APK artifact; do not assume it can be recovered from the certificate fingerprint.
+
+**Hard release blocker:** do not give the owner another APK to install or claim that in-place upgrade is ready until a signing-continuity solution is proven against the currently installed package. Do not silently switch to a new Release key, do not advise uninstalling, and do not weaken signer verification. Investigate whether the original signing keystore can be securely recovered from the original build environment or an owner-controlled backup. If it cannot, explain the unavoidable one-time migration options and obtain explicit owner approval before any action that could replace the installed app or affect its data.
+
+Before any future update candidate is offered, CI must:
+1. Sign it with the exact installed certificate identity (or a verified Android-supported rotation lineage).
+2. Assert the resulting certificate fingerprint equals the recorded installed fingerprint.
+3. Assert package ID is unchanged and versionCode is strictly greater.
+4. Run an upgrade-over-existing-install test and verify app data/settings survive.
+5. Keep the existing installation untouched if any check fails.
+
+
+### Signing-key recovery investigation — 2026-12-23
+
+A read-only recovery audit was completed after the owner confirmed installation of the Debug APK from run `51332588889`:
+- The APK artifact contains only `universal/debug/app-universal-debug.apk`; no keystore or signing-key file is included.
+- The repository's current Actions artifact inventory contains four Android APK artifacts (runs `51332588889`, `51326267886`, `51324757677`, and `51324749594`); no artifact is named or sized as a keystore/signing-key backup.
+- Repository code search for `debug.keystore`, `keystore`, and `storeFile` returned no matching tracked source/configuration.
+- The Android CI job runs on GitHub-hosted `ubuntu-24.04`, initializes a generated Android project, and invokes a Debug build without configuring a persistent signing keystore. The generated default Debug signing key is therefore runner-local and is not preserved by the workflow.
+- No GitHub secrets or private-key values were accessed or requested during this audit.
+
+**Conclusion:** the private key for the currently installed Debug APK cannot be recovered from the APK certificate, the published workflow artifacts, or tracked repository contents examined here. Do not generate a different key and represent it as an in-place update. Do not ask the owner to uninstall the working app without first presenting the unavoidable consequences and receiving explicit approval.
+
+Next safe path:
+1. Preserve the current app untouched.
+2. Establish an owner-controlled permanent Release signing key in a secure local/managed keystore and protected CI secret flow; never transmit the private key through chat or commit it.
+3. Build and verify a stable signed Release channel for future installs and updates.
+4. Separately prepare a carefully reviewed one-time migration plan for the already-installed Debug-signed app. The plan must first establish whether all user data can be exported/restored safely; if not, do not proceed.
+5. Obtain explicit owner approval before any migration that requires uninstalling/replacing the installed Debug-signed package. After migration, all subsequent versions must update in place with the permanent signer.
+
+
+### Installed client data inventory for any future migration — 2026-12-23
+
+A read-only source audit of `apps/hes-client/src/main.js` found only two client-side WebView localStorage keys:
+- `hes.client.server-origin`: the approved HES server origin entered by the owner.
+- `hes.client.language`: the selected UI language.
+
+The audited client bootstrap explicitly tells users not to enter passwords, access tokens, Tailscale keys, SSH keys, or exchange keys into the app. No use of `sessionStorage`, IndexedDB, or cookies was found in this bootstrap file. This is a limited source audit, not proof that no other native/plugin component stores data.
+
+For a possible one-time signer migration, preserve these two preferences where practical, and allow the server origin to be re-entered if a safe export/restore path cannot be established. Do not promise full app-data migration until the actual installed device's app data and Android backup behavior are tested. Do not request or copy credentials as part of this migration.

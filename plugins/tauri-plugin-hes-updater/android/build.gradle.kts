@@ -29,6 +29,8 @@ kotlin {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.9.0")
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
+    implementation("net.i2p.crypto:eddsa:0.3.0")
     implementation(project(":tauri-android"))
     testImplementation("junit:junit:4.13.2")
 }
