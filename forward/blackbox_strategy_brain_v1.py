@@ -11,6 +11,7 @@ import hashlib
 import json
 from pathlib import Path
 from typing import Any
+from .sde_blackbox_experience_bridge_v1 import summarize_persisted_sde_research_memory
 from .blackbox_experience_memory_v1 import (collect_canonical_experiences,
     discover_canonical_shadow_hypotheses, build_strategy_family_competition_readiness)
 
@@ -99,6 +100,7 @@ def assess_blackbox_readiness(
         reasons.append("MOVEMENT_MODEL_WALK_FORWARD_EDGE_NOT_ESTABLISHED")
 
     experience_events, experience_sources = collect_canonical_experiences(root)
+    sde_research_memory = summarize_persisted_sde_research_memory(root)
     discovered_hypotheses = discover_canonical_shadow_hypotheses(root)
     family_competition = build_strategy_family_competition_readiness(root,
         blackbox_hypothesis_count=len(discovered_hypotheses))
@@ -112,6 +114,7 @@ def assess_blackbox_readiness(
                                    for kind in ("TRADE_OUTCOME", "NO_TRADE_COUNTERFACTUAL", "REJECTED_PROPOSAL", "MARKET_CONTEXT", "FAMILY_RESEARCH")},
         "source_counts": experience_sources,
         "append_only_persistence_enabled": False,
+        "sde_historical_research_intake": sde_research_memory,
         "discovered_hypothesis_candidates": len(discovered_hypotheses),
         "hypothesis_candidates_are_research_only": True,
         "hypothesis_candidates_used_for_training": False,
