@@ -130,7 +130,7 @@ def download_gateio_orderbook_archive(
         raise CostEvidenceError("ORDERBOOK_ARCHIVE_URL_NOT_ALLOWLISTED")
     parsed = urlparse(url)
     match = re.fullmatch(
-        r"/spot/orderbooks/(\\d{6})/BTC_USDT-(\\d{10})\\.csv\\.gz",
+        r"/spot/orderbooks/(\d{6})/BTC_USDT-(\d{10})\.csv\.gz",
         parsed.path,
     )
     if parsed.scheme != "https" or parsed.netloc != "download.gatedata.org" or match is None:
