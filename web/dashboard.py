@@ -545,6 +545,7 @@ def build_storage_health_payload() -> dict[str, Any]:
                 payload["alerts"].append("SDE_QUEUE_INVALID_EVENTS")
         except OSError:
             payload["queue"] = {"status": "UNAVAILABLE"}
+            payload["alerts"].append("SDE_QUEUE_TELEMETRY_UNAVAILABLE")
 
     output_raw = os.environ.get("HES_SDE_REPLAY_OUTPUT_ROOT", "").strip()
     if not output_raw:
@@ -570,6 +571,7 @@ def build_storage_health_payload() -> dict[str, Any]:
                 payload["alerts"].append("SDE_REPLAY_OUTPUT_SCAN_INCOMPLETE")
         except OSError:
             payload["replay_output"] = {"status": "UNAVAILABLE"}
+            payload["alerts"].append("SDE_REPLAY_TELEMETRY_UNAVAILABLE")
 
     return payload
 
