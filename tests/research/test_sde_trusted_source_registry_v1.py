@@ -61,6 +61,17 @@ def test_canonical_url_normalizes_host_and_query_and_rejects_non_https():
         canonicalize_source_url("http://research.example/papers/a")
 
 
+@pytest.mark.parametrize("url,reason", [
+    ("https://127.0.0.1/papers/x", "HOST_NOT_PUBLIC"),
+    ("https://localhost/papers/x", "HOST_NOT_PUBLIC"),
+    ("https://research.example/papers/x?access_token=secret", "SENSITIVE_QUERY"),
+    ("https://research.example/papers/%2e%2e/private", "PATH_INVALID"),
+])
+def test_url_canonicalizer_rejects_private_hosts_secrets_and_encoded_traversal(url, reason):
+    with pytest.raises(ValueError, match=reason):
+        canonicalize_source_url(url)
+
+
 def test_valid_source_returns_compact_hash_bound_provenance():
     result = validate_external_source_item(REGISTRY, item(), now_utc=NOW)
     provenance = result["source_provenance"]
