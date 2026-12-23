@@ -66,3 +66,11 @@
 
 - Current exact-head verification is complete. Subsequent commits on this branch after `53e6fdfb76bfa3078db569a88a2b6a8ef387bb3b` changed documentation only; no implementation or test source changed after the full regression.
 - One-off read-only Tabdeal FAPI public-depth probe (2026-12-23 20:47 UTC) confirmed endpoint access without credentials. For 100/500/1,000 USDT quote notionals, observed spread was 0.1691 bps and depth-walk slippage was approximately 0.0845 bps per side. The existing 11 bps/side fee stress remains unverified; this single snapshot is not a historical distribution or verified execution cost and was not persisted as a production evidence record.
+
+
+## Tabdeal private-account boundary — still blocked
+
+- Only public, unauthenticated, non-mutating Tabdeal depth was probed.
+- Signed private FAPI reads (`userTrades`, `income`, account, balance, positions and force orders) remain `BLOCKED_FAIL_CLOSED`. No explicit user authorization for those private endpoints or for deploying/activating the one-shot systemd snapshot service is recorded.
+- Do not run `scripts/run_tabdeal_private_readonly_snapshot_v1.py` or `hes-tabdeal-private-readonly-snapshot.service`. The existing code is not deployed or activated by this work.
+- Account-specific realized fee/funding evidence therefore remains unavailable until the user supplies a masked export or explicitly authorizes a narrowly scoped private read. No credential was read, copied, printed or used.
