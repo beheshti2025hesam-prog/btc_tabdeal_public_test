@@ -104,59 +104,115 @@ def test_invalid_discovery_batch_does_not_partially_enqueue(tmp_path):
     assert queue.read() == []
 
 
-def test_queue_dispatches_to_real_shared_replay_and_resumes_idempotently(tmp_path, monkeypatch):
-    import research.sde_strategy_research_cycle_v1 as sde_cycle
-    from pathlib import Path
-    checked_disk_paths = []
-    real_available_disk_bytes = sde_cycle._available_disk_bytes
-
-    def track_disk_path(path):
-        checked_disk_paths.append(Path(path))
-        return real_available_disk_bytes(path)
-
-    monkeypatch.setattr(sde_cycle, "_available_disk_bytes", track_disk_path)
+def _valid_sde_dataset():
     from research.historical_hypothesis_replay_v1 import ChronologicalSplit, DatasetManifest
-    queue = HashChainQueue(tmp_path / "dispatch.jsonl")
-    record = {
-        "hypothesis_id": "BB-RANGE-QUEUE-1", "intake_source": "MANUAL",
-        "adapter_id": "blackbox_range_v2",
-        "definition": {"family_id": "range_mean_reversion", "regime": "RANGE",
-                       "feature": "choppiness_14", "operator": "gte", "value": 0.3},
-        "source_hashes": {"dataset": "a" * 64},
-    }
-    hypothesis = freeze_intake(record)
-    enqueue_hypothesis(queue, hypothesis)
-    rows = [{"open_time": i * 3600, "closed": True} for i in range(3)]
+    start = 1_609_459_200
+    rows = [{"open_time": start + i * 14_400, "timestamp": start + i * 14_400, "closed": True} for i in range(4)]
     manifest = DatasetManifest(
-        schema="hes_historical_dataset_manifest_v1", dataset_id="tiny-test",
-        venue="fixture", market="SPOT", symbol="BTC_TEST", timeframe="1h",
-        timeframe_seconds=3600, access_class="DEVELOPMENT",
-        first_open_time=0, last_open_time=7200, row_count=3, closed_rows=3,
+        schema="hes_historical_dataset_manifest_v1", dataset_id="tiny-sde-4h",
+        venue="gateio", market="SPOT", symbol="BTC_USDT", timeframe="4h",
+        timeframe_seconds=14_400, access_class="DEVELOPMENT",
+        first_open_time=start, last_open_time=start + 43_200, row_count=4, closed_rows=4,
         duplicate_count=0, gap_count=0, invalid_ohlcv_count=0,
         authorized_prefix_rows_only=True, source_prefix_sha256="b" * 64,
         manifest_sha256="c" * 64,
     )
-    split = ChronologicalSplit("development", 0, 10800, "DEVELOPMENT", 0)
+    split = ChronologicalSplit("development", start, start + 57_600, "DEVELOPMENT", 0)
+    return rows, manifest, split
 
-    def adapter(selected, frozen, current_split):
-        return [{"event_type": "NO_TRADE", "event_time": row["open_time"],
-                 "reason_code": "FIXTURE_NO_SIGNAL"} for row in selected]
 
+def test_queue_dispatches_sde_journal_to_blackbox_and_resumes_idempotently(tmp_path, monkeypatch):
+    import hashlib
+    import research.sde_journal_replay_run_v1 as journal_runner
+    from pathlib import Path
+
+    checked_disk_paths = []
+    import research.sde_strategy_research_cycle_v1 as sde_cycle
+    real_available_disk_bytes = sde_cycle._available_disk_bytes
+    def track_disk_path(path):
+        checked_disk_paths.append(Path(path))
+        return real_available_disk_bytes(path)
+    monkeypatch.setattr(sde_cycle, "_available_disk_bytes", track_disk_path)
+
+    def fake_journal_run(**kwargs):
+        path = Path(kwargs["output_path"])
+        path.parent.mkdir(parents=True, exist_ok=True)
+        data = b"immutable-fixture-journal-v1"
+        if path.exists():
+            assert path.read_bytes() == data
+            idempotent = True
+        else:
+            path.write_bytes(data)
+            idempotent = False
+        return {
+            "run_id": kwargs["run_id"], "journal_path": str(path),
+            "journal_sha256": hashlib.sha256(data).hexdigest(),
+            "journal_bytes": len(data), "record_count": 3,
+            "selection_manifest_sha256": "d" * 64,
+            "adapter_event_count": 4,
+            "summary": {"selected_decisions": 2, "no_trade": 1, "rejected": 0,
+                        "entered": 1, "resolved": 1, "censored": 0},
+            "validation": {"valid": True}, "idempotent_replay": idempotent,
+        }
+    monkeypatch.setattr(journal_runner, "run_sde_wave02_journal_replay_v1", fake_journal_run)
+
+    queue = HashChainQueue(tmp_path / "dispatch.jsonl", minimum_free_bytes=0)
+    record = {**BASE, "hypothesis_id": "SDE-JOURNAL-QUEUE-1",
+              "definition": {"sde_hypothesis_id": "BULL-VOLATILITY-01"}}
+    hypothesis = freeze_intake(record)
+    enqueue_hypothesis(queue, hypothesis)
+    rows, manifest, split = _valid_sde_dataset()
     output_dir = tmp_path / "runs"
-    output_dir.mkdir()
-    first = run_queued_hypotheses(queue, rows=rows, manifest=manifest, splits=[split],
-        adapters={"blackbox_range_v2": adapter}, output_dir=output_dir)
+    memory_path = tmp_path / "data" / "forward" / "blackbox_experience_memory_v1.jsonl"
+
+    first = run_queued_hypotheses(
+        queue, rows=rows, manifest=manifest, splits=[split], adapters={},
+        output_dir=output_dir, minimum_free_bytes=0,
+        blackbox_memory_path=memory_path, repository_root=tmp_path,
+        confirm_research_only=True,
+    )
     assert output_dir in checked_disk_paths
     assert len(first) == 1
     assert first[0]["evidence_class"] == "HISTORICAL_RESEARCH_SIMULATION"
     assert first[0]["performance_eligible"] is False
+    assert first[0]["blackbox_memory_append"]["appended"] == 1
     assert [row["event_type"] for row in queue.read()] == [
-        "HYPOTHESIS_ENQUEUED", "REPLAY_STARTED", "REPLAY_COMPLETED"]
-    second = run_queued_hypotheses(queue, rows=rows, manifest=manifest, splits=[split],
-        adapters={"blackbox_range_v2": adapter}, output_dir=output_dir)
+        "HYPOTHESIS_ENQUEUED", "JOURNAL_REPLAY_STARTED", "JOURNAL_REPLAY_COMPLETED"]
+
+    second = run_queued_hypotheses(
+        queue, rows=rows, manifest=manifest, splits=[split], adapters={},
+        output_dir=output_dir, minimum_free_bytes=0,
+        blackbox_memory_path=memory_path, repository_root=tmp_path,
+        confirm_research_only=True,
+    )
     assert second == []
+    from forward.blackbox_experience_memory_v1 import read_jsonl_records
+    memory = read_jsonl_records(memory_path)
+    assert len(memory) == 1
+    assert memory[0]["research_origin"] == "SDE_STRATEGY_RESEARCH_EVOLUTION_V1"
+    assert memory[0]["training_eligible"] is False
     assert len(queue.read()) == 3
 
+
+def test_queue_blocks_range_until_a_canonical_journal_runner_exists(tmp_path):
+    queue = HashChainQueue(tmp_path / "range-blocked.jsonl", minimum_free_bytes=0)
+    record = {**BASE, "hypothesis_id": "BB-RANGE-QUEUE-1", "adapter_id": "blackbox_range_v2",
+              "definition": {"family_id": "range_mean_reversion", "regime": "RANGE",
+                             "feature": "choppiness_14", "operator": "gte", "value": 0.3}}
+    enqueue_hypothesis(queue, freeze_intake(record))
+    rows, manifest, split = _valid_sde_dataset()
+    memory_path = tmp_path / "data" / "forward" / "blackbox_experience_memory_v1.jsonl"
+    result = run_queued_hypotheses(
+        queue, rows=rows, manifest=manifest, splits=[split], adapters={},
+        output_dir=tmp_path / "runs", minimum_free_bytes=0,
+        blackbox_memory_path=memory_path, repository_root=tmp_path,
+        confirm_research_only=True,
+    )
+    assert result == []
+    events = queue.read()
+    assert [row["event_type"] for row in events] == ["HYPOTHESIS_ENQUEUED", "HYPOTHESIS_BLOCKED"]
+    assert events[-1]["payload"]["reason_code"] == "SDE_QUEUE_JOURNAL_RUNNER_UNAVAILABLE"
+    assert not memory_path.exists()
 
 def test_queue_storage_limits_fail_closed_without_pruning(tmp_path):
     path = tmp_path / "bounded.jsonl"
@@ -187,53 +243,120 @@ def test_queue_rejects_when_free_space_reserve_is_reached(tmp_path):
     assert queue.read() == []
 
 
-def test_replay_output_budget_blocks_additional_runs(tmp_path):
+def test_replay_output_budget_blocks_before_starting_the_next_split(tmp_path):
     queue = HashChainQueue(tmp_path / "output-budget.jsonl", minimum_free_bytes=0)
-    hypothesis = freeze_intake({**BASE, "adapter_id": "blackbox_range_v2",
-        "definition": {"family_id": "range_mean_reversion", "regime": "RANGE",
-                       "feature": "choppiness_14", "operator": "gte", "value": 0.3}})
+    hypothesis = freeze_intake({**BASE, "hypothesis_id": "SDE-OUTPUT-BUDGET",
+        "definition": {"sde_hypothesis_id": "BULL-VOLATILITY-01"}})
     enqueue_hypothesis(queue, hypothesis)
+    rows, manifest, split = _valid_sde_dataset()
     output = tmp_path / "runs"
     output.mkdir()
     (output / "existing.bin").write_bytes(b"x" * 20)
+    memory = tmp_path / "data" / "forward" / "blackbox_experience_memory_v1.jsonl"
     with pytest.raises(ValueError, match="OUTPUT_STORAGE_LIMIT"):
-        run_queued_hypotheses(queue, rows=[], manifest=None, splits=[],
-            adapters={}, output_dir=output, minimum_free_bytes=0, max_output_bytes=10)
+        run_queued_hypotheses(
+            queue, rows=rows, manifest=manifest, splits=[split], adapters={},
+            output_dir=output, minimum_free_bytes=0, max_output_bytes=10,
+            blackbox_memory_path=memory, repository_root=tmp_path,
+            confirm_research_only=True,
+        )
+    assert [row["event_type"] for row in queue.read()] == [
+        "HYPOTHESIS_ENQUEUED", "JOURNAL_REPLAY_STARTED", "HYPOTHESIS_BLOCKED"]
+    assert queue.read()[-1]["payload"]["reason_code"] == "SDE_REPLAY_OUTPUT_STORAGE_LIMIT_EXCEEDED"
+    assert not memory.exists()
 
 
-def test_replay_event_volume_is_bounded_before_ledger_write(tmp_path):
-    from research.historical_hypothesis_replay_v1 import ChronologicalSplit, DatasetManifest
+def test_replay_event_volume_is_bounded_before_journal_creation(tmp_path, monkeypatch):
+    import research.sde_journal_replay_run_v1 as journal_runner
+    from pathlib import Path
+
     queue = HashChainQueue(tmp_path / "event-limit.jsonl", minimum_free_bytes=0)
-    record = {
-        "hypothesis_id": "BB-RANGE-EVENT-LIMIT",
-        "intake_source": "MANUAL",
-        "adapter_id": "blackbox_range_v2",
-        "definition": {"family_id": "range_mean_reversion", "regime": "RANGE",
-                       "feature": "choppiness_14", "operator": "gte", "value": 0.3},
-        "source_hashes": {"dataset": "a" * 64},
-    }
-    enqueue_hypothesis(queue, freeze_intake(record))
-    rows = [{"open_time": i * 3600, "closed": True} for i in range(3)]
-    manifest = DatasetManifest(
-        schema="hes_historical_dataset_manifest_v1", dataset_id="tiny-event-cap",
-        venue="fixture", market="SPOT", symbol="BTC_TEST", timeframe="1h",
-        timeframe_seconds=3600, access_class="DEVELOPMENT",
-        first_open_time=0, last_open_time=7200, row_count=3, closed_rows=3,
-        duplicate_count=0, gap_count=0, invalid_ohlcv_count=0,
-        authorized_prefix_rows_only=True, source_prefix_sha256="b" * 64,
-        manifest_sha256="c" * 64,
-    )
-    split = ChronologicalSplit("development", 0, 10800, "DEVELOPMENT", 0)
-
-    def adapter(selected, frozen, current_split):
-        return [{"event_type": "NO_TRADE", "event_time": row["open_time"],
-                 "reason_code": "FIXTURE_NO_SIGNAL"} for row in selected]
-
+    hypothesis = freeze_intake({**BASE, "hypothesis_id": "SDE-EVENT-LIMIT",
+        "definition": {"sde_hypothesis_id": "BULL-VOLATILITY-01"}})
+    enqueue_hypothesis(queue, hypothesis)
+    rows, manifest, split = _valid_sde_dataset()
+    def over_limit(**kwargs):
+        raise ValueError("SDE_REPLAY_EVENT_COUNT_LIMIT_EXCEEDED")
+    monkeypatch.setattr(journal_runner, "run_sde_wave02_journal_replay_v1", over_limit)
+    output = tmp_path / "limited-runs"
+    memory = tmp_path / "data" / "forward" / "blackbox_experience_memory_v1.jsonl"
     with pytest.raises(ValueError, match="EVENT_COUNT_LIMIT"):
-        run_queued_hypotheses(queue, rows=rows, manifest=manifest, splits=[split],
-            adapters={"blackbox_range_v2": adapter}, output_dir=tmp_path / "limited-runs",
-            minimum_free_bytes=0, max_events_per_run=2)
+        run_queued_hypotheses(
+            queue, rows=rows, manifest=manifest, splits=[split], adapters={},
+            output_dir=output, minimum_free_bytes=0, max_events_per_run=2,
+            blackbox_memory_path=memory, repository_root=tmp_path,
+            confirm_research_only=True,
+        )
     events = queue.read()
     assert [row["event_type"] for row in events] == [
-        "HYPOTHESIS_ENQUEUED", "REPLAY_STARTED", "HYPOTHESIS_BLOCKED"]
+        "HYPOTHESIS_ENQUEUED", "JOURNAL_REPLAY_STARTED", "HYPOTHESIS_BLOCKED"]
     assert events[-1]["payload"]["reason_code"] == "SDE_REPLAY_EVENT_COUNT_LIMIT_EXCEEDED"
+    assert not memory.exists()
+
+
+
+def test_queue_refuses_symlinked_queue_file(tmp_path):
+    target = tmp_path / "real-queue.jsonl"
+    target.write_text("immutable\n", encoding="utf-8")
+    link = tmp_path / "queue-link.jsonl"
+    link.symlink_to(target)
+    with pytest.raises(ValueError, match="SYMLINK"):
+        HashChainQueue(link, minimum_free_bytes=0)
+
+
+def test_queue_refuses_symlinked_lock_file(tmp_path):
+    path = tmp_path / "queue.jsonl"
+    queue = HashChainQueue(path, minimum_free_bytes=0)
+    target = tmp_path / "lock-target"
+    target.write_text("", encoding="utf-8")
+    queue.lock_path.symlink_to(target)
+    with pytest.raises(ValueError, match="LOCK_SYMLINK"):
+        queue.append("HYPOTHESIS_BLOCKED", {"reason_code": "FIXTURE"})
+
+
+def test_replay_output_size_scan_is_bounded_and_rejects_symlinks(tmp_path):
+    from research.sde_strategy_research_cycle_v1 import _tree_size_bytes
+    output = tmp_path / "output"
+    output.mkdir()
+    (output / "one.bin").write_bytes(b"1")
+    (output / "two.bin").write_bytes(b"22")
+    with pytest.raises(ValueError, match="FILE_COUNT_LIMIT"):
+        _tree_size_bytes(output, max_files=1)
+    target = tmp_path / "outside.bin"
+    target.write_bytes(b"outside")
+    (output / "link.bin").symlink_to(target)
+    with pytest.raises(ValueError, match="SYMLINK"):
+        _tree_size_bytes(output)
+
+
+def test_sde_wave02_bridge_blocks_unconsumed_parameter_variants():
+    from research.sde_strategy_research_cycle_v1 import build_shared_replay_hypothesis
+    unknown = freeze_intake({**BASE, "adapter_id": "sde_wave02_v2",
+        "definition": {"sde_hypothesis_id": "BULL-VOLATILITY-01", "lookback": 12}})
+    with pytest.raises(ValueError, match="UNCONSUMED_PARAMETER"):
+        build_shared_replay_hypothesis(unknown)
+    explicit = freeze_intake({**BASE, "adapter_id": "sde_wave02_v2",
+        "definition": {"sde_hypothesis_id": "BULL-VOLATILITY-01", "parameter_changes": ["lookback"]}})
+    with pytest.raises(ValueError, match="PARAMETER_VARIANTS_NOT_WIRED"):
+        build_shared_replay_hypothesis(explicit)
+
+
+def test_freeze_intake_rejects_nonhex_parent_hash():
+    with pytest.raises(ValueError, match="PARENT_HASH_INVALID"):
+        freeze_intake({**BASE, "parent_hypothesis_sha256": "z" * 64})
+
+
+def test_queue_dispatcher_refuses_symlinked_dispatch_lock(tmp_path):
+    queue = HashChainQueue(tmp_path / "dispatch.jsonl", minimum_free_bytes=0)
+    lock_path = queue.path.with_suffix(queue.path.suffix + ".dispatch.lock")
+    target = tmp_path / "dispatch-lock-target"
+    target.write_text("", encoding="utf-8")
+    lock_path.symlink_to(target)
+    rows, manifest, split = _valid_sde_dataset()
+    with pytest.raises(ValueError, match="DISPATCH_LOCK_SYMLINK"):
+        run_queued_hypotheses(
+            queue, rows=rows, manifest=manifest, splits=[split], output_dir=tmp_path / "runs",
+            minimum_free_bytes=0,
+            blackbox_memory_path=tmp_path / "data" / "forward" / "memory.jsonl",
+            repository_root=tmp_path, confirm_research_only=True,
+        )
