@@ -27,20 +27,39 @@ The Spot point-in-time depth sweep showed approximately 0.010558 bps impact agai
 
 The Futures book parser records best bid/ask and spread only. Contract-size-to-quote-notional sweep remains blocked pending independent conversion review. Public contract maker/taker schedule fields are not personal account fee rates. Public funding rates are not realized account funding cashflows.
 
-A further two manual smoke observations were captured through the versioned collector and stored in scheduled_journal.jsonl. They are explicitly marked MANUAL_SMOKE, have no scheduled slot ID, and do not count toward the 28-day denominator.
+Two collector smoke rounds are stored in scheduled_journal.jsonl: 2 Spot and 2 Futures observations. All are explicitly marked MANUAL_SMOKE, have no scheduled slot ID, and do not count toward the 28-day denominator.
+
+A later Spot smoke observation was attributed to the fresh 15m regime report:
+- Cost observation: 2026-12-23 09:20:54.805 UTC; spread 0.0211223353 bps.
+- Snapshot-only visible-book impact for 100–1,500 USDT: buy about 0.010561 bps; sell about 0.174420–0.179199 bps. These are point-in-time depth estimates, not realized slippage.
+- Regime evidence: RANGE at 09:15 UTC; regime-to-cost lag 354.805 seconds.
+- Existing route: range_mean_reversion, state FAMILY_IDENTIFIED_NOT_AUTHORIZED, activation RESEARCH_ONLY_NOT_ACTIVE; candidate and paper-candidate generation are not authorized.
+- Attribution status: ATTRIBUTED for the analysis scope Gate.io Spot BTC_USDT; execution-scope match is false because the expected execution scope is Tabdeal Perpetual Futures BTC_USDT.
+- Candidate effect NONE; strategy rules unchanged; confirmation/risk gates not bypassed; execution and orders remain false.
+
+The earlier 09:08 and 09:10 bootstrap snapshots were not retroactively assigned to the 09:15 regime; doing so would introduce lookahead. BULL and BEAR mappings are covered by tests, but no real BULL/BEAR sample has yet been attributed.
 
 ## Integrity
 
 - Bootstrap journal: 4 events; raw-response hashes rechecked successfully.
-- Collector smoke journal: 2 events; event hash chain and raw-response hashes audited successfully.
-- All six raw response files passed SHA-256 revalidation.
-- Raw files and journals: mode 0600; evidence root: mode 0700.
+- Collector smoke journal: 4 events; event hash chain and raw-response hashes audited successfully.
+- Regime attribution journal: 1 event, linked to the cost-event hash and regime-report hash.
+- All eight raw response files passed SHA-256 revalidation.
+- Raw files, journals and manifests: mode 0600; evidence root: mode 0700.
 
 | Artifact | SHA-256 |
 |---|---|
 | Bootstrap journal | 5c91c553e69dc6da86c44f2844b067fbe5ca9494b8e5ef2fa0660077406bf378 |
-| Collector smoke journal | d2411cc7ab8b23a9248f6f4a2b0400c156534d3bece64583d4592e95330c35ac |
-| Manifest | e0afa7939c09bd8f71be765b5aad0b0e6d64de53b3b3e4ffa741268cd035cd18 |
+| Collector smoke journal | cf932d34ae00857b50c8f7281e4e84f0f0f18a3c28c550452d386e6474388e3e |
+| Regime attribution journal | b2f0bbb39975729d971ad5c35301592d2e7199e922af035d9aa725c69f72ff5a |
+| Regime summary | 4b18fd46c0e0c003bc2a1ffd629b8331341a858578c198be3fa7c0b098879c65 |
+| Manifest | d6fcee7b71b7678ece99dc95f1f6e528d5ba2d7b2cd94de7cf9f725fc1c036d7 |
+
+Additional attribution provenance:
+- Cost raw-response SHA-256: 147b1acb14a57ca5d8f666726de926a7897d848ab6b9c352ac73e342df6978e2
+- Cost event SHA-256: 88833380574dbb263126953d33fec638c3f3222087b75ddb214a4484628592e5
+- Regime report SHA-256: e3aa9cda1dc4df957ca5ce2db0df3fc7d785d8580b5f7b104aad259e460b31ec
+- Attribution event SHA-256: 1dd371681a1afd7f48775d1f47e5cf2cad48b8142cb4c3cf3cf0d4b5ca27bd99
 
 ## Scheduled coverage state
 
@@ -48,7 +67,7 @@ A further two manual smoke observations were captured through the versioned coll
 - Planned duration: 28 days.
 - Expected slots: 40,320 per product.
 - Scheduled observations recorded: 0 Spot / 0 Futures.
-- Manual smoke observations: 1 Spot / 1 Futures.
+- Manual smoke observations: 2 Spot / 2 Futures.
 - Collection state: BOOTSTRAP_CAPTURE_ONLY_NOT_SCHEDULED.
 - No service or timer was installed, enabled or started.
 
@@ -74,7 +93,7 @@ The companion report-only module maps the latest already-closed, hash-verified 1
 - DOWNTREND → BEAR / trend_breakout
 - RANGE → RANGE / range_mean_reversion
 
-It rejects lookahead, stale regime evidence and scope mismatches. The currently persisted strategy_policy_v2_latest report is dated 2026-10-25, so it is not a valid contemporaneous regime reference for the 2026-12-23 bootstrap observations. No BULL/BEAR/RANGE attribution has therefore been applied to those samples yet; the report-only join awaits a fresh, hash-verified 15m regime snapshot. The resulting context is descriptive metadata only. It does not change candidate generation, confirmation, risk, entry, exit, RR, activation or execution. It is not eligible for net-performance qualification because the current expected execution scope remains Tabdeal Perpetual Futures.
+It rejects lookahead, stale regime evidence and scope mismatches. Although the legacy strategy_policy_v2_latest file is dated 2026-10-25, the current strategy_policy_v2_eval_report was updated at 09:20:32 UTC and carries a hash-verified closed 15m RANGE snapshot as of 09:15 UTC. One later Spot book sample was safely attributed to RANGE; earlier samples were not retroactively assigned. The resulting context is descriptive metadata only. It does not change candidate generation, confirmation, risk, entry, exit, RR, activation or execution. It is not eligible for net-performance qualification because the current expected execution scope remains Tabdeal Perpetual Futures.
 
 ## Next gates
 
@@ -83,4 +102,4 @@ It rejects lookahead, stale regime evidence and scope mismatches. The currently 
 3. Separately authorize and start the bounded 28-day foreground collection.
 4. Audit scheduled-slot coverage, timestamp health, raw hashes and product-specific data quality.
 5. Obtain account-specific fee evidence and matched authorized fills before claiming personal fees or realized slippage.
-6. Join each book sample to the latest prior closed 15m regime snapshot, then report BULL/BEAR/RANGE distributions without changing family rules.
+6. Continue no-lookahead attribution for subsequent scheduled samples; report BULL/BEAR/RANGE distributions only after sufficient per-regime coverage, without changing family rules.
