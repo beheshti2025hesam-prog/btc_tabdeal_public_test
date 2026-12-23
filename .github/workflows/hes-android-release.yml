@@ -75,8 +75,8 @@ jobs:
           mapfile -t APKS < <(find src-tauri/gen/android/app/build/outputs/apk -type f -name '*.apk')
           test "${#APKS[@]}" -eq 1
           UNSIGNED="${APKS[0]}"
-          zipalign -f -p 4 "$UNSIGNED" "$RUNNER_TEMP/hes-android-aligned.apk"
-          apksigner sign \
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -f -p 4 "$UNSIGNED" "$RUNNER_TEMP/hes-android-aligned.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign \
             --ks "$RUNNER_TEMP/hes-android-release.p12" \
             --ks-type PKCS12 \
             --ks-key-alias "$ANDROID_KEY_ALIAS" \
@@ -84,7 +84,7 @@ jobs:
             --key-pass env:ANDROID_KEY_PASSWORD \
             --out "$RUNNER_TEMP/HES-Trade-Agent-Android-arm64-release.apk" \
             "$RUNNER_TEMP/hes-android-aligned.apk"
-          apksigner verify --verbose --print-certs "$RUNNER_TEMP/HES-Trade-Agent-Android-arm64-release.apk" | tee "$RUNNER_TEMP/apk-signature-verification.txt"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/HES-Trade-Agent-Android-arm64-release.apk" | tee "$RUNNER_TEMP/apk-signature-verification.txt"
           grep -q 'Verified using v2 scheme (APK Signature Scheme v2): true' "$RUNNER_TEMP/apk-signature-verification.txt"
           sha256sum "$RUNNER_TEMP/HES-Trade-Agent-Android-arm64-release.apk" | tee "$RUNNER_TEMP/SHA256SUMS.txt"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
