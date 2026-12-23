@@ -86,9 +86,13 @@ def canonicalize_source_url(value: object) -> tuple[str, str, str]:
         raise ValueError("SDE_SOURCE_URL_PATH_INVALID")
     normalized_path = quote(path, safe="/%:@!$&'()*+,;=-._~")
     query = urlencode(sorted(parse_qsl(parts.query, keep_blank_values=True)), doseq=True)'()*+,;=-._~")
+    if re.search(r"%(?:2f|5c)", path, flags=re.IGNORECASE):
+        raise ValueError("SDE_SOURCE_URL_PATH_INVALID")
     query_pairs = parse_qsl(parts.query, keep_blank_values=True)
-    sensitive_keys = {"token", "key", "auth", "signature", "password", "secret", "access_token", "api_key"}
-    if any(key.lower() in sensitive_keys for key, _ in query_pairs):
+    lowered_keys = [key.lower() for key, _ in query_pairs]
+    if len(lowered_keys) != len(set(lowered_keys)):
+        raise ValueError("SDE_SOURCE_URL_DUPLICATE_QUERY_KEY")
+    if any(re.search(r"(?:token|secret|password|auth|signature|credential|api.?key)", key) for key in lowered_keys):
         raise ValueError("SDE_SOURCE_URL_SENSITIVE_QUERY")
     query = urlencode(sorted(query_pairs), doseq=True)
     canonical = urlunsplit(("https", host, normalized_path, query, ""))
