@@ -62,6 +62,31 @@ Direct row-level inspection of the six journals gives the following target-regim
 
 The next research question is now narrower: within the correctly matched regime, are compression / volume / breakout / value-area requirements calibrated to the hypothesis's intended market structure, and are SIGNAL-to-ENTRY lifecycle losses correctly attributed? This is diagnostic work, not permission to tune thresholds. The evaluator's current reason code does not prove which filter should change.
 
+### Frozen-filter distribution (descriptive only)
+The separate `scripts/analyze_sde_wave02_filter_distribution_v1.py` reran the frozen evaluator functions against exactly 8,766 rows. It verified the source manifest and regime-policy hashes, ended at the final 2024 candle open, and reported `rows_2025_read=false`. The pre-registered thresholds in the BULL / BEAR / RANGE preregistration documents match the evaluator; no threshold drift or parameter change was made.
+
+**BULL / BEAR compression pipeline**
+| Family / split | Target rows | Compression pass | Volume pass at 1.5× (of compression pass) | Breakout pass / final SIGNAL |
+|---|---:|---:|---:|---:|
+| BULL development | 1,046 | 163 / 1,040 warmed rows | 32 / 163 | 12 / 32 |
+| BULL exploratory 2024 | 507 | 114 / 507 | 26 / 114 | 6 / 26 |
+| BEAR development | 811 | 136 / 811 | 30 / 136 | 15 / 30 |
+| BEAR exploratory 2024 | 190 | 20 / 190 | 4 / 20 | 3 / 4 |
+
+The BULL development denominator excludes the six known warmup rows. Compression ratio is current 8-bar range divided by the nearest-rank 20th percentile of the 55 prior rolling 8-bar reference ranges. Its median / p90 values were: BULL development 1.652 / 3.737; BULL 2024 1.624 / 3.907; BEAR development 1.604 / 3.734; BEAR 2024 1.679 / 3.722.
+
+Among bars that passed compression, the current quote-volume / prior-20-bar median ratio had median / p90 values: BULL development 0.941 / 1.872; BULL 2024 0.828 / 2.336; BEAR development 0.920 / 1.944; BEAR 2024 0.637 / 1.819. Only about 20–23% of compression-pass bars met the frozen 1.5× quote-volume condition. This is a strong selective gate, but it is pre-registered; the descriptive count is not authorization to lower it.
+
+**RANGE value-area re-entry pipeline**
+| Split | Target rows / valid profiles | Recent cross | Cross + prior close outside | Full re-entry conditions | Entry-gap rejects | Final SIGNAL |
+|---|---:|---:|---:|---:|---:|---:|
+| Development 2021–2023 | 1,819 / 1,819 | 399 | 282 | 93 | 10 | 83 |
+| Exploratory 2024 | 527 / 527 | 97 | 81 | 15 | 1 | 14 |
+
+The component counts overlap and are not additive. The full re-entry condition is a conjunction: a recent cross outside the value area, prior close still outside on the matching side, and current close back inside. The 11 entry-gap rejections occur after the signal condition and explain why 108 raw re-entry conditions become 97 final SIGNAL events. The profile remains a 20-bin candle-volume approximation, not true trade-level volume-at-price, as explicitly disclosed in the preregistration.
+
+Interpretation: compression and volume gates are selective by design, while RANGE re-entry is a rare conjunction by definition. None of these descriptive distributions establish that a filter is too strict or that relaxing it improves net edge. The 2024 split remains exploratory; no threshold sweep, optimization, or outcome-based parameter selection was performed.
+
 ### Candidate lifecycle and identity
 The 133 SIGNAL events reconcile to 119 ENTRY events and 119 RESOLVED events:
 - BEAR: 18 SIGNAL → 18 ENTRY → 18 RESOLVED.
@@ -76,8 +101,9 @@ The persisted SDE event types also include 26,154 NO_TRADE events. These are his
 
 ## Analyzer verification
 - `scripts/analyze_sde_wave02_opportunity_funnel_v1.py` ran against all six original source journals: **PASS (6/6)**.
-- The analyzer recomputed event hashes and previous-hash links, verified terminal RUN_COMPLETED counts and hash anchors, checked chronological ordering, source manifest consistency, disabled execution authority, and the 2025 boundary.
-- All six deterministic test functions passed through a standard-library direct harness. The VPS Python environment does not have pytest installed, so this is not reported as a pytest invocation.
+- `scripts/analyze_sde_wave02_filter_distribution_v1.py` reran the frozen evaluator on 8,766 pre-2025 rows: **PASS**; manifest and policy hashes matched.
+- The funnel analyzer recomputed event hashes and previous-hash links, verified terminal RUN_COMPLETED counts and hash anchors, checked chronological ordering, source manifest consistency, disabled execution authority, and the 2025 boundary.
+- All six deterministic funnel-analyzer test functions passed through a standard-library direct harness. The VPS Python environment does not have pytest installed, so this is not reported as a pytest invocation.
 - Exact 2025-01-01 boundary NO_TRADE events were retained; any decision event later than the boundary fails closed.
 - The analyzer surfaced the 11 RANGE REJECTED records as missing-candidate-ID warnings; it did not attempt to reconstruct identifiers.
 
@@ -89,7 +115,7 @@ These are separate cohorts from the 26,550 SDE historical rows:
 - Strategy-family raw outcome counts (Range 20 wins / 58 losses; Trend 51 wins / 93 losses / 8 timeouts) are not performance-eligible and must not be presented as win rates or accepted edge.
 
 ## Next implementation sequence
-1. Compare family-specific filters only inside each hypothesis's target regime, with identical denominators and split boundaries; keep 2024 exploratory separate from 2021–2023 development.
+1. Compare candidate outcome quality and costs only under the frozen rules, without optimizing thresholds; keep 2024 exploratory separate from 2021–2023 development.
 2. Review a proposal-identity field for pre-candidate REJECTED events as a separate schema change; do not backfill fabricated IDs into existing journals.
 3. Produce a second-stage research report after these source-level questions are resolved. No parameter tuning, filter relaxation, training, or tournament eligibility changes in this phase.
 
