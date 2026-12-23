@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from .blackbox_experience_memory_v1 import append_experience_events, build_experience_event
+from research.historical_hypothesis_replay_v1 import canonical_sha256, verify_event_chain
 
 REPORT_SCHEMA = "hes.sde_wave02_evaluation.v2"
 EVENT_SCHEMA = "hes.sde_wave02_event.v2"
@@ -368,6 +369,140 @@ def append_sde_wave02_experiences(
         "append_performed": True,
         "append_result": append_result,
         "memory_path": str(memory_path),
+        "training_eligible_count": 0,
+        "research_eligible_count": 0,
+        "paper_activation": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+
+
+REPLAY_REGIME_MAP = {
+    "BULL": "BULLISH", "BULLISH": "BULLISH",
+    "BEAR": "BEARISH", "BEARISH": "BEARISH",
+    "RANGE": "RANGE",
+}
+
+
+def preview_sde_replay_experiences(
+    repository_root: str | Path,
+    report_relative_path: str,
+    ledger_relative_path: str,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Verify one immutable SDE replay and build compact Blackbox references only."""
+    root = Path(repository_root).resolve(strict=True)
+    report_path = _safe_repo_file(root, report_relative_path)
+    ledger_path = _safe_repo_file(root, ledger_relative_path)
+    report_raw = report_path.read_bytes()
+    ledger_raw = ledger_path.read_bytes()
+    report = json.loads(report_raw)
+    if not isinstance(report, dict) or report.get("evidence_class") != "HISTORICAL_RESEARCH_SIMULATION":
+        raise ValueError("SDE_REPLAY_REPORT_NOT_RESEARCH_SIMULATION")
+    if report.get("adapter_id") != "sde_wave02_v2":
+        raise ValueError("SDE_REPLAY_ADAPTER_NOT_SDE_WAVE02")
+    if report.get("costs_verified") is not False or report.get("performance_eligible") is not False:
+        raise ValueError("SDE_REPLAY_PERFORMANCE_AUTHORITY_INVALID")
+    if report.get("rows_2025_read", False) is not False:
+        raise ValueError("SDE_REPLAY_2025_BOUNDARY_INVALID")
+    digest = report.get("report_sha256")
+    body = {key: value for key, value in report.items() if key != "report_sha256"}
+    if digest != canonical_sha256(body):
+        raise ValueError("SDE_REPLAY_REPORT_HASH_MISMATCH")
+    events = [json.loads(line) for line in ledger_raw.decode("utf-8").splitlines() if line.strip()]
+    count, chain_sha = verify_event_chain(events)
+    if count != report.get("event_count") or chain_sha != report.get("events_sha256"):
+        raise ValueError("SDE_REPLAY_LEDGER_REPORT_MISMATCH")
+    if any(event.get("run_id") != report.get("run_id") for event in events):
+        raise ValueError("SDE_REPLAY_LEDGER_RUN_ID_MISMATCH")
+
+    source_sha = hashlib.sha256(ledger_raw).hexdigest()
+    source_ref = ledger_path.relative_to(root).as_posix()
+    experiences = []
+    counts: dict[str, int] = {}
+    for event in events:
+        event_type = event.get("event_type")
+        regime = REPLAY_REGIME_MAP.get(event.get("market_regime"), "NO_TRADE")
+        stamp = event.get("event_time")
+        if isinstance(stamp, bool) or not isinstance(stamp, int) or stamp >= 1_735_689_600:
+            raise ValueError("SDE_REPLAY_EVENT_TIME_OUTSIDE_AUTHORIZED_2021_2024")
+        item = build_experience_event(
+            source_ref=source_ref,
+            source_sha256=source_sha,
+            source_event_id=event["event_id"],
+            experience_type="FAMILY_RESEARCH",
+            observed_at=datetime.fromtimestamp(stamp, timezone.utc).isoformat(),
+            venue="gateio",
+            market="SPOT",
+            symbol="BTC_USDT",
+            timeframe="4h",
+            regime=regime,
+            direction=event.get("direction") if event.get("direction") in ("LONG", "SHORT") else None,
+            gate_decision=None,
+            outcome_class=None,
+            matured=False,
+            provenance_complete=False,
+            costs_verified=False,
+            net_r=None,
+            counterfactual=False,
+        )
+        experiences.append(item)
+        counts[event_type] = counts.get(event_type, 0) + 1
+    return experiences, {
+        "schema": "hes.sde_blackbox_replay_preview_v1",
+        "status": "VERIFIED_RESEARCH_ONLY",
+        "run_id": report["run_id"],
+        "hypothesis_id": report["hypothesis_id"],
+        "hypothesis_sha256": report["hypothesis_sha256"],
+        "report_sha256": digest,
+        "ledger_sha256": source_sha,
+        "event_count": count,
+        "event_type_counts": dict(sorted(counts.items())),
+        "experience_count": len(experiences),
+        "training_eligible_count": 0,
+        "research_eligible_count": 0,
+        "decision_authority": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+
+
+def append_sde_replay_experiences(
+    repository_root: str | Path,
+    report_relative_path: str,
+    ledger_relative_path: str,
+    memory_relative_path: str,
+    *,
+    confirm_research_only: bool = False,
+) -> dict[str, Any]:
+    """Explicit, idempotent Blackbox memory write; only FAMILY_RESEARCH references."""
+    if confirm_research_only is not True:
+        raise ValueError("EXPLICIT_RESEARCH_ONLY_CONFIRMATION_REQUIRED")
+    root = Path(repository_root).resolve(strict=True)
+    experiences, summary = preview_sde_replay_experiences(
+        root, report_relative_path, ledger_relative_path
+    )
+    target = Path(memory_relative_path)
+    if target.is_absolute() or not memory_relative_path or ".." in target.parts:
+        raise ValueError("BLACKBOX_MEMORY_PATH_UNSAFE")
+    current = root
+    for part in target.parts:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError("BLACKBOX_MEMORY_PATH_SYMLINK_FORBIDDEN")
+    resolved = (root / target).resolve(strict=False)
+    try:
+        resolved.relative_to(root)
+    except ValueError:
+        raise ValueError("BLACKBOX_MEMORY_PATH_OUTSIDE_REPOSITORY") from None
+    if resolved in { (root / value).resolve(strict=True) for value in (report_relative_path, ledger_relative_path) }:
+        raise ValueError("BLACKBOX_MEMORY_PATH_OVERLAPS_SDE_SOURCE")
+    resolved.parent.mkdir(parents=True, exist_ok=True)
+    appended = append_experience_events(resolved, experiences)
+    return {
+        **summary,
+        "append_performed": True,
+        "append_result": appended,
+        "memory_path": memory_relative_path,
         "training_eligible_count": 0,
         "research_eligible_count": 0,
         "paper_activation": False,
