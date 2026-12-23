@@ -208,6 +208,10 @@ updatePanel.hidden = !isAndroidApp;
 biometricLockPanel.hidden = true;
 biometricSettingsPanel.hidden = !isAndroidApp;
 if (isAndroidApp) {
+  button.disabled = true;
+  connectCard.hidden = true;
+}
+if (isAndroidApp) {
   updateCheckButton.addEventListener("click", () => checkForUpdates());
   updateInstallButton.addEventListener("click", async () => {
     updateInstallButton.disabled = true;
@@ -299,6 +303,9 @@ async function initializeBiometricGate() {
       biometricLockStatus.textContent = messages[language].biometricLockPrompt;
       return false;
     }
+    connectCard.hidden = false;
+    updatePanel.hidden = false;
+    biometricSettingsPanel.hidden = false;
     return true;
   } catch (error) {
     connectCard.hidden = true;
