@@ -5,20 +5,24 @@ from configure_android_release_signing import configure_gradle
 
 class AndroidReleaseSigningConfigTests(unittest.TestCase):
     def setUp(self):
-        self.gradle = """plugins {
+        self.gradle = """import java.util.Properties
+
+plugins {
     id("com.android.application")
 }
 
 android {
+    compileSdk = 37
     namespace = "com.hes.tradeagent"
-    compileSdk = 36
-
     buildTypes {
         getByName("debug") {
             isDebuggable = true
         }
         getByName("release") {
-            isMinifyEnabled = false
+            optimization {
+                enable = true
+            }
+            proguardFiles("proguard-rules.pro")
         }
     }
 }
@@ -29,8 +33,11 @@ android {
         self.assertIn('create("release")', configured)
         self.assertIn('keyAlias = keystoreProperties["keyAlias"] as String', configured)
         self.assertIn('signingConfig = signingConfigs.getByName("release")', configured)
-        self.assertIn("import java.util.Properties", configured)
-        self.assertEqual(configured.count('getByName("release")'), 1)
+        self.assertEqual(configured.count('getByName("release") {'), 1)
+        self.assertLess(
+            configured.index('signingConfig = signingConfigs.getByName("release")'),
+            configured.index("optimization {"),
+        )
 
     def test_is_idempotent(self):
         once = configure_gradle(self.gradle)
