@@ -109,12 +109,24 @@ def test_disabled_or_unlicensed_sources_fail_closed():
 
 
 def test_external_intake_requires_provenance_and_legacy_path_is_blocked(tmp_path):
-    with pytest.raises(ValueError, match="PROVENANCE_REQUIRED"):
+    with pytest.raises(ValueError, match="TRUSTED_SOURCE_VALIDATION"):
         freeze_intake({
             "hypothesis_id": "EXT-1", "intake_source": "AUTO_EXTERNAL",
             "adapter_id": "blackbox_range_v2",
             "definition": {"family_id": "range", "value": 0.5},
             "source_hashes": {"source": "a" * 64},
+        })
+    forged = {
+        "schema": "hes_sde_external_source_provenance_v1",
+        "source_hashes": {"source": "a" * 64},
+    }
+    with pytest.raises(ValueError, match="TRUSTED_SOURCE_VALIDATION"):
+        freeze_intake({
+            "hypothesis_id": "EXT-2", "intake_source": "AUTO_EXTERNAL",
+            "adapter_id": "blackbox_range_v2",
+            "definition": {"family_id": "range", "value": 0.5},
+            "source_hashes": {"source": "a" * 64},
+            "source_provenance": forged,
         })
     queue = HashChainQueue(tmp_path / "legacy-external.jsonl", minimum_free_bytes=0)
     with pytest.raises(ValueError, match="TRUSTED_SOURCE_VALIDATION"):
