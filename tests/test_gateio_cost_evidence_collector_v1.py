@@ -355,3 +355,26 @@ def test_audit_verifies_archived_regime_report_hash(tmp_path):
     audit = audit_journal(tmp_path)
     assert audit["status"] == "FAIL"
     assert "LINE_1_REGIME_REPORT_HASH_MISMATCH" in audit["errors"]
+
+
+def test_append_event_reads_full_previous_line_larger_than_4096_bytes(tmp_path):
+    journal = tmp_path / "scheduled_journal.jsonl"
+    first = _append_event(journal, {
+        "schema": "hes_gateio_cost_observation_v1",
+        "capture_mode": "MANUAL_SMOKE",
+        "slot_id": None,
+        "product": "spot",
+        "execution_enabled": False,
+        "orders_placed": False,
+        "large_payload": "x" * 9000,
+    })
+    second = _append_event(journal, {
+        "schema": "hes_gateio_cost_observation_v1",
+        "capture_mode": "MANUAL_SMOKE",
+        "slot_id": None,
+        "product": "spot",
+        "execution_enabled": False,
+        "orders_placed": False,
+    })
+    assert second["previous_event_sha256"] == first["event_sha256"]
+    assert audit_journal(tmp_path)["status"] == "PASS"
