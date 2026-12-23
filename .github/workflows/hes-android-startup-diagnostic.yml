@@ -1,0 +1,112 @@
+name: HES Android startup crash diagnostic
+
+on:
+  push:
+    branches:
+      - diagnostic/hes-android-startup-crash-20261223
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hes-android-startup-diagnostic
+  cancel-in-progress: false
+
+jobs:
+  emulator-startup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - name: Install Android SDK, emulator and NDK
+        run: |
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "emulator" "system-images;android-35;google_apis;x86_64"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: "1.100.1"
+          targets: x86_64-linux-android
+      - name: Install Tauri CLI
+        run: npm install --global @tauri-apps/cli@2.13.1
+      - name: Initialize Android project
+        working-directory: apps/hes-client
+        run: tauri android init --ci
+      - name: Apply targeted R8 compatibility rule for EdDSA
+        working-directory: apps/hes-client
+        run: |
+          set -euo pipefail
+          RULES="src-tauri/gen/android/app/proguard-rules.pro"
+          test -f "$RULES"
+          if ! grep -Fxq -- '-dontwarn sun.security.x509.X509Key' "$RULES"; then
+            printf '\n# EdDSA provider references this JDK-internal type optionally on Android.\n-dontwarn sun.security.x509.X509Key\n' >> "$RULES"
+          fi
+      - name: Generate application icons
+        working-directory: apps/hes-client
+        run: tauri icon assets/hes-app-icon.svg
+      - name: Generate safe-inset adaptive Android foreground
+        working-directory: apps/hes-client
+        run: python3 scripts/android_icon_foreground.py --source assets/hes-app-icon.svg --res src-tauri/gen/android/app/src/main/res
+      - name: Build x86_64 diagnostic APK
+        working-directory: apps/hes-client
+        env:
+          CARGO_PROFILE_DEV_DEBUG: "1"
+        run: tauri android build --apk --ci --debug --target x86_64
+      - name: Create Android emulator
+        run: |
+          set -euo pipefail
+          echo "no" | avdmanager create avd --force --name hes-diagnostic --package "system-images;android-35;google_apis;x86_64" --device "pixel_2"
+          nohup emulator -avd hes-diagnostic -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          adb wait-for-device
+          for i in $(seq 1 60); do
+            if adb shell getprop sys.boot_completed | tr -d '\r' | grep -q '^1$'; then break; fi
+            sleep 5
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+          adb shell input keyevent 82 || true
+      - name: Install and launch app; capture startup crash
+        id: startup
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          mapfile -t APKS < <(find apps/hes-client/src-tauri/gen/android/app/build/outputs/apk -type f -name '*.apk')
+          test "${#APKS[@]}" -eq 1
+          adb install -r "${APKS[0]}"
+          adb logcat -c
+          adb shell monkey -p com.hes.tradeagent 1
+          sleep 15
+          adb shell pidof com.hes.tradeagent > "$RUNNER_TEMP/app-pid.txt" || true
+          adb logcat -d -v threadtime > "$RUNNER_TEMP/logcat.txt"
+          if [[ ! -s "$RUNNER_TEMP/app-pid.txt" ]]; then
+            echo "APP_PROCESS_EXITED=true" >> "$GITHUB_OUTPUT"
+            grep -E -i 'FATAL EXCEPTION|AndroidRuntime|Fatal signal|UnsatisfiedLinkError|ClassNotFoundException|NoClassDefFoundError|SecurityException|Unable to start' "$RUNNER_TEMP/logcat.txt" | tail -n 160 > "$RUNNER_TEMP/crash-summary.txt" || true
+            exit 1
+          fi
+          echo "APP_PROCESS_EXITED=false" >> "$GITHUB_OUTPUT"
+          grep -E -i 'FATAL EXCEPTION|AndroidRuntime|Fatal signal|UnsatisfiedLinkError|ClassNotFoundException|NoClassDefFoundError|SecurityException|Unable to start' "$RUNNER_TEMP/logcat.txt" | tail -n 160 > "$RUNNER_TEMP/crash-summary.txt" || true
+      - name: Collect diagnostic evidence
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/hes-android-diagnostic"
+          cp "$RUNNER_TEMP"/emulator.log "$RUNNER_TEMP"/logcat.txt "$RUNNER_TEMP"/crash-summary.txt "$RUNNER_TEMP"/app-pid.txt "$RUNNER_TEMP/hes-android-diagnostic/" 2>/dev/null || true
+          adb logcat -d -b crash -v threadtime > "$RUNNER_TEMP/hes-android-diagnostic/crash-buffer.txt" 2>/dev/null || true
+          adb shell dumpsys package com.hes.tradeagent > "$RUNNER_TEMP/hes-android-diagnostic/package-info.txt" 2>/dev/null || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: HES-Android-Startup-Diagnostic
+          path: ${{ runner.temp }}/hes-android-diagnostic/
+          if-no-files-found: warn
+      - name: Fail if app process exited during startup
+        if: steps.startup.outputs.APP_PROCESS_EXITED == 'true'
+        run: |
+          echo "::error::HES app process exited during the 15-second emulator startup window. Inspect the uploaded diagnostic artifact."
+          exit 1
