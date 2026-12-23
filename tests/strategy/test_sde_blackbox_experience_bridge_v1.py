@@ -127,7 +127,7 @@ def _fixture(root):
         **hashes,
         "splits": splits,
     }
-    report_path = root / "evidence/sde_wave02_v2_final_20261221c/SDE_WAVE_02_RESULTS_2021_2024_V2.json"
+    report_path = root / "evidence/sde_wave02_v2_run_20261223/SDE_WAVE_02_RESULTS_2021_2024_V2.json"
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.write_text(json.dumps(report, sort_keys=True), encoding="utf-8")
     return report_path, report
@@ -251,7 +251,7 @@ def test_explicit_append_rejects_paths_outside_repository_and_source_overwrite(t
             tmp_path, outside, confirm_research_only=True
         )
 
-    report = tmp_path / "evidence/sde_wave02_v2_final_20261221c/SDE_WAVE_02_RESULTS_2021_2024_V2.json"
+    report = tmp_path / "evidence/sde_wave02_v2_run_20261223/SDE_WAVE_02_RESULTS_2021_2024_V2.json"
     with pytest.raises(ValueError, match="BLACKBOX_MEMORY_PATH_OVERLAPS_SDE_SOURCE"):
         append_sde_wave02_experiences(
             tmp_path, report, confirm_research_only=True
