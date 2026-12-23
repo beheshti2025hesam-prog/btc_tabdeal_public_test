@@ -6,25 +6,25 @@
 
 ## Task 1 — Freeze the archive contract and test fixtures
 
-- [ ] Add synthetic hourly orderbook fixtures covering initial snapshot, make/take updates, merged update counts, multiple timestamps and known book states.
-- [ ] Add tests for URL construction (UTC month/hour), gzip/hash parsing, row schema, Decimal-only prices/quantities and hour bounds.
-- [ ] Add failing tests for update-ID gaps, invalid merged counts, missing/duplicate snapshots, missing take level, over-take, negative quantity, crossed book, insufficient depth and out-of-range target time.
-- [ ] Add exact source fixtures using the observed 2024-01 and 2021-08 hashes/row counts without storing full raw archives in the repository.
+- [x] Add synthetic hourly orderbook fixtures covering initial snapshot, make/take updates, merged update counts, multiple timestamps and known book states.
+- [x] Add tests for URL construction (UTC month/hour), gzip/hash parsing, row schema, Decimal-only prices/quantities and hour bounds.
+- [x] Add failing tests for update-ID gaps, invalid merged counts, missing/duplicate snapshots, missing take level, over-take, negative quantity, crossed book, insufficient depth and out-of-range target time.
+- [x] Record exact 2024-01 and 2021-08 source hashes/row counts in the progress ledger; raw archives remain outside the repository.
 
 ## Task 2 — Implement the Gate.io historical orderbook source
 
-- [ ] Add `research/gateio_spot_historical_orderbook_cost_v1.py` (or an equivalent research-only module) with deterministic URL builder, bounded GET-only downloader, temporary file handling and source SHA-256.
-- [ ] Reconstruct one hourly book from `set` + `make` + `take`, verifying update-ID continuity as `next_begin_id = previous_begin_id + previous_merged_count`.
-- [ ] Support multiple target timestamps per hourly archive in one pass; fetch each unique hour once and delete the raw file after processing.
-- [ ] Fail closed on any parser, sequence, timestamp, book-invariant or depth failure.
+- [x] Add `research/gateio_spot_historical_orderbook_cost_v1.py` (or an equivalent research-only module) with deterministic URL builder, bounded GET-only downloader, in-memory/temporary-only handling and source SHA-256.
+- [x] Reconstruct one hourly book from `set` + `make` + `take`, verifying update-ID continuity as `next_begin_id = previous_begin_id + previous_merged_count`.
+- [x] Support multiple target timestamps per hourly archive in one pass; fetch each unique hour once and delete the raw file after processing.
+- [x] Fail closed on any parser, sequence, timestamp, book-invariant or depth failure.
 
 ## Task 3 — Implement observed market-impact calculations
 
-- [ ] Implement Decimal base-quantity sweeps across asks (BUY) and bids (SELL).
-- [ ] Derive base quantity from entry mid for 100/500/1,000 USDT notional scenarios and reuse the same base quantity at exit.
-- [ ] Return spread diagnostics, side-specific VWAP/slippage relative to mid, depth levels consumed, source URL/hash, target timestamp and parser/model version.
-- [ ] Ensure spread is not double-counted because slippage relative to mid already includes half-spread.
-- [ ] Add tests for buy/sell VWAP, insufficient depth, exact rounding, monotonicity and deterministic evidence hashes.
+- [x] Implement Decimal base-quantity sweeps across asks (BUY) and bids (SELL).
+- [x] Derive base quantity from entry mid for 100/500/1,000 USDT notional scenarios and reuse the same base quantity at exit.
+- [x] Return spread diagnostics, side-specific VWAP/slippage relative to mid, depth levels consumed, source URL/hash, target timestamp and parser/model version.
+- [x] Ensure spread is not double-counted because slippage relative to mid already includes half-spread.
+- [x] Add tests for buy/sell VWAP, insufficient depth, exact rounding, monotonicity and deterministic evidence hashes.
 
 ## Task 4 — Bind cost evidence to SDE replay events
 
@@ -56,3 +56,10 @@
 - [ ] Run full repository regression and all relevant CI workflows.
 - [ ] Record archive probes, sample hashes, cost-model version, coverage and unresolved fee gap in the SDE docs and Master Checkpoint.
 - [ ] Confirm no raw archives remain, no production append occurred, PR #750 is Draft/Open/Unmerged, and no deployment/activation occurred.
+
+
+## Implementation checkpoint — 2026-12-23
+
+- Tasks 1–3 complete: 20 focused tests pass; the real 2021-08 and 2024-01 hourly archives were fetched and reconstructed on VPS with complete update-stream validation.
+- Latest module/test commits are on the isolated PR branch; the raw archives were not committed or retained.
+- Tasks 4–7 remain pending: SDE event integration, fee-status persistence, BULL/BEAR/RANGE coverage evaluation, and final regression/checkpoint.
