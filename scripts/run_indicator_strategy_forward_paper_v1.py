@@ -29,9 +29,56 @@ ACTIVE_LEDGER_MAX_HOT_BYTES = 8 * 1024 * 1024
 
 
 
-def rollback_reader_compatibility(root: Path | None = None) -> dict:
-    """Require the current rollback release to read sealed journals before any sealing."""
+def _release_reader_compatibility(release_root: Path) -> dict:
+    required = {
+        "segment_reader": release_root / "forward" / "sealed_jsonl_segments_v1.py",
+        "learning_bridge": release_root / "scripts" / "run_indicator_strategy_learning_v1.py",
+        "runtime_healthcheck": release_root / "scripts" / "ops" / "hes_runtime_healthcheck_v1.py",
+    }
+    try:
+        missing = [key for key, path in required.items() if not path.is_file()]
+        if missing:
+            return {"status": "BLOCKED_READER_INCOMPATIBLE", "missing_components": missing}
+        learning_text = required["learning_bridge"].read_text(encoding="utf-8")
+        health_text = required["runtime_healthcheck"].read_text(encoding="utf-8")
+    except OSError as exc:
+        return {"status": "BLOCKED_READER_UNREADABLE", "error": type(exc).__name__}
+    learning_ok = (
+        "sealed_jsonl_segments_v1" in learning_text
+        and "read_jsonl_records" in learning_text
+        and "read_jsonl_records(" in learning_text
+    )
+    health_ok = (
+        "sealed_jsonl_segments_v1" in health_text
+        and "read_jsonl_records" in health_text
+    )
+    if not learning_ok or not health_ok:
+        return {
+            "status": "BLOCKED_READER_INCOMPATIBLE",
+            "learning_bridge": "PASS" if learning_ok else "FAIL",
+            "runtime_healthcheck": "PASS" if health_ok else "FAIL",
+        }
+    return {
+        "status": "PASS",
+        "segment_reader_present": True,
+        "learning_bridge": "PASS",
+        "runtime_healthcheck": "PASS",
+    }
+
+
+def rollback_reader_compatibility(
+    root: Path | None = None, *, active_root: Path | None = None
+) -> dict:
+    """Require both active and rollback releases to read sealed journals before sealing."""
     root = root or INSTALL_ROOT
+    active_root = active_root or CODE_ROOT
+    active = _release_reader_compatibility(active_root)
+    if active.get("status") != "PASS":
+        return {
+            "status": "BLOCKED_ACTIVE_RELEASE_READER_INCOMPATIBLE",
+            "active_release": str(active_root),
+            "active_reader": active,
+        }
     try:
         pointers = sorted(p for p in root.glob("current-before-*") if p.is_symlink())
     except OSError as exc:
@@ -45,41 +92,21 @@ def rollback_reader_compatibility(root: Path | None = None) -> dict:
             "pointer_count": len(pointers),
         }
     rollback_root = pointers[0].resolve()
-    required = {
-        "segment_reader": rollback_root / "forward" / "sealed_jsonl_segments_v1.py",
-        "learning_bridge": rollback_root / "scripts" / "run_indicator_strategy_learning_v1.py",
-        "runtime_healthcheck": rollback_root / "scripts" / "ops" / "hes_runtime_healthcheck_v1.py",
-    }
-    try:
-        missing = [key for key, path in required.items() if not path.is_file()]
-        if missing:
-            return {
-                "status": "BLOCKED_ROLLBACK_READER_INCOMPATIBLE",
-                "pointer": str(pointers[0]),
-                "rollback_release": str(rollback_root),
-                "missing_components": missing,
-            }
-        learning_text = required["learning_bridge"].read_text(encoding="utf-8")
-        health_text = required["runtime_healthcheck"].read_text(encoding="utf-8")
-    except OSError as exc:
+    rollback = _release_reader_compatibility(rollback_root)
+    if rollback.get("status") != "PASS":
         return {
-            "status": "BLOCKED_ROLLBACK_READER_UNREADABLE",
+            "status": "BLOCKED_ROLLBACK_READER_INCOMPATIBLE",
             "pointer": str(pointers[0]),
             "rollback_release": str(rollback_root),
-            "error": type(exc).__name__,
+            "rollback_reader": rollback,
         }
-    compatible = (
-        "sealed_jsonl_segments_v1" in learning_text
-        and "read_jsonl_records" in learning_text
-        and "read_jsonl_records" in health_text
-    )
     return {
-        "status": "PASS" if compatible else "BLOCKED_ROLLBACK_READER_INCOMPATIBLE",
-        "pointer": str(pointers[0]),
+        "status": "PASS",
+        "active_release": str(active_root),
+        "rollback_pointer": str(pointers[0]),
         "rollback_release": str(rollback_root),
-        "segment_reader_present": True,
-        "learning_bridge_segment_reader": "PASS" if compatible else "FAIL",
-        "runtime_healthcheck_segment_reader": "read_jsonl_records" in health_text,
+        "active_reader": active,
+        "rollback_reader": rollback,
     }
 
 def _journal_record_count(path: Path) -> int:
