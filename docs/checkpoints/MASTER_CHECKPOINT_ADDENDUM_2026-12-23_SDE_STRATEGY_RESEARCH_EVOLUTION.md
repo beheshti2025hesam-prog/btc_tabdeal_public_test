@@ -1,7 +1,7 @@
 # Master Checkpoint Addendum — SDE Strategy Research & Evolution
 **Recorded:** 2026-12-23  
 **PR:** #750 — Draft/Open/Unmerged  
-**Head:** `3133d9ad19e6e4893bb574dbde3c4dd060398701`  
+**Head:** `e9626fed394dcdfa98880d2c07d86cdd00f5d094` (latest docs/code head at checkpoint update)  
 **Base:** shared historical replay PR #739 (Draft/Open/Unmerged)  
 **Authority:** isolated research implementation only; no merge, deploy, promotion, Paper/Live activation or orders.
 
@@ -66,6 +66,7 @@ The SDE implementation now has fail-closed storage limits:
 - Queue write reserve: stop below 512 MiB free disk.
 - Replay dispatch reserve: stop below 2 GiB free disk.
 - SDE replay output root: 1 GiB cap; complete the current immutable run, then stop before starting another run.
+- Each replay is limited to 250,000 emitted events; an over-limit hypothesis is blocked before its canonical event ledger is persisted.
 - No automatic deletion, truncation or compaction of queue/replay evidence. Any archive/retention action requires separate review and explicit approval.
 - SDE must not persist duplicate raw market datasets, downloaded archives, per-run environments or copied strategy source.
 
