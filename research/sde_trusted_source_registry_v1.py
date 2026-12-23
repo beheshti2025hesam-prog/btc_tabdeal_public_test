@@ -15,6 +15,7 @@ from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit, urlunsp
 
 from research.sde_strategy_research_cycle_v1 import (
     HashChainQueue,
+    _SDE_EXTERNAL_SOURCE_VALIDATION_TOKEN,
     canonical_sha256,
     enqueue_hypothesis,
     freeze_intake,
@@ -274,6 +275,6 @@ def ingest_external_discovery_batch(
             "source_hashes": validated["source_hashes"],
             "source_provenance": validated["source_provenance"],
             "multiple_testing_family": multiple_testing_family,
-        }))
+        }, _source_validation_token=_SDE_EXTERNAL_SOURCE_VALIDATION_TOKEN))
     # No queue writes occur until all source and hypothesis records are frozen.
     return [enqueue_hypothesis(queue, hypothesis) for hypothesis in frozen]
