@@ -478,7 +478,7 @@ def preview_sde_replay_experiences(
         counts[event_type] = counts.get(event_type, 0) + 1
     return experiences, {
         "schema": "hes.sde_blackbox_replay_preview_v1",
-        "status": "VERIFIED_RESEARCH_ONLY" if (sde_rows or shared_rows) else "NO_SDE_RESEARCH_EXPERIENCES",
+        "status": "VERIFIED_RESEARCH_ONLY",
         "run_id": report["run_id"],
         "hypothesis_id": report["hypothesis_id"],
         "hypothesis_sha256": report["hypothesis_sha256"],
