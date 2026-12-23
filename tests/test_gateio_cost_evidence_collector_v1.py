@@ -285,9 +285,9 @@ def _valid_cost_event():
 
 def test_capture_prior_closed_regime_report_with_hash_and_provenance(tmp_path):
     report_path = tmp_path / "strategy_report.json"
-    closed_epoch = int(datetime(2026, 12, 23, 8, 45, tzinfo=timezone.utc).timestamp())
+    closed_epoch = int(datetime(2026, 12, 23, 9, 0, tzinfo=timezone.utc).timestamp())
     report_path.write_text(json.dumps(_valid_regime_report(
-        "2026-12-23T09:00:00+00:00", closed_epoch
+        "2026-12-23T09:01:00+00:00", closed_epoch
     )))
     event = _attach_regime_source(
         _valid_cost_event(), root=tmp_path, report_path=report_path
@@ -296,6 +296,8 @@ def test_capture_prior_closed_regime_report_with_hash_and_provenance(tmp_path):
     assert event["regime_snapshot"]["regime"] == "RANGE"
     assert event["regime_snapshot"]["timeframe"] == "15m"
     assert event["regime_snapshot"]["closed"] is True
+    assert event["regime_snapshot"]["observed_at_utc"] == "2026-12-23T09:00:00+00:00"
+    assert event["regime_snapshot"]["report_updated_at_utc"] == "2026-12-23T09:01:00+00:00"
     assert event["regime_snapshot"]["evidence_sha256"] == event["regime_source_report_sha256"]
     archived = tmp_path / event["regime_source_report_path"]
     assert hashlib.sha256(archived.read_bytes()).hexdigest() == event["regime_source_report_sha256"]
