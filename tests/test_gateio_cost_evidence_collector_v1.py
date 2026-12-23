@@ -328,3 +328,28 @@ def test_capture_rejects_stale_regime_report_and_futures_scope(tmp_path):
     mismatch = _attach_regime_source(futures, root=tmp_path, report_path=report_path)
     assert stale["regime_source_status"] == "REGIME_REPORT_TOO_OLD"
     assert mismatch["regime_source_status"] == "ANALYSIS_SCOPE_MISMATCH"
+
+
+def test_audit_verifies_archived_regime_report_hash(tmp_path):
+    report_dir = tmp_path / "raw" / "regime_source"
+    report_dir.mkdir(parents=True)
+    report = b'{"regime":"RANGE"}'
+    report_file = report_dir / "report.json"
+    report_file.write_bytes(report)
+    event = {
+        "schema": "hes_gateio_cost_observation_v1",
+        "capture_mode": "MANUAL_SMOKE",
+        "slot_id": None,
+        "product": "spot",
+        "observation_status": "OBSERVED_PUBLIC_BOOK_SNAPSHOT",
+        "regime_source_report_path": "raw/regime_source/report.json",
+        "regime_source_report_sha256": _sha256(report),
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+    _append_event(tmp_path / "scheduled_journal.jsonl", event)
+    assert audit_journal(tmp_path)["status"] == "PASS"
+    report_file.write_bytes(b'{"regime":"BULL"}')
+    audit = audit_journal(tmp_path)
+    assert audit["status"] == "FAIL"
+    assert "LINE_1_REGIME_REPORT_HASH_MISMATCH" in audit["errors"]
