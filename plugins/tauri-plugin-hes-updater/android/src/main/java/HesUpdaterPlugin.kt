@@ -18,6 +18,7 @@ import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import org.json.JSONObject
 import java.io.File
@@ -135,7 +136,7 @@ class HesUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
                     output.toString()
                 }
                 JSONObject(rawManifest)
-                invoke.resolveObject(JSONObject().put("signedManifestJson", rawManifest))
+                invoke.resolve(JSONObject().put("signedManifestJson", rawManifest))
             } catch (error: Exception) {
                 invoke.reject(error.message ?: "Could not fetch the signed HES release manifest.")
             } finally {
@@ -475,8 +476,8 @@ class HesUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
             DownloadManager.STATUS_PAUSED
         )
 
-    private fun statusObject(state: String, id: Long, version: String?): JSONObject =
-        JSONObject()
+    private fun statusObject(state: String, id: Long, version: String?): JSObject =
+        JSObject()
             .put("state", state)
             .put("downloadId", id)
             .put("version", version ?: JSONObject.NULL)
