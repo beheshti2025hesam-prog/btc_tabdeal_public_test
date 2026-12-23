@@ -13,7 +13,7 @@ def test_independent_audit_accepts_valid_completed_hash_chain(tmp_path):
     path = tmp_path / "one.jsonl"
     events = [
         {"event_type": "NO_TRADE", "signal_time": 100, "reason": "NO_SIGNAL"},
-        {"event_type": "RUN_COMPLETED", "run_status": "COMPLETED", "completed_market_event_count": 1},
+        {"event_type": "RUN_COMPLETED", "run_status": "COMPLETED", "completed_market_event_count": 1, "market_event_type_counts": {"NO_TRADE": 1}},
     ]
     import research.sde_wave02_evaluator_v2 as runner
     runner.chain_write(path, events)
@@ -35,7 +35,7 @@ def test_independent_audit_rejects_chronology_inversion_even_with_valid_hashes(t
     runner.chain_write(path, [
         {"event_type": "NO_TRADE", "signal_time": 200},
         {"event_type": "NO_TRADE", "signal_time": 100},
-        {"event_type": "RUN_COMPLETED", "run_status": "COMPLETED", "completed_market_event_count": 2},
+        {"event_type": "RUN_COMPLETED", "run_status": "COMPLETED", "completed_market_event_count": 2, "market_event_type_counts": {"NO_TRADE": 2}},
     ])
     with pytest.raises(ValueError, match="chronology"):
         audit.audit_ledger(path)
