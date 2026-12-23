@@ -95,13 +95,10 @@ fn ensure_local_bootstrap(window: &WebviewWindow) -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command]
-fn download_update(
-    window: WebviewWindow,
-    app: AppHandle,
-    signed_manifest_json: String,
+fn start_verified_download(
+    app: &AppHandle,
+    signed_manifest_json: &str,
 ) -> Result<serde_json::Value, String> {
-    ensure_local_bootstrap(&window)?;
     #[cfg(target_os = "android")]
     {
         let config = app.state::<UpdaterConfigState>().0.clone();
@@ -113,17 +110,21 @@ fn download_update(
         }
         let public_key = update::decode_public_key_hex(&config.manifest_public_key_hex)
             .map_err(|error| format!("Invalid pinned update public key: {error}"))?;
-        let manifest = update::verify_signed_manifest_json(&signed_manifest_json, &public_key)
+        let manifest = update::verify_signed_manifest_json(signed_manifest_json, &public_key)
             .map_err(|error| format!("Update manifest verification failed: {error}"))?;
-        manifest
-            .validate(
-                env!("CARGO_PKG_VERSION"),
-                0,
-                "com.hes.tradeagent",
-                "arm64-v8a",
-                &config.release_host,
-            )
-            .map_err(|error| format!("Update manifest rejected: {error}"))?;
+        match manifest.validate(
+            env!("CARGO_PKG_VERSION"),
+            0,
+            "com.hes.tradeagent",
+            "arm64-v8a",
+            &config.release_host,
+        ) {
+            Ok(()) => {}
+            Err(update::UpdateError::NotNewer) => {
+                return Ok(serde_json::json!({ "state": "up_to_date" }));
+            }
+            Err(error) => return Err(format!("Update manifest rejected: {error}")),
+        }
         let payload = serde_json::json!({
             "downloadUrl": manifest.download_url,
             "sha256": manifest.sha256,
@@ -143,6 +144,49 @@ fn download_update(
     {
         let _ = (app, signed_manifest_json);
         Err("Background APK updates are supported only on Android.".into())
+    }
+}
+
+#[tauri::command]
+fn download_update(
+    window: WebviewWindow,
+    app: AppHandle,
+    signed_manifest_json: String,
+) -> Result<serde_json::Value, String> {
+    ensure_local_bootstrap(&window)?;
+    start_verified_download(&app, &signed_manifest_json)
+}
+
+#[tauri::command]
+fn check_for_update(
+    window: WebviewWindow,
+    app: AppHandle,
+) -> Result<serde_json::Value, String> {
+    ensure_local_bootstrap(&window)?;
+    #[cfg(target_os = "android")]
+    {
+        let config = app.state::<UpdaterConfigState>().0.clone();
+        if config.release_host.trim().is_empty()
+            || config.manifest_public_key_hex.trim().is_empty()
+            || config.trusted_signer_sha256.trim().is_empty()
+        {
+            return Err("The signed HES Android update channel is not configured.".into());
+        }
+        let handle = app.state::<AndroidUpdaterHandle>();
+        let response: serde_json::Value = handle
+            .0
+            .run_mobile_plugin("fetchManifest", serde_json::json!({}))
+            .map_err(|error| format!("Could not check the HES release channel: {error}"))?;
+        let signed_manifest_json = response
+            .get("signedManifestJson")
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| "The HES release channel returned an invalid manifest envelope.".to_string())?;
+        return start_verified_download(&app, signed_manifest_json);
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Err("Android update checks are supported only on Android.".into())
     }
 }
 
@@ -194,6 +238,7 @@ fn updater_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry, Option<UpdaterConf
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            check_for_update,
             download_update,
             get_update_status,
             install_update
