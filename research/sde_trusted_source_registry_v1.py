@@ -6,11 +6,12 @@ already retrieved bounded content and a versioned, explicitly approved registry.
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import re
 import unicodedata
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timezone
-from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit, urlunsplit
 
 from research.sde_strategy_research_cycle_v1 import (
     HashChainQueue,
@@ -49,6 +50,14 @@ def _host(value: str) -> str:
         raise ValueError("SDE_SOURCE_HOST_INVALID") from exc
     if not host or len(host) > 253 or any(not part or len(part) > 63 for part in host.split(".")):
         raise ValueError("SDE_SOURCE_HOST_INVALID")
+    if host in {"localhost", "localhost.localdomain"} or host.endswith((".local", ".internal", ".localhost")):
+        raise ValueError("SDE_SOURCE_HOST_NOT_PUBLIC")
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        pass
+    else:
+        raise ValueError("SDE_SOURCE_HOST_NOT_PUBLIC")
     if any(not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?", part) for part in host.split(".")):
         raise ValueError("SDE_SOURCE_HOST_INVALID")
     return host
@@ -69,10 +78,19 @@ def canonicalize_source_url(value: object) -> tuple[str, str, str]:
     if port not in (None, 443) or parts.fragment:
         raise ValueError("SDE_SOURCE_URL_PORT_OR_FRAGMENT_INVALID")
     path = parts.path or "/"
+    decoded_path = unquote(path)
+    if "\\" in decoded_path or any(segment in {".", ".."} for segment in decoded_path.split("/")):
+        raise ValueError("SDE_SOURCE_URL_PATH_INVALID")
+    normalized_path = quote(decoded_path, safe="/%:@!    path = parts.path or "/"
     if "\\" in path or any(segment in {".", ".."} for segment in path.split("/")):
         raise ValueError("SDE_SOURCE_URL_PATH_INVALID")
     normalized_path = quote(path, safe="/%:@!$&'()*+,;=-._~")
-    query = urlencode(sorted(parse_qsl(parts.query, keep_blank_values=True)), doseq=True)
+    query = urlencode(sorted(parse_qsl(parts.query, keep_blank_values=True)), doseq=True)'()*+,;=-._~")
+    query_pairs = parse_qsl(parts.query, keep_blank_values=True)
+    sensitive_keys = {"token", "key", "auth", "signature", "password", "secret", "access_token", "api_key"}
+    if any(key.lower() in sensitive_keys for key, _ in query_pairs):
+        raise ValueError("SDE_SOURCE_URL_SENSITIVE_QUERY")
+    query = urlencode(sorted(query_pairs), doseq=True)
     canonical = urlunsplit(("https", host, normalized_path, query, ""))
     return canonical, host, path
 
@@ -118,7 +136,9 @@ def validate_external_source_item(
         raise ValueError("SDE_EXTERNAL_SOURCE_LICENSE_EVIDENCE_INVALID")
     if not isinstance(source["attribution"], str) or not source["attribution"].strip():
         raise ValueError("SDE_EXTERNAL_SOURCE_ATTRIBUTION_MISSING")
-    _utc(source["approved_at_utc"], "SDE_EXTERNAL_SOURCE_APPROVAL_TIME_INVALID")
+    approved_at = _utc(source["approved_at_utc"], "SDE_EXTERNAL_SOURCE_APPROVAL_TIME_INVALID")
+    if approved_at > _utc(now_utc, "SDE_EXTERNAL_SOURCE_NOW_INVALID"):
+        raise ValueError("SDE_EXTERNAL_SOURCE_APPROVAL_TIME_IN_FUTURE")
     if not isinstance(source["approval_ref"], str) or not source["approval_ref"].strip():
         raise ValueError("SDE_EXTERNAL_SOURCE_APPROVAL_REF_MISSING")
     cap = source["max_response_bytes"]
