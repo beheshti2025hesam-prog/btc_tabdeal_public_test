@@ -87,10 +87,16 @@ def freeze_intake(record: Mapping[str, Any], *, _source_validation_token: object
     if source == "AUTO_EXTERNAL":
         if _source_validation_token is not _SDE_EXTERNAL_SOURCE_VALIDATION_TOKEN:
             raise ValueError("SDE_EXTERNAL_REQUIRES_TRUSTED_SOURCE_VALIDATION")
-        if not isinstance(source_provenance, Mapping) or source_provenance.get("schema") != "hes_sde_external_source_provenance_v1":
+        if not isinstance(source_provenance, Mapping) or source_provenance.get("schema") not in {
+            "hes_sde_external_source_provenance_v1",
+            "hes_sde_external_metadata_provenance_v1",
+        }:
             raise ValueError("SDE_EXTERNAL_SOURCE_PROVENANCE_REQUIRED")
         if source_provenance.get("source_hashes") != dict(hashes):
             raise ValueError("SDE_EXTERNAL_SOURCE_HASH_BINDING_INVALID")
+        if source_provenance.get("schema") == "hes_sde_external_metadata_provenance_v1":
+            if source_provenance.get("metadata_only") is not True or source_provenance.get("full_text_ingested") is not False or source_provenance.get("license_status") != "CC0":
+                raise ValueError("SDE_EXTERNAL_METADATA_POLICY_INVALID")
     elif source_provenance is not None:
         raise ValueError("SDE_EXTERNAL_PROVENANCE_SOURCE_MISMATCH")
     parent = record.get("parent_hypothesis_sha256")
