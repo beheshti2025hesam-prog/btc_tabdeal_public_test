@@ -37,7 +37,7 @@ After the secrets are saved, manually run the workflow:
 - Workflow: \`HES Android signed Release candidate\`
 - Branch: \`feat/hes-android-biometric-lock-v1-20261223\`
 
-The workflow creates a Release-mode ARM64 APK, verifies package ID, ABI, non-debuggable state, APK signature and exact certificate fingerprint, and uploads a 30-day candidate artifact with SHA-256 and metadata. It does not publish a GitHub Release, deploy to the VPS, or install anything on a device.
+The workflow is not run for pull-request events, and the signing job runs only for an owner-authored trigger on the isolated feature branch. It creates a Release-mode ARM64 APK, verifies package ID, ABI, non-debuggable state, APK signature and exact certificate fingerprint, and uploads a 30-day candidate artifact with SHA-256 and metadata. It does not publish a GitHub Release, deploy to the VPS, or install anything on a device.
 
 ## One-time device migration checklist
 
