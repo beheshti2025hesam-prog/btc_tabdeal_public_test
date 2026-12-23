@@ -1,0 +1,52 @@
+# SDE Strategy Research & Evolution Engine v1
+
+Status: isolated research implementation on Draft PR; no merge/deploy/activation.
+
+## One bidirectional lifecycle
+
+1. Intake: manual user hypothesis, trusted external discovery, internal market/feature discovery, and Blackbox feedback all enter one schema.
+2. Freeze: validate adapter allowlist, source hashes, label-free definition, parent lineage and multiple-testing family; compute immutable hypothesis and preregistration hashes.
+3. Queue: append idempotent, fsync'd, hash-chained lifecycle events. Duplicate hypothesis hashes are not enqueued twice.
+4. Replay: dispatch only through the existing shared historical replay adapters. The queue does not bypass dataset manifests, chronological splits, purge, sealed-period restrictions or replay authority flags.
+5. Diagnose: retain event funnel outcomes, including NO_TRADE, REJECTED, CANDIDATE, ENTRY, RESOLVED, CENSORED and DATA_EXCLUDED, with reasons and source hashes.
+6. Evolve: create bounded parameter variants as new immutable hypotheses linked to a parent. Never overwrite the parent, strategy source or previously tested definition.
+7. Compare: Win Rate is reported, not optimized in isolation. Comparison requires sufficient resolved sample, verified costs, independent purged OOS, complete provenance, multiple-testing adjustment, positive net expectancy, PF above one and bounded drawdown.
+8. Blackbox feedback: produce a hash-bound FAMILY_RESEARCH packet with RESEARCH_REFERENCE_ONLY; Blackbox may use it to formulate another hypothesis, but it is not Paper performance, training data or policy authority.
+
+## Current implementation boundary
+
+research/sde_strategy_research_cycle_v1.py provides unified MANUAL / AUTO_EXTERNAL / AUTO_MARKET / BLACKBOX_FEEDBACK intake, immutable preregistration and parent lineage, bounded Cartesian variants (maximum 256), process-locked append-only queue with idempotent enqueue and hash-chain verification, conservative evidence score and provenance-bound Blackbox research packet.
+
+Internal Blackbox discovery batches can be frozen and enqueued through the same contract; a bridge converts a preregistered intake into the canonical shared-replay hypothesis schema and rejects SDE identifiers outside the frozen Wave02 registry. The queue dispatcher now invokes the canonical shared replay runner with caller-supplied authorized rows, manifest, splits and adapters; completed runs are skipped and interrupted runs resume through the shared runner's immutable/idempotent output. Discovery batches validate fully before any append. It deliberately does not schedule a daemon, fetch external sources, mark evidence as independently validated, or mutate Mother/Confirmation/Risk Gate. Remaining integration gates are trusted external-source ingestion, adapter-owned parameter consumption, production dataset loading and a separately authorized recurring runtime schedule.
+
+## Safety and dataset policy
+
+- 2021–2023 remains development history.
+- 2024 has already been used as exploratory and is not independent OOS.
+- 2025 Wave02 remains sealed/unread/unauthorized.
+- No automatic strategy promotion, Mother/Confirmation/Risk policy mutation, Paper/Live activation, deployment or orders.
+- A high in-sample win rate never overrides costs, expectancy, sample size, uncertainty, drawdown, regime stability or multiple-testing controls.
+
+## Acceptance
+
+- Manual and automatic intake produce the same frozen contract.
+- Hypothesis and optimizer variants are immutable, content-addressed and traceable to parent/source hashes.
+- Queue is idempotent, append-only and tamper-evident.
+- Label leakage, invalid adapters, oversized grids and invalid metrics fail closed.
+- A high Win Rate with negative expectancy is ineligible.
+- Blackbox packets remain research-only and provenance-bound.
+- Existing shared replay and journal validators remain the only route to historical event generation.
+
+
+## Disk and artifact budget (added 2026-12-23)
+
+SDE storage is bounded by fail-closed quotas; the engine does not silently prune immutable evidence:
+- Queue JSONL: 64 MiB maximum, 100,000 events maximum, 256 KiB per event maximum.
+- Queue writes stop when free disk space falls below 512 MiB.
+- Historical replay dispatch stops before starting a new run when free space is below 2 GiB.
+- SDE replay output root is capped at 1 GiB; reaching the cap completes and retains the current immutable run, then blocks the next run.
+- Each replay is capped at 250,000 emitted events; exceeding the cap fails the hypothesis before the canonical replay ledger is written.
+- Variant fan-out remains bounded at 256 hypotheses maximum (default 64).
+- No raw market candles, downloaded source archives, duplicate datasets, per-run Python environments, or copied strategy source are persisted by this lifecycle.
+- No automatic cleanup, truncation, compaction, or deletion of append-only queue/replay evidence. Any future retention/archive policy must be separately reviewed, content-hash verified, and explicitly approved.
+- Quota errors are explicit and retryable after an approved archive/retention action.
