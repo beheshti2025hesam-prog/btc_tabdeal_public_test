@@ -74,3 +74,8 @@
 - Signed private FAPI reads (`userTrades`, `income`, account, balance, positions and force orders) remain `BLOCKED_FAIL_CLOSED`. No explicit user authorization for those private endpoints or for deploying/activating the one-shot systemd snapshot service is recorded.
 - Do not run `scripts/run_tabdeal_private_readonly_snapshot_v1.py` or `hes-tabdeal-private-readonly-snapshot.service`. The existing code is not deployed or activated by this work.
 - Account-specific realized fee/funding evidence therefore remains unavailable until the user supplies a masked export or explicitly authorizes a narrowly scoped private read. No credential was read, copied, printed or used.
+
+
+## Tabdeal income-history schema boundary
+
+The official [Tabdeal API Postman collection](https://github.com/Tabdeal-Exchange/tabdeal-api-postman/blob/master/Tabdeal-API-Postman.postman_collection.json) documents the FAPI Income History \`incomeType\` values as \`Transfer\`, \`TakerCommission\`, \`MakerCommission\`, \`TradePNL\`, \`AdlPNL\`, \`Liquidation\`, and \`InsuranceFund\`. The existing offline fee parser's allowlist matches this documented set. No funding-fee type is listed there; do not invent or silently accept a \`FundingFee\` value. Funding cashflows remain unverified until a separate official source or user-supplied export establishes them.
