@@ -325,9 +325,6 @@ def run_queued_hypotheses(queue: HashChainQueue, *, rows: Sequence[Mapping[str, 
                 "reason_code": str(exc)[:240] or type(exc).__name__,
             })
             raise
-        if _tree_size_bytes(output_root) > max_output_bytes:
-            # Keep immutable output intact for diagnosis; block subsequent runs.
-            raise ValueError("SDE_REPLAY_OUTPUT_STORAGE_LIMIT_EXCEEDED")
         queue.append("REPLAY_COMPLETED", {
             "hypothesis_id": hypothesis["hypothesis_id"], "hypothesis_sha256": digest,
             "run_id": report["run_id"], "report_sha256": report["report_sha256"],
@@ -337,4 +334,7 @@ def run_queued_hypotheses(queue: HashChainQueue, *, rows: Sequence[Mapping[str, 
         })
         reports.append(report)
         completed.add(digest)
+        # Preserve and finish this run, then stop before the next one at the cap.
+        if _tree_size_bytes(output_root) >= max_output_bytes:
+            break
     return reports
