@@ -1,0 +1,51 @@
+from __future__ import annotations
+import json
+import pytest
+from research.sde_strategy_research_cycle_v1 import HashChainQueue, blackbox_research_packet, enqueue_hypothesis, freeze_intake, generate_bounded_variants, score_research_evidence
+H = "a"*64
+BASE = {"hypothesis_id":"SDE-RANGE-001","hypothesis_version":"1","intake_source":"MANUAL","adapter_id":"sde_wave02_v2","definition":{"family_id":"range","threshold":0.5},"source_hashes":{"dataset":H,"strategy":"b"*64}}
+
+def test_manual_and_auto_share_one_frozen_contract():
+    manual=freeze_intake(BASE); auto=freeze_intake({**BASE,"intake_source":"AUTO_EXTERNAL","hypothesis_id":"AUTO-001"})
+    assert manual["status"]==auto["status"]=="PREREGISTERED" and manual["preregistration_sha256"]
+    assert manual["research_only"] and not manual["execution_enabled"]
+
+def test_rejects_outcome_label_leakage():
+    with pytest.raises(ValueError,match="LABEL_LEAKAGE"): freeze_intake({**BASE,"definition":{"threshold":1,"win_rate":0.99}})
+
+def test_variants_are_bounded_immutable_and_linked():
+    parent=freeze_intake(BASE); variants=generate_bounded_variants(parent,{"threshold":[0.4,0.5,0.6]})
+    assert len(variants)==3 and all(v["parent_hypothesis_sha256"]==parent["hypothesis_sha256"] for v in variants)
+    assert parent["definition"]["threshold"]==0.5
+    with pytest.raises(ValueError,match="CAP_EXCEEDED"): generate_bounded_variants(parent,{"threshold":list(range(9))},max_variants=8)
+
+def test_optimizer_cannot_add_unknown_parameter():
+    with pytest.raises(ValueError,match="NOT_IN_DEFINITION"): generate_bounded_variants(freeze_intake(BASE),{"unknown":[1]})
+
+def test_queue_idempotency_and_hash_chain(tmp_path):
+    queue=HashChainQueue(tmp_path/"queue.jsonl"); hyp=freeze_intake(BASE)
+    assert enqueue_hypothesis(queue,hyp)["event_sha256"]==enqueue_hypothesis(queue,hyp)["event_sha256"]
+    queue.append("REPLAY_STARTED",{"hypothesis_sha256":hyp["hypothesis_sha256"]})
+    assert [r["sequence"] for r in queue.read()]==[0,1]
+
+def test_queue_detects_tampering(tmp_path):
+    path=tmp_path/"queue.jsonl"; queue=HashChainQueue(path); enqueue_hypothesis(queue,freeze_intake(BASE))
+    row=json.loads(path.read_text()); row["payload"]["hypothesis_id"]="tampered"; path.write_text(json.dumps(row)+"\n")
+    with pytest.raises(ValueError,match="HASH_INVALID"): queue.read()
+
+def test_rank_requires_verified_oos_costs_and_controls():
+    evidence={"resolved_n":120,"wins":114,"mean_net_r":0.25,"profit_factor":1.8,"max_drawdown_r":3.0,"costs_verified":True,"independent_oos":True,"chronological_purged":True,"provenance_complete":True,"multiple_testing_adjusted":True}
+    result=score_research_evidence(evidence)
+    assert result["win_rate"]==pytest.approx(0.95) and result["research_eligible_for_comparison"] and not result["promotion_authorized"]
+    assert "COSTS_UNVERIFIED" in score_research_evidence({**evidence,"costs_verified":False})["blockers"]
+
+def test_win_rate_alone_does_not_make_evidence_eligible():
+    evidence={"resolved_n":150,"wins":149,"mean_net_r":-0.1,"profit_factor":0.7,"max_drawdown_r":2.0,"costs_verified":True,"independent_oos":True,"chronological_purged":True,"provenance_complete":True,"multiple_testing_adjusted":True}
+    result=score_research_evidence(evidence)
+    assert not result["research_eligible_for_comparison"] and result["research_rank_score"] is None
+
+def test_blackbox_packet_is_research_only_and_provenance_bound():
+    hyp=freeze_intake(BASE); report={"evidence_class":"HISTORICAL_RESEARCH_SIMULATION","run_id":"run-1","report_sha256":"c"*64,"events_sha256":"d"*64}
+    packet=blackbox_research_packet(hyp,report,{"screen":"development-only"})
+    assert packet["blackbox_consumption_mode"]=="RESEARCH_REFERENCE_ONLY" and packet["evidence_class"]=="FAMILY_RESEARCH"
+    assert not packet["training_eligible"] and not packet["execution_enabled"]
