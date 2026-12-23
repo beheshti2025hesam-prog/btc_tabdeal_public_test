@@ -405,7 +405,7 @@ def append_sde_wave02_experiences(
     memory_path: str | Path,
     *,
     confirm_research_only: bool = False,
-    report_relative_path: str = "evidence/sde_wave02_v2_final_20261221c/SDE_WAVE_02_RESULTS_2021_2024_V2.json",
+    report_relative_path: str = "evidence/sde_wave02_v2_run_20261223/SDE_WAVE_02_RESULTS_2021_2024_V2.json",
 ) -> dict[str, Any]:
     """Explicitly append verified research references; never promotes their eligibility."""
     if confirm_research_only is not True:
