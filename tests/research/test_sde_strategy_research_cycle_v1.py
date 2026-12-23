@@ -83,3 +83,7 @@ def test_internal_discoveries_flow_through_same_queue_contract(tmp_path):
     assert len(rows) == 1
     assert rows[0]["payload"]["intake_source"] == "AUTO_MARKET"
     assert len(queue.read()) == 1
+
+
+def test_identical_intake_is_content_address_deterministic():
+    assert freeze_intake(BASE)["hypothesis_sha256"] == freeze_intake(BASE)["hypothesis_sha256"]
