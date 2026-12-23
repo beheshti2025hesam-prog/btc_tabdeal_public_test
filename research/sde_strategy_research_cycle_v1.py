@@ -33,21 +33,29 @@ def _available_disk_bytes(path: Path) -> int:
     return stats.f_bavail * stats.f_frsize
 
 
-def _tree_size_bytes(path: Path) -> int:
+def _tree_size_bytes(path: Path, *, max_files: int = 100_000) -> int:
+    if path.is_symlink():
+        raise ValueError("SDE_REPLAY_OUTPUT_SYMLINK_FOUND")
     if not path.exists():
         return 0
     if path.is_file():
-        return path.stat().st_size
+        return path.stat(follow_symlinks=False).st_size
     total = 0
-    for root, dirs, files in os.walk(path, followlinks=False):
-        dirs[:] = [name for name in dirs if not (Path(root) / name).is_symlink()]
+    files_seen = 0
+    def _scan_error(_error: OSError) -> None:
+        raise ValueError("SDE_REPLAY_OUTPUT_SCAN_INCOMPLETE")
+    for root, dirs, files in os.walk(path, followlinks=False, onerror=_scan_error):
+        if any((Path(root) / name).is_symlink() for name in dirs + files):
+            raise ValueError("SDE_REPLAY_OUTPUT_SYMLINK_FOUND")
         for name in files:
+            files_seen += 1
+            if files_seen > max_files:
+                raise ValueError("SDE_REPLAY_OUTPUT_FILE_COUNT_LIMIT_EXCEEDED")
             item = Path(root) / name
-            if not item.is_symlink():
-                try:
-                    total += item.stat().st_size
-                except FileNotFoundError:
-                    continue
+            try:
+                total += item.stat(follow_symlinks=False).st_size
+            except OSError:
+                raise ValueError("SDE_REPLAY_OUTPUT_SCAN_INCOMPLETE") from None
     return total
 
 def canonical_sha256(value: Any) -> str:
@@ -73,7 +81,9 @@ def freeze_intake(record: Mapping[str, Any]) -> dict[str, Any]:
     if any(not isinstance(v, str) or len(v) != 64 or any(c not in "0123456789abcdef" for c in v) for v in hashes.values()):
         raise ValueError("SDE_SOURCE_HASH_INVALID")
     parent = record.get("parent_hypothesis_sha256")
-    if parent is not None and (not isinstance(parent, str) or len(parent) != 64): raise ValueError("SDE_PARENT_HASH_INVALID")
+    if parent is not None and (not isinstance(parent, str) or len(parent) != 64
+                               or any(c not in "0123456789abcdef" for c in parent)):
+        raise ValueError("SDE_PARENT_HASH_INVALID")
     body = {"schema": SCHEMA, "hypothesis_id": hid, "hypothesis_version": str(record.get("hypothesis_version", "1")),
       "intake_source": source, "source_system": str(record.get("source_system", source)), "adapter_id": adapter,
       "definition": dict(definition), "source_hashes": dict(sorted(hashes.items())), "parent_hypothesis_sha256": parent,
@@ -113,65 +123,153 @@ def generate_bounded_variants(parent: Mapping[str, Any], parameter_grid: Mapping
     return variants
 
 class HashChainQueue:
-    """Append-only, fsync'd, process-locked JSONL queue with idempotent enqueue."""
+    """Append-only, fsync'd JSONL queue with shared/exclusive process locks."""
     def __init__(self, path: str | Path, *, max_queue_bytes: int = DEFAULT_QUEUE_MAX_BYTES,
                  max_events: int = DEFAULT_QUEUE_MAX_EVENTS,
                  max_event_bytes: int = DEFAULT_QUEUE_MAX_EVENT_BYTES,
                  minimum_free_bytes: int = DEFAULT_QUEUE_MIN_FREE_BYTES):
-        self.path = Path(path); self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
         self.lock_path = self.path.with_suffix(self.path.suffix + ".lock")
+        if self.path.is_symlink() or self.lock_path.is_symlink():
+            raise ValueError("SDE_QUEUE_SYMLINK_FORBIDDEN")
         if min(max_queue_bytes, max_events, max_event_bytes) <= 0 or minimum_free_bytes < 0:
             raise ValueError("SDE_STORAGE_LIMITS_INVALID")
         self.max_queue_bytes = max_queue_bytes
         self.max_events = max_events
         self.max_event_bytes = max_event_bytes
         self.minimum_free_bytes = minimum_free_bytes
-    def read(self) -> list[dict[str, Any]]:
-        if not self.path.exists(): return []
-        if self.path.stat().st_size > self.max_queue_bytes:
-            raise ValueError("SDE_QUEUE_STORAGE_LIMIT_EXCEEDED")
-        rows = []
-        with self.path.open("r", encoding="utf-8") as source:
+
+    def _open_lock(self) -> int:
+        if self.lock_path.is_symlink():
+            raise ValueError("SDE_QUEUE_LOCK_SYMLINK_FORBIDDEN")
+        flags = os.O_RDWR | os.O_CREAT
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
+        try:
+            return os.open(self.lock_path, flags, 0o600)
+        except OSError as exc:
+            if getattr(exc, "errno", None) in {40, 62}:
+                raise ValueError("SDE_QUEUE_LOCK_SYMLINK_FORBIDDEN") from None
+            raise
+
+    def _read_unlocked(self) -> list[dict[str, Any]]:
+        if self.path.is_symlink():
+            raise ValueError("SDE_QUEUE_SYMLINK_FORBIDDEN")
+        if not self.path.exists():
+            return []
+        flags = os.O_RDONLY
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
+        try:
+            fd = os.open(self.path, flags)
+        except OSError as exc:
+            if getattr(exc, "errno", None) in {40, 62}:
+                raise ValueError("SDE_QUEUE_SYMLINK_FORBIDDEN") from None
+            if isinstance(exc, FileNotFoundError):
+                return []
+            raise
+        rows: list[dict[str, Any]] = []
+        with os.fdopen(fd, "r", encoding="utf-8") as source:
+            if os.fstat(source.fileno()).st_size > self.max_queue_bytes:
+                raise ValueError("SDE_QUEUE_STORAGE_LIMIT_EXCEEDED")
             for line in source:
                 if len(line.encode("utf-8")) > self.max_event_bytes:
                     raise ValueError("SDE_QUEUE_EVENT_SIZE_LIMIT_EXCEEDED")
                 if line.strip():
                     rows.append(json.loads(line))
+        if len(rows) > self.max_events:
+            raise ValueError("SDE_QUEUE_EVENT_COUNT_LIMIT_EXCEEDED")
         previous = "0" * 64
         for seq, row in enumerate(rows):
             digest = row.pop("event_sha256", None)
-            if row.get("sequence") != seq or row.get("previous_event_sha256") != previous: raise ValueError("SDE_QUEUE_CHAIN_ORDER_INVALID")
-            if digest != canonical_sha256(row): raise ValueError("SDE_QUEUE_EVENT_HASH_INVALID")
-            row["event_sha256"] = digest; previous = digest
+            if row.get("sequence") != seq or row.get("previous_event_sha256") != previous:
+                raise ValueError("SDE_QUEUE_CHAIN_ORDER_INVALID")
+            if digest != canonical_sha256(row):
+                raise ValueError("SDE_QUEUE_EVENT_HASH_INVALID")
+            row["event_sha256"] = digest
+            previous = digest
         return rows
+
+    def read(self) -> list[dict[str, Any]]:
+        lock_fd = self._open_lock()
+        with os.fdopen(lock_fd, "r+", encoding="utf-8") as lock:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_SH)
+            try:
+                return self._read_unlocked()
+            finally:
+                fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+
     def append(self, event_type: str, payload: Mapping[str, Any]) -> dict[str, Any]:
-        if event_type not in {"HYPOTHESIS_ENQUEUED", "REPLAY_STARTED", "REPLAY_COMPLETED", "RESULT_ROUTED", "HYPOTHESIS_BLOCKED"}:
+        if event_type not in {
+            "HYPOTHESIS_ENQUEUED", "REPLAY_STARTED", "REPLAY_COMPLETED",
+            "JOURNAL_REPLAY_STARTED", "JOURNAL_REPLAY_COMPLETED",
+            "RESULT_ROUTED", "HYPOTHESIS_BLOCKED",
+        }:
             raise ValueError("SDE_QUEUE_EVENT_TYPE_INVALID")
-        with self.lock_path.open("a+") as lock:
-            fcntl.flock(lock.fileno(), fcntl.LOCK_EX); rows = self.read()
-            if event_type == "HYPOTHESIS_ENQUEUED":
-                digest = payload.get("hypothesis_sha256")
-                prior = next((r for r in rows if r["event_type"] == event_type and r["payload"].get("hypothesis_sha256") == digest), None)
-                if prior: return prior
-            if len(rows) >= self.max_events:
-                raise ValueError("SDE_QUEUE_EVENT_COUNT_LIMIT_EXCEEDED")
-            if _available_disk_bytes(self.path.parent) < self.minimum_free_bytes:
-                raise ValueError("SDE_STORAGE_FREE_SPACE_RESERVE_REACHED")
-            body = {"schema": QUEUE_EVENT_SCHEMA, "sequence": len(rows),
-              "previous_event_sha256": rows[-1]["event_sha256"] if rows else "0"*64,
-              "event_type": event_type, "payload": dict(payload), **RESEARCH_AUTHORITY}
-            row = {**body, "event_sha256": canonical_sha256(body)}
-            encoded = json.dumps(row, sort_keys=True, ensure_ascii=False, allow_nan=False) + "\n"
-            encoded_bytes = len(encoded.encode("utf-8"))
-            current_bytes = self.path.stat().st_size if self.path.exists() else 0
-            if encoded_bytes > self.max_event_bytes:
-                raise ValueError("SDE_QUEUE_EVENT_SIZE_LIMIT_EXCEEDED")
-            if current_bytes + encoded_bytes > self.max_queue_bytes:
-                raise ValueError("SDE_QUEUE_STORAGE_LIMIT_EXCEEDED")
-            with self.path.open("a", encoding="utf-8") as stream:
-                stream.write(encoded)
-                stream.flush(); os.fsync(stream.fileno())
-            return row
+        lock_fd = self._open_lock()
+        with os.fdopen(lock_fd, "r+", encoding="utf-8") as lock:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+            try:
+                rows = self._read_unlocked()
+                def _dedupe_key(event: str, value: Mapping[str, Any]):
+                    if event in {"HYPOTHESIS_ENQUEUED", "REPLAY_STARTED", "REPLAY_COMPLETED",
+                                 "JOURNAL_REPLAY_STARTED", "JOURNAL_REPLAY_COMPLETED"}:
+                        return value.get("hypothesis_sha256")
+                    if event == "HYPOTHESIS_BLOCKED":
+                        identity = value.get("hypothesis_sha256") or value.get("source_event_sha256")
+                        return (identity, value.get("reason_code")) if identity else None
+                    if event == "RESULT_ROUTED":
+                        return (value.get("hypothesis_sha256"), value.get("packet_sha256"))
+                    return None
+
+                dedupe_key = _dedupe_key(event_type, payload)
+                if dedupe_key is not None:
+                    prior = next((row for row in rows if row["event_type"] == event_type
+                                  and _dedupe_key(event_type, row["payload"]) == dedupe_key), None)
+                    if prior:
+                        if canonical_sha256(prior["payload"]) != canonical_sha256(dict(payload)):
+                            raise ValueError("SDE_QUEUE_EVENT_CONTENT_CONFLICT")
+                        return prior
+                if len(rows) >= self.max_events:
+                    raise ValueError("SDE_QUEUE_EVENT_COUNT_LIMIT_EXCEEDED")
+                if _available_disk_bytes(self.path.parent) < self.minimum_free_bytes:
+                    raise ValueError("SDE_STORAGE_FREE_SPACE_RESERVE_REACHED")
+                body = {
+                    "schema": QUEUE_EVENT_SCHEMA,
+                    "sequence": len(rows),
+                    "previous_event_sha256": rows[-1]["event_sha256"] if rows else "0" * 64,
+                    "event_type": event_type,
+                    "payload": dict(payload),
+                    **RESEARCH_AUTHORITY,
+                }
+                row = {**body, "event_sha256": canonical_sha256(body)}
+                encoded = json.dumps(row, sort_keys=True, ensure_ascii=False, allow_nan=False) + "\n"
+                encoded_bytes = len(encoded.encode("utf-8"))
+                try:
+                    current_bytes = self.path.stat(follow_symlinks=False).st_size
+                except FileNotFoundError:
+                    current_bytes = 0
+                if encoded_bytes > self.max_event_bytes:
+                    raise ValueError("SDE_QUEUE_EVENT_SIZE_LIMIT_EXCEEDED")
+                if current_bytes + encoded_bytes > self.max_queue_bytes:
+                    raise ValueError("SDE_QUEUE_STORAGE_LIMIT_EXCEEDED")
+                flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT
+                if hasattr(os, "O_NOFOLLOW"):
+                    flags |= os.O_NOFOLLOW
+                try:
+                    queue_fd = os.open(self.path, flags, 0o600)
+                except OSError as exc:
+                    if getattr(exc, "errno", None) in {40, 62}:
+                        raise ValueError("SDE_QUEUE_SYMLINK_FORBIDDEN") from None
+                    raise
+                with os.fdopen(queue_fd, "a", encoding="utf-8") as stream:
+                    stream.write(encoded)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                return row
+            finally:
+                fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
 
 def enqueue_hypothesis(queue: HashChainQueue, hypothesis: Mapping[str, Any]) -> dict[str, Any]:
     if hypothesis.get("schema") != SCHEMA or hypothesis.get("status") != "PREREGISTERED":
@@ -228,8 +326,17 @@ def build_shared_replay_hypothesis(hypothesis: Mapping[str, Any]) -> dict[str, A
         raise ValueError("SDE_REPLAY_BRIDGE_REQUIRES_FROZEN_INTAKE")
     if hypothesis.get("adapter_id") == "sde_wave02_v2":
         from research import sde_wave02_evaluator_v2
-        if hypothesis.get("definition", {}).get("sde_hypothesis_id") not in sde_wave02_evaluator_v2.HYP:
+        definition = hypothesis.get("definition", {})
+        if definition.get("sde_hypothesis_id") not in sde_wave02_evaluator_v2.HYP:
             raise ValueError("SDE_REPLAY_BRIDGE_HYPOTHESIS_NOT_IN_FROZEN_REGISTRY")
+        allowed_metadata = {
+            "sde_hypothesis_id", "parent_hypothesis_sha256", "prior_hypothesis_id",
+            "prior_report_sha256", "new_dataset_manifest_sha256", "parameter_changes", "retest_only",
+        }
+        if set(definition) - allowed_metadata:
+            raise ValueError("SDE_REPLAY_BRIDGE_UNCONSUMED_PARAMETER_VARIANT")
+        if definition.get("parameter_changes", []) != []:
+            raise ValueError("SDE_REPLAY_BRIDGE_PARAMETER_VARIANTS_NOT_WIRED")
     from research.historical_hypothesis_replay_v1 import freeze_hypothesis
     return freeze_hypothesis({
         "schema": "hes_frozen_research_hypothesis_v1",
@@ -274,79 +381,352 @@ def ingest_discovered_hypotheses(queue: HashChainQueue, discoveries: Sequence[Ma
     return [enqueue_hypothesis(queue, frozen) for frozen in frozen_batch]
 
 
-def run_queued_hypotheses(queue: HashChainQueue, *, rows: Sequence[Mapping[str, Any]],
-                          manifest: Any, splits: Sequence[Any],
-                          adapters: Mapping[str, Any], output_dir: str | Path,
-                          minimum_free_bytes: int = DEFAULT_REPLAY_MIN_FREE_BYTES,
-                          max_output_bytes: int = DEFAULT_REPLAY_OUTPUT_MAX_BYTES,
-                          max_events_per_run: int = DEFAULT_REPLAY_MAX_EVENTS) -> list[dict[str, Any]]:
-    """Dispatch queued hypotheses through the canonical shared historical replay runner.
+def run_queued_hypotheses(
+    queue: HashChainQueue, *, rows: Sequence[Mapping[str, Any]],
+    manifest: Any, splits: Sequence[Any],
+    adapters: Mapping[str, Any] | None = None,
+    output_dir: str | Path,
+    minimum_free_bytes: int = DEFAULT_REPLAY_MIN_FREE_BYTES,
+    max_output_bytes: int = DEFAULT_REPLAY_OUTPUT_MAX_BYTES,
+    max_events_per_run: int = DEFAULT_REPLAY_MAX_EVENTS,
+    blackbox_memory_path: str | Path | None = None,
+    blackbox_hypothesis_ledger_path: str | Path | None = None,
+    repository_root: str | Path | None = None,
+    confirm_research_only: bool = False,
+) -> list[dict[str, Any]]:
+    """Dispatch SDE Wave02 hypotheses through the canonical Journal Writer/Validator.
 
-    The caller must supply already-authorized rows, manifest, chronological splits and
-    adapter callbacks. Completed immutable runs are skipped; a crash after replay but
-    before queue completion is safely resumed by the shared runner's idempotent output.
+    This queue never falls back to the generic event ledger for an adapter without
+    a Journal bridge. SDE Wave02 is run once per authorized chronological split;
+    each completed Journal is immutable, deterministic and safely reusable after
+    a crash. A compact FAMILY_RESEARCH reference is appended before queue completion.
     """
-    from research.historical_hypothesis_replay_v1 import run_historical_replay
-    events = queue.read()
-    enqueued = [row["payload"] for row in events if row["event_type"] == "HYPOTHESIS_ENQUEUED"]
-    completed = {row["payload"].get("hypothesis_sha256") for row in events
-                 if row["event_type"] == "REPLAY_COMPLETED"}
-    reports = []
-    output_root = Path(output_dir)
+    import fcntl
+    import hashlib
+    import json
+    import os
+    from datetime import datetime, timezone
+
+    from research.historical_hypothesis_replay_v1 import validate_splits
+    from research.sde_blackbox_replay_adapter_v1 import SEALED_2025_START, TF_SECONDS
+    from research.sde_journal_replay_run_v1 import run_sde_wave02_journal_replay_v1
+    from research.sde_blackbox_feedback_v1 import (
+        append_sde_research_reference,
+        transition_blackbox_hypothesis_for_replay,
+    )
+
     if minimum_free_bytes < 0 or max_output_bytes <= 0 or max_events_per_run <= 0:
         raise ValueError("SDE_REPLAY_STORAGE_LIMITS_INVALID")
-    for payload in enqueued:
-        digest = payload.get("hypothesis_sha256")
-        if digest in completed:
-            continue
-        hypothesis = payload.get("hypothesis")
-        if not isinstance(hypothesis, Mapping) or hypothesis.get("hypothesis_sha256") != digest:
-            raise ValueError("SDE_QUEUE_HYPOTHESIS_PAYLOAD_MISSING_OR_MISMATCHED")
-        # Stop before creating another immutable run; never auto-delete evidence.
-        disk_check_path = output_root if output_root.exists() else (output_root.parent if output_root.parent.exists() else Path("."))
-        if _available_disk_bytes(disk_check_path) < minimum_free_bytes:
-            raise ValueError("SDE_STORAGE_FREE_SPACE_RESERVE_REACHED")
-        if _tree_size_bytes(output_root) >= max_output_bytes:
-            raise ValueError("SDE_REPLAY_OUTPUT_STORAGE_LIMIT_EXCEEDED")
-        queue.append("REPLAY_STARTED", {"hypothesis_id": hypothesis["hypothesis_id"],
-                     "hypothesis_sha256": digest})
+    if confirm_research_only is not True or blackbox_memory_path is None:
+        raise ValueError("SDE_BLACKBOX_CONFIRMATION_AND_MEMORY_PATH_REQUIRED")
+    root = Path(repository_root or Path(__file__).resolve().parents[1]).resolve()
+    memory_path = Path(blackbox_memory_path)
+    if not memory_path.is_absolute():
+        memory_path = root / memory_path
+    if memory_path.is_symlink():
+        raise ValueError("SDE_BLACKBOX_MEMORY_SYMLINK_FORBIDDEN")
+    try:
+        memory_path.resolve().relative_to(root)
+    except ValueError:
+        raise ValueError("SDE_BLACKBOX_MEMORY_PATH_OUTSIDE_ROOT") from None
+    output_root = Path(output_dir)
+    if not output_root.is_absolute():
+        output_root = root / output_root
+    if output_root.is_symlink():
+        raise ValueError("SDE_REPLAY_OUTPUT_ROOT_SYMLINK_FORBIDDEN")
+    try:
+        output_root.resolve().relative_to(root)
+    except ValueError:
+        raise ValueError("SDE_REPLAY_OUTPUT_PATH_OUTSIDE_ROOT") from None
+    output_root.mkdir(parents=True, exist_ok=True)
+
+    if manifest is None or not rows:
+        raise ValueError("SDE_REPLAY_AUTHORIZED_DATASET_REQUIRED")
+    if (
+        getattr(manifest, "timeframe", None) != "4h"
+        or getattr(manifest, "timeframe_seconds", None) != TF_SECONDS
+        or getattr(manifest, "symbol", None) != "BTC_USDT"
+        or str(getattr(manifest, "market", "")).upper() != "SPOT"
+        or getattr(manifest, "access_class", None) not in {
+            "DEVELOPMENT", "EXPLORATORY", "MIXED_DEVELOPMENT_EXPLORATORY"
+        }
+        or getattr(manifest, "authorized_prefix_rows_only", None) is not True
+        or getattr(manifest, "row_count", None) != len(rows)
+        or getattr(manifest, "closed_rows", None) != len(rows)
+        or getattr(manifest, "duplicate_count", None) != 0
+        or getattr(manifest, "gap_count", None) != 0
+        or getattr(manifest, "invalid_ohlcv_count", None) != 0
+    ):
+        raise ValueError("SDE_REPLAY_DATASET_MANIFEST_SCOPE_INVALID")
+    timestamps = [int(row.get("open_time", row.get("timestamp"))) for row in rows]
+    if (
+        timestamps != sorted(timestamps)
+        or len(set(timestamps)) != len(timestamps)
+        or timestamps[0] < 1609459200
+        or timestamps[0] != manifest.first_open_time
+        or timestamps[-1] != manifest.last_open_time
+        or any(stamp >= SEALED_2025_START for stamp in timestamps)
+    ):
+        raise ValueError("SDE_REPLAY_DATASET_ROWS_OUTSIDE_AUTHORIZED_2021_2024_SCOPE")
+    validate_splits(splits)
+    if any(split.role not in {"DEVELOPMENT", "EXPLORATORY"} for split in splits):
+        raise ValueError("SDE_REPLAY_SPLIT_ROLE_NOT_AUTHORIZED")
+    dataset_end_exclusive = manifest.last_open_time + TF_SECONDS
+    for split in splits:
+        if (split.start_open_time < 1609459200
+                or split.end_open_time_exclusive > SEALED_2025_START
+                or split.start_open_time < manifest.first_open_time
+                or split.end_open_time_exclusive > dataset_end_exclusive):
+            raise ValueError("SDE_REPLAY_SPLIT_OUTSIDE_AUTHORIZED_DATASET_WINDOW")
+    if manifest.access_class == "DEVELOPMENT" and any(s.role != "DEVELOPMENT" for s in splits):
+        raise ValueError("SDE_REPLAY_SPLIT_EXCEEDS_DEVELOPMENT_AUTHORIZATION")
+    if manifest.access_class == "EXPLORATORY" and any(s.role != "EXPLORATORY" for s in splits):
+        raise ValueError("SDE_REPLAY_SPLIT_EXCEEDS_EXPLORATORY_AUTHORIZATION")
+
+    dispatch_lock_path = queue.path.with_suffix(queue.path.suffix + ".dispatch.lock")
+    if dispatch_lock_path.is_symlink():
+        raise ValueError("SDE_QUEUE_DISPATCH_LOCK_SYMLINK_FORBIDDEN")
+    dispatch_flags = os.O_RDWR | os.O_CREAT
+    if hasattr(os, "O_NOFOLLOW"):
+        dispatch_flags |= os.O_NOFOLLOW
+    try:
+        dispatch_fd = os.open(dispatch_lock_path, dispatch_flags, 0o600)
+    except OSError as exc:
+        if getattr(exc, "errno", None) in {40, 62}:
+            raise ValueError("SDE_QUEUE_DISPATCH_LOCK_SYMLINK_FORBIDDEN") from None
+        raise
+    with os.fdopen(dispatch_fd, "r+", encoding="utf-8") as dispatch_lock:
+        fcntl.flock(dispatch_lock.fileno(), fcntl.LOCK_EX)
         try:
-            frozen = build_shared_replay_hypothesis(hypothesis)
-            adapter_id = frozen["adapter_id"]
-            if adapter_id not in adapters:
-                raise ValueError("SDE_QUEUE_REPLAY_ADAPTER_UNAVAILABLE")
-            emitted_events = 0
+            queue_events = queue.read()
+            enqueued = [row["payload"] for row in queue_events if row["event_type"] == "HYPOTHESIS_ENQUEUED"]
+            completed = {
+                row["payload"].get("hypothesis_sha256") for row in queue_events
+                if row["event_type"] == "JOURNAL_REPLAY_COMPLETED"
+            }
+            reports: list[dict[str, Any]] = []
 
-            def bounded_adapter(selected, frozen_hypothesis, split):
-                nonlocal emitted_events
-                for event in adapters[adapter_id](selected, frozen_hypothesis, split):
-                    emitted_events += 1
-                    if emitted_events > max_events_per_run:
-                        raise ValueError("SDE_REPLAY_EVENT_COUNT_LIMIT_EXCEEDED")
-                    yield event
+            def _write_report(path: Path, core: dict[str, Any]) -> dict[str, Any]:
+                if path.is_symlink():
+                    raise ValueError("SDE_BUNDLE_REPORT_SYMLINK_FORBIDDEN")
+                if path.exists():
+                    try:
+                        existing = json.loads(path.read_text(encoding="utf-8"))
+                    except (OSError, ValueError):
+                        raise ValueError("SDE_BUNDLE_REPORT_EXISTING_INVALID") from None
+                    digest = existing.get("report_sha256")
+                    body = {key: value for key, value in existing.items() if key != "report_sha256"}
+                    if digest != canonical_sha256(body):
+                        raise ValueError("SDE_BUNDLE_REPORT_EXISTING_HASH_INVALID")
+                    for key, value in core.items():
+                        if existing.get(key) != value:
+                            raise ValueError("SDE_BUNDLE_REPORT_EXISTING_CONTENT_CONFLICT")
+                    return existing
+                report = {
+                    **core,
+                    "completed_at_utc": datetime.now(timezone.utc).isoformat(),
+                }
+                report["report_sha256"] = canonical_sha256(report)
+                data = (json.dumps(report, sort_keys=True, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode("utf-8")
+                flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+                if hasattr(os, "O_NOFOLLOW"):
+                    flags |= os.O_NOFOLLOW
+                fd = os.open(path, flags, 0o600)
+                with os.fdopen(fd, "wb") as stream:
+                    stream.write(data)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                return report
 
-            report = run_historical_replay(
-                frozen_hypothesis=frozen, rows=rows, manifest=manifest, splits=splits,
-                adapters={adapter_id: bounded_adapter},
-                output_dir=Path(output_dir) / digest,
-            )
-        except Exception as exc:
-            queue.append("HYPOTHESIS_BLOCKED", {
-                "hypothesis_id": hypothesis.get("hypothesis_id"),
-                "hypothesis_sha256": digest,
-                "reason_code": str(exc)[:240] or type(exc).__name__,
-            })
-            raise
-        queue.append("REPLAY_COMPLETED", {
-            "hypothesis_id": hypothesis["hypothesis_id"], "hypothesis_sha256": digest,
-            "run_id": report["run_id"], "report_sha256": report["report_sha256"],
-            "events_sha256": report["events_sha256"], "event_count": report["event_count"],
-            "evidence_class": report["evidence_class"],
-            "performance_eligible": False, "training_eligible": False,
-        })
-        reports.append(report)
-        completed.add(digest)
-        # Preserve and finish this run, then stop before the next one at the cap.
-        if _tree_size_bytes(output_root) >= max_output_bytes:
-            break
-    return reports
+            for payload in enqueued:
+                digest = payload.get("hypothesis_sha256")
+                if digest in completed:
+                    continue
+                hypothesis = payload.get("hypothesis")
+                if not isinstance(hypothesis, Mapping) or hypothesis.get("hypothesis_sha256") != digest:
+                    raise ValueError("SDE_QUEUE_HYPOTHESIS_PAYLOAD_MISSING_OR_MISMATCHED")
+                try:
+                    frozen = build_shared_replay_hypothesis(hypothesis)
+                    frozen["sde_intake_hypothesis_sha256"] = digest
+                    frozen["sde_parent_hypothesis_sha256"] = hypothesis.get("parent_hypothesis_sha256")
+                    frozen["sde_preregistration_sha256"] = hypothesis["preregistration_sha256"]
+                    frozen["sde_source_hashes"] = dict(hypothesis["source_hashes"])
+                except Exception as exc:
+                    queue.append("HYPOTHESIS_BLOCKED", {
+                        "hypothesis_id": hypothesis.get("hypothesis_id"),
+                        "hypothesis_sha256": digest,
+                        "reason_code": (str(exc).split(":", 1)[0] or type(exc).__name__)[:200],
+                    })
+                    continue
+
+                adapter_id = frozen.get("adapter_id")
+                if adapter_id != "sde_wave02_v2":
+                    queue.append("HYPOTHESIS_BLOCKED", {
+                        "hypothesis_id": hypothesis.get("hypothesis_id"),
+                        "hypothesis_sha256": digest,
+                        "adapter_id": adapter_id,
+                        "reason_code": "SDE_QUEUE_JOURNAL_RUNNER_UNAVAILABLE",
+                    })
+                    continue
+                if hypothesis.get("intake_source") == "BLACKBOX_FEEDBACK" and blackbox_hypothesis_ledger_path is None:
+                    raise ValueError("SDE_BLACKBOX_HYPOTHESIS_LEDGER_REQUIRED")
+
+                queue.append("JOURNAL_REPLAY_STARTED", {
+                    "hypothesis_id": hypothesis["hypothesis_id"],
+                    "hypothesis_sha256": digest,
+                    "dataset_manifest_sha256": manifest.manifest_sha256,
+                    "split_ids": [split.split_id for split in splits],
+                    "journal_schema": "hes_historical_replay_journal_v1",
+                })
+                if hypothesis.get("intake_source") == "BLACKBOX_FEEDBACK":
+                    transition_blackbox_hypothesis_for_replay(
+                        blackbox_hypothesis_ledger_path, hypothesis,
+                        next_status="TESTING",
+                        rationale="SDE started the preregistered research-only historical Journal replay.",
+                    )
+
+                hypothesis_dir = output_root / digest
+                hypothesis_dir.mkdir(parents=True, exist_ok=True)
+                split_reports: list[dict[str, Any]] = []
+                total_adapter_events = 0
+                try:
+                    for split in splits:
+                        disk_check_path = output_root if output_root.exists() else (
+                            output_root.parent if output_root.parent.exists() else Path(".")
+                        )
+                        if _available_disk_bytes(disk_check_path) < minimum_free_bytes:
+                            raise ValueError("SDE_STORAGE_FREE_SPACE_RESERVE_REACHED")
+                        if _tree_size_bytes(output_root) >= max_output_bytes:
+                            raise ValueError("SDE_REPLAY_OUTPUT_STORAGE_LIMIT_EXCEEDED")
+                        selected_rows = [
+                            row for row in rows
+                            if split.start_open_time <= int(row.get("open_time", row.get("timestamp")))
+                            < split.end_open_time_exclusive
+                        ]
+                        context_rows = [
+                            row for row in rows
+                            if int(row.get("open_time", row.get("timestamp"))) < split.end_open_time_exclusive
+                        ]
+                        split_slug = canonical_sha256({"split_id": split.split_id})[:16]
+                        run_id = "HES-SDE-JOURNAL-" + canonical_sha256({
+                            "hypothesis_sha256": digest,
+                            "dataset_manifest_sha256": manifest.manifest_sha256,
+                            "split_id": split.split_id,
+                            "adapter_id": "sde_wave02_v2",
+                            "journal_schema": "v1",
+                        })[:24]
+                        journal_path = hypothesis_dir / split_slug / (run_id + ".journal.jsonl")
+                        run = run_sde_wave02_journal_replay_v1(
+                            authorized_context_rows=context_rows,
+                            selected_split_rows=selected_rows,
+                            frozen_hypothesis=frozen,
+                            split=split,
+                            run_id=run_id,
+                            dataset_manifest_sha256=manifest.manifest_sha256,
+                            output_path=journal_path,
+                            max_events_per_run=max_events_per_run,
+                        )
+                        total_adapter_events += run["adapter_event_count"]
+                        split_reports.append({
+                            "split_id": split.split_id,
+                            "split_role": split.role,
+                            "run_id": run["run_id"],
+                            "journal_path": journal_path.resolve().relative_to(root).as_posix(),
+                            "journal_sha256": run["journal_sha256"],
+                            "journal_bytes": run["journal_bytes"],
+                            "record_count": run["record_count"],
+                            "adapter_event_count": run["adapter_event_count"],
+                            "selection_manifest_sha256": run["selection_manifest_sha256"],
+                            "summary": run["summary"],
+                            "validation": run["validation"],
+                                })
+                except Exception as exc:
+                    queue.append("HYPOTHESIS_BLOCKED", {
+                        "hypothesis_id": hypothesis.get("hypothesis_id"),
+                        "hypothesis_sha256": digest,
+                        "adapter_id": adapter_id,
+                        "reason_code": (str(exc).split(":", 1)[0] or type(exc).__name__)[:200],
+                    })
+                    raise
+
+                bundle_run_id = "HES-SDE-BUNDLE-" + digest[:24]
+                summary_totals = {
+                    key: sum(int(item["summary"].get(key, 0)) for item in split_reports)
+                    for key in ("selected_decisions", "no_trade", "rejected", "entered", "resolved", "censored")
+                }
+                core = {
+                    "schema": "hes_sde_journal_replay_bundle_v1",
+                    "bundle_run_id": bundle_run_id,
+                    "hypothesis_id": hypothesis["hypothesis_id"],
+                    "hypothesis_sha256": digest,
+                    "preregistration_sha256": hypothesis["preregistration_sha256"],
+                    "parent_hypothesis_sha256": hypothesis.get("parent_hypothesis_sha256"),
+                    "sde_hypothesis_id": hypothesis.get("definition", {}).get("sde_hypothesis_id"),
+                    "intake_source": hypothesis["intake_source"],
+                    "adapter_id": adapter_id,
+                    "dataset_id": manifest.dataset_id,
+                    "dataset_manifest_sha256": manifest.manifest_sha256,
+                    "dataset_scope": "AUTHORIZED_2021_2024_DEVELOPMENT_EXPLORATORY_ONLY",
+                    "dataset_window": {
+                        "start": datetime.fromtimestamp(manifest.first_open_time, timezone.utc).isoformat(),
+                        "end": datetime.fromtimestamp(manifest.last_open_time + TF_SECONDS, timezone.utc).isoformat(),
+                    },
+                    "sealed_2025_accessed": False,
+                    "split_reports": split_reports,
+                    "summary": summary_totals,
+                    "adapter_event_count": total_adapter_events,
+                    "journal_record_count": sum(item["record_count"] for item in split_reports),
+                    "evidence_class": "HISTORICAL_RESEARCH_SIMULATION",
+                    "research_eligible": False,
+                    "performance_eligible": False,
+                    "training_eligible": False,
+                    "costs_verified": False,
+                    "execution_enabled": False,
+                    "orders_placed": False,
+                    "decision_authority": False,
+                    "confirmation_approved": False,
+                    "risk_approved": False,
+                    "risk_gate_bypass": False,
+                    "paper_activation": False,
+                    "promotion_authorized": False,
+                }
+                report_path = hypothesis_dir / (bundle_run_id + ".report.json")
+                report = _write_report(report_path, core)
+                memory_result = append_sde_research_reference(
+                    blackbox_memory_path,
+                    report_path,
+                    report,
+                    hypothesis,
+                    repository_root=root,
+                    confirm_research_only=True,
+                )
+                if hypothesis.get("intake_source") == "BLACKBOX_FEEDBACK":
+                    transition_blackbox_hypothesis_for_replay(
+                        blackbox_hypothesis_ledger_path, hypothesis,
+                        next_status="INCONCLUSIVE",
+                        evidence_sha256=report["report_sha256"],
+                        rationale="Replay completed, but this research-only run is not independent cost-verified OOS evidence and cannot authorize promotion.",
+                    )
+                completed_payload = {
+                    "hypothesis_id": hypothesis["hypothesis_id"],
+                    "hypothesis_sha256": digest,
+                    "bundle_run_id": bundle_run_id,
+                    "report_sha256": report["report_sha256"],
+                    "journal_sha256s": [item["journal_sha256"] for item in split_reports],
+                    "adapter_event_count": total_adapter_events,
+                    "journal_record_count": report["journal_record_count"],
+                    "evidence_class": "FAMILY_RESEARCH",
+                    "performance_eligible": False,
+                    "training_eligible": False,
+                    "execution_enabled": False,
+                    "orders_placed": False,
+                }
+                completed_payload["journal_schema"] = "hes_historical_replay_journal_v1"
+                queue.append("JOURNAL_REPLAY_COMPLETED", completed_payload)
+                completed.add(digest)
+                report["blackbox_memory_append"] = memory_result["append"]
+                reports.append(report)
+
+            return reports
+        finally:
+            fcntl.flock(dispatch_lock.fileno(), fcntl.LOCK_UN)
