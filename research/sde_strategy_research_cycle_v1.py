@@ -17,6 +17,38 @@ RESEARCH_AUTHORITY = {"research_only": True, "decision_authority": False, "mothe
  "training_eligible": False, "performance_eligible": False, "paper_activation": False,
  "execution_enabled": False, "orders_placed": False}
 
+
+# Disk safeguards: fail closed; never prune immutable research evidence automatically.
+DEFAULT_QUEUE_MAX_BYTES = 64 * 1024 * 1024
+DEFAULT_QUEUE_MAX_EVENTS = 100_000
+DEFAULT_QUEUE_MAX_EVENT_BYTES = 256 * 1024
+DEFAULT_QUEUE_MIN_FREE_BYTES = 512 * 1024 * 1024
+DEFAULT_REPLAY_MIN_FREE_BYTES = 2 * 1024 * 1024 * 1024
+DEFAULT_REPLAY_OUTPUT_MAX_BYTES = 1024 * 1024 * 1024
+
+
+def _available_disk_bytes(path: Path) -> int:
+    stats = os.statvfs(path)
+    return stats.f_bavail * stats.f_frsize
+
+
+def _tree_size_bytes(path: Path) -> int:
+    if not path.exists():
+        return 0
+    if path.is_file():
+        return path.stat().st_size
+    total = 0
+    for root, dirs, files in os.walk(path, followlinks=False):
+        dirs[:] = [name for name in dirs if not (Path(root) / name).is_symlink()]
+        for name in files:
+            item = Path(root) / name
+            if not item.is_symlink():
+                try:
+                    total += item.stat().st_size
+                except FileNotFoundError:
+                    continue
+    return total
+
 def canonical_sha256(value: Any) -> str:
     raw = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode()
     return hashlib.sha256(raw).hexdigest()
@@ -81,12 +113,29 @@ def generate_bounded_variants(parent: Mapping[str, Any], parameter_grid: Mapping
 
 class HashChainQueue:
     """Append-only, fsync'd, process-locked JSONL queue with idempotent enqueue."""
-    def __init__(self, path: str | Path):
+    def __init__(self, path: str | Path, *, max_queue_bytes: int = DEFAULT_QUEUE_MAX_BYTES,
+                 max_events: int = DEFAULT_QUEUE_MAX_EVENTS,
+                 max_event_bytes: int = DEFAULT_QUEUE_MAX_EVENT_BYTES,
+                 minimum_free_bytes: int = DEFAULT_QUEUE_MIN_FREE_BYTES):
         self.path = Path(path); self.path.parent.mkdir(parents=True, exist_ok=True)
         self.lock_path = self.path.with_suffix(self.path.suffix + ".lock")
+        if min(max_queue_bytes, max_events, max_event_bytes) <= 0 or minimum_free_bytes < 0:
+            raise ValueError("SDE_STORAGE_LIMITS_INVALID")
+        self.max_queue_bytes = max_queue_bytes
+        self.max_events = max_events
+        self.max_event_bytes = max_event_bytes
+        self.minimum_free_bytes = minimum_free_bytes
     def read(self) -> list[dict[str, Any]]:
         if not self.path.exists(): return []
-        rows = [json.loads(line) for line in self.path.read_text(encoding="utf-8").splitlines() if line.strip()]
+        if self.path.stat().st_size > self.max_queue_bytes:
+            raise ValueError("SDE_QUEUE_STORAGE_LIMIT_EXCEEDED")
+        rows = []
+        with self.path.open("r", encoding="utf-8") as source:
+            for line in source:
+                if len(line.encode("utf-8")) > self.max_event_bytes:
+                    raise ValueError("SDE_QUEUE_EVENT_SIZE_LIMIT_EXCEEDED")
+                if line.strip():
+                    rows.append(json.loads(line))
         previous = "0" * 64
         for seq, row in enumerate(rows):
             digest = row.pop("event_sha256", None)
@@ -103,12 +152,23 @@ class HashChainQueue:
                 digest = payload.get("hypothesis_sha256")
                 prior = next((r for r in rows if r["event_type"] == event_type and r["payload"].get("hypothesis_sha256") == digest), None)
                 if prior: return prior
+            if len(rows) >= self.max_events:
+                raise ValueError("SDE_QUEUE_EVENT_COUNT_LIMIT_EXCEEDED")
+            if _available_disk_bytes(self.path.parent) < self.minimum_free_bytes:
+                raise ValueError("SDE_STORAGE_FREE_SPACE_RESERVE_REACHED")
             body = {"schema": QUEUE_EVENT_SCHEMA, "sequence": len(rows),
               "previous_event_sha256": rows[-1]["event_sha256"] if rows else "0"*64,
               "event_type": event_type, "payload": dict(payload), **RESEARCH_AUTHORITY}
             row = {**body, "event_sha256": canonical_sha256(body)}
+            encoded = json.dumps(row, sort_keys=True, ensure_ascii=False, allow_nan=False) + "\n"
+            encoded_bytes = len(encoded.encode("utf-8"))
+            current_bytes = self.path.stat().st_size if self.path.exists() else 0
+            if encoded_bytes > self.max_event_bytes:
+                raise ValueError("SDE_QUEUE_EVENT_SIZE_LIMIT_EXCEEDED")
+            if current_bytes + encoded_bytes > self.max_queue_bytes:
+                raise ValueError("SDE_QUEUE_STORAGE_LIMIT_EXCEEDED")
             with self.path.open("a", encoding="utf-8") as stream:
-                stream.write(json.dumps(row, sort_keys=True, ensure_ascii=False, allow_nan=False) + "\n")
+                stream.write(encoded)
                 stream.flush(); os.fsync(stream.fileno())
             return row
 
@@ -215,7 +275,9 @@ def ingest_discovered_hypotheses(queue: HashChainQueue, discoveries: Sequence[Ma
 
 def run_queued_hypotheses(queue: HashChainQueue, *, rows: Sequence[Mapping[str, Any]],
                           manifest: Any, splits: Sequence[Any],
-                          adapters: Mapping[str, Any], output_dir: str | Path) -> list[dict[str, Any]]:
+                          adapters: Mapping[str, Any], output_dir: str | Path,
+                          minimum_free_bytes: int = DEFAULT_REPLAY_MIN_FREE_BYTES,
+                          max_output_bytes: int = DEFAULT_REPLAY_OUTPUT_MAX_BYTES) -> list[dict[str, Any]]:
     """Dispatch queued hypotheses through the canonical shared historical replay runner.
 
     The caller must supply already-authorized rows, manifest, chronological splits and
@@ -228,6 +290,9 @@ def run_queued_hypotheses(queue: HashChainQueue, *, rows: Sequence[Mapping[str, 
     completed = {row["payload"].get("hypothesis_sha256") for row in events
                  if row["event_type"] == "REPLAY_COMPLETED"}
     reports = []
+    output_root = Path(output_dir)
+    if minimum_free_bytes < 0 or max_output_bytes <= 0:
+        raise ValueError("SDE_REPLAY_STORAGE_LIMITS_INVALID")
     for payload in enqueued:
         digest = payload.get("hypothesis_sha256")
         if digest in completed:
@@ -235,6 +300,12 @@ def run_queued_hypotheses(queue: HashChainQueue, *, rows: Sequence[Mapping[str, 
         hypothesis = payload.get("hypothesis")
         if not isinstance(hypothesis, Mapping) or hypothesis.get("hypothesis_sha256") != digest:
             raise ValueError("SDE_QUEUE_HYPOTHESIS_PAYLOAD_MISSING_OR_MISMATCHED")
+        # Stop before creating another immutable run; never auto-delete evidence.
+        disk_check_path = output_root.parent if output_root.parent.exists() else Path(".")
+        if _available_disk_bytes(disk_check_path) < minimum_free_bytes:
+            raise ValueError("SDE_STORAGE_FREE_SPACE_RESERVE_REACHED")
+        if _tree_size_bytes(output_root) >= max_output_bytes:
+            raise ValueError("SDE_REPLAY_OUTPUT_STORAGE_LIMIT_EXCEEDED")
         queue.append("REPLAY_STARTED", {"hypothesis_id": hypothesis["hypothesis_id"],
                      "hypothesis_sha256": digest})
         try:
@@ -254,6 +325,9 @@ def run_queued_hypotheses(queue: HashChainQueue, *, rows: Sequence[Mapping[str, 
                 "reason_code": str(exc)[:240] or type(exc).__name__,
             })
             raise
+        if _tree_size_bytes(output_root) > max_output_bytes:
+            # Keep immutable output intact for diagnosis; block subsequent runs.
+            raise ValueError("SDE_REPLAY_OUTPUT_STORAGE_LIMIT_EXCEEDED")
         queue.append("REPLAY_COMPLETED", {
             "hypothesis_id": hypothesis["hypothesis_id"], "hypothesis_sha256": digest,
             "run_id": report["run_id"], "report_sha256": report["report_sha256"],
