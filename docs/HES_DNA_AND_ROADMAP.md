@@ -440,3 +440,12 @@ User explicitly authorized enabling OpenAlex and Crossref for bibliographic meta
 This authorizes and enables the source registry entries, **not an active network fetcher**: no HTTP calls have been made by HES and no scheduler/worker exists yet. The caller must provide a bounded response plus byte count/hash and retrieval timestamp. A separately gated fetcher/worker is still required. arXiv remains deferred. 2025 stays sealed; Mother/Confirmation/Risk Gate untouched; no merge/deploy/orders/Paper/Live.
 
 Implementation details: `docs/research/SDE_EXTERNAL_METADATA_CONNECTOR_V1_2026-12-23.md`. CI for exact head is running; acceptance is pending green checks.
+
+
+## SDE metadata integrity review — 2026-12-23 (latest follow-up)
+
+Latest previously verified CI head `8f70f9fb23622b6352bfefd9a85265fd2ea891bc`: all four workflows passed; full suite `2363 passed, 1 skipped, 113 subtests passed`; Universal Indicator focused tests `27 passed`. This green result predates the following follow-up commits and must not be attributed to them.
+
+Follow-up hardening on the same isolated PR branch: canonical DOI normalization/validation; explicit normalized metadata/source/license/hash revalidation at freeze boundary; response byte-count and SHA-256 verification against exact bounded response bytes; OpenAlex select projection narrowed to omit primary_location (avoids incidental PDF/landing-page metadata); official OpenAlex CC0 evidence URI corrected. Added tests for DOI normalization, tampered metadata/license/source, response hash mismatch and byte-size mismatch. Full regression workflow now supports `workflow_dispatch` for exact branch verification.
+
+**Current acceptance status:** code review improvements committed, exact latest HEAD CI not yet run. Do not mark the new tests green based on prior HEAD. Next action: run `.github/workflows/gateio-dashboard-full-suite.yml` manually with branch `research/sde-strategy-research-evolution-v1-20261223`; fix only failures from that run, then record the exact tested SHA. No external API retrieval, recurring worker, scheduler or production activation has occurred. OpenAlex/Crossref remain code-allowlisted metadata-only, but automated retrieval is still absent. 2025 sealed; Mother/Confirmation/Risk Gate untouched; no merge/deploy/orders/Paper/Live.
