@@ -9,7 +9,9 @@ on:
     paths:
       - "apps/hes-client/src/**"
       - "apps/hes-client/src-tauri/**"
+      - "plugins/tauri-plugin-hes-updater/**"
       - "apps/hes-client/assets/**"
+      - "apps/hes-client/scripts/**"
       - "apps/hes-client/url-policy.mjs"
       - "apps/hes-client/url-policy.test.mjs"
       - "apps/hes-gateway/gateway.py"
@@ -19,6 +21,7 @@ on:
       - "web/mother_chat_v1.py"
       - "web/static/dashboard.js"
       - "web/static/dashboard.css"
+      - "web/static/hes-mark.svg"
       - "tests/test_mother_chat_v1.py"
       - "tests/test_dashboard_localization_v1.py"
       - ".github/workflows/hes-client-build.yml"
@@ -45,17 +48,21 @@ jobs:
           toolchain: "1.100.1"
           components: rustfmt
       - name: Install Python test dependencies
-        run: python3 -m pip install --disable-pip-version-check -r requirements.txt pytest
+        run: python3 -m pip install --disable-pip-version-check -r requirements.txt pytest Pillow
       - name: Gateway security policy tests
         run: python3 -B -m unittest discover -s apps/hes-gateway -p 'test_*.py'
       - name: HES AI authentication and dashboard UI tests
         run: python3 -m pytest -q tests/test_mother_chat_v1.py tests/test_dashboard_localization_v1.py
       - name: JavaScript syntax check
         run: node --check --input-type=module < apps/hes-client/src/main.js
+      - name: Android branding and dashboard asset regression tests
+        run: python3 -B -m unittest discover -s apps/hes-client/scripts -p 'test_*.py'
       - name: Client URL policy tests
         run: node --test apps/hes-client/url-policy.test.mjs
       - name: Format check
-        run: cargo fmt --manifest-path apps/hes-client/src-tauri/Cargo.toml -- --check
+        run: |
+          cargo fmt --manifest-path apps/hes-client/src-tauri/Cargo.toml -- --check
+          cargo fmt --manifest-path plugins/tauri-plugin-hes-updater/Cargo.toml -- --check
       - name: Install Tauri CLI
         run: npm install --global @tauri-apps/cli@2.13.1
       - name: Generate application icons
@@ -65,6 +72,8 @@ jobs:
         run: cargo generate-lockfile --manifest-path apps/hes-client/src-tauri/Cargo.toml
       - name: Pure URL validation tests
         run: cargo test --locked --manifest-path apps/hes-client/src-tauri/Cargo.toml --lib
+      - name: Signed updater manifest and integrity tests
+        run: cargo test --manifest-path plugins/tauri-plugin-hes-updater/Cargo.toml --lib
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: hes-client-cargo-lockfile-bootstrap
@@ -121,6 +130,11 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - name: Install Android icon rendering dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y librsvg2-bin
+          python3 -m pip install --disable-pip-version-check Pillow
       - name: Install Android SDK and NDK
         run: |
           sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018"
@@ -139,6 +153,9 @@ jobs:
       - name: Generate application icons
         working-directory: apps/hes-client
         run: tauri icon assets/hes-app-icon.svg
+      - name: Generate safe-inset adaptive Android foreground
+        working-directory: apps/hes-client
+        run: python3 scripts/android_icon_foreground.py --source assets/hes-app-icon.svg --res src-tauri/gen/android/app/src/main/res
       - name: Verify branded Android launcher icons
         working-directory: apps/hes-client
         shell: bash
@@ -153,6 +170,18 @@ jobs:
               test -s "$FILE"
               test "$(stat -c '%Y' "$FILE")" -ge "$SOURCE_MTIME"
             done
+            python3 - "$RES/mipmap-$density/ic_launcher_foreground.png" <<'PY'
+          import sys
+          from PIL import Image
+          image = Image.open(sys.argv[1]).convert("RGBA")
+          alpha = image.getchannel("A")
+          bbox = alpha.getbbox()
+          assert bbox is not None, "empty adaptive foreground"
+          w, h = image.size
+          left, top, right, bottom = bbox
+          margin = min(left, top, w-right, h-bottom) / min(w, h)
+          assert margin >= 0.18, f"adaptive foreground unsafe inset: {bbox}, margin={margin:.3f}"
+          PY
           done
           MANIFEST="src-tauri/gen/android/app/src/main/AndroidManifest.xml"
           test -s "$MANIFEST"
@@ -175,12 +204,26 @@ jobs:
           test "$SIZE" -lt 100000000
           unzip -Z1 "$APK" | grep -Fxq 'lib/arm64-v8a/libhes_client.so'
           RES="src-tauri/gen/android/app/src/main/res"
-          for icon in ic_launcher.png ic_launcher_round.png ic_launcher_foreground.png; do
-            EXPECTED_ICON_SHA="$(sha256sum "$RES/mipmap-xxxhdpi/$icon" | cut -d' ' -f1)"
-            ACTUAL_ICON_SHA="$(unzip -p "$APK" "res/mipmap-xxxhdpi-v4/$icon" | sha256sum | cut -d' ' -f1)"
-            echo "$icon expected=$EXPECTED_ICON_SHA apk=$ACTUAL_ICON_SHA"
-            test "$EXPECTED_ICON_SHA" = "$ACTUAL_ICON_SHA"
+          for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            for icon in ic_launcher.png ic_launcher_round.png ic_launcher_foreground.png; do
+              EXPECTED_ICON_SHA="$(sha256sum "$RES/mipmap-$density/$icon" | cut -d' ' -f1)"
+              APK_DENSITY="$density"
+              case "$density" in
+                mdpi) APK_DENSITY="mdpi" ;;
+                hdpi) APK_DENSITY="hdpi" ;;
+                xhdpi) APK_DENSITY="xhdpi" ;;
+                xxhdpi) APK_DENSITY="xxhdpi" ;;
+                xxxhdpi) APK_DENSITY="xxxhdpi" ;;
+              esac
+              ACTUAL_ICON_SHA="$(unzip -p "$APK" "res/mipmap-$APK_DENSITY-v4/$icon" | sha256sum | cut -d' ' -f1)"
+              echo "$density/$icon expected=$EXPECTED_ICON_SHA apk=$ACTUAL_ICON_SHA"
+              test "$EXPECTED_ICON_SHA" = "$ACTUAL_ICON_SHA"
+            done
           done
+          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          test -x "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee apk-signature-verification.txt
+          grep -q 'Verified using v2 scheme (APK Signature Scheme v2): true' apk-signature-verification.txt
           if unzip -Z1 "$APK" | grep -Eq '^lib/(armeabi-v7a|x86|x86_64)/'; then
             echo "Unexpected non-ARM64 native library found" >&2
             exit 1

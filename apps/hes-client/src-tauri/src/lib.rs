@@ -1,7 +1,6 @@
-mod update;
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
-use tauri::{plugin::Builder as PluginBuilder, State, WebviewWindow};
+use tauri::{plugin::Builder as PluginBuilder, Manager, State, WebviewWindow};
 use url::Url;
 
 // Pin the first free HES deployment to the existing Tailscale device hostname.
@@ -123,6 +122,7 @@ pub fn run() {
                 })
                 .build(),
         )
+        .plugin(tauri_plugin_hes_updater::init())
         .invoke_handler(tauri::generate_handler![connect_to_server])
         .run(tauri::generate_context!())
         .expect("error while running HES Trade Agent");

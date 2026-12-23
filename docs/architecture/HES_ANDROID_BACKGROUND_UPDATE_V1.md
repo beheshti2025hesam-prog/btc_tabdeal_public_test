@@ -53,6 +53,26 @@ The Android ARM64 client must discover and download approved HES APK updates in 
 - Do not change VPS services, Tailscale Serve/Funnel state, gateway deployment, trading processes, order routes, Risk Gate, or live trading.
 - A successful CI build is not equivalent to real-device acceptance.
 
+
+## Implementation checkpoint — 2026-12-23 (in progress)
+
+The first native implementation slice is now on the isolated branch `feat/hes-android-kotlin-updater-v1-20261223`:
+
+- A standalone Tauri plugin crate, `plugins/tauri-plugin-hes-updater`, contains the Kotlin Android module and Rust command bridge; the client registers it as `hes-updater`.
+- Android `DownloadManager` performs the APK transfer outside the WebView process and shows the OS download-complete notification. The APK is stored in the app-specific external-files directory; no broad storage permission is requested.
+- The Rust command verifies the Ed25519-signed manifest with the app-pinned public key before sending release metadata to Kotlin.
+- Kotlin checks the pinned HTTPS release host, package ID, ARM64 ABI, monotonically increasing installed `versionCode`, APK SHA-256, APK package identity, and signing-certificate fingerprint. The candidate signer must match both the configured trusted fingerprint and the installed app signer.
+- The install command re-verifies the artifact and uses Android `PackageInstaller`; the app only opens this flow after an explicit local-app Install action, and Android retains the final user confirmation.
+- Updater commands are restricted to the bundled local bootstrap capability and reject calls from the remote dashboard origin.
+
+### Fail-closed configuration and remaining gates
+
+The `hes-updater` configuration currently contains empty values for `releaseHost`, `manifestPublicKeyHex`, and `trustedSignerSha256`. This is intentional: the production release origin and permanent signing identities have not yet been provisioned. The updater refuses to download or install while any of these trust anchors is missing.
+
+The local bootstrap now checks the pinned release manifest on Android startup before auto-connecting; it pauses auto-navigation when a verified APK is ready and presents an explicit Install action. The app depends on the standalone plugin crate, so updater logic and its permissions are not embedded into the client shell. Manifest retrieval uses the fixed path `/android/stable/manifest.json`, HTTPS only, no redirects, bounded timeouts, and a 256 KiB response limit. The current native download is resumed/status-checked on later launches.
+
+Still incomplete: periodic scheduled checks independent of app launch, production release publishing, permanent signing-key setup, CI/device test evidence, and a real-device upgrade test. The three trust anchors remain intentionally empty, so the update channel is disabled until owner-controlled release infrastructure and keys are provisioned. Do not describe the updater as production-ready. Next gates: complete CI build/test, provision the owner-controlled public trust anchors, then test upgrade/cancel/failure/data-preservation on a physical ARM64 device. No merge, VPS deployment, or trading/order changes are part of this work.
+
 ## Ed25519 manifest-authentication implementation boundary
 
 The Rust client now has a pure verification primitive for a `SignedUpdateManifest` envelope:

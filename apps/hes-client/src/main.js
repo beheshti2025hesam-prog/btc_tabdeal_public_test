@@ -7,6 +7,12 @@ const button = document.querySelector("#connect-button");
 const languagePicker = document.querySelector("#language");
 const STORAGE_KEY = "hes.client.server-origin";
 const LANGUAGE_KEY = "hes.client.language";
+const updatePanel = document.querySelector("#update-panel");
+const updateStatus = document.querySelector("#update-status");
+const updateCheckButton = document.querySelector("#update-check-button");
+const updateInstallButton = document.querySelector("#update-install-button");
+const isAndroidApp = /Android/i.test(navigator.userAgent);
+let updatePollTimer = null;
 
 const messages = {
   fa: {
@@ -26,7 +32,8 @@ const messages = {
     connectionError: "شروع اتصال ممکن نشد.",
     connecting: "در حال بررسی آدرس امن و اتصال به HES…",
     navigationPending: "درخواست اتصال پذیرفته شد؛ در انتظار باز شدن صفحه HES…",
-    navigationTimeout: "فرمان اتصال اجرا شد، اما صفحه HES باز نشد. اتصال شبکه یا گزارش خطای برنامه را بررسی می‌کنیم."
+    navigationTimeout: "فرمان اتصال اجرا شد، اما صفحه HES باز نشد. اتصال شبکه یا گزارش خطای برنامه را بررسی می‌کنیم.",
+    updateTitle: "به‌روزرسانی HES", updateIntro: "بررسی نسخه رسمی و نصب امن", updateCheck: "بررسی به‌روزرسانی", updateInstall: "نصب نسخه آماده", updateChecking: "در حال بررسی نسخه جدید…", updateDownloading: "نسخه جدید در پس‌زمینه در حال دانلود است.", updateReady: "فایل بررسی شد؛ برای نصب تأیید کنید.", updateInstalled: "نسخه جدید نصب شده است.", updateUpToDate: "برنامه به‌روز است.", updateDisabled: "کانال رسمی انتشار هنوز پیکربندی نشده است.", updatePermission: "اجازه نصب از این برنامه را فعال کنید و دوباره نصب را بزنید.", updateInstaller: "صفحه نصب اندروید باز شد؛ نصب را آنجا تأیید کنید.", updateError: "بررسی به‌روزرسانی ناموفق بود."
   },
   en: {
     pageTitle: "HES Trade Agent", urlPlaceholder: "https://hes-app.tail27d155.ts.net:8443",
@@ -45,7 +52,8 @@ const messages = {
     connectionError: "Connection could not be started.",
     connecting: "Validating the secure address and connecting to HES…",
     navigationPending: "Connection request accepted; waiting for the HES page…",
-    navigationTimeout: "The connection command ran, but the HES page did not open. Check network access or app diagnostics."
+    navigationTimeout: "The connection command ran, but the HES page did not open. Check network access or app diagnostics.",
+    updateTitle: "HES update", updateIntro: "Check the official release and install safely", updateCheck: "Check for updates", updateInstall: "Install verified update", updateChecking: "Checking for a new version…", updateDownloading: "The update is downloading in the background.", updateReady: "The APK passed verification. Confirm to install.", updateInstalled: "The latest version is installed.", updateUpToDate: "The app is up to date.", updateDisabled: "The official release channel is not configured yet.", updatePermission: "Allow HES to install apps in Android settings, then tap Install again.", updateInstaller: "Android installer opened. Confirm the installation there.", updateError: "Update check failed."
   },
   de: {
     pageTitle: "HES Trade Agent", urlPlaceholder: "https://hes-app.tail27d155.ts.net:8443",
@@ -64,7 +72,8 @@ const messages = {
     connectionError: "Die Verbindung konnte nicht gestartet werden.",
     connecting: "Sichere Adresse wird geprüft und Verbindung zu HES wird hergestellt…",
     navigationPending: "Verbindungsanfrage angenommen; HES-Seite wird geöffnet…",
-    navigationTimeout: "Der Verbindungsbefehl wurde ausgeführt, aber die HES-Seite wurde nicht geöffnet. Netzwerk oder App-Diagnose prüfen."
+    navigationTimeout: "Der Verbindungsbefehl wurde ausgeführt, aber die HES-Seite wurde nicht geöffnet. Netzwerk oder App-Diagnose prüfen.",
+    updateTitle: "HES-Aktualisierung", updateIntro: "Offizielle Version prüfen und sicher installieren", updateCheck: "Nach Updates suchen", updateInstall: "Geprüftes Update installieren", updateChecking: "Suche nach einer neuen Version…", updateDownloading: "Das Update wird im Hintergrund heruntergeladen.", updateReady: "Die APK wurde geprüft. Bestätigen Sie die Installation.", updateInstalled: "Die aktuelle Version ist installiert.", updateUpToDate: "Die App ist aktuell.", updateDisabled: "Der offizielle Release-Kanal ist noch nicht konfiguriert.", updatePermission: "Erlauben Sie HES die App-Installation in Android und tippen Sie erneut auf Installieren.", updateInstaller: "Der Android-Installer ist geöffnet. Bestätigen Sie dort die Installation.", updateError: "Update-Prüfung fehlgeschlagen."
   },
   fr: {
     pageTitle: "HES Trade Agent", urlPlaceholder: "https://hes-app.tail27d155.ts.net:8443",
@@ -83,7 +92,8 @@ const messages = {
     connectionError: "La connexion n’a pas pu démarrer.",
     connecting: "Validation de l’adresse sécurisée et connexion à HES…",
     navigationPending: "Demande acceptée ; ouverture de la page HES…",
-    navigationTimeout: "La commande a été exécutée, mais la page HES ne s’est pas ouverte. Vérifiez le réseau ou le diagnostic de l’application."
+    navigationTimeout: "La commande a été exécutée, mais la page HES ne s’est pas ouverte. Vérifiez le réseau ou le diagnostic de l’application.",
+    updateTitle: "Mise à jour HES", updateIntro: "Vérifier la version officielle et installer en sécurité", updateCheck: "Vérifier les mises à jour", updateInstall: "Installer la mise à jour vérifiée", updateChecking: "Recherche d’une nouvelle version…", updateDownloading: "La mise à jour se télécharge en arrière-plan.", updateReady: "L’APK est vérifié. Confirmez pour installer.", updateInstalled: "La dernière version est installée.", updateUpToDate: "L’application est à jour.", updateDisabled: "Le canal officiel de publication n’est pas encore configuré.", updatePermission: "Autorisez HES à installer des applications dans Android, puis appuyez à nouveau sur Installer.", updateInstaller: "L’installateur Android est ouvert. Confirmez l’installation ici.", updateError: "Échec de la vérification des mises à jour."
   }
 };
 
@@ -127,6 +137,90 @@ languagePicker.addEventListener("change", handleLanguageChange);
 // Some Android WebView versions dispatch input before change for native selects.
 languagePicker.addEventListener("input", handleLanguageChange);
 
+
+function renderUpdateStatus(result) {
+  const state = result?.state || "unknown";
+  updateInstallButton.hidden = state !== "verified";
+  if (state === "verified") updateStatus.textContent = messages[language].updateReady;
+  else if (state === "downloading") updateStatus.textContent = messages[language].updateDownloading;
+  else if (state === "installed") updateStatus.textContent = messages[language].updateInstalled;
+  else if (state === "up_to_date") updateStatus.textContent = messages[language].updateUpToDate;
+  else updateStatus.textContent = messages[language].updateError;
+  return state;
+}
+
+function stopUpdatePolling() {
+  if (updatePollTimer !== null) {
+    window.clearInterval(updatePollTimer);
+    updatePollTimer = null;
+  }
+}
+
+function startUpdatePolling() {
+  stopUpdatePolling();
+  updatePollTimer = window.setInterval(async () => {
+    try {
+      const invoke = window.__TAURI__?.core?.invoke;
+      if (typeof invoke !== "function") return stopUpdatePolling();
+      const result = await invoke("plugin:hes-updater|get_update_status");
+      const state = renderUpdateStatus(result);
+      if (state !== "downloading") stopUpdatePolling();
+    } catch {
+      stopUpdatePolling();
+    }
+  }, 5000);
+}
+
+async function checkForUpdates({ automatic = false } = {}) {
+  if (!isAndroidApp) return false;
+  updatePanel.hidden = false;
+  updateCheckButton.disabled = true;
+  updateStatus.textContent = messages[language].updateChecking;
+  try {
+    const invoke = window.__TAURI__?.core?.invoke;
+    if (typeof invoke !== "function") throw new Error(messages[language].bridgeError);
+    const result = await invoke("plugin:hes-updater|check_for_update");
+    const state = renderUpdateStatus(result);
+    if (state === "downloading") startUpdatePolling();
+    else stopUpdatePolling();
+    return state === "verified";
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    updateInstallButton.hidden = true;
+    updateStatus.textContent = /not configured/i.test(message)
+      ? messages[language].updateDisabled
+      : (automatic ? messages[language].updateError : messages[language].updateError + " " + message);
+    return false;
+  } finally {
+    updateCheckButton.disabled = false;
+  }
+}
+
+updatePanel.hidden = !isAndroidApp;
+if (isAndroidApp) {
+  updateCheckButton.addEventListener("click", () => checkForUpdates());
+  updateInstallButton.addEventListener("click", async () => {
+    updateInstallButton.disabled = true;
+    try {
+      const invoke = window.__TAURI__?.core?.invoke;
+      if (typeof invoke !== "function") throw new Error(messages[language].bridgeError);
+      const result = await invoke("plugin:hes-updater|install_update");
+      if (result?.state === "permission_required") {
+        updateStatus.textContent = messages[language].updatePermission;
+      } else {
+        updateStatus.textContent = messages[language].updateInstaller;
+      }
+    } catch (error) {
+      updateStatus.textContent = error instanceof Error ? error.message : messages[language].updateError;
+    } finally {
+      updateInstallButton.disabled = false;
+    }
+  });
+}
+const updaterStartup = isAndroidApp
+  ? checkForUpdates({ automatic: true })
+  : Promise.resolve(false);
+
 async function connectToServer(rawAddress, { automatic = false } = {}) {
   status.textContent = messages[language].connecting;
   button.disabled = true;
@@ -157,10 +251,17 @@ form.addEventListener("submit", async (event) => {
   await connectToServer(input.value);
 });
 
-// Each installation remembers its own non-secret HTTPS origin and reconnects
-// automatically. The gateway asks for its password only on first use of a device.
+// Check the Android update channel before reconnecting. A verified APK pauses
+// auto-navigation so the user can explicitly approve installation first.
 if (savedServerUrl) {
   button.disabled = true;
   status.textContent = messages[language].connecting;
-  queueMicrotask(() => connectToServer(savedServerUrl, { automatic: true }));
+  updaterStartup.then((updateReady) => {
+    if (updateReady) {
+      button.disabled = false;
+      status.textContent = messages[language].updateReady;
+      return;
+    }
+    queueMicrotask(() => connectToServer(savedServerUrl, { automatic: true }));
+  });
 }

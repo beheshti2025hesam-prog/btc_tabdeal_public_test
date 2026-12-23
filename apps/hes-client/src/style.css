@@ -14,6 +14,14 @@ body { margin: 0; min-width: 320px; min-height: 100vh; background: radial-gradie
 .brand-logo { display: block; flex: 0 0 88px; width: 88px; height: 88px; object-fit: contain; border-radius: 0; }
 .brand h1 { margin: 0; font-size: 19px; letter-spacing: .02em; }
 .brand p { margin: 4px 0 0; color: #93a4ba; font-size: 13px; }
+.update-card { margin-top: 16px; padding: 22px clamp(20px, 4vw, 32px); border: 1px solid #29384d; border-radius: 18px; background: rgba(17, 27, 43, .86); }
+.update-card[hidden] { display: none; }
+.update-card h2 { font-size: 19px; letter-spacing: 0; }
+.update-intro { margin: 8px 0 0; color: #9eafc4; font-size: 12px; }
+.update-actions { display: flex; gap: 10px; }
+.update-actions button { flex: 1 1 0; min-width: 0; margin-top: 12px; }
+.update-actions button[hidden] { display: none; }
+.update-actions button:last-child { background: #d7b46a; }
 .connect-card { padding: clamp(24px, 5vw, 42px); border: 1px solid #29384d; border-radius: 24px; background: rgba(17, 27, 43, .94); box-shadow: 0 24px 80px rgba(0, 0, 0, .25); }
 .eyebrow { margin: 0 0 12px; color: #39c9bd; font-size: 11px; font-weight: 750; letter-spacing: .16em; }
 h2 { margin: 0; font-size: clamp(27px, 5vw, 36px); letter-spacing: -.035em; }

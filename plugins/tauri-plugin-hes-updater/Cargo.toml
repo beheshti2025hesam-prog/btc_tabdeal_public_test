@@ -1,0 +1,19 @@
+[package]
+name = "tauri-plugin-hes-updater"
+version = "0.1.0"
+description = "Native Android background APK updater for HES Trade Agent"
+authors = ["HES Trade Agent"]
+edition = "2021"
+links = "tauri-plugin-hes-updater"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }
+
+[dependencies]
+tauri = { version = "2" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+semver = "1"
+sha2 = "0.10"
+ed25519-dalek = "2"
+url = "2"

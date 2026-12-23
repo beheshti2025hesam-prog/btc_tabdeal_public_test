@@ -27,6 +27,13 @@
       ]
     }
   },
+  "plugins": {
+    "hes-updater": {
+      "releaseHost": "",
+      "manifestPublicKeyHex": "",
+      "trustedSignerSha256": ""
+    }
+  },
   "bundle": {
     "active": true,
     "targets": "all",
