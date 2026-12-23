@@ -124,6 +124,10 @@ test("bootstrap wires language selection and secure connection submission", asyn
     ["#status", status],
     ["#connect-button", button],
     ["#language", language],
+    ["#update-panel", makeElement()],
+    ["#update-status", makeElement()],
+    ["#update-check-button", makeElement()],
+    ["#update-install-button", makeElement()],
   ]);
   const documentMock = {
     title: "",
