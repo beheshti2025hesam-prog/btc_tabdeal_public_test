@@ -9,7 +9,7 @@ The Android ARM64 client must discover and download approved HES APK updates in 
 ## Platform decision
 
 - Do not use `tauri-plugin-updater` for Android. The official Tauri updater plugin does not support Android installation.
-- Use Android `DownloadManager` for APK transfer and Android `PackageInstaller` for the user-confirmed install handoff. Independent periodic scheduling remains a separate unfinished requirement.
+- Use Android `DownloadManager` for APK transfer, WorkManager for independent periodic checks, and Android `PackageInstaller` for the user-confirmed in-place update handoff.
 - Use Android's package installer intent for the final install step. Do not claim or attempt silent self-installation on ordinary unmanaged devices.
 - Desktop updater behavior, if added later, must be independently configured and must not be presented as Android support.
 
@@ -113,3 +113,19 @@ A follow-up implementation now closes the gap where a WorkManager-triggered Down
 - This background path is intended for the periodic WorkManager download, where the trusted signer is persisted by the background worker. Existing foreground update flow retains its own completion verification path.
 
 CI run 51324757677 completed successfully across Android, Rust, macOS and Windows before this follow-up change. A new CI run is required to validate this implementation. The APK artifact from that earlier successful run is a Debug build and is not evidence that the new verifier compiles. Physical-device testing remains mandatory, especially with the app UI closed and across reboot/doze/force-stop behavior.
+
+
+## Owner requirement — upgrade in place, never routine reinstall (2026-12-23)
+
+The owner has installed the current Android build and reports that it works correctly. From this point forward, the default delivery method for every HES Android change is an in-place application update over the already-installed app. Do not ask the owner to uninstall the current app, clear its data, or manually reinstall each new APK as a routine development workflow.
+
+Mandatory compatibility rules:
+- Keep the application ID `com.hes.tradeagent` stable.
+- Keep the Android release signing identity stable across all update releases. A signer mismatch must block the update; never work around it by uninstalling the installed app.
+- Increase `versionCode` for every distributable update; never ship a lower/equal versionCode as an update.
+- Use Android PackageInstaller to replace the existing package in place after explicit user confirmation. Do not implement an uninstall-then-install sequence.
+- Preserve app-private data, user settings, local state, and credentials during successful upgrades. Do not clear app data as part of update preparation or failure recovery.
+- If an update cannot be applied in place because package identity, signer, version, or integrity checks fail, keep the current working installation untouched and report the exact blocker. Request a reinstall only if a genuine platform-level recovery is unavoidable, explain the data impact, and obtain the owner's explicit approval first.
+- Every release candidate must include an upgrade-over-existing-install test and a post-upgrade data/settings-preservation check. A clean install test alone is insufficient.
+
+This is a product-level acceptance requirement, not permission to weaken signature, integrity, Android confirmation, or release-key protections. The current trust anchors remain intentionally empty, so this policy does not enable the production update channel until the owner-controlled release identity and manifest key are provisioned.
