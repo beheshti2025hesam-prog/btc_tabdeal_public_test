@@ -322,3 +322,68 @@ def test_load_inventory_fails_closed_when_cleanup_drops_physical_fields():
     cleanup["items"][0].pop("unique_allocated_bytes")
     with pytest.raises(ValueError,match="malformed"):
         load_inventory(idlm,cleanup,NOW)
+
+
+def test_build_report_integrates_growth_governor_and_keeps_recovery_gates_closed():
+    idlm, cleanup = source_reports()
+    result = build_report(
+        idlm=idlm, cleanup=cleanup, now=NOW,
+        disk={"total_bytes": 79_000_000_000, "used_bytes": 66_000_000_000,
+              "free_bytes": 13_000_000_000},
+        quota={"status": "READ_OK", "free_bytes": 123},
+    )
+    governor = result["growth_governor"]
+    assert governor["schema"] == "hes_storage_growth_governor_v1"
+    assert governor["mode"] == "READ_ONLY_GROWTH_AND_ADMISSION_PLAN"
+    assert governor["admission"]["decision"] == "THROTTLE"
+    assert governor["admission"]["parallel_heavy_runs"] == 1
+    assert governor["resize_gate"]["ready"] is False
+    assert "replacement_host_restore_not_proven" in governor["resize_gate"]["blockers"]
+    assert governor["policy"]["restic_prune_authorized"] is False
+    assert governor["policy"]["filesystem_resize_authorized"] is False
+
+
+def test_build_report_does_not_infer_governor_capacity_when_disk_metrics_missing():
+    idlm, cleanup = source_reports()
+    result = build_report(idlm=idlm, cleanup=cleanup, now=NOW,
+                          disk={"pressure": "WARN"}, quota={"status": "READ_OK"})
+    assert result["growth_governor"]["status"] == "BLOCKED_INPUT_MISSING"
+    assert result["growth_governor"]["policy"]["delete_authorized"] is False
+
+
+def test_growth_history_loader_uses_only_recent_valid_smart_storage_reports(tmp_path):
+    import json
+    from scripts.ops.hes_smart_storage_manager_v1 import load_growth_history
+    old = tmp_path / "2026-10-01"
+    recent1 = tmp_path / "2026-11-14"
+    recent2 = tmp_path / "2026-11-15"
+    for folder in (old, recent1, recent2):
+        folder.mkdir()
+    def report(stamp, used, schema="hes_smart_storage_manager_v1"):
+        return {"schema": schema, "generated_at": stamp,
+                "disk": {"used_bytes": used}}
+    (old / "hes-smart-storage-old.json").write_text(json.dumps(
+        report("2026-10-01T00:00:00+00:00", 100)))
+    (recent1 / "hes-smart-storage-a.json").write_text(json.dumps(
+        report("2026-11-14T00:00:00+00:00", 200)))
+    (recent2 / "hes-smart-storage-b.json").write_text(json.dumps(
+        report("2026-11-15T00:00:00+00:00", 300)))
+    (recent2 / "hes-smart-storage-invalid.json").write_text("{")
+    (recent2 / "hes-smart-storage-wrong-schema.json").write_text(json.dumps(
+        report("2026-11-15T01:00:00+00:00", 400, "other")))
+    rows = load_growth_history(tmp_path, now=NOW, max_age_days=7)
+    assert [row["used_bytes"] for row in rows] == [200, 300]
+
+
+def test_disk_state_matches_df_used_and_separates_reserved_blocks(monkeypatch):
+    from types import SimpleNamespace
+    import scripts.ops.hes_smart_storage_manager_v1 as manager
+    monkeypatch.setattr(manager.os, "statvfs", lambda _path: SimpleNamespace(
+        f_blocks=100, f_frsize=1000, f_bfree=20, f_bavail=10,
+        f_files=1000, f_favail=500))
+    result = manager.disk_state(Path("/"))
+    assert result["total_bytes"] == 100_000
+    assert result["used_bytes"] == 80_000
+    assert result["free_all_bytes"] == 20_000
+    assert result["free_bytes"] == 10_000
+    assert result["reserved_bytes"] == 10_000

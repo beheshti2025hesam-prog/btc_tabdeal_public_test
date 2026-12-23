@@ -625,3 +625,150 @@ def test_parent_of_registered_child_worktree_remains_blocked():
     assert row["registered_worktree_related"] is True
     assert row["dependency_status"] == "BLOCKED_REFERENCED"
     assert row["decision"] == "KEEP"
+
+
+
+def test_snapshot_selector_uses_exact_manifest_scope_instead_of_fixed_root_count():
+    from scripts.ops.hes_smart_cleanup_manager_v1 import _select_latest_full_snapshot
+    from datetime import timedelta
+
+    now = datetime(2026, 12, 23, 15, 0, tzinfo=timezone.utc)
+    expected = {f"/root/{i}" for i in range(58)} | {
+        "/opt/hes-trade-agent", "/srv/hes-evidence"
+    }
+    exact = {
+        "id": "exact-60-roots", "hostname": "hes-vps-recovery-v1",
+        "tags": ["hes-full-recovery-v1"], "paths": sorted(expected),
+        "time": (now - timedelta(minutes=5)).isoformat(),
+    }
+    stale_43 = {
+        **exact, "id": "stale-43-roots",
+        "paths": sorted({f"/root/{i}" for i in range(41)} | {
+            "/opt/hes-trade-agent", "/srv/hes-evidence"
+        }),
+    }
+    future = {**exact, "id": "future", "time": (now + timedelta(minutes=10)).isoformat()}
+
+    chosen = _select_latest_full_snapshot(
+        [stale_43, future, exact], expected_paths=expected, now=now
+    )
+    assert chosen is not None
+    assert chosen["id"] == "exact-60-roots"
+
+
+def test_scope_manifest_loader_fails_closed_on_bad_count_or_missing_required_root(tmp_path):
+    import json
+    from scripts.ops.hes_smart_cleanup_manager_v1 import _load_expected_backup_scope
+
+    scope = {
+        "schema": "hes_restic_backup_scope_v1",
+        "host": "hes-vps-recovery-v1",
+        "tag": "hes-full-recovery-v1",
+        "paths": ["/opt/hes-trade-agent", "/srv/hes-evidence", "/opt/hes-trade-agent/releases/current"],
+        "path_count": 3,
+        "release_targets": ["/opt/hes-trade-agent/releases/current"],
+    }
+    path = tmp_path / "scope.json"
+    path.write_text(json.dumps(scope))
+    loaded = _load_expected_backup_scope(path)
+    assert loaded is not None
+    assert loaded["path_count"] == 3
+
+    scope["path_count"] = 4
+    path.write_text(json.dumps(scope))
+    assert _load_expected_backup_scope(path) is None
+
+    scope["path_count"] = 2
+    scope["paths"] = ["/opt/hes-trade-agent", "/opt/hes-trade-agent/releases/current"]
+    path.write_text(json.dumps(scope))
+    assert _load_expected_backup_scope(path) is None
+
+
+def test_same_vps_restic_never_counts_as_offsite_or_local_space_reclaimed():
+    from scripts.ops.hes_smart_cleanup_manager_v1 import _classify_backup_locality
+
+    state = _classify_backup_locality(
+        local_bytes=18_000_000_000, local_files=1000,
+        remote_bytes=0, remote_files=0, remote_hash_check="FAIL",
+    )
+    assert state["local_repository_locality"] == "SAME_VPS"
+    assert state["offsite_status"] == "REMOTE_MISSING"
+    assert state["same_host_repository_counts_as_offsite"] is False
+    assert state["local_bytes_reclaimed_by_backup"] == 0
+    assert state["offsite_repository_bytes"] == 0
+
+
+def test_offsite_locality_requires_matching_remote_size_file_count_and_hash():
+    from scripts.ops.hes_smart_cleanup_manager_v1 import _classify_backup_locality
+
+    good = _classify_backup_locality(
+        local_bytes=1000, local_files=10,
+        remote_bytes=1000, remote_files=10, remote_hash_check="PASS",
+    )
+    assert good["offsite_status"] == "VERIFIED_OFFSITE"
+    assert good["offsite_repository_bytes"] == 1000
+    assert good["local_bytes_reclaimed_by_backup"] == 0
+
+    mismatch = _classify_backup_locality(
+        local_bytes=1000, local_files=10,
+        remote_bytes=999, remote_files=10, remote_hash_check="PASS",
+    )
+    assert mismatch["offsite_status"] == "NOT_VERIFIED"
+    assert mismatch["offsite_repository_bytes"] == 0
+
+
+def test_dropbox_folder_cap_blocks_full_restic_repo_even_when_account_quota_exists():
+    from scripts.ops.hes_smart_cleanup_manager_v1 import _dropbox_capacity_guard
+
+    result = _dropbox_capacity_guard(
+        local_bytes=18_415_664_595,
+        remote_bytes=0,
+        folder_used_bytes=364_211_075,
+        account_free_bytes=2_000_000_000,
+        folder_cap_bytes=400_000_000,
+        reserve_bytes=128 * 1024 * 1024,
+    )
+    assert result["status"] == "BLOCKED_FOLDER_CAP"
+    assert result["projected_folder_bytes"] == 18_779_875_670
+    assert result["folder_cap_status"] == "BLOCKED_FOLDER_CAP"
+
+
+def test_dropbox_capacity_guard_requires_both_folder_cap_and_account_reserve():
+    from scripts.ops.hes_smart_cleanup_manager_v1 import _dropbox_capacity_guard
+
+    good = _dropbox_capacity_guard(
+        local_bytes=1000, remote_bytes=1000,
+        folder_used_bytes=200_000_000, account_free_bytes=300_000_000,
+    )
+    assert good["status"] == "PASS"
+
+    no_reserve = _dropbox_capacity_guard(
+        local_bytes=200_000_000, remote_bytes=0,
+        folder_used_bytes=200_000_000, account_free_bytes=100_000_000,
+    )
+    assert no_reserve["status"] == "BLOCKED_INSUFFICIENT_ACCOUNT_QUOTA"
+
+
+def test_same_host_only_backup_cannot_pass_cleanup_backup_integrity_gate():
+    backup = {
+        "backup_backend": "restic",
+        "local_latest_sidecar_verified": True,
+        "local_evidence_store_covered": True,
+        "offsite_latest": None,
+        "offsite_latest_sidecar_verified": False,
+        "offsite_evidence_store_covered": False,
+        "backup_locality": {
+            "local_repository_locality": "SAME_VPS",
+            "offsite_status": "REMOTE_MISSING",
+            "same_host_repository_counts_as_offsite": False,
+            "local_bytes_reclaimed_by_backup": 0,
+        },
+        "remote_hash_check": "FAIL",
+        "dropbox_quota_guard": "BLOCKED_FOLDER_CAP",
+    }
+    report = _build_report(
+        _audit([]), proc_refs=[], proc_errors=0, unit_refs=[], unit_errors=0,
+        backup_status=backup, active_targets=[], pointer_errors=[],
+    )
+    assert report["recovery_gate"]["backup_integrity_gate"] == "INCOMPLETE"
+    assert report["recovery_gate"]["cleanup_authorization"] is False

@@ -4,9 +4,19 @@ from __future__ import annotations
 import argparse
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
-import json, shutil, subprocess
+import json, os, shutil, subprocess
 from pathlib import Path, PurePosixPath
 from typing import Any
+
+try:
+    from scripts.ops.hes_storage_growth_governor_v1 import (
+        DEFAULT_EXPECTED_RUN_GROWTH_BYTES, build_plan as build_growth_governor_plan
+    )
+except ModuleNotFoundError:
+    # Direct execution by the systemd runner places scripts/ops on sys.path.
+    from hes_storage_growth_governor_v1 import (
+        DEFAULT_EXPECTED_RUN_GROWTH_BYTES, build_plan as build_growth_governor_plan
+    )
 
 ROOT = Path("/opt/hes-trade-agent")
 BACKUP_ROOT = Path("/var/backups/hes-trade-agent")
@@ -181,17 +191,56 @@ def remote_restore_assessment(evidence: dict[str, Any] | None) -> dict[str, Any]
 
 
 def disk_state(path: Path = Path("/")) -> dict[str, Any]:
-    st = __import__("os").statvfs(path)
+    st = os.statvfs(path)
     total = st.f_blocks * st.f_frsize
+    # Match df's Used column: subtract f_bfree, not f_bavail. f_bavail
+    # excludes reserved blocks and must be used only for admission headroom.
+    free_all = st.f_bfree * st.f_frsize
     free = st.f_bavail * st.f_frsize
+    used = total - free_all
+    reserved = max(0, free_all - free)
     inode_total, inode_free = st.f_files, st.f_favail
     return {
-        "path": str(path), "total_bytes": total, "free_bytes": free, "used_bytes": total-free,
+        "path": str(path), "total_bytes": total, "free_bytes": free,
+        "free_all_bytes": free_all, "reserved_bytes": reserved, "used_bytes": used,
         "free_percent": round(100*free/total, 2) if total else None,
         "inode_total": inode_total, "inode_free": inode_free,
         "inode_free_percent": round(100*inode_free/inode_total, 2) if inode_total else None,
         "pressure": "CRITICAL" if total and free/total < .10 else "WARN" if total and free/total < .15 else "OK",
     }
+
+def load_growth_history(
+    root: Path = Path("/srv/hes-evidence/operations/storage-lifecycle"),
+    *, now: datetime | None = None, max_age_days: int = 30, max_samples: int = 30,
+) -> list[dict[str, Any]]:
+    """Load bounded, validated prior Smart Storage reports; never scan live project data."""
+    now = now or datetime.now(timezone.utc)
+    if max_age_days <= 0 or max_samples < 2:
+        raise ValueError("history bounds must be positive and max_samples >= 2")
+    cutoff = now.timestamp() - max_age_days * 86400
+    by_timestamp: dict[str, dict[str, Any]] = {}
+    if not root.is_dir():
+        return []
+    for path in sorted(root.glob("*/hes-smart-storage-*.json")):
+        try:
+            if path.is_symlink() or not path.is_file():
+                continue
+            report = json.loads(path.read_text(encoding="utf-8"))
+            if report.get("schema") != "hes_smart_storage_manager_v1":
+                continue
+            stamp = parse_time(str(report["generated_at"]))
+            if stamp.timestamp() > now.timestamp() + 60 or stamp.timestamp() < cutoff:
+                continue
+            disk = report.get("disk") or {}
+            used = int(disk["used_bytes"])
+            if used < 0:
+                continue
+            key = stamp.astimezone(timezone.utc).isoformat()
+            by_timestamp[key] = {"timestamp": key, "used_bytes": used}
+        except (OSError, ValueError, TypeError, KeyError, json.JSONDecodeError):
+            continue
+    return sorted(by_timestamp.values(), key=lambda row: row["timestamp"])[-max_samples:]
+
 
 def archive_inventory(folder: Path, prefix: str = "") -> dict[str, Any]:
     rows, errors = [], 0
@@ -404,9 +453,13 @@ def build_report(*, idlm: dict[str,Any], cleanup: dict[str,Any], now: datetime|N
                  disk: dict[str,Any]|None=None, quota: dict[str,Any]|None=None,
                  evidence: dict[str,Any]|None=None,
                  restore_evidence: dict[str,Any]|None=None,
-                 remote_restore_evidence: dict[str,Any]|None=None) -> dict[str,Any]:
+                 remote_restore_evidence: dict[str,Any]|None=None,
+                 growth_history: list[dict[str,Any]]|None=None,
+                 expected_run_growth_bytes: int=DEFAULT_EXPECTED_RUN_GROWTH_BYTES) -> dict[str,Any]:
     now=now or datetime.now(timezone.utc)
     inventory=load_inventory(idlm,cleanup,now)
+    if growth_history is None:
+        growth_history = load_growth_history(now=now)
     local=archive_inventory(BACKUP_ROOT/"encrypted-local")
     offsite=archive_inventory(BACKUP_ROOT/"offsite-staging")
     capacity=disk or disk_state()
@@ -417,6 +470,36 @@ def build_report(*, idlm: dict[str,Any], cleanup: dict[str,Any], now: datetime|N
     recovery["remote_restore_details"]=remote_recovery
     if remote_recovery.get("status") == "PASS" and recovery.get("full_archive_restore") == "PASS":
         recovery["reason"]="Local full restore and Dropbox core restore both passed in isolated same-host drills; replacement-host recovery remains separate and NOT_PROVEN."
+    governor = {
+        "schema": "hes_storage_growth_governor_v1",
+        "status": "BLOCKED_INPUT_MISSING",
+        "mode": "READ_ONLY_GROWTH_AND_ADMISSION_PLAN",
+        "policy": {"delete_authorized": False, "compression_authorized": False,
+                   "restic_prune_authorized": False, "filesystem_resize_authorized": False},
+        "reason": "Complete disk metrics are required; no capacity decision was inferred."
+    }
+    if all(key in capacity for key in ("total_bytes", "used_bytes", "free_bytes")):
+        scan = inventory["scan_summary"]
+        governor = build_growth_governor_plan(
+            disk=capacity,
+            inventory={
+                "scope_complete": inventory.get("scope_complete") is True,
+                "scan_errors": int(scan.get("scan_errors", -1)),
+                "unclassified_temp_bytes": int(scan.get("unclassified_temp_bytes", -1)),
+            },
+            items=cleanup.get("items", []),
+            history=growth_history,
+            expected_run_growth_bytes=expected_run_growth_bytes,
+            recovery={
+                "replacement_host_restore": recovery.get("replacement_host_restore"),
+                "independent_key_escrow": recovery.get("independent_key_escrow", "NOT_VERIFIED"),
+            },
+            backup={
+                "remote_readback_hash_manifest_restore":
+                    "PASS" if remote_recovery.get("status") == "PASS" else "NOT_PROVEN"
+            },
+            now=now,
+        )
     restic_repo = BACKUP_ROOT / "restic-production-v1" / "repo"
     try:
         restic_bytes = int(subprocess.check_output(["du", "-sxB1", str(restic_repo)], text=True).split()[0]) if restic_repo.is_dir() else 0
@@ -434,6 +517,7 @@ def build_report(*, idlm: dict[str,Any], cleanup: dict[str,Any], now: datetime|N
                    "dropbox_quota":quota},
         "storage_budget":storage_budget(cleanup.get("items", []), target_gb=5, scan_summary=inventory["scan_summary"]),
         "compression":compression_advice(evidence),
+        "growth_governor":governor,
         "policy":{"canonical_market_data":"Gate.io Public Spot BTC_USDT",
           "backup_destination":"encrypted Dropbox","backup_retention":"unchanged until remote restore and replacement-host recovery gates pass",
           "unknown_or_unverified":"KEEP","deletion_authorized":False,"move_authorized":False,
@@ -466,6 +550,8 @@ def main() -> int:
     parser.add_argument("--compression-evidence",type=Path)
     parser.add_argument("--restore-evidence",type=Path)
     parser.add_argument("--remote-restore-evidence",type=Path)
+    parser.add_argument("--growth-history",type=Path,help="Optional JSON array of timestamped root filesystem measurements")
+    parser.add_argument("--expected-run-growth-bytes",type=int,default=DEFAULT_EXPECTED_RUN_GROWTH_BYTES,help="Expected scratch/output bytes for the next run")
     parser.add_argument("--target-gb",type=int,default=5,help="Decimal GB budget for complete local HES footprint (default: 5)")
     args=parser.parse_args()
     idlm=json.loads(args.idlm_report.read_text())
@@ -473,7 +559,12 @@ def main() -> int:
     evidence=json.loads(args.compression_evidence.read_text()) if args.compression_evidence else None
     restore_evidence=json.loads(args.restore_evidence.read_text()) if args.restore_evidence else None
     remote_restore_evidence=json.loads(args.remote_restore_evidence.read_text()) if args.remote_restore_evidence else None
-    report=build_report(idlm=idlm,cleanup=cleanup,evidence=evidence,restore_evidence=restore_evidence,remote_restore_evidence=remote_restore_evidence)
+    growth_history=json.loads(args.growth_history.read_text()) if args.growth_history else None
+    if growth_history is not None and not isinstance(growth_history, list):
+        raise SystemExit("growth history must be a JSON array")
+    report=build_report(idlm=idlm,cleanup=cleanup,evidence=evidence,restore_evidence=restore_evidence,
+                        remote_restore_evidence=remote_restore_evidence,growth_history=growth_history,
+                        expected_run_growth_bytes=args.expected_run_growth_bytes)
     report["storage_budget"]=storage_budget(cleanup.get("items", []), target_gb=args.target_gb, scan_summary=idlm.get("scan_summary"))
     report["policy"]["local_footprint_target_gb"]=args.target_gb
     report["policy"]["local_footprint_target_bytes"]=args.target_gb*1_000_000_000

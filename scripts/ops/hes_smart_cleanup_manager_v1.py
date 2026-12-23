@@ -584,17 +584,53 @@ def _matches_unit(path: str, refs: list[dict[str, str]]) -> list[dict[str, str]]
     return matches[:30]
 
 
-def _select_latest_full_snapshot(snapshots: list[dict[str, Any]], *, now: datetime | None = None) -> dict[str, Any] | None:
-    """Select only a current, non-future, exact-host/tag full-scope Restic snapshot."""
+def _load_expected_backup_scope(
+    scope_path: Path = Path("/var/lib/hes-operational-health/restic-backup-scope.json"),
+) -> dict[str, Any] | None:
+    """Load the exact current Restic root contract; never infer scope from a fixed count."""
+    try:
+        raw = json.loads(scope_path.read_text(encoding="utf-8"))
+        paths = {str(item) for item in (raw.get("paths") or [])}
+        release_targets = {str(item) for item in (raw.get("release_targets") or [])}
+        host = str(raw.get("host") or "")
+        tag = str(raw.get("tag") or "")
+        if (
+            raw.get("schema") != "hes_restic_backup_scope_v1"
+            or not host or not tag or not paths
+            or int(raw.get("path_count", -1)) != len(paths)
+            or not release_targets or not release_targets.issubset(paths)
+            or "/opt/hes-trade-agent" not in paths
+            or "/srv/hes-evidence" not in paths
+            or any(not item.startswith("/") for item in paths)
+        ):
+            return None
+        return {"host": host, "tag": tag, "paths": paths, "path_count": len(paths)}
+    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        return None
+
+
+def _select_latest_full_snapshot(
+    snapshots: list[dict[str, Any]],
+    *,
+    expected_paths: set[str] | None = None,
+    expected_host: str = "hes-vps-recovery-v1",
+    expected_tag: str = "hes-full-recovery-v1",
+    now: datetime | None = None,
+) -> dict[str, Any] | None:
+    """Select a non-future snapshot matching the exact manifest, not a stale root count."""
     now = now or datetime.now(timezone.utc)
     valid: list[tuple[datetime, dict[str, Any]]] = []
     for snapshot in snapshots:
         paths = set(snapshot.get("paths") or [])
-        if snapshot.get("hostname") != "hes-vps-recovery-v1":
+        if snapshot.get("hostname") != expected_host:
             continue
-        if "hes-full-recovery-v1" not in (snapshot.get("tags") or []):
+        if expected_tag not in (snapshot.get("tags") or []):
             continue
-        if len(paths) != 43 or "/opt/hes-trade-agent" not in paths or "/srv/hes-evidence" not in paths:
+        if expected_paths is not None:
+            if paths != expected_paths:
+                continue
+        elif len(paths) != 43 or "/opt/hes-trade-agent" not in paths or "/srv/hes-evidence" not in paths:
+            # Backward-compatible selector for callers without a scope manifest.
             continue
         try:
             captured = datetime.fromisoformat(str(snapshot.get("time", "")).replace("Z", "+00:00"))
@@ -607,23 +643,100 @@ def _select_latest_full_snapshot(snapshots: list[dict[str, Any]], *, now: dateti
     return max(valid, key=lambda item: item[0])[1] if valid else None
 
 
+def _classify_backup_locality(
+    *,
+    local_bytes: int,
+    local_files: int,
+    remote_bytes: int,
+    remote_files: int,
+    remote_hash_check: str,
+) -> dict[str, Any]:
+    """A same-VPS repository is local recovery only; remote proof is a separate state."""
+    verified = (
+        remote_hash_check == "PASS"
+        and local_bytes > 0
+        and local_files > 0
+        and remote_bytes == local_bytes
+        and remote_files == local_files
+    )
+    if verified:
+        offsite_status = "VERIFIED_OFFSITE"
+    elif remote_files == 0 and remote_bytes == 0:
+        offsite_status = "REMOTE_MISSING"
+    else:
+        offsite_status = "NOT_VERIFIED"
+    return {
+        "local_repository_locality": "SAME_VPS",
+        "local_repository_bytes": int(local_bytes),
+        "offsite_status": offsite_status,
+        "offsite_repository_bytes": int(remote_bytes) if verified else 0,
+        "same_host_repository_counts_as_offsite": False,
+        "local_bytes_reclaimed_by_backup": 0,
+    }
+
+
+def _dropbox_capacity_guard(
+    *,
+    local_bytes: int,
+    remote_bytes: int,
+    folder_used_bytes: int,
+    account_free_bytes: int,
+    folder_cap_bytes: int = 400_000_000,
+    reserve_bytes: int = 128 * 1024 * 1024,
+) -> dict[str, int | str]:
+    """Enforce both the HES folder cap and Dropbox account free-space reserve."""
+    missing_bytes = max(0, int(local_bytes) - int(remote_bytes))
+    projected_folder_bytes = int(folder_used_bytes) + missing_bytes
+    folder_status = "PASS" if projected_folder_bytes <= folder_cap_bytes else "BLOCKED_FOLDER_CAP"
+    quota_status = (
+        "PASS" if int(account_free_bytes) >= missing_bytes + reserve_bytes
+        else "BLOCKED_INSUFFICIENT_ACCOUNT_QUOTA"
+    )
+    status = "PASS" if folder_status == "PASS" and quota_status == "PASS" else (
+        folder_status if folder_status != "PASS" else quota_status
+    )
+    return {
+        "status": status,
+        "folder_cap_status": folder_status,
+        "account_quota_status": quota_status,
+        "missing_bytes": missing_bytes,
+        "projected_folder_bytes": projected_folder_bytes,
+        "folder_cap_bytes": int(folder_cap_bytes),
+        "folder_used_bytes": int(folder_used_bytes),
+        "account_free_bytes": int(account_free_bytes),
+        "reserve_bytes": int(reserve_bytes),
+    }
+
+
 def _restic_backup_status() -> dict[str, Any]:
     repo = Path("/var/backups/hes-trade-agent/restic-production-v1/repo")
     key = Path("/root/.config/hes-backup/passphrase")
     remote = "hesdropbox:HES Trade Agent Backups/restic-production-v1"
+    remote_root = "hesdropbox:HES Trade Agent Backups"
     reserve_bytes = 128 * 1024 * 1024
+    folder_cap_bytes = 400_000_000
     result: dict[str, Any] = {
         "backup_backend": "restic",
+        "scope_manifest_status": "NOT_RUN",
         "local_latest": None,
         "local_latest_sidecar_verified": False,
         "local_evidence_store_covered": False,
         "offsite_latest": None,
         "offsite_latest_sidecar_verified": False,
         "offsite_evidence_store_covered": False,
+        "backup_locality": {
+            "local_repository_locality": "SAME_VPS",
+            "offsite_status": "NOT_VERIFIED",
+            "same_host_repository_counts_as_offsite": False,
+            "local_bytes_reclaimed_by_backup": 0,
+        },
         "dropbox_quota": None,
         "dropbox_quota_status": "NOT_RUN",
         "dropbox_remote_latest": None,
         "remote_size_status": "NOT_RUN",
+        "dropbox_folder_usage": None,
+        "dropbox_folder_cap_bytes": folder_cap_bytes,
+        "dropbox_folder_cap_status": "INCOMPLETE",
         "dropbox_quota_guard": "INCOMPLETE",
         "remote_hash_check": "NOT_RUN",
         "full_restore_status": "NOT_PROVEN",
@@ -633,6 +746,14 @@ def _restic_backup_status() -> dict[str, Any]:
     if not repo.is_dir() or not key.is_file() or not shutil.which("restic"):
         result["restic_status"] = "PREREQUISITE_MISSING"
         return result
+
+    scope = _load_expected_backup_scope()
+    if scope is None:
+        result["scope_manifest_status"] = "FAIL_CLOSED"
+        result["restic_status"] = "SCOPE_MANIFEST_INVALID_OR_MISSING"
+        return result
+    result["scope_manifest_status"] = "PASS"
+    result["scope_manifest_path_count"] = scope["path_count"]
 
     env = dict(os.environ)
     env.update({
@@ -646,7 +767,12 @@ def _restic_backup_status() -> dict[str, Any]:
             timeout=90, check=False, env=env,
         )
         snapshots = json.loads(snapshots_run.stdout) if snapshots_run.returncode == 0 else []
-        full = _select_latest_full_snapshot(snapshots)
+        full = _select_latest_full_snapshot(
+            snapshots,
+            expected_paths=scope["paths"],
+            expected_host=scope["host"],
+            expected_tag=scope["tag"],
+        )
         if full:
             paths = set(full.get("paths") or [])
             result["local_latest"] = {
@@ -656,13 +782,16 @@ def _restic_backup_status() -> dict[str, Any]:
                 "tags": full.get("tags") or [],
                 "roots": len(paths),
                 "size_bytes": None,
+                "allocated_bytes": None,
             }
             result["local_evidence_store_covered"] = "/srv/hes-evidence" in paths
         else:
-            result["restic_status"] = "NO_VALID_43_ROOT_FULL_SNAPSHOT"
+            result["restic_status"] = "NO_VALID_EXACT_SCOPE_FULL_SNAPSHOT"
 
         local_bytes = 0
+        local_allocated_bytes = 0
         local_files = 0
+        seen_inodes: set[tuple[int, int]] = set()
         for base, dirs, files in os.walk(repo, followlinks=False):
             dirs[:] = [d for d in dirs if not os.path.islink(os.path.join(base, d))]
             for name in files:
@@ -671,18 +800,19 @@ def _restic_backup_status() -> dict[str, Any]:
                     st = os.stat(path, follow_symlinks=False)
                 except OSError:
                     continue
-                if os.path.isfile(path) and not os.path.islink(path):
+                if stat.S_ISREG(st.st_mode):
                     local_bytes += st.st_size
                     local_files += 1
+                    inode = (st.st_dev, st.st_ino)
+                    if inode not in seen_inodes:
+                        local_allocated_bytes += st.st_blocks * 512
+                        seen_inodes.add(inode)
+        result["backup_locality"]["local_repository_bytes"] = local_bytes
+        result["backup_locality"]["local_repository_allocated_bytes"] = local_allocated_bytes
         if result["local_latest"] is not None:
             result["local_latest"]["size_bytes"] = local_bytes
+            result["local_latest"]["allocated_bytes"] = local_allocated_bytes
             result["local_latest"]["file_count"] = local_files
-            result["offsite_latest"] = {
-                "path": remote,
-                "size_bytes": local_bytes,
-                "file_count": local_files,
-            }
-            result["offsite_evidence_store_covered"] = result["local_evidence_store_covered"]
 
         local_check = subprocess.run(
             ["restic", "check", "--read-data-subset=1/20"],
@@ -696,9 +826,11 @@ def _restic_backup_status() -> dict[str, Any]:
             ["rclone", "about", "hesdropbox:", "--json"],
             capture_output=True, text=True, timeout=45, check=False,
         )
+        account_free_bytes = -1
         if quota.returncode == 0:
             q = json.loads(quota.stdout)
             total, used, free = (int(q.get(k, 0)) for k in ("total", "used", "free"))
+            account_free_bytes = free
             result["dropbox_quota"] = {
                 "total_bytes": total, "used_bytes": used, "free_bytes": free,
                 "used_percent": round(100 * used / total, 2) if total else None,
@@ -708,6 +840,8 @@ def _restic_backup_status() -> dict[str, Any]:
             result["dropbox_quota_status"] = "FAIL"
             result["dropbox_quota_detail"] = quota.stderr.strip()[-500:]
 
+        remote_bytes = 0
+        remote_files = 0
         remote_size = subprocess.run(
             ["rclone", "size", remote, "--json"],
             capture_output=True, text=True, timeout=90, check=False,
@@ -720,33 +854,77 @@ def _restic_backup_status() -> dict[str, Any]:
             result["dropbox_remote_latest"] = {
                 "size_bytes": remote_bytes, "file_count": remote_files,
             }
-            result["remote_hash_check"] = "NOT_RUN"
-            if result["local_latest"] is not None:
-                check = subprocess.run(
-                    ["rclone", "check", str(repo), remote, "--checkers", "4"],
-                    capture_output=True, text=True, timeout=300, check=False,
-                )
-                result["remote_hash_check"] = "PASS" if check.returncode == 0 else "FAIL"
-                result["remote_hash_check_detail"] = (check.stdout + check.stderr).strip()[-500:]
-                result["offsite_latest_sidecar_verified"] = check.returncode == 0
-                result["offsite_latest"]["remote_file_count"] = remote_files
-                result["offsite_latest"]["remote_size_bytes"] = remote_bytes
         else:
             result["remote_size_status"] = "FAIL"
             result["remote_size_detail"] = remote_size.stderr.strip()[-500:]
 
-        quota_data = result.get("dropbox_quota") or {}
-        if result.get("local_latest") and result.get("dropbox_remote_latest"):
-            free = int(quota_data.get("free_bytes", -1))
-            remote_bytes = int(result["dropbox_remote_latest"].get("size_bytes", -1))
-            required = int(result["local_latest"].get("size_bytes", -1))
-            if free >= 0 and remote_bytes >= 0 and required >= 0:
-                result["dropbox_quota_guard"] = (
-                    "PASS" if free + remote_bytes >= required + reserve_bytes else "BLOCKED_INSUFFICIENT_CAPACITY"
-                )
+        folder_used_bytes = -1
+        folder_size = subprocess.run(
+            ["rclone", "size", remote_root, "--json"],
+            capture_output=True, text=True, timeout=90, check=False,
+        )
+        if folder_size.returncode == 0:
+            folder_data = json.loads(folder_size.stdout)
+            folder_used_bytes = int(folder_data.get("bytes", 0))
+            result["dropbox_folder_usage"] = {
+                "size_bytes": folder_used_bytes,
+                "file_count": int(folder_data.get("count", 0)),
+            }
+            missing_bytes = max(0, local_bytes - remote_bytes)
+            projected = folder_used_bytes + missing_bytes
+            result["dropbox_folder_cap_status"] = (
+                "PASS" if projected <= folder_cap_bytes else "BLOCKED_FOLDER_CAP"
+            )
+            result["dropbox_folder_projected_bytes"] = projected
+        else:
+            result["dropbox_folder_cap_status"] = "INCOMPLETE"
+            result["dropbox_folder_detail"] = folder_size.stderr.strip()[-500:]
+
+        if result["local_latest"] is not None and result["remote_size_status"] == "PASS":
+            check = subprocess.run(
+                ["rclone", "check", str(repo), remote, "--checkers", "4"],
+                capture_output=True, text=True, timeout=300, check=False,
+            )
+            hash_ok = (
+                check.returncode == 0
+                and remote_bytes == local_bytes
+                and remote_files == local_files
+            )
+            result["remote_hash_check"] = "PASS" if hash_ok else "FAIL"
+            result["remote_hash_check_detail"] = (check.stdout + check.stderr).strip()[-500:]
+            result["backup_locality"] = _classify_backup_locality(
+                local_bytes=local_bytes,
+                local_files=local_files,
+                remote_bytes=remote_bytes,
+                remote_files=remote_files,
+                remote_hash_check=result["remote_hash_check"],
+            )
+            if hash_ok:
+                result["offsite_latest"] = {
+                    "path": remote,
+                    "size_bytes": remote_bytes,
+                    "file_count": remote_files,
+                    "locality": "EXTERNAL_DROPBOX",
+                    "verified": True,
+                }
+                result["offsite_latest_sidecar_verified"] = True
+                result["offsite_evidence_store_covered"] = result["local_evidence_store_covered"]
+
+        if folder_used_bytes >= 0 and account_free_bytes >= 0:
+            capacity = _dropbox_capacity_guard(
+                local_bytes=local_bytes,
+                remote_bytes=remote_bytes,
+                folder_used_bytes=folder_used_bytes,
+                account_free_bytes=account_free_bytes,
+                folder_cap_bytes=folder_cap_bytes,
+                reserve_bytes=reserve_bytes,
+            )
+            result["dropbox_quota_guard"] = capacity["status"]
+            result["dropbox_capacity"] = capacity
 
         # A same-host archive restore is recorded separately from replacement-host recovery.
         restore_evidence_candidates = (
+            Path("/var/lib/hes-operational-health/restic-restore-verification.json"),
             Path("/srv/hes-evidence/operations/backup-retention/restic-latest-full-restore-20261116.json"),
             Path("/srv/hes-evidence/operations/backup-retention/restore-drill-20261116.json"),
         )
@@ -754,12 +932,16 @@ def _restic_backup_status() -> dict[str, Any]:
         if restore_evidence is not None:
             try:
                 evidence = json.loads(restore_evidence.read_text(encoding="utf-8"))
-                result["full_restore_status"] = evidence.get("result", "NOT_PROVEN")
+                evidence_status = evidence.get("status", evidence.get("result", "NOT_PROVEN"))
+                restic_check_status = (evidence.get("checks") or {}).get("restic_restore")
+                if restic_check_status is None:
+                    restic_check_status = evidence.get("restic_restore_verify")
+                result["full_restore_status"] = evidence_status
                 result["restore_drill_snapshot_id"] = evidence.get("snapshot_id")
+                result["restore_evidence_kind"] = "SAME_HOST_RESTORE"
                 result["latest_full_restore_matches"] = bool(
-                    evidence.get("result") == "PASS"
-                    and evidence.get("restic_restore_verify") == "PASS"
-                    and evidence.get("temporary_target_cleanup") == "PASS"
+                    evidence_status == "PASS"
+                    and restic_check_status == "PASS"
                     and evidence.get("snapshot_id")
                     and result.get("local_latest")
                     and evidence.get("snapshot_id") == result["local_latest"].get("snapshot_id")
