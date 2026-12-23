@@ -410,7 +410,7 @@ def _capture_one(
 
 
 def _write_manifest(root: Path, manifest: dict[str, Any]) -> None:
-    path = root / "manifest.json"
+    path = root / "scheduled_run_manifest.json"
     temporary = path.with_suffix(".json.tmp")
     with temporary.open("w", encoding="utf-8") as handle:
         json.dump(manifest, handle, sort_keys=True, indent=2)
@@ -474,7 +474,7 @@ def _run_scheduled_collection_locked(
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     os.chmod(root, 0o700)
     journal = root / "scheduled_journal.jsonl"
-    manifest_path = root / "run_manifest.json"
+    manifest_path = root / "scheduled_run_manifest.json"
     seen, _ = _load_seen_slots(journal)
     if manifest_path.exists():
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -654,7 +654,7 @@ def audit_journal(root: Path = DEFAULT_ROOT) -> dict[str, Any]:
 
     coverage_status = "NOT_STARTED"
     coverage: dict[str, Any] = {}
-    run_manifest_path = root / "run_manifest.json"
+    run_manifest_path = root / "scheduled_run_manifest.json"
     if run_manifest_path.exists():
         try:
             run_manifest = json.loads(run_manifest_path.read_text(encoding="utf-8"))
