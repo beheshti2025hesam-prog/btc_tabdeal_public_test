@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import math
 
 from scripts.audit_sde_wave02_overfitting_v1 import (
     _aggregate,
@@ -36,15 +37,15 @@ def test_aggregate_recomputes_frozen_metrics_without_evaluator_import():
     ]
     metrics = _aggregate(outcomes, "32bps_primary_unverified")
     assert metrics["resolved_n"] == 3
-    assert metrics["mean_gross_r"] == 2.0 / 3.0
-    assert metrics["mean_net_r"] == 1.4 / 3.0
+    assert math.isclose(metrics["mean_gross_r"], 2.0 / 3.0, abs_tol=1e-12)
+    assert math.isclose(metrics["mean_net_r"], 1.4 / 3.0, abs_tol=1e-12)
     assert metrics["median_net_r"] == 0.8
     assert metrics["net_wins"] == 2
     assert metrics["net_losses"] == 1
     assert metrics["net_win_rate"] == 2.0 / 3.0
-    assert metrics["profit_factor_net"] == 2.6 / 1.2
+    assert math.isclose(metrics["profit_factor_net"], 2.6 / 1.2, abs_tol=1e-12)
     assert metrics["worst_net_r"] == -1.2
-    assert metrics["max_drawdown_r_diagnostic"] == 1.2
+    assert math.isclose(metrics["max_drawdown_r_diagnostic"], 1.2, abs_tol=1e-12)
 
 
 def test_profit_factor_handles_no_losses_as_infinite_not_finite():
