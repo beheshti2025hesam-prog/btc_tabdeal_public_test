@@ -315,17 +315,57 @@ def summarize_persisted_sde_research_memory(data_root: str | Path) -> dict[str, 
     for index, row in enumerate(shared_rows, 1):
         if row.get("schema") != "hes_blackbox_experience_event_v1" or row.get("experience_type") != "FAMILY_RESEARCH":
             raise ValueError(f"SDE_SHARED_MEMORY_SCHEMA_INVALID:{index}")
-        if any(row.get(key) is not False for key in ("training_eligible", "matured", "provenance_complete", "costs_verified", "counterfactual")):
-            raise ValueError(f"SDE_SHARED_MEMORY_ELIGIBILITY_ESCALATION:{index}")
+        required_false = (
+            "research_eligible", "training_eligible", "matured",
+            "provenance_complete", "costs_verified", "counterfactual",
+            "candidate_generation_authorized", "decision_authority",
+            "mother_decision_authority", "confirmation_approved", "risk_approved",
+            "risk_gate_bypass", "execution_enabled", "orders_placed", "paper_activation",
+        )
+        if any(row.get(key) is not False for key in required_false) or row.get("research_only") is not True:
+            raise ValueError(f"SDE_SHARED_MEMORY_AUTHORITY_OR_ELIGIBILITY_ESCALATION:{index}")
         if row.get("net_r") is not None or row.get("outcome_class") is not None:
             raise ValueError(f"SDE_SHARED_MEMORY_OUTCOME_LABEL_FORBIDDEN:{index}")
-        for key in ("research_event_sha256", "research_data_manifest_sha256", "research_report_sha256", "source_sha256"):
+        if row.get("research_origin") != "SDE_SHARED_REPLAY":
+            raise ValueError(f"SDE_SHARED_MEMORY_ORIGIN_INVALID:{index}")
+        if row.get("research_adapter_id") not in REPLAY_ADAPTERS:
+            raise ValueError(f"SDE_SHARED_MEMORY_ADAPTER_INVALID:{index}")
+        if row.get("research_split") not in ("DEVELOPMENT", "EXPLORATORY"):
+            raise ValueError(f"SDE_SHARED_MEMORY_SPLIT_INVALID:{index}")
+        if row.get("research_event_type") not in (
+            "WINDOW_EVALUATED", "NO_TRADE", "REJECTED", "CANDIDATE",
+            "ENTRY", "RESOLVED", "CENSORED", "DATA_EXCLUDED",
+        ):
+            raise ValueError(f"SDE_SHARED_MEMORY_EVENT_TYPE_INVALID:{index}")
+        identity = row.get("research_dataset_identity")
+        if (
+            not isinstance(identity, dict)
+            or identity.get("venue") != "gateio"
+            or identity.get("market") != "SPOT"
+            or identity.get("symbol") != "BTC_USDT"
+            or identity.get("timeframe") not in REPLAY_TIMEFRAMES
+            or identity.get("timeframe_seconds") != REPLAY_TIMEFRAMES.get(identity.get("timeframe"))
+        ):
+            raise ValueError(f"SDE_SHARED_MEMORY_DATASET_IDENTITY_INVALID:{index}")
+        if row.get("research_adapter_id") == "sde_wave02_v2" and identity.get("timeframe") != "4h":
+            raise ValueError(f"SDE_SHARED_MEMORY_WAVE02_TIMEFRAME_INVALID:{index}")
+        for key in (
+            "research_event_sha256", "research_data_manifest_sha256",
+            "research_report_sha256", "research_hypothesis_sha256", "source_sha256",
+        ):
             value = row.get(key)
             if not isinstance(value, str) or len(value) != 64 or any(c not in "0123456789abcdef" for c in value):
                 raise ValueError(f"SDE_SHARED_MEMORY_PROVENANCE_INVALID:{index}:{key}")
-        if not row.get("research_run_id") or not row.get("research_hypothesis_id") or not row.get("research_split"):
+        if (
+            not isinstance(row.get("research_run_id"), str) or not row["research_run_id"]
+            or not isinstance(row.get("research_hypothesis_id"), str) or not row["research_hypothesis_id"]
+            or not isinstance(row.get("source_ref"), str) or not row["source_ref"]
+        ):
             raise ValueError(f"SDE_SHARED_MEMORY_IDENTITY_INVALID:{index}")
+        if row.get("gate_decision") is not None and row.get("gate_decision") != "NO_TRADE":
+            raise ValueError(f"SDE_SHARED_MEMORY_GATE_DECISION_INVALID:{index}")
         shared_run_ids.add(row["research_run_id"])
+
 
     return {
         "schema": "hes.sde_blackbox_persisted_memory_audit_v1",
