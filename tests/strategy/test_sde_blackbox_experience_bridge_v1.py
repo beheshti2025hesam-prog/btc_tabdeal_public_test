@@ -64,11 +64,44 @@ def _fixture(root):
                     "market_regime": regime, "direction": "LONG",
                     "entry_timestamp": 1609459200 + (index + 1) * 14400,
                 },
-                "outcome": {"status": "RESOLVED"},
+                "outcome": {
+                    "status": "RESOLVED",
+                    "exit_timestamp": 1609459200 + (index + 2) * 14400,
+                },
                 "previous_event_sha256": first["event_sha256"],
             }
             second["event_sha256"] = _sha(_canonical(second))
-            rows = (first, second)
+            split_rank = ("development_2021_2023", "exploratory_2024").index(split) + 1
+            terminal = {
+                "schema": "hes.sde_wave02_event.v2",
+                "event_type": "RUN_COMPLETED",
+                "hypothesis_id": hypothesis,
+                "split": split,
+                "completed_at_utc": "2026-12-23T00:00:00+00:00",
+                "completed_market_event_count": 2,
+                "completed_market_event_sha256": second["event_sha256"],
+                "final_market_event_time": second["outcome"]["exit_timestamp"],
+                "market_event_type_counts": {"NO_TRADE": 1, "RESOLVED": 1},
+                "global_run_sequence": (index - 1) * 2 + split_rank,
+                "regime_execution_order": [
+                    "BULL-VOLATILITY-01", "BEAR-VOLATILITY-01", "RANGE-VOLUME-PROFILE-01"
+                ],
+                "regime_execution_rank": index,
+                "split_execution_order": ["development_2021_2023", "exploratory_2024"],
+                "split_execution_rank": split_rank,
+                "research_only": True,
+                "candidate_generation_authorized": False,
+                "decision_authority": False,
+                "execution_enabled": False,
+                "orders_placed": False,
+                "paper_activation": False,
+                "risk_gate_bypass": False,
+                "rows_2025_read": False,
+                "run_status": "COMPLETED",
+                "previous_event_sha256": second["event_sha256"],
+            }
+            terminal["event_sha256"] = _sha(_canonical(terminal))
+            rows = (first, second, terminal)
             payload = b"".join(
                 (json.dumps(row, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n").encode()
                 for row in rows
@@ -79,7 +112,7 @@ def _fixture(root):
                 "preregistration_sha256": prereg,
                 "ledger": {
                     "path": relative, "events": len(rows),
-                    "final_event_sha256": second["event_sha256"],
+                    "final_event_sha256": terminal["event_sha256"],
                     "ledger_file_sha256": _sha(payload),
                 },
             }
@@ -106,6 +139,7 @@ def test_bridge_verifies_all_six_ledgers_and_emits_research_only_experiences(tmp
 
     assert summary["ledger_count"] == 6
     assert summary["event_count"] == 12
+    assert summary["completion_count"] == 6
     assert summary["append_performed"] is False
     assert summary["training_eligible_count"] == 0
     assert summary["research_eligible_count"] == 0
