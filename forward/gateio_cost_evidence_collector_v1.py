@@ -29,6 +29,7 @@ MAX_EXCHANGE_CLOCK_LAG_MS = 10_000
 MAX_EXCHANGE_CLOCK_FUTURE_MS = 5_000
 SWEEP_NOTIONALS_USDT = (100, 500, 1000, 1500)
 DEFAULT_ROOT = Path("/opt/hes-trade-agent/data/research/gateio_cost_evidence_v1")
+DEFAULT_REGIME_REPORT_PATH = Path("/opt/hes-trade-agent/data/forward/strategy_policy_v2_eval_report.json")
 
 PRODUCTS = {
     "spot": {
@@ -405,6 +406,140 @@ def _capture_one(
         "metrics": metrics,
         "execution_enabled": False,
         "orders_placed": False,
+    }
+    return _attach_regime_source(event, root=root)
+
+
+
+def _attach_regime_source(
+    event: dict[str, Any],
+    *,
+    root: Path,
+    report_path: Path = DEFAULT_REGIME_REPORT_PATH,
+) -> dict[str, Any]:
+    """Attach a hash-verified, prior closed 15m HES regime report when available."""
+    if event.get("product") != "spot":
+        event["regime_source_status"] = "ANALYSIS_SCOPE_MISMATCH"
+        return event
+    if event.get("observation_status") != "OBSERVED_PUBLIC_BOOK_SNAPSHOT":
+        event["regime_source_status"] = "COST_OBSERVATION_NOT_VALID"
+        return event
+    try:
+        raw = report_path.read_bytes()
+    except OSError:
+        event["regime_source_status"] = "REGIME_REPORT_UNAVAILABLE"
+        return event
+
+    report_hash = _sha256(raw)
+    archive_dir = root / "raw" / "regime_source"
+    archive_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    archive_path = archive_dir / f"{report_hash}.json"
+    if archive_path.exists():
+        if _sha256(archive_path.read_bytes()) != report_hash:
+            event["regime_source_status"] = "REGIME_REPORT_ARCHIVE_HASH_CONFLICT"
+            return event
+    else:
+        temporary = archive_path.with_suffix(".tmp")
+        with temporary.open("xb") as handle:
+            handle.write(raw)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(temporary, 0o600)
+        os.replace(temporary, archive_path)
+    event["regime_source_report_path"] = str(archive_path.relative_to(root))
+    event["regime_source_report_sha256"] = report_hash
+
+    try:
+        report = json.loads(raw)
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        event["regime_source_status"] = "REGIME_REPORT_INVALID_JSON"
+        return event
+    if not isinstance(report, Mapping):
+        event["regime_source_status"] = "REGIME_REPORT_INVALID_SHAPE"
+        return event
+
+    metrics = event.get("metrics")
+    metrics = metrics if isinstance(metrics, Mapping) else {}
+    try:
+        cost_at = datetime.fromisoformat(
+            str(metrics.get("exchange_current_utc")).replace("Z", "+00:00")
+        )
+        report_at = datetime.fromisoformat(
+            str(report.get("updated_at")).replace("Z", "+00:00")
+        )
+        if cost_at.tzinfo is None or report_at.tzinfo is None:
+            raise ValueError("timezone_required")
+        cost_at = cost_at.astimezone(timezone.utc)
+        report_at = report_at.astimezone(timezone.utc)
+        closed_epoch = int(report["closed_15m_candle_time"])
+        closed_at = datetime.fromtimestamp(closed_epoch, timezone.utc)
+    except (KeyError, TypeError, ValueError, OverflowError):
+        event["regime_source_status"] = "REGIME_REPORT_TIMESTAMP_INVALID"
+        return event
+
+    if report_at > cost_at or closed_at > cost_at:
+        event["regime_source_status"] = "LOOKAHEAD_REPORT_NOT_ALLOWED"
+        return event
+    if (cost_at - report_at).total_seconds() > 900:
+        event["regime_source_status"] = "REGIME_REPORT_TOO_OLD"
+        return event
+    if (
+        report.get("source") != "gateio_public_spot"
+        or report.get("symbol") != "BTC_USDT"
+        or report.get("execution_enabled") is not False
+        or report.get("orders_placed") is not False
+    ):
+        event["regime_source_status"] = "REGIME_REPORT_SCOPE_OR_SAFETY_INVALID"
+        return event
+
+    latest = report.get("latest_gate_evidence")
+    latest = latest if isinstance(latest, Mapping) else {}
+    route = latest.get("strategy_family_route")
+    route = route if isinstance(route, Mapping) else {}
+    provenance = report.get("market_data_provenance")
+    provenance = provenance if isinstance(provenance, Mapping) else {}
+    timeframes = provenance.get("timeframes")
+    timeframes = timeframes if isinstance(timeframes, Mapping) else {}
+    fifteen = timeframes.get("15m")
+    fifteen = fifteen if isinstance(fifteen, Mapping) else {}
+    input_hash = fifteen.get("input_batch_sha256")
+    run_hash = report.get("run_manifest_sha256")
+    strategy_hash = report.get("strategy_source_sha256")
+    regime = route.get("regime")
+    hashes_valid = all(
+        isinstance(value, str)
+        and len(value) == 64
+        and all(char in "0123456789abcdef" for char in value.lower())
+        for value in (input_hash, run_hash, strategy_hash)
+    )
+    try:
+        provenance_close_matches = int(fifteen.get("last_closed_candle_time", -1)) == closed_epoch
+    except (TypeError, ValueError):
+        provenance_close_matches = False
+    if (
+        latest.get("execution_enabled") is not False
+        or latest.get("orders_placed") is not False
+        or regime not in {"UPTREND", "DOWNTREND", "RANGE"}
+        or not provenance_close_matches
+        or not hashes_valid
+    ):
+        event["regime_source_status"] = "REGIME_REPORT_EVIDENCE_INVALID"
+        return event
+
+    event["regime_source_status"] = "PRIOR_CLOSED_15M_REPORT_CAPTURED"
+    event["regime_snapshot"] = {
+        "venue": "gateio",
+        "product": "spot",
+        "symbol": "BTC_USDT",
+        "timeframe": "15m",
+        "closed": True,
+        "regime": regime,
+        "observed_at_utc": report_at.isoformat(),
+        "closed_15m_candle_time": closed_epoch,
+        "evidence_sha256": report_hash,
+        "input_batch_sha256": input_hash,
+        "run_manifest_sha256": run_hash,
+        "strategy_source_sha256": strategy_hash,
     }
     return event
 
