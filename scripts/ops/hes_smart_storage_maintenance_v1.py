@@ -45,6 +45,57 @@ def pip_temp_cleanup(out: pathlib.Path):
             kept.append({'path':str(p),'reason':type(e).__name__})
     return {'status':'PASS','removed':removed,'kept':kept,'freed_bytes':sum(x['bytes'] for x in removed),'policy':'Only /tmp direct-child pip-* directories older than 24h; no active pip/build process and no open handles.'}
 
+def filesystem_resize_preflight(*, stats=None, target_gb: int = 40, reserve_gb: int = 10):
+    """Capacity-only preflight; never authorizes an online or offline resize."""
+    stats = stats or os.statvfs("/")
+    total = int(stats.f_blocks * stats.f_frsize)
+    used = int((stats.f_blocks - stats.f_bfree) * stats.f_frsize)
+    available = int(stats.f_bavail * stats.f_frsize)
+    target = int(target_gb * 1_000_000_000)
+    reserve = int(reserve_gb * 1_000_000_000)
+    max_used = max(0, target - reserve)
+    return {
+        "filesystem": "/",
+        "total_bytes": total,
+        "used_bytes": used,
+        "available_bytes": available,
+        "target_bytes": target,
+        "minimum_free_after_resize_bytes": reserve,
+        "maximum_used_bytes_for_reserve": max_used,
+        "status": "CAPACITY_THRESHOLD_MET_REVIEW_REQUIRED" if used <= max_used else "BLOCKED_CAPACITY",
+        "resize_authorized": False,
+        "note": "Capacity threshold alone is insufficient; backup, restore, filesystem geometry, provider-volume and offline-maintenance gates must separately PASS."
+    }
+
+
+def temp_review_summary(idlm_report: dict, limit: int = 20) -> dict:
+    """Surface large HES temporary paths for dependency review; never mutates them."""
+    rows = []
+    for item in idlm_report.get("items", []):
+        path = pathlib.Path(str(item.get("path", "")))
+        if path.parent not in (pathlib.Path("/tmp"), pathlib.Path("/var/tmp")):
+            continue
+        scope = item.get("ownership_scope")
+        if scope not in ("HES_TEMP", "UNCLASSIFIED_TEMP"):
+            continue
+        rows.append({
+            "path": str(path),
+            "bytes": int(item.get("unique_allocated_bytes", item.get("allocated_bytes", 0)) or 0),
+            "classification": item.get("classification", "KEEP_UNKNOWN"),
+            "age_days": item.get("age_days"),
+            "reason": item.get("reason", "No reason supplied"),
+            "automatic_action": "NONE"
+        })
+    rows.sort(key=lambda x: x["bytes"], reverse=True)
+    return {
+        "status": "REVIEW_ONLY",
+        "candidate_count": len(rows),
+        "candidate_bytes": sum(x["bytes"] for x in rows),
+        "top_paths": rows[:limit],
+        "deletion_authorized": False
+    }
+
+
 def main():
     now=dt.datetime.now(dt.timezone.utc)
     stamp=now.strftime('%Y-%m-%dT%H%M%SZ')
@@ -67,11 +118,30 @@ def main():
     apt=run(['apt-get','clean'],check=False,timeout=300)
     # Journal retention is capped by the separately configured journald policy.
     journal=run(['journalctl','--vacuum-time=30d','--vacuum-size=256M'],check=False,timeout=120)
-    result={'schema':'hes_storage_maintenance_result_v1','generated_at':now.isoformat(),'reports':{'idlm':str(idlm),'smart_cleanup':str(cleanup),'storage':str(storage)},'pip_temp_cleanup':cache,'apt_cache_clean_returncode':apt.returncode,'journal_vacuum_returncode':journal.returncode,'policy':{'target_gb':5,'unknown_paths':'KEEP','release_worktree_data_evidence_backup_model_cleanup':'NOT_AUTOMATED','restic_prune':'NOT_AUTOMATED','full_restore_gate_required_for_backup_retention':True}}
-    rp=out/f'hes-storage-maintenance-{stamp}.json'; rp.write_text(json.dumps(result,indent=2)+'\n'); os.chmod(rp,0o640)
-    d=json.loads(storage.read_text()); b=d['storage_budget']; rec=d['recovery_assessment']
-    print(f"HES_STORAGE_MAINTENANCE_OK report={rp} target_gb=5 complete_footprint_gb={b.get('total_local_hes_gb')} over_target_bytes={b.get('over_target_bytes')} disk_free_percent={d['disk'].get('free_percent')} pip_freed_bytes={cache.get('freed_bytes',0)} restore={rec.get('status')} cleanup_authorized=0")
-    return 0
+    # The 40 GB check is a capacity-only preflight. A 10 GB free-space reserve
+    # is required before even considering an offline filesystem resize.
+    resize_preflight=filesystem_resize_preflight()
+    storage_guard=run([sys.executable,str(LIB/'hes_40gb_storage_guard_v1.py')],check=False,timeout=180)
+    result={'schema':'hes_storage_maintenance_result_v2','generated_at':now.isoformat(),
+            'reports':{'idlm':str(idlm),'smart_cleanup':str(cleanup),'storage':str(storage)},
+            'pip_temp_cleanup':cache,'apt_cache_clean_returncode':apt.returncode,
+            'journal_vacuum_returncode':journal.returncode,
+            'filesystem_resize_preflight':resize_preflight,
+            'temp_review':temp_review_summary(json.loads(idlm.read_text())),
+            'storage_guard':{'status':'PASS' if storage_guard.returncode==0 else 'BLOCKED',
+                             'returncode':storage_guard.returncode,
+                             'stdout':storage_guard.stdout[-4000:],
+                             'stderr':storage_guard.stderr[-4000:]},
+            'policy':{'target_gb':5,'filesystem_target_gb':40,'minimum_free_after_resize_gb':10,
+                      'unknown_paths':'KEEP','release_worktree_data_evidence_backup_model_cleanup':'NOT_AUTOMATED',
+                      'restic_prune':'NOT_AUTOMATED','full_restore_gate_required_for_backup_retention':True,
+                      'filesystem_resize_authorized':False,'automatic_project_data_cleanup_authorized':False}}
+    rp=out/f'hes-storage-maintenance-{stamp}.json'
+    tmp=rp.with_suffix('.tmp')
+    tmp.write_text(json.dumps(result,indent=2)+'\n'); os.chmod(tmp,0o640); tmp.replace(rp)
+    d=json.loads(storage.read_text()); b=d['storage_budget']
+    print(f"HES_STORAGE_MAINTENANCE_REPORT_WRITTEN report={rp} target_gb=5 complete_footprint_gb={b.get('total_local_hes_gb')} over_target_bytes={b.get('over_target_bytes')} resize={resize_preflight['status']} guard={'PASS' if storage_guard.returncode==0 else 'BLOCKED'} cleanup_authorized=0")
+    return 0 if storage_guard.returncode==0 else 2
 if __name__=='__main__':
     try: raise SystemExit(main())
     except Exception as e:
