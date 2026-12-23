@@ -39,3 +39,32 @@ def test_temp_review_only_reports_hes_owned_paths_and_never_authorizes_delete():
     assert result["top_paths"][0]["path"] == "/var/tmp/hes-b"
     assert result["deletion_authorized"] is False
     assert all(x["automatic_action"] == "NONE" for x in result["top_paths"])
+
+def test_blocked_guard_result_is_atomically_persisted(tmp_path):
+    import json
+    import subprocess
+
+    from scripts.ops.hes_smart_storage_maintenance_v1 import (
+        persist_maintenance_report,
+        storage_guard_summary,
+    )
+
+    guard = subprocess.CompletedProcess(
+        args=["hes_40gb_storage_guard_v1.py"],
+        returncode=2,
+        stdout="",
+        stderr="HES_40GB_STORAGE_GUARD_BLOCKED stale proof",
+    )
+    result = {
+        "schema": "hes_storage_maintenance_result_v2",
+        "storage_guard": storage_guard_summary(guard),
+        "filesystem_resize_preflight": {"status": "BLOCKED_CAPACITY",
+                                        "resize_authorized": False},
+    }
+    path = persist_maintenance_report(tmp_path, "2026-12-23T1300Z", result)
+    saved = json.loads(path.read_text())
+    assert saved["storage_guard"]["status"] == "BLOCKED"
+    assert saved["storage_guard"]["returncode"] == 2
+    assert "stale proof" in saved["storage_guard"]["stderr"]
+    assert saved["filesystem_resize_preflight"]["resize_authorized"] is False
+    assert not path.with_suffix(".tmp").exists()
