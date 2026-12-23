@@ -30,16 +30,26 @@ This is a reproducible CI debug artifact, not a production Release APK. Keep the
 - Created from the exact frozen source commit above.
 - All next changes and experiments belong on this branch or short-lived branches created from it; never on the baseline reference branch.
 
+## Owner-reported physical-device test — 2026-12-23
+
+- The owner reports that the Android app/APK was tested on a personal physical Android phone.
+- This confirms a real-phone test was performed, but the exact APK SHA-256, phone model/Android version, and individual scenarios/results were not supplied in the report.
+- Treat this as preliminary manual device-test evidence only. Do not mark the full device acceptance matrix complete until the tested binary and outcomes are recorded.
+
 ## Release and acceptance gates — still required
 
-1. Physical ARM64 Android device verification: install/upgrade, launcher and round icon masks, local bootstrap logo, dashboard load, BTC/ETH/SOL charts, updater failure handling, cancellation, interrupted download, signer/digest mismatch, and preservation of app data/settings.
+1. Complete and record physical ARM64 Android device verification against the exact APK: install/upgrade, launcher and round icon masks, local bootstrap logo, dashboard load, BTC/ETH/SOL charts, updater failure handling, cancellation, interrupted download, signer/digest mismatch, and preservation of app data/settings. The owner has reported a phone test, but its binary identity and scenario results are not yet documented.
 2. Resolve and verify the live chart-loading issue recorded in the golden-baseline document against the exact APK; source-level checks alone are insufficient.
 3. Provision owner-controlled release infrastructure and trust anchors: HTTPS release host, Ed25519 public key, and permanent Android release signer fingerprint. Private keys must remain outside Git and CI logs. Until configured, updater must remain fail-closed.
 4. Implement and test periodic update checks independent of app launch.
-5. Produce and verify a production-signed Release APK only after protected signing credentials and the device acceptance gates are available.
+5. Implement independent periodic update checks (not merely in-screen download-status polling), then produce and verify a production-signed Release APK only after protected signing credentials and the device acceptance gates are available.
 
 ## Safety boundary
 
 - Keep PR #742 Draft and unmerged.
 - Do not merge to main, deploy to VPS, publish a production release, or activate trading/orders as part of this checkpoint.
 - Do not claim physical-device or production-updater acceptance from CI-only evidence.
+
+## Documentation reconciliation — 2026-12-23
+
+The architecture contract was reconciled against the current Kotlin/Rust implementation. The implemented path fetches the signed manifest on Android startup, verifies it in Rust, downloads through Android DownloadManager, verifies the APK digest/package/version/ABI/signer, and hands installation to Android PackageInstaller after explicit user action. The release channel remains disabled because production trust anchors are intentionally empty. The five-second foreground timer polls download status only; it is not an independent periodic update scheduler. The CI workflow currently builds a Debug APK and runs source/unit checks, not Android emulator integration tests.
