@@ -23,9 +23,11 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
 import java.security.MessageDigest
+import java.net.URL
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.zip.ZipFile
+import javax.net.ssl.HttpsURLConnection
 
 private const val PACKAGE_ID = "com.hes.tradeagent"
 private const val PREFS = "hes_android_updater_v1"
@@ -88,6 +90,57 @@ class HesUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
         } else {
             @Suppress("DEPRECATION")
             activity.registerReceiver(downloadReceiver, filter)
+        }
+    }
+
+    @Command
+    fun fetchManifest(invoke: Invoke) {
+        io.execute {
+            var connection: HttpsURLConnection? = null
+            try {
+                ensureTrustConfiguration()
+                if (!releaseHost.matches(Regex("""[a-z0-9.-]+""")) ||
+                    releaseHost.startsWith(".") ||
+                    releaseHost.endsWith(".") ||
+                    releaseHost.contains("..")
+                ) {
+                    throw SecurityException("The pinned HES release hostname is invalid.")
+                }
+
+                val manifestUrl = URL("https://$releaseHost/android/stable/manifest.json")
+                connection = manifestUrl.openConnection() as HttpsURLConnection
+                connection.instanceFollowRedirects = false
+                connection.connectTimeout = 10_000
+                connection.readTimeout = 15_000
+                connection.requestMethod = "GET"
+                connection.setRequestProperty("Accept", "application/json")
+
+                if (connection.responseCode != HttpsURLConnection.HTTP_OK) {
+                    throw IllegalStateException("HES release manifest request failed with HTTP \${connection.responseCode}.")
+                }
+                if (connection.contentLengthLong > 262_144L) {
+                    throw SecurityException("HES release manifest exceeds the size limit.")
+                }
+                val rawManifest = connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+                    val output = StringBuilder()
+                    val buffer = CharArray(4096)
+                    while (true) {
+                        val count = reader.read(buffer)
+                        if (count < 0) break
+                        output.append(buffer, 0, count)
+                        if (output.length > 262_144) {
+                            throw SecurityException("HES release manifest exceeds the size limit.")
+                        }
+                    }
+                    output.toString()
+                }
+                JSONObject(rawManifest)
+                invoke.resolveObject(JSONObject().put("signedManifestJson", rawManifest))
+            } catch (error: Exception) {
+                invoke.reject(error.message ?: "Could not fetch the signed HES release manifest.")
+            } finally {
+                connection?.disconnect()
+            }
         }
     }
 
