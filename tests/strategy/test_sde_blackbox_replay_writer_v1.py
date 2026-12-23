@@ -24,6 +24,7 @@ def _replay_fixture(root: Path):
         "run_id": run_id,
         "hypothesis_id": "SDE-TEST-001",
         "hypothesis_sha256": "a" * 64,
+        "dataset_manifest_sha256": "b" * 64,
         "adapter_id": "sde_wave02_v2",
         "event_count": count,
         "events_sha256": chain_sha,
