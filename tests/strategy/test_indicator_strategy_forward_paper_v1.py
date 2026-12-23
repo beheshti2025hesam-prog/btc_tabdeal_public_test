@@ -101,3 +101,54 @@ def test_learning_bridge_keeps_forward_paper_separate_from_training(tmp_path):
     assert result["forward_paper"]["variants"]["trend_confirmation"]["resolved"]==1
     assert result["forward_paper"]["training_eligible_labels"]==0
     assert result["training_gate"]["eligible_forward_paper_labels"]==0
+
+
+def test_indicator_journals_auto_seal_above_threshold_and_keep_logical_history(tmp_path, monkeypatch):
+    decisions = tmp_path / "indicator-decisions.jsonl"
+    outcomes = tmp_path / "indicator-outcomes.jsonl"
+    monkeypatch.setattr(paper, "DECISIONS", decisions)
+    monkeypatch.setattr(paper, "OUTCOMES", outcomes)
+    writer = paper.ForwardJournalV1(decisions)
+    for n in range(3):
+        assert writer.append_event({"event_id": f"decision-{n}", "payload": "x" * 256})
+
+    result = paper.seal_indicator_journals_if_needed(max_hot_bytes=1)
+    assert result["decisions"]["status"] == "SEALED_ROUNDTRIP_VERIFIED"
+    assert result["decisions"]["sealed"] is True
+    assert result["decisions"]["record_count"] == 3
+    assert decisions.stat().st_size == 0
+    assert paper._journal_record_count(decisions) == 3
+    assert result["outcomes"]["status"] == "ABSENT"
+
+    # Existing writer contract remains valid after sealing and appends to the hot tail.
+    assert writer.append_event({"event_id": "decision-3", "payload": "after-seal"})
+    assert paper._journal_record_count(decisions) == 4
+
+
+def test_indicator_journal_auto_seal_respects_hot_tail_threshold(tmp_path, monkeypatch):
+    decisions = tmp_path / "indicator-decisions.jsonl"
+    outcomes = tmp_path / "indicator-outcomes.jsonl"
+    monkeypatch.setattr(paper, "DECISIONS", decisions)
+    monkeypatch.setattr(paper, "OUTCOMES", outcomes)
+    writer = paper.ForwardJournalV1(decisions)
+    writer.append_event({"event_id": "decision-1", "payload": "small"})
+
+    result = paper.seal_indicator_journals_if_needed(max_hot_bytes=1024)
+    assert result["decisions"]["status"] == "BELOW_THRESHOLD"
+    assert result["decisions"]["sealed"] is False
+    assert decisions.stat().st_size > 0
+    assert paper.inspect_jsonl_segments(decisions, verify=False)["status"] == "NO_SEGMENTS"
+
+
+def test_indicator_journal_auto_seal_refuses_symlink_paths(tmp_path, monkeypatch):
+    target = tmp_path / "target.jsonl"
+    target.write_text('{"event_id":"protected"}\n')
+    decisions = tmp_path / "indicator-decisions.jsonl"
+    decisions.symlink_to(target)
+    outcomes = tmp_path / "indicator-outcomes.jsonl"
+    monkeypatch.setattr(paper, "DECISIONS", decisions)
+    monkeypatch.setattr(paper, "OUTCOMES", outcomes)
+
+    result = paper.seal_indicator_journals_if_needed(max_hot_bytes=1)
+    assert result["decisions"]["status"] == "BLOCKED_SYMLINK"
+    assert target.read_text() == '{"event_id":"protected"}\n'
