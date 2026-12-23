@@ -399,3 +399,17 @@ This policy is a permanent anti-regression constraint and must be carried forwar
 ## SDE strategy research evolution — verified milestone and next priority (2026-12-23)
 
 PR #750 exact head `9f382a5307c3bf18abd3ef3d7a8fce8b62d3bc56` passed the manual and PR Universal Indicator Engine workflows plus Full Repository Regression, Dashboard Single Path and Browser Render Smoke. SDE variant generation is now fail-closed against adapter-consumed parameters: Range axes are validated and behaviorally exercised; SDE Wave02 currently exposes no optimizer tunables; Indicator remains excluded from SDE replay until an independent replay adapter exists. The next roadmap priority is the trusted external source registry and provenance-first discovery contract, not an unattended worker. See `docs/research/SDE_TRUSTED_EXTERNAL_SOURCE_DISCOVERY_CHARTER_V1_2026-12-23.md`. All existing data, Mother, Confirmation, Risk Gate, storage, no-merge/no-deploy and no-trading boundaries remain unchanged.
+
+
+## Trusted external source intake — first bounded implementation slice (2026-12-23)
+
+Implemented on the current research branch, pending exact-head CI:
+- Added `research/sde_trusted_source_registry_v1.py` with pure validation only; it performs no network access or source retrieval.
+- Requires an explicit caller-supplied enabled source registry record, exact host/path scope, approval reference, trust tier, retrieval method, approved license class, attribution, freshness policy and bounded response cap. No production source records/domains have been pre-approved or embedded.
+- Enforces HTTPS, rejects credentials, IP/private/local hosts, out-of-scope redirects and paths, encoded traversal/separators, sensitive or duplicate query keys, unsupported content types, oversized/mismatched bodies, stale timestamps and missing extractor identity.
+- Binds raw-content, normalized-text, registry and canonical-URL SHA-256 values into compact immutable provenance. Full source bodies are not copied into the SDE queue.
+- Added `ingest_external_discovery_batch`: validates and freezes the whole batch before the first append; exact hypothesis enqueue remains idempotent and uses the existing append-only hash-chain queue.
+- Closed the legacy bypass: generic internal discovery ingestion rejects `AUTO_EXTERNAL`; `freeze_intake` accepts external records only when called through the private validator token path and the provenance hashes match. Non-external hypotheses omit the optional provenance field to preserve their prior content hashes.
+- Added adversarial tests for URL scope, private hosts, token leakage, encoded traversal, stale/unlicensed sources, forged provenance, batch atomicity and provenance persistence.
+
+**Not implemented / not authorized:** no actual approved external domains, no HTTP client/fetcher, no web crawler, no scheduled worker, no automatic source retrieval, no recurring schedule. The fixture domain `research.example` exists only inside tests. Current code head `7ea98d0e0ac1c84eb6e043db3be98543ccec8336` has not yet passed CI; the earlier exact-head CI pass at `9f382a5...` does not validate these newer changes. Re-run the Universal Indicator Engine V1 workflow and full regression on this new head before treating this slice as accepted.
