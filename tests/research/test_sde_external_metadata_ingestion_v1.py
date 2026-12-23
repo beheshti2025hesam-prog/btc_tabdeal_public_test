@@ -9,7 +9,7 @@ from research.sde_external_metadata_ingestion_v1 import (
     fetch_metadata_batch,
     ingest_external_metadata,
 )
-from research.sde_strategy_research_cycle_v1 import HashChainQueue
+from research.sde_strategy_research_cycle_v1 import HashChainQueue, enqueue_hypothesis
 
 
 OPENALEX_URL = (
@@ -140,3 +140,14 @@ def test_ingestion_persists_provenance_and_is_idempotent(tmp_path, monkeypatch):
     assert hypothesis["research_only"] is True
     assert hypothesis["risk_gate_bypass"] is False
     assert hypothesis["execution_enabled"] is False
+
+    # A second retrieval has a different timestamp and therefore a different
+    # full hypothesis hash. The queue's locked source-identity dedupe must still
+    # return the original event rather than append a duplicate.
+    import copy
+    replayed = copy.deepcopy(hypothesis)
+    replayed["source_provenance"]["retrieved_at_utc"] = "2026-12-24T00:00:00Z"
+    replayed["hypothesis_sha256"] = "f" * 64
+    duplicate = enqueue_hypothesis(queue, replayed)
+    assert duplicate["event_sha256"] == rows[0]["event_sha256"]
+    assert len(queue.read()) == 1
