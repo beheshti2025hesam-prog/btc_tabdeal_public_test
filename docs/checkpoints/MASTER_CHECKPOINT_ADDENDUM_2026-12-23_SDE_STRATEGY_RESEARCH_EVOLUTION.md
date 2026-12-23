@@ -212,3 +212,15 @@ Added a test that simulates a process crash after the canonical replay report an
 
 **Verification:** exact-head CI for this new recovery test is pending. The prior green CI applies to `c043fd2635de4a21b7c74b67aef97e2689cca9fb`, not the new test commit.
 
+
+
+## Exact-head VPS regression closure — 2026-12-23
+
+**Verified code/test head:** `2ba6151445dec7e7d02e37af9a166a0a22a1d453` (includes the crash-recovery fault-injection test and live-provider evidence docs).
+
+Executed from a fresh, temporary clone of the exact PR branch on the HES VPS using the same full-suite command as the repository workflow:
+- Focused SDE cycle + external metadata ingestion tests: **36 passed**.
+- Full repository regression: **2,378 passed, 1 skipped, 113 subtests passed** in 50.01 seconds.
+- Clone and test outputs were isolated under a temporary directory and removed at completion; the production HES worktree and services were not changed.
+
+This closes the exact-code-head test gate for the current metadata ingestion, Journal deduplication and replay-resume slice. It is an independently executed VPS regression, not a GitHub Actions run. PR #750 remains Draft/Open/Unmerged. No persistent SDE Journal append, merge, deployment, scheduler, Paper/Live activation or orders occurred.
