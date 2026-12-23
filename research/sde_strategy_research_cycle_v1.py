@@ -115,6 +115,18 @@ def generate_bounded_variants(parent: Mapping[str, Any], parameter_grid: Mapping
                 raise ValueError("SDE_OPTIMIZER_PARAMETER_NOT_CONSUMED_BY_ADAPTER")
             if isinstance(value, bool) or not isinstance(value, (int, float, str)) or (isinstance(value, float) and not math.isfinite(value)):
                 raise ValueError("SDE_OPTIMIZER_VALUE_INVALID")
+            if key == "regime" and value not in {"RANGE", "NO_TRADE"}:
+                raise ValueError("SDE_OPTIMIZER_REGIME_INVALID")
+            if key == "feature" and (not isinstance(value, str) or not value or len(value) > 64):
+                raise ValueError("SDE_OPTIMIZER_FEATURE_INVALID")
+            if key == "bucket" and value not in {"Q1", "Q2", "Q3", "Q4"}:
+                raise ValueError("SDE_OPTIMIZER_BUCKET_INVALID")
+            if key == "operator" and value not in {"gte", "lte", "gt", "lt", "eq", "between"}:
+                raise ValueError("SDE_OPTIMIZER_OPERATOR_INVALID")
+            if key == "evaluation_stride_bars" and (
+                isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 4
+            ):
+                raise ValueError("SDE_OPTIMIZER_STRIDE_INVALID")
             definition[key] = value
         variants.append(freeze_intake({"hypothesis_id": f"{parent['hypothesis_id']}-V{ordinal+1:03d}",
           "hypothesis_version": f"{parent['hypothesis_version']}.{ordinal+1}", "intake_source": "AUTO_MARKET",
