@@ -110,7 +110,9 @@ def test_candidate_lifecycle_links_signal_entry_resolution_and_overlap(tmp_path)
         _event("RESOLVED", 200, candidate_event_id="c1"),
         _event("SIGNAL", 300, candidate_event_id="c2", market_regime="BULL"),
         _event("OVERLAP_EXCLUDED", 300, candidate_event_id="c2"),
-        _event("REJECTED", 400, market_regime="BULL", reason="ENTRY_GAP_THROUGH_TARGET"),
+        _event("REJECTED", 400, market_regime="BULL", reason="ENTRY_GAP_THROUGH_TARGET",
+               proposal_event_id="a1b2c3d4e5f60718293a4b5c",
+               proposal_identity_schema="hes.sde_wave02_proposal_identity.v1"),
     ]
     path = tmp_path / "development_2021_2023__BULL-VOLATILITY-01__journal_v2.jsonl"
     _write_journal(path, events)
@@ -121,7 +123,13 @@ def test_candidate_lifecycle_links_signal_entry_resolution_and_overlap(tmp_path)
     assert lifecycle["event_counts"]["ENTRY"] == 1
     assert lifecycle["event_counts"]["RESOLVED"] == 1
     assert lifecycle["event_counts"]["OVERLAP_EXCLUDED"] == 1
-    assert lifecycle["missing_candidate_id_counts"] == {"REJECTED": 1}
+    assert lifecycle["missing_candidate_id_counts"] == {}
+    assert lifecycle["proposal_identity"] == {
+        "unique_proposal_ids": 1,
+        "missing_proposal_id_count_legacy": 0,
+        "duplicate_proposal_id_count": 0,
+        "malformed_proposal_id_count": 0,
+    }
     assert lifecycle["signal_without_disposition"] == []
     assert lifecycle["entry_without_resolution"] == []
 
@@ -191,3 +199,29 @@ def test_directory_requires_exact_six_journals_and_aggregates_counts(tmp_path):
     report = funnel.analyze_directory(tmp_path)
     assert report["all_passed"] is False
     assert report["unexpected_journals"] == ["unexpected__journal_v2.jsonl"]
+
+
+
+def test_legacy_rejected_event_without_proposal_id_is_a_warning_not_candidate():
+    event = _event("REJECTED", 400, market_regime="BULL",
+                   reason="ENTRY_GAP_THROUGH_TARGET")
+    lifecycle = funnel._lifecycle_report([event])
+    assert lifecycle["event_counts"]["REJECTED"] == 1
+    assert lifecycle["unique_candidate_ids"].get("REJECTED") is None
+    assert lifecycle["proposal_identity"]["missing_proposal_id_count_legacy"] == 1
+    assert lifecycle["missing_candidate_id_counts"] == {}
+
+
+def test_duplicate_proposal_ids_fail_journal_audit(tmp_path):
+    proposal_id = "a1b2c3d4e5f60718293a4b5c"
+    events = [
+        _event("REJECTED", 400, market_regime="BULL",
+               reason="ENTRY_GAP_THROUGH_TARGET", proposal_event_id=proposal_id),
+        _event("REJECTED", 500, market_regime="BULL",
+               reason="ENTRY_GAP_THROUGH_TARGET", proposal_event_id=proposal_id),
+    ]
+    path = tmp_path / "development_2021_2023__BULL-VOLATILITY-01__journal_v2.jsonl"
+    _write_journal(path, events)
+    report = funnel.analyze_journal(path, "BULL-VOLATILITY-01", "development_2021_2023")
+    assert report["passed"] is False
+    assert "duplicate proposal_event_id detected" in report["errors"]
