@@ -9,6 +9,7 @@ import csv
 import gzip
 import hashlib
 import io
+import re
 import urllib.error
 import urllib.request
 from collections import Counter
@@ -17,6 +18,7 @@ from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation, localcontext
 from types import MappingProxyType
 from typing import Callable, Mapping, Sequence
+from urllib.parse import urlparse
 
 MODEL_ID = "gateio_spot_historical_orderbook_100ms_v1"
 ARCHIVE_BASE = "https://download.gatedata.org"
@@ -87,6 +89,12 @@ class SweepResult:
     levels_consumed: int
 
 
+def _decimal_text(value: Decimal) -> str:
+    if value == 0:
+        return "0"
+    return format(value.normalize(), "f")
+
+
 def _validate_timestamp(timestamp: int) -> None:
     if isinstance(timestamp, bool) or not isinstance(timestamp, int):
         raise CostEvidenceError("ORDERBOOK_TIMESTAMP_INVALID")
@@ -118,9 +126,22 @@ def download_gateio_orderbook_archive(
     url: str, *, timeout: float = 30.0
 ) -> bytes:
     """GET one public hourly archive into bounded memory; no disk cache."""
-    if not isinstance(url, str) or not url.startswith(
-        f"{ARCHIVE_BASE}/spot/orderbooks/"
-    ):
+    if not isinstance(url, str):
+        raise CostEvidenceError("ORDERBOOK_ARCHIVE_URL_NOT_ALLOWLISTED")
+    parsed = urlparse(url)
+    match = re.fullmatch(
+        r"/spot/orderbooks/(\\d{6})/BTC_USDT-(\\d{10})\\.csv\\.gz",
+        parsed.path,
+    )
+    if parsed.scheme != "https" or parsed.netloc != "download.gatedata.org" or match is None:
+        raise CostEvidenceError("ORDERBOOK_ARCHIVE_URL_NOT_ALLOWLISTED")
+    try:
+        archive_hour = datetime.strptime(match.group(2), "%Y%m%d%H").replace(tzinfo=timezone.utc)
+    except ValueError as exc:
+        raise CostEvidenceError("ORDERBOOK_ARCHIVE_URL_NOT_ALLOWLISTED") from exc
+    archive_timestamp = int(archive_hour.timestamp())
+    _validate_timestamp(archive_timestamp)
+    if archive_hour.strftime("%Y%m") != match.group(1):
         raise CostEvidenceError("ORDERBOOK_ARCHIVE_URL_NOT_ALLOWLISTED")
     request = urllib.request.Request(
         url, headers={"User-Agent": f"HES-SDE-CostEvidence/{MODEL_ID}"}
@@ -253,8 +274,13 @@ def parse_hourly_orderbook_archive(
                 if previous_timestamp is not None and timestamp_d < previous_timestamp:
                     raise CostEvidenceError("ORDERBOOK_TIMESTAMP_ORDER_INVALID")
                 previous_timestamp = timestamp_d
-                first_timestamp = timestamp_d if first_timestamp is None else first_timestamp
+                if first_timestamp is None:
+                    first_timestamp = timestamp_d
+                    if timestamp_d != Decimal(hour_start):
+                        raise CostEvidenceError("ORDERBOOK_TARGET_OUTSIDE_HOUR")
                 last_timestamp = timestamp_d
+                if timestamp_d > Decimal(hour_end) + MAX_HOUR_TAIL_SPILL_SECONDS:
+                    raise CostEvidenceError("ORDERBOOK_TIMESTAMP_OUTSIDE_ARCHIVE_HOUR")
                 side, action = row[1], row[2]
                 if side not in ("1", "2") or action not in ("set", "make", "take"):
                     raise CostEvidenceError("ORDERBOOK_ROW_ENUM_INVALID")
@@ -330,8 +356,6 @@ def parse_hourly_orderbook_archive(
                         else:
                             levels[price] = remaining
 
-                if last_timestamp > Decimal(hour_end) + MAX_HOUR_TAIL_SPILL_SECONDS:
-                    raise CostEvidenceError("ORDERBOOK_TIMESTAMP_OUTSIDE_ARCHIVE_HOUR")
             decoded_bytes = text_stream.buffer.tell() if hasattr(text_stream, "buffer") else 0
     except CostEvidenceError:
         raise
@@ -489,6 +513,8 @@ def build_spot_cost_evidence(
         or quote_notional_usdt <= 0
     ):
         raise CostEvidenceError("ORDERBOOK_NOTIONAL_INVALID")
+    if exit_book.target_timestamp < entry_book.target_timestamp:
+        raise CostEvidenceError("ORDERBOOK_EXIT_BEFORE_ENTRY")
     with localcontext() as context:
         context.prec = 60
         base_quantity = quote_notional_usdt / entry_book.mid
@@ -511,40 +537,40 @@ def build_spot_cost_evidence(
     return {
         "model_id": MODEL_ID,
         "direction": direction,
-        "quote_notional_usdt": str(quote_notional_usdt),
-        "base_quantity": str(base_quantity),
+        "quote_notional_usdt": _decimal_text(quote_notional_usdt),
+        "base_quantity": _decimal_text(base_quantity),
         "entry": {
             "timestamp": entry_book.target_timestamp,
             "archive_url": entry_book.archive_url,
             "archive_sha256": entry_book.archive_sha256,
-            "best_bid": str(entry_book.best_bid),
-            "best_ask": str(entry_book.best_ask),
-            "mid": str(entry.mid),
-            "spread_bps": str(entry_book.spread_bps),
+            "best_bid": _decimal_text(entry_book.best_bid),
+            "best_ask": _decimal_text(entry_book.best_ask),
+            "mid": _decimal_text(entry.mid),
+            "spread_bps": _decimal_text(entry_book.spread_bps),
             "side": entry.side,
-            "vwap": str(entry.vwap),
-            "slippage_bps": str(entry.slippage_bps),
-            "quote_value": str(entry.quote_value),
+            "vwap": _decimal_text(entry.vwap),
+            "slippage_bps": _decimal_text(entry.slippage_bps),
+            "quote_value": _decimal_text(entry.quote_value),
             "levels_consumed": entry.levels_consumed,
         },
         "exit": {
             "timestamp": exit_book.target_timestamp,
             "archive_url": exit_book.archive_url,
             "archive_sha256": exit_book.archive_sha256,
-            "best_bid": str(exit_book.best_bid),
-            "best_ask": str(exit_book.best_ask),
-            "mid": str(exit_.mid),
-            "spread_bps": str(exit_book.spread_bps),
+            "best_bid": _decimal_text(exit_book.best_bid),
+            "best_ask": _decimal_text(exit_book.best_ask),
+            "mid": _decimal_text(exit_.mid),
+            "spread_bps": _decimal_text(exit_book.spread_bps),
             "side": exit_.side,
-            "vwap": str(exit_.vwap),
-            "slippage_bps": str(exit_.slippage_bps),
-            "quote_value": str(exit_.quote_value),
+            "vwap": _decimal_text(exit_.vwap),
+            "slippage_bps": _decimal_text(exit_.slippage_bps),
+            "quote_value": _decimal_text(exit_.quote_value),
             "levels_consumed": exit_.levels_consumed,
         },
-        "entry_market_impact_quote": str(entry_impact_quote),
-        "exit_market_impact_quote": str(exit_impact_quote),
-        "market_impact_quote": str(market_impact_quote),
-        "round_trip_market_impact_bps": str(round_trip_impact_bps),
+        "entry_market_impact_quote": _decimal_text(entry_impact_quote),
+        "exit_market_impact_quote": _decimal_text(exit_impact_quote),
+        "market_impact_quote": _decimal_text(market_impact_quote),
+        "round_trip_market_impact_bps": _decimal_text(round_trip_impact_bps),
         "market_impact_evidence_verified": True,
         "fee_evidence_status": "UNVERIFIED",
         "all_in_cost_verified": False,
@@ -553,10 +579,16 @@ def build_spot_cost_evidence(
         "research_only": True,
         "research_eligible": False,
         "training_eligible": False,
+        "matured": False,
+        "provenance_complete": False,
+        "candidate_generation_authorized": False,
         "decision_authority": False,
         "mother_decision_authority": False,
+        "confirmation_approved": False,
+        "risk_approved": False,
         "risk_gate_bypass": False,
         "execution_enabled": False,
         "orders_placed": False,
         "paper_activation": False,
+        "exit_timing_model": "CANDLE_CLOSE_PROXY",
     }
