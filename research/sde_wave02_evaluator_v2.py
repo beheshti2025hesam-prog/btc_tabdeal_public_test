@@ -265,94 +265,94 @@ def main():
    si=next(i for i,r in enumerate(rows) if ts(r)>=start)
    ei=next((i for i,r in enumerate(rows) if ts(r)>=end),len(rows))
    # candidates and per-candle decisions; all event rows kept until chain writer
-    cand=[]; decision_events=[]; funnel=Counter()
-    for t in range(si,ei):
-     label=labels[t].label
-     if hid=="RANGE-VOLUME-PROFILE-01": sig,reason=range_signal(rows,t,label,atr)
-     else: sig,reason=compression_signal(rows,t,label,atr,regime)
-     decision_slice=digest(json.dumps(rows[max(0,t-63):t+1],sort_keys=True,separators=(",",":"),allow_nan=False).encode())
-     base={"schema":"hes.sde_wave02_event.v2","event_type":"NO_TRADE","hypothesis_id":hid,
-      "split":split,"signal_candle_open_time":ts(rows[t]),"signal_time":ts(rows[t])+TF,
-      "market_regime":label,"regime_decision_time":labels[t].decision_time,
-      "preregistration_sha256":prereg_hash[hid],"evaluator_sha256":EVALUATOR_SHA,
-      "data_manifest_sha256":MANIFEST_SHA,"regime_policy_sha256":POLICY_SHA,
-      "candle_slice_sha256":decision_slice,**AUTH}
-     if sig is None:
-      funnel[reason]+=1; decision_events.append({**base,"reason":reason}); continue
-     candidate,rej=candidate_for(hid,sig,t,rows,ei)
-     if candidate is None:
-      funnel[rej]+=1; decision_events.append({**base,"event_type":"REJECTED","status":"REJECTED","reason":rej,"signal_details":sig}); continue
-     candidate["split"]=split; candidate["decision_candle_slice_sha256"]=decision_slice
-     funnel["SIGNAL"]+=1; funnel["CANDIDATES"]+=1
-     cand.append(candidate)
-     decision_events.append({**base,"event_type":"SIGNAL","status":"SIGNAL","reason":None,
-      "candidate_event_id":candidate["candidate_event_id"],"candidate_record":candidate,
-      "signal_details":sig,"candle_slice_sha256":decision_slice,"entry_timestamp":candidate["entry_timestamp"],
-      "entry":candidate["entry"],"stop_loss":candidate["stop_loss"],"take_profit":candidate["take_profit"]})
-    candles={}
-    for c in cand:
-     ix=next(i for i in range(si,ei) if ts(rows[i])==c["entry_timestamp"])
-     candles[c["candidate_event_id"]]=rows[ix:min(ei,ix+horizon)]
-     c["outcome_candle_slice_sha256"]=digest(json.dumps(candles[c["candidate_event_id"]],sort_keys=True,separators=(",",":"),allow_nan=False).encode())
-    per_cost={}
-    scored_by_cost={}
-    for cname,params in COSTS.items():
-     cost={"instrument_type":"SPOT","fee_bps_per_side":params["fee_bps_per_side"],
-      "slippage_bps_per_side":params["slippage_bps_per_side"],"conversion_bps_per_side":0.0,
-      "execution_venue":"GATE_IO_SPOT_REFERENCE","market":"BTC_USDT","fee_rate_status":"UNVERIFIED",
-      "slippage_status":"UNVERIFIED","cost_model_status":"UNVERIFIED_ASSUMPTION",
-      "net_performance_eligible":False}
-     ev=evaluator.evaluate_independent_cohort(cand,candles,costs=cost,timeframe_seconds=TF,max_bars=horizon)
-     scored_by_cost[cname]=ev
-     per_cost[cname]=summarize([x for x in ev["evaluated"] if x.get("status")=="RESOLVED"])
-    primary=scored_by_cost["32bps_primary_unverified"]
-    outcome_map={x.get("event_id"):x for x in primary["evaluated"]}
-    excluded_map={x.get("event_id"):x for x in primary["excluded"]}
-    outcome_events=[]
-    for c in cand:
-     eid=c["candidate_event_id"]; outc=outcome_map.get(eid)
-     if outc is None:
-      ex=excluded_map.get(eid,{})
-      outcome_events.append({"schema":"hes.sde_wave02_event.v2","event_type":"OVERLAP_EXCLUDED",
-       "hypothesis_id":hid,"split":split,"candidate_event_id":eid,"reason":ex.get("reason","MISSING_OUTCOME"),
-       "candidate_record":c,"candle_slice_sha256":c["outcome_candle_slice_sha256"],"preregistration_sha256":prereg_hash[hid],"evaluator_sha256":EVALUATOR_SHA,
-       "data_manifest_sha256":MANIFEST_SHA,"regime_policy_sha256":POLICY_SHA,**AUTH})
-      funnel["OVERLAP_EXCLUDED"]+=1; continue
-     # sensitivity by candidate, preserving exact same candidate cohort
-     sens={}
-     for cname,ev in scored_by_cost.items():
-      z=next((x for x in ev["evaluated"] if x.get("event_id")==eid),None)
-      sens[cname]=z
-     outcome_events.append({"schema":"hes.sde_wave02_event.v2","event_type":"ENTRY",
-      "hypothesis_id":hid,"split":split,"candidate_event_id":eid,"candidate_record":c,"candle_slice_sha256":c["outcome_candle_slice_sha256"],
-      "preregistration_sha256":prereg_hash[hid],"evaluator_sha256":EVALUATOR_SHA,
+   cand=[]; decision_events=[]; funnel=Counter()
+   for t in range(si,ei):
+    label=labels[t].label
+    if hid=="RANGE-VOLUME-PROFILE-01": sig,reason=range_signal(rows,t,label,atr)
+    else: sig,reason=compression_signal(rows,t,label,atr,regime)
+    decision_slice=digest(json.dumps(rows[max(0,t-63):t+1],sort_keys=True,separators=(",",":"),allow_nan=False).encode())
+    base={"schema":"hes.sde_wave02_event.v2","event_type":"NO_TRADE","hypothesis_id":hid,
+     "split":split,"signal_candle_open_time":ts(rows[t]),"signal_time":ts(rows[t])+TF,
+     "market_regime":label,"regime_decision_time":labels[t].decision_time,
+     "preregistration_sha256":prereg_hash[hid],"evaluator_sha256":EVALUATOR_SHA,
+     "data_manifest_sha256":MANIFEST_SHA,"regime_policy_sha256":POLICY_SHA,
+     "candle_slice_sha256":decision_slice,**AUTH}
+    if sig is None:
+     funnel[reason]+=1; decision_events.append({**base,"reason":reason}); continue
+    candidate,rej=candidate_for(hid,sig,t,rows,ei)
+    if candidate is None:
+     funnel[rej]+=1; decision_events.append({**base,"event_type":"REJECTED","status":"REJECTED","reason":rej,"signal_details":sig}); continue
+    candidate["split"]=split; candidate["decision_candle_slice_sha256"]=decision_slice
+    funnel["SIGNAL"]+=1; funnel["CANDIDATES"]+=1
+    cand.append(candidate)
+    decision_events.append({**base,"event_type":"SIGNAL","status":"SIGNAL","reason":None,
+     "candidate_event_id":candidate["candidate_event_id"],"candidate_record":candidate,
+     "signal_details":sig,"candle_slice_sha256":decision_slice,"entry_timestamp":candidate["entry_timestamp"],
+     "entry":candidate["entry"],"stop_loss":candidate["stop_loss"],"take_profit":candidate["take_profit"]})
+   candles={}
+   for c in cand:
+    ix=next(i for i in range(si,ei) if ts(rows[i])==c["entry_timestamp"])
+    candles[c["candidate_event_id"]]=rows[ix:min(ei,ix+horizon)]
+    c["outcome_candle_slice_sha256"]=digest(json.dumps(candles[c["candidate_event_id"]],sort_keys=True,separators=(",",":"),allow_nan=False).encode())
+   per_cost={}
+   scored_by_cost={}
+   for cname,params in COSTS.items():
+    cost={"instrument_type":"SPOT","fee_bps_per_side":params["fee_bps_per_side"],
+     "slippage_bps_per_side":params["slippage_bps_per_side"],"conversion_bps_per_side":0.0,
+     "execution_venue":"GATE_IO_SPOT_REFERENCE","market":"BTC_USDT","fee_rate_status":"UNVERIFIED",
+     "slippage_status":"UNVERIFIED","cost_model_status":"UNVERIFIED_ASSUMPTION",
+     "net_performance_eligible":False}
+    ev=evaluator.evaluate_independent_cohort(cand,candles,costs=cost,timeframe_seconds=TF,max_bars=horizon)
+    scored_by_cost[cname]=ev
+    per_cost[cname]=summarize([x for x in ev["evaluated"] if x.get("status")=="RESOLVED"])
+   primary=scored_by_cost["32bps_primary_unverified"]
+   outcome_map={x.get("event_id"):x for x in primary["evaluated"]}
+   excluded_map={x.get("event_id"):x for x in primary["excluded"]}
+   outcome_events=[]
+   for c in cand:
+    eid=c["candidate_event_id"]; outc=outcome_map.get(eid)
+    if outc is None:
+     ex=excluded_map.get(eid,{})
+     outcome_events.append({"schema":"hes.sde_wave02_event.v2","event_type":"OVERLAP_EXCLUDED",
+      "hypothesis_id":hid,"split":split,"candidate_event_id":eid,"reason":ex.get("reason","MISSING_OUTCOME"),
+      "candidate_record":c,"candle_slice_sha256":c["outcome_candle_slice_sha256"],"preregistration_sha256":prereg_hash[hid],"evaluator_sha256":EVALUATOR_SHA,
       "data_manifest_sha256":MANIFEST_SHA,"regime_policy_sha256":POLICY_SHA,**AUTH})
-     event_type="RESOLVED" if outc.get("status")=="RESOLVED" else "CENSORED"
-     outcome_events.append({"schema":"hes.sde_wave02_event.v2","event_type":event_type,
-      "hypothesis_id":hid,"split":split,"candidate_event_id":eid,"candidate_record":c,
-       "candle_slice_sha256":c["outcome_candle_slice_sha256"],"outcome":outc,
-      "cost_sensitivity":{k:({"status":v.get("status"),"net_r":v.get("net_r"),"gross_r":v.get("gross_r"),
-        "total_cost_quote":v.get("total_cost_quote"),"outcome":v.get("outcome")} if v else None) for k,v in sens.items()},
-      "preregistration_sha256":prereg_hash[hid],"evaluator_sha256":EVALUATOR_SHA,
-      "data_manifest_sha256":MANIFEST_SHA,"regime_policy_sha256":POLICY_SHA,**AUTH})
-     funnel[event_type]+=1
-    market_events=order_events(decision_events+outcome_events)
-    completed_at=datetime.now(timezone.utc).isoformat()
-    completion_event={"schema":"hes.sde_wave02_event.v2","event_type":"RUN_COMPLETED",
-     "hypothesis_id":hid,"split":split,"run_status":"COMPLETED",
-     "completed_at_utc":completed_at,"completed_market_event_count":len(market_events),
-     "market_event_type_counts":dict(Counter(e["event_type"] for e in market_events)),
-     "final_market_event_time":max((event_order_timestamp(e) for e in market_events),default=None),
-     "rows_2025_read":False,**AUTH}
-    all_events=market_events+[completion_event]
-    if not verify_event_order(all_events): raise RuntimeError("EVENT_ORDER_OR_RUN_COMPLETION_INVALID")
-    ledger=out/f"{split}__{hid}__journal_v2.jsonl"
-    chain=chain_write(ledger,all_events); verified_n,verified_hash=verify_chain(ledger)
-    summary={"candidate_count":len(cand),"funnel":dict(funnel),"results":per_cost,
-     "ledger":chain,"ledger_verified":verified_n==chain["events"] and verified_hash==chain["final_event_sha256"],
-     "event_order_verified":verify_event_order(all_events),"run_completed":all_events[-1]["event_type"]=="RUN_COMPLETED",
-     "preregistration_sha256":prereg_hash[hid]}
-    results["splits"].setdefault(split,{})[hid]=summary
+     funnel["OVERLAP_EXCLUDED"]+=1; continue
+    # sensitivity by candidate, preserving exact same candidate cohort
+    sens={}
+    for cname,ev in scored_by_cost.items():
+     z=next((x for x in ev["evaluated"] if x.get("event_id")==eid),None)
+     sens[cname]=z
+    outcome_events.append({"schema":"hes.sde_wave02_event.v2","event_type":"ENTRY",
+     "hypothesis_id":hid,"split":split,"candidate_event_id":eid,"candidate_record":c,"candle_slice_sha256":c["outcome_candle_slice_sha256"],
+     "preregistration_sha256":prereg_hash[hid],"evaluator_sha256":EVALUATOR_SHA,
+     "data_manifest_sha256":MANIFEST_SHA,"regime_policy_sha256":POLICY_SHA,**AUTH})
+    event_type="RESOLVED" if outc.get("status")=="RESOLVED" else "CENSORED"
+    outcome_events.append({"schema":"hes.sde_wave02_event.v2","event_type":event_type,
+     "hypothesis_id":hid,"split":split,"candidate_event_id":eid,"candidate_record":c,
+      "candle_slice_sha256":c["outcome_candle_slice_sha256"],"outcome":outc,
+     "cost_sensitivity":{k:({"status":v.get("status"),"net_r":v.get("net_r"),"gross_r":v.get("gross_r"),
+       "total_cost_quote":v.get("total_cost_quote"),"outcome":v.get("outcome")} if v else None) for k,v in sens.items()},
+     "preregistration_sha256":prereg_hash[hid],"evaluator_sha256":EVALUATOR_SHA,
+     "data_manifest_sha256":MANIFEST_SHA,"regime_policy_sha256":POLICY_SHA,**AUTH})
+    funnel[event_type]+=1
+   market_events=order_events(decision_events+outcome_events)
+   completed_at=datetime.now(timezone.utc).isoformat()
+   completion_event={"schema":"hes.sde_wave02_event.v2","event_type":"RUN_COMPLETED",
+    "hypothesis_id":hid,"split":split,"run_status":"COMPLETED",
+    "completed_at_utc":completed_at,"completed_market_event_count":len(market_events),
+    "market_event_type_counts":dict(Counter(e["event_type"] for e in market_events)),
+    "final_market_event_time":max((event_order_timestamp(e) for e in market_events),default=None),
+    "rows_2025_read":False,**AUTH}
+   all_events=market_events+[completion_event]
+   if not verify_event_order(all_events): raise RuntimeError("EVENT_ORDER_OR_RUN_COMPLETION_INVALID")
+   ledger=out/f"{split}__{hid}__journal_v2.jsonl"
+   chain=chain_write(ledger,all_events); verified_n,verified_hash=verify_chain(ledger)
+   summary={"candidate_count":len(cand),"funnel":dict(funnel),"results":per_cost,
+    "ledger":chain,"ledger_verified":verified_n==chain["events"] and verified_hash==chain["final_event_sha256"],
+    "event_order_verified":verify_event_order(all_events),"run_completed":all_events[-1]["event_type"]=="RUN_COMPLETED",
+    "preregistration_sha256":prereg_hash[hid]}
+   results["splits"].setdefault(split,{})[hid]=summary
  for split in splits:
   # Holm correction across all three predeclared hypotheses for primary cost
   pmap={hid:results["splits"][split][hid]["results"]["32bps_primary_unverified"]["month_block_bootstrap"]["p_one_sided"] for hid in HYP}
