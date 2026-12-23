@@ -46,6 +46,28 @@ def test_indicator_intake_is_rejected_until_native_replay_adapter_exists():
         })
 
 
+def test_range_variant_values_are_schema_bounded():
+    parent = freeze_intake({
+        **BASE, "adapter_id": "blackbox_range_v2",
+        "definition": {
+            "regime": "RANGE", "feature": "choppiness_14",
+            "operator": "gte", "value": 58.0, "bucket": "Q4",
+            "evaluation_stride_bars": 1,
+        },
+    })
+    invalid_axes = [
+        ("regime", "BULL"),
+        ("bucket", "Q5"),
+        ("operator", "python"),
+        ("evaluation_stride_bars", 5),
+        ("evaluation_stride_bars", True),
+        ("feature", ""),
+    ]
+    for key, invalid in invalid_axes:
+        with pytest.raises(ValueError, match="SDE_OPTIMIZER_"):
+            generate_bounded_variants(parent, {key: [invalid]})
+
+
 def test_each_range_variant_axis_changes_the_frozen_motif_predicate():
     base_definition = {
         "regime": "RANGE", "feature": "choppiness_14",
