@@ -57,3 +57,16 @@ Win Rate is an important target metric, but never a standalone optimizer objecti
 4. Build a resumable worker that loads only authorized dataset manifests, dispatches the queue, records every terminal result and survives restart.
 5. Add a recurring schedule only after operational review; keep it research-only and isolated from production authority.
 6. Run independent integration/regression and inspect real SDE/Range/Indicator candidate funnels before considering any promotion.
+
+
+## Disk budget and retention safety (added 2026-12-23)
+
+The SDE implementation now has fail-closed storage limits:
+- Append-only queue: 64 MiB, 100,000 events, 256 KiB/event.
+- Queue write reserve: stop below 512 MiB free disk.
+- Replay dispatch reserve: stop below 2 GiB free disk.
+- SDE replay output root: 1 GiB cap; complete the current immutable run, then stop before starting another run.
+- No automatic deletion, truncation or compaction of queue/replay evidence. Any archive/retention action requires separate review and explicit approval.
+- SDE must not persist duplicate raw market datasets, downloaded archives, per-run environments or copied strategy source.
+
+VPS baseline at the 2026-12-23 inspection: 79 GiB filesystem, 62 GiB used, 13 GiB available (83% used). SDE research worktree measured approximately 2.4 MiB; no file larger than 20 MiB was found inside it. Overall VPS usage remains a host-wide concern and must be monitored independently of SDE.
