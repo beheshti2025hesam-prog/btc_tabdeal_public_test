@@ -1,7 +1,8 @@
 mod update;
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
-use tauri::{plugin::Builder as PluginBuilder, State, WebviewWindow};
+use serde::Deserialize;
+use tauri::{plugin::Builder as PluginBuilder, AppHandle, Manager, State, WebviewWindow};
 use url::Url;
 
 // Pin the first free HES deployment to the existing Tailscale device hostname.
@@ -72,6 +73,140 @@ pub fn is_allowed_navigation(url: &Url, expected_origin: Option<&str>) -> bool {
     }
 }
 
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdaterConfig {
+    release_host: String,
+    manifest_public_key_hex: String,
+    trusted_signer_sha256: String,
+}
+
+struct UpdaterConfigState(UpdaterConfig);
+
+#[cfg(target_os = "android")]
+struct AndroidUpdaterHandle(tauri::plugin::PluginHandle<tauri::Wry>);
+
+fn ensure_local_bootstrap(window: &WebviewWindow) -> Result<(), String> {
+    let current = window
+        .url()
+        .map_err(|_| "Could not verify the app origin.".to_string())?;
+    if !is_local_bootstrap(&current) {
+        return Err("Updater controls are available only on the local HES app screen.".into());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn download_update(
+    window: WebviewWindow,
+    app: AppHandle,
+    signed_manifest_json: String,
+) -> Result<serde_json::Value, String> {
+    ensure_local_bootstrap(&window)?;
+    #[cfg(target_os = "android")]
+    {
+        let config = app.state::<UpdaterConfigState>().0.clone();
+        if config.release_host.trim().is_empty()
+            || config.manifest_public_key_hex.trim().is_empty()
+            || config.trusted_signer_sha256.trim().is_empty()
+        {
+            return Err("The signed HES Android update channel is not configured.".into());
+        }
+        let public_key = update::decode_public_key_hex(&config.manifest_public_key_hex)
+            .map_err(|error| format!("Invalid pinned update public key: {error}"))?;
+        let manifest = update::verify_signed_manifest_json(&signed_manifest_json, &public_key)
+            .map_err(|error| format!("Update manifest verification failed: {error}"))?;
+        manifest
+            .validate(
+                env!("CARGO_PKG_VERSION"),
+                0,
+                "com.hes.tradeagent",
+                "arm64-v8a",
+                &config.release_host,
+            )
+            .map_err(|error| format!("Update manifest rejected: {error}"))?;
+        let payload = serde_json::json!({
+            "downloadUrl": manifest.download_url,
+            "sha256": manifest.sha256,
+            "version": manifest.version,
+            "versionCode": manifest.version_code,
+            "packageId": manifest.package_id,
+            "abi": manifest.abi,
+            "trustedSignerSha256": config.trusted_signer_sha256
+        });
+        let handle = app.state::<AndroidUpdaterHandle>();
+        return handle
+            .0
+            .run_mobile_plugin("downloadUpdate", payload)
+            .map_err(|error| format!("Could not start Android background download: {error}"));
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, signed_manifest_json);
+        Err("Background APK updates are supported only on Android.".into())
+    }
+}
+
+#[tauri::command]
+fn get_update_status(window: WebviewWindow, app: AppHandle) -> Result<serde_json::Value, String> {
+    ensure_local_bootstrap(&window)?;
+    #[cfg(target_os = "android")]
+    {
+        let handle = app.state::<AndroidUpdaterHandle>();
+        return handle
+            .0
+            .run_mobile_plugin("getUpdateStatus", serde_json::json!({}))
+            .map_err(|error| format!("Could not read update status: {error}"));
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Err("Android update status is available only on Android.".into())
+    }
+}
+
+#[tauri::command]
+fn install_update(window: WebviewWindow, app: AppHandle) -> Result<serde_json::Value, String> {
+    ensure_local_bootstrap(&window)?;
+    #[cfg(target_os = "android")]
+    {
+        let handle = app.state::<AndroidUpdaterHandle>();
+        return handle
+            .0
+            .run_mobile_plugin("installUpdate", serde_json::json!({}))
+            .map_err(|error| format!("Could not open Android package installer: {error}"));
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Err("APK installation is supported only on Android.".into())
+    }
+}
+
+fn updater_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry, Option<UpdaterConfig>> {
+    tauri::plugin::Builder::<tauri::Wry, Option<UpdaterConfig>>::new("hes-updater")
+        .setup(|app, api| {
+            app.manage(UpdaterConfigState(api.config().clone().unwrap_or_default()));
+            #[cfg(target_os = "android")]
+            {
+                let handle = api.register_android_plugin(
+                    "app.tauri.hes_updater",
+                    "HesUpdaterPlugin",
+                )?;
+                app.manage(AndroidUpdaterHandle(handle));
+            }
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            download_update,
+            get_update_status,
+            install_update
+        ])
+        .build()
+}
+
+
 struct AllowedServerOrigin(Arc<Mutex<Option<String>>>);
 
 #[tauri::command]
@@ -123,6 +258,7 @@ pub fn run() {
                 })
                 .build(),
         )
+        .plugin(updater_plugin())
         .invoke_handler(tauri::generate_handler![connect_to_server])
         .run(tauri::generate_context!())
         .expect("error while running HES Trade Agent");
