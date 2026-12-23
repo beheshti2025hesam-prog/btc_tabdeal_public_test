@@ -112,7 +112,7 @@ def test_indicator_journals_auto_seal_above_threshold_and_keep_logical_history(t
     for n in range(3):
         assert writer.append_event({"event_id": f"decision-{n}", "payload": "x" * 256})
 
-    result = paper.seal_indicator_journals_if_needed(max_hot_bytes=1)
+    result = paper.seal_indicator_journals_if_needed(max_hot_bytes=1, rollback_compatibility={"status": "PASS"})
     assert result["decisions"]["status"] == "SEALED_ROUNDTRIP_VERIFIED"
     assert result["decisions"]["sealed"] is True
     assert result["decisions"]["record_count"] == 3
@@ -133,7 +133,7 @@ def test_indicator_journal_auto_seal_respects_hot_tail_threshold(tmp_path, monke
     writer = paper.ForwardJournalV1(decisions)
     writer.append_event({"event_id": "decision-1", "payload": "small"})
 
-    result = paper.seal_indicator_journals_if_needed(max_hot_bytes=1024)
+    result = paper.seal_indicator_journals_if_needed(max_hot_bytes=1024, rollback_compatibility={"status": "PASS"})
     assert result["decisions"]["status"] == "BELOW_THRESHOLD"
     assert result["decisions"]["sealed"] is False
     assert decisions.stat().st_size > 0
@@ -149,7 +149,7 @@ def test_indicator_journal_auto_seal_refuses_symlink_paths(tmp_path, monkeypatch
     monkeypatch.setattr(paper, "DECISIONS", decisions)
     monkeypatch.setattr(paper, "OUTCOMES", outcomes)
 
-    result = paper.seal_indicator_journals_if_needed(max_hot_bytes=1)
+    result = paper.seal_indicator_journals_if_needed(max_hot_bytes=1, rollback_compatibility={"status": "PASS"})
     assert result["decisions"]["status"] == "BLOCKED_SYMLINK"
     assert target.read_text() == '{"event_id":"protected"}\n'
 
@@ -194,3 +194,50 @@ def test_learning_bridge_reads_sealed_forward_indicator_journals(tmp_path):
     assert result["forward_paper"]["variants"]["trend_confirmation"]["resolved"] == 1
     assert result["forward_paper"]["training_eligible_labels"] == 0
     assert result["training_gate"]["eligible_forward_paper_labels"] == 0
+
+
+def test_indicator_journal_auto_seal_blocks_when_rollback_reader_is_missing(tmp_path, monkeypatch):
+    legacy = tmp_path / "releases" / "legacy"
+    (legacy / "scripts" / "ops").mkdir(parents=True)
+    (legacy / "forward").mkdir()
+    (legacy / "scripts" / "run_indicator_strategy_learning_v1.py").write_text("def read(path): return path.read_text()\n")
+    (legacy / "scripts" / "ops" / "hes_runtime_healthcheck_v1.py").write_text("def check(path): return path.read_text()\n")
+    pointer = tmp_path / "current-before-legacy"
+    pointer.symlink_to(legacy, target_is_directory=True)
+    monkeypatch.setattr(paper, "INSTALL_ROOT", tmp_path)
+
+    decisions = tmp_path / "indicator-decisions.jsonl"
+    outcomes = tmp_path / "indicator-outcomes.jsonl"
+    monkeypatch.setattr(paper, "DECISIONS", decisions)
+    monkeypatch.setattr(paper, "OUTCOMES", outcomes)
+    writer = paper.ForwardJournalV1(decisions)
+    writer.append_event({"event_id": "decision-legacy", "payload": "x" * 256})
+    before = decisions.read_bytes()
+
+    result = paper.seal_indicator_journals_if_needed(max_hot_bytes=1)
+    assert result["decisions"]["status"] == "BLOCKED_ROLLBACK_INCOMPATIBLE"
+    assert result["decisions"]["sealed"] is False
+    assert result["decisions"]["rollback_compatibility"]["status"] == "BLOCKED_ROLLBACK_READER_INCOMPATIBLE"
+    assert decisions.read_bytes() == before
+    assert not decisions.with_name(decisions.name + ".segments").exists()
+
+
+def test_rollback_reader_compatibility_passes_only_when_all_legacy_consumers_support_segments(tmp_path):
+    legacy = tmp_path / "releases" / "compatible"
+    (legacy / "scripts" / "ops").mkdir(parents=True)
+    (legacy / "forward").mkdir()
+    (legacy / "forward" / "sealed_jsonl_segments_v1.py").write_text("# reader module\n")
+    (legacy / "scripts" / "run_indicator_strategy_learning_v1.py").write_text(
+        "from forward.sealed_jsonl_segments_v1 import has_sealed_segments, read_jsonl_records\n"
+    )
+    (legacy / "scripts" / "ops" / "hes_runtime_healthcheck_v1.py").write_text(
+        "from forward.sealed_jsonl_segments_v1 import read_jsonl_records\n"
+    )
+    pointer = tmp_path / "current-before-compatible"
+    pointer.symlink_to(legacy, target_is_directory=True)
+
+    result = paper.rollback_reader_compatibility(tmp_path)
+    assert result["status"] == "PASS"
+    assert result["segment_reader_present"] is True
+    assert result["learning_bridge_segment_reader"] == "PASS"
+    assert result["runtime_healthcheck_segment_reader"] is True
