@@ -195,6 +195,30 @@ def holm(pmap):
  for i,(k,p) in enumerate(arr):
   running=max(running,min(1.0,(m-i)*p)); out[k]={"raw_p":pmap[k],"holm_adjusted_p":running,"significant":pmap[k] is not None and running<=.05}
  return out
+def event_order_timestamp(ev):
+ et=ev.get("event_type")
+ if et in ("SIGNAL","NO_TRADE","REJECTED"): return int(ev["signal_time"])
+ if et=="ENTRY": return int(ev["candidate_record"]["entry_timestamp"])
+ if et in ("RESOLVED","CENSORED"): return int(ev["outcome"]["exit_timestamp"])
+ if et=="OVERLAP_EXCLUDED": return int(ev["candidate_record"]["entry_timestamp"])
+ raise ValueError(f"UNSUPPORTED_OR_TERMINAL_EVENT_IN_MARKET_SEQUENCE:{et}")
+EVENT_ORDER={"SIGNAL":0,"NO_TRADE":0,"REJECTED":0,"ENTRY":1,"OVERLAP_EXCLUDED":2,"RESOLVED":3,"CENSORED":3}
+def order_events(events):
+ indexed=list(enumerate(events))
+ indexed.sort(key=lambda pair:(event_order_timestamp(pair[1]),
+  EVENT_ORDER[pair[1]["event_type"]],str(pair[1].get("candidate_event_id","")),pair[0]))
+ ordered=[ev for _,ev in indexed]
+ times=[event_order_timestamp(ev) for ev in ordered]
+ if any(b<a for a,b in zip(times,times[1:])): raise RuntimeError("EVENT_ORDER_NOT_MONOTONIC")
+ return ordered
+def verify_event_order(events):
+ market=[e for e in events if e.get("event_type")!="RUN_COMPLETED"]
+ terminal=[i for i,e in enumerate(events) if e.get("event_type")=="RUN_COMPLETED"]
+ if len(terminal)!=1 or terminal[0]!=len(events)-1: return False
+ try: ordered=order_events(market)
+ except (KeyError,TypeError,ValueError): return False
+ signature=lambda es:[(e.get("event_type"),e.get("candidate_event_id"),event_order_timestamp(e)) for e in es]
+ return signature(market)==signature(ordered)
 def chain_write(path, events):
  prev="0"*64
  with path.open("x") as f:
@@ -311,11 +335,21 @@ def main():
      "preregistration_sha256":prereg_hash[hid],"evaluator_sha256":EVALUATOR_SHA,
      "data_manifest_sha256":MANIFEST_SHA,"regime_policy_sha256":POLICY_SHA,**AUTH})
     funnel[event_type]+=1
-   all_events=decision_events+outcome_events
+   market_events=order_events(decision_events+outcome_events)
+   completed_at=datetime.now(timezone.utc).isoformat()
+   completion_event={"schema":"hes.sde_wave02_event.v2","event_type":"RUN_COMPLETED",
+    "hypothesis_id":hid,"split":split,"run_status":"COMPLETED",
+    "completed_at_utc":completed_at,"completed_market_event_count":len(market_events),
+    "market_event_type_counts":dict(Counter(e["event_type"] for e in market_events)),
+    "final_market_event_time":max((event_order_timestamp(e) for e in market_events),default=None),
+    **AUTH}
+   all_events=market_events+[completion_event]
+   if not verify_event_order(all_events): raise RuntimeError("EVENT_ORDER_OR_RUN_COMPLETION_INVALID")
    ledger=out/f"{split}__{hid}__journal_v2.jsonl"
    chain=chain_write(ledger,all_events); verified_n,verified_hash=verify_chain(ledger)
    summary={"candidate_count":len(cand),"funnel":dict(funnel),"results":per_cost,
     "ledger":chain,"ledger_verified":verified_n==chain["events"] and verified_hash==chain["final_event_sha256"],
+    "event_order_verified":verify_event_order(all_events),"run_completed":all_events[-1]["event_type"]=="RUN_COMPLETED",
     "preregistration_sha256":prereg_hash[hid]}
    results["splits"].setdefault(split,{})[hid]=summary
   # Holm correction across all three predeclared hypotheses for primary cost
