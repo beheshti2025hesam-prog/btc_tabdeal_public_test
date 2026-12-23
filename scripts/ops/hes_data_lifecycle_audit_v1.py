@@ -10,6 +10,7 @@ import argparse
 from datetime import datetime, timezone
 import json
 import os
+import pwd
 from pathlib import Path
 import re
 import shutil
@@ -35,10 +36,9 @@ DEFAULT_ROOTS = (
 )
 TEMP_ROOTS = {Path("/tmp"), Path("/var/tmp")}
 RUNTIME_ROOTS = {Path("/var/lib"), Path("/var/log"), Path("/var/cache")}
-# Exact Chromium runtime assets staged in /tmp by the remote desktop/browser
-# platform account. Keep them outside the HES-owned temp budget; never delete here.
-PLATFORM_TEMP_EXACT = {
-    ".X11-unix", ".ICE-unix", ".XIM-unix", ".font-unix",
+PLATFORM_TEMP_EXACT = {".X11-unix", ".ICE-unix", ".XIM-unix", ".font-unix"}
+# Browser runtime assets are excluded only when owned by the verified remote-desktop account.
+REMOTE_BROWSER_TEMP_EXACT = {
     "chromium", "libglesv2.so", "libvk_swiftshader.so", "libvulkan.so.1",
     "fonts", "locales", "vk_swiftshader_icd.json", "libegl.so",
 }
@@ -131,6 +131,14 @@ def _is_relative_to(path: Path, parent: Path) -> bool:
         return False
 
 
+def _is_hes_remote_owner(owner_uid: int) -> bool:
+    """Only exclude browser runtime assets owned by the verified remote-desktop account."""
+    try:
+        return pwd.getpwuid(int(owner_uid)).pw_name == "hes-remote"
+    except (KeyError, OSError, TypeError, ValueError):
+        return False
+
+
 
 def _ownership_scope(
     path: Path, *, owner_uid: int, project_owner_uid: int,
@@ -146,6 +154,10 @@ def _ownership_scope(
     if path.parent in TEMP_ROOTS:
         name = path.name.lower()
         if name in PLATFORM_TEMP_EXACT or name.startswith(PLATFORM_TEMP_PREFIXES):
+            return "PLATFORM_TEMP"
+        # Exact Chromium assets are platform-private only for the verified hes-remote owner.
+        # Same-name HES/root-owned paths remain counted; unknown names remain fail-closed.
+        if name in REMOTE_BROWSER_TEMP_EXACT and _is_hes_remote_owner(owner_uid):
             return "PLATFORM_TEMP"
         if registered_worktrees and path in registered_worktrees:
             return "HES_TEMP"
