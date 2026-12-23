@@ -408,7 +408,9 @@ refreshPrecisionEntry();setInterval(refreshPrecisionEntry,15000);
   SDE_QUEUE_INVALID_EVENTS:'Queue contains malformed events; investigate without rewriting evidence.',
   SDE_REPLAY_OUTPUT_LIMIT_EXCEEDED:'Replay output exceeded its 1 GiB budget; do not start another run.',
   SDE_REPLAY_FREE_SPACE_LOW:'Replay volume is below the 2 GiB free-space reserve.',
-  SDE_REPLAY_OUTPUT_SCAN_INCOMPLETE:'Replay output scan is incomplete; displayed size is a lower bound.'
+  SDE_REPLAY_OUTPUT_SCAN_INCOMPLETE:'Replay output scan is incomplete; displayed size is a lower bound.',
+  SDE_QUEUE_TELEMETRY_UNAVAILABLE:'Configured queue path is unavailable; queue usage cannot be verified.',
+  SDE_REPLAY_TELEMETRY_UNAVAILABLE:'Configured replay path is unavailable; output usage cannot be verified.'
  };
  let previous=null;
  async function refresh(){
@@ -419,10 +421,10 @@ refreshPrecisionEntry();setInterval(refreshPrecisionEntry,15000);
    if(!response.ok||data.schema!=='hes_storage_health_v1')throw new Error(data.error||'Storage telemetry unavailable');
    const host=data.host_filesystem||{};
    $('storageHostFree').textContent=fmtBytes(host.free_bytes);
-   $('storageHostUsed').textContent=Number.isFinite(host.total_bytes)?fmtBytes(host.used_bytes)+' / '+fmtBytes(host.total_bytes):'Host filesystem unavailable';
+   $('storageHostUsed').textContent=Number.isFinite(host.total_bytes)?fmtBytes(host.used_bytes)+' / '+fmtBytes(host.total_bytes)+' · '+(100*host.used_bytes/host.total_bytes).toFixed(1)+'% used':'Host filesystem unavailable';
    const queue=data.queue||{};
    $('storageQueueBytes').textContent=queue.status==='NOT_CONFIGURED'?'Not configured':fmtBytes(queue.bytes)+' / '+fmtBytes(queue.max_bytes);
-   $('storageQueueEvents').textContent=queue.status==='NOT_CONFIGURED'?'Path not configured':(queue.events===null?'Event count unavailable':String(queue.events)+' / '+String(queue.max_events)+' events · '+queue.status);
+   $('storageQueueEvents').textContent=queue.status==='NOT_CONFIGURED'?'Path not configured':(queue.events===null?'Event count unavailable':String(queue.events)+' / '+String(queue.max_events)+' events · '+fmtBytes(queue.volume?.free_bytes)+' volume free · '+queue.status);
    const replay=data.replay_output||{};
    $('storageReplayBytes').textContent=replay.status==='NOT_CONFIGURED'?'Not configured':fmtBytes(replay.bytes)+' / '+fmtBytes(replay.max_bytes);
    let growth='Growth: —';
@@ -432,7 +434,7 @@ refreshPrecisionEntry();setInterval(refreshPrecisionEntry,15000);
     growth='Growth: '+(delta>=0?'+':'')+fmtBytes(delta)+' · '+fmtBytes(Math.abs(rate))+'/s';
    }
    if(Number.isFinite(replay.bytes)&&Number.isFinite(now))previous={bytes:replay.bytes,time:now};
-   $('storageReplayGrowth').textContent=growth;
+   $('storageReplayGrowth').textContent=growth+(Number.isFinite(replay.files)?' · '+replay.files+' files':'')+(Number.isFinite(replay.volume?.free_bytes)?' · '+fmtBytes(replay.volume.free_bytes)+' volume free':'');
    $('storageObservedAt').textContent=Number.isFinite(now)?new Date(now).toLocaleTimeString():'—';
    $('storageScanState').textContent='Queue: '+queue.status+' · Replay: '+replay.status;
    const alerts=Array.isArray(data.alerts)?data.alerts:[];
@@ -442,7 +444,7 @@ refreshPrecisionEntry();setInterval(refreshPrecisionEntry,15000);
    }else{
     const li=document.createElement('li');li.textContent=(queue.status==='NOT_CONFIGURED'&&replay.status==='NOT_CONFIGURED')?'SDE paths are not configured for dashboard telemetry.':'No configured storage threshold violations reported.';$('storageAlerts').appendChild(li);
    }
-   $('storageStatus').textContent=alerts.length?alerts.length+' alert(s)':'Read-only · OK';
+   $('storageStatus').textContent=alerts.length?alerts.length+' alert(s)':(queue.status==='NOT_CONFIGURED'&&replay.status==='NOT_CONFIGURED'?'Not configured':'Read-only · OK');
   }catch(error){
    $('storageStatus').textContent='Unavailable';
    $('storageAlerts').replaceChildren();
