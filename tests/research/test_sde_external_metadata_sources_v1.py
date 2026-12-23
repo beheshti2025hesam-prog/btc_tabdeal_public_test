@@ -40,9 +40,9 @@ def crossref_record(**overrides):
 
 def test_metadata_request_urls_are_exact_host_and_path_scoped():
     assert validate_metadata_request_url("openalex_metadata_v1",
-        "https://api.openalex.org/works?per-page=10&select=id%2Ctitle") .startswith("https://api.openalex.org/works")
+        "https://api.openalex.org/works?per-page=10&select=id%2Cdoi%2Ctitle%2Cpublication_date%2Cauthorships%2Cprimary_location") .startswith("https://api.openalex.org/works")
     assert validate_metadata_request_url("crossref_metadata_v1",
-        "https://api.crossref.org/works?rows=10").startswith("https://api.crossref.org/works")
+        "https://api.crossref.org/works?rows=10&select=DOI%2Ctitle%2Cauthor%2Cpublished-print%2Cpublished-online%2Cpublished%2Ccontainer-title").startswith("https://api.crossref.org/works")
     for source_id, url in [
         ("openalex_metadata_v1", "https://evil.example/works"),
         ("openalex_metadata_v1", "http://api.openalex.org/works"),
