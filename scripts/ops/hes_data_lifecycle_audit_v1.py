@@ -35,7 +35,13 @@ DEFAULT_ROOTS = (
 )
 TEMP_ROOTS = {Path("/tmp"), Path("/var/tmp")}
 RUNTIME_ROOTS = {Path("/var/lib"), Path("/var/log"), Path("/var/cache")}
-PLATFORM_TEMP_EXACT = {".X11-unix", ".ICE-unix", ".XIM-unix", ".font-unix"}
+# Exact Chromium runtime assets staged in /tmp by the remote desktop/browser
+# platform account. Keep them outside the HES-owned temp budget; never delete here.
+PLATFORM_TEMP_EXACT = {
+    ".X11-unix", ".ICE-unix", ".XIM-unix", ".font-unix",
+    "chromium", "libglesv2.so", "libvk_swiftshader.so", "libvulkan.so.1",
+    "fonts", "locales", "vk_swiftshader_icd.json", "libegl.so",
+}
 PLATFORM_TEMP_PREFIXES = ("systemd-private-", "snap-private-tmp", "apt-", "apt.")
 HES_TEMP_PREFIXES = ("hes-", "hes_", "hes.", "p398", "phead", "t398", "h398", "pytest-of")
 EVIDENCE_ROOT = Path("/srv/hes-evidence")

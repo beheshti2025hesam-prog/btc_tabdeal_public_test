@@ -235,3 +235,18 @@ def test_temp_archive_and_recovery_evidence_are_kept(tmp_path):
     finally:
         archive.unlink(missing_ok=True)
         shutil.rmtree(recovery_dir)
+
+
+def test_exact_remote_browser_runtime_assets_are_platform_temp_not_unclassified():
+    names = (
+        "chromium", "libGLESv2.so", "libvk_swiftshader.so", "libvulkan.so.1",
+        "fonts", "locales", "vk_swiftshader_icd.json", "libEGL.so",
+    )
+    for name in names:
+        assert _ownership_scope(
+            Path("/tmp") / name, owner_uid=1001, project_owner_uid=999
+        ) == "PLATFORM_TEMP"
+    # Similar-looking but unknown names remain fail-closed.
+    assert _ownership_scope(
+        Path("/tmp/chromium-extra"), owner_uid=1001, project_owner_uid=999
+    ) == "UNCLASSIFIED_TEMP"

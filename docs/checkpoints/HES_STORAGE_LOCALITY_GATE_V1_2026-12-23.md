@@ -37,3 +37,18 @@ A Restic repository on the same VPS consumes the same root filesystem. A success
 
 ## Remaining blocker to the <40 GB target
 The current 400 MB Dropbox policy cannot hold the 18.42 GB Restic repository. The local repository must remain protected until a truly independent destination and replacement-host restore are proven, or the user explicitly changes the backup-capacity/retention constraints. Do not solve the disk target by weakening recovery gates or deleting protected backup generations.
+
+## Follow-up — Smart Growth Governor integration (isolated branch only)
+
+- Added scripts/ops/hes_storage_growth_governor_v1.py and focused tests. It uses a median pairwise growth slope over up to 30 recent Smart Storage reports, forecasts 24-hour growth, and applies a 10 GB available-space reserve plus a default 500 MB scratch allowance.
+- Integrated the governor into the existing Smart Storage Manager report and CLI. Historical measurements are discovered from prior dated evidence reports; callers may provide an explicit history file and expected run-growth estimate.
+- Admission decisions are BLOCK / THROTTLE / ALLOW_WITH_CAP. Incomplete inventory, scan errors, or reserve violations block heavy runs; the report never starts/stops a job.
+- Compression candidates require compatible readers, roundtrip/hash, atomic-write, manifest, no-consumer/no-open-handle and rollback evidence. Cache eligibility is limited to the exact direct-child /tmp/pip-* allowlist with all live rechecks. Neither candidate type is executed by the governor.
+- Corrected root used-byte accounting to match df's Used column: f_bfree determines actual used bytes; f_bavail is reserved for user-available headroom. The reserved-block difference is now reported separately.
+- IDLM exact-path ownership map now recognizes eight verified Chromium/browser runtime assets staged in /tmp by the remote desktop platform account as KEEP_PLATFORM_TEMP. This is a narrow exact-name mapping; similar-looking unknown paths remain UNCLASSIFIED_TEMP/KEEP.
+- Fresh live branch audit: 939 inventory items, zero scan errors, zero missing roots, zero unclassified temporary items/bytes; global inode accounting PASS and complete scope PASS.
+- Fresh live capacity: df-compatible root Used 67,049,783,296 bytes (67.05 GB), user-available 13,062,615,040 bytes, target gap 27,049,783,296 bytes. The reserved-block accounting discrepancy was corrected and separately reported.
+- Live 24-hour median-pairwise growth forecast: 1,932,711,642 bytes from 30 recent valid reports. With 10 GB restore reserve and 500 MB default scratch allowance, admission is THROTTLE with one heavy run at a time; the forecast is included in required headroom.
+- Live resize gate remains BLOCKED: used bytes exceed 40 GB and replacement-host restore, independent key escrow, remote readback/hash/manifest/restore, and human approval are not proven. No deletion, compression, Restic prune, backup-retention change, move, service/timer change, or filesystem resize is authorized.
+- Production services, timers, backup data, dashboard, releases and trading remain untouched. Only temporary read-only reports were written under /var/tmp.
+- Latest focused regression group: 151 tests PASS; py_compile and git diff --check PASS.
