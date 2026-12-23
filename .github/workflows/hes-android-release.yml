@@ -43,6 +43,16 @@ jobs:
       - name: Initialize Android project
         working-directory: apps/hes-client
         run: tauri android init --ci
+      - name: Apply targeted R8 compatibility rule for EdDSA
+        working-directory: apps/hes-client
+        run: |
+          set -euo pipefail
+          RULES="src-tauri/gen/android/app/proguard-rules.pro"
+          test -f "$RULES"
+          if ! grep -Fxq -- '-dontwarn sun.security.x509.X509Key' "$RULES"; then
+            printf '\n# EdDSA provider references this JDK-internal type optionally on Android.\n-dontwarn sun.security.x509.X509Key\n' >> "$RULES"
+          fi
+          grep -Fx -- '-dontwarn sun.security.x509.X509Key' "$RULES"
       - name: Generate application icons
         working-directory: apps/hes-client
         run: tauri icon assets/hes-app-icon.svg
