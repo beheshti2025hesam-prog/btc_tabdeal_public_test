@@ -8,13 +8,13 @@
 - No shared interfaces conflict: canonical replay report is the producer; `preview_sde_replay_experiences` is the consumer; the existing Blackbox append API remains unchanged.
 
 ## Task 1 — Bind dataset identity to immutable replay reports
-- Status: RED test committed; exact-head execution pending.
-- Test commit: `4f47b149069aa60808d8cacf3448cfe3d61ec28e`.
-- Expected behavior: report exposes the manifest's venue/market/symbol/timeframe/timeframe_seconds and the descriptor participates in the deterministic run ID.
+- Status: COMPLETE; RED → GREEN verified.
+- Test commit: `4f47b149069aa60808d8cacf3448cfe3d61ec28e`; implementation commit: `1e88d34fbee075d467e12d0ff2fa9b7fbe99145c`.
+- The report binds venue/market/symbol/timeframe/timeframe_seconds into immutable run material, deterministic run ID and report hash.
 
 ## Task 2 — Extend existing bridge to Range
-- Status: not started.
-- Preserve explicit opt-in and idempotent append; no parallel Journal.
+- Status: COMPLETE; Range 15m/1h/4h and Wave02 4h use the same verified bridge and existing explicit idempotent append path.
+- Only `sde_wave02_v2` and `blackbox_range_v2` are allowlisted; no parallel Journal or automatic append.
 
 ## Task 3 — Persisted-memory audit and documentation
 - Status: not started.
@@ -52,3 +52,13 @@
 - Passed on a temporary source snapshot of exact code/test HEAD `c8d68ad9242249c926075d7f963c9e8e418b42c3`: **2,389 passed, 1 skipped, 113 subtests passed** in 49.02s.
 - Focused replay + Blackbox suite on the same exact HEAD: **29 passed** in 0.42s.
 - A subsequent documentation/progress-only commit records these results; no code/test changed after the verified code/test HEAD.
+
+
+## Latest continuation and anti-rework status — 2026-12-23
+
+- The exact-head TDD RED run on `4f47b149069aa60808d8cacf3448cfe3d61ec28e` failed only because `dataset_identity` was absent, as expected. The implementation is already present in the current branch; no duplicate implementation was added.
+- Focused replay + Blackbox writer tests on exact PR #750 HEAD `53e6fdfb76bfa3078db569a88a2b6a8ef387bb3b`: **30 passed in 0.42s**.
+- A fresh-clone full repository regression on that exact HEAD is currently running as SentinelX job `job_3797ccf7a3fd`; do not restart it.
+- Independent Wave02 anti-overfitting audit is complete in PR #745: 42/42 integrity checks passed, all six cohorts remain NOT_ACCEPTED, 2025 remains sealed.
+- The duplicate historical Gate archive cost prototype was removed from PR #750 after the reuse audit. Cost evidence remains in the canonical PR #746/#747 workstream; no second estimator or collector was created.
+- PR #750 remains Draft/Open/Unmerged. No production Blackbox append, scheduler/worker activation, deployment, strategy authority change, Paper/Live activation, orders or 2025 access.
