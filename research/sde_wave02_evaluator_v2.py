@@ -195,6 +195,13 @@ def holm(pmap):
  for i,(k,p) in enumerate(arr):
   running=max(running,min(1.0,(m-i)*p)); out[k]={"raw_p":pmap[k],"holm_adjusted_p":running,"significant":pmap[k] is not None and running<=.05}
  return out
+def run_sequence_metadata(hid,split):
+ regimes=list(HYP.keys()); split_order=["development_2021_2023","exploratory_2024"]
+ if hid not in regimes or split not in split_order: raise ValueError("UNKNOWN_RUN_SEQUENCE_MEMBER")
+ regime_rank=regimes.index(hid)+1; split_rank=split_order.index(split)+1
+ return {"regime_execution_order":regimes,"regime_execution_rank":regime_rank,
+  "split_execution_order":split_order,"split_execution_rank":split_rank,
+  "global_run_sequence":(regime_rank-1)*len(split_order)+split_rank}
 def event_order_timestamp(ev):
  et=ev.get("event_type")
  if et in ("SIGNAL","NO_TRADE","REJECTED"): return int(ev["signal_time"])
@@ -343,7 +350,7 @@ def main():
     "completed_at_utc":completed_at,"completed_market_event_count":len(market_events),
     "market_event_type_counts":dict(Counter(e["event_type"] for e in market_events)),
     "final_market_event_time":max((event_order_timestamp(e) for e in market_events),default=None),
-    "rows_2025_read":False,**AUTH}
+    "rows_2025_read":False,**run_sequence_metadata(hid,split),**AUTH}
    all_events=market_events+[completion_event]
    if not verify_event_order(all_events): raise RuntimeError("EVENT_ORDER_OR_RUN_COMPLETION_INVALID")
    ledger=out/f"{split}__{hid}__journal_v2.jsonl"
