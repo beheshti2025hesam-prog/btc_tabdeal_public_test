@@ -9,6 +9,7 @@ on:
     branches:
       - main
       - feat/hes-cross-platform-client-v1-20261215
+      - feat/hes-android-kotlin-updater-v1-20261223
     paths:
       - "apps/hes-client/src/**"
       - "apps/hes-client/src-tauri/**"
