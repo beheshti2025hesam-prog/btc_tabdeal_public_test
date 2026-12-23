@@ -129,3 +129,26 @@ Mandatory compatibility rules:
 - Every release candidate must include an upgrade-over-existing-install test and a post-upgrade data/settings-preservation check. A clean install test alone is insufficient.
 
 This is a product-level acceptance requirement, not permission to weaken signature, integrity, Android confirmation, or release-key protections. The current trust anchors remain intentionally empty, so this policy does not enable the production update channel until the owner-controlled release identity and manifest key are provisioned.
+
+
+## Installed APK signing identity audit — 2026-12-23
+
+The owner downloaded and installed the ARM64 Debug APK from workflow run `51332588889` and reports that the app works correctly.
+
+The downloaded artifact was independently inspected:
+- APK SHA-256: `5eaff24f6d49113907c90ee1890a323553bf897a4b502bbe12dbcf87f9d2d32b`
+- APK signing-certificate SHA-256: `2e63dca618a47e6b9136206643c79362dae19383ba09859bafb288988281a043`
+- Build type: Debug.
+
+A previously produced CI Debug APK had signing-certificate SHA-256 `aa6d16b58f88259643335e7b107036d349f7b6a25f3420102fe90ea4ae92d8fc`, which is different. The current workflow creates a Debug APK on a hosted CI runner and does not configure a persistent, owner-controlled signing keystore. Therefore Debug APK signing identity is not established as stable across CI runs.
+
+Android requires an update APK to be signed by the installed app's signing identity (or a valid signing-key rotation lineage). A different signer cannot be used for an in-place update. The private key corresponding to the installed Debug certificate is not present in the APK artifact; do not assume it can be recovered from the certificate fingerprint.
+
+**Hard release blocker:** do not give the owner another APK to install or claim that in-place upgrade is ready until a signing-continuity solution is proven against the currently installed package. Do not silently switch to a new Release key, do not advise uninstalling, and do not weaken signer verification. Investigate whether the original signing keystore can be securely recovered from the original build environment or an owner-controlled backup. If it cannot, explain the unavoidable one-time migration options and obtain explicit owner approval before any action that could replace the installed app or affect its data.
+
+Before any future update candidate is offered, CI must:
+1. Sign it with the exact installed certificate identity (or a verified Android-supported rotation lineage).
+2. Assert the resulting certificate fingerprint equals the recorded installed fingerprint.
+3. Assert package ID is unchanged and versionCode is strictly greater.
+4. Run an upgrade-over-existing-install test and verify app data/settings survive.
+5. Keep the existing installation untouched if any check fails.
