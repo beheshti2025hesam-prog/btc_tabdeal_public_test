@@ -1,7 +1,7 @@
 # Master Checkpoint Addendum — SDE Strategy Research & Evolution
 **Recorded:** 2026-12-23  
 **PR:** #750 — Draft/Open/Unmerged  
-**Code head:** `9e15b3ddcec1cd199dd81a952be81219d7728e8b` (SDE storage safeguards)  
+**Verified code/test head:** `c8d68ad9242249c926075d7f963c9e8e418b42c3` (SDE dataset identity + Range/Wave02 Blackbox bridge; full regression green)  
 **Base:** shared historical replay PR #739 (Draft/Open/Unmerged)  
 **Authority:** isolated research implementation only; no merge, deploy, promotion, Paper/Live activation or orders.
 
@@ -40,7 +40,7 @@ Win Rate is an important target metric, but never a standalone optimizer objecti
 1. Trusted external source registry and scheduled external discovery/fetch/normalization are not implemented.
 2. Runtime scheduler/worker and production dataset loader are not implemented or installed.
 3. Strategy-specific parameter schemas/adapter consumption are not yet wired; generated variants are immutable research hypotheses, not proof of actual strategy optimization until their adapter consumes the mutated parameters.
-4. A verified, explicit and idempotent SDE shared-Replay → canonical Blackbox `FAMILY_RESEARCH` writer primitive is now implemented and covered by dedicated tests. It is not yet invoked by a recurring worker; automatic scheduling/recovery remains unimplemented.
+4. A verified, explicit and idempotent SDE shared-Replay → canonical Blackbox `FAMILY_RESEARCH` writer primitive now supports both Wave02 (4h) and Range (15m/1h/4h), with dataset/run identity binding, split/time boundary checks, provenance and authority audits. It is not yet invoked by a recurring worker; automatic scheduling/recovery remains unimplemented.
 5. The research comparison gate is not a substitute for the existing Blackbox tournament and independent validation process.
 
 ## Data and authority boundaries
@@ -224,3 +224,18 @@ Executed from a fresh, temporary clone of the exact PR branch on the HES VPS usi
 - Clone and test outputs were isolated under a temporary directory and removed at completion; the production HES worktree and services were not changed.
 
 This closes the exact-code-head test gate for the current metadata ingestion, Journal deduplication and replay-resume slice. It is an independently executed VPS regression, not a GitHub Actions run. PR #750 remains Draft/Open/Unmerged. No persistent SDE Journal append, merge, deployment, scheduler, Paper/Live activation or orders occurred.
+
+
+## Continuation checkpoint — shared replay and Range → Blackbox v2 (2026-12-23)
+
+- Canonical historical replay reports now include `dataset_identity` (venue, market, symbol, timeframe, timeframe_seconds) inside run material. Dataset identity therefore changes immutable `run_id` and report hash; existing immutable reports are not rewritten.
+- Shared Blackbox bridge now supports only `sde_wave02_v2` and `blackbox_range_v2`. Wave02 remains 4h-only; Range supports 15m/1h/4h.
+- Bridge validates run-ID/dataset binding, report and ledger hashes, adapter allowlist, venue/market/symbol/timeframe consistency, DEVELOPMENT/EXPLORATORY splits within 2021–2024, event membership/time bounds, and all research-only authority flags.
+- Blackbox rows preserve original event type, split role/ID, adapter/dataset/run/hypothesis identity and provenance hashes. NO_TRADE/REJECTED/DATA_EXCLUDED map to NO_TRADE. Persisted-memory audit rejects missing/raised authority or eligibility fields.
+- Existing Blackbox append-only memory and explicit idempotent writer are reused. No parallel Journal, automatic append, or production memory write was performed.
+- Exact code/test HEAD: `c8d68ad9242249c926075d7f963c9e8e418b42c3`.
+- Focused replay + bridge tests: 29 passed. Full repository regression: 2,389 passed, 1 skipped, 113 subtests passed (49.02s) on a temporary VPS source snapshot.
+- PR #750 remains Draft/Open/Unmerged. No merge/deploy, worker/scheduler activation, Mother/Confirmation/Risk Gate mutation, training/performance authority, Paper/Live activation or orders. 2025 data remains sealed and unread.
+
+### OpenAlex/Crossref evidence clarification
+A manual, bounded VPS test performed one metadata-only live GET per approved provider through the adapter, froze both responses into a temporary queue, verified provenance/hash/idempotency, then deleted the temporary artifacts. This establishes provider reachability only. It did not activate an HES runtime fetcher, persistent production Journal ingestion, crawler, worker or scheduler. Full-text/abstract/PDF ingestion remains disabled.
