@@ -2,6 +2,9 @@ name: HES cross-platform client
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - dev/hes-android-next-v1-20261223
   pull_request:
     branches:
       - main
