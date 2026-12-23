@@ -14,7 +14,7 @@ Two source IDs are enabled in the code-level allowlist:
 | `openalex_metadata_v1` | `api.openalex.org` | `/works` | CC0 bibliographic metadata | 1 req/s, concurrency 1 |
 | `crossref_metadata_v1` | `api.crossref.org` | `/works` | CC0 bibliographic metadata | 1 req/s, concurrency 1 |
 
-The URL validator enforces HTTPS, exact provider hostname, exact `/works` path family, allowed query-key sets, no credentials/fragments, duplicate-key rejection and bounded query values. Per-batch maximum is 25 records; response maximum is 256 KiB. These are conservative local limits, not claims about provider maximums.
+The URL validator enforces HTTPS, exact provider hostname, exact `/works` path family, allowed query-key sets, exact provider-specific `select` projections (excluding abstract/full-text fields), no credentials/fragments, duplicate-key rejection and bounded query values. Per-batch maximum is 25 records; response maximum is 256 KiB. These are conservative local limits, not claims about provider maximums.
 
 ## Strictly excluded
 
