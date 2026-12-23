@@ -53,6 +53,19 @@ impl fmt::Display for UpdateError {
 
 impl std::error::Error for UpdateError {}
 
+pub fn decode_public_key_hex(value: &str) -> Result<[u8; 32], UpdateError> {
+    decode_hex::<32>(value)
+}
+
+pub fn verify_signed_manifest_json(
+    json: &str,
+    trusted_public_key: &[u8; 32],
+) -> Result<UpdateManifest, UpdateError> {
+    let signed: SignedUpdateManifest =
+        serde_json::from_str(json).map_err(|_| UpdateError::ManifestEncoding)?;
+    signed.verify(trusted_public_key)
+}
+
 impl SignedUpdateManifest {
     /// Authenticate metadata before trusting its URL, version, or digest.
     /// The caller must supply a public key pinned outside the downloaded manifest.
