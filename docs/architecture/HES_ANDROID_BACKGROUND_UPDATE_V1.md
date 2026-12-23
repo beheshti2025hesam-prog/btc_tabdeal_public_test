@@ -84,3 +84,18 @@ The Rust client now has a pure verification primitive for a `SignedUpdateManifes
 - The signed metadata must be verified before validating or acting on its version, URL, or SHA-256 fields.
 
 This is a tested cryptographic primitive, not yet a complete update channel. The production public key and release origin are intentionally unset pending owner-controlled key generation and release infrastructure. No private key belongs in Git, CI logs, or APK contents. The Android app does not yet fetch this envelope, schedule downloads, verify the installed APK signing certificate, or hand off installation to Android.
+
+## Optional Android biometric app lock — 2026-12-23
+
+An optional local app-lock capability is implemented in the Android bootstrap. It is separate from HES server authentication and does not change the remote dashboard or trading authorization.
+
+- AndroidX BiometricPrompt is used for strong biometric authentication. On Android 11+, the system device credential is also allowed as a recovery fallback; on older supported Android versions the prompt uses strong biometrics.
+- The owner explicitly enables the feature from the local bootstrap. Enabling and disabling both require a successful system authentication prompt.
+- When enabled, the next app launch shows a local lock screen. The bootstrap does not auto-connect to the saved HES server until authentication succeeds.
+- The native plugin stores only a boolean preference (biometric_lock_enabled) in app-private SharedPreferences. It does not read, store, export, or process fingerprint templates or biometric data.
+- The preference is expected to survive an in-place APK update because Android preserves app-private data for same-package, same-signer updates. A one-time signer migration remains subject to the separate migration/data-preservation gates above.
+- If the phone has no supported enrolled biometric or secure device credential, the feature cannot be enabled. If the native biometric bridge fails while a lock is enabled, the app fails closed and does not auto-connect.
+- The feature is opt-in and disabled by default. It is a local access barrier, not a substitute for server-side authentication, device encryption, or Android's own lock screen.
+- The feature has not yet passed CI or physical-device acceptance at the time this checkpoint was written. Required device checks: enable/disable, fingerprint success/failure, device-credential fallback, cold restart lock, no auto-connect before unlock, correct unlock continuation, and preservation of the setting over a signed in-place update.
+
+No biometric permission is requested at Android runtime and no trading, order, VPS, server, or Risk Gate behavior is changed.
