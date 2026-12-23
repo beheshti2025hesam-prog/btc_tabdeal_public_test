@@ -134,3 +134,12 @@
  .metric strong{font-size:15px!important}
 }
 @media(prefers-reduced-motion:reduce){.metric{transition:none}}
+
+
+/* Compact storage health panel */
+.storage-metrics .metric{min-width:170px}
+.storage-alerts{margin:12px 0 0;padding:0 0 0 20px;color:var(--muted);font-size:13px}
+.storage-alerts li{padding:4px 0}
+.storage-alerts li:not(:only-child){color:var(--amber)}
+.storage-panel .toolbar{gap:12px}
+@media(max-width:640px){.storage-metrics .metric{min-width:calc(50% - 8px)}.storage-panel .toolbar{align-items:flex-start}}
