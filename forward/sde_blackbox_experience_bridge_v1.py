@@ -403,6 +403,17 @@ REPLAY_REGIME_MAP = {
     "RANGE": "RANGE",
 }
 
+REPLAY_ADAPTERS = frozenset({"sde_wave02_v2", "blackbox_range_v2"})
+REPLAY_TIMEFRAMES = {"15m": 900, "1h": 3600, "4h": 14_400}
+REPLAY_START_2021 = 1_609_459_200
+REPLAY_END_2025 = 1_735_689_600
+REPLAY_AUTHORITY_FALSE = (
+    "candidate_generation_authorized", "decision_authority",
+    "mother_decision_authority", "confirmation_approved", "risk_approved",
+    "risk_gate_bypass", "training_eligible", "execution_enabled",
+    "orders_placed", "paper_activation",
+)
+
 
 def preview_sde_replay_experiences(
     repository_root: str | Path,
@@ -418,16 +429,65 @@ def preview_sde_replay_experiences(
     report = json.loads(report_raw)
     if not isinstance(report, dict) or report.get("evidence_class") != "HISTORICAL_RESEARCH_SIMULATION":
         raise ValueError("SDE_REPLAY_REPORT_NOT_RESEARCH_SIMULATION")
-    if report.get("adapter_id") != "sde_wave02_v2":
-        raise ValueError("SDE_REPLAY_ADAPTER_NOT_SDE_WAVE02")
+    adapter_id = report.get("adapter_id")
+    if adapter_id not in REPLAY_ADAPTERS:
+        raise ValueError("SDE_REPLAY_ADAPTER_NOT_ALLOWLISTED")
     if report.get("costs_verified") is not False or report.get("performance_eligible") is not False:
         raise ValueError("SDE_REPLAY_PERFORMANCE_AUTHORITY_INVALID")
     if report.get("rows_2025_read", False) is not False:
         raise ValueError("SDE_REPLAY_2025_BOUNDARY_INVALID")
+    if any(report.get(key) is not value for key, value in {
+        "research_only": True, **{key: False for key in REPLAY_AUTHORITY_FALSE},
+    }.items()):
+        raise ValueError("SDE_REPLAY_AUTHORITY_FLAGS_INVALID")
+
+    identity = report.get("dataset_identity")
+    if not isinstance(identity, dict):
+        raise ValueError("SDE_REPLAY_DATASET_IDENTITY_MISSING")
+    timeframe = identity.get("timeframe")
+    timeframe_seconds = REPLAY_TIMEFRAMES.get(timeframe)
+    if (
+        identity.get("venue") not in ("gateio", "gateio_public_spot")
+        or str(identity.get("market", "")).upper() != "SPOT"
+        or identity.get("symbol") != "BTC_USDT"
+        or timeframe_seconds is None
+        or identity.get("timeframe_seconds") != timeframe_seconds
+        or (adapter_id == "sde_wave02_v2" and timeframe != "4h")
+    ):
+        raise ValueError("SDE_REPLAY_DATASET_IDENTITY_INVALID")
+    manifest_sha = report.get("dataset_manifest_sha256")
+    hypothesis_sha = report.get("hypothesis_sha256")
+    for key, value in (("dataset_manifest_sha256", manifest_sha), ("hypothesis_sha256", hypothesis_sha)):
+        if not isinstance(value, str) or len(value) != 64 or any(ch not in "0123456789abcdef" for ch in value):
+            raise ValueError(f"SDE_REPLAY_PROVENANCE_HASH_INVALID:{key}")
+    if not report.get("run_id") or not report.get("hypothesis_id"):
+        raise ValueError("SDE_REPLAY_RUN_IDENTITY_MISSING")
+
     digest = report.get("report_sha256")
     body = {key: value for key, value in report.items() if key != "report_sha256"}
     if digest != canonical_sha256(body):
         raise ValueError("SDE_REPLAY_REPORT_HASH_MISMATCH")
+    splits = report.get("splits")
+    if not isinstance(splits, list) or not splits:
+        raise ValueError("SDE_REPLAY_SPLITS_INVALID")
+    split_by_id: dict[str, dict[str, Any]] = {}
+    for split in splits:
+        if not isinstance(split, dict):
+            raise ValueError("SDE_REPLAY_SPLIT_INVALID")
+        split_id = split.get("split_id")
+        start_time = split.get("start_open_time")
+        end_time = split.get("end_open_time_exclusive")
+        if (
+            not isinstance(split_id, str) or not split_id or split_id in split_by_id
+            or split.get("role") not in ("DEVELOPMENT", "EXPLORATORY")
+            or isinstance(start_time, bool) or not isinstance(start_time, int)
+            or isinstance(end_time, bool) or not isinstance(end_time, int)
+            or start_time < REPLAY_START_2021 or end_time > REPLAY_END_2025
+            or start_time >= end_time
+        ):
+            raise ValueError("SDE_REPLAY_SPLIT_OUTSIDE_AUTHORIZED_2021_2024")
+        split_by_id[split_id] = split
+
     events = [json.loads(line) for line in ledger_raw.decode("utf-8").splitlines() if line.strip()]
     count, chain_sha = verify_event_chain(events)
     if count != report.get("event_count") or chain_sha != report.get("events_sha256"):
@@ -437,27 +497,41 @@ def preview_sde_replay_experiences(
 
     source_sha = hashlib.sha256(ledger_raw).hexdigest()
     source_ref = ledger_path.relative_to(root).as_posix()
+    normalized_identity = {
+        "venue": "gateio", "market": "SPOT", "symbol": identity["symbol"],
+        "timeframe": timeframe, "timeframe_seconds": timeframe_seconds,
+    }
     experiences = []
     counts: dict[str, int] = {}
     for event in events:
         event_type = event.get("event_type")
-        regime = REPLAY_REGIME_MAP.get(event.get("market_regime"), "NO_TRADE")
+        split_id = event.get("split_id")
+        split = split_by_id.get(split_id)
+        if split is None:
+            raise ValueError("SDE_REPLAY_EVENT_SPLIT_NOT_AUTHORIZED")
         stamp = event.get("event_time")
-        if isinstance(stamp, bool) or not isinstance(stamp, int) or stamp >= 1_735_689_600:
+        if (
+            isinstance(stamp, bool) or not isinstance(stamp, int)
+            or stamp < REPLAY_START_2021 or stamp >= REPLAY_END_2025
+            or stamp < split["start_open_time"] or stamp >= split["end_open_time_exclusive"]
+        ):
             raise ValueError("SDE_REPLAY_EVENT_TIME_OUTSIDE_AUTHORIZED_2021_2024")
+        regime = REPLAY_REGIME_MAP.get(event.get("market_regime"), "NO_TRADE")
+        gate_decision = "NO_TRADE" if event_type in ("NO_TRADE", "REJECTED", "DATA_EXCLUDED") else None
         item = build_experience_event(
             source_ref=source_ref,
             source_sha256=source_sha,
             source_event_id=event["event_id"],
             experience_type="FAMILY_RESEARCH",
             observed_at=datetime.fromtimestamp(stamp, timezone.utc).isoformat(),
-            venue="gateio",
-            market="SPOT",
-            symbol="BTC_USDT",
-            timeframe="4h",
+            venue=normalized_identity["venue"],
+            market=normalized_identity["market"],
+            symbol=normalized_identity["symbol"],
+            timeframe=normalized_identity["timeframe"],
             regime=regime,
+            family_id=report["hypothesis_id"],
             direction=event.get("direction") if event.get("direction") in ("LONG", "SHORT") else None,
-            gate_decision=None,
+            gate_decision=gate_decision,
             outcome_class=None,
             matured=False,
             provenance_complete=False,
@@ -467,12 +541,33 @@ def preview_sde_replay_experiences(
         )
         item.update({
             "research_origin": "SDE_SHARED_REPLAY",
+            "research_adapter_id": adapter_id,
+            "research_dataset_identity": normalized_identity,
             "research_run_id": report["run_id"],
             "research_hypothesis_id": report["hypothesis_id"],
-            "research_split": event.get("split_id", "UNKNOWN_SPLIT"),
+            "research_hypothesis_sha256": hypothesis_sha,
+            "research_split": split_id,
+            "research_event_type": event_type,
             "research_event_sha256": event["event_sha256"],
-            "research_data_manifest_sha256": report["dataset_manifest_sha256"],
+            "research_data_manifest_sha256": manifest_sha,
             "research_report_sha256": digest,
+            "research_eligible": False,
+            "training_eligible": False,
+            "matured": False,
+            "provenance_complete": False,
+            "costs_verified": False,
+            "net_r": None,
+            "candidate_generation_authorized": False,
+            "decision_authority": False,
+            "mother_decision_authority": False,
+            "confirmation_approved": False,
+            "risk_approved": False,
+            "risk_gate_bypass": False,
+            "execution_enabled": False,
+            "orders_placed": False,
+            "paper_activation": False,
+            "research_only": True,
+            "eligibility_reason": "SDE_HISTORICAL_RESEARCH_NOT_PAPER_OR_OOS",
         })
         experiences.append(item)
         counts[event_type] = counts.get(event_type, 0) + 1
@@ -481,7 +576,9 @@ def preview_sde_replay_experiences(
         "status": "VERIFIED_RESEARCH_ONLY",
         "run_id": report["run_id"],
         "hypothesis_id": report["hypothesis_id"],
-        "hypothesis_sha256": report["hypothesis_sha256"],
+        "adapter_id": adapter_id,
+        "dataset_identity": normalized_identity,
+        "hypothesis_sha256": hypothesis_sha,
         "report_sha256": digest,
         "ledger_sha256": source_sha,
         "event_count": count,
