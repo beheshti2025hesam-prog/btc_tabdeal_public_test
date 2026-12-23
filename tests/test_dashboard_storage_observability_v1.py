@@ -36,7 +36,7 @@ class StorageHealthPayloadTests(unittest.TestCase):
             output = root / "replay-output"
             output.mkdir()
             (output / "run.json").write_text('{"status":"complete"}', encoding="utf-8")
-            usage = shutil._ntuple_diskusage(100 * 1024**3, 99 * 1024**3, 1024**3)
+            usage = shutil._ntuple_diskusage(100 * 1024**3, 100 * 1024**3 - 256 * 1024**2, 256 * 1024**2)
             with patch.dict(os.environ, {
                 "HES_SDE_RESEARCH_QUEUE_PATH": str(queue),
                 "HES_SDE_REPLAY_OUTPUT_ROOT": str(output),
