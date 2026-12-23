@@ -11,7 +11,7 @@ import json
 import re
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timezone
-from urllib.parse import quote
+from urllib.parse import parse_qsl, urlsplit
 
 from research.sde_strategy_research_cycle_v1 import (
     _SDE_EXTERNAL_SOURCE_VALIDATION_TOKEN,
@@ -38,6 +38,9 @@ SOURCE_REGISTRY = {
         "metadata_only": True,
         "max_response_bytes": MAX_RESPONSE_BYTES,
         "max_items_per_batch": MAX_ITEMS_PER_BATCH,
+        "requests_per_second": 1,
+        "max_concurrency": 1,
+        "allowed_query_keys": ["filter", "select", "per-page", "cursor", "mailto"],
         "enabled": True,
     },
     "crossref_metadata_v1": {
@@ -50,9 +53,54 @@ SOURCE_REGISTRY = {
         "metadata_only": True,
         "max_response_bytes": MAX_RESPONSE_BYTES,
         "max_items_per_batch": MAX_ITEMS_PER_BATCH,
+        "requests_per_second": 1,
+        "max_concurrency": 1,
+        "allowed_query_keys": ["rows", "offset", "select", "mailto"],
         "enabled": True,
     },
 }
+
+
+def validate_metadata_request_url(source_id: str, url: str) -> str:
+    """Allow only exact HTTPS provider hosts and /works endpoints; no arbitrary URLs."""
+    source = SOURCE_REGISTRY.get(source_id)
+    if source is None or source.get("enabled") is not True:
+        raise ValueError("SDE_METADATA_SOURCE_NOT_ALLOWLISTED")
+    if not isinstance(url, str) or len(url) > 2048:
+        raise ValueError("SDE_METADATA_REQUEST_URL_INVALID")
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError as exc:
+        raise ValueError("SDE_METADATA_REQUEST_URL_INVALID") from exc
+    if (parts.scheme.lower() != "https" or parts.hostname != source["api_host"]
+            or parts.username is not None or parts.password is not None
+            or port not in (None, 443) or parts.fragment):
+        raise ValueError("SDE_METADATA_REQUEST_SCOPE_INVALID")
+    path = parts.path.rstrip("/")
+    prefix = str(source["api_path_prefix"])
+    if path != prefix and not path.startswith(prefix + "/"):
+        raise ValueError("SDE_METADATA_REQUEST_PATH_INVALID")
+    allowed = set(source["allowed_query_keys"])
+    pairs = parse_qsl(parts.query, keep_blank_values=True)
+    if any(key.lower() not in allowed for key, _ in pairs):
+        raise ValueError("SDE_METADATA_REQUEST_QUERY_INVALID")
+    if len({key.lower() for key, _ in pairs}) != len(pairs):
+        raise ValueError("SDE_METADATA_REQUEST_QUERY_DUPLICATE")
+    if any(len(value) > 512 for _, value in pairs):
+        raise ValueError("SDE_METADATA_REQUEST_QUERY_VALUE_TOO_LONG")
+    return url
+
+
+def _contains_forbidden_content(value: object) -> bool:
+    forbidden = {"abstract", "abstract_inverted_index", "fulltext", "full_text",
+                 "content", "raw_content", "pdf", "pdf_url", "snippet", "description"}
+    if isinstance(value, Mapping):
+        return bool(forbidden.intersection(str(k).lower() for k in value)) or any(
+            _contains_forbidden_content(v) for v in value.values())
+    if isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
+        return any(_contains_forbidden_content(v) for v in value)
+    return False
 
 
 def _utc(value: object) -> str:
@@ -144,10 +192,8 @@ def normalize_metadata_batch(
     for raw in records:
         if not isinstance(raw, Mapping):
             raise ValueError("SDE_METADATA_RECORD_INVALID")
-        # Reject payloads that attempt to smuggle abstract/full-text fields.
-        forbidden = {"abstract", "abstract_inverted_index", "fulltext", "full_text",
-                     "content", "raw_content", "pdf", "pdf_url", "snippet", "description"}
-        if forbidden.intersection(str(k).lower() for k in raw):
+        # Reject content-bearing fields recursively, including nested payloads.
+        if _contains_forbidden_content(raw):
             raise ValueError("SDE_METADATA_CONTENT_FIELD_FORBIDDEN")
         if source_id == "openalex_metadata_v1":
             provider_id = _text(raw.get("id"), "SDE_METADATA_ID_INVALID", 512)
