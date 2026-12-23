@@ -33,9 +33,16 @@ def test_quantiles_are_deterministic_and_interpolated():
     }
 
 
-def test_compression_features_use_frozen_rolling_windows():
-    rows = [{"high": 2.0, "low": 1.0, "quote_volume": 10.0} for _ in range(64)]
-    ratio, volume_ratio = audit._compression_features(rows, 63, FakeEvaluator)
+def test_compression_features_require_complete_70_bar_warmup():
+    rows = [{"high": 2.0, "low": 1.0, "quote_volume": 10.0} for _ in range(71)]
+    try:
+        audit._compression_features(rows, 69, FakeEvaluator)
+    except ValueError as exc:
+        assert str(exc) == "COMPRESSION_REFERENCE_WARMUP_INCOMPLETE"
+    else:
+        raise AssertionError("incomplete 55 x 8-bar reference window was accepted")
+
+    ratio, volume_ratio = audit._compression_features(rows, 70, FakeEvaluator)
     assert ratio == 1.0
     assert volume_ratio == 1.0
 
