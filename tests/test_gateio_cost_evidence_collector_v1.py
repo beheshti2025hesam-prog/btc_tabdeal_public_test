@@ -194,6 +194,7 @@ def test_scheduled_manifest_is_separate_from_evidence_manifest(tmp_path):
         "orders_placed": False,
     }
     _write_manifest(tmp_path, run_manifest)
+    (tmp_path / "scheduled_journal.jsonl").write_text("")
     assert json.loads((tmp_path / "manifest.json").read_text()) == evidence_manifest
     assert json.loads((tmp_path / "scheduled_run_manifest.json").read_text()) == run_manifest
     audit = audit_journal(tmp_path)
