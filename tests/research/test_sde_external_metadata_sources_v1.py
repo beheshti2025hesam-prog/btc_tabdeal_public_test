@@ -114,7 +114,7 @@ def test_batch_and_response_caps_fail_closed():
             retrieved_at_utc=NOW, response_body=RESPONSE, response_bytes=len(RESPONSE), response_sha256=RESPONSE_HASH)
     with pytest.raises(ValueError, match="RESPONSE_SIZE"):
         normalize_metadata_batch("openalex_metadata_v1", [openalex_record()],
-            retrieved_at_utc=NOW, response_bytes=300_000, response_sha256=RESPONSE_HASH)
+            retrieved_at_utc=NOW, response_body=RESPONSE, response_bytes=300_000, response_sha256=RESPONSE_HASH)
 
 
 def test_response_bytes_and_hash_are_bound_exactly():
@@ -131,10 +131,10 @@ def test_response_bytes_and_hash_are_bound_exactly():
 def test_invalid_hash_and_timestamp_fail_closed():
     with pytest.raises(ValueError, match="RESPONSE_HASH"):
         normalize_metadata_batch("crossref_metadata_v1", [crossref_record()],
-            retrieved_at_utc=NOW, response_bytes=len(RESPONSE), response_sha256="bad")
+            retrieved_at_utc=NOW, response_body=RESPONSE, response_bytes=len(RESPONSE), response_sha256="bad")
     with pytest.raises(ValueError, match="RETRIEVED_AT"):
         normalize_metadata_batch("crossref_metadata_v1", [crossref_record()],
-            retrieved_at_utc="2026-12-23T18:00:00", response_bytes=len(RESPONSE),
+            retrieved_at_utc="2026-12-23T18:00:00", response_body=RESPONSE, response_bytes=len(RESPONSE),
             response_sha256=RESPONSE_HASH)
 
 
