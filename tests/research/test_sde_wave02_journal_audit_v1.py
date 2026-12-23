@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
 spec = importlib.util.spec_from_file_location("sde_wave02_audit", ROOT / "scripts/audit_sde_wave02_journals_v1.py")
 audit = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = audit
