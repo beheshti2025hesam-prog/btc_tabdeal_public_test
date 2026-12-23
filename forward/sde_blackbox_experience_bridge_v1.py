@@ -502,6 +502,16 @@ def preview_sde_replay_experiences(
             raise ValueError(f"SDE_REPLAY_PROVENANCE_HASH_INVALID:{key}")
     if not report.get("run_id") or not report.get("hypothesis_id"):
         raise ValueError("SDE_REPLAY_RUN_IDENTITY_MISSING")
+    run_material_keys = (
+        "schema", "hypothesis_sha256", "dataset_manifest_sha256", "dataset_identity",
+        "splits", "adapter_id", "split_exit_close_policy", "evaluation_selection_policy",
+    )
+    if any(key not in report for key in run_material_keys):
+        raise ValueError("SDE_REPLAY_RUN_MATERIAL_INCOMPLETE")
+    run_material = {key: report[key] for key in run_material_keys}
+    expected_run_id = "HES-REPLAY-" + canonical_sha256(run_material)[:24]
+    if report.get("run_id") != expected_run_id:
+        raise ValueError("SDE_REPLAY_RUN_ID_DATASET_BINDING_MISMATCH")
 
     digest = report.get("report_sha256")
     body = {key: value for key, value in report.items() if key != "report_sha256"}
