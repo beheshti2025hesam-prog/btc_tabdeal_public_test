@@ -41,6 +41,7 @@ SOURCE_REGISTRY = {
         "requests_per_second": 1,
         "max_concurrency": 1,
         "allowed_query_keys": ["filter", "select", "per-page", "cursor", "mailto"],
+        "required_select": "id,doi,title,publication_date,authorships,primary_location",
         "enabled": True,
     },
     "crossref_metadata_v1": {
@@ -56,6 +57,7 @@ SOURCE_REGISTRY = {
         "requests_per_second": 1,
         "max_concurrency": 1,
         "allowed_query_keys": ["rows", "offset", "select", "mailto"],
+        "required_select": "DOI,title,author,published-print,published-online,published,container-title",
         "enabled": True,
     },
 }
@@ -87,6 +89,9 @@ def validate_metadata_request_url(source_id: str, url: str) -> str:
         raise ValueError("SDE_METADATA_REQUEST_QUERY_INVALID")
     if len({key.lower() for key, _ in pairs}) != len(pairs):
         raise ValueError("SDE_METADATA_REQUEST_QUERY_DUPLICATE")
+    query = {key.lower(): value for key, value in pairs}
+    if query.get("select") != source["required_select"]:
+        raise ValueError("SDE_METADATA_REQUEST_SELECT_NOT_ALLOWLISTED")
     if any(len(value) > 512 for _, value in pairs):
         raise ValueError("SDE_METADATA_REQUEST_QUERY_VALUE_TOO_LONG")
     return url
