@@ -208,25 +208,56 @@ def test_queue_dispatches_to_real_shared_replay_and_resumes_idempotently(tmp_pat
         manifest_sha256="c" * 64,
     )
     split = ChronologicalSplit("development", 0, 10800, "DEVELOPMENT", 0)
+    adapter_calls = []
 
     def adapter(selected, frozen, current_split):
+        adapter_calls.append(frozen["hypothesis_id"])
         return [{"event_type": "NO_TRADE", "event_time": row["open_time"],
                  "reason_code": "FIXTURE_NO_SIGNAL"} for row in selected]
 
     output_dir = tmp_path / "runs"
     output_dir.mkdir()
-    first = run_queued_hypotheses(queue, rows=rows, manifest=manifest, splits=[split],
-        adapters={"blackbox_range_v2": adapter}, output_dir=output_dir)
+    original_append = queue.append
+    fail_completion_once = {"armed": True}
+
+    def simulate_crash_before_completion_marker(event_type, payload):
+        if event_type == "REPLAY_COMPLETED" and fail_completion_once["armed"]:
+            fail_completion_once["armed"] = False
+            raise RuntimeError("SIMULATED_CRASH_BEFORE_QUEUE_COMPLETION")
+        return original_append(event_type, payload)
+
+    monkeypatch.setattr(queue, "append", simulate_crash_before_completion_marker)
+    with pytest.raises(RuntimeError, match="SIMULATED_CRASH_BEFORE_QUEUE_COMPLETION"):
+        run_queued_hypotheses(queue, rows=rows, manifest=manifest, splits=[split],
+            adapters={"blackbox_range_v2": adapter}, output_dir=output_dir)
+
+    # The immutable replay outputs exist, but the queue has no completion marker.
     assert output_dir in checked_disk_paths
-    assert len(first) == 1
-    assert first[0]["evidence_class"] == "HISTORICAL_RESEARCH_SIMULATION"
-    assert first[0]["performance_eligible"] is False
     assert [row["event_type"] for row in queue.read()] == [
-        "HYPOTHESIS_ENQUEUED", "REPLAY_STARTED", "REPLAY_COMPLETED"]
-    second = run_queued_hypotheses(queue, rows=rows, manifest=manifest, splits=[split],
+        "HYPOTHESIS_ENQUEUED", "REPLAY_STARTED"]
+    assert len(list(output_dir.rglob("*.report.json"))) == 1
+    assert len(list(output_dir.rglob("*.events.jsonl"))) == 1
+    assert len(adapter_calls) == 1
+
+    # Restart: the shared runner verifies and reuses the immutable output,
+    # then the queue records completion without invoking the adapter again.
+    monkeypatch.setattr(queue, "append", original_append)
+    resumed = run_queued_hypotheses(queue, rows=rows, manifest=manifest, splits=[split],
         adapters={"blackbox_range_v2": adapter}, output_dir=output_dir)
-    assert second == []
-    assert len(queue.read()) == 3
+    assert len(resumed) == 1
+    assert resumed[0]["evidence_class"] == "HISTORICAL_RESEARCH_SIMULATION"
+    assert resumed[0]["idempotent_replay"] is True
+    assert resumed[0]["performance_eligible"] is False
+    assert len(adapter_calls) == 1
+    assert [row["event_type"] for row in queue.read()] == [
+        "HYPOTHESIS_ENQUEUED", "REPLAY_STARTED", "REPLAY_STARTED", "REPLAY_COMPLETED"]
+
+    # A subsequent retry sees the completion marker and skips the run entirely.
+    third = run_queued_hypotheses(queue, rows=rows, manifest=manifest, splits=[split],
+        adapters={"blackbox_range_v2": adapter}, output_dir=output_dir)
+    assert third == []
+    assert len(queue.read()) == 4
+    assert len(adapter_calls) == 1
 
 
 def test_queue_storage_limits_fail_closed_without_pruning(tmp_path):
