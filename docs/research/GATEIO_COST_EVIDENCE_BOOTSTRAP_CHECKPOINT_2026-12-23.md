@@ -52,7 +52,7 @@ The earlier 09:08 and 09:10 bootstrap snapshots were not retroactively assigned 
 | Bootstrap journal | 5c91c553e69dc6da86c44f2844b067fbe5ca9494b8e5ef2fa0660077406bf378 |
 | Collector smoke journal | cf932d34ae00857b50c8f7281e4e84f0f0f18a3c28c550452d386e6474388e3e |
 | Regime attribution journal | f550bd073bbe83b9cece8d642acb7e8eda20b30ccecd8f23c35be2524a8f442c |
-| Regime summary | 4b18fd46c0e0c003bc2a1ffd629b8331341a858578c198be3fa7c0b098879c65 |
+| Regime summary | 90de61235a621190efd6ca92a7cb08e9de9e7afc8320258decc219094e8afb9b |
 | Manifest | 12e96a615872fd7f4bc22cda7dd0a65e65844cb5915aaa7dba3b51c98cdaef03 |
 
 Additional attribution provenance:
