@@ -94,10 +94,11 @@ def freeze_intake(record: Mapping[str, Any]) -> dict[str, Any]:
     body = {"schema": SCHEMA, "hypothesis_id": hid, "hypothesis_version": str(record.get("hypothesis_version", "1")),
       "intake_source": source, "source_system": str(record.get("source_system", source)), "adapter_id": adapter,
       "definition": dict(definition), "source_hashes": dict(sorted(hashes.items())),
-      "source_provenance": dict(source_provenance) if source_provenance is not None else None,
       "parent_hypothesis_sha256": parent,
       "multiple_testing_family": str(record.get("multiple_testing_family") or hid.split("-")[0]),
       "created_at_utc": record.get("created_at_utc"), **RESEARCH_AUTHORITY}
+    if source_provenance is not None:
+        body["source_provenance"] = dict(source_provenance)
     body["hypothesis_sha256"] = canonical_sha256(body)
     body["preregistration_sha256"] = canonical_sha256({"hypothesis_sha256": body["hypothesis_sha256"],
       "source_hashes": body["source_hashes"], "multiple_testing_family": body["multiple_testing_family"]})
