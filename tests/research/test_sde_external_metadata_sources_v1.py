@@ -41,7 +41,7 @@ def crossref_record(**overrides):
 
 def test_metadata_request_urls_are_exact_host_and_path_scoped():
     assert validate_metadata_request_url("openalex_metadata_v1",
-        "https://api.openalex.org/works?per-page=10&select=id%2Cdoi%2Ctitle%2Cpublication_date%2Cauthorships%2Cprimary_location") .startswith("https://api.openalex.org/works")
+        "https://api.openalex.org/works?per-page=10&select=id%2Cdoi%2Ctitle%2Cpublication_date%2Cauthorships") .startswith("https://api.openalex.org/works")
     assert validate_metadata_request_url("crossref_metadata_v1",
         "https://api.crossref.org/works?rows=10&select=DOI%2Ctitle%2Cauthor%2Cpublished-print%2Cpublished-online%2Cpublished%2Ccontainer-title").startswith("https://api.crossref.org/works")
     for source_id, url in [
@@ -69,7 +69,7 @@ def test_only_two_approved_metadata_sources_are_enabled():
 
 def test_openalex_metadata_normalizes_without_abstract_or_full_text():
     result = normalize_metadata_batch("openalex_metadata_v1", [openalex_record()],
-        retrieved_at_utc=NOW, response_bytes=len(RESPONSE), response_sha256=RESPONSE_HASH)
+        retrieved_at_utc=NOW, response_body=RESPONSE, response_bytes=len(RESPONSE), response_sha256=RESPONSE_HASH)
     assert len(result) == 1
     row = result[0]
     assert row["metadata"]["provider"] == "OpenAlex"
@@ -81,7 +81,7 @@ def test_openalex_metadata_normalizes_without_abstract_or_full_text():
 
 def test_crossref_metadata_normalizes_doi_authors_and_date():
     result = normalize_metadata_batch("crossref_metadata_v1", [crossref_record()],
-        retrieved_at_utc=NOW, response_bytes=len(RESPONSE), response_sha256=RESPONSE_HASH)
+        retrieved_at_utc=NOW, response_body=RESPONSE, response_bytes=len(RESPONSE), response_sha256=RESPONSE_HASH)
     metadata = result[0]["metadata"]
     assert metadata["doi"] == "10.5555/crossref.example"
     assert metadata["authors"] == ["B. Scientist"]
@@ -92,7 +92,7 @@ def test_crossref_metadata_normalizes_doi_authors_and_date():
 def test_unknown_or_deferred_sources_are_rejected(source_id):
     with pytest.raises(ValueError, match="NOT_ALLOWLISTED"):
         normalize_metadata_batch(source_id, [openalex_record()], retrieved_at_utc=NOW,
-            response_bytes=len(RESPONSE), response_sha256=RESPONSE_HASH)
+            response_body=RESPONSE, response_bytes=len(RESPONSE), response_sha256=RESPONSE_HASH)
 
 
 @pytest.mark.parametrize("record", [
@@ -105,16 +105,27 @@ def test_unknown_or_deferred_sources_are_rejected(source_id):
 def test_abstracts_snippets_and_full_text_are_rejected(record):
     with pytest.raises(ValueError, match="CONTENT_FIELD_FORBIDDEN"):
         normalize_metadata_batch("openalex_metadata_v1", [openalex_record(**record)],
-            retrieved_at_utc=NOW, response_bytes=len(RESPONSE), response_sha256=RESPONSE_HASH)
+            retrieved_at_utc=NOW, response_body=RESPONSE, response_bytes=len(RESPONSE), response_sha256=RESPONSE_HASH)
 
 
 def test_batch_and_response_caps_fail_closed():
     with pytest.raises(ValueError, match="BATCH_LIMIT"):
         normalize_metadata_batch("openalex_metadata_v1", [openalex_record()] * 26,
-            retrieved_at_utc=NOW, response_bytes=len(RESPONSE), response_sha256=RESPONSE_HASH)
+            retrieved_at_utc=NOW, response_body=RESPONSE, response_bytes=len(RESPONSE), response_sha256=RESPONSE_HASH)
     with pytest.raises(ValueError, match="RESPONSE_SIZE"):
         normalize_metadata_batch("openalex_metadata_v1", [openalex_record()],
             retrieved_at_utc=NOW, response_bytes=300_000, response_sha256=RESPONSE_HASH)
+
+
+def test_response_bytes_and_hash_are_bound_exactly():
+    with pytest.raises(ValueError, match="RESPONSE_HASH_MISMATCH"):
+        normalize_metadata_batch("openalex_metadata_v1", [openalex_record()],
+            retrieved_at_utc=NOW, response_body=b"altered response",
+            response_bytes=len(b"altered response"), response_sha256=RESPONSE_HASH)
+    with pytest.raises(ValueError, match="RESPONSE_SIZE_MISMATCH"):
+        normalize_metadata_batch("openalex_metadata_v1", [openalex_record()],
+            retrieved_at_utc=NOW, response_body=RESPONSE,
+            response_bytes=len(RESPONSE) + 1, response_sha256=RESPONSE_HASH)
 
 
 def test_invalid_hash_and_timestamp_fail_closed():
@@ -129,13 +140,13 @@ def test_invalid_hash_and_timestamp_fail_closed():
 
 def test_doi_url_is_normalized_to_canonical_doi():
     normalized = normalize_metadata_batch("openalex_metadata_v1", [openalex_record()],
-        retrieved_at_utc=NOW, response_bytes=len(RESPONSE), response_sha256=RESPONSE_HASH)[0]
+        retrieved_at_utc=NOW, response_body=RESPONSE, response_bytes=len(RESPONSE), response_sha256=RESPONSE_HASH)[0]
     assert normalized["metadata"]["doi"] == "10.1234/example"
 
 
 def test_freeze_rejects_tampered_metadata_hash_license_and_source():
     normalized = normalize_metadata_batch("openalex_metadata_v1", [openalex_record()],
-        retrieved_at_utc=NOW, response_bytes=len(RESPONSE), response_sha256=RESPONSE_HASH)[0]
+        retrieved_at_utc=NOW, response_body=RESPONSE, response_bytes=len(RESPONSE), response_sha256=RESPONSE_HASH)[0]
     kwargs = dict(hypothesis_id="EXT-META-TAMPER", adapter_id="blackbox_range_v2",
         definition={"family_id": "range_mean_reversion", "regime": "RANGE",
                     "feature": "choppiness_14", "operator": "gte", "value": 0.6},
@@ -156,7 +167,7 @@ def test_freeze_rejects_tampered_metadata_hash_license_and_source():
 
 def test_metadata_hypothesis_enters_research_only_core_intake():
     normalized = normalize_metadata_batch("openalex_metadata_v1", [openalex_record()],
-        retrieved_at_utc=NOW, response_bytes=len(RESPONSE), response_sha256=RESPONSE_HASH)[0]
+        retrieved_at_utc=NOW, response_body=RESPONSE, response_bytes=len(RESPONSE), response_sha256=RESPONSE_HASH)[0]
     hypothesis = freeze_metadata_hypothesis(
         normalized, hypothesis_id="EXT-META-001", adapter_id="blackbox_range_v2",
         definition={"family_id": "range_mean_reversion", "regime": "RANGE",
