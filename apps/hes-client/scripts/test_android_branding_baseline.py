@@ -19,8 +19,8 @@ class AndroidBrandingAndDashboardAssetRegressionTests(unittest.TestCase):
 
     def test_local_bootstrap_logo_is_packaged(self):
         html = (ROOT / "apps/hes-client/src/index.html").read_text(encoding="utf-8")
-        logo = ROOT / "apps/hes-client/assets/hes-app-icon.svg"
-        self.assertIn('./assets/hes-app-icon.svg', html)
+        logo = ROOT / "apps/hes-client/src/hes-official-logo.svg"
+        self.assertIn('./hes-official-logo.svg', html)
         self.assertTrue(logo.is_file())
         ET.parse(logo)
 
