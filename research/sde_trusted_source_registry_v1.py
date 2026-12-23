@@ -69,10 +69,10 @@ def canonicalize_source_url(value: object) -> tuple[str, str, str]:
         raise ValueError("SDE_SOURCE_URL_INVALID")
     try:
         parts = urlsplit(value.strip())
-        host = _host(parts.hostname or "")
         port = parts.port
     except ValueError as exc:
         raise ValueError("SDE_SOURCE_URL_INVALID") from exc
+    host = _host(parts.hostname or "")
     if parts.scheme.lower() != "https" or parts.username is not None or parts.password is not None:
         raise ValueError("SDE_SOURCE_URL_SCHEME_OR_CREDENTIALS_INVALID")
     if port not in (None, 443) or parts.fragment:
