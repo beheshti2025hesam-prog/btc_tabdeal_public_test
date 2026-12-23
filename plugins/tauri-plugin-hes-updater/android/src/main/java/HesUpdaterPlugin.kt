@@ -477,6 +477,7 @@ class HesUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
             .put("downloadId", id)
             .put("version", version ?: JSONObject.NULL)
             .put("canInstall", state == "verified")
+            .put("installedVersionName", packageInfo(PACKAGE_ID).versionName ?: "")
 
     private fun normalizeFingerprint(value: String): String =
         value.replace(":", "").replace(" ", "").uppercase(Locale.ROOT)
