@@ -95,3 +95,14 @@ Implemented on the current research branch, pending exact-head CI:
 - Added adversarial tests for URL scope, private hosts, token leakage, encoded traversal, stale/unlicensed sources, forged provenance, batch atomicity and provenance persistence.
 
 **Not implemented / not authorized:** no actual approved external domains, no HTTP client/fetcher, no web crawler, no scheduled worker, no automatic source retrieval, no recurring schedule. The fixture domain `research.example` exists only inside tests. Current code head `7ea98d0e0ac1c84eb6e043db3be98543ccec8336` has not yet passed CI; the earlier exact-head CI pass at `9f382a5...` does not validate these newer changes. Re-run the Universal Indicator Engine V1 workflow and full regression on this new head before treating this slice as accepted.
+
+
+## Exact-head CI closure for trusted external-source validation — 2026-12-23
+
+**Verified code/test head:** `a6388d0469ba08f3ac910fd0bfd405a2b0d31c41`. The syntax error observed on the preceding candidate was corrected in the URL canonicalizer before this revision. The following four exact-PR-revision GitHub Actions workflows all completed successfully:
+- Universal Indicator Engine V1 run #386 (`51408674542`): focused Indicator tests **27 passed**; full repository suite **2,346 passed, 1 skipped, 113 subtests passed**; Python compile; DOM/localization/fail-closed; desktop/Persian RTL/mobile browser acceptance; JavaScript syntax; artifact upload — all successful.
+- Gate.io Dashboard Full Repository Regression run #3348 (`51408674728`): **2,346 passed, 1 skipped, 113 subtests passed**.
+- Native OHLCV Browser Render Smoke run #3733 (`51408674582`): successful.
+- Native OHLCV Dashboard Single Path run #3601 (`51408674755`): successful.
+
+This verifies the new provenance-gated external-source intake code and its tests on this exact code/test revision. It does not authorize or imply that any real external source is approved, that network retrieval exists, or that a recurring worker is active. The only domain in fixtures is `research.example`; the production source registry remains empty/unapproved. No merge/deploy, scheduler, dataset expansion, Mother/Risk changes, promotion, Paper/Live activation or orders.
