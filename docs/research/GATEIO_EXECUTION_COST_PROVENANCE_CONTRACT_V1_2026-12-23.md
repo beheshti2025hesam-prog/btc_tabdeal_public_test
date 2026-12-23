@@ -30,7 +30,7 @@ Spot and perpetual-futures fee fields are not interchangeable. Gate's public fut
 
 ### 3.1 Authoritative personal-rate source
 
-Gate API v4 documents authenticated read-only `GET /wallet/fee` as the personal trading-fee query. For exact BTC/USDT perpetual futures, request the instrument-specific scope with `currency_pair=BTC_USDT` and `settle=USDT`; retain the returned `futures_maker_fee` and `futures_taker_fee`. For Spot, request `currency_pair=BTC_USDT` and retain `maker_fee`, `taker_fee`, and the applicable GT-discount fields.
+Gate API v4 documents authenticated `GET /wallet/fee` as the personal trading-fee query. The method is GET, but the endpoint requires an API key and secret; a GET method alone is not proof that the exchange-side key has read-only permissions. For exact BTC/USDT perpetual futures, request the instrument-specific scope with `currency_pair=BTC_USDT` and `settle=USDT`; retain the returned `futures_maker_fee` and `futures_taker_fee`. For Spot, request `currency_pair=BTC_USDT` and retain `maker_fee`, `taker_fee`, and the applicable GT-discount fields.
 
 Official source: https://www.gate.com/docs/developers/apiv4/en/wallet/
 
@@ -145,9 +145,49 @@ Existing project evidence includes only a small capped historical fill sample an
 
 SDE-06B separately confirms that the Tabdeal FAPI cost adapter is execution-cost-only and that one repeated depth payload is not a time series. Its Tabdeal venue-transfer study remains blocked on the official candle-source contract; that separate blocker is not solved or weakened by this Gate.io cost contract.
 
+## 10A. Official public-book endpoint contract and timestamp semantics
+
+The public book collector must be product-specific. These endpoints are unauthenticated public market-data reads; they are not execution or fill evidence.
+
+### Spot
+
+- Endpoint: `GET https://api.gateio.ws/api/v4/spot/order_book`
+- Exact query: `currency_pair=BTC_USDT`, fixed `limit`, `with_id=true`.
+- Official schema: `bids` and `asks` are price/quantity pairs; `current` and `update` are Unix milliseconds. `current` is the response-data generation time; `update` is when the order book last changed.
+- Preserve both exchange timestamps exactly, plus local request-start, response-receive and processing timestamps. Do not silently substitute local receive time for exchange time.
+
+### USDT perpetual futures
+
+- Endpoint: `GET https://api.gateio.ws/api/v4/futures/usdt/order_book`
+- Exact query: `contract=BTC_USDT`, fixed `limit`, `with_id=true`.
+- Official schema: `bids` and `asks` contain objects with `p` (price) and `s` (size); `current` and `update` are Unix seconds with fractional precision. `current` is response-data generation time; `update` is the last book-change time.
+- Preserve the original decimal timestamp values; do not round them to integer seconds.
+
+The Spot and Futures payloads are different schemas and timestamp units. A parser must be selected by the explicit product field and reject a payload from the other product. Do not infer product from a symbol alone.
+
+The optional `id`/update-ID field is retained as opaque source metadata in each observation. Even where the official Futures documentation describes an incrementing book ID, this contract does not promote it to a cross-session identity, complete event sequence, replay detector, or proof of gap-free sampling. Raw-payload SHA-256 plus the scheduled observation identity remain the evidence identity. The existing exchange-sequence capability registry remains authoritative for any stronger sequence claim.
+
+Official endpoint references:
+- Spot depth: https://www.gate.com/docs/developers/apiv4/en/spot/
+- USDT Futures depth: https://www.gate.com/docs/developers/apiv4/en/futures/
+
+### Sampling arithmetic and coverage
+
+A 60-second cadence over 28 complete UTC days has 40,320 scheduled observation slots. The journal must create one outcome per slot, including success and every failure class; it must not derive the denominator from successful rows. Missed slots are not backfilled with a later snapshot and must remain explicit gaps. A process restart starts a new collector epoch but does not reset the global UTC schedule or erase prior rows.
+
+### Fee-rate interpretation
+
+The official `GET /wallet/fee` response expresses rates as decimal fractions. Convert a rate to basis points only as `decimal_rate × 10,000` (for example, `0.001` = 10 bps). Preserve the original returned string and the conversion rule in the evidence record. Keep Spot `maker_fee`/`taker_fee` separate from Futures `futures_maker_fee`/`futures_taker_fee`; do not add GT/points deductions unless the returned mode fields prove they apply. The endpoint requires API key and secret authentication. Its GET method does not itself prove that the exchange-side key is restricted to read-only permissions.
+
+### HES execution-scope isolation
+
+This Gate.io evidence package is scoped only to the Gate.io product explicitly recorded in each observation. The current HES expected execution scope documented by the central transaction-cost verifier is Tabdeal Perpetual Futures `BTC_USDT`, while Gate.io Public Spot is the analysis-data source. Gate.io book/fee evidence must therefore NOT be injected into, relabelled as, or used to satisfy the Tabdeal execution-cost verifier. Any future change of execution venue/product requires a separate owner-approved execution-scope revision and verifier integration. This research contract does not make that change.
+
 ## 11. Official references
 
 - Gate API v4 Wallet — personal fee query, `GET /wallet/fee`, product-specific fields and authentication requirement: https://www.gate.com/docs/developers/apiv4/en/wallet/
+- Gate API v4 Spot — public `GET /spot/order_book`, response timestamp units and book fields: https://www.gate.com/docs/developers/apiv4/en/spot/
+- Gate API v4 Futures — public `GET /futures/{settle}/order_book`, response timestamp units and book fields: https://www.gate.com/docs/developers/apiv4/en/futures/
 - Gate API v4 Futures — contract maker/taker rates and authenticated `GET /futures/{settle}/fee`: https://www.gate.com/docs/developers/apiv4/en/futures/
 - Gate Help Center — maker/taker distinction and position-value fee calculation: https://www.gate.com/help/futures/futures-logic/22079/futures-trading-fee-calculation
 - Existing HES Tabdeal public depth estimator and capture remain the reusable implementation for the Tabdeal product only; they are not silently generalized to Gate.io.
