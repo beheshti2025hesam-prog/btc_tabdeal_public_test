@@ -37,16 +37,15 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def _rate_limit(source_id: str) -> None:
-    """Serialize this process's requests and enforce the registry's 1 req/s floor."""
-    with _RATE_LOCKS[source_id]:
-        with _LAST_REQUEST_LOCK:
-            previous = _LAST_REQUEST_MONOTONIC.get(source_id)
-        if previous is not None:
-            wait = 1.0 - (time.monotonic() - previous)
-            if wait > 0:
-                time.sleep(wait)
-        with _LAST_REQUEST_LOCK:
-            _LAST_REQUEST_MONOTONIC[source_id] = time.monotonic()
+    """Enforce the registry's 1 req/s floor; caller holds the per-source lock."""
+    with _LAST_REQUEST_LOCK:
+        previous = _LAST_REQUEST_MONOTONIC.get(source_id)
+    if previous is not None:
+        wait = 1.0 - (time.monotonic() - previous)
+        if wait > 0:
+            time.sleep(wait)
+    with _LAST_REQUEST_LOCK:
+        _LAST_REQUEST_MONOTONIC[source_id] = time.monotonic()
 
 
 def _stdlib_get(url: str, timeout: float, max_bytes: int) -> tuple[int, bytes]:
@@ -114,9 +113,12 @@ def fetch_metadata_batch(
     safe_url = validate_metadata_request_url(source_id, url)
     if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (int, float)) or not 1 <= timeout_seconds <= 30:
         raise ValueError("SDE_METADATA_TIMEOUT_INVALID")
-    _rate_limit(source_id)
     getter = transport or _stdlib_get
-    status, body = getter(safe_url, float(timeout_seconds), MAX_RESPONSE_BYTES)
+    # Hold the provider lock through the request, not just the throttle check.
+    # This enforces the registry's single in-flight request per provider.
+    with _RATE_LOCKS[source_id]:
+        _rate_limit(source_id)
+        status, body = getter(safe_url, float(timeout_seconds), MAX_RESPONSE_BYTES)
     if status in (301, 302, 303, 307, 308):
         raise ValueError("SDE_METADATA_REDIRECT_FORBIDDEN")
     if status == 429 or status >= 500:
@@ -166,7 +168,17 @@ def ingest_external_metadata(
             definition=definition,
             multiple_testing_family=multiple_testing_family,
         )
-        journal_rows.append(enqueue_hypothesis(queue, hypothesis))
+        # Retrieval timestamps legitimately change between fetches. Deduplicate
+        # on stable provider-record identity plus exact response provenance instead
+        # of the full hypothesis hash, which includes retrieved_at_utc.
+        prior = next((
+            row for row in queue.read()
+            if row.get("event_type") == "HYPOTHESIS_ENQUEUED"
+            and row.get("payload", {}).get("hypothesis_id") == hypothesis["hypothesis_id"]
+            and row.get("payload", {}).get("hypothesis", {}).get("source_provenance", {}).get("metadata_sha256") == metadata_hash
+            and row.get("payload", {}).get("hypothesis", {}).get("source_provenance", {}).get("response_sha256") == normalized["response_sha256"]
+        ), None)
+        journal_rows.append(prior if prior is not None else enqueue_hypothesis(queue, hypothesis))
     return {
         "schema": "hes_sde_external_metadata_ingestion_result_v1",
         "source_id": source_id,
