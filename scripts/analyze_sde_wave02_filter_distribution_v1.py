@@ -22,6 +22,7 @@ FAMILIES = {
     "RANGE-VOLUME-PROFILE-01": ("RANGE", "range"),
 }
 BOUNDARY_2025_UTC = 1735689600
+MIN_COMPRESSION_INDEX = 70
 
 
 def _load_module(path: Path, name: str):
@@ -57,6 +58,8 @@ def _quantiles(values: list[float]) -> dict[str, Any] | None:
 
 
 def _compression_features(rows: list[dict[str, Any]], t: int, evaluator) -> tuple[float, float]:
+    if t < MIN_COMPRESSION_INDEX:
+        raise ValueError("COMPRESSION_REFERENCE_WARMUP_INCOMPLETE")
     compression = rows[t - 8:t]
     current_range = max(float(row["high"]) for row in compression) - min(
         float(row["low"]) for row in compression
@@ -163,8 +166,9 @@ def analyze_filter_distributions() -> dict[str, Any]:
         "last_open_time": evaluator.ts(rows[-1]),
         "data_manifest_sha256": manifest_sha,
         "regime_policy_sha256": labeler.policy_sha256,
+        "compression_reference_min_index": MIN_COMPRESSION_INDEX,
         "threshold_contract": {
-            "compression": "current 8-bar range <= nearest-rank 20th percentile of the 55 prior rolling 8-bar reference ranges ending at t-9 through t-63",
+            "compression": "current 8-bar range <= nearest-rank 20th percentile of the 55 prior rolling 8-bar reference ranges ending at t-9 through t-63; earliest complete reference window requires t>=70",
             "quote_volume": "current quote_volume >= 1.5 * median quote_volume of preceding 20 bars",
             "breakout": "close beyond current 8-bar compression high (BULL) or low (BEAR)",
             "range_profile": "55-bar trailing volume profile, 20 bins, 70% value area; recent cross and close re-entry required",
@@ -197,7 +201,7 @@ def analyze_filter_distributions() -> dict[str, Any]:
                     signal, reason = evaluator.compression_signal(
                         rows, index, target_regime, atr, target_regime
                     )
-                    if index >= 63 and atr[index] is not None:
+                    if index >= MIN_COMPRESSION_INDEX and atr[index] is not None:
                         compression_ratio, volume_ratio = _compression_features(
                             rows, index, evaluator
                         )
