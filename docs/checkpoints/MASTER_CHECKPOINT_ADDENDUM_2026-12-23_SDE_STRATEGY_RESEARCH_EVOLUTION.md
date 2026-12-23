@@ -71,3 +71,16 @@ The SDE implementation now has fail-closed storage limits:
 - SDE must not persist duplicate raw market datasets, downloaded archives, per-run environments or copied strategy source.
 
 VPS baseline at the 2026-12-23 inspection: 79 GiB filesystem, 62 GiB used, 13 GiB available (83% used). SDE research worktree measured approximately 2.4 MiB; no file larger than 20 MiB was found inside it. Overall VPS usage remains a host-wide concern and must be monitored independently of SDE.
+
+
+## Master checkpoint — permanent storage governance and dashboard follow-through
+
+**Status:** storage safeguards documented as a permanent HES rule; SDE queue/replay enforcement and regression tests are present in PR #750. The latest exact-head CI after the final test refinement still needs confirmation. PR #750 remains Draft/Open/Unmerged; no deployment, release-pointer change, order activation, Paper/Live authority or production scheduler activation.
+
+**Fixed SDE limits:** queue 64 MiB / 100,000 events / 256 KiB per event; queue write reserve 512 MiB free; replay-start reserve 2 GiB free; replay-output root 1 GiB; 250,000 emitted events per run. All limits fail closed. No automatic delete/truncate/compact of immutable evidence.
+
+**Dashboard acceptance requirements (not yet a claim of UI implementation):** show host filesystem total/free/used and utilization; SDE queue bytes and event count; replay output bytes and run count; growth rate/trend; quota thresholds; latest quota-stop reason and timestamp. Distinguish total VPS pressure from SDE-owned bytes. Show warning/critical states and explain that research is paused by a storage guard. Do not offer destructive cleanup from the dashboard without explicit approval and a verified archive/recovery workflow.
+
+**Retention/cleanup contract:** no automatic expiry or deletion. Any future archival must be an explicit, auditable operation with SHA-256 verification, a manifest, recovery verification and operator approval. Prefer avoiding duplicate raw datasets, downloaded archives, per-run environments, copied source and redundant result payloads at creation time.
+
+**Next roadmap actions:** (1) obtain exact-head CI after the latest SDE test refinement; (2) implement dashboard storage telemetry and alerts; (3) add low-disk, threshold-boundary and quota-exhaustion integration tests; (4) continue adapter parameter consumption and Blackbox writer integration; (5) only after operational review, build a resumable research worker. Never enable recurring execution merely because storage guards exist.
