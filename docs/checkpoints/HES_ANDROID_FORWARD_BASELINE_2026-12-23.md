@@ -53,3 +53,14 @@ This is a reproducible CI debug artifact, not a production Release APK. Keep the
 ## Documentation reconciliation — 2026-12-23
 
 The architecture contract was reconciled against the current Kotlin/Rust implementation. The implemented path fetches the signed manifest on Android startup, verifies it in Rust, downloads through Android DownloadManager, verifies the APK digest/package/version/ABI/signer, and hands installation to Android PackageInstaller after explicit user action. The release channel remains disabled because production trust anchors are intentionally empty. The five-second foreground timer polls download status only; it is not an independent periodic update scheduler. The CI workflow currently builds a Debug APK and runs source/unit checks, not Android emulator integration tests.
+
+## Periodic background update implementation — 2026-12-23
+
+- Added native WorkManager periodic scheduling on Android plugin load.
+- Cadence: every 12 hours, best-effort, with network-connected constraint and exponential retry.
+- Uses unique periodic work with configuration refresh; survives app process restarts and is managed by WorkManager across device reboot.
+- Worker fetches only the fixed HTTPS manifest endpoint, rejects redirects/oversized payloads, verifies Ed25519 against the configured pinned public key, validates package ID, ARM64 ABI, monotonic versionCode, HTTPS host, digest format and installed signer, then queues the APK with Android DownloadManager.
+- The worker is not scheduled unless release host, Ed25519 public key and trusted signer fingerprint are all configured. Current empty trust anchors therefore keep this production path disabled by design.
+- APK verification and installation remain fail-closed; Android still requires explicit user confirmation. No silent install.
+- CI workflow now runs on pushes to this isolated development branch.
+- Remaining evidence: successful CI compile/test, device test of scheduled execution under doze/reboot/force-stop constraints, and end-to-end verification that a background-downloaded APK is integrity-checked and presented for explicit install.
