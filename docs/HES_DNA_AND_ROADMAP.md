@@ -394,3 +394,8 @@ This completes the SDE-specific selection/occurrence-identity slice only. Range 
 - Roadmap sequence: (1) enforce quotas in writers/dispatchers, (2) add dashboard telemetry/alerts, (3) validate behavior under low-disk and quota-exhaustion tests, (4) only then enable recurring workers. Storage pressure must pause research safely, never compromise capital controls or delete evidence.
 
 This policy is a permanent anti-regression constraint and must be carried forward into future SDE, Blackbox, Range/IMR, dashboard and worker changes.
+
+
+## SDE strategy research evolution — verified milestone and next priority (2026-12-23)
+
+PR #750 exact head `9f382a5307c3bf18abd3ef3d7a8fce8b62d3bc56` passed the manual and PR Universal Indicator Engine workflows plus Full Repository Regression, Dashboard Single Path and Browser Render Smoke. SDE variant generation is now fail-closed against adapter-consumed parameters: Range axes are validated and behaviorally exercised; SDE Wave02 currently exposes no optimizer tunables; Indicator remains excluded from SDE replay until an independent replay adapter exists. The next roadmap priority is the trusted external source registry and provenance-first discovery contract, not an unattended worker. See `docs/research/SDE_TRUSTED_EXTERNAL_SOURCE_DISCOVERY_CHARTER_V1_2026-12-23.md`. All existing data, Mother, Confirmation, Risk Gate, storage, no-merge/no-deploy and no-trading boundaries remain unchanged.
