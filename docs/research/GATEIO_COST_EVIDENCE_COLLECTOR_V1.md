@@ -1,7 +1,7 @@
 # Gate.io Cost Evidence Collector V1
 
 **Date:** 2026-12-23  
-**Status:** Research-only / not scheduled / not integrated into strategy decisions
+**Status:** Research-only / bounded 28-day collection running / not integrated into strategy decisions
 
 ## Purpose
 
@@ -37,7 +37,7 @@ The product parsers are intentionally separate. The optional book ID is retained
 - Journal events link to the preceding event hash; each event hash covers the canonical event payload and predecessor hash.
 - Append logic reads the complete final journal line in bounded chunks, including events larger than 4 KiB, before selecting the predecessor hash.
 - The evidence manifest is `manifest.json`; the independent scheduled-window manifest is `scheduled_run_manifest.json`. They are separate so a run cannot overwrite the evidence inventory.
-- The audit checks event-chain integrity, raw-response hashes, archived regime-report hashes, execution flags, duplicate slot IDs, scheduled denominators, missing slots, exchange timestamp health and per-product/overall valid coverage.
+- The audit checks event-chain integrity, raw-response hashes, archived regime-report hashes, execution flags, duplicate slot IDs, scheduled denominators, missing slots, exchange timestamp health and per-product/overall valid coverage. `--audit-snapshot` takes a shared journal lock, writes an atomic point-in-time `scheduled_audit_latest.json` snapshot, and refreshes the dynamic coverage counters and snapshot hash pointer in `manifest.json`; the snapshot records the exact journal and scheduled-run-manifest hashes it audited. A plain `--audit` remains read-only.
 - Only `SCHEDULED_60S` events with scheduled slot IDs contribute to scheduled coverage. Manual smoke observations never inflate valid coverage.
 - The audit reports integrity and coverage separately. A valid hash chain does not imply adequate temporal coverage or valid costs.
 
@@ -75,8 +75,14 @@ python forward/gateio_cost_evidence_collector_v1.py --once
 # Explicitly start the fixed 28-day foreground research collection.
 python forward/gateio_cost_evidence_collector_v1.py --run-28d
 
-# Verify journal hash links, raw payload hashes and coverage.
+# Verify journal hash links, raw payload hashes and coverage (read-only).
 python forward/gateio_cost_evidence_collector_v1.py --audit
+
+# Persist an atomic audit snapshot and synchronize manifest coverage counters.
+python forward/gateio_cost_evidence_collector_v1.py --audit --audit-snapshot
+
+# Append newly available prior-closed Spot regime snapshots to the report-only BULL/BEAR/RANGE journal.
+python forward/gateio_regime_cost_context_batch_v1.py
 \`\`\`
 
 Default evidence root:
@@ -87,7 +93,7 @@ The bootstrap capture and the collector's scheduled journal are separate. A boot
 
 ## Validation
 
-- Unit tests cover Spot/Futures schema separation, timestamp units, crossed books, invalid timestamps, Futures no-sweep behavior, hash chaining, raw-file tampering and explicit scheduled-slot denominators.
+- Unit tests cover Spot/Futures schema separation, timestamp units, crossed books, invalid timestamps, Futures no-sweep behavior, hash chaining, raw-file tampering, explicit scheduled-slot denominators, atomic audit snapshots and manifest counter synchronization.
 - Latest isolated focused tests: **20 passed**; full repository regression: **2,124 passed, 113 subtests passed**.
 - All three GitHub workflows passed on code head f2b0aba61b51ec5de620bce7451b4ddd093f1c06.
 - A bounded 28-day collection was started from an isolated PR worktree; no active HES release pointer was changed and no systemd service/timer was installed or enabled.
@@ -101,3 +107,9 @@ The bootstrap capture and the collector's scheduled journal are separate. A boot
 - The regime snapshot uses the 15m candle close as observed_at_utc; the later report-generation timestamp is retained separately. This prevents a freshly generated report from making an old candle appear fresh.
 - The event journal hash covers the attached regime metadata; the audit independently verifies the archived report bytes against their SHA-256.
 - Mapping remains UPTREND → BULL, DOWNTREND → BEAR, RANGE → RANGE. No strategy family rule, Mother decision, Confirmation Gate, Risk Gate, entry/exit rule or execution permission is changed.
+
+## Live audit snapshot and report-only batch processor
+
+- `--audit --audit-snapshot` now acquires a shared lock on the append-only scheduled journal, audits one consistent byte snapshot, stores `scheduled_audit_latest.json` atomically, and updates dynamic counters plus a snapshot-hash pointer in `manifest.json`. Plain `--audit` remains read-only.
+- `forward/gateio_regime_cost_context_batch_v1.py` verifies the source journal audit/hash and existing attribution chain before appending. It deduplicates by source event hash, preserves the attribution hash chain, and writes `regime_cost_context_summary_latest.json` atomically. The summary and evidence manifest record the exact source-journal and attribution-journal hashes.
+- Latest point-in-time checkpoint is in `GATEIO_COST_EVIDENCE_RUNTIME_CHECKPOINT_2026-12-23.md`; it is not a final 28-day acceptance report.

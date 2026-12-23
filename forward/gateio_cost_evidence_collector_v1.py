@@ -740,8 +740,11 @@ def audit_journal(root: Path = DEFAULT_ROOT) -> dict[str, Any]:
         for product in PRODUCTS
     }
 
-    with journal.open("r", encoding="utf-8") as handle:
-        for line_number, line in enumerate(handle, start=1):
+    lock_handle = journal.open("r", encoding="utf-8")
+    fcntl.flock(lock_handle.fileno(), fcntl.LOCK_SH)
+    try:
+        journal_bytes = journal.read_bytes()
+        for line_number, line in enumerate(journal_bytes.decode("utf-8").splitlines(), start=1):
             if not line.strip():
                 continue
             count += 1
@@ -820,6 +823,10 @@ def audit_journal(root: Path = DEFAULT_ROOT) -> dict[str, Any]:
                 previous = stored_hash
             except Exception:
                 errors.append(f"LINE_{line_number}_UNREADABLE")
+        journal_sha256 = _sha256(journal_bytes)
+    finally:
+        fcntl.flock(lock_handle.fileno(), fcntl.LOCK_UN)
+        lock_handle.close()
 
     coverage_status = "NOT_STARTED"
     coverage: dict[str, Any] = {}
@@ -888,9 +895,87 @@ def audit_journal(root: Path = DEFAULT_ROOT) -> dict[str, Any]:
         "coverage_status": coverage_status,
         "events": count,
         "last_event_sha256": previous,
+        "journal_sha256": journal_sha256,
         "coverage": coverage,
         "errors": errors,
     }
+
+
+def _atomic_json_write(path: Path, payload: Mapping[str, Any]) -> None:
+    temporary = path.with_name(path.name + ".tmp")
+    with temporary.open("w", encoding="utf-8") as handle:
+        json.dump(payload, handle, sort_keys=True, indent=2)
+        handle.write("\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.chmod(temporary, 0o600)
+    os.replace(temporary, path)
+    os.chmod(path, 0o600)
+    directory_fd = os.open(path.parent, os.O_RDONLY)
+    try:
+        os.fsync(directory_fd)
+    finally:
+        os.close(directory_fd)
+
+
+def write_audit_snapshot(root: Path, audit: Mapping[str, Any]) -> dict[str, Any]:
+    """Persist a point-in-time audit and synchronize the evidence inventory."""
+    manifest_path = root / "manifest.json"
+    run_manifest_path = root / "scheduled_run_manifest.json"
+    if not manifest_path.is_file() or not run_manifest_path.is_file():
+        raise ValueError("evidence_or_scheduled_manifest_missing")
+    run_manifest = json.loads(run_manifest_path.read_text(encoding="utf-8"))
+    if run_manifest.get("schema") != MANIFEST_SCHEMA:
+        raise ValueError("scheduled_manifest_schema_mismatch")
+
+    generated_at = _iso(_utc_now())
+    snapshot: dict[str, Any] = {
+        "schema": "hes_gateio_cost_evidence_scheduled_audit_v1",
+        "generated_at_utc": generated_at,
+        "run_id": run_manifest.get("run_id"),
+        "scheduled_journal_sha256": audit.get("journal_sha256"),
+        "scheduled_run_manifest_sha256": _sha256(run_manifest_path.read_bytes()),
+        "audit": dict(audit),
+    }
+    snapshot_hash = _sha256(_canonical_bytes(snapshot))
+    snapshot["snapshot_sha256"] = snapshot_hash
+    snapshot_path = root / "scheduled_audit_latest.json"
+    _atomic_json_write(snapshot_path, snapshot)
+
+    coverage = audit.get("coverage", {})
+    recorded: dict[str, int] = {}
+    valid: dict[str, int] = {}
+    missed: dict[str, int] = {}
+    for product in PRODUCTS:
+        product_coverage = coverage.get(product, {})
+        recorded[product] = int(product_coverage.get("recorded_slots", 0))
+        valid[product] = int(product_coverage.get("valid_timestamped_observations", 0))
+        missed[product] = int(product_coverage.get("missed_slots", 0))
+    manifest_lock_path = root / "evidence_manifest.lock"
+    with manifest_lock_path.open("a+", encoding="utf-8") as manifest_lock:
+        os.chmod(manifest_lock_path, 0o600)
+        fcntl.flock(manifest_lock.fileno(), fcntl.LOCK_EX)
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            if manifest.get("schema") != MANIFEST_SCHEMA:
+                raise ValueError("evidence_manifest_schema_mismatch")
+            manifest["scheduled_slots_recorded_per_product"] = recorded
+            manifest["scheduled_valid_observations_per_product"] = valid
+            manifest["scheduled_missed_slots_per_product"] = missed
+            manifest["scheduled_public_book_observations"] = valid
+            manifest["last_audit_at_utc"] = generated_at
+            manifest["latest_scheduled_audit"] = {
+                "path": snapshot_path.name,
+                "sha256": snapshot_hash,
+                "status": audit.get("status"),
+                "coverage_status": audit.get("coverage_status"),
+                "events": audit.get("events"),
+                "scheduled_journal_sha256": audit.get("journal_sha256"),
+            }
+            _atomic_json_write(manifest_path, manifest)
+        finally:
+            fcntl.flock(manifest_lock.fileno(), fcntl.LOCK_UN)
+    return snapshot
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -899,7 +984,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     group.add_argument("--once", action="store_true", help="one unscheduled smoke capture")
     group.add_argument("--run-28d", action="store_true", help="run the bounded 28-day collector")
     group.add_argument("--audit", action="store_true", help="verify journal and raw hashes")
+    parser.add_argument("--audit-snapshot", action="store_true", help="atomically persist audit and refresh evidence-manifest counters")
     args = parser.parse_args(argv)
+    if args.audit_snapshot and not args.audit:
+        parser.error("--audit-snapshot requires --audit")
     if args.once:
         result = collect_once(args.root)
     elif args.run_28d:
@@ -907,6 +995,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         result = {"collection_state": "RUN_COMPLETED"}
     else:
         result = audit_journal(args.root)
+        if args.audit_snapshot:
+            result = write_audit_snapshot(args.root, result)
     print(json.dumps(result, sort_keys=True, default=str))
     return 0 if (not isinstance(result, dict) or result.get("status") != "FAIL") else 2
 

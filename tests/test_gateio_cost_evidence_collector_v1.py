@@ -10,11 +10,13 @@ import pytest
 from forward.gateio_cost_evidence_collector_v1 import (
     CostEvidenceError,
     _append_event,
+    _canonical_bytes,
     _attach_regime_source,
     _sha256,
     _write_manifest,
     audit_journal,
     parse_order_book,
+    write_audit_snapshot,
 )
 
 
@@ -378,3 +380,69 @@ def test_append_event_reads_full_previous_line_larger_than_4096_bytes(tmp_path):
     })
     assert second["previous_event_sha256"] == first["event_sha256"]
     assert audit_journal(tmp_path)["status"] == "PASS"
+
+
+def test_audit_snapshot_atomically_refreshes_evidence_manifest_counters(tmp_path):
+    start_epoch = 1800000000
+    evidence_manifest = {
+        "schema": "hes_gateio_cost_evidence_manifest_v1",
+        "scheduled_valid_observations_per_product": {"spot": 0, "perpetual_futures": 0},
+    }
+    run_manifest = {
+        "schema": "hes_gateio_cost_evidence_manifest_v1",
+        "run_id": "audit-snapshot-test",
+        "start_epoch": start_epoch,
+        "end_epoch": start_epoch + 60,
+        "cadence_seconds": 60,
+        "scheduled_slots_per_product": 1,
+        "collection_state": "RUNNING",
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+    (tmp_path / "manifest.json").write_text(json.dumps(evidence_manifest))
+    (tmp_path / "scheduled_run_manifest.json").write_text(json.dumps(run_manifest))
+    journal = tmp_path / "scheduled_journal.jsonl"
+    _append_event(journal, {
+        "schema": "hes_gateio_cost_observation_v1",
+        "capture_mode": "SCHEDULED_60S",
+        "slot_id": _sha256(f"spot|BTC_USDT|{start_epoch}".encode()),
+        "scheduled_slot_utc": datetime.fromtimestamp(start_epoch, timezone.utc).isoformat(),
+        "product": "spot",
+        "observation_status": "OBSERVED_PUBLIC_BOOK_SNAPSHOT",
+        "metrics": {"exchange_timestamp_status": "WITHIN_CLOCK_TOLERANCE"},
+        "execution_enabled": False,
+        "orders_placed": False,
+    })
+    _append_event(journal, {
+        "schema": "hes_gateio_cost_observation_v1",
+        "capture_mode": "SCHEDULED_60S",
+        "slot_id": _sha256(f"perpetual_futures|BTC_USDT|{start_epoch}".encode()),
+        "scheduled_slot_utc": datetime.fromtimestamp(start_epoch, timezone.utc).isoformat(),
+        "product": "perpetual_futures",
+        "observation_status": "MISSED_PROCESS_GAP_NOT_BACKFILLED",
+        "execution_enabled": False,
+        "orders_placed": False,
+    })
+
+    audit = audit_journal(tmp_path)
+    snapshot = write_audit_snapshot(tmp_path, audit)
+    saved_snapshot = json.loads((tmp_path / "scheduled_audit_latest.json").read_text())
+    saved_manifest = json.loads((tmp_path / "manifest.json").read_text())
+
+    assert audit["status"] == "PASS"
+    assert snapshot["scheduled_journal_sha256"] == _sha256(journal.read_bytes())
+    assert saved_snapshot["snapshot_sha256"] == _sha256(_canonical_bytes({
+        key: value for key, value in saved_snapshot.items() if key != "snapshot_sha256"
+    }))
+    assert saved_manifest["scheduled_slots_recorded_per_product"] == {
+        "spot": 1, "perpetual_futures": 1
+    }
+    assert saved_manifest["scheduled_valid_observations_per_product"] == {
+        "spot": 1, "perpetual_futures": 0
+    }
+    assert saved_manifest["scheduled_missed_slots_per_product"] == {
+        "spot": 0, "perpetual_futures": 1
+    }
+    assert saved_manifest["latest_scheduled_audit"]["sha256"] == saved_snapshot["snapshot_sha256"]
+    assert (tmp_path / "scheduled_audit_latest.json").stat().st_mode & 0o777 == 0o600
+    assert (tmp_path / "evidence_manifest.lock").stat().st_mode & 0o777 == 0o600
