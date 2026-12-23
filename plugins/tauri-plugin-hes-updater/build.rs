@@ -3,6 +3,8 @@ const COMMANDS: &[&str] = &[
     "download_update",
     "get_update_status",
     "install_update",
+    "get_biometric_state",
+    "authenticate_biometric",
 ];
 
 fn main() {
