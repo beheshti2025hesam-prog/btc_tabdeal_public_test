@@ -81,3 +81,17 @@ This closes the exact-head CI gate for the current SDE parameter-consumption sli
 ## Next implementation stage: trusted external source discovery
 
 The next stage is design and isolated implementation of a bounded, provenance-first source registry and discovery intake. It must not enable an unattended scheduler or external execution. Requirements: explicit source/domain allowlist; source identity and trust tier; licensing/attribution and permitted-fetch policy; freshness and bounded request cadence; canonical URL and content-hash deduplication; immutable compact provenance; extraction/version lineage; untrusted-content isolation; bounded payload/storage; no arbitrary code execution; no copying large source archives; and fail-closed rejection of unknown domains, missing provenance, disallowed licenses, stale material and oversized payloads. External material may generate hypotheses only; all candidates must pass the existing frozen intake/preregistration/replay path. No Mother, Confirmation, Risk Gate, dataset authority, promotion or trading authority changes.
+
+
+## Trusted external source intake — first bounded implementation slice (2026-12-23)
+
+Implemented on the current research branch, pending exact-head CI:
+- Added `research/sde_trusted_source_registry_v1.py` with pure validation only; it performs no network access or source retrieval.
+- Requires an explicit caller-supplied enabled source registry record, exact host/path scope, approval reference, trust tier, retrieval method, approved license class, attribution, freshness policy and bounded response cap. No production source records/domains have been pre-approved or embedded.
+- Enforces HTTPS, rejects credentials, IP/private/local hosts, out-of-scope redirects and paths, encoded traversal/separators, sensitive or duplicate query keys, unsupported content types, oversized/mismatched bodies, stale timestamps and missing extractor identity.
+- Binds raw-content, normalized-text, registry and canonical-URL SHA-256 values into compact immutable provenance. Full source bodies are not copied into the SDE queue.
+- Added `ingest_external_discovery_batch`: validates and freezes the whole batch before the first append; exact hypothesis enqueue remains idempotent and uses the existing append-only hash-chain queue.
+- Closed the legacy bypass: generic internal discovery ingestion rejects `AUTO_EXTERNAL`; `freeze_intake` accepts external records only when called through the private validator token path and the provenance hashes match. Non-external hypotheses omit the optional provenance field to preserve their prior content hashes.
+- Added adversarial tests for URL scope, private hosts, token leakage, encoded traversal, stale/unlicensed sources, forged provenance, batch atomicity and provenance persistence.
+
+**Not implemented / not authorized:** no actual approved external domains, no HTTP client/fetcher, no web crawler, no scheduled worker, no automatic source retrieval, no recurring schedule. The fixture domain `research.example` exists only inside tests. Current code head `7ea98d0e0ac1c84eb6e043db3be98543ccec8336` has not yet passed CI; the earlier exact-head CI pass at `9f382a5...` does not validate these newer changes. Re-run the Universal Indicator Engine V1 workflow and full regression on this new head before treating this slice as accepted.
