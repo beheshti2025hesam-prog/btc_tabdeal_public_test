@@ -176,3 +176,19 @@ Follow-up hardening on the same isolated PR branch: canonical DOI normalization/
 
 
 The exact current branch HEAD is always the PR #750 head SHA; select the latest PR branch in the manual full-suite workflow rather than reusing an older CI SHA.
+
+## SDE OpenAlex/Crossref retrieval slice — implementation checkpoint (2026-12-23)
+
+Added `research/sde_external_metadata_ingestion_v1.py` and focused mocked
+transport tests `tests/research/test_sde_external_metadata_ingestion_v1.py`.
+The adapter uses the existing provider URL validator, metadata normalizer,
+hypothesis freezer and HashChainQueue. Redirects are rejected, body reads are
+bounded, provider envelopes are checked, 429/5xx fail closed without retries,
+and source identity + exact metadata/response hashes are deduplicated atomically
+inside the existing queue lock. No parallel Journal, Registry, resume system or
+Blackbox bridge was created.
+
+The adapter has not been run against live providers; no external HTTP request,
+scheduled worker, VPS deployment, merge, Paper/Live activation or order occurred.
+Focused tests and full regression still require execution against the exact
+latest PR HEAD. Do not mark this slice accepted until CI evidence exists.
