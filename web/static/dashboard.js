@@ -424,7 +424,7 @@ refreshPrecisionEntry();setInterval(refreshPrecisionEntry,15000);
    $('storageHostUsed').textContent=Number.isFinite(host.total_bytes)?fmtBytes(host.used_bytes)+' / '+fmtBytes(host.total_bytes)+' · '+(100*host.used_bytes/host.total_bytes).toFixed(1)+'% used':'Host filesystem unavailable';
    const queue=data.queue||{};
    $('storageQueueBytes').textContent=queue.status==='NOT_CONFIGURED'?'Not configured':fmtBytes(queue.bytes)+' / '+fmtBytes(queue.max_bytes);
-   $('storageQueueEvents').textContent=queue.status==='NOT_CONFIGURED'?'Path not configured':(queue.events===null?'Event count unavailable':String(queue.events)+' / '+String(queue.max_events)+' events · '+fmtBytes(queue.volume?.free_bytes)+' volume free · '+queue.status);
+   $('storageQueueEvents').textContent=queue.status==='NOT_CONFIGURED'?'Path not configured':(!Number.isFinite(queue.events)?'Event count unavailable · '+queue.status:String(queue.events)+' / '+String(queue.max_events)+' events · '+fmtBytes(queue.volume?.free_bytes)+' volume free · '+queue.status);
    const replay=data.replay_output||{};
    $('storageReplayBytes').textContent=replay.status==='NOT_CONFIGURED'?'Not configured':fmtBytes(replay.bytes)+' / '+fmtBytes(replay.max_bytes);
    let growth='Growth: —';
