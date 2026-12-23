@@ -42,9 +42,12 @@ def configure_gradle(source: str) -> str:
     release_block = re.search(r'(?m)^(\s*)getByName\("release"\)\s*\{', updated)
     if not release_block:
         raise ValueError('Generated buildTypes block lacks getByName("release")')
+
     insertion = release_block.end()
     indent = release_block.group(1) + "    "
-    signing_line = f'\n{indent}signingConfig = signingConfigs.getByName("release")'
+    signing_line = (
+        f'\n{indent}signingConfig = signingConfigs.getByName("release")\n'
+    )
     updated = updated[:insertion] + signing_line + updated[insertion:]
 
     if "import java.util.Properties" not in updated:
