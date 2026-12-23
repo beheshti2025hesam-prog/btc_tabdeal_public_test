@@ -320,7 +320,7 @@ def test_capture_rejects_stale_regime_report_and_futures_scope(tmp_path):
     report_path = tmp_path / "strategy_report.json"
     closed_epoch = int(datetime(2026, 12, 23, 8, 30, tzinfo=timezone.utc).timestamp())
     report_path.write_text(json.dumps(_valid_regime_report(
-        "2026-12-23T08:40:00+00:00", closed_epoch
+        "2026-12-23T09:04:00+00:00", closed_epoch
     )))
     stale = _attach_regime_source(
         _valid_cost_event(), root=tmp_path, report_path=report_path
@@ -328,7 +328,7 @@ def test_capture_rejects_stale_regime_report_and_futures_scope(tmp_path):
     futures = _valid_cost_event()
     futures["product"] = "perpetual_futures"
     mismatch = _attach_regime_source(futures, root=tmp_path, report_path=report_path)
-    assert stale["regime_source_status"] == "REGIME_REPORT_TOO_OLD"
+    assert stale["regime_source_status"] == "REGIME_SNAPSHOT_TOO_OLD"
     assert mismatch["regime_source_status"] == "ANALYSIS_SCOPE_MISMATCH"
 
 
