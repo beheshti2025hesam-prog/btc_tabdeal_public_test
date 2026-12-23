@@ -212,6 +212,20 @@ def test_replay_append_is_explicit_idempotent_and_non_promoting(tmp_path):
     assert audit["training_eligible"] == 0
 
 
+def test_persisted_audit_rejects_authority_escalation(tmp_path):
+    report, ledger = _replay_fixture(tmp_path)
+    memory = "data/forward/blackbox_experience_memory_v1.jsonl"
+    append_sde_replay_experiences(
+        tmp_path, report, ledger, memory, confirm_research_only=True
+    )
+    path = tmp_path / memory
+    rows = [json.loads(line) for line in path.read_text().splitlines()]
+    rows[0]["decision_authority"] = True
+    path.write_text("".join(json.dumps(row, sort_keys=True) + "\n" for row in rows), encoding="utf-8")
+    with pytest.raises(ValueError, match="SDE_SHARED_MEMORY_AUTHORITY_OR_ELIGIBILITY_ESCALATION"):
+        summarize_persisted_sde_research_memory(tmp_path)
+
+
 def test_replay_preview_rejects_hash_chain_tampering(tmp_path):
     report, ledger = _replay_fixture(tmp_path)
     path = tmp_path / ledger
