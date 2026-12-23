@@ -47,3 +47,20 @@
 ## Next action
 
 Start Task 1 with synthetic TDD fixtures for archive parsing, update-ID continuity, book reconstruction and Decimal buy/sell sweeps. Do not download full historical archives or write production data.
+
+
+## Implementation update — 2026-12-23
+
+- TDD RED confirmed before module creation: the new cost-evidence test suite failed because `research.gateio_spot_historical_orderbook_cost_v1` did not yet exist.
+- Added `research/gateio_spot_historical_orderbook_cost_v1.py` and `tests/research/test_gateio_spot_historical_orderbook_cost_v1.py`.
+- Focused synthetic suite: **20 passed**.
+- The downloader is bounded to 20 MiB, validates the exact official Gate archive host/path, reads in chunks, checks Content-Length, and rejects all timestamps at/after 2025 before network access.
+- The parser validates gzip/CSV schema, a single full-depth snapshot, positive Decimal levels, monotonic timestamps, exact `begin-id` continuity using previous `merged` count, and all `make/take` changes across the complete hour. It rejects missing/over-takes, crossed books, unsupported symbol, insufficient depth and out-of-hour targets.
+- Actual VPS end-to-end source test through the module fetched and reconstructed 2021-08-01 00:30 UTC and 2024-01-01 00:30 UTC from official archives. Both source hashes and row counts matched the earlier raw probes; full-hour updates passed sequence and book-invariant checks.
+- The 2024-01 sample produced observed spread 0.02357148 bps; same-timestamp market-impact round-trip samples were 0.02357148/0.06392592/0.07910592 bps for 100/500/1,000 USDT. These are one-time snapshots only, not historical averages or strategy results.
+- The 2021-08 sample produced observed spread 1.21787626 bps at its selected timestamp. This demonstrates why a single fixed slippage value is not a historical cost model.
+- Fees remain UNVERIFIED; all-in costs and performance eligibility remain false. Raw archives were held in temporary memory/download scope and deleted; no persistent archive cache was created.
+
+## Next implementation step
+
+Integrate the cost-evidence provider into the existing shared replay event path (one Journal only), bind the versioned cost model ID into new replay run material, and attach source-hashed entry/exit market-impact evidence to resolved/censored candidate events. Preserve the explicit `CANDLE_CLOSE_PROXY` exit timing, missing-data statuses, Spot-short unsupported status and all false authority flags.
