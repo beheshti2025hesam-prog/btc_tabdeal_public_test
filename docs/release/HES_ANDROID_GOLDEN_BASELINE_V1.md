@@ -47,3 +47,8 @@ The reported live chart-loading failure is not considered resolved by these sour
 ## Release boundary
 
 This baseline is a regression reference, not permission to publish. Keep PRs isolated and Draft until all gates pass. No merge to main, deployment, or trading/order activation is authorized by this document.
+
+
+## Android adaptive foreground safety
+
+The approved artwork is positioned at x=106/y=106 with a 300×300 footprint on a 512×512 canvas. Android adaptive foregrounds must be generated from the embedded artwork only (without the full-canvas background circle), preserving the 300×300 placement and transparent outer margin. `apps/hes-client/scripts/android_icon_foreground.py` renders the five Android density assets and rejects any foreground with less than an 18% transparent margin. CI verifies the generated PNG alpha bounds and the exact packaged APK resource hashes. Do not treat timestamp or file-existence checks alone as proof of safe icon geometry.
