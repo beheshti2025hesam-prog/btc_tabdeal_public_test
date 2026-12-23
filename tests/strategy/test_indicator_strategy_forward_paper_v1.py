@@ -255,3 +255,45 @@ def test_rollback_reader_compatibility_passes_only_when_active_and_rollback_cons
     assert result["active_reader"]["segment_reader_present"] is True
     assert result["rollback_reader"]["learning_bridge"] == "PASS"
     assert result["rollback_reader"]["runtime_healthcheck"] == "PASS"
+
+
+def test_indicator_journal_auto_seal_blocks_when_active_release_reader_is_incompatible(tmp_path, monkeypatch):
+    active = tmp_path / "releases" / "active"
+    (active / "scripts" / "ops").mkdir(parents=True)
+    (active / "forward").mkdir()
+    (active / "forward" / "sealed_jsonl_segments_v1.py").write_text("# reader module\n")
+    (active / "scripts" / "run_indicator_strategy_learning_v1.py").write_text(
+        "def read(path): return path.read_text()\n"
+    )
+    (active / "scripts" / "ops" / "hes_runtime_healthcheck_v1.py").write_text(
+        "from forward.sealed_jsonl_segments_v1 import read_jsonl_records\n"
+    )
+
+    compatible = tmp_path / "releases" / "compatible"
+    (compatible / "scripts" / "ops").mkdir(parents=True)
+    (compatible / "forward").mkdir()
+    (compatible / "forward" / "sealed_jsonl_segments_v1.py").write_text("# reader module\n")
+    (compatible / "scripts" / "run_indicator_strategy_learning_v1.py").write_text(
+        "from forward.sealed_jsonl_segments_v1 import has_sealed_segments, read_jsonl_records\n"
+        "rows = read_jsonl_records(path)\n"
+    )
+    (compatible / "scripts" / "ops" / "hes_runtime_healthcheck_v1.py").write_text(
+        "from forward.sealed_jsonl_segments_v1 import read_jsonl_records\n"
+    )
+    (tmp_path / "current-before-compatible").symlink_to(compatible, target_is_directory=True)
+    monkeypatch.setattr(paper, "INSTALL_ROOT", tmp_path)
+    monkeypatch.setattr(paper, "CODE_ROOT", active)
+
+    decisions = tmp_path / "indicator-decisions.jsonl"
+    outcomes = tmp_path / "indicator-outcomes.jsonl"
+    monkeypatch.setattr(paper, "DECISIONS", decisions)
+    monkeypatch.setattr(paper, "OUTCOMES", outcomes)
+    writer = paper.ForwardJournalV1(decisions)
+    writer.append_event({"event_id": "decision-active", "payload": "x" * 256})
+    before = decisions.read_bytes()
+
+    result = paper.seal_indicator_journals_if_needed(max_hot_bytes=1)
+    assert result["decisions"]["status"] == "BLOCKED_ROLLBACK_INCOMPATIBLE"
+    assert result["decisions"]["rollback_compatibility"]["status"] == "BLOCKED_ACTIVE_RELEASE_READER_INCOMPATIBLE"
+    assert decisions.read_bytes() == before
+    assert not decisions.with_name(decisions.name + ".segments").exists()
