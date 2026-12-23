@@ -272,7 +272,7 @@ class HesUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
         val uri = Uri.parse(args.downloadUrl)
         if (uri.scheme != "https" ||
             uri.host?.lowercase(Locale.ROOT) != releaseHost ||
-            uri.port != -1 ||
+            (uri.port != -1 && uri.port != 443) ||
             uri.userInfo != null ||
             uri.query != null ||
             uri.fragment != null ||
