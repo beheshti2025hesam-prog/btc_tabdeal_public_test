@@ -7,6 +7,7 @@ from research.sde_external_metadata_sources_v1 import (
     SOURCE_REGISTRY,
     freeze_metadata_hypothesis,
     normalize_metadata_batch,
+    validate_metadata_request_url,
 )
 
 NOW = "2026-12-23T18:00:00Z"
@@ -35,6 +36,27 @@ def crossref_record(**overrides):
         "container-title": ["Quantitative Finance Review"],
     }
     return {**base, **overrides}
+
+
+def test_metadata_request_urls_are_exact_host_and_path_scoped():
+    assert validate_metadata_request_url("openalex_metadata_v1",
+        "https://api.openalex.org/works?per-page=10&select=id%2Ctitle") .startswith("https://api.openalex.org/works")
+    assert validate_metadata_request_url("crossref_metadata_v1",
+        "https://api.crossref.org/works?rows=10").startswith("https://api.crossref.org/works")
+    for source_id, url in [
+        ("openalex_metadata_v1", "https://evil.example/works"),
+        ("openalex_metadata_v1", "http://api.openalex.org/works"),
+        ("openalex_metadata_v1", "https://api.openalex.org/authors"),
+        ("crossref_metadata_v1", "https://api.crossref.org/works?mailto=x&access_token=secret"),
+        ("crossref_metadata_v1", "https://api.crossref.org/works?rows=1&ROWS=2"),
+    ]:
+        with pytest.raises(ValueError):
+            validate_metadata_request_url(source_id, url)
+
+
+def test_provider_rate_limits_are_conservative_and_single_threaded():
+    assert all(x["requests_per_second"] == 1 and x["max_concurrency"] == 1
+               for x in SOURCE_REGISTRY.values())
 
 
 def test_only_two_approved_metadata_sources_are_enabled():
