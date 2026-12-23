@@ -266,7 +266,7 @@ def test_bridge_rejects_missing_terminal_completion_marker(tmp_path):
     rows = [json.loads(line) for line in ledger_path.read_text().splitlines()]
     rows = rows[:-1]
     payload = b"".join(
-        (json.dumps(row, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\\n").encode()
+        (json.dumps(row, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n").encode()
         for row in rows
     )
     ledger_path.write_bytes(payload)
@@ -289,7 +289,7 @@ def test_bridge_rejects_completion_count_mismatch_even_with_rehashed_marker(tmp_
     terminal.pop("event_sha256")
     terminal["event_sha256"] = _sha(_canonical(terminal))
     payload = b"".join(
-        (json.dumps(row, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\\n").encode()
+        (json.dumps(row, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n").encode()
         for row in rows
     )
     ledger_path.write_bytes(payload)
@@ -317,7 +317,7 @@ def test_bridge_rejects_chronology_inversion_even_with_rehashed_chain(tmp_path):
     rows[2].pop("event_sha256")
     rows[2]["event_sha256"] = _sha(_canonical(rows[2]))
     payload = b"".join(
-        (json.dumps(row, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\\n").encode()
+        (json.dumps(row, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n").encode()
         for row in rows
     )
     ledger_path.write_bytes(payload)
