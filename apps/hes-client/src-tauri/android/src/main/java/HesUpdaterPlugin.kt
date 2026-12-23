@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageInfo
+import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -21,7 +22,6 @@ import app.tauri.plugin.Plugin
 import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
-import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -208,7 +208,7 @@ class HesUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
 
                 val apk = File(verification.filePath)
                 val installer = activity.packageManager.packageInstaller
-                val params = PackageManager.SessionParams(PackageManager.SessionParams.MODE_FULL_INSTALL)
+                val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
                 params.setAppPackageName(PACKAGE_ID)
                 params.setSize(apk.length())
                 val sessionId = installer.createSession(params)
@@ -372,8 +372,14 @@ class HesUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
 
     private fun installedVersionCode(): Long = packageVersionCode(packageInfo(PACKAGE_ID))
 
-    private fun packageVersionCode(info: PackageInfo): Long =
-        if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
+    private fun packageVersionCode(info: PackageInfo): Long {
+        return if (Build.VERSION.SDK_INT >= 28) {
+            info.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            info.versionCode.toLong()
+        }
+    }
 
     private fun sha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
