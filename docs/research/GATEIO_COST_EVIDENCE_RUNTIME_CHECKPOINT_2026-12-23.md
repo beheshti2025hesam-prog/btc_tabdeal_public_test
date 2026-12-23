@@ -12,14 +12,14 @@ The latest independent audit returned status=PASS, coverage_status=IN_PROGRESS, 
 
 | Metric | Spot | USDT perpetual |
 |---|---:|---:|
-| Scheduled slots recorded | 17 | 17 |
-| Valid timestamped book observations | 6 | 6 |
+| Scheduled slots recorded | 18 | 18 |
+| Valid timestamped book observations | 7 | 7 |
 | Explicit missed slots | 11 | 11 |
 | Expected slots | 40,320 | 40,320 |
 
-- Total scheduled events: 34.
+- Total scheduled events: 36.
 - Manual smoke events: 4 (2 per product); excluded from both numerator and denominator.
-- Overall valid-observation coverage at this snapshot: 12 / 80,640 = 0.0149%.
+- Overall valid-observation coverage at this snapshot: 14 / 80,640 = 0.0174%.
 - Coverage is intentionally IN_PROGRESS; this is an early runtime checkpoint, not a completed coverage claim.
 - Missed slots caused by the initial manifest/audit corrections are retained as explicit missed events. They are not backfilled or hidden.
 
@@ -27,8 +27,8 @@ The latest independent audit returned status=PASS, coverage_status=IN_PROGRESS, 
 
 The collector now archives the exact HES strategy-evaluator report for eligible Spot samples and stores its SHA-256 reference plus the compact 15m regime snapshot inside the cost event before the event is hash-chained.
 
-- Current report-only attribution summary: RANGE = 3, BEAR = 2, BULL = 0. This includes the earlier RANGE bootstrap attribution plus four eligible scheduled Spot observations (two RANGE and two DOWNTREND → BEAR).
-- Four Futures samples are correctly marked ANALYSIS_SCOPE_MISMATCH; Futures book evidence is not assigned the Spot strategy regime.
+- Current report-only attribution summary: RANGE = 3, BEAR = 3, BULL = 0. This includes the earlier RANGE bootstrap attribution plus five scheduled Spot observations (two RANGE and three DOWNTREND → BEAR).
+- Five Futures samples are correctly marked ANALYSIS_SCOPE_MISMATCH; Futures book evidence is not assigned the Spot strategy regime.
 - Earlier observations captured before the regime-source feature was added remain without a regime snapshot; they are not retroactively relabelled.
 - BULL and BEAR mappings are covered by unit tests, but no real BULL or BEAR samples have yet been observed.
 - Regime age is measured from the closed 15m candle timestamp, not from report generation time. Reports generated after the book timestamp, future candle closes, and reports/candles older than 15 minutes are rejected.
@@ -38,7 +38,7 @@ The collector now archives the exact HES strategy-evaluator report for eligible 
 
 The first startup exposed a filename collision: the scheduled run metadata and evidence inventory both targeted manifest.json. The run manifest was preserved as scheduled_run_manifest.json, and the evidence inventory was reconstructed with an explicit recovery note. The code now keeps these files separate and has a regression test preventing recurrence.
 
-- Evidence manifest SHA-256: 9840dcd02a02b3dcfc3cdfefe047c667cd4aeaeb952196413ff60c5d8f0ffe74
+- Evidence manifest SHA-256: e773b5e961d967e05afa4fb5d40032808359c533831c4220ac6f85e0534675b4
 - Scheduled run manifest SHA-256: 95e29afc9e2e8abaf55b5b3df40e1319332402ec29c1dfef571ddb138c216c49
 - Scheduled journal SHA-256: d8b9c61918ec60c0a73808ddba72162c9a64524955f5d74ff1f0f48707a5e7a0
 - Bootstrap journal SHA-256: 5c91c553e69dc6da86c44f2844b067fbe5ca9494b8e5ef2fa0660077406bf378
