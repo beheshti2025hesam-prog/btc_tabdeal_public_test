@@ -63,10 +63,10 @@ def generate_bounded_variants(parent: Mapping[str, Any], parameter_grid: Mapping
         if not isinstance(choices, (list, tuple)) or not choices: raise ValueError("SDE_OPTIMIZER_GRID_EMPTY")
         if len(choices) > 16: raise ValueError("SDE_OPTIMIZER_AXIS_TOO_LARGE")
         values.append(list(choices))
-    combinations = list(itertools.product(*values))
-    if len(combinations) > max_variants: raise ValueError("SDE_OPTIMIZER_VARIANT_CAP_EXCEEDED")
+    combination_count = math.prod(len(axis) for axis in values)
+    if combination_count > max_variants: raise ValueError("SDE_OPTIMIZER_VARIANT_CAP_EXCEEDED")
     variants = []
-    for ordinal, combination in enumerate(combinations):
+    for ordinal, combination in enumerate(itertools.product(*values)):
         definition = dict(parent["definition"])
         for key, value in zip(keys, combination):
             if key not in definition: raise ValueError("SDE_OPTIMIZER_PARAMETER_NOT_IN_DEFINITION")
