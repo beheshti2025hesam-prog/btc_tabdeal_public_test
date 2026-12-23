@@ -24,6 +24,47 @@ TF_SECONDS = 14_400
 SEALED_2025_START = 1_735_689_600
 ADAPTER_VERSION = "sde_wave02_v2"
 
+# Journal-facing source trace only. This manifest names the adapter's actual
+# ordered branches; it does not add or alter a strategy predicate.
+SDE_JOURNAL_GATE_MANIFEST_V1 = [
+    {"gate_id": "REGIME_DATA_READY", "gate_version": "sde-wave02-trace-v1", "ordinal": 0},
+    {"gate_id": "HYPOTHESIS_REGIME_MATCH", "gate_version": "sde-wave02-trace-v1", "ordinal": 1},
+    {"gate_id": "SIGNAL_WARMUP_READY", "gate_version": "sde-wave02-trace-v1", "ordinal": 2},
+    {"gate_id": "SIGNAL_GENERATED", "gate_version": "sde-wave02-trace-v1", "ordinal": 3},
+    {"gate_id": "ENTRY_CANDIDATE_VALID", "gate_version": "sde-wave02-trace-v1", "ordinal": 4},
+    {"gate_id": "OVERLAP_ELIGIBLE", "gate_version": "sde-wave02-trace-v1", "ordinal": 5},
+    {"gate_id": "ENTRY_RISK_GEOMETRY", "gate_version": "sde-wave02-trace-v1", "ordinal": 6},
+]
+
+
+def _journal_gate_row(
+    gate_id: str, ordinal: int, status: str, evidence_refs: list[str],
+    *, reason_code: str | None = None, not_evaluated_reason: str | None = None,
+) -> dict[str, Any]:
+    row: dict[str, Any] = {
+        "gate_id": gate_id,
+        "gate_version": "sde-wave02-trace-v1",
+        "ordinal": ordinal,
+        "status": status,
+        "reason_codes": [reason_code] if reason_code else (
+            [not_evaluated_reason] if status == "NOT_EVALUATED" and not_evaluated_reason else []
+        ),
+        "evidence_refs": list(evidence_refs),
+    }
+    if status == "NOT_EVALUATED":
+        row["not_evaluated_reason"] = not_evaluated_reason or "UPSTREAM_BRANCH_NOT_REACHED"
+    return row
+
+
+def _journal_skip_gates(start_ordinal: int, evidence_refs: list[str], failed_gate_id: str):
+    return [
+        _journal_gate_row(
+            item["gate_id"], item["ordinal"], "NOT_EVALUATED", evidence_refs,
+            not_evaluated_reason=f"UPSTREAM_GATE_FAILED:{failed_gate_id}",
+        )
+        for item in SDE_JOURNAL_GATE_MANIFEST_V1[start_ordinal:]
+    ]
+
 
 def build_sde_wave02_adapter(
     *, authorized_context_rows: Sequence[Mapping[str, Any]],
@@ -148,48 +189,117 @@ def build_sde_wave02_adapter(
                 context[max(0, t - 63):t + 1], sort_keys=True,
                 separators=(",", ":"), allow_nan=False,
             ).encode("utf-8")).hexdigest()
+            evidence_refs = [f"sha256:{decision_window_sha}"]
+            gate_trace: list[dict[str, Any]] = []
+
             if regime == "INSUFFICIENT_DATA":
-                signal, reason = None, "REGIME_WARMUP_INSUFFICIENT_55_BARS"
-            elif hid == "RANGE-VOLUME-PROFILE-01":
-                if regime != "RANGE":
-                    signal, reason = None, f"REGIME_NOT_MATCHED:{regime}"
-                elif t < 58 or atr[t] is None:
-                    signal, reason = None, "SIGNAL_WARMUP_OR_ATR_UNAVAILABLE"
-                else:
-                    signal, reason = sde.range_signal(context, t, regime, atr)
-            else:
-                if regime != expected_regime:
-                    signal, reason = None, f"REGIME_NOT_MATCHED:{regime}"
-                elif t < 63 or atr[t] is None:
-                    signal, reason = None, "SIGNAL_WARMUP_OR_ATR_UNAVAILABLE"
-                else:
-                    signal, reason = sde.compression_signal(context, t, regime, atr, expected_regime)
-            if signal is None:
+                failed = "REGIME_DATA_READY"
+                gate_trace.append(_journal_gate_row(
+                    failed, 0, "FAIL", evidence_refs,
+                    reason_code="REGIME_WARMUP_INSUFFICIENT_55_BARS",
+                ))
+                gate_trace.extend(_journal_skip_gates(1, evidence_refs, failed))
                 events.append({
                     "event_type": "NO_TRADE", "event_time": signal_time,
-                    "reason_code": str(reason or "SDE_NO_SIGNAL"),
+                    "reason_code": "REGIME_WARMUP_INSUFFICIENT_55_BARS",
                     "market_regime": regime, "hypothesis_id": hid,
                     "decision_window_sha256": decision_window_sha,
+                    "gate_trace": gate_trace, "split_id": getattr(split, "split_id", None),
                     **occurrence,
                 })
                 continue
+            gate_trace.append(_journal_gate_row("REGIME_DATA_READY", 0, "PASS", evidence_refs))
+
+            regime_matches = regime == ("RANGE" if hid == "RANGE-VOLUME-PROFILE-01" else expected_regime)
+            if not regime_matches:
+                failed = "HYPOTHESIS_REGIME_MATCH"
+                reason = f"REGIME_NOT_MATCHED:{regime}"
+                gate_trace.append(_journal_gate_row(
+                    failed, 1, "FAIL", evidence_refs, reason_code=reason,
+                ))
+                gate_trace.extend(_journal_skip_gates(2, evidence_refs, failed))
+                events.append({
+                    "event_type": "NO_TRADE", "event_time": signal_time,
+                    "reason_code": reason, "market_regime": regime,
+                    "hypothesis_id": hid, "decision_window_sha256": decision_window_sha,
+                    "gate_trace": gate_trace, "split_id": getattr(split, "split_id", None),
+                    **occurrence,
+                })
+                continue
+            gate_trace.append(_journal_gate_row("HYPOTHESIS_REGIME_MATCH", 1, "PASS", evidence_refs))
+
+            warmup_ok = (t >= 58 and atr[t] is not None) if hid == "RANGE-VOLUME-PROFILE-01" else (t >= 63 and atr[t] is not None)
+            if not warmup_ok:
+                failed = "SIGNAL_WARMUP_READY"
+                reason = "SIGNAL_WARMUP_OR_ATR_UNAVAILABLE"
+                gate_trace.append(_journal_gate_row(
+                    failed, 2, "FAIL", evidence_refs, reason_code=reason,
+                ))
+                gate_trace.extend(_journal_skip_gates(3, evidence_refs, failed))
+                events.append({
+                    "event_type": "NO_TRADE", "event_time": signal_time,
+                    "reason_code": reason, "market_regime": regime,
+                    "hypothesis_id": hid, "decision_window_sha256": decision_window_sha,
+                    "gate_trace": gate_trace, "split_id": getattr(split, "split_id", None),
+                    **occurrence,
+                })
+                continue
+            gate_trace.append(_journal_gate_row("SIGNAL_WARMUP_READY", 2, "PASS", evidence_refs))
+
+            if hid == "RANGE-VOLUME-PROFILE-01":
+                signal, reason = sde.range_signal(context, t, regime, atr)
+            else:
+                signal, reason = sde.compression_signal(context, t, regime, atr, expected_regime)
+            if signal is None:
+                failed = "SIGNAL_GENERATED"
+                reason = str(reason or "SDE_NO_SIGNAL")
+                gate_trace.append(_journal_gate_row(
+                    failed, 3, "FAIL", evidence_refs, reason_code=reason,
+                ))
+                gate_trace.extend(_journal_skip_gates(4, evidence_refs, failed))
+                events.append({
+                    "event_type": "NO_TRADE", "event_time": signal_time,
+                    "reason_code": reason, "market_regime": regime,
+                    "hypothesis_id": hid, "decision_window_sha256": decision_window_sha,
+                    "gate_trace": gate_trace, "split_id": getattr(split, "split_id", None),
+                    **occurrence,
+                })
+                continue
+            gate_trace.append(_journal_gate_row("SIGNAL_GENERATED", 3, "PASS", evidence_refs))
+
             candidate, reject_reason = sde.candidate_for(hid, signal, t, context, split_end_index)
             if candidate is None:
+                failed = "ENTRY_CANDIDATE_VALID"
+                reason = str(reject_reason or "SDE_CANDIDATE_REJECTED")
+                gate_trace.append(_journal_gate_row(
+                    failed, 4, "FAIL", evidence_refs, reason_code=reason,
+                ))
+                gate_trace.extend(_journal_skip_gates(5, evidence_refs, failed))
                 events.append({
                     "event_type": "REJECTED", "event_time": signal_time,
-                    "reason_code": str(reject_reason or "SDE_CANDIDATE_REJECTED"),
-                    "market_regime": regime, "hypothesis_id": hid,
+                    "reason_code": reason, "market_regime": regime,
+                    "hypothesis_id": hid, "decision_window_sha256": decision_window_sha,
+                    "gate_trace": gate_trace, "split_id": getattr(split, "split_id", None),
                     **occurrence,
                 })
                 continue
+            gate_trace.append(_journal_gate_row("ENTRY_CANDIDATE_VALID", 4, "PASS", evidence_refs))
+
             if t < busy_until:
+                failed = "OVERLAP_ELIGIBLE"
+                gate_trace.append(_journal_gate_row(
+                    failed, 5, "FAIL", evidence_refs, reason_code="OVERLAP_EXCLUDED",
+                ))
+                gate_trace.extend(_journal_skip_gates(6, evidence_refs, failed))
                 events.append({
                     "event_type": "REJECTED", "event_time": signal_time,
-                    "reason_code": "OVERLAP_EXCLUDED",
-                    "market_regime": regime, "hypothesis_id": hid,
+                    "reason_code": "OVERLAP_EXCLUDED", "market_regime": regime,
+                    "hypothesis_id": hid, "decision_window_sha256": decision_window_sha,
+                    "gate_trace": gate_trace, "split_id": getattr(split, "split_id", None),
                     **occurrence,
                 })
                 continue
+            gate_trace.append(_journal_gate_row("OVERLAP_ELIGIBLE", 5, "PASS", evidence_refs))
 
             entry_index = t + 1
             direction = candidate["direction"]
@@ -198,13 +308,21 @@ def build_sde_wave02_adapter(
             target = float(candidate["take_profit"])
             risk = entry - stop if direction == "LONG" else stop - entry
             if risk <= 0:
+                failed = "ENTRY_RISK_GEOMETRY"
+                gate_trace.append(_journal_gate_row(
+                    failed, 6, "FAIL", evidence_refs,
+                    reason_code="NEXT_OPEN_INVALIDATES_RISK_GEOMETRY",
+                ))
                 events.append({
                     "event_type": "REJECTED", "event_time": signal_time,
                     "reason_code": "NEXT_OPEN_INVALIDATES_RISK_GEOMETRY",
                     "market_regime": regime, "hypothesis_id": hid,
+                    "decision_window_sha256": decision_window_sha,
+                    "gate_trace": gate_trace, "split_id": getattr(split, "split_id", None),
                     **occurrence,
                 })
                 continue
+            gate_trace.append(_journal_gate_row("ENTRY_RISK_GEOMETRY", 6, "PASS", evidence_refs))
 
             future = context[entry_index:min(split_end_index, entry_index + horizon)]
             resolved = None
@@ -234,6 +352,7 @@ def build_sde_wave02_adapter(
                 "entry_reference": entry, "stop_loss": stop, "take_profit": target,
                 "max_holding_bars": horizon, "hypothesis_id": hid,
                 "decision_window_sha256": decision_window_sha,
+                "gate_trace": gate_trace, "split_id": getattr(split, "split_id", None),
                 **occurrence,
             })
             events.append({
@@ -243,6 +362,7 @@ def build_sde_wave02_adapter(
                 "stop_loss": stop, "take_profit": target,
                 "hypothesis_id": hid,
                 "decision_window_sha256": decision_window_sha,
+                "gate_trace": gate_trace, "split_id": getattr(split, "split_id", None),
                 **occurrence,
             })
             if resolved is None:
@@ -253,6 +373,7 @@ def build_sde_wave02_adapter(
                     "reason_code": "SPLIT_OR_DATA_END_BEFORE_RESOLUTION",
                     "hypothesis_id": hid,
                     "decision_window_sha256": decision_window_sha,
+                    "gate_trace": gate_trace, "split_id": getattr(split, "split_id", None),
                     "outcome_window_sha256": hashlib.sha256(json.dumps(
                         future, sort_keys=True, separators=(",", ":"), allow_nan=False,
                     ).encode("utf-8")).hexdigest(),
@@ -279,6 +400,7 @@ def build_sde_wave02_adapter(
                 "gross_r": gross_r, "cost_sensitivity": sensitivity,
                 "costs_verified": False, "hypothesis_id": hid,
                 "decision_window_sha256": decision_window_sha,
+                "gate_trace": gate_trace, "split_id": getattr(split, "split_id", None),
                 "outcome_window_sha256": hashlib.sha256(json.dumps(
                     context[entry_index:exit_index + 1], sort_keys=True,
                     separators=(",", ":"), allow_nan=False,
