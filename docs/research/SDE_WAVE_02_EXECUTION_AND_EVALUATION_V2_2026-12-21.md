@@ -42,6 +42,23 @@ Every in-split candle produces a SIGNAL or NO_TRADE/REJECTED event. Candidates a
 
 No hypothesis meets the preregistered 100 resolved-position minimum in both splits. No hypothesis is accepted. The 2024 100% Bear win rate is only 3 trades and is not evidence of a stable edge. Bull's development result does not replicate in 2024. Range is net-negative after assumed costs in both splits. Bear is net-negative in development; its tiny 2024 sample cannot reverse that result.
 
+## Journal lifecycle and independent audit (V1)
+
+The runner executes regimes in the required sequence: both BULL splits first, then both BEAR splits, then both RANGE splits. Holm-Bonferroni acceptance gates are calculated only after all three families have completed both splits. The runner writes each of the six split/hypothesis journals in nondecreasing event-time order:
+- SIGNAL / NO_TRADE / REJECTED: decision `signal_time`.
+- ENTRY / OVERLAP_EXCLUDED: candidate `entry_timestamp`.
+- RESOLVED / CENSORED: outcome `exit_timestamp`.
+
+Each journal ends with exactly one hash-chained `RUN_COMPLETED` terminal event. It records the completed market-event count, per-type counts, final market-event time, and UTC completion timestamp. The runner refuses to write a journal if its in-memory event order is invalid.
+
+After a run, independently audit all six journals (this verifier recomputes every SHA-256 event hash without importing the runner):
+
+```bash
+python scripts/audit_sde_wave02_journals_v1.py evidence/sde_wave02_v2_run_YYYYMMDD
+```
+
+Acceptance requires all six expected journals, valid previous-hash links and event hashes, monotonic event-time ordering, exactly one final `RUN_COMPLETED` record per journal, and a matching completed market-event count. A successful pytest/CI run alone is not evidence that the full historical run completed; the six output journals must pass this independent audit.
+
 ## Scope and authority
 
 2025 remains sealed because no hypothesis passed both earlier split gates. No strategy is promoted to production; no Mother authority, Risk Gate, Journal production, Paper activation, execution, deployment, merge to main, or orders are authorized.

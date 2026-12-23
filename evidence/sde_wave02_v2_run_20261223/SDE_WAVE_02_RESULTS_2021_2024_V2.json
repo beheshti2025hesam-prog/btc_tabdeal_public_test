@@ -1,0 +1,1096 @@
+{
+  "authority": {
+    "candidate_generation_authorized": false,
+    "decision_authority": false,
+    "execution_enabled": false,
+    "orders_placed": false,
+    "paper_activation": false,
+    "research_only": true,
+    "risk_gate_bypass": false
+  },
+  "costs_unverified": true,
+  "data_manifest_sha256": "62f9e8303f71f814913a32370be986692f0dc5cdadf8be24ea5b04c92f0ebfab",
+  "final_2025_authorized": false,
+  "historical_evaluator_sha256": "d7792b72dff72090e406def09c1f13da8366b4542c8877460ce958da296c4e4c",
+  "policy_module_sha256": "e8166509c6b5a3a0af027047378ec5b3edde88b16c69a6f666b8e8661efff0e2",
+  "policy_sha256": "fd7bb65c5264d6739b7ced53b80833a0b86b92568be65f324f1d7191937ebcb4",
+  "regime_counts": {
+    "BEAR": 1001,
+    "BULL": 1553,
+    "INSUFFICIENT_DATA": 54,
+    "RANGE": 2346,
+    "TRANSITION": 3812
+  },
+  "registry_sha256": "b184674333755405c599ce6d8936f60517d2999eede8cd553a405640a49037c6",
+  "rows_2021_2024": 8766,
+  "rows_2025_read": false,
+  "run_config": {
+    "2025_read_prohibited": true,
+    "alpha": 0.05,
+    "bootstrap_replicates": 5000,
+    "bootstrap_seed": 20261220,
+    "bootstrap_unit": "UTC calendar month",
+    "cost_scenarios": [
+      "20bps",
+      "30bps",
+      "32bps_primary_unverified",
+      "40bps",
+      "50bps"
+    ],
+    "costs_verified": false,
+    "max_bars": {
+      "BEAR": 24,
+      "BULL": 24,
+      "RANGE": 12
+    },
+    "multiple_testing": "Holm-Bonferroni",
+    "primary_cost": "32bps_primary_unverified",
+    "split_flat": true,
+    "timeframe_seconds": 14400
+  },
+  "schema": "hes.sde_wave02_evaluation.v2",
+  "splits": {
+    "development_2021_2023": {
+      "BEAR-VOLATILITY-01": {
+        "candidate_count": 15,
+        "event_order_verified": true,
+        "funnel": {
+          "CANDIDATES": 15,
+          "COMPRESSION_NOT_LOW": 675,
+          "NO_BREAKDOWN": 15,
+          "QUOTE_VOLUME_NOT_CONFIRMED": 106,
+          "REGIME_OR_WARMUP": 5759,
+          "RESOLVED": 15,
+          "SIGNAL": 15
+        },
+        "ledger": {
+          "events": 6601,
+          "final_event_sha256": "1ef015d1dc1f64cf4016ea2fb8294c8c47d82815a43fb47bffa03a73934cc227",
+          "ledger_file_sha256": "4246ed08cac7ff6a1c4f436fdf2e887af582f87029b3c537abba665d3ad32e50",
+          "path": "evidence/sde_wave02_v2_run_20261223/development_2021_2023__BEAR-VOLATILITY-01__journal_v2.jsonl"
+        },
+        "ledger_verified": true,
+        "preregistration_sha256": "c934b7a9c39226490a76de571c3919d48b8f1fa27f509884369e7c6951f3bd6c",
+        "results": {
+          "20bps": {
+            "ci_gate": false,
+            "expectancy_gate": false,
+            "max_drawdown_r_diagnostic": 4.629365750514824,
+            "mean_gross_r": -0.08555813031817328,
+            "mean_net_r": -0.13422441666011406,
+            "median_net_r": -0.2459608747469429,
+            "month_block_bootstrap": {
+              "ci_95": null,
+              "months": 12,
+              "p_one_sided": null,
+              "replicates": 5000,
+              "status": "INSUFFICIENT_EVIDENCE"
+            },
+            "net_losses": 12,
+            "net_win_rate": 0.2,
+            "net_wins": 3,
+            "pf_gate": false,
+            "profit_factor_net": 0.7434676386215385,
+            "resolved_n": 15,
+            "sample_gate": false,
+            "win_rate_wilson_95": [
+              0.07047549346981563,
+              0.45185448715169363
+            ],
+            "worst_net_r": -1.0864944998334154
+          },
+          "30bps": {
+            "ci_gate": false,
+            "expectancy_gate": false,
+            "max_drawdown_r_diagnostic": 4.808727523737378,
+            "mean_gross_r": -0.08555813031817328,
+            "mean_net_r": -0.15855755983108444,
+            "median_net_r": -0.2686561774372129,
+            "month_block_bootstrap": {
+              "ci_95": null,
+              "months": 12,
+              "p_one_sided": null,
+              "replicates": 5000,
+              "status": "INSUFFICIENT_EVIDENCE"
+            },
+            "net_losses": 12,
+            "net_win_rate": 0.2,
+            "net_wins": 3,
+            "pf_gate": false,
+            "profit_factor_net": 0.7074907710506071,
+            "resolved_n": 15,
+            "sample_gate": false,
+            "win_rate_wilson_95": [
+              0.07047549346981563,
+              0.45185448715169363
+            ],
+            "worst_net_r": -1.129741749750123
+          },
+          "32bps_primary_unverified": {
+            "acceptance_gate": {
+              "holm_significant": false,
+              "n_ge_100": false,
+              "pf_gt_1": false,
+              "positive_bootstrap_lower_ci": false,
+              "positive_mean_net_r": false
+            },
+            "accepted_in_split": false,
+            "ci_gate": false,
+            "expectancy_gate": false,
+            "holm": {
+              "holm_adjusted_p": 1.0,
+              "raw_p": null,
+              "significant": false
+            },
+            "max_drawdown_r_diagnostic": 4.844599878381889,
+            "mean_gross_r": -0.08555813031817328,
+            "mean_net_r": -0.16342418846527854,
+            "median_net_r": -0.27319523797526696,
+            "month_block_bootstrap": {
+              "ci_95": null,
+              "months": 12,
+              "p_one_sided": null,
+              "replicates": 5000,
+              "status": "INSUFFICIENT_EVIDENCE"
+            },
+            "net_losses": 12,
+            "net_win_rate": 0.2,
+            "net_wins": 3,
+            "pf_gate": false,
+            "profit_factor_net": 0.7005933325006602,
+            "resolved_n": 15,
+            "sample_gate": false,
+            "win_rate_wilson_95": [
+              0.07047549346981563,
+              0.45185448715169363
+            ],
+            "worst_net_r": -1.1383911997334646
+          },
+          "40bps": {
+            "ci_gate": false,
+            "expectancy_gate": false,
+            "max_drawdown_r_diagnostic": 4.988089296959933,
+            "mean_gross_r": -0.08555813031817328,
+            "mean_net_r": -0.18289070300205487,
+            "median_net_r": -0.29135148012748296,
+            "month_block_bootstrap": {
+              "ci_95": null,
+              "months": 12,
+              "p_one_sided": null,
+              "replicates": 5000,
+              "status": "INSUFFICIENT_EVIDENCE"
+            },
+            "net_losses": 12,
+            "net_win_rate": 0.2,
+            "net_wins": 3,
+            "pf_gate": false,
+            "profit_factor_net": 0.6739300001701847,
+            "resolved_n": 15,
+            "sample_gate": false,
+            "win_rate_wilson_95": [
+              0.07047549346981563,
+              0.45185448715169363
+            ],
+            "worst_net_r": -1.1729889996668306
+          },
+          "50bps": {
+            "ci_gate": false,
+            "expectancy_gate": false,
+            "max_drawdown_r_diagnostic": 5.167451070182487,
+            "mean_gross_r": -0.08555813031817328,
+            "mean_net_r": -0.20722384617302522,
+            "median_net_r": -0.314046782817753,
+            "month_block_bootstrap": {
+              "ci_95": null,
+              "months": 12,
+              "p_one_sided": null,
+              "replicates": 5000,
+              "status": "INSUFFICIENT_EVIDENCE"
+            },
+            "net_losses": 12,
+            "net_win_rate": 0.2,
+            "net_wins": 3,
+            "pf_gate": false,
+            "profit_factor_net": 0.6425498464958869,
+            "resolved_n": 15,
+            "sample_gate": false,
+            "win_rate_wilson_95": [
+              0.07047549346981563,
+              0.45185448715169363
+            ],
+            "worst_net_r": -1.2162362495835384
+          }
+        },
+        "run_completed": true
+      },
+      "BULL-VOLATILITY-01": {
+        "candidate_count": 12,
+        "event_order_verified": true,
+        "funnel": {
+          "CANDIDATES": 12,
+          "COMPRESSION_NOT_LOW": 877,
+          "NO_BREAKOUT": 20,
+          "OVERLAP_EXCLUDED": 2,
+          "QUOTE_VOLUME_NOT_CONFIRMED": 131,
+          "REGIME_OR_WARMUP": 5530,
+          "RESOLVED": 10,
+          "SIGNAL": 12
+        },
+        "ledger": {
+          "events": 6593,
+          "final_event_sha256": "f76768ea4702fa771c76432746e333315a514bcf6d2bae9143fbbbd58a6aa0c8",
+          "ledger_file_sha256": "d15f277a688a8c7abfc6a59beb92883615f48c3ff32c1961e469676cf5beefd0",
+          "path": "evidence/sde_wave02_v2_run_20261223/development_2021_2023__BULL-VOLATILITY-01__journal_v2.jsonl"
+        },
+        "ledger_verified": true,
+        "preregistration_sha256": "a151702852b157ee0887b9730d8d34eff64215bfa6625bd9e5e76e375bac801d",
+        "results": {
+          "20bps": {
+            "ci_gate": false,
+            "expectancy_gate": true,
+            "max_drawdown_r_diagnostic": 2.6900700122964936,
+            "mean_gross_r": 0.2549746090259491,
+            "mean_net_r": 0.21269809508362864,
+            "median_net_r": -0.46671956352774396,
+            "month_block_bootstrap": {
+              "ci_95": null,
+              "months": 8,
+              "p_one_sided": null,
+              "replicates": 5000,
+              "status": "INSUFFICIENT_EVIDENCE"
+            },
+            "net_losses": 6,
+            "net_win_rate": 0.4,
+            "net_wins": 4,
+            "pf_gate": true,
+            "profit_factor_net": 1.4924356047884886,
+            "resolved_n": 10,
+            "sample_gate": false,
+            "win_rate_wilson_95": [
+              0.16818032970623614,
+              0.6873262302663417
+            ],
+            "worst_net_r": -1.0361239480736464
+          },
+          "30bps": {
+            "ci_gate": false,
+            "expectancy_gate": true,
+            "max_drawdown_r_diagnostic": 2.7853071064051704,
+            "mean_gross_r": 0.2549746090259491,
+            "mean_net_r": 0.19155983811246838,
+            "median_net_r": -0.4898403856693536,
+            "month_block_bootstrap": {
+              "ci_95": null,
+              "months": 8,
+              "p_one_sided": null,
+              "replicates": 5000,
+              "status": "INSUFFICIENT_EVIDENCE"
+            },
+            "net_losses": 6,
+            "net_win_rate": 0.4,
+            "net_wins": 4,
+            "pf_gate": true,
+            "profit_factor_net": 1.430496802705795,
+            "resolved_n": 10,
+            "sample_gate": false,
+            "win_rate_wilson_95": [
+              0.16818032970623614,
+              0.6873262302663417
+            ],
+            "worst_net_r": -1.0541859221104695
+          },
+          "32bps_primary_unverified": {
+            "acceptance_gate": {
+              "holm_significant": false,
+              "n_ge_100": false,
+              "pf_gt_1": true,
+              "positive_bootstrap_lower_ci": false,
+              "positive_mean_net_r": true
+            },
+            "accepted_in_split": false,
+            "ci_gate": false,
+            "expectancy_gate": true,
+            "holm": {
+              "holm_adjusted_p": 1.0,
+              "raw_p": null,
+              "significant": false
+            },
+            "max_drawdown_r_diagnostic": 2.8043545252269064,
+            "mean_gross_r": 0.2549746090259491,
+            "mean_net_r": 0.18733218671823626,
+            "median_net_r": -0.49446455009767554,
+            "month_block_bootstrap": {
+              "ci_95": null,
+              "months": 8,
+              "p_one_sided": null,
+              "replicates": 5000,
+              "status": "INSUFFICIENT_EVIDENCE"
+            },
+            "net_losses": 6,
+            "net_win_rate": 0.4,
+            "net_wins": 4,
+            "pf_gate": true,
+            "profit_factor_net": 1.4185422360222784,
+            "resolved_n": 10,
+            "sample_gate": false,
+            "win_rate_wilson_95": [
+              0.16818032970623614,
+              0.6873262302663417
+            ],
+            "worst_net_r": -1.0577983169178342
+          },
+          "40bps": {
+            "ci_gate": false,
+            "expectancy_gate": true,
+            "max_drawdown_r_diagnostic": 2.8805442005138486,
+            "mean_gross_r": 0.2549746090259491,
+            "mean_net_r": 0.17042158114130804,
+            "median_net_r": -0.5129612078109632,
+            "month_block_bootstrap": {
+              "ci_95": null,
+              "months": 8,
+              "p_one_sided": null,
+              "replicates": 5000,
+              "status": "INSUFFICIENT_EVIDENCE"
+            },
+            "net_losses": 6,
+            "net_win_rate": 0.4,
+            "net_wins": 4,
+            "pf_gate": true,
+            "profit_factor_net": 1.3720857069901664,
+            "resolved_n": 10,
+            "sample_gate": false,
+            "win_rate_wilson_95": [
+              0.16818032970623614,
+              0.6873262302663417
+            ],
+            "worst_net_r": -1.0722478961472928
+          },
+          "50bps": {
+            "ci_gate": false,
+            "expectancy_gate": true,
+            "max_drawdown_r_diagnostic": 2.9757812946225255,
+            "mean_gross_r": 0.2549746090259491,
+            "mean_net_r": 0.14928332417014784,
+            "median_net_r": -0.5360820299525729,
+            "month_block_bootstrap": {
+              "ci_95": null,
+              "months": 8,
+              "p_one_sided": null,
+              "replicates": 5000,
+              "status": "INSUFFICIENT_EVIDENCE"
+            },
+            "net_losses": 6,
+            "net_win_rate": 0.4,
+            "net_wins": 4,
+            "pf_gate": true,
+            "profit_factor_net": 1.3169092832580238,
+            "resolved_n": 10,
+            "sample_gate": false,
+            "win_rate_wilson_95": [
+              0.16818032970623614,
+              0.6873262302663417
+            ],
+            "worst_net_r": -1.0903098701841158
+          }
+        },
+        "run_completed": true
+      },
+      "RANGE-VOLUME-PROFILE-01": {
+        "candidate_count": 83,
+        "event_order_verified": true,
+        "funnel": {
+          "CANDIDATES": 83,
+          "ENTRY_GAP_THROUGH_TARGET": 10,
+          "NO_VALUE_AREA_REENTRY": 1726,
+          "OVERLAP_EXCLUDED": 11,
+          "REGIME_OR_WARMUP": 4751,
+          "RESOLVED": 72,
+          "SIGNAL": 83
+        },
+        "ledger": {
+          "events": 6726,
+          "final_event_sha256": "12fa8f21726a6d2d0700696514601614a280e1e940d1d241099ba0bd3904cdc1",
+          "ledger_file_sha256": "22428fd358726d668f277d6cd254cc11aae0975895f057736203282076304c4a",
+          "path": "evidence/sde_wave02_v2_run_20261223/development_2021_2023__RANGE-VOLUME-PROFILE-01__journal_v2.jsonl"
+        },
+        "ledger_verified": true,
+        "preregistration_sha256": "497a378667aebeab437384ea5370075f898d35166123ade2a41b9109677ab9fc",
+        "results": {
+          "20bps": {
+            "ci_gate": false,
+            "expectancy_gate": false,
+            "max_drawdown_r_diagnostic": 13.010493889330654,
+            "mean_gross_r": 0.11899128677383596,
+            "mean_net_r": -0.03743393987967909,
+            "median_net_r": 0.08052935411637446,
+            "month_block_bootstrap": {
+              "ci_95": null,
+              "months": 29,
+              "p_one_sided": null,
+              "replicates": 5000,
+              "status": "INSUFFICIENT_EVIDENCE"
+            },
+            "net_losses": 35,
+            "net_win_rate": 0.5138888888888888,
+            "net_wins": 37,
+            "pf_gate": false,
+            "profit_factor_net": 0.9041904750075035,
+            "resolved_n": 72,
+            "sample_gate": false,
+            "win_rate_wilson_95": [
+              0.40069754605192803,
+              0.6256732547092813
+            ],
+            "worst_net_r": -1.6124552350433936
+          },
+          "30bps": {
+            "ci_gate": false,
+            "expectancy_gate": false,
+            "max_drawdown_r_diagnostic": 16.84321024100285,
+            "mean_gross_r": 0.11899128677383596,
+            "mean_net_r": -0.11564655320643662,
+            "median_net_r": 0.03780064396451792,
+            "month_block_bootstrap": {
+              "ci_95": null,
+              "months": 29,
+              "p_one_sided": null,
+              "replicates": 5000,
+              "status": "INSUFFICIENT_EVIDENCE"
+            },
+            "net_losses": 35,
+            "net_win_rate": 0.5138888888888888,
+            "net_wins": 37,
+            "pf_gate": false,
+            "profit_factor_net": 0.7356914649669479,
+            "resolved_n": 72,
+            "sample_gate": false,
+            "win_rate_wilson_95": [
+              0.40069754605192803,
+              0.6256732547092813
+            ],
+            "worst_net_r": -1.9186828525650905
+          },
+          "32bps_primary_unverified": {
+            "acceptance_gate": {
+              "holm_significant": false,
+              "n_ge_100": false,
+              "pf_gt_1": false,
+              "positive_bootstrap_lower_ci": false,
+              "positive_mean_net_r": false
+            },
+            "accepted_in_split": false,
+            "ci_gate": false,
+            "expectancy_gate": false,
+            "holm": {
+              "holm_adjusted_p": 1.0,
+              "raw_p": null,
+              "significant": false
+            },
+            "max_drawdown_r_diagnostic": 17.655772052680053,
+            "mean_gross_r": 0.11899128677383596,
+            "mean_net_r": -0.13128907587178812,
+            "median_net_r": 0.026628658914755094,
+            "month_block_bootstrap": {
+              "ci_95": null,
+              "months": 29,
+              "p_one_sided": null,
+              "replicates": 5000,
+              "status": "INSUFFICIENT_EVIDENCE"
+            },
+            "net_losses": 35,
+            "net_win_rate": 0.5138888888888888,
+            "net_wins": 37,
+            "pf_gate": false,
+            "profit_factor_net": 0.706229342931345,
+            "resolved_n": 72,
+            "sample_gate": false,
+            "win_rate_wilson_95": [
+              0.40069754605192803,
+              0.6256732547092813
+            ],
+            "worst_net_r": -1.97992837606943
+          },
+          "40bps": {
+            "ci_gate": false,
+            "expectancy_gate": false,
+            "max_drawdown_r_diagnostic": 20.906019299388866,
+            "mean_gross_r": 0.11899128677383596,
+            "mean_net_r": -0.19385916653319413,
+            "median_net_r": -0.018059281284296198,
+            "month_block_bootstrap": {
+              "ci_95": null,
+              "months": 29,
+              "p_one_sided": null,
+              "replicates": 5000,
+              "status": "INSUFFICIENT_EVIDENCE"
+            },
+            "net_losses": 37,
+            "net_win_rate": 0.4861111111111111,
+            "net_wins": 35,
+            "pf_gate": false,
+            "profit_factor_net": 0.6001890636985135,
+            "resolved_n": 72,
+            "sample_gate": false,
+            "win_rate_wilson_95": [
+              0.37432674529071863,
+              0.5993024539480719
+            ],
+            "worst_net_r": -2.224910470086787
+          },
+          "50bps": {
+            "ci_gate": false,
+            "expectancy_gate": false,
+            "max_drawdown_r_diagnostic": 24.96882835777487,
+            "mean_gross_r": 0.11899128677383596,
+            "mean_net_r": -0.2720717798599517,
+            "median_net_r": -0.0739192065331103,
+            "month_block_bootstrap": {
+              "ci_95": null,
+              "months": 29,
+              "p_one_sided": null,
+              "replicates": 5000,
+              "status": "INSUFFICIENT_EVIDENCE"
+            },
+            "net_losses": 38,
+            "net_win_rate": 0.4722222222222222,
+            "net_wins": 34,
+            "pf_gate": false,
+            "profit_factor_net": 0.4898852330847215,
+            "resolved_n": 72,
+            "sample_gate": false,
+            "win_rate_wilson_95": [
+              0.36126510337834705,
+              0.5859932950992339
+            ],
+            "worst_net_r": -2.531138087608484
+          }
+        },
+        "run_completed": true
+      }
+    },
+    "exploratory_2024": {
+      "BEAR-VOLATILITY-01": {
+        "candidate_count": 3,
+        "event_order_verified": true,
+        "funnel": {
+          "CANDIDATES": 3,
+          "COMPRESSION_NOT_LOW": 170,
+          "NO_BREAKDOWN": 1,
+          "QUOTE_VOLUME_NOT_CONFIRMED": 16,
+          "REGIME_OR_WARMUP": 2006,
+          "RESOLVED": 3,
+          "SIGNAL": 3
+        },
+        "ledger": {
+          "events": 2203,
+          "final_event_sha256": "5bea38f11564ee32f5d788541de32db0daf0503c2b8c1a99efd46f477ae5ba80",
+          "ledger_file_sha256": "3ac90c082c59522dc3bfcabb1a56e257425c7c9ba770822df99679b871842625",
+          "path": "evidence/sde_wave02_v2_run_20261223/exploratory_2024__BEAR-VOLATILITY-01__journal_v2.jsonl"
+        },
+        "ledger_verified": true,
+        "preregistration_sha256": "c934b7a9c39226490a76de571c3919d48b8f1fa27f509884369e7c6951f3bd6c",
+        "results": {
+          "20bps": {
+            "ci_gate": false,
+            "expectancy_gate": true,
+            "max_drawdown_r_diagnostic": 0,
+            "mean_gross_r": 1.0055240051094083,
+            "mean_net_r": 0.966000422533108,
+            "median_net_r": 0.5699537160406973,
+            "month_block_bootstrap": {
+              "ci_95": null,
+              "months": 3,
+              "p_one_sided": null,
+              "replicates": 5000,
+              "status": "INSUFFICIENT_EVIDENCE"
+            },
+            "net_losses": 0,
+            "net_win_rate": 1.0,
+            "net_wins": 3,
+            "pf_gate": true,
+            "profit_factor_net": "INF",
+            "resolved_n": 3,
+            "sample_gate": false,
+            "win_rate_wilson_95": [
+              0.4385029682449546,
+              1
+            ],
+            "worst_net_r": 0.3627785395082698
+          },
+          "30bps": {
+            "ci_gate": false,
+            "expectancy_gate": true,
+            "max_drawdown_r_diagnostic": 0,
+            "mean_gross_r": 1.0055240051094083,
+            "mean_net_r": 0.946238631244958,
+            "median_net_r": 0.5494402392525176,
+            "month_block_bootstrap": {
+              "ci_95": null,
+              "months": 3,
+              "p_one_sided": null,
+              "replicates": 5000,
+              "status": "INSUFFICIENT_EVIDENCE"
+            },
+            "net_losses": 0,
+            "net_win_rate": 1.0,
+            "net_wins": 3,
+            "pf_gate": true,
+            "profit_factor_net": "INF",
+            "resolved_n": 3,
+            "sample_gate": false,
+            "win_rate_wilson_95": [
+              0.4385029682449546,
+              1
+            ],
+            "worst_net_r": 0.34137213640682096
+          },
+          "32bps_primary_unverified": {
+            "acceptance_gate": {
+              "holm_significant": false,
+              "n_ge_100": false,
+              "pf_gt_1": true,
+              "positive_bootstrap_lower_ci": false,
+              "positive_mean_net_r": true
+            },
+            "accepted_in_split": false,
+            "ci_gate": false,
+            "expectancy_gate": true,
+            "holm": {
+              "holm_adjusted_p": 1.0,
+              "raw_p": null,
+              "significant": false
+            },
+            "max_drawdown_r_diagnostic": 0,
+            "mean_gross_r": 1.0055240051094083,
+            "mean_net_r": 0.942286272987328,
+            "median_net_r": 0.5453375438948816,
+            "month_block_bootstrap": {
+              "ci_95": null,
+              "months": 3,
+              "p_one_sided": null,
+              "replicates": 5000,
+              "status": "INSUFFICIENT_EVIDENCE"
+            },
+            "net_losses": 0,
+            "net_win_rate": 1.0,
+            "net_wins": 3,
+            "pf_gate": true,
+            "profit_factor_net": "INF",
+            "resolved_n": 3,
+            "sample_gate": false,
+            "win_rate_wilson_95": [
+              0.4385029682449546,
+              1
+            ],
+            "worst_net_r": 0.3370908557865312
+          },
+          "40bps": {
+            "ci_gate": false,
+            "expectancy_gate": true,
+            "max_drawdown_r_diagnostic": 0,
+            "mean_gross_r": 1.0055240051094083,
+            "mean_net_r": 0.926476839956808,
+            "median_net_r": 0.5289267624643377,
+            "month_block_bootstrap": {
+              "ci_95": null,
+              "months": 3,
+              "p_one_sided": null,
+              "replicates": 5000,
+              "status": "INSUFFICIENT_EVIDENCE"
+            },
+            "net_losses": 0,
+            "net_win_rate": 1.0,
+            "net_wins": 3,
+            "pf_gate": true,
+            "profit_factor_net": "INF",
+            "resolved_n": 3,
+            "sample_gate": false,
+            "win_rate_wilson_95": [
+              0.4385029682449546,
+              1
+            ],
+            "worst_net_r": 0.3199657333053721
+          },
+          "50bps": {
+            "ci_gate": false,
+            "expectancy_gate": true,
+            "max_drawdown_r_diagnostic": 0,
+            "mean_gross_r": 1.0055240051094083,
+            "mean_net_r": 0.9067150486686578,
+            "median_net_r": 0.5084132856761578,
+            "month_block_bootstrap": {
+              "ci_95": null,
+              "months": 3,
+              "p_one_sided": null,
+              "replicates": 5000,
+              "status": "INSUFFICIENT_EVIDENCE"
+            },
+            "net_losses": 0,
+            "net_win_rate": 1.0,
+            "net_wins": 3,
+            "pf_gate": true,
+            "profit_factor_net": "INF",
+            "resolved_n": 3,
+            "sample_gate": false,
+            "win_rate_wilson_95": [
+              0.4385029682449546,
+              1
+            ],
+            "worst_net_r": 0.2985593302039232
+          }
+        },
+        "run_completed": true
+      },
+      "BULL-VOLATILITY-01": {
+        "candidate_count": 6,
+        "event_order_verified": true,
+        "funnel": {
+          "CANDIDATES": 6,
+          "COMPRESSION_NOT_LOW": 393,
+          "NO_BREAKOUT": 20,
+          "OVERLAP_EXCLUDED": 1,
+          "QUOTE_VOLUME_NOT_CONFIRMED": 88,
+          "REGIME_OR_WARMUP": 1689,
+          "RESOLVED": 5,
+          "SIGNAL": 6
+        },
+        "ledger": {
+          "events": 2208,
+          "final_event_sha256": "a6218bc457444f15dea3e81f53116888922da6868dd86d76f77e2b7c8c1c2b87",
+          "ledger_file_sha256": "e93b59936798ea2065f87d83b469c42bd53b584c4b6bdc7cfba9d70452d215c1",
+          "path": "evidence/sde_wave02_v2_run_20261223/exploratory_2024__BULL-VOLATILITY-01__journal_v2.jsonl"
+        },
+        "ledger_verified": true,
+        "preregistration_sha256": "a151702852b157ee0887b9730d8d34eff64215bfa6625bd9e5e76e375bac801d",
+        "results": {
+          "20bps": {
+            "ci_gate": false,
+            "expectancy_gate": false,
+            "max_drawdown_r_diagnostic": 3.0506469267820204,
+            "mean_gross_r": -0.14361443440668875,
+            "mean_net_r": -0.22033836952949104,
+            "median_net_r": -1.0658745135941181,
+            "month_block_bootstrap": {
+              "ci_95": null,
+              "months": 4,
+              "p_one_sided": null,
+              "replicates": 5000,
+              "status": "INSUFFICIENT_EVIDENCE"
+            },
+            "net_losses": 3,
+            "net_win_rate": 0.4,
+            "net_wins": 2,
+            "pf_gate": false,
+            "profit_factor_net": 0.6644726563822944,
+            "resolved_n": 5,
+            "sample_gate": false,
+            "win_rate_wilson_95": [
+              0.11762077423264783,
+              0.769275718723987
+            ],
+            "worst_net_r": -1.1271658515134277
+          },
+          "30bps": {
+            "ci_gate": false,
+            "expectancy_gate": false,
+            "max_drawdown_r_diagnostic": 3.2169343041563083,
+            "mean_gross_r": -0.14361443440668875,
+            "mean_net_r": -0.25870033709089224,
+            "median_net_r": -1.098811770391177,
+            "month_block_bootstrap": {
+              "ci_95": null,
+              "months": 4,
+              "p_one_sided": null,
+              "replicates": 5000,
+              "status": "INSUFFICIENT_EVIDENCE"
+            },
+            "net_losses": 3,
+            "net_win_rate": 0.4,
+            "net_wins": 2,
+            "pf_gate": false,
+            "profit_factor_net": 0.6223568331145167,
+            "resolved_n": 5,
+            "sample_gate": false,
+            "win_rate_wilson_95": [
+              0.11762077423264783,
+              0.769275718723987
+            ],
+            "worst_net_r": -1.1907487772701415
+          },
+          "32bps_primary_unverified": {
+            "acceptance_gate": {
+              "holm_significant": false,
+              "n_ge_100": false,
+              "pf_gt_1": false,
+              "positive_bootstrap_lower_ci": false,
+              "positive_mean_net_r": false
+            },
+            "accepted_in_split": false,
+            "ci_gate": false,
+            "expectancy_gate": false,
+            "holm": {
+              "holm_adjusted_p": 1.0,
+              "raw_p": null,
+              "significant": false
+            },
+            "max_drawdown_r_diagnostic": 3.250191779631166,
+            "mean_gross_r": -0.14361443440668875,
+            "mean_net_r": -0.26637273060317235,
+            "median_net_r": -1.1053992217505886,
+            "month_block_bootstrap": {
+              "ci_95": null,
+              "months": 4,
+              "p_one_sided": null,
+              "replicates": 5000,
+              "status": "INSUFFICIENT_EVIDENCE"
+            },
+            "net_losses": 3,
+            "net_win_rate": 0.4,
+            "net_wins": 2,
+            "pf_gate": false,
+            "profit_factor_net": 0.6143484880324458,
+            "resolved_n": 5,
+            "sample_gate": false,
+            "win_rate_wilson_95": [
+              0.11762077423264783,
+              0.769275718723987
+            ],
+            "worst_net_r": -1.2034653624214844
+          },
+          "40bps": {
+            "ci_gate": false,
+            "expectancy_gate": false,
+            "max_drawdown_r_diagnostic": 3.383221681530596,
+            "mean_gross_r": -0.14361443440668875,
+            "mean_net_r": -0.29706230465229333,
+            "median_net_r": -1.131749027188236,
+            "month_block_bootstrap": {
+              "ci_95": null,
+              "months": 4,
+              "p_one_sided": null,
+              "replicates": 5000,
+              "status": "INSUFFICIENT_EVIDENCE"
+            },
+            "net_losses": 3,
+            "net_win_rate": 0.4,
+            "net_wins": 2,
+            "pf_gate": false,
+            "profit_factor_net": 0.5835879539178853,
+            "resolved_n": 5,
+            "sample_gate": false,
+            "win_rate_wilson_95": [
+              0.11762077423264783,
+              0.769275718723987
+            ],
+            "worst_net_r": -1.2543317030268553
+          },
+          "50bps": {
+            "ci_gate": false,
+            "expectancy_gate": false,
+            "max_drawdown_r_diagnostic": 3.549509058904885,
+            "mean_gross_r": -0.14361443440668875,
+            "mean_net_r": -0.33542427221369453,
+            "median_net_r": -1.164686283985295,
+            "month_block_bootstrap": {
+              "ci_95": null,
+              "months": 4,
+              "p_one_sided": null,
+              "replicates": 5000,
+              "status": "INSUFFICIENT_EVIDENCE"
+            },
+            "net_losses": 3,
+            "net_win_rate": 0.4,
+            "net_wins": 2,
+            "pf_gate": false,
+            "profit_factor_net": 0.547782293687744,
+            "resolved_n": 5,
+            "sample_gate": false,
+            "win_rate_wilson_95": [
+              0.11762077423264783,
+              0.769275718723987
+            ],
+            "worst_net_r": -1.3179146287835692
+          }
+        },
+        "run_completed": true
+      },
+      "RANGE-VOLUME-PROFILE-01": {
+        "candidate_count": 14,
+        "event_order_verified": true,
+        "funnel": {
+          "CANDIDATES": 14,
+          "ENTRY_GAP_THROUGH_TARGET": 1,
+          "NO_VALUE_AREA_REENTRY": 512,
+          "REGIME_OR_WARMUP": 1669,
+          "RESOLVED": 14,
+          "SIGNAL": 14
+        },
+        "ledger": {
+          "events": 2225,
+          "final_event_sha256": "6f8459193d0b8f6416141d218a08226ad1e8e07199c77849e4417ed82e8bebfc",
+          "ledger_file_sha256": "59e26ce16fc945e0ba00b137bce91bf565b4d1e6d81682f8cbf72c6a5eb2284a",
+          "path": "evidence/sde_wave02_v2_run_20261223/exploratory_2024__RANGE-VOLUME-PROFILE-01__journal_v2.jsonl"
+        },
+        "ledger_verified": true,
+        "preregistration_sha256": "497a378667aebeab437384ea5370075f898d35166123ade2a41b9109677ab9fc",
+        "results": {
+          "20bps": {
+            "ci_gate": false,
+            "expectancy_gate": false,
+            "max_drawdown_r_diagnostic": 6.9581952981738295,
+            "mean_gross_r": -0.08340214653885188,
+            "mean_net_r": -0.2280631132911298,
+            "median_net_r": 0.08722759386067436,
+            "month_block_bootstrap": {
+              "ci_95": null,
+              "months": 6,
+              "p_one_sided": null,
+              "replicates": 5000,
+              "status": "INSUFFICIENT_EVIDENCE"
+            },
+            "net_losses": 6,
+            "net_win_rate": 0.5714285714285714,
+            "net_wins": 8,
+            "pf_gate": false,
+            "profit_factor_net": 0.5561597075789441,
+            "resolved_n": 14,
+            "sample_gate": false,
+            "win_rate_wilson_95": [
+              0.3259064457965074,
+              0.7861920109552588
+            ],
+            "worst_net_r": -1.2877173718027335
+          },
+          "30bps": {
+            "ci_gate": false,
+            "expectancy_gate": false,
+            "max_drawdown_r_diagnostic": 7.635614227984792,
+            "mean_gross_r": -0.08340214653885188,
+            "mean_net_r": -0.3003935966672687,
+            "median_net_r": 0.04030205184999711,
+            "month_block_bootstrap": {
+              "ci_95": null,
+              "months": 6,
+              "p_one_sided": null,
+              "replicates": 5000,
+              "status": "INSUFFICIENT_EVIDENCE"
+            },
+            "net_losses": 6,
+            "net_win_rate": 0.5714285714285714,
+            "net_wins": 8,
+            "pf_gate": false,
+            "profit_factor_net": 0.4601849398923429,
+            "resolved_n": 14,
+            "sample_gate": false,
+            "win_rate_wilson_95": [
+              0.3259064457965074,
+              0.7861920109552588
+            ],
+            "worst_net_r": -1.4315760577041001
+          },
+          "32bps_primary_unverified": {
+            "acceptance_gate": {
+              "holm_significant": false,
+              "n_ge_100": false,
+              "pf_gt_1": false,
+              "positive_bootstrap_lower_ci": false,
+              "positive_mean_net_r": false
+            },
+            "accepted_in_split": false,
+            "ci_gate": false,
+            "expectancy_gate": false,
+            "holm": {
+              "holm_adjusted_p": 1.0,
+              "raw_p": null,
+              "significant": false
+            },
+            "max_drawdown_r_diagnostic": 7.771098013946984,
+            "mean_gross_r": -0.08340214653885188,
+            "mean_net_r": -0.3148596933424965,
+            "median_net_r": 0.03091694344786167,
+            "month_block_bootstrap": {
+              "ci_95": null,
+              "months": 6,
+              "p_one_sided": null,
+              "replicates": 5000,
+              "status": "INSUFFICIENT_EVIDENCE"
+            },
+            "net_losses": 6,
+            "net_win_rate": 0.5714285714285714,
+            "net_wins": 8,
+            "pf_gate": false,
+            "profit_factor_net": 0.4427281068033694,
+            "resolved_n": 14,
+            "sample_gate": false,
+            "win_rate_wilson_95": [
+              0.3259064457965074,
+              0.7861920109552588
+            ],
+            "worst_net_r": -1.4603477948843737
+          },
+          "40bps": {
+            "ci_gate": false,
+            "expectancy_gate": false,
+            "max_drawdown_r_diagnostic": 8.313033157795754,
+            "mean_gross_r": -0.08340214653885188,
+            "mean_net_r": -0.3727240800434077,
+            "median_net_r": -0.006623490160680145,
+            "month_block_bootstrap": {
+              "ci_95": null,
+              "months": 6,
+              "p_one_sided": null,
+              "replicates": 5000,
+              "status": "INSUFFICIENT_EVIDENCE"
+            },
+            "net_losses": 7,
+            "net_win_rate": 0.5,
+            "net_wins": 7,
+            "pf_gate": false,
+            "profit_factor_net": 0.37954264464425747,
+            "resolved_n": 14,
+            "sample_gate": false,
+            "win_rate_wilson_95": [
+              0.26799202452413634,
+              0.7320079754758637
+            ],
+            "worst_net_r": -1.5754347436054672
+          },
+          "50bps": {
+            "ci_gate": false,
+            "expectancy_gate": false,
+            "max_drawdown_r_diagnostic": 9.040893862569359,
+            "mean_gross_r": -0.08340214653885188,
+            "mean_net_r": -0.44505456341954663,
+            "median_net_r": -0.05354903217135738,
+            "month_block_bootstrap": {
+              "ci_95": null,
+              "months": 6,
+              "p_one_sided": null,
+              "replicates": 5000,
+              "status": "INSUFFICIENT_EVIDENCE"
+            },
+            "net_losses": 10,
+            "net_win_rate": 0.2857142857142857,
+            "net_wins": 4,
+            "pf_gate": false,
+            "profit_factor_net": 0.3151162913305272,
+            "resolved_n": 14,
+            "sample_gate": false,
+            "win_rate_wilson_95": [
+              0.11721378644576919,
+              0.5464908432989318
+            ],
+            "worst_net_r": -1.7192934295068338
+          }
+        },
+        "run_completed": true
+      }
+    }
+  },
+  "strategy_acceptance": {
+    "BEAR-VOLATILITY-01": "NOT_ACCEPTED",
+    "BULL-VOLATILITY-01": "NOT_ACCEPTED",
+    "RANGE-VOLUME-PROFILE-01": "NOT_ACCEPTED"
+  }
+}

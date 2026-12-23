@@ -195,11 +195,43 @@ def holm(pmap):
  for i,(k,p) in enumerate(arr):
   running=max(running,min(1.0,(m-i)*p)); out[k]={"raw_p":pmap[k],"holm_adjusted_p":running,"significant":pmap[k] is not None and running<=.05}
  return out
+def run_sequence_metadata(hid,split):
+ regimes=list(HYP.keys()); split_order=["development_2021_2023","exploratory_2024"]
+ if hid not in regimes or split not in split_order: raise ValueError("UNKNOWN_RUN_SEQUENCE_MEMBER")
+ regime_rank=regimes.index(hid)+1; split_rank=split_order.index(split)+1
+ return {"regime_execution_order":regimes,"regime_execution_rank":regime_rank,
+  "split_execution_order":split_order,"split_execution_rank":split_rank,
+  "global_run_sequence":(regime_rank-1)*len(split_order)+split_rank}
+def event_order_timestamp(ev):
+ et=ev.get("event_type")
+ if et in ("SIGNAL","NO_TRADE","REJECTED"): return int(ev["signal_time"])
+ if et=="ENTRY": return int(ev["candidate_record"]["entry_timestamp"])
+ if et in ("RESOLVED","CENSORED"): return int(ev["outcome"]["exit_timestamp"])
+ if et=="OVERLAP_EXCLUDED": return int(ev["candidate_record"]["entry_timestamp"])
+ raise ValueError(f"UNSUPPORTED_OR_TERMINAL_EVENT_IN_MARKET_SEQUENCE:{et}")
+EVENT_ORDER={"SIGNAL":0,"NO_TRADE":0,"REJECTED":0,"ENTRY":1,"OVERLAP_EXCLUDED":2,"RESOLVED":3,"CENSORED":3}
+def order_events(events):
+ indexed=list(enumerate(events))
+ indexed.sort(key=lambda pair:(event_order_timestamp(pair[1]),
+  EVENT_ORDER[pair[1]["event_type"]],str(pair[1].get("candidate_event_id","")),pair[0]))
+ ordered=[ev for _,ev in indexed]
+ times=[event_order_timestamp(ev) for ev in ordered]
+ if any(b<a for a,b in zip(times,times[1:])): raise RuntimeError("EVENT_ORDER_NOT_MONOTONIC")
+ return ordered
+def verify_event_order(events):
+ market=[e for e in events if e.get("event_type")!="RUN_COMPLETED"]
+ terminal=[i for i,e in enumerate(events) if e.get("event_type")=="RUN_COMPLETED"]
+ if len(terminal)!=1 or terminal[0]!=len(events)-1: return False
+ try: ordered=order_events(market)
+ except (KeyError,TypeError,ValueError): return False
+ signature=lambda es:[(e.get("event_type"),e.get("candidate_event_id"),event_order_timestamp(e)) for e in es]
+ return signature(market)==signature(ordered)
 def chain_write(path, events):
  prev="0"*64
  with path.open("x") as f:
   for ev in events:
    row={**ev,"previous_event_sha256":prev}
+   if row.get("event_type")=="RUN_COMPLETED": row["completed_market_event_sha256"]=prev
    material=json.dumps(row,sort_keys=True,separators=(",",":"),allow_nan=False).encode()
    h=digest(material); row["event_sha256"]=h
    f.write(json.dumps(row,sort_keys=True,separators=(",",":"),allow_nan=False)+"\n")
@@ -235,11 +267,11 @@ def main():
   "rows_2021_2024":len(rows),"rows_2025_read":False,"regime_counts":dict(regime_counts),
   "costs_unverified":True,"splits":{},"authority":AUTH}
  prereg_hash={hid:sha_file(ROOT/path) for hid,(_,_,_,path) in HYP.items()}
- for split,(start,end) in splits.items():
-  si=next(i for i,r in enumerate(rows) if ts(r)>=start)
-  ei=next((i for i,r in enumerate(rows) if ts(r)>=end),len(rows))
-  # candidates and per-candle decisions; all event rows kept until chain writer
-  for hid,(regime,_,horizon,_) in HYP.items():
+ for hid,(regime,_,horizon,_) in HYP.items():
+  for split,(start,end) in splits.items():
+   si=next(i for i,r in enumerate(rows) if ts(r)>=start)
+   ei=next((i for i,r in enumerate(rows) if ts(r)>=end),len(rows))
+   # candidates and per-candle decisions; all event rows kept until chain writer
    cand=[]; decision_events=[]; funnel=Counter()
    for t in range(si,ei):
     label=labels[t].label
@@ -311,13 +343,24 @@ def main():
      "preregistration_sha256":prereg_hash[hid],"evaluator_sha256":EVALUATOR_SHA,
      "data_manifest_sha256":MANIFEST_SHA,"regime_policy_sha256":POLICY_SHA,**AUTH})
     funnel[event_type]+=1
-   all_events=decision_events+outcome_events
+   market_events=order_events(decision_events+outcome_events)
+   completed_at=datetime.now(timezone.utc).isoformat()
+   completion_event={"schema":"hes.sde_wave02_event.v2","event_type":"RUN_COMPLETED",
+    "hypothesis_id":hid,"split":split,"run_status":"COMPLETED",
+    "completed_at_utc":completed_at,"completed_market_event_count":len(market_events),
+    "market_event_type_counts":dict(Counter(e["event_type"] for e in market_events)),
+    "final_market_event_time":max((event_order_timestamp(e) for e in market_events),default=None),
+    "rows_2025_read":False,**run_sequence_metadata(hid,split),**AUTH}
+   all_events=market_events+[completion_event]
+   if not verify_event_order(all_events): raise RuntimeError("EVENT_ORDER_OR_RUN_COMPLETION_INVALID")
    ledger=out/f"{split}__{hid}__journal_v2.jsonl"
    chain=chain_write(ledger,all_events); verified_n,verified_hash=verify_chain(ledger)
    summary={"candidate_count":len(cand),"funnel":dict(funnel),"results":per_cost,
     "ledger":chain,"ledger_verified":verified_n==chain["events"] and verified_hash==chain["final_event_sha256"],
+    "event_order_verified":verify_event_order(all_events),"run_completed":all_events[-1]["event_type"]=="RUN_COMPLETED",
     "preregistration_sha256":prereg_hash[hid]}
    results["splits"].setdefault(split,{})[hid]=summary
+ for split in splits:
   # Holm correction across all three predeclared hypotheses for primary cost
   pmap={hid:results["splits"][split][hid]["results"]["32bps_primary_unverified"]["month_block_bootstrap"]["p_one_sided"] for hid in HYP}
   adj=holm(pmap)
@@ -343,6 +386,6 @@ def main():
  print(json.dumps({"result_file":str(out_json),"regime_counts":dict(regime_counts),
   "rows":len(rows),"splits":{s:{h:{"candidates":x["candidate_count"],
   "primary":x["results"]["32bps_primary_unverified"],"ledger_events":x["ledger"]["events"],
-  "ledger_verified":x["ledger_verified"]} for h,x in v.items()} for s,v in results["splits"].items()},
+  "ledger_verified":x["ledger_verified"],"event_order_verified":x["event_order_verified"],"run_completed":x["run_completed"]} for h,x in v.items()} for s,v in results["splits"].items()},
   "strategy_acceptance":results["strategy_acceptance"],"rows_2025_read":False},indent=2,allow_nan=False))
 if __name__=="__main__": main()
