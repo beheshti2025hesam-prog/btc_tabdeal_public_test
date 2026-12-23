@@ -129,6 +129,7 @@ def test_candidate_lifecycle_links_signal_entry_resolution_and_overlap(tmp_path)
         "missing_proposal_id_count_legacy": 0,
         "duplicate_proposal_id_count": 0,
         "malformed_proposal_id_count": 0,
+        "invalid_proposal_identity_schema_count": 0,
     }
     assert lifecycle["signal_without_disposition"] == []
     assert lifecycle["entry_without_resolution"] == []
