@@ -1,6 +1,6 @@
 # HES Android Background Update Contract v1
 
-Status: implementation required; this document is an acceptance contract, not evidence that updates are implemented.
+Status: implementation in progress; native startup-check, verified-download, and explicit Android installer handoff are implemented. Production update-channel acceptance remains blocked by intentionally empty trust anchors and outstanding release/device gates.
 
 ## Goal
 
@@ -9,7 +9,7 @@ The Android ARM64 client must discover and download approved HES APK updates in 
 ## Platform decision
 
 - Do not use `tauri-plugin-updater` for Android. The official Tauri updater plugin does not support Android installation.
-- Use an Android-native background download mechanism (prefer Android DownloadManager or WorkManager, selected after a small device-tested spike).
+- Use Android `DownloadManager` for APK transfer and Android `PackageInstaller` for the user-confirmed install handoff. Independent periodic scheduling remains a separate unfinished requirement.
 - Use Android's package installer intent for the final install step. Do not claim or attempt silent self-installation on ordinary unmanaged devices.
 - Desktop updater behavior, if added later, must be independently configured and must not be presented as Android support.
 
@@ -48,7 +48,7 @@ The Android ARM64 client must discover and download approved HES APK updates in 
 
 ## Existing HES boundaries
 
-- PR #663 remains open and Draft; no merge.
+- PR #742 remains open and Draft; no merge.
 - Preserve the current dashboard appearance and all existing client security boundaries.
 - Do not change VPS services, Tailscale Serve/Funnel state, gateway deployment, trading processes, order routes, Risk Gate, or live trading.
 - A successful CI build is not equivalent to real-device acceptance.
@@ -71,16 +71,29 @@ The `hes-updater` configuration currently contains empty values for `releaseHost
 
 The local bootstrap now checks the pinned release manifest on Android startup before auto-connecting; it pauses auto-navigation when a verified APK is ready and presents an explicit Install action. The app depends on the standalone plugin crate, so updater logic and its permissions are not embedded into the client shell. Manifest retrieval uses the fixed path `/android/stable/manifest.json`, HTTPS only, no redirects, bounded timeouts, and a 256 KiB response limit. The current native download is resumed/status-checked on later launches.
 
-Still incomplete: periodic scheduled checks independent of app launch, production release publishing, permanent signing-key setup, CI/device test evidence, and a real-device upgrade test. The three trust anchors remain intentionally empty, so the update channel is disabled until owner-controlled release infrastructure and keys are provisioned. Do not describe the updater as production-ready. Next gates: complete CI build/test, provision the owner-controlled public trust anchors, then test upgrade/cancel/failure/data-preservation on a physical ARM64 device. No merge, VPS deployment, or trading/order changes are part of this work.
+Still incomplete: periodic scheduled checks independent of app launch, production release publishing, and permanent signing-key setup. The three trust anchors remain intentionally empty, so the update channel is disabled until owner-controlled release infrastructure and keys are provisioned. The 2026-12-23 CI run passed the Android, Rust, macOS, and Windows jobs. The owner reports testing the app on a personal physical Android phone; the exact device/build identity and individual test cases/results have not yet been recorded, so this is preliminary device-test evidence and does not close the full acceptance matrix. Next gates: capture the exact tested APK identity and device results, resolve/verify the live chart-loading issue, implement independent periodic scheduling with tests, and provision owner-controlled release trust anchors. No merge, VPS deployment, production release, or trading/order changes are part of this work.
 
 ## Ed25519 manifest-authentication implementation boundary
 
-The Rust client now has a pure verification primitive for a `SignedUpdateManifest` envelope:
+The Rust client has a pure verification primitive for a `SignedUpdateManifest` envelope:
 - `manifest` contains the typed update metadata.
 - `signature_hex` is an Ed25519 signature encoded as 128 hexadecimal characters.
 - The signature covers the deterministic `serde_json` serialization of the typed `UpdateManifest` struct (field order is the Rust struct declaration order).
 - Verification uses a 32-byte public key supplied by the caller; the key must be pinned in reviewed application configuration and must never be accepted from the downloaded envelope.
-- The Rust envelope keeps its manifest and signature fields private. Its `verify(trusted_public_key)` method returns the typed manifest only after strict signature verification succeeds; callers cannot extract the metadata through the public API first.
-- The signed metadata must be verified before validating or acting on its version, URL, or SHA-256 fields.
+- The Rust envelope keeps its manifest and signature fields private. Its `verify(trusted_public_key)` method returns the typed manifest only after strict signature verification succeeds.
+- The current Android check path fetches the manifest envelope through the native Kotlin HTTPS command, then verifies it in Rust before acting on version, URL, or digest fields.
 
-This is a tested cryptographic primitive, not yet a complete update channel. The production public key and release origin are intentionally unset pending owner-controlled key generation and release infrastructure. No private key belongs in Git, CI logs, or APK contents. The Android app does not yet fetch this envelope, schedule downloads, verify the installed APK signing certificate, or hand off installation to Android.
+## Implementation status clarification — 2026-12-23
+
+This section supersedes any older wording in this document that says the Android app does not yet fetch the manifest, verify the APK signer, or hand off installation. Those statements are stale relative to the implementation checkpoint above.
+
+Verified from the current source:
+- Android startup invokes the Rust `check_for_update` command.
+- Kotlin fetches the fixed HTTPS manifest path with redirects disabled and bounded time/size limits.
+- Rust verifies the Ed25519 signature and validates package, ABI, version, HTTPS host, and release metadata before passing a download request to Kotlin.
+- Kotlin uses Android `DownloadManager`, persists download state, and re-checks completed APK digest, package identity, version, ARM64 contents, and signing-certificate fingerprint.
+- The explicit Install action re-verifies the APK and opens Android `PackageInstaller`; Android retains final user confirmation.
+- The five-second JavaScript timer only polls the status of an active download while the bootstrap UI is open. It is not a periodic update scheduler independent of app launch.
+- The release host, Ed25519 public key, and trusted release signer are intentionally unconfigured. Therefore the production update channel correctly fails closed.
+
+The current CI workflow builds an ARM64 Debug APK and runs Rust/unit and source-level checks; it does not run Android emulator integration tests or produce a production-signed Release APK. CI success and the owner's preliminary phone test must not be represented as full release acceptance.
