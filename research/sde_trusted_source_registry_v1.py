@@ -79,16 +79,12 @@ def canonicalize_source_url(value: object) -> tuple[str, str, str]:
     if port not in (None, 443) or parts.fragment:
         raise ValueError("SDE_SOURCE_URL_PORT_OR_FRAGMENT_INVALID")
     path = parts.path or "/"
+    if re.search(r"%(?:2f|5c)", path, flags=re.IGNORECASE):
+        raise ValueError("SDE_SOURCE_URL_PATH_INVALID")
     decoded_path = unquote(path)
     if "\\" in decoded_path or any(segment in {".", ".."} for segment in decoded_path.split("/")):
         raise ValueError("SDE_SOURCE_URL_PATH_INVALID")
-    normalized_path = quote(decoded_path, safe="/%:@!    path = parts.path or "/"
-    if "\\" in path or any(segment in {".", ".."} for segment in path.split("/")):
-        raise ValueError("SDE_SOURCE_URL_PATH_INVALID")
-    normalized_path = quote(path, safe="/%:@!$&'()*+,;=-._~")
-    query = urlencode(sorted(parse_qsl(parts.query, keep_blank_values=True)), doseq=True)'()*+,;=-._~")
-    if re.search(r"%(?:2f|5c)", path, flags=re.IGNORECASE):
-        raise ValueError("SDE_SOURCE_URL_PATH_INVALID")
+    normalized_path = quote(decoded_path, safe="/%:@!$&'()*+,;=-._~")
     query_pairs = parse_qsl(parts.query, keep_blank_values=True)
     lowered_keys = [key.lower() for key, _ in query_pairs]
     if len(lowered_keys) != len(set(lowered_keys)):
@@ -98,7 +94,6 @@ def canonicalize_source_url(value: object) -> tuple[str, str, str]:
     query = urlencode(sorted(query_pairs), doseq=True)
     canonical = urlunsplit(("https", host, normalized_path, query, ""))
     return canonical, host, path
-
 
 def validate_external_source_item(
     registry: Mapping[str, Mapping[str, object]],
