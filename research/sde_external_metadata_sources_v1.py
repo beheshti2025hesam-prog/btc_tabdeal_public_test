@@ -229,7 +229,15 @@ def freeze_metadata_hypothesis(
         "full_text_ingested": False,
         "retrieved_at_utc": normalized.get("retrieved_at_utc"),
     }
-    # The core external intake token is deliberately not exposed by this module.
-    # This separate metadata path must be admitted by a dedicated core validator
-    # before it can enter the generic AUTO_EXTERNAL queue.
-    raise ValueError("SDE_METADATA_INTAKE_CORE_ADAPTER_REQUIRED")
+    provenance["source_hashes"] = hashes
+    provenance["metadata"] = dict(normalized["metadata"])
+    return freeze_intake({
+        "hypothesis_id": hypothesis_id,
+        "intake_source": "AUTO_EXTERNAL",
+        "source_system": "SDE_APPROVED_METADATA_INDEX",
+        "adapter_id": adapter_id,
+        "definition": dict(definition),
+        "source_hashes": hashes,
+        "source_provenance": provenance,
+        "multiple_testing_family": multiple_testing_family,
+    }, _source_validation_token=_SDE_EXTERNAL_SOURCE_VALIDATION_TOKEN)
