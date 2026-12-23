@@ -277,6 +277,7 @@ def summarize_persisted_sde_research_memory(data_root: str | Path) -> dict[str, 
         rows = read_jsonl_records(memory_path)
 
     sde_rows = [row for row in rows if row.get("research_origin") == "SDE_WAVE_02"]
+    shared_rows = [row for row in rows if row.get("research_origin") == "SDE_SHARED_REPLAY"]
     split_counts: dict[str, int] = {}
     hypothesis_counts: dict[str, int] = {}
     for index, row in enumerate(sde_rows, 1):
@@ -311,9 +312,28 @@ def summarize_persisted_sde_research_memory(data_root: str | Path) -> dict[str, 
         hypothesis_counts[hypothesis] = hypothesis_counts.get(hypothesis, 0) + 1
 
     return {
+    shared_run_ids: set[str] = set()
+    for index, row in enumerate(shared_rows, 1):
+        if row.get("schema") != "hes_blackbox_experience_event_v1" or row.get("experience_type") != "FAMILY_RESEARCH":
+            raise ValueError(f"SDE_SHARED_MEMORY_SCHEMA_INVALID:{index}")
+        if any(row.get(key) is not False for key in ("training_eligible", "matured", "provenance_complete", "costs_verified", "counterfactual")):
+            raise ValueError(f"SDE_SHARED_MEMORY_ELIGIBILITY_ESCALATION:{index}")
+        if row.get("net_r") is not None or row.get("outcome_class") is not None:
+            raise ValueError(f"SDE_SHARED_MEMORY_OUTCOME_LABEL_FORBIDDEN:{index}")
+        for key in ("research_event_sha256", "research_data_manifest_sha256", "research_report_sha256", "source_sha256"):
+            value = row.get(key)
+            if not isinstance(value, str) or len(value) != 64 or any(c not in "0123456789abcdef" for c in value):
+                raise ValueError(f"SDE_SHARED_MEMORY_PROVENANCE_INVALID:{index}:{key}")
+        if not row.get("research_run_id") or not row.get("research_hypothesis_id") or not row.get("research_split"):
+            raise ValueError(f"SDE_SHARED_MEMORY_IDENTITY_INVALID:{index}")
+        shared_run_ids.add(row["research_run_id"])
+
         "schema": "hes.sde_blackbox_persisted_memory_audit_v1",
-        "status": "VERIFIED_RESEARCH_ONLY" if sde_rows else "NO_SDE_RESEARCH_EXPERIENCES",
-        "events": len(sde_rows),
+        "status": "VERIFIED_RESEARCH_ONLY" if (sde_rows or shared_rows) else "NO_SDE_RESEARCH_EXPERIENCES",
+        "events": len(sde_rows) + len(shared_rows),
+        "wave02_events": len(sde_rows),
+        "shared_replay_events": len(shared_rows),
+        "shared_replay_runs": len(shared_run_ids),
         "split_counts": split_counts,
         "hypothesis_counts": hypothesis_counts,
         "training_eligible": 0,
@@ -449,7 +469,7 @@ def preview_sde_replay_experiences(
         counts[event_type] = counts.get(event_type, 0) + 1
     return experiences, {
         "schema": "hes.sde_blackbox_replay_preview_v1",
-        "status": "VERIFIED_RESEARCH_ONLY",
+        "status": "VERIFIED_RESEARCH_ONLY" if (sde_rows or shared_rows) else "NO_SDE_RESEARCH_EXPERIENCES",
         "run_id": report["run_id"],
         "hypothesis_id": report["hypothesis_id"],
         "hypothesis_sha256": report["hypothesis_sha256"],
