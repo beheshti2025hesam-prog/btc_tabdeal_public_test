@@ -237,16 +237,31 @@ def test_temp_archive_and_recovery_evidence_are_kept(tmp_path):
         shutil.rmtree(recovery_dir)
 
 
-def test_exact_remote_browser_runtime_assets_are_platform_temp_not_unclassified():
+def test_exact_remote_browser_runtime_assets_require_verified_hes_remote_owner(monkeypatch):
+    from types import SimpleNamespace
+    from scripts.ops import hes_data_lifecycle_audit_v1 as audit
+
+    original = audit.pwd.getpwuid
+    monkeypatch.setattr(
+        audit.pwd, "getpwuid",
+        lambda uid: SimpleNamespace(pw_name="hes-remote") if int(uid) == 1000 else original(uid),
+    )
     names = (
         "chromium", "libGLESv2.so", "libvk_swiftshader.so", "libvulkan.so.1",
         "fonts", "locales", "vk_swiftshader_icd.json", "libEGL.so",
     )
     for name in names:
-        assert _ownership_scope(
-            Path("/tmp") / name, owner_uid=1001, project_owner_uid=999
+        assert audit._ownership_scope(
+            Path("/tmp") / name, owner_uid=1000, project_owner_uid=999
         ) == "PLATFORM_TEMP"
-    # Similar-looking but unknown names remain fail-closed.
-    assert _ownership_scope(
-        Path("/tmp/chromium-extra"), owner_uid=1001, project_owner_uid=999
+        # Same-name files owned by HES or root stay inside the HES footprint.
+        assert audit._ownership_scope(
+            Path("/tmp") / name, owner_uid=999, project_owner_uid=999
+        ) == "HES_TEMP"
+        assert audit._ownership_scope(
+            Path("/tmp") / name, owner_uid=0, project_owner_uid=999
+        ) == "HES_TEMP"
+    # Similar-looking unknown names remain fail-closed.
+    assert audit._ownership_scope(
+        Path("/tmp/chromium-extra"), owner_uid=1000, project_owner_uid=999
     ) == "UNCLASSIFIED_TEMP"
