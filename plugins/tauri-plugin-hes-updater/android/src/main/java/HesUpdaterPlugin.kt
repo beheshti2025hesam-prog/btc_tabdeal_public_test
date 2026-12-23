@@ -136,7 +136,7 @@ class HesUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
                     output.toString()
                 }
                 JSONObject(rawManifest)
-                invoke.resolve(JSONObject().put("signedManifestJson", rawManifest))
+                invoke.resolve(JSObject().put("signedManifestJson", rawManifest))
             } catch (error: Exception) {
                 invoke.reject(error.message ?: "Could not fetch the signed HES release manifest.")
             } finally {
