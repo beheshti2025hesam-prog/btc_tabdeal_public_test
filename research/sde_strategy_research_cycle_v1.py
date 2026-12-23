@@ -192,13 +192,13 @@ def ingest_discovered_hypotheses(queue: HashChainQueue, discoveries: Sequence[Ma
         raise ValueError("SDE_DISCOVERY_INTAKE_SOURCE_INVALID")
     if not discoveries:
         return []
-    accepted = []
+    frozen_batch = []
     for item in discoveries:
         definition = item.get("definition", item.get("feature_definition"))
         hid = item.get("hypothesis_id")
         if not isinstance(definition, Mapping) or not isinstance(hid, str) or not hid:
             raise ValueError("SDE_DISCOVERY_RECORD_INCOMPLETE")
-        frozen = freeze_intake({
+        frozen_batch.append(freeze_intake({
             "hypothesis_id": hid,
             "hypothesis_version": str(item.get("hypothesis_version", "1")),
             "intake_source": intake_source,
@@ -208,6 +208,6 @@ def ingest_discovered_hypotheses(queue: HashChainQueue, discoveries: Sequence[Ma
             "source_hashes": source_hashes,
             "parent_hypothesis_sha256": item.get("parent_hypothesis_sha256"),
             "multiple_testing_family": multiple_testing_family,
-        })
-        accepted.append(enqueue_hypothesis(queue, frozen))
-    return accepted
+        }))
+    # Validate the whole batch before the first append to avoid partial ingestion.
+    return [enqueue_hypothesis(queue, frozen) for frozen in frozen_batch]
