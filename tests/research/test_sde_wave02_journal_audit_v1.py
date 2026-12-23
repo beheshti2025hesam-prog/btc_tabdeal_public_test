@@ -19,8 +19,8 @@ def test_independent_audit_accepts_valid_completed_hash_chain(tmp_path):
     import research.sde_wave02_evaluator_v2 as runner
     runner.chain_write(path, events)
     result = audit.audit_ledger(path)
-    assert result["run_completed"] is True
-    assert result["chronology_verified"] is True
+    assert result["checks"]["run_completed"] is True
+    assert result["checks"]["chronology_verified"] is True
     assert result["market_events"] == 1
 
 def test_independent_audit_rejects_missing_run_completed(tmp_path):
