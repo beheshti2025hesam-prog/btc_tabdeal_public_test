@@ -97,7 +97,12 @@ jobs:
             elif grep -Eqi 'not a valid|keystore format|DerInputStream|toDerInputStream' "$RUNNER_TEMP/hes-android-keytool.err"; then
               echo "::error::Decoded file is not a readable PKCS12 keystore. Check the original keystore file and its Base64 encoding."
             else
-              echo "::error::PKCS12 inspection failed for an unclassified reason. The diagnostic log is retained only in the ephemeral runner."
+              echo "::error::PKCS12 inspection failed; emitting sanitized keytool diagnostics (no secret values are printed)."
+              if [[ -s "$RUNNER_TEMP/hes-android-keytool.err" ]]; then
+                sed -E 's#(/[^ ]+)+#<path>#g; s#(password|passphrase)[=:][^ ]+#\\1=<redacted>#Ig' "$RUNNER_TEMP/hes-android-keytool.err" | tail -n 12
+              else
+                echo "keytool returned no diagnostic text."
+              fi
             fi
             exit 1
           fi
