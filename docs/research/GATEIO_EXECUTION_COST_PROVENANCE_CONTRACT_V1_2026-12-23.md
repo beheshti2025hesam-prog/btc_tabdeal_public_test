@@ -160,7 +160,7 @@ The public book collector must be product-specific. These endpoints are unauthen
 
 - Endpoint: `GET https://api.gateio.ws/api/v4/futures/usdt/order_book`
 - Exact query: `contract=BTC_USDT`, fixed `limit`, `with_id=true`.
-- Official schema: `bids` and `asks` contain objects with `p` (price) and `s` (size); `current` and `update` are Unix seconds with fractional precision. `current` is response-data generation time; `update` is the last book-change time.
+- Official schema: `bids` and `asks` contain objects with `p` (price) and `s` (size); `current` and `update` are `number(double)` fields. The official examples encode them as Unix seconds with fractional precision, and the live Gate.io payload captured for this checkpoint is consistent with seconds. `current` is response-data generation time; `update` is the last book-change time. Preserve the raw values and verify clock lag on every sample rather than silently assuming the unit.
 - Preserve the original decimal timestamp values; do not round them to integer seconds.
 
 The Spot and Futures payloads are different schemas and timestamp units. A parser must be selected by the explicit product field and reject a payload from the other product. Do not infer product from a symbol alone.
