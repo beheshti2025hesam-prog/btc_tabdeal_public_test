@@ -1,7 +1,7 @@
 # Master Checkpoint Addendum — SDE Strategy Research & Evolution
 **Recorded:** 2026-12-23  
 **PR:** #750 — Draft/Open/Unmerged  
-**Head:** `e9626fed394dcdfa98880d2c07d86cdd00f5d094` (latest docs/code head at checkpoint update)  
+**Code head:** `9e15b3ddcec1cd199dd81a952be81219d7728e8b` (SDE storage safeguards)  
 **Base:** shared historical replay PR #739 (Draft/Open/Unmerged)  
 **Authority:** isolated research implementation only; no merge, deploy, promotion, Paper/Live activation or orders.
 
