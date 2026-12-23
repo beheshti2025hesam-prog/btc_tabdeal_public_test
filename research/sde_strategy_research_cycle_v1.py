@@ -160,3 +160,25 @@ def blackbox_research_packet(hypothesis: Mapping[str, Any], report: Mapping[str,
       "evidence_class":"FAMILY_RESEARCH","evidence":dict(evidence or {}),
       "blackbox_consumption_mode":"RESEARCH_REFERENCE_ONLY",**RESEARCH_AUTHORITY}
     packet["packet_sha256"] = canonical_sha256(packet); return packet
+
+
+def build_shared_replay_hypothesis(hypothesis: Mapping[str, Any]) -> dict[str, Any]:
+    """Bridge the SDE lifecycle record into the canonical shared replay contract."""
+    if hypothesis.get("schema") != SCHEMA or hypothesis.get("status") != "PREREGISTERED":
+        raise ValueError("SDE_REPLAY_BRIDGE_REQUIRES_FROZEN_INTAKE")
+    if hypothesis.get("adapter_id") == "sde_wave02_v2":
+        from research import sde_wave02_evaluator_v2
+        if hypothesis.get("definition", {}).get("sde_hypothesis_id") not in sde_wave02_evaluator_v2.HYP:
+            raise ValueError("SDE_REPLAY_BRIDGE_HYPOTHESIS_NOT_IN_FROZEN_REGISTRY")
+    from research.historical_hypothesis_replay_v1 import freeze_hypothesis
+    return freeze_hypothesis({
+        "schema": "hes_frozen_research_hypothesis_v1",
+        "hypothesis_id": hypothesis["hypothesis_id"],
+        "hypothesis_version": hypothesis["hypothesis_version"],
+        "source_system": hypothesis["source_system"],
+        "adapter_id": hypothesis["adapter_id"],
+        "definition": hypothesis["definition"],
+        "source_hashes": hypothesis["source_hashes"],
+        "status": "PREREGISTERED",
+        "preregistration_sha256": hypothesis["preregistration_sha256"],
+    })
