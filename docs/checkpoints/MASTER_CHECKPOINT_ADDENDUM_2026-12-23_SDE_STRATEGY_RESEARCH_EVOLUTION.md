@@ -40,7 +40,7 @@ Win Rate is an important target metric, but never a standalone optimizer objecti
 1. Trusted external source registry and scheduled external discovery/fetch/normalization are not implemented.
 2. Runtime scheduler/worker and production dataset loader are not implemented or installed.
 3. Strategy-specific parameter schemas/adapter consumption are not yet wired; generated variants are immutable research hypotheses, not proof of actual strategy optimization until their adapter consumes the mutated parameters.
-4. The canonical Blackbox memory writer is not yet updated by the packet function; packet generation is implemented, durable ingestion remains a separate integration.
+4. A verified, explicit and idempotent SDE shared-Replay → canonical Blackbox `FAMILY_RESEARCH` writer primitive is now implemented and covered by dedicated tests. It is not yet invoked by a recurring worker; automatic scheduling/recovery remains unimplemented.
 5. The research comparison gate is not a substitute for the existing Blackbox tournament and independent validation process.
 
 ## Data and authority boundaries
@@ -84,3 +84,11 @@ VPS baseline at the 2026-12-23 inspection: 79 GiB filesystem, 62 GiB used, 13 Gi
 **Retention/cleanup contract:** no automatic expiry or deletion. Any future archival must be an explicit, auditable operation with SHA-256 verification, a manifest, recovery verification and operator approval. Prefer avoiding duplicate raw datasets, downloaded archives, per-run environments, copied source and redundant result payloads at creation time.
 
 **Next roadmap actions:** (1) obtain exact-head CI after the latest SDE test refinement; (2) implement dashboard storage telemetry and alerts; (3) add low-disk, threshold-boundary and quota-exhaustion integration tests; (4) continue adapter parameter consumption and Blackbox writer integration; (5) only after operational review, build a resumable research worker. Never enable recurring execution merely because storage guards exist.
+
+
+## SDE → Blackbox replay writer follow-up (2026-12-23)
+- Added `preview_sde_replay_experiences`: verifies canonical replay report SHA-256, full event hash chain, report/ledger count and run identity, SDE adapter identity, and 2021–2024 event timestamps before producing compact memory references.
+- Added `append_sde_replay_experiences`: explicit research-only opt-in, safe path/symlink/source-overwrite guards, canonical Blackbox locked/fsync/idempotent append.
+- Every imported event is `FAMILY_RESEARCH`; training/research eligibility stays zero, provenance and costs remain unverified, net R remains null, and no authority flags are raised.
+- Added dedicated tests for preview mapping, explicit append/idempotency, ledger tampering and 2025 timestamp rejection.
+- This closes the missing writer primitive, not the recurring worker. Exact-head CI is pending for this follow-up.
