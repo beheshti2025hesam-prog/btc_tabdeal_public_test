@@ -84,9 +84,10 @@ def value_area(rows,t):
  return {"val":lo+left*width,"vah":lo+(right+1)*width,"poc":lo+(poc+.5)*width,
          "profile_low":lo,"profile_high":hi,"poc_bin":poc,"value_area_volume_fraction":included/total}
 def compression_signal(rows,t,regime,atr,expected_regime):
- # t is signal candle index; use t-8..t-1 compression and reference end t-9..t-63
+ # t is signal candle index; full 55 x 8-bar reference history requires t>=70.
+ # Reference windows end at t-9..t-63; earliest window starts at t-70.
  if regime != expected_regime: return None,"REGIME_OR_WARMUP"
- if t<63 or atr[t] is None: return None,"REGIME_OR_WARMUP"
+ if t<70 or atr[t] is None: return None,"REGIME_OR_WARMUP"
  comp=rows[t-8:t]
  cr=max(float(x["high"]) for x in comp)-min(float(x["low"]) for x in comp)
  refs=[]
@@ -123,6 +124,19 @@ def range_signal(rows,t,regime,atr):
   stop=min(float(x["low"]) for x in rows[long_cross:t+1])-.10*atr[t]
   return {"direction":"LONG","stop":stop,"target":va["poc"],"cross_index":long_cross,**va},None
  return None,"NO_VALUE_AREA_REENTRY"
+def proposal_event_id(hid, split, signal_time, reason, decision_slice, signal_details):
+ # Stable identity for a rejected proposal; deliberately distinct from candidate_event_id.
+ material = {
+  "schema": "hes.sde_wave02_proposal_identity.v1",
+  "hypothesis_id": hid,
+  "split": split,
+  "signal_time": int(signal_time),
+  "rejection_reason": str(reason),
+  "decision_candle_slice_sha256": str(decision_slice),
+  "signal_details": signal_details,
+ }
+ payload=json.dumps(material,sort_keys=True,separators=(",",":"),allow_nan=False).encode()
+ return digest(payload)[:24]
 def candidate_for(hid, signal, t, rows, split_end):
  entry_i=t+1
  if entry_i>=split_end: return None,"NEXT_OPEN_OUTSIDE_SPLIT"
@@ -288,7 +302,10 @@ def main():
      funnel[reason]+=1; decision_events.append({**base,"reason":reason}); continue
     candidate,rej=candidate_for(hid,sig,t,rows,ei)
     if candidate is None:
-     funnel[rej]+=1; decision_events.append({**base,"event_type":"REJECTED","status":"REJECTED","reason":rej,"signal_details":sig}); continue
+     proposal_id=proposal_event_id(hid,split,base["signal_time"],rej,decision_slice,sig)
+     funnel[rej]+=1; decision_events.append({**base,"event_type":"REJECTED","status":"REJECTED",
+      "reason":rej,"proposal_event_id":proposal_id,"proposal_identity_schema":"hes.sde_wave02_proposal_identity.v1",
+      "signal_details":sig}); continue
     candidate["split"]=split; candidate["decision_candle_slice_sha256"]=decision_slice
     funnel["SIGNAL"]+=1; funnel["CANDIDATES"]+=1
     cand.append(candidate)
