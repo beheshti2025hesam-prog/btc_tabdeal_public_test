@@ -176,3 +176,20 @@ The Wave02 evaluator's real `main()` call path now threads one optional predicat
 **Boundary:** this connects legacy predicate observations to the actual Wave02 evaluator call graph; it does not yet emit the reconciliation contract's source event envelope. In particular, it does not add source-bound `BRANCH_DECIDED` events for the Bull → Bear → Range → Transition cascade, explicit direction-selector witnesses, or `LOOP_BOUNDARY` events with exact source iteration indexes. The existing `MANY` checks remain legacy predicate rows. Do not treat this as reconciler-ready or Journal v2 integration.
 
 No replay was run, no historical dataset was read, and no production output or Journal was written. Default execution remains trace-off. Range source instrumentation remains unchanged. Shared Writer remains blocked; Scorecard and Semantic Admission remain OFF.
+
+
+## 6.4 Wave02 source loop-boundary instrumentation — 2026-12-24
+
+The Wave02 signal functions now emit optional source-control-flow boundary observations alongside the existing predicate sink:
+
+- `compression_signal`: `COMPRESSION_REFERENCE_WINDOWS` START/END, with the exact descending indexes actually executed for `REFERENCE_WINDOW_COMPLETE` (55 iterations in the fully warmed normal path; shorter evidence is recorded if the source loop exits early).
+- `range_signal`: `VALUE_AREA_CROSS_SCAN` START/END, separately bound to `VALUE_AREA_UPPER_CROSS` and `VALUE_AREA_LOWER_CROSS`, with the exact ascending indexes actually executed. Both checks share the same source loop and therefore share the same flow-order position in the frozen manifest.
+- The CLI's existing `--predicate-trace` opt-in now attaches the separate `control_flow_trace` list to each corresponding decision event. Default execution remains trace-off. Predicate rows remain unchanged and no control-flow row is represented as a PASS/FAIL gate.
+- The Wave02 manifest freezes the two loop identities and index directions. The source control records bind each boundary to its exact check identity and use the existing Wave02 source/trace versions.
+- Focused tests assert exact indexes/counts and trace-on/trace-off return parity using synthetic candles only.
+
+**Verification note:** the first full CI attempt exposed one hostile test assertion: upper/lower loop START event IDs collided because the check identity was not part of the digest. The source evidence digest was corrected to include the check identity. No strategy behavior was changed. The corrected source commit is `5337c6de91bb3a6d6945b991d4bc52848bdca340`; exact-head CI is pending and must pass before this slice is considered verified.
+
+**Important limitation:** these are source-local control-flow records, not yet complete reconciler events. They do not yet include occurrence/candle/evaluation envelope binding or one globally monotonic source-event ordinal shared with predicate rows. The current reconciler therefore must not consume them directly. The next step is a single source event stream that preserves predicate/control-flow interleaving and occurrence identity, then actual branch-controller witnesses for the Wave02 regime cascade and candidate direction. Journal v2 integration remains blocked.
+
+No replay or historical dataset was read. No production Journal was written. Shared Writer remains blocked; Scorecard and Semantic Admission remain OFF.
