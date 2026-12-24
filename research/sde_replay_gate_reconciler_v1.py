@@ -109,6 +109,8 @@ def _branch_controller_specs(entry: Mapping[str, Any]) -> list[tuple[tuple[str, 
     if controller is None:
         return []
     if "provenance_namespace" in controller:
+        _fail(set(controller) == _IDENTITY_FIELDS | {"result_to_selected"},
+              "RECONCILIATION_BRANCH_CONTROLLER_FIELDS_INVALID")
         identity = _identity(controller)
         mapping = controller.get("result_to_selected")
         _fail(isinstance(mapping, Mapping)
@@ -215,6 +217,8 @@ def _validate_manifest(manifest: Mapping[str, Any]) -> dict[tuple[str, str, str,
                   "RECONCILIATION_BRANCH_CONTROLLER_NOT_IN_MANIFEST")
         applicability_controller = entry.get("applicability_controller")
         if applicability_controller is not None:
+            _fail(set(applicability_controller) == _IDENTITY_FIELDS | {"result_to_applicable"},
+                  "RECONCILIATION_APPLICABILITY_CONTROLLER_FIELDS_INVALID")
             _fail(_identity(applicability_controller) in result,
                   "RECONCILIATION_APPLICABILITY_CONTROLLER_NOT_IN_MANIFEST")
             allowed = applicability_controller.get("result_to_applicable")
