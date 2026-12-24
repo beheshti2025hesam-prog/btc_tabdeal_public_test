@@ -150,3 +150,8 @@ PR #747 records only about 3.20% valid observation coverage as of its 2026-12-24
 This audit was read-only. No strategy source, thresholds, data, journals, active release, VPS service, Mother, Confirmation, News veto or Risk Gate was changed. No 2025 data was accessed. No merge, deployment, Paper/Live activation, private-account read, order or capital action occurred.
 
 PR #748 remains Draft/Open/Unmerged. PRs #735, #739, #740, #750, #764 and #765 remain separate Draft workstreams; no dependency is treated as merged or deployed.
+
+
+## Follow-up — PR #723 v1.3.0 correction (2026-12-24)
+
+The local policy/code mismatch described in the companion orchestration contract has since been corrected on PR #723 head `2ebb0a54aad89de841153af2141f0bfe291266bd`: a 4h TRANSITION/UNKNOWN anchor now remains UNKNOWN; only a 4h RANGE anchor can produce RANGE. The old v1.2.0 sanity JSON remains immutable historical evidence and is not valid for v1.3.0. Exact-head CI, a fresh v1.3.0 sanity report and same-snapshot parity against Wave02 and Mother are still pending. Therefore the original parity gap is narrowed, not closed; canonical family × regime scorecards remain blocked.
