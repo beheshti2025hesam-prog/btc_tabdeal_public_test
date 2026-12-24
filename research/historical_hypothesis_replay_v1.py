@@ -16,6 +16,11 @@ import os
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
+from research.historical_replay_journal_validator_v1 import (
+    build_evaluation_selection_manifest_v1,
+    candidate_occurrence_key_v1,
+)
+
 SCHEMA = "hes_historical_replay_v1"
 SPLIT_EXIT_CLOSE_POLICY = "ALLOW_EXIT_CANDLE_CLOSE_EQUAL_TO_SPLIT_END_V1"
 EVENT_SCHEMA = "hes_historical_replay_event_v1"
@@ -327,6 +332,10 @@ def run_historical_replay(
         manifest.timeframe != "4h" or manifest.timeframe_seconds != 14_400
     ):
         raise ValueError("SDE_REPLAY_DATASET_TIMEFRAME_MISMATCH")
+    if adapter_id == "blackbox_range_v2" and (
+        manifest.timeframe != "15m" or manifest.timeframe_seconds != 900
+    ):
+        raise ValueError("RANGE_REPLAY_DATASET_TIMEFRAME_MISMATCH")
     if not rows or any(int(b.get("open_time", b.get("timestamp"))) <=
                        int(a.get("open_time", a.get("timestamp"))) for a, b in zip(rows, rows[1:])):
         raise ValueError("REPLAY_DATA_NOT_STRICTLY_CHRONOLOGICAL")
@@ -348,10 +357,28 @@ def run_historical_replay(
         }[manifest.access_class]
         if any(split.role != expected_role for split in splits):
             raise ValueError("REPLAY_SPLIT_ROLE_EXCEEDS_DATASET_AUTHORIZATION")
-    evaluation_selection_policy = (
-        SDE_EVALUATION_SELECTION_POLICY_V1 if adapter_id == "sde_wave02_v2"
-        else {"selection_mode": "ADAPTER_DEFINED_V1"}
-    )
+    if adapter_id == "sde_wave02_v2":
+        evaluation_selection_policy = SDE_EVALUATION_SELECTION_POLICY_V1
+    elif adapter_id == "blackbox_range_v2":
+        range_definition = frozen_hypothesis.get("definition")
+        if range_definition is None:
+            range_definition = frozen_hypothesis.get("feature_definition", {})
+        if not isinstance(range_definition, Mapping):
+            raise ValueError("RANGE_REPLAY_HYPOTHESIS_DEFINITION_INVALID")
+        range_stride = range_definition.get("evaluation_stride_bars", 1)
+        if isinstance(range_stride, bool) or not isinstance(range_stride, int) or not 1 <= range_stride <= 4:
+            raise ValueError("RANGE_REPLAY_EVALUATION_STRIDE_INVALID")
+        evaluation_selection_policy = {
+            "selection_mode": "CHRONOLOGICAL_SPLIT_ROWS_AFTER_ADAPTER_STRIDE_AND_DECISION_CLOSE_FILTER",
+            "decision_timeframe": "15m",
+            "stride_bars": range_stride,
+            "ordinal_order": "CHRONOLOGICAL",
+            "ordinal_scope": "BEFORE_WARMUP_DIAGNOSTIC_MOTIF_CANDIDATE_OR_OUTCOME_FILTERING",
+            "decision_candle_id": "SOURCE_OPEN_TIME_EPOCH_SECONDS",
+            "decision_close_policy": "STRICTLY_BEFORE_SPLIT_END",
+        }
+    else:
+        evaluation_selection_policy = {"selection_mode": "ADAPTER_DEFINED_V1"}
     run_material = {
         "schema": SCHEMA, "hypothesis_sha256": frozen_hypothesis["hypothesis_sha256"],
         "dataset_manifest_sha256": manifest.manifest_sha256,
@@ -412,7 +439,7 @@ def run_historical_replay(
             })
             continue
         adapter_hypothesis: Mapping[str, Any] = frozen_hypothesis
-        if adapter_id == "sde_wave02_v2":
+        if adapter_id in ("sde_wave02_v2", "blackbox_range_v2"):
             adapter_hypothesis = {
                 **frozen_hypothesis,
                 "_replay_context": {
@@ -422,15 +449,41 @@ def run_historical_replay(
                 },
             }
         produced = list(adapters[adapter_id](selected, adapter_hypothesis, split))
-        if adapter_id == "sde_wave02_v2":
-            expected_decision_ids = [
-                str(int(row.get("open_time", row.get("timestamp"))))
-                for row in selected
-                if int(row.get("open_time", row.get("timestamp"))) + manifest.timeframe_seconds
-                < split.end_open_time_exclusive
-            ]
+        if adapter_id in ("sde_wave02_v2", "blackbox_range_v2"):
+            if adapter_id == "sde_wave02_v2":
+                expected_decision_ids = [
+                    str(int(row.get("open_time", row.get("timestamp"))))
+                    for row in selected
+                    if int(row.get("open_time", row.get("timestamp"))) + manifest.timeframe_seconds
+                    < split.end_open_time_exclusive
+                ]
+                prefix = "SDE_REPLAY"
+            else:
+                stride = evaluation_selection_policy["stride_bars"]
+                expected_decision_ids = [
+                    str(int(row.get("open_time", row.get("timestamp"))))
+                    for row_offset, row in enumerate(selected)
+                    if row_offset % stride == 0
+                    and int(row.get("open_time", row.get("timestamp"))) + manifest.timeframe_seconds
+                    < split.end_open_time_exclusive
+                ]
+                prefix = "RANGE_REPLAY"
             if bool(expected_decision_ids) != bool(produced):
-                raise ValueError("SDE_REPLAY_DECISION_OBSERVATION_COVERAGE_MISMATCH")
+                raise ValueError(f"{prefix}_DECISION_OBSERVATION_COVERAGE_MISMATCH")
+            if expected_decision_ids:
+                selection_manifest = build_evaluation_selection_manifest_v1(
+                    dataset_manifest_sha256=manifest.manifest_sha256,
+                    split_id=split.split_id,
+                    split_start_open_time_inclusive=split.start_open_time,
+                    split_end_open_time_exclusive=split.end_open_time_exclusive,
+                    timeframe=manifest.timeframe,
+                    timeframe_seconds=manifest.timeframe_seconds,
+                    selection_policy=evaluation_selection_policy,
+                    selected_decision_candle_ids=expected_decision_ids,
+                )
+                expected_selection_hash = selection_manifest["manifest_sha256"]
+            else:
+                expected_selection_hash = None
             by_ordinal: dict[int, tuple[str, str]] = {}
             manifest_hashes = set()
             for item in produced:
@@ -444,25 +497,33 @@ def run_historical_replay(
                     or not isinstance(occurrence_key, str) or len(occurrence_key) != 64
                     or not isinstance(selection_hash, str) or len(selection_hash) != 64
                 ):
-                    raise ValueError("SDE_REPLAY_OCCURRENCE_IDENTITY_INCOMPLETE")
+                    raise ValueError(f"{prefix}_OCCURRENCE_IDENTITY_INCOMPLETE")
+                expected_key = candidate_occurrence_key_v1(
+                    run_id=run_id, adapter_id=adapter_id, adapter_version=adapter_id,
+                    decision_candle_id=candle_id, evaluation_ordinal=ordinal,
+                )
+                if occurrence_key != expected_key:
+                    raise ValueError(f"{prefix}_OCCURRENCE_KEY_MISMATCH")
+                if selection_hash != expected_selection_hash:
+                    raise ValueError(f"{prefix}_SELECTION_MANIFEST_HASH_MISMATCH")
                 prior = by_ordinal.get(ordinal)
                 identity = (candle_id, occurrence_key)
                 if prior is not None and prior != identity:
-                    raise ValueError("SDE_REPLAY_OCCURRENCE_IDENTITY_CONFLICT")
+                    raise ValueError(f"{prefix}_OCCURRENCE_IDENTITY_CONFLICT")
                 by_ordinal[ordinal] = identity
                 manifest_hashes.add(selection_hash)
             if len(manifest_hashes) != 1:
-                raise ValueError("SDE_REPLAY_SELECTION_MANIFEST_INCONSISTENT")
+                raise ValueError(f"{prefix}_SELECTION_MANIFEST_INCONSISTENT")
             ordinals = sorted(by_ordinal)
             if ordinals != list(range(len(ordinals))):
-                raise ValueError("SDE_REPLAY_EVALUATION_ORDINALS_NOT_CONTIGUOUS")
+                raise ValueError(f"{prefix}_EVALUATION_ORDINALS_NOT_CONTIGUOUS")
             observed_decision_ids = [by_ordinal[index][0] for index in ordinals]
             if observed_decision_ids != expected_decision_ids:
-                raise ValueError("SDE_REPLAY_DECISION_SELECTION_COVERAGE_MISMATCH")
+                raise ValueError(f"{prefix}_DECISION_SELECTION_COVERAGE_MISMATCH")
             if len(by_ordinal) != len(expected_decision_ids):
-                raise ValueError("SDE_REPLAY_DECISION_SELECTION_COUNT_MISMATCH")
+                raise ValueError(f"{prefix}_DECISION_SELECTION_COUNT_MISMATCH")
             if len({value[1] for value in by_ordinal.values()}) != len(by_ordinal):
-                raise ValueError("SDE_REPLAY_OCCURRENCE_KEY_COLLISION")
+                raise ValueError(f"{prefix}_OCCURRENCE_KEY_COLLISION")
             selection_manifest_sha256_by_split[split.split_id] = next(iter(manifest_hashes))
             selection_row_count_by_split[split.split_id] = len(by_ordinal)
         last = split.start_open_time
