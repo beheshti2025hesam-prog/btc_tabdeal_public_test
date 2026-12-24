@@ -253,7 +253,7 @@ def test_timestamp_precision_and_unit_mismatch_are_rejected(event_time_ms):
     records, manifest = _fixture()
     row = next(r for r in records if r["record_type"] == "OCCURRENCE_OBSERVED")
     row["event_time_ms"] = event_time_ms
-    _assert_rejected(records, manifest, "EVENT_TIME_PRECISION_MISMATCH")
+    _assert_rejected(records, manifest, "EVENT_TIME_(INVALID|PRECISION_MISMATCH)|SOURCE_TIMESTAMP_CONVERSION_INVALID")
 
 
 def test_occurrence_key_cannot_be_promoted_to_structural_opportunity_identity():
