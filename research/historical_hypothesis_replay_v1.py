@@ -470,6 +470,8 @@ def run_historical_replay(
                 prefix = "RANGE_REPLAY"
             if bool(expected_decision_ids) != bool(produced):
                 raise ValueError(f"{prefix}_DECISION_OBSERVATION_COVERAGE_MISMATCH")
+            if not expected_decision_ids:
+                continue
             if expected_decision_ids:
                 selection_manifest = build_evaluation_selection_manifest_v1(
                     dataset_manifest_sha256=manifest.manifest_sha256,
