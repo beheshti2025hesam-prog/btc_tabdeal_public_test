@@ -95,6 +95,43 @@ def _event_base(event: Mapping[str, Any], envelope: Mapping[str, Any],
     return ordinal, timestamp
 
 
+def _branch_controller_specs(entry: Mapping[str, Any]) -> list[tuple[tuple[str, str, str, str], Mapping[str, Any]]]:
+    controller = entry.get("branch_controller")
+    if controller is None:
+        return []
+    if "provenance_namespace" in controller:
+        identity = _identity(controller)
+        mapping = controller.get("result_to_selected")
+        _fail(isinstance(mapping, Mapping)
+              and set(mapping) == PREDICATE_RESULTS
+              and all(type(value) is bool for value in mapping.values())
+              and len(set(mapping.values())) == 2,
+              "RECONCILIATION_BRANCH_RESULT_MAPPING_INVALID")
+        return [(identity, mapping)]
+    _fail(set(controller) == {"mode", "controllers"} and controller.get("mode") == "ALL",
+          "RECONCILIATION_BRANCH_CONTROLLER_EXPRESSION_INVALID")
+    controllers = controller.get("controllers")
+    _fail(isinstance(controllers, list) and bool(controllers),
+          "RECONCILIATION_BRANCH_CONTROLLERS_REQUIRED")
+    result = []
+    for item in controllers:
+        _fail(isinstance(item, Mapping)
+              and set(item) == {"identity", "result_to_selected"},
+              "RECONCILIATION_BRANCH_CONTROLLER_ITEM_INVALID")
+        identity = _identity(item.get("identity"))
+        mapping = item.get("result_to_selected")
+        _fail(isinstance(mapping, Mapping)
+              and set(mapping) == PREDICATE_RESULTS
+              and all(type(value) is bool for value in mapping.values())
+              and len(set(mapping.values())) == 2,
+              "RECONCILIATION_BRANCH_RESULT_MAPPING_INVALID")
+        result.append((identity, mapping))
+    identities = [identity for identity, _ in result]
+    _fail(len(identities) == len(set(identities)),
+          "RECONCILIATION_BRANCH_CONTROLLER_DUPLICATE")
+    return result
+
+
 def _entry_key(entry: Mapping[str, Any]) -> tuple[str, str, str, str]:
     return (
         entry.get("provenance_namespace"), entry.get("source_function"),
@@ -152,13 +189,8 @@ def _validate_manifest(manifest: Mapping[str, Any]) -> dict[tuple[str, str, str,
             controller = entry.get("branch_controller")
             _fail(isinstance(controller, Mapping),
                   "RECONCILIATION_BRANCH_CONTROLLER_REQUIRED")
-            _identity(controller)
-            mapping = controller.get("result_to_selected")
-            _fail(isinstance(mapping, Mapping)
-                  and set(mapping) == PREDICATE_RESULTS
-                  and all(type(v) is bool for v in mapping.values())
-                  and len(set(mapping.values())) == 2,
-                  "RECONCILIATION_BRANCH_RESULT_MAPPING_INVALID")
+            _fail(bool(_branch_controller_specs(entry)),
+                  "RECONCILIATION_BRANCH_CONTROLLER_REQUIRED")
         if entry["cardinality"] == "MANY":
             _fail(isinstance(entry.get("loop_id"), str) and entry["loop_id"],
                   "RECONCILIATION_MANY_LOOP_ID_REQUIRED")
@@ -169,9 +201,8 @@ def _validate_manifest(manifest: Mapping[str, Any]) -> dict[tuple[str, str, str,
                   "RECONCILIATION_ONE_MUST_NOT_DECLARE_LOOP")
         result[key] = entry
     for entry in result.values():
-        controller = entry.get("branch_controller")
-        if controller is not None:
-            _fail(_identity(controller) in result,
+        for controller_identity, _ in _branch_controller_specs(entry):
+            _fail(controller_identity in result,
                   "RECONCILIATION_BRANCH_CONTROLLER_NOT_IN_MANIFEST")
         applicability_controller = entry.get("applicability_controller")
         if applicability_controller is not None:
@@ -234,7 +265,8 @@ def reconcile_source_events(
                 "result", "reason_code", "loop_index",
             },
             "BRANCH_DECIDED": _EVENT_BASE_FIELDS | {
-                "branch_id", "controller_identity", "controller_result", "selected",
+                "branch_id", "controller_identity", "controller_result",
+                "controller_witnesses", "selected",
             },
             "LOOP_BOUNDARY": _EVENT_BASE_FIELDS | {
                 "provenance_namespace", "source_function", "check_id",
@@ -286,43 +318,70 @@ def reconcile_source_events(
                   "RECONCILIATION_ONE_HAS_LOOP_INDEX")
         predicates.setdefault(key, []).append(event)
 
-    branch_witnesses: dict[tuple[str, tuple[str, str, str, str]], Mapping[str, Any]] = {}
+    branch_witnesses: dict[tuple[str, tuple[tuple[str, str, str, str], ...]], Mapping[str, Any]] = {}
     for event in by_type["BRANCH_DECIDED"]:
         branch_id = event.get("branch_id")
-        controller_key = _identity(event.get("controller_identity"))
+        _fail(isinstance(branch_id, str) and branch_id,
+              "RECONCILIATION_BRANCH_ID_INVALID")
+        if "controller_witnesses" in event:
+            witness_rows = event["controller_witnesses"]
+            _fail(isinstance(witness_rows, list) and bool(witness_rows)
+                  and "controller_identity" not in event and "controller_result" not in event,
+                  "RECONCILIATION_BRANCH_WITNESSES_INVALID")
+            controller_keys = []
+            controller_results = []
+            for witness in witness_rows:
+                _fail(isinstance(witness, Mapping) and set(witness) == {"identity", "result"},
+                      "RECONCILIATION_BRANCH_WITNESS_ROW_INVALID")
+                controller_keys.append(_identity(witness["identity"]))
+                controller_results.append(witness["result"])
+        else:
+            _fail("controller_identity" in event and "controller_result" in event,
+                  "RECONCILIATION_BRANCH_CONTROLLER_WITNESS_REQUIRED")
+            controller_keys = [_identity(event["controller_identity"])]
+            controller_results = [event["controller_result"]]
         matching = [
             spec for spec in entries.values()
             if spec["branch_id"] == branch_id
-            and spec.get("branch_controller") is not None
-            and _identity(spec["branch_controller"]) == controller_key
+            and tuple(identity for identity, _ in _branch_controller_specs(spec))
+                == tuple(controller_keys)
         ]
         _fail(bool(matching), "RECONCILIATION_BRANCH_NOT_IN_MANIFEST")
-        witness_key = (branch_id, controller_key)
+        witness_key = (branch_id, tuple(controller_keys))
         _fail(witness_key not in branch_witnesses,
               "RECONCILIATION_BRANCH_WITNESS_DUPLICATE")
-        controller_spec = entries.get(controller_key)
-        _fail(controller_spec is not None,
+        controller_specs = [entries.get(key) for key in controller_keys]
+        _fail(all(spec is not None for spec in controller_specs),
               "RECONCILIATION_BRANCH_CONTROLLER_NOT_IN_MANIFEST")
-        _fail(event.get("source_function") == controller_spec["source_function"]
-              and event.get("source_version") == controller_spec["source_version"]
-              and event.get("trace_contract_version") == controller_spec["trace_contract_version"],
+        source_bindings = {
+            (spec["source_function"], spec["source_version"], spec["trace_contract_version"])
+            for spec in controller_specs
+        }
+        _fail(len(source_bindings) == 1,
+              "RECONCILIATION_BRANCH_CONTROLLERS_SOURCE_MISMATCH")
+        expected_source = next(iter(source_bindings))
+        _fail((event.get("source_function"), event.get("source_version"),
+               event.get("trace_contract_version")) == expected_source,
               "RECONCILIATION_BRANCH_SOURCE_BINDING_MISMATCH")
-        controller_rows = predicates.get(controller_key, [])
-        _fail(len(controller_rows) == 1,
-              "RECONCILIATION_BRANCH_CONTROLLER_PREDICATE_REQUIRED")
-        controller_row = controller_rows[0]
-        _fail(controller_row["source_event_ordinal"] < event["source_event_ordinal"],
-              "RECONCILIATION_BRANCH_WITNESS_CHRONOLOGY_INVALID")
-        _fail(event.get("controller_result") == controller_row["result"],
-              "RECONCILIATION_BRANCH_CONTROLLER_RESULT_MISMATCH")
-        selected = matching[0]["branch_controller"]["result_to_selected"].get(controller_row["result"])
-        _fail(all(spec["branch_controller"]["result_to_selected"].get(controller_row["result"]) is selected
-                  for spec in matching),
-              "RECONCILIATION_BRANCH_MAPPING_CONFLICT")
+        mapped = []
+        controller_specs_for_branch = _branch_controller_specs(matching[0])
+        for index, controller_key in enumerate(controller_keys):
+            controller_rows = predicates.get(controller_key, [])
+            _fail(len(controller_rows) == 1,
+                  "RECONCILIATION_BRANCH_CONTROLLER_PREDICATE_REQUIRED")
+            controller_row = controller_rows[0]
+            _fail(controller_row["source_event_ordinal"] < event["source_event_ordinal"],
+                  "RECONCILIATION_BRANCH_WITNESS_CHRONOLOGY_INVALID")
+            _fail(controller_results[index] == controller_row["result"],
+                  "RECONCILIATION_BRANCH_CONTROLLER_RESULT_MISMATCH")
+            controller_map = controller_specs_for_branch[index][1]
+            mapped.append(controller_map.get(controller_row["result"]))
+        selected = all(value is True for value in mapped)
+        _fail(all(type(value) is bool for value in mapped),
+              "RECONCILIATION_BRANCH_RESULT_MAPPING_INVALID")
         _fail(type(event.get("selected")) is bool and event["selected"] is selected,
               "RECONCILIATION_BRANCH_SELECTION_MISMATCH")
         branch_witnesses[witness_key] = event
-
     loop_boundaries: dict[str, dict[str, Mapping[str, Any]]] = {}
     for event in by_type["LOOP_BOUNDARY"]:
         key = _identity(event)
@@ -371,8 +430,9 @@ def reconcile_source_events(
     for key, spec in sorted(entries.items(), key=lambda item: item[1]["ordinal"]):
         rows = predicates.get(key, [])
         branch_id = spec["branch_id"]
+        controller_keys = tuple(identity for identity, _ in _branch_controller_specs(spec))
         branch = (
-            branch_witnesses.get((branch_id, _identity(spec["branch_controller"])))
+            branch_witnesses.get((branch_id, controller_keys))
             if branch_id != "ALWAYS" else None
         )
         if branch_id != "ALWAYS":
