@@ -13,7 +13,7 @@ from .universal_indicator_engine_v1 import (
     build_snapshot,
 )
 
-VERSION = "hes-sde-causal-regime-labeler-v1.2.0"
+VERSION = "hes-sde-causal-regime-labeler-v1.3.0"
 CONSENSUS_POLICY = {
     "anchor_timeframe": "4h",
     "decision_time_anchor": "latest_closed_15m_close",
@@ -25,7 +25,7 @@ CONSENSUS_POLICY = {
     "directional_anchor_labels": ["BULLISH", "BEARISH"],
     "directional_lower_timeframe_allowed": ["BULLISH", "RANGE", "TRANSITION"],
     "directional_opposing_lower_timeframe_blocks": True,
-    "range_anchor_labels": ["RANGE", "TRANSITION"],
+    "range_anchor_labels": ["RANGE"],
     "range_lower_timeframe_allowed": ["RANGE", "TRANSITION"],
     "unknown_when_anchor_is_transition_or_unknown": True,
 }
@@ -162,7 +162,7 @@ def label_causal_regime(
     elif anchor == "BEARISH" and all(value in ("BEARISH", "RANGE", "TRANSITION") for value in lower):
         label = "BEAR"
         reasons = ["4H_BEARISH_ANCHOR", "NO_LOWER_TIMEFRAME_BULLISH_VETO"]
-    elif anchor in ("RANGE", "TRANSITION") and all(
+    elif anchor == "RANGE" and all(
         value in ("RANGE", "TRANSITION") for value in lower
     ):
         label = "RANGE"
