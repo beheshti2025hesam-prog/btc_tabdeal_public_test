@@ -1,6 +1,7 @@
 name: HES Android startup crash diagnostic
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - diagnostic/hes-android-startup-crash-20261223
