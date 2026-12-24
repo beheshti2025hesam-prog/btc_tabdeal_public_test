@@ -1,5 +1,6 @@
 """Frozen source-predicate inventories for the two existing replay adapters.
 
+Entries are ordinally frozen in source-flow order; MANY preserves every loop evaluation.
 This module is a manifest/reconciliation contract only. It does not write Journals,
 infer skipped gates, grant semantic approval, or create Mother/Risk evidence.
 """
