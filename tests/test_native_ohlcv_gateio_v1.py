@@ -112,3 +112,25 @@ def test_gateio_schema_contract_version_is_explicit():
     from forward.native_ohlcv_gateio_v1 import CANDLE_SCHEMA_CONTRACT_VERSION
     assert CANDLE_SCHEMA_CONTRACT_VERSION == "gateio_spot_candlestick_v2"
 
+
+
+def test_gateio_spot_symbol_map_covers_the_approved_cross_symbol_universe():
+    from forward.native_ohlcv_gateio_v1 import GATEIO_SPOT_SYMBOL_MAP
+    expected = {
+        "BTCUSDT": "BTC_USDT",
+        "ETHUSDT": "ETH_USDT",
+        "BNBUSDT": "BNB_USDT",
+        "XRPUSDT": "XRP_USDT",
+        "ADAUSDT": "ADA_USDT",
+        "DOGEUSDT": "DOGE_USDT",
+        "SOLUSDT": "SOL_USDT",
+        "DOTUSDT": "DOT_USDT",
+        "LTCUSDT": "LTC_USDT",
+        "TRXUSDT": "TRX_USDT",
+        "ETCUSDT": "ETC_USDT",
+        "BCHUSDT": "BCH_USDT",
+        "LINKUSDT": "LINK_USDT",
+        "AVAXUSDT": "AVAX_USDT",
+        "ATOMUSDT": "ATOM_USDT",
+    }
+    assert dict(GATEIO_SPOT_SYMBOL_MAP) == expected

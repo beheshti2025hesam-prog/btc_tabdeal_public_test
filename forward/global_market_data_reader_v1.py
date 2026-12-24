@@ -8,11 +8,13 @@ from pathlib import Path
 from typing import Any
 
 from .sealed_jsonl_segments_v1 import JsonlSegmentError, read_jsonl_records
+from .native_ohlcv_gateio_v1 import GATEIO_SPOT_SYMBOL_MAP
 
 LIVE_WINDOW_CANDLES = 5000
 
 SOURCE = "gateio_public_spot"
-SYMBOL = "BTC_USDT"
+SYMBOL = "BTC_USDT"  # legacy default; strategy runtime remains BTC-only
+SUPPORTED_SOURCE_SYMBOLS = frozenset(GATEIO_SPOT_SYMBOL_MAP.values())
 SPECS = {
     "1m": (60, "data/forward/global_market_candles_1m_v1.jsonl"),
     "15m": (900, "data/forward/global_market_candles_v1.jsonl"),
@@ -23,12 +25,26 @@ SPECS = {
 class MarketDataRejected(ValueError):
     pass
 
-def read_closed_candles(timeframe: str, *, root: str | Path = ".", now: int | None = None,
-                        min_bars: int = 200) -> list[dict[str, Any]]:
+def symbol_output_path(timeframe: str, symbol: str, *, root: str | Path = ".") -> Path:
     if timeframe not in SPECS:
         raise MarketDataRejected("UNSUPPORTED_TIMEFRAME")
-    seconds, relative_path = SPECS[timeframe]
-    path = Path(root) / relative_path
+    if type(symbol) is not str or symbol not in SUPPORTED_SOURCE_SYMBOLS:
+        raise MarketDataRejected("UNSUPPORTED_SOURCE_SYMBOL")
+    _seconds, relative_path = SPECS[timeframe]
+    base = Path(root) / relative_path
+    if symbol == SYMBOL:
+        return base
+    name = base.name.replace("_v1.jsonl", f"_{symbol}_v1.jsonl")
+    return base.with_name(name)
+
+def read_closed_candles(timeframe: str, *, root: str | Path = ".", now: int | None = None,
+                        min_bars: int = 200, symbol: str = SYMBOL) -> list[dict[str, Any]]:
+    if timeframe not in SPECS:
+        raise MarketDataRejected("UNSUPPORTED_TIMEFRAME")
+    if type(symbol) is not str or symbol not in SUPPORTED_SOURCE_SYMBOLS:
+        raise MarketDataRejected("UNSUPPORTED_SOURCE_SYMBOL")
+    seconds, _relative_path = SPECS[timeframe]
+    path = symbol_output_path(timeframe, symbol, root=root)
     segment_dir = path.with_name(path.name + ".segments")
     if not path.is_file() and not (segment_dir.is_dir() and (segment_dir / "manifest.json").is_file()):
         raise MarketDataRejected("CANDLE_FILE_MISSING")
@@ -42,7 +58,7 @@ def read_closed_candles(timeframe: str, *, root: str | Path = ".", now: int | No
     for row in records:
         if row.get("schema") != "hes_global_candle_v1":
             raise MarketDataRejected("CANDLE_SCHEMA_INVALID")
-        if row.get("source") != SOURCE or row.get("symbol") != SYMBOL or row.get("timeframe") != timeframe:
+        if row.get("source") != SOURCE or row.get("symbol") != symbol or row.get("timeframe") != timeframe:
             raise MarketDataRejected("SOURCE_IDENTITY_MISMATCH")
         if row.get("closed") is not True:
             raise MarketDataRejected("OPEN_CANDLE_REJECTED")

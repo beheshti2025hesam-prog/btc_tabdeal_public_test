@@ -327,3 +327,151 @@ def test_default_collector_paths_are_repository_relative():
     assert collector.DEFAULT_OUTPUTS["15m"] == expected_root / "data/forward/global_market_candles_v1.jsonl"
     assert collector.DEFAULT_OUTPUTS["1h"] == expected_root / "data/forward/global_market_candles_1h_v1.jsonl"
     assert collector.DEFAULT_OUTPUTS["4h"] == expected_root / "data/forward/global_market_candles_4h_v1.jsonl"
+
+
+def test_multi_symbol_configuration_is_explicit_and_retains_btc(monkeypatch):
+    monkeypatch.setattr(collector, "INTERVAL", "4h")
+    symbols = (
+        "BTC_USDT", "ETH_USDT", "BNB_USDT", "XRP_USDT", "ADA_USDT",
+        "DOGE_USDT", "SOL_USDT", "DOT_USDT", "LTC_USDT", "TRX_USDT",
+        "ETC_USDT", "BCH_USDT", "LINK_USDT", "AVAX_USDT", "ATOM_USDT",
+    )
+    assert collector.configured_symbols(",".join(symbols)) == symbols
+    with pytest.raises(RuntimeError, match="retain.*BTC_USDT"):
+        collector.configured_symbols("ETH_USDT,SOL_USDT")
+    with pytest.raises(RuntimeError, match="duplicate-free"):
+        collector.configured_symbols("BTC_USDT,BTC_USDT")
+    with pytest.raises(RuntimeError, match="empty entries"):
+        collector.configured_symbols("BTC_USDT,,ETH_USDT")
+    with pytest.raises(RuntimeError, match="Unsupported"):
+        collector.configured_symbols("BTC_USDT,FAKE_USDT")
+
+
+def test_multi_symbol_configuration_is_restricted_to_four_hour_feed(monkeypatch):
+    monkeypatch.setattr(collector, "INTERVAL", "1h")
+    with pytest.raises(RuntimeError, match="approved 4h"):
+        collector.configured_symbols("BTC_USDT,ETH_USDT")
+
+
+def test_per_symbol_output_paths_keep_btc_legacy_path_unchanged(monkeypatch, tmp_path):
+    monkeypatch.delenv("HES_GLOBAL_CANDLES_OUTPUT", raising=False)
+    assert collector.output_for_symbol("BTC_USDT") == collector.OUTPUT
+    assert collector.output_for_symbol("ETH_USDT").name == "global_market_candles_15m_ETH_USDT_v1.jsonl"
+    custom = tmp_path / "custom.jsonl"
+    monkeypatch.setenv("HES_GLOBAL_CANDLES_OUTPUT", str(custom))
+    assert collector.output_for_symbol("BTC_USDT", custom) == custom
+    assert collector.output_for_symbol("ETH_USDT", custom).name == "global_market_candles_15m_ETH_USDT_v1.jsonl"
+
+
+def test_fetch_recent_closed_uses_requested_canonical_symbol_and_keeps_source_identity():
+    native = SimpleNamespace(
+        open_time_ms=900_000, close_time_ms=1_799_999,
+        open=Decimal("11"), high=Decimal("13"), low=Decimal("10"), close=Decimal("12"),
+        volume=Decimal("1.2"), quote_volume=Decimal("2.4"), closed=True,
+    )
+    batch = SimpleNamespace(fetched_at_ms=1_900_000, gaps=(), candles=(native,))
+
+    class FakeSource:
+        def __init__(self):
+            self.kwargs = None
+        def fetch(self, **kwargs):
+            self.kwargs = kwargs
+            return batch
+
+    source = FakeSource()
+    rows = collector.fetch_recent_closed(source, symbol="ETH_USDT", start_time_ms=900_000)
+    assert source.kwargs == {
+        "symbol": "ETHUSDT", "interval": collector.INTERVAL, "limit": 500,
+        "start_time_ms": 900_000,
+    }
+    assert rows[0]["symbol"] == "ETH_USDT"
+
+
+def test_symbol_specific_persistence_rejects_cross_symbol_rows(tmp_path):
+    path = tmp_path / "eth.jsonl"
+    eth = persisted_row()
+    eth["symbol"] = "ETH_USDT"
+    assert collector._append_new([eth], -1, path, symbol="ETH_USDT") == 900
+    btc_path = tmp_path / "btc.jsonl"
+    with pytest.raises(ValueError, match="identity mismatch"):
+        collector._append_new([eth], -1, btc_path, symbol="BTC_USDT")
+    assert len(path.read_text(encoding="utf-8").splitlines()) == 1
+
+
+def test_multi_symbol_runner_uses_one_socket_and_individual_subscriptions(monkeypatch):
+    symbols = (
+        "BTC_USDT", "ETH_USDT", "BNB_USDT", "XRP_USDT", "ADA_USDT",
+        "DOGE_USDT", "SOL_USDT", "DOT_USDT", "LTC_USDT", "TRX_USDT",
+        "ETC_USDT", "BCH_USDT", "LINK_USDT", "AVAX_USDT", "ATOM_USDT",
+    )
+    sent = []
+    class FakeWebSocket:
+        def __init__(self):
+            self.acks = [json.dumps({"event": "subscribe", "result": {"status": "success"}}) for _ in symbols]
+            self.closed = False
+        def send(self, payload):
+            sent.append(json.loads(payload))
+        def recv(self):
+            if self.acks:
+                message = self.acks.pop(0)
+                if not self.acks:
+                    collector.STOP = True
+                return message
+            raise RuntimeError("unexpected recv")
+        def close(self):
+            self.closed = True
+
+    socket = FakeWebSocket()
+    monkeypatch.setattr(collector, "STOP", False)
+    monkeypatch.setattr(collector.signal, "signal", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(collector, "GateioSpotKlineSource", lambda: object())
+    monkeypatch.setattr(collector, "_last_saved_ts", lambda _path, *, symbol: -1)
+    monkeypatch.setattr(collector, "fetch_recent_closed", lambda _source, *, symbol, start_time_ms: [])
+    monkeypatch.setattr(collector, "_append_new", lambda _rows, last_ts, _path, *, symbol: last_ts)
+    monkeypatch.setattr(collector.websocket, "create_connection", lambda *_args, **_kwargs: socket)
+
+    collector._run_multi_symbol(symbols)
+
+    assert len(sent) == len(symbols)
+    assert len({tuple(item["payload"]) for item in sent}) == len(symbols)
+    assert all(item["channel"] == "spot.candlesticks" for item in sent)
+    assert socket.closed
+
+
+def test_multi_symbol_websocket_routes_only_exact_symbol_qualified_updates():
+    message = {
+        "channel": "spot.candlesticks",
+        "event": "update",
+        "result": {
+            "n": "15m_ETH_USDT", "t": "900", "v": "2400", "a": "0.03",
+            "c": "12", "h": "13", "l": "10", "o": "11",
+        },
+    }
+    candle = collector.normalize_ws_message(
+        message, now=1800, symbol="ETH_USDT", allow_generic_name=False
+    )
+    assert candle is not None
+    assert candle["symbol"] == "ETH_USDT"
+    assert collector.normalize_ws_message(
+        message, now=1800, symbol="SOL_USDT", allow_generic_name=False
+    ) is None
+
+
+def test_collector_and_reader_resolve_identical_altcoin_output_path(monkeypatch, tmp_path):
+    from forward.global_market_data_reader_v1 import symbol_output_path
+    monkeypatch.setattr(collector, "INTERVAL", "4h")
+    base = tmp_path / "data" / "forward" / "global_market_candles_4h_v1.jsonl"
+    collector_path = collector.output_for_symbol("ETH_USDT", base)
+    reader_path = symbol_output_path("4h", "ETH_USDT", root=tmp_path)
+    assert collector_path == reader_path
+
+
+def test_missing_altcoin_output_starts_without_scanning_or_creating_a_data_file(tmp_path):
+    path = tmp_path / "global_market_candles_4h_ETH_USDT_v1.jsonl"
+    assert collector._last_saved_ts(path, symbol="ETH_USDT") == -1
+    assert not path.exists()
+
+
+def test_default_collector_configuration_remains_btc_only(monkeypatch):
+    monkeypatch.delenv("HES_GLOBAL_CANDLES_SYMBOLS", raising=False)
+    assert collector.configured_symbols() == ("BTC_USDT",)
