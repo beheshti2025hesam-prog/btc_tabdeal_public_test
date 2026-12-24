@@ -65,8 +65,11 @@ jobs:
       - name: Create Android emulator
         run: |
           set -euo pipefail
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          test -x "$ANDROID_HOME/emulator/emulator"
+          "$ANDROID_HOME/emulator/emulator" -version
           echo "no" | avdmanager create avd --force --name hes-diagnostic --package "system-images;android-35;google_apis;x86_64" --device "pixel_2"
-          nohup emulator -avd hes-diagnostic -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          nohup "$ANDROID_HOME/emulator/emulator" -avd hes-diagnostic -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
           if ! timeout --foreground 180s adb wait-for-device; then
             echo "::error::Android emulator did not expose an adb device within 180 seconds."
             adb devices -l || true
