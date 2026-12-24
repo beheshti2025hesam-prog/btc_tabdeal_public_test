@@ -83,4 +83,25 @@ class ReaderTests(unittest.TestCase):
    p=self.make_file(d,count=3,start=9000); rows=[json.loads(x) for x in p.read_text().splitlines()]; rows[1]["quote_volume"]="NaN"; p.write_text(NL.join(json.dumps(x) for x in rows)+NL)
    with self.assertRaisesRegex(MarketDataRejected,"CANDLE_QUOTE_VOLUME_INVALID"): read_closed_candles("15m",root=d,now=12000,min_bars=3)
 
+
+
+ def test_reader_accepts_altcoin_from_its_own_file_without_changing_btc_default(self):
+  with tempfile.TemporaryDirectory() as d:
+   secs=14400
+   rel="data/forward/global_market_candles_4h_ETH_USDT_v1.jsonl"
+   p=Path(d)/rel; p.parent.mkdir(parents=True,exist_ok=True)
+   rows=[]
+   for i in range(3):
+    ts=28800+i*secs
+    rows.append({"schema":"hes_global_candle_v1","quote_volume":"12","source":"gateio_public_spot","symbol":"ETH_USDT","timeframe":"4h","open_time":ts,"close_time":ts+secs,"open":"10","high":"12","low":"9","close":"11","volume":"1","closed":True,"observed_at":"2026-10-24T00:00:00+00:00"})
+   p.write_text(NL.join(json.dumps(x) for x in rows)+NL)
+   accepted=read_closed_candles("4h",root=d,now=28800+3*secs,min_bars=3,symbol="ETH_USDT")
+   self.assertEqual(len(accepted),3)
+   self.assertEqual(accepted[-1]["symbol"],"ETH_USDT")
+
+ def test_reader_rejects_unmapped_source_symbol(self):
+  with tempfile.TemporaryDirectory() as d:
+   with self.assertRaisesRegex(MarketDataRejected,"UNSUPPORTED_SOURCE_SYMBOL"):
+    read_closed_candles("4h",root=d,now=100000,min_bars=1,symbol="FAKE_USDT")
+
 if __name__=="__main__": unittest.main()
