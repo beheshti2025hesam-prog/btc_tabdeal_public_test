@@ -138,7 +138,11 @@ jobs:
         if: always()
         run: |
           mkdir -p "$RUNNER_TEMP/hes-android-diagnostic"
-          cp "$RUNNER_TEMP"/emulator.log "$RUNNER_TEMP"/logcat.txt "$RUNNER_TEMP"/crash-summary.txt "$RUNNER_TEMP"/app-pid.txt "$RUNNER_TEMP/hes-android-diagnostic/" 2>/dev/null || true
+          cp "$RUNNER_TEMP"/emulator.log "$RUNNER_TEMP"/logcat.txt "$RUNNER_TEMP"/crash-summary.txt "$RUNNER_TEMP"/app-pid.txt "$RUNNER_TEMP"/app-screen.png "$RUNNER_TEMP"/ui-hierarchy.xml "$RUNNER_TEMP"/activity-state.txt "$RUNNER_TEMP/hes-android-diagnostic/" 2>/dev/null || true
+          timeout --foreground 10s adb exec-out screencap -p > "$RUNNER_TEMP/hes-android-diagnostic/final-screen.png" 2>/dev/null || true
+          timeout --foreground 10s adb shell dumpsys activity activities > "$RUNNER_TEMP/hes-android-diagnostic/final-activity-state.txt" 2>/dev/null || true
+          timeout --foreground 10s adb shell uiautomator dump /sdcard/hes-final-window.xml >/dev/null 2>&1 || true
+          timeout --foreground 10s adb shell cat /sdcard/hes-final-window.xml > "$RUNNER_TEMP/hes-android-diagnostic/final-ui-hierarchy.xml" 2>/dev/null || true
           timeout --foreground 10s adb logcat -d -b crash -v threadtime > "$RUNNER_TEMP/hes-android-diagnostic/crash-buffer.txt" 2>/dev/null || true
           timeout --foreground 10s adb shell dumpsys package com.hes.tradeagent > "$RUNNER_TEMP/hes-android-diagnostic/package-info.txt" 2>/dev/null || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
