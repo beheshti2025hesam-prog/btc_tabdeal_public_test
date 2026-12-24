@@ -72,6 +72,7 @@ def _seal(records):
     for i, row in enumerate(records[:-1]):
         row["sequence_no"] = i
         row["record_id"] = f"record-{i}"
+        row["recorded_at_ms"] = 1_800_000_000_000 + i * 1000
         row["integrity"] = {
             "canonical_payload_sha256": canonical_sha256(row["payload"]),
             "previous_record_sha256": previous,
@@ -271,7 +272,7 @@ def test_trace_source_time_must_match_exact_seconds_to_milliseconds_conversion()
 
 def test_hash_chain_tampering_is_rejected():
     records, manifest = _fixture()
-    records[1]["payload"]["decision_candle_id"] = "tampered"
+    records[1]["payload"]["unvalidated_tamper_marker"] = "tampered"
     with pytest.raises(JournalV2ValidationError, match="PAYLOAD_HASH_MISMATCH"):
         validate_journal_v2(records, run_manifest=manifest)
 
