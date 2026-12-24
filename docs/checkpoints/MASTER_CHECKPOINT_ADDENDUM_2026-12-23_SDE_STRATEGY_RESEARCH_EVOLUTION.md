@@ -250,3 +250,26 @@ A manual, bounded VPS test performed one metadata-only live GET per approved pro
 - Prior independent VPS full regression on immediately previous code/test HEAD `c8d68ad9242249c926075d7f963c9e8e418b42c3`: 2,389 passed, 1 skipped, 113 subtests passed.
 - Latest exact-head full-suite VPS snapshot was not completed because the temporary GitHub archive download stalled before pytest; exact-head GitHub full suite and exact-head VPS focused tests are green.
 - Subsequent branch commits are documentation/PR metadata only; no code/test changes after `c2d2bb0`.
+
+
+## Replay gate reconciliation continuation — 2026-12-24
+
+**Current PR #750 HEAD:** `200e6a845c65f67549a21eed64d999d3e91e0b9f` (Draft/Open/Unmerged). The latest code/test head is `944d5c5b63d6d77efbc3ffb5188bb15c2dd0b0a6`; the only commit after that code head is documentation-only.
+
+Added the isolated pure reconciler `research/sde_replay_gate_reconciler_v1.py` and focused tests `tests/research/test_sde_replay_gate_reconciler_v1.py`. It validates strict source-event envelopes, manifest/adapter/occurrence binding, evidence hashes, controller-bound branch witnesses, branch-proven `NOT_EVALUATED`, and `MANY` loop START/END boundaries with exact iteration counts/indexes. It returns Journal-shaped rows in memory only; it performs no file I/O and does not append or mutate a Journal.
+
+**Exact code/test head CI:** all four PR workflows passed on `944d5c5b63d6d77efbc3ffb5188bb15c2dd0b0a6`:
+- Full repository regression: **2,439 passed, 1 skipped, 113 subtests passed**.
+- Universal Indicator Engine V1: passed.
+- Native OHLCV Dashboard Single Path: **136 passed, 19 subtests passed**.
+- Native OHLCV Browser Render Smoke: passed.
+
+Source review identified important branch-controller constraints, now frozen in `docs/research/SDE_REPLAY_GATE_RECONCILIATION_CONTRACT_V1_2026-12-24.md`:
+- Range's existing `UNAMBIGUOUS_SWEEP_RECLAIM` predicate proves XOR, not which side; LONG and SHORT need distinct source direction-selector evidence.
+- Wave02 Range and Transition classifier branches require multiple prior classifier failures; a single binary controller is insufficient. Ordered multi-controller evidence must be supported before instrumentation.
+- Wave02 candidate direction must be proven from its source selector.
+- Loop boundaries and indexes must be emitted by the source, not hard-coded by the reconciler.
+
+**Still incomplete / blocked:** production Range/Wave02 branch and loop instrumentation; frozen controller/loop/applicability manifest metadata; multi-controller branch expression support; Journal v2 `ONE`/`MANY` cardinality and proof-reference integration; real adapter end-to-end fixtures; exhaustive hostile branch matrix; independent review.
+
+The isolated reconciler tests use a strict contract fixture and do not establish that current Range/Wave02 source emits the required events. Shared Writer remains blocked. Scorecard and Semantic Admission remain OFF. PR stays Draft/Open/Unmerged. No merge, deployment, runtime/worker activation, production Journal append, 2025 dataset access, Paper/Live activation, orders, capital mutation, or Mother/Confirmation/Risk changes occurred.
