@@ -162,3 +162,56 @@ production, Mother, Risk, Paper, deployment or execution authority changed.
 regime labeler, frozen without reference to strategy outcomes. Only after its
 causality and known-period sanity checks pass should a structurally new
 hypothesis be preregistered.
+
+## Causal regime labeler checkpoint — 2026-12-21
+
+SDE regime-labeler v1.3.0 is implemented in
+**forward/sde_causal_regime_labeler_v1.py**. It reuses the existing
+Universal Indicator Engine and its frozen regime policy rather than
+reimplementing indicators. The labeler uses 240 trailing closed bars per
+timeframe (minimum 220), no volume semantics, and a 4h anchor:
+- BULL/BEAR: the 4h anchor is directional and neither 1h nor 15m shows an
+  opposite directional label.
+- RANGE: the 4h anchor is RANGE or TRANSITION and both lower timeframes are
+  non-directional (RANGE or TRANSITION).
+- UNKNOWN: missing/transitioning evidence or directional disagreement; it is
+  never forced into a regime.
+
+The first all-timeframe-unanimity rule was rejected as over-restrictive
+(only 1 of 8 coarse known-period contexts matched; 7 were UNKNOWN). A
+higher-timeframe anchored rule was then checked without using any strategy
+outcomes. The v1.2.0 rule preserved UNKNOWN when a 4h neutral regime
+conflicts with a directional 1h/15m move.
+
+Sanity results:
+- 8 preselected broad historical context windows: 6 matched their coarse
+  BULL/BEAR/RANGE context; 2 remained UNKNOWN because lower timeframes were
+  directional while the 4h anchor was RANGE. There were no contradictory
+  directional labels.
+- Monthly samples from 2021-03 through 2024-12 (46 points): BULL 9, BEAR 10,
+  RANGE 8, UNKNOWN 19. All three regimes are represented; UNKNOWN remains
+  explicit rather than being relabelled to increase coverage.
+- Future-candle injection tests confirm that appending later candles does not
+  change an earlier label. Gap, unclosed-candle and insufficient-history
+  inputs fail closed.
+
+The frozen policy hash and every sample's input digest are preserved in
+**reports/research/SDE_01_REGIME_LABELER_SANITY_V1_2026-12-21.json**.
+These are regime-context sanity checks, not strategy performance, win-rate
+evidence, or OOS validation. No strategy outcomes were used and no thresholds
+were tuned to trade results.
+
+**Next SDE step:** use the frozen labels to perform a novelty review against
+the existing hypothesis registry, then preregister one structurally new
+hypothesis per regime before any strategy scoring. Keep 2021–2024 as discovery
+data; do not describe it as untouched OOS.
+
+A read-only current VPS snapshot at 2026-12-21 07:30 UTC also labels UNKNOWN
+(15m TRANSITION, 1h BEARISH, 4h RANGE). This agrees with the current Mother
+lane's regime-disagreement NO_TRADE and is recorded only as a diagnostic; the
+research labeler is not connected to production decision authority.
+
+
+### Conservative transition-anchor correction — 2026-12-24
+
+A policy/code inconsistency was found in v1.2.0: the frozen consensus policy declared `unknown_when_anchor_is_transition_or_unknown=true`, while the RANGE branch could still emit RANGE for a 4h TRANSITION anchor. Version v1.3.0 now follows the conservative policy: only a 4h RANGE anchor can produce RANGE; a 4h TRANSITION/UNKNOWN anchor returns UNKNOWN, even when 1h/15m are non-directional. Added regression coverage for this case. The prior v1.2.0 sanity JSON is retained unchanged as historical evidence and is not evidence for v1.3.0; a fresh v1.3.0 sanity report must be generated and independently checked before downstream canonical use. No thresholds or strategy outcomes were used.
