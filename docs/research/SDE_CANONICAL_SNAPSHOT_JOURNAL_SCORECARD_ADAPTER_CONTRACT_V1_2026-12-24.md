@@ -172,3 +172,58 @@ The existing occurrence-key helper and selection-manifest contract have now been
 - Native OHLCV Browser Render Smoke: PASS.
 
 **Scope boundary:** this is a source-row occurrence/provenance improvement, not the canonical multi-timeframe Snapshot bridge and not Journal v1 writer integration. It does not create per-gate `GATE_EVALUATED` rows, infer `DECISION_FINALIZED`, mint structural-opportunity IDs, resolve cross-family anchor equivalence, or certify semantic/economic outcomes. Do not feed the legacy replay event ledger directly into scorecards. The semantic-admission validator and statistical analyzer remain blocked until the actual Journal writer/adapter bridge and its real-output contract tests exist. No signal, regime, entry/exit, cost, cooldown or strategy behavior changed; no Mother/Confirmation/Risk changes; no 2025 access, scheduler, merge, deployment, Paper/Live activation or orders.
+
+
+## 12. Source-branch trace contract — Range v2 and SDE Wave02
+
+This section records the actual adapter control-flow branches inspected at the PR #750 source head. It is a source mapping, not a claim that the branches are already emitted as Journal gate records.
+
+### 12.1 Range v2 (research/blackbox_range_replay_adapter_v1.py)
+
+For each selected 15m decision occurrence, the adapter currently reaches these observable terminal branches in order:
+
+| Source branch | Existing emitted event | What is genuinely known | Journal bridge treatment |
+|---|---|---|---|
+| Causal 15m/1h/4h warmup unavailable | NO_TRADE: INSUFFICIENT_CAUSAL_WARMUP | Required history is insufficient. | Preserve as pre-candidate disposition; do not invent individual gate rows. |
+| Range diagnostic incomplete | DATA_EXCLUDED with diagnostic reason | Diagnostic did not complete; diagnostic reason codes are available. | Preserve exact diagnostic reason/evidence. A diagnostic failure is not automatically a strategy veto. |
+| Discovered motif does not match | NO_TRADE: DISCOVERED_MOTIF_NOT_SATISFIED | Frozen motif predicate returned false. | May become a source-specific gate observation only if the predicate result and its exact inputs/version are exposed by the evaluator. |
+| Candidate state is not RESEARCH_CANDIDATE | NO_TRADE with engine reason | Engine candidate state/reason codes are available. | Preserve state and full reason list; do not collapse multiple reasons to a guessed gate. |
+| Direction is not LONG | REJECTED: SPOT_SHORT_ECONOMICS_NOT_AUTHORIZED | Spot adapter does not authorize short economics. | Record the actual direction and explicit policy rejection. |
+| Next open is non-contiguous/outside split | REJECTED: NEXT_OPEN_NOT_CONTIGUOUS_OR_OUTSIDE_SPLIT | Entry timing/data-boundary condition failed. | Record exact next-open timestamps and split evidence. |
+| Existing position lock overlaps | REJECTED: OVERLAP_EXCLUDED | Adapter-local overlap state blocked this occurrence. | Record lock interval/source occurrence; do not call it a Mother/Risk veto. |
+| Entry/stop/target geometry invalid | REJECTED: NEXT_OPEN_INVALIDATES_LONG_GEOMETRY | Recomputed next-open risk geometry is invalid. | Preserve raw geometry and exact predicate result. |
+| All pre-entry checks pass | CANDIDATE, then ENTRY | Adapter created a candidate and recorded its simulated entry. | Preserve the two lifecycle events; this is not Mother authorization or an exchange fill. |
+| Outcome boundary/horizon | CENSORED or RESOLVED | Existing resolver provides terminal outcome and outcome-window evidence. | Preserve exact terminal result; do not infer missing gate rows from a resolved outcome. |
+
+Range's evaluate_range_strategy returns a candidate object plus a separate diagnostic and derived regime. The adapter does not currently receive a canonical, ordered per-check trace from that engine. Therefore the writer must not manufacture a list of PASS gates from candidate.state, reason_codes, or the final event type. The next implementation should add a versioned, read-only evaluation trace at the point where each real predicate is evaluated, without changing predicate order, thresholds, or candidate behavior. Tests must prove trace values equal the actual predicate outcomes and that disabling trace collection leaves the candidate result byte-for-byte equivalent.
+
+### 12.2 SDE Wave02 (research/sde_blackbox_replay_adapter_v1.py)
+
+The current source path exposes these real branch outcomes:
+
+| Source branch | Existing emitted event | What is genuinely known | Journal bridge treatment |
+|---|---|---|---|
+| Regime labeler warmup insufficient | NO_TRADE with regime warmup reason | Frozen labeler cannot yet produce the required regime. | Preserve as regime-evidence unavailable, not a market veto. |
+| Hypothesis expected regime does not match | NO_TRADE: REGIME_NOT_MATCHED:<regime> | Actual label and expected hypothesis regime are known. | Preserve both labels and policy versions. |
+| Signal-specific warmup/ATR unavailable | NO_TRADE: SIGNAL_WARMUP_OR_ATR_UNAVAILABLE | Required signal history/ATR is unavailable. | Preserve exact warmup and ATR availability facts. |
+| Signal function returns no signal | NO_TRADE with the signal function's reason | Signal function result and reason are available. | Preserve returned result/reason; do not invent lower-level checks hidden inside the signal function. |
+| Candidate construction fails | REJECTED with candidate rejection reason | candidate_for returned no candidate and a reason. | Preserve the returned reason and its source; do not label it as a Mother gate. |
+| Existing position lock overlaps | REJECTED: OVERLAP_EXCLUDED | Adapter-local overlap state blocked the occurrence. | Preserve overlap interval and identity. |
+| Risk geometry invalid | REJECTED: NEXT_OPEN_INVALIDATES_RISK_GEOMETRY | Entry/stop/direction geometry failed the actual risk-positive predicate. | Preserve raw values and predicate outcome; this is not evidence of the central Risk Gate. |
+| Candidate construction succeeds | CANDIDATE, then ENTRY | Candidate and simulated entry records are emitted. | Preserve lifecycle and timing; do not promote to Mother authorization or fill. |
+| Outcome resolution | CENSORED or RESOLVED | Existing resolver determines terminal outcome. | Preserve terminal record and exact outcome-window hash. |
+
+The SDE adapter's signal functions and candidate_for may contain multiple internal predicates not represented by the adapter's coarse event. Until those functions return a versioned trace generated alongside their real predicate evaluations, the bridge can preserve only the observable result/reason as a source event. It cannot truthfully expand one reason string into multiple GATE_EVALUATED rows.
+
+### 12.3 Shared writer rules and implementation boundary
+
+1. **Occurrence first:** retain the already-verified Range/SDE occurrence key and selection-manifest hash before any branch. Every source trace and Journal row must reference that same occurrence.
+2. **Source events are not Mother gates:** Range diagnostic/motif/geometry/overlap and SDE regime/signal/candidate/geometry/overlap checks are adapter/strategy-local evidence. They must never be renamed as Confirmation, News, Risk Gate or Mother decisions.
+3. **Trace at predicate origin:** a gate row may be emitted only from a typed trace item created where the predicate actually executes. Required fields: stable check ID, check version, evaluation order, result enum, reason code, evaluated-at timestamp, input/evidence digest and source function/version. Missing evidence is NOT_EVALUATED/UNKNOWN, not PASS.
+4. **No behavior drift:** trace collection is observational only. It must not reorder, short-circuit, mutate, or replace existing predicates. Differential tests compare candidate state, reason codes, candidate ID, entry/exit and outcome hashes with tracing on/off.
+5. **Explicit provenance layers:** distinguish STRATEGY_LOCAL_CHECK, ADAPTER_EXECUTION_CHECK, MOTHER_GATE and RISK_GATE namespaces. The first two may be available from these adapters; the latter two cannot be claimed unless actual Mother/Risk execution is wired into the same replay decision and supplies its own evidence.
+6. **Decision finalization:** the bridge may derive a coarse adapter disposition from a complete, validated source event (e.g. NO_TRADE/REJECTED/CANDIDATE lifecycle), but it must not emit DECISION_FINALIZED as a Mother decision. A separate authority field must identify the actual decision-maker. Until Mother is genuinely invoked and its result is recorded, Mother decision is NOT_PRESENT.
+7. **Real-output tests:** fixtures must be captured from actual Range and Wave02 adapter outputs for every branch above, including the trace object from predicate origin. Assert one occurrence per selected row, no missing/duplicate branch observations, stable event ordering, correct provenance namespace, and unchanged strategy outputs with tracing enabled/disabled.
+8. **Scope:** this work does not add a Trend or Combined adapter, create News evidence, certify target-market costs, validate semantic anchors, or authorize Paper/Live/scheduler/execution.
+
+**Implementation sequence:** add the observational trace return contract to the existing predicate owners (Range evaluator/diagnostic and SDE labeler/signal/candidate functions); add trace-on/off equivalence tests; add actual-output adapter fixtures; then build the single Journal writer that preserves source events and emits only supported Journal records. Do not start the semantic-admission validator or scorecard before this bridge passes its real-output contract tests.
