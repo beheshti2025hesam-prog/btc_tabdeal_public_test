@@ -17,6 +17,8 @@ jobs:
   android-release:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    env:
+      EXPECTED_SIGNER_SHA256: 4b48a1ec9cd116292a62c381ea8b868adc4caf6d371e9e793bcac64de378ae5d
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -69,20 +71,20 @@ jobs:
         run: tauri android build --apk --ci --target aarch64
       - name: Prepare signing key
         env:
-          ANDROID_KEY_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           set -euo pipefail
-          for secret_name in ANDROID_KEY_BASE64 ANDROID_KEY_PASSWORD ANDROID_KEY_ALIAS; do
+          for secret_name in ANDROID_KEYSTORE_BASE64 ANDROID_KEY_PASSWORD ANDROID_KEY_ALIAS; do
             if [[ -z "${!secret_name}" ]]; then
               echo "::error::Required repository secret is missing or empty: ${secret_name}"
               exit 1
             fi
             echo "Validated presence of ${secret_name} (value not displayed)."
           done
-          if ! printf '%s' "$ANDROID_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/hes-android-release.p12"; then
-            echo "::error::ANDROID_KEY_BASE64 is not valid base64."
+          if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/hes-android-release.p12"; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 is not valid base64."
             exit 1
           fi
           if [[ ! -s "$RUNNER_TEMP/hes-android-release.p12" ]]; then
@@ -138,6 +140,13 @@ jobs:
             "$RUNNER_TEMP/hes-android-aligned.apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/HES-Trade-Agent-Android-arm64-release.apk" | tee "$RUNNER_TEMP/apk-signature-verification.txt"
           grep -q 'Verified using v2 scheme (APK Signature Scheme v2): true' "$RUNNER_TEMP/apk-signature-verification.txt"
+          grep -Fq "Signer #1 certificate SHA-256 digest: $EXPECTED_SIGNER_SHA256" "$RUNNER_TEMP/apk-signature-verification.txt"
+          AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          "$AAPT" dump badging "$RUNNER_TEMP/HES-Trade-Agent-Android-arm64-release.apk" > "$RUNNER_TEMP/apk-badging.txt"
+          grep -Fq "name='com.hes.tradeagent'" "$RUNNER_TEMP/apk-badging.txt"
+          if grep -q 'application-debuggable' "$RUNNER_TEMP/apk-badging.txt"; then echo 'Debuggable APK rejected' >&2; exit 1; fi
+          unzip -Z1 "$RUNNER_TEMP/HES-Trade-Agent-Android-arm64-release.apk" | grep -Fxq 'lib/arm64-v8a/libhes_client.so'
+          if unzip -Z1 "$RUNNER_TEMP/HES-Trade-Agent-Android-arm64-release.apk" | grep -Eq '^lib/(armeabi-v7a|x86|x86_64)/'; then echo 'Unexpected non-ARM64 native library' >&2; exit 1; fi
           sha256sum "$RUNNER_TEMP/HES-Trade-Agent-Android-arm64-release.apk" | tee "$RUNNER_TEMP/SHA256SUMS.txt"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
