@@ -436,7 +436,9 @@ def test_range_adapter_trace_is_opt_in_and_binds_real_engine_trace_to_occurrence
     assert [{k: v for k, v in event.items() if k != "predicate_trace"} for event in traced_events] == plain_events
     traced_decisions = [event for event in traced_events if "predicate_trace" in event]
     assert traced_decisions
+    from research.sde_replay_gate_manifests_v1 import RANGE_V2_GATE_MANIFEST, validate_predicate_trace
     trace = traced_decisions[0]["predicate_trace"]
+    assert validate_predicate_trace(trace, manifest=RANGE_V2_GATE_MANIFEST)["valid"] is True
     assert trace
     assert [row["evaluation_order"] for row in trace] == list(range(len(trace)))
     assert all(row["evaluated_at"] == traced_decisions[0]["event_time"] for row in trace)
