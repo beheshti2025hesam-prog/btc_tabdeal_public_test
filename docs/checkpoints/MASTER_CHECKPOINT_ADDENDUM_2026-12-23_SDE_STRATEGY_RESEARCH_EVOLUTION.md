@@ -294,3 +294,20 @@ Added positive and hostile tests for the Wave02-style Bull+Bear failed → Range
 **Still incomplete / blocked:** production Range/Wave02 source instrumentation; production manifest controller/loop/applicability metadata; Journal v2 `ONE`/`MANY` cardinality and proof-reference integration; source-to-Journal real adapter fixtures; exhaustive branch matrix; independent review. The strict fixtures prove the reconciler contract only, not current adapter emission. Shared Writer remains blocked; Scorecard and Semantic Admission remain OFF.
 
 PR remains Draft/Open/Unmerged. No merge, deployment, runtime/worker activation, production Journal append, 2025 dataset access, Paper/Live activation, orders, capital mutation, or Mother/Confirmation/Risk changes occurred.
+
+
+## Exact-source reconciliation wiring audit — 2026-12-24
+
+**Code/test head inspected:** `1b8c1cecb113481a68d4d492f1e1ba030c5b1222`. The current PR branch's four required GitHub Actions workflows were all completed successfully on this exact head: Full Repository Regression, Universal Indicator Engine V1, Native OHLCV Dashboard Single Path, and Native OHLCV Browser Render Smoke. The audit below is source inspection only; it did not execute a replay or read any historical dataset.
+
+A source-to-reconciler wiring review found the next real integration blocker:
+
+- **Range:** the existing adapter already threads its optional predicate sink into the Range engine and diagnostic. However, the current rows are legacy predicate traces; actual branch decisions, exact loop boundaries/indexes, applicability events, and the reconciler's occurrence/event identity envelope are not emitted. The XOR sweep/reclaim predicate still cannot prove LONG versus SHORT.
+- **Wave02:** the evaluator defines optional trace sinks for its signal and candidate functions, but the actual `main()` call sites do not pass a sink. The existing trace helper emits legacy predicate rows only; it does not prove the ordered Bull → Bear → Range cascade, source direction selection, or exact loop boundaries.
+- **Journal v2:** its validator still has no reconciler-backed `ONE`/`MANY` coverage or proof-reference validation.
+
+Updated contract document: `docs/research/SDE_REPLAY_GATE_RECONCILIATION_CONTRACT_V1_2026-12-24.md`, section 6.2. The decision is to instrument actual source branch points and loop boundaries in optional trace mode, connect Wave02's sink through the real evaluator call graph, and verify trace-on/off parity before freezing production manifest metadata. Do not fabricate branch or loop events from old traces, regime labels, candidate outputs, or fixed loop assumptions.
+
+No duplicate trace collector was added. No strategy decision, return value, Journal, Mother, Confirmation, Risk Gate, or runtime behavior was changed. Shared Writer remains blocked; Scorecard and Semantic Admission remain OFF. PR #750 remains Draft/Open/Unmerged. No merge, deployment, worker/scheduler activation, production Journal append, 2025 dataset access, Paper/Live activation, orders, capital mutation, or Mother/Confirmation/Risk changes occurred.
+
+The contract-document-only follow-up commit is `2d9541a608adfe298f328bf1303b6440da30d478`; it does not change the verified code/test head.
