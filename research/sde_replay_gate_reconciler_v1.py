@@ -1,0 +1,374 @@
+"""Pure, fail-closed reconciliation of source gate events to Journal v2 rows.
+
+This module is deliberately isolated from adapters and Journal writers. It consumes
+an explicit v1 evidence envelope and returns rows in memory; it never infers source
+execution from final disposition and never writes or mutates a Journal.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from typing import Any, Mapping, Sequence
+
+CONTRACT_ID = "hes.replay_gate_reconciliation.v1"
+EVENT_TYPES = frozenset({
+    "PREDICATE_EVALUATED", "BRANCH_DECIDED",
+    "LOOP_BOUNDARY", "APPLICABILITY_DECIDED",
+})
+PREDICATE_RESULTS = frozenset({"PASS", "FAIL"})
+CARDINALITIES = frozenset({"ONE", "MANY"})
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+
+
+class ReplayGateReconciliationError(ValueError):
+    """Raised when source evidence cannot be reconciled without inference."""
+
+
+def _fail(condition: bool, code: str) -> None:
+    if not condition:
+        raise ReplayGateReconciliationError(code)
+
+
+def _sha(value: Any) -> bool:
+    return isinstance(value, str) and _SHA256.fullmatch(value) is not None
+
+
+def _digest(value: Any) -> str:
+    try:
+        raw = json.dumps(value, sort_keys=True, separators=(",", ":"),
+                         ensure_ascii=False, allow_nan=False).encode("utf-8")
+    except (TypeError, ValueError) as exc:
+        raise ReplayGateReconciliationError("RECONCILIATION_CANONICAL_JSON_INVALID") from exc
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _identity(value: Any) -> tuple[str, str, str, str]:
+    _fail(isinstance(value, Mapping), "RECONCILIATION_IDENTITY_INVALID")
+    fields = (value.get("provenance_namespace"), value.get("source_function"),
+              value.get("check_id"), value.get("check_version"))
+    _fail(all(isinstance(x, str) and x and x.strip() == x for x in fields),
+          "RECONCILIATION_IDENTITY_INVALID")
+    return fields  # type: ignore[return-value]
+
+
+def _event_base(event: Mapping[str, Any], envelope: Mapping[str, Any],
+                previous_ordinal: int, previous_time: int) -> tuple[int, int]:
+    _fail(event.get("occurrence_key") == envelope.get("occurrence_key"),
+          "RECONCILIATION_EVENT_OCCURRENCE_MISMATCH")
+    _fail(event.get("decision_candle_id") == envelope.get("decision_candle_id"),
+          "RECONCILIATION_EVENT_CANDLE_MISMATCH")
+    _fail(event.get("evaluation_ordinal") == envelope.get("evaluation_ordinal"),
+          "RECONCILIATION_EVENT_EVALUATION_MISMATCH")
+    ordinal, timestamp = event.get("source_event_ordinal"), event.get("source_event_time_s")
+    _fail(type(ordinal) is int and ordinal > previous_ordinal,
+          "RECONCILIATION_EVENT_ORDINAL_NOT_INCREASING")
+    _fail(type(timestamp) is int and timestamp >= previous_time,
+          "RECONCILIATION_EVENT_TIME_NOT_MONOTONIC")
+    _fail(isinstance(event.get("event_id"), str) and event["event_id"],
+          "RECONCILIATION_EVENT_ID_REQUIRED")
+    _fail(_sha(event.get("input_evidence_sha256")),
+          "RECONCILIATION_EVIDENCE_DIGEST_INVALID")
+    _fail(isinstance(event.get("source_function"), str) and event["source_function"],
+          "RECONCILIATION_SOURCE_FUNCTION_REQUIRED")
+    _fail(isinstance(event.get("source_version"), str) and event["source_version"],
+          "RECONCILIATION_SOURCE_VERSION_REQUIRED")
+    _fail(isinstance(event.get("trace_contract_version"), str)
+          and event["trace_contract_version"],
+          "RECONCILIATION_TRACE_VERSION_REQUIRED")
+    return ordinal, timestamp
+
+
+def _entry_key(entry: Mapping[str, Any]) -> tuple[str, str, str, str]:
+    return (
+        entry.get("provenance_namespace"), entry.get("source_function"),
+        entry.get("check_id"), entry.get("check_version"),
+    )
+
+
+def _validate_manifest(manifest: Mapping[str, Any]) -> dict[tuple[str, str, str, str], Mapping[str, Any]]:
+    _fail(manifest.get("schema") == "hes.replay_adapter_gate_manifest.v1",
+          "RECONCILIATION_MANIFEST_SCHEMA_INVALID")
+    _fail(isinstance(manifest.get("adapter_id"), str) and manifest["adapter_id"],
+          "RECONCILIATION_ADAPTER_ID_REQUIRED")
+    _fail(isinstance(manifest.get("adapter_version"), str) and manifest["adapter_version"],
+          "RECONCILIATION_ADAPTER_VERSION_REQUIRED")
+    _fail(isinstance(manifest.get("manifest_version"), str) and manifest["manifest_version"],
+          "RECONCILIATION_MANIFEST_VERSION_REQUIRED")
+    entries = manifest.get("entries")
+    _fail(isinstance(entries, list) and bool(entries),
+          "RECONCILIATION_MANIFEST_ENTRIES_REQUIRED")
+    result: dict[tuple[str, str, str, str], Mapping[str, Any]] = {}
+    for ordinal, entry in enumerate(entries):
+        _fail(isinstance(entry, Mapping), "RECONCILIATION_MANIFEST_ENTRY_INVALID")
+        key = _entry_key(entry)
+        _fail(all(isinstance(x, str) and x for x in key),
+              "RECONCILIATION_MANIFEST_IDENTITY_INVALID")
+        _fail(key not in result, "RECONCILIATION_MANIFEST_DUPLICATE_ENTRY")
+        _fail(entry.get("ordinal") == ordinal,
+              "RECONCILIATION_MANIFEST_ORDER_INVALID")
+        _fail(entry.get("cardinality") in CARDINALITIES,
+              "RECONCILIATION_CARDINALITY_INVALID")
+        _fail(isinstance(entry.get("source_version"), str) and entry["source_version"],
+              "RECONCILIATION_MANIFEST_SOURCE_VERSION_REQUIRED")
+        _fail(isinstance(entry.get("trace_contract_version"), str)
+              and entry["trace_contract_version"],
+              "RECONCILIATION_MANIFEST_TRACE_VERSION_REQUIRED")
+        branch = entry.get("branch_id")
+        _fail(isinstance(branch, str) and branch,
+              "RECONCILIATION_MANIFEST_BRANCH_REQUIRED")
+        if branch == "ALWAYS":
+            _fail(entry.get("branch_controller") is None,
+                  "RECONCILIATION_UNCONDITIONAL_HAS_CONTROLLER")
+        else:
+            controller = entry.get("branch_controller")
+            _fail(isinstance(controller, Mapping),
+                  "RECONCILIATION_BRANCH_CONTROLLER_REQUIRED")
+            _identity(controller)
+            mapping = controller.get("result_to_selected")
+            _fail(isinstance(mapping, Mapping)
+                  and set(mapping) == PREDICATE_RESULTS
+                  and all(type(v) is bool for v in mapping.values())
+                  and len(set(mapping.values())) == 2,
+                  "RECONCILIATION_BRANCH_RESULT_MAPPING_INVALID")
+        if entry["cardinality"] == "MANY":
+            _fail(isinstance(entry.get("loop_id"), str) and entry["loop_id"],
+                  "RECONCILIATION_MANY_LOOP_ID_REQUIRED")
+            _fail(entry.get("loop_index_order") in {"ASCENDING", "DESCENDING", "SOURCE"},
+                  "RECONCILIATION_LOOP_INDEX_ORDER_REQUIRED")
+        else:
+            _fail(entry.get("loop_id") is None,
+                  "RECONCILIATION_ONE_MUST_NOT_DECLARE_LOOP")
+        result[key] = entry
+    return result
+
+
+def reconcile_source_events(
+    events: Sequence[Mapping[str, Any]], *,
+    manifest: Mapping[str, Any],
+    envelope: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Validate a complete source event stream and derive Journal gate rows.
+
+    The caller must supply a source-complete event stream for one occurrence. Missing
+    unconditional predicates, missing branch/loop witnesses, and ambiguous evidence
+    are hard failures. No I/O, Journal append, or state mutation occurs here.
+    """
+    _fail(isinstance(manifest, Mapping), "RECONCILIATION_MANIFEST_INVALID")
+    _fail(isinstance(envelope, Mapping), "RECONCILIATION_ENVELOPE_INVALID")
+    _fail(envelope.get("reconciliation_contract") == CONTRACT_ID,
+          "RECONCILIATION_CONTRACT_ID_INVALID")
+    for field in ("occurrence_key", "decision_candle_id"):
+        _fail(isinstance(envelope.get(field), str) and envelope[field],
+              "RECONCILIATION_ENVELOPE_IDENTITY_REQUIRED")
+    _fail(type(envelope.get("evaluation_ordinal")) is int
+          and envelope["evaluation_ordinal"] >= 0,
+          "RECONCILIATION_ENVELOPE_ORDINAL_INVALID")
+    _fail(type(envelope.get("source_event_time_s")) is int
+          and envelope["source_event_time_s"] >= 0,
+          "RECONCILIATION_ENVELOPE_TIME_INVALID")
+    _fail(envelope.get("adapter_id") == manifest.get("adapter_id")
+          and envelope.get("adapter_version") == manifest.get("adapter_version"),
+          "RECONCILIATION_ADAPTER_BINDING_MISMATCH")
+    _fail(envelope.get("manifest_version") == manifest.get("manifest_version"),
+          "RECONCILIATION_MANIFEST_VERSION_MISMATCH")
+    manifest_sha = _digest(manifest)
+    _fail(envelope.get("manifest_sha256") == manifest_sha,
+          "RECONCILIATION_MANIFEST_DIGEST_MISMATCH")
+    entries = _validate_manifest(manifest)
+    _fail(isinstance(events, Sequence) and not isinstance(events, (str, bytes)),
+          "RECONCILIATION_EVENTS_NOT_SEQUENCE")
+
+    by_type: dict[str, list[Mapping[str, Any]]] = {kind: [] for kind in EVENT_TYPES}
+    event_ids: set[str] = set()
+    previous_ordinal, previous_time = -1, -1
+    for event in events:
+        _fail(isinstance(event, Mapping), "RECONCILIATION_EVENT_INVALID")
+        kind = event.get("event_type")
+        _fail(kind in EVENT_TYPES, "RECONCILIATION_EVENT_TYPE_INVALID")
+        ordinal, timestamp = _event_base(event, envelope, previous_ordinal, previous_time)
+        previous_ordinal, previous_time = ordinal, timestamp
+        _fail(event["event_id"] not in event_ids, "RECONCILIATION_EVENT_ID_DUPLICATE")
+        event_ids.add(event["event_id"])
+        by_type[kind].append(event)
+
+    predicates: dict[tuple[str, str, str, str], list[Mapping[str, Any]]] = {}
+    for event in by_type["PREDICATE_EVALUATED"]:
+        key = _identity(event)
+        spec = entries.get(key)
+        _fail(spec is not None, "RECONCILIATION_PREDICATE_NOT_IN_MANIFEST")
+        _fail(event.get("source_function") == spec["source_function"]
+              and event.get("source_version") == spec["source_version"]
+              and event.get("trace_contract_version") == spec["trace_contract_version"],
+              "RECONCILIATION_PREDICATE_SOURCE_BINDING_MISMATCH")
+        _fail(event.get("result") in PREDICATE_RESULTS,
+              "RECONCILIATION_PREDICATE_RESULT_INVALID")
+        _fail((event.get("reason_code") is None) if event["result"] == "PASS"
+              else bool(event.get("reason_code")),
+              "RECONCILIATION_PREDICATE_REASON_INVALID")
+        predicates.setdefault(key, []).append(event)
+
+    branch_witnesses: dict[str, Mapping[str, Any]] = {}
+    for event in by_type["BRANCH_DECIDED"]:
+        branch_id = event.get("branch_id")
+        _fail(isinstance(branch_id, str) and branch_id and branch_id not in branch_witnesses,
+              "RECONCILIATION_BRANCH_WITNESS_DUPLICATE_OR_INVALID")
+        spec = next((e for e in entries.values() if e["branch_id"] == branch_id), None)
+        _fail(spec is not None, "RECONCILIATION_BRANCH_NOT_IN_MANIFEST")
+        controller = spec["branch_controller"]
+        _fail(_identity(event.get("controller_identity")) == _identity(controller),
+              "RECONCILIATION_BRANCH_CONTROLLER_MISMATCH")
+        controller_key = _identity(controller)
+        controller_rows = predicates.get(controller_key, [])
+        _fail(len(controller_rows) == 1,
+              "RECONCILIATION_BRANCH_CONTROLLER_PREDICATE_REQUIRED")
+        controller_row = controller_rows[0]
+        _fail(controller_row["source_event_ordinal"] < event["source_event_ordinal"],
+              "RECONCILIATION_BRANCH_WITNESS_CHRONOLOGY_INVALID")
+        _fail(event.get("controller_result") == controller_row["result"],
+              "RECONCILIATION_BRANCH_CONTROLLER_RESULT_MISMATCH")
+        selected = controller["result_to_selected"].get(controller_row["result"])
+        _fail(type(event.get("selected")) is bool and event["selected"] is selected,
+              "RECONCILIATION_BRANCH_SELECTION_MISMATCH")
+        branch_witnesses[branch_id] = event
+
+    loop_boundaries: dict[str, dict[str, Mapping[str, Any]]] = {}
+    for event in by_type["LOOP_BOUNDARY"]:
+        key = _identity(event)
+        spec = entries.get(key)
+        _fail(spec is not None and spec["cardinality"] == "MANY",
+              "RECONCILIATION_LOOP_NOT_IN_MANY_MANIFEST")
+        loop_id, marker = event.get("loop_id"), event.get("marker")
+        _fail(loop_id == spec["loop_id"] and marker in {"START", "END"},
+              "RECONCILIATION_LOOP_ID_OR_MARKER_INVALID")
+        pair = loop_boundaries.setdefault(spec["check_id"], {})
+        _fail(marker not in pair, "RECONCILIATION_LOOP_BOUNDARY_DUPLICATE")
+        pair[marker] = event
+
+    applicability: dict[tuple[str, str, str, str], Mapping[str, Any]] = {}
+    for event in by_type["APPLICABILITY_DECIDED"]:
+        key = _identity(event)
+        spec = entries.get(key)
+        _fail(spec is not None and isinstance(spec.get("applicability_controller"), Mapping),
+              "RECONCILIATION_APPLICABILITY_NOT_ALLOWED")
+        _fail(key not in applicability and event.get("applicable") is False,
+              "RECONCILIATION_APPLICABILITY_WITNESS_INVALID")
+        controller = spec["applicability_controller"]
+        _fail(_identity(event.get("controller_identity")) == _identity(controller),
+              "RECONCILIATION_APPLICABILITY_CONTROLLER_MISMATCH")
+        _fail(_sha(event.get("input_evidence_sha256")),
+              "RECONCILIATION_APPLICABILITY_EVIDENCE_INVALID")
+        applicability[key] = event
+
+    output: list[dict[str, Any]] = []
+    for key, spec in sorted(entries.items(), key=lambda item: item[1]["ordinal"]):
+        rows = predicates.get(key, [])
+        branch_id = spec["branch_id"]
+        branch = branch_witnesses.get(branch_id) if branch_id != "ALWAYS" else None
+        if branch_id != "ALWAYS":
+            _fail(branch is not None, "RECONCILIATION_BRANCH_WITNESS_MISSING")
+        if spec["cardinality"] == "ONE":
+            _fail(len(rows) <= 1, "RECONCILIATION_ONE_DUPLICATED")
+            if rows:
+                _fail(branch is None or branch["selected"] is True,
+                      "RECONCILIATION_PREDICATE_ON_UNSELECTED_BRANCH")
+                event = rows[0]
+                output.append(_journal_row(spec, event, "PASS" if event["result"] == "PASS" else "FAIL"))
+            elif key in applicability:
+                witness = applicability[key]
+                output.append(_proof_row(spec, witness, "NOT_APPLICABLE", "applicability_witness_ref"))
+            else:
+                _fail(branch is not None and branch["selected"] is False,
+                      "RECONCILIATION_ONE_ABSENCE_UNPROVEN")
+                output.append(_proof_row(spec, branch, "NOT_EVALUATED", "branch_witness_ref"))
+        else:
+            pair = loop_boundaries.get(spec["check_id"], {})
+            _fail(set(pair) == {"START", "END"},
+                  "RECONCILIATION_MANY_LOOP_BOUNDARY_INCOMPLETE")
+            start, end = pair["START"], pair["END"]
+            _fail(start["source_event_ordinal"] < end["source_event_ordinal"],
+                  "RECONCILIATION_LOOP_BOUNDARY_CHRONOLOGY_INVALID")
+            count, indexes = end.get("declared_iteration_count"), end.get("iteration_indexes")
+            _fail(type(count) is int and count >= 0 and isinstance(indexes, list),
+                  "RECONCILIATION_LOOP_DECLARATION_INVALID")
+            _fail(count == len(rows) == len(indexes),
+                  "RECONCILIATION_LOOP_COUNT_MISMATCH")
+            actual_indexes = [row.get("loop_index") for row in rows]
+            _fail(actual_indexes == indexes,
+                  "RECONCILIATION_LOOP_INDEX_COVERAGE_MISMATCH")
+            _fail(len(actual_indexes) == len(set(actual_indexes))
+                  and all(type(i) is int and i >= 0 for i in actual_indexes),
+                  "RECONCILIATION_LOOP_INDEX_INVALID")
+            order = spec["loop_index_order"]
+            if order == "ASCENDING":
+                _fail(actual_indexes == sorted(actual_indexes), "RECONCILIATION_LOOP_INDEX_ORDER_INVALID")
+            elif order == "DESCENDING":
+                _fail(actual_indexes == sorted(actual_indexes, reverse=True),
+                      "RECONCILIATION_LOOP_INDEX_ORDER_INVALID")
+            if rows:
+                _fail(branch is None or branch["selected"] is True,
+                      "RECONCILIATION_LOOP_ROWS_ON_UNSELECTED_BRANCH")
+                for event in rows:
+                    _fail(start["source_event_ordinal"] < event["source_event_ordinal"]
+                          < end["source_event_ordinal"],
+                          "RECONCILIATION_LOOP_EVENT_OUTSIDE_BOUNDARY")
+                    output.append(_journal_row(spec, event,
+                                               "PASS" if event["result"] == "PASS" else "FAIL"))
+            else:
+                _fail(branch is None or branch["selected"] is True,
+                      "RECONCILIATION_ZERO_LOOP_ON_UNSELECTED_BRANCH")
+                output.append(_proof_row(spec, end, "NOT_EVALUATED", "loop_boundary_ref"))
+    return {
+        "valid": True,
+        "contract": CONTRACT_ID,
+        "manifest_sha256": manifest_sha,
+        "occurrence_key": envelope["occurrence_key"],
+        "journal_gate_rows": output,
+        "source_event_count": len(events),
+        "source_event_ids": [event["event_id"] for event in events],
+        "scope": "SOURCE_EVENT_TO_JOURNAL_GATE_RECONCILIATION_ONLY",
+        "not_certified": [
+            "Journal hash-chain integrity or append operation",
+            "Mother/Confirmation/News/Risk authority",
+            "semantic correctness of predicate outcomes",
+            "cost validity, outcome validity, or statistical eligibility",
+        ],
+    }
+
+
+def _journal_row(spec: Mapping[str, Any], event: Mapping[str, Any], status: str) -> dict[str, Any]:
+    row = {
+        "check_id": spec["check_id"],
+        "check_version": spec["check_version"],
+        "ordinal": spec["ordinal"],
+        "provenance_namespace": spec["provenance_namespace"],
+        "status": status,
+        "source_event_time_s": event["source_event_time_s"],
+        "source_evaluation_ordinal": event["source_event_ordinal"],
+        "source_trace_ref": event["event_id"],
+        "input_evidence_sha256": event["input_evidence_sha256"],
+        "not_evaluated_reason": None,
+        "not_applicable_reason": None,
+    }
+    if spec["cardinality"] == "MANY":
+        row["source_loop_index"] = event["loop_index"]
+    return row
+
+
+def _proof_row(spec: Mapping[str, Any], event: Mapping[str, Any],
+               status: str, proof_field: str) -> dict[str, Any]:
+    row = {
+        "check_id": spec["check_id"],
+        "check_version": spec["check_version"],
+        "ordinal": spec["ordinal"],
+        "provenance_namespace": spec["provenance_namespace"],
+        "status": status,
+        "source_event_time_s": event["source_event_time_s"],
+        "source_evaluation_ordinal": event["source_event_ordinal"],
+        "source_trace_ref": event["event_id"],
+        "input_evidence_sha256": event["input_evidence_sha256"],
+        "not_evaluated_reason": "SOURCE_PROOF_BACKED_ABSENCE" if status == "NOT_EVALUATED" else None,
+        "not_applicable_reason": "SOURCE_APPLICABILITY_WITNESS" if status == "NOT_APPLICABLE" else None,
+        proof_field: event["event_id"],
+    }
+    return row
