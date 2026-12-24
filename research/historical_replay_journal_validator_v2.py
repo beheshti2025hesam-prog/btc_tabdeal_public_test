@@ -281,6 +281,13 @@ def validate_journal_v2(records: Sequence[Mapping[str, Any]], *,
     for key in expected:
         rows = gate_rows.get(key, [])
         _fail(len(rows) == len(gates), "JOURNAL_V2_GATE_COVERAGE_INCOMPLETE")
+        observed_index = next(i for i, row in enumerate(records) if row is observed[key])
+        finalized_index = next(i for i, row in enumerate(records) if row is finalized[key])
+        gate_indices = [i for i, row in enumerate(records)
+                        if row["record_type"] == "GATE_EVALUATED"
+                        and row["payload"].get("occurrence_key") == key]
+        _fail(observed_index < min(gate_indices) and max(gate_indices) < finalized_index,
+              "JOURNAL_V2_OCCURRENCE_GATE_CHRONOLOGY_INVALID")
         for payload, spec in zip(rows, gates):
             _fail(payload.get("check_id") == spec["check_id"],
                   "JOURNAL_V2_GATE_ORDER_OR_ID_MISMATCH")
@@ -300,6 +307,10 @@ def validate_journal_v2(records: Sequence[Mapping[str, Any]], *,
             _fail(len(candidate_records) == 1
                   and candidate_records[0].get("candidate_event_id") == candidate_id,
                   "JOURNAL_V2_CANDIDATE_OCCURRENCE_LINK_MISMATCH")
+            candidate_index = next(i for i, row in enumerate(records)
+                                   if row is candidate_records[0])
+            _fail(observed_index < candidate_index < finalized_index,
+                  "JOURNAL_V2_CANDIDATE_CHRONOLOGY_INVALID")
         else:
             _fail(not candidate_records, "JOURNAL_V2_CANDIDATE_FOR_NONCANDIDATE_OCCURRENCE")
 
