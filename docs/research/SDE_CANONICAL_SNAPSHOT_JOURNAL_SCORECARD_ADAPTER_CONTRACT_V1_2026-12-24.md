@@ -63,3 +63,20 @@ The research scheduler remains disabled until all of the following are independe
 ## 7. Non-authority invariants
 
 This design grants no Mother decision authority, Confirmation approval, Risk approval, Risk Gate bypass, training/performance eligibility, Paper/Live activation, deployment, scheduler activation or order permission. The 2025 dataset remains sealed. Historical discovery and exploratory periods remain explicitly labelled and cannot be rebranded as untouched OOS.
+
+## 8. Structural validator is necessary, not sufficient
+
+The current `research/historical_replay_journal_validator_v1.py` returns `valid=true` with scope `STRUCTURAL_JOURNAL_ONLY` and an explicit `not_certified` list. In particular, it does not certify source-specific gate semantics/evidence sufficiency, opportunity-anchor equivalence, decimal/raw-source semantics, adapter event-to-disposition mapping, timestamp precision compatibility, or artifact-specific split conventions.
+
+Therefore, no scorecard may interpret structural `valid=true` as proof that a trade is eligible, that a gate passed semantically, or that a candidate/outcome pair is economically valid. Before the scorecard implementation, add a separate deterministic semantic-admission layer with its own versioned contract and adversarial tests. It must:
+
+- require the exact validator result and run-manifest hashes, and reject any non-empty `not_certified` item relevant to the requested metric;
+- define an explicit mapping from each Journal record type and disposition to candidate lifecycle states, including NO_TRADE, REJECTED, ENTRY_NOT_ELIGIBLE, EXIT_RESOLVED, CENSORED and ERROR;
+- prove one-to-one linkage among candidate occurrence, entry and terminal outcome, with no silent deduplication or repair;
+- bind family/version, regime/policy version, hypothesis/variant, split/sample role, source snapshot and cost-evidence identity from validated provenance rather than caller labels;
+- independently verify the exact target-market cost evidence before any verified-net metric is admitted;
+- emit a machine-readable admission report with accepted/excluded counts and stable reason codes, without modifying the source Journal.
+
+This semantic-admission layer is a prerequisite, not a feature to infer inside the statistical analyzer. Keep the analyzer pure: it consumes only admitted immutable observations and computes the frozen metrics in Section 4. Until this layer exists and is tested, scorecards remain blocked; diagnostic gross/assumed-cost summaries must be separately labelled and cannot satisfy acceptance.
+
+**Implementation order correction:** (1) freeze the Journal event-to-disposition and semantic-admission contract; (2) implement and adversarially test that admission validator; (3) implement the pure statistical analyzer; (4) connect the canonical Snapshot identity and family adapters. Do not shortcut these dependencies by treating the existing structural validator as a semantic or economic validator.
