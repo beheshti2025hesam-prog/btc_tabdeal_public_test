@@ -1,0 +1,52 @@
+name: DST-01 Cross-Symbol Transfer Research Gate
+
+on:
+  push:
+    branches:
+      - research/dst01-maturity-isolated-20261224
+    paths:
+      - "research/dst01_donchian_trend_adapter_v1.py"
+      - "research/historical_hypothesis_replay_v1.py"
+      - "research/sde_strategy_research_cycle_v1.py"
+      - "scripts/run_dst01_cross_symbol_transfer_v1.py"
+      - "tests/research/test_dst01_*.py"
+      - "tests/research/test_historical_hypothesis_replay_v1.py"
+      - "tests/research/test_sde_strategy_research_cycle_v1.py"
+      - "docs/research/DST01_CROSS_SYMBOL_TRANSFER_PREREG_V1_2026-12-24.md"
+      - "reports/research/DST01_CROSS_SYMBOL_TRANSFER_PREREG_V1_2026-12-24.json"
+      - ".github/workflows/dst01-cross-symbol-transfer-gate.yml"
+  pull_request:
+    paths:
+      - "research/dst01_donchian_trend_adapter_v1.py"
+      - "research/historical_hypothesis_replay_v1.py"
+      - "research/sde_strategy_research_cycle_v1.py"
+      - "scripts/run_dst01_cross_symbol_transfer_v1.py"
+      - "tests/research/test_dst01_*.py"
+      - "tests/research/test_historical_hypothesis_replay_v1.py"
+      - "tests/research/test_sde_strategy_research_cycle_v1.py"
+      - "docs/research/DST01_CROSS_SYMBOL_TRANSFER_PREREG_V1_2026-12-24.md"
+      - "reports/research/DST01_CROSS_SYMBOL_TRANSFER_PREREG_V1_2026-12-24.json"
+      - ".github/workflows/dst01-cross-symbol-transfer-gate.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dst01-cross-symbol-transfer-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  research-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - run: python -m pip install --disable-pip-version-check -r requirements.txt pytest
+      - run: python -m py_compile research/dst01_donchian_trend_adapter_v1.py scripts/run_dst01_cross_symbol_transfer_v1.py
+      - run: python -m pytest -q tests/research
+      - run: python scripts/check_workflow_action_pins.py

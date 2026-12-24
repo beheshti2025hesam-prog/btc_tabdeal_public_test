@@ -1,0 +1,57 @@
+{
+  "schema": "hes_dst01_cross_symbol_transfer_preregistration_v1",
+  "status": "PREREGISTERED_BEFORE_SCORING",
+  "created_at_utc": "2026-12-24",
+  "hypothesis_id": "DST01-XFER-14ALT-2023-2024-V1",
+  "original_dst01_preregistration_sha256": "0f38c35ee21ce3217d83a38a471b0a6a6255f0c89bf72a8c6e635d4248587e45",
+  "source": {
+    "venue": "Gate.io Public Spot",
+    "market": "spot",
+    "timeframe": "4h",
+    "closed_candles_only": true,
+    "dataset_manifest_sha256": "da2aadb650885f91c4fe952cd873e0f6175ec4de2ba1f1f44b5e0c7c30a2c804",
+    "symbol_subset_manifest_sha256": "7e13afb526e09d706116efc4996f1201e31ed9d414459bcd619978e966d49595",
+    "holdout_2025": "NOT_REQUESTED_NOT_DOWNLOADED_NOT_READ"
+  },
+  "universe": ["ETH_USDT", "BNB_USDT", "XRP_USDT", "ADA_USDT", "DOGE_USDT", "SOL_USDT", "DOT_USDT", "LTC_USDT", "TRX_USDT", "ETC_USDT", "BCH_USDT", "LINK_USDT", "AVAX_USDT", "ATOM_USDT"],
+  "splits": {
+    "DEVELOPMENT_2023": "2023-01-01..2024-01-01 UTC",
+    "EXPLORATORY_2024": "2024-01-01..2025-01-01 UTC"
+  },
+  "strategy_definition": {
+    "entry": "DONCHIAN55_CLOSE_BREAKOUT_NEXT_OPEN",
+    "stop": "FIXED_2X_SMA_TR20_FROM_ACTUAL_ENTRY",
+    "exit": "OPPOSITE_DONCHIAN20_CLOSE_NEXT_OPEN",
+    "collision": "STOP_FIRST_ADVERSE_GAP_OPEN",
+    "position_policy": "ONE_POSITION_PER_SYMBOL_NO_PYRAMIDING"
+  },
+  "cost_scenarios_round_trip_bps": [20, 32, 40, 50],
+  "primary_cost_bps": 32,
+  "cost_status": "UNVERIFIED_STRESS_ASSUMPTION",
+  "acceptance": {
+    "resolved_n_min": 100,
+    "long_min": 30,
+    "short_min": 30,
+    "symbols_with_10_resolved_min": 10,
+    "mean_net_r_gt": 0,
+    "net_profit_factor_gt": 1,
+    "month_block_ci_95_lower_gt": 0,
+    "both_splits_positive_mean_net_r": true,
+    "both_splits_net_pf_gt": 1
+  },
+  "safety": {
+    "no_2025_access": true,
+    "no_original_btc_rescore": true,
+    "research_only": true,
+    "performance_eligible": false,
+    "training_eligible": false,
+    "mother_modified": false,
+    "confirmation_modified": false,
+    "risk_gate_modified": false,
+    "execution_enabled": false,
+    "paper_activation": false,
+    "deployment": false,
+    "merge_main": false,
+    "orders_placed": false
+  }
+}
