@@ -3,6 +3,12 @@ from pathlib import Path
 
 import pytest
 
+from research.historical_replay_journal_validator_v1 import (
+    build_evaluation_selection_manifest_v1,
+    candidate_occurrence_key_v1,
+    evaluation_ordinal_map_v1,
+)
+
 from research.historical_hypothesis_replay_v1 import (
     ALLOWED_ADAPTERS, ChronologicalSplit, HYPOTHESIS_SCHEMA,
     canonical_sha256, freeze_hypothesis, inventory_candle_jsonl, run_historical_replay,
@@ -43,6 +49,48 @@ def _manifest(tmp_path, rows, max_rows=8, access_class="DEVELOPMENT"):
         timeframe="15m", timeframe_seconds=900, access_class=access_class,
         max_rows=max_rows,
     )
+
+
+def _range_occurrence_adapter(selected, frozen, split):
+    context = frozen["_replay_context"]
+    policy = context["selection_policy"]
+    stride = policy["stride_bars"]
+    decision_open_times = [
+        int(row.get("open_time", row.get("timestamp")))
+        for offset, row in enumerate(selected)
+        if offset % stride == 0
+        and int(row.get("open_time", row.get("timestamp"))) + 900 < split.end_open_time_exclusive
+    ]
+    selection = build_evaluation_selection_manifest_v1(
+        dataset_manifest_sha256=context["dataset_manifest_sha256"],
+        split_id=split.split_id,
+        split_start_open_time_inclusive=split.start_open_time,
+        split_end_open_time_exclusive=split.end_open_time_exclusive,
+        timeframe="15m",
+        timeframe_seconds=900,
+        selection_policy=policy,
+        selected_decision_candle_ids=[str(stamp) for stamp in decision_open_times],
+    )
+    ordinals = evaluation_ordinal_map_v1([str(stamp) for stamp in decision_open_times])
+    return [
+        {
+            "event_type": "NO_TRADE",
+            "event_time": stamp + 900,
+            "reason_code": "FIXTURE_NO_TRADE",
+            "decision_candle_id": str(stamp),
+            "evaluation_ordinal": ordinal,
+            "candidate_occurrence_key": candidate_occurrence_key_v1(
+                run_id=context["run_id"],
+                adapter_id="blackbox_range_v2",
+                adapter_version="blackbox_range_v2",
+                decision_candle_id=str(stamp),
+                evaluation_ordinal=ordinal,
+            ),
+            "evaluation_selection_manifest_sha256": selection["manifest_sha256"],
+        }
+        for stamp in decision_open_times
+        for ordinal in [ordinals[str(stamp)]]
+    ]
 
 
 def test_inventory_hashes_only_authorized_prefix_and_preserves_sealed_tail(tmp_path):
@@ -269,4 +317,36 @@ def test_replay_report_binds_dataset_identity_to_immutable_run_id(tmp_path):
         "evaluation_selection_policy": report["evaluation_selection_policy"],
     }
     assert report["run_id"] == "HES-REPLAY-" + canonical_sha256(run_material)[:24]
+
+
+
+def test_range_runner_recomputes_occurrence_keys_and_selection_manifest(tmp_path):
+    rows, manifest = _manifest(tmp_path, _rows())
+    split = ChronologicalSplit(
+        "dev", rows[0]["open_time"], rows[-1]["open_time"] + 900, "DEVELOPMENT", 0
+    )
+    report = run_historical_replay(
+        frozen_hypothesis=_hyp(), rows=rows, manifest=manifest,
+        splits=[split], adapters={"blackbox_range_v2": _range_occurrence_adapter},
+        output_dir=tmp_path / "range-occurrence-runs",
+    )
+    ledger = tmp_path / "range-occurrence-runs" / f"{report['run_id']}.events.jsonl"
+    events = [json.loads(line) for line in ledger.read_text(encoding="utf-8").splitlines()]
+    assert report["evaluation_selection_row_count_by_split"] == {"dev": len(rows) - 1}
+    selection_hash = report["evaluation_selection_manifest_sha256_by_split"]["dev"]
+    assert [event["decision_candle_id"] for event in events] == [
+        str(row["open_time"]) for row in rows[:-1]
+    ]
+    assert [event["evaluation_ordinal"] for event in events] == list(range(len(rows) - 1))
+    assert all(event["evaluation_selection_manifest_sha256"] == selection_hash for event in events)
+    assert all(
+        event["candidate_occurrence_key"] == candidate_occurrence_key_v1(
+            run_id=report["run_id"],
+            adapter_id="blackbox_range_v2",
+            adapter_version="blackbox_range_v2",
+            decision_candle_id=event["decision_candle_id"],
+            evaluation_ordinal=event["evaluation_ordinal"],
+        )
+        for event in events
+    )
 
