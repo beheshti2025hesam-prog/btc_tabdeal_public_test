@@ -94,7 +94,7 @@ def test_hypothesis_freeze_rejects_outcome_leakage_and_unknown_adapter():
 
 
 def test_adapter_allowlist_is_closed():
-    assert ALLOWED_ADAPTERS == {"sde_wave02_v2", "blackbox_range_v2", "blackbox_indicator_v1"}
+    assert ALLOWED_ADAPTERS == {"sde_wave02_v2", "blackbox_range_v2", "blackbox_indicator_v1", "dst01_donchian_trend_v1"}
 
 
 def test_split_purge_rejects_overlap():

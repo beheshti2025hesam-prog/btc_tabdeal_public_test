@@ -339,3 +339,24 @@ def test_replay_event_volume_is_bounded_before_ledger_write(tmp_path):
     assert [row["event_type"] for row in events] == [
         "HYPOTHESIS_ENQUEUED", "REPLAY_STARTED", "HYPOTHESIS_BLOCKED"]
     assert events[-1]["payload"]["reason_code"] == "SDE_REPLAY_EVENT_COUNT_LIMIT_EXCEEDED"
+
+
+def test_dst01_adapter_can_be_frozen_but_has_no_optimizer_axes():
+    from research.sde_strategy_research_cycle_v1 import (
+        VARIANT_PARAMETER_ALLOWLIST, build_shared_replay_hypothesis, freeze_intake,
+    )
+    definition = {
+        "entry": "DONCHIAN55_CLOSE_BREAKOUT_NEXT_OPEN",
+        "stop": "FIXED_2X_SMA_TR20_FROM_ACTUAL_ENTRY",
+        "exit": "OPPOSITE_DONCHIAN20_CLOSE_NEXT_OPEN",
+        "collision": "STOP_FIRST_ADVERSE_GAP_OPEN",
+        "position_policy": "ONE_POSITION_PER_SYMBOL_NO_PYRAMIDING",
+    }
+    frozen = freeze_intake({
+        "hypothesis_id": "DST01-TEST", "intake_source": "MANUAL",
+        "adapter_id": "dst01_donchian_trend_v1", "definition": definition,
+        "source_hashes": {"source": "a" * 64},
+    })
+    shared = build_shared_replay_hypothesis(frozen)
+    assert shared["adapter_id"] == "dst01_donchian_trend_v1"
+    assert VARIANT_PARAMETER_ALLOWLIST["dst01_donchian_trend_v1"] == frozenset()

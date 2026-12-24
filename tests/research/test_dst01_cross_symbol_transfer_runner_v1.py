@@ -1,0 +1,37 @@
+from scripts.run_dst01_cross_symbol_transfer_v1 import _summary, UNIVERSE, MONTHS
+
+
+def trade(symbol, timestamp, direction, gross, net):
+    return {
+        "symbol": symbol, "entry_time": timestamp, "direction": direction,
+        "gross_r": gross, "net_r_by_cost_bps": {"20": net, "32": net, "40": net, "50": net},
+    }
+
+
+def test_transfer_universe_is_fixed_and_excludes_btc():
+    assert len(UNIVERSE) == 14
+    assert "BTC_USDT" not in UNIVERSE
+    assert len(MONTHS) == 24
+    assert MONTHS[0] == "202301" and MONTHS[-1] == "202412"
+
+
+def test_summary_is_deterministic_and_reports_zero_trade_state():
+    empty = _summary([], 32, tuple(f"2023-{m:02d}" for m in range(1, 13)), 1)
+    assert empty["n"] == 0
+    assert empty["mean_net_r"] is None
+    assert empty["month_block_bootstrap_95_ci"] is None
+
+
+def test_month_cluster_bootstrap_is_deterministic():
+    import datetime
+    trades = []
+    for month in range(1, 13):
+        stamp = int(datetime.datetime(2023, month, 15, tzinfo=datetime.timezone.utc).timestamp())
+        trades.append(trade("ETH_USDT", stamp, "LONG" if month % 2 else "SHORT", 0.6, 0.4))
+    months = tuple(f"2023-{m:02d}" for m in range(1, 13))
+    first = _summary(trades, 32, months, 99)
+    second = _summary(trades, 32, months, 99)
+    assert first == second
+    assert first["n"] == 12
+    assert first["active_months"] == 12
+    assert first["month_block_bootstrap_95_ci"] is not None

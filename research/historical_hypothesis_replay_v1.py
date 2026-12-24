@@ -21,7 +21,7 @@ SPLIT_EXIT_CLOSE_POLICY = "ALLOW_EXIT_CANDLE_CLOSE_EQUAL_TO_SPLIT_END_V1"
 EVENT_SCHEMA = "hes_historical_replay_event_v1"
 MANIFEST_SCHEMA = "hes_historical_dataset_manifest_v1"
 HYPOTHESIS_SCHEMA = "hes_frozen_research_hypothesis_v1"
-ALLOWED_ADAPTERS = frozenset({"sde_wave02_v2", "blackbox_range_v2", "blackbox_indicator_v1"})
+ALLOWED_ADAPTERS = frozenset({"sde_wave02_v2", "blackbox_range_v2", "blackbox_indicator_v1", "dst01_donchian_trend_v1"})
 ALLOWED_ACCESS = frozenset({"DEVELOPMENT", "EXPLORATORY", "AUTHORIZED_VALIDATION", "MIXED_DEVELOPMENT_EXPLORATORY"})
 ALLOWED_EVENT_TYPES = frozenset({
     "WINDOW_EVALUATED", "NO_TRADE", "REJECTED", "CANDIDATE",
