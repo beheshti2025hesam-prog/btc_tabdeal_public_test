@@ -16,7 +16,7 @@ A check identity is the tuple (provenance namespace, source function, check ID),
 
 ## 2. Range v2 inventory
 
-The 49 entries are separated by source owner:
+The 50 entries are separated by source owner:
 
 1. 22 strategy-local checks from `evaluate_range_strategy`, source version `hes-range-mean-reversion-v2.0.0-research`, trace contract `RANGE-ENGINE-PREDICATE-TRACE-v1`.
 2. 19 adapter-execution diagnostic checks from `diagnose_range_candidate`, source version `hes-range-multi-failure-diagnostics-v1.0.0`, trace contract `RANGE-DIAGNOSTIC-PREDICATE-TRACE-v1`.
@@ -31,7 +31,7 @@ The diagnostic trace is opt-in and side-effect-only. The returned diagnostic obj
 The 34 entries cover the current source path:
 
 - Causal regime labeler: warmup and ordered BULL / BEAR / RANGE / TRANSITION classifier branches.
-- Adapter: regime availability, hypothesis/regime match, signal warmup, overlap lock and next-open risk check.
+- Adapter: regime availability, hypothesis/regime match, signal warmup, explicit Range regime classification, overlap lock and next-open risk check.
 - Compression signal: expected regime, warmup, reference-window checks, Q20 compression, quote-volume spike and directional breakout/breakdown.
 - Range volume-profile signal: expected RANGE, warmup, value-area availability, upper/lower cross scan, short/long re-entry and short POC target.
 - Candidate construction: next-open split/contiguity and directional risk/target geometry.
