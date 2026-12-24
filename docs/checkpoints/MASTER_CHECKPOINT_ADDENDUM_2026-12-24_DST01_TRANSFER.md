@@ -41,3 +41,14 @@
 ## Safety state
 
 No merge to main, deployment, order activation, Paper activation, Mother/Confirmation/Risk Gate modification, production strategy modification, collector change, or live order. Existing production checkout and unrelated dirty worktrees are preserved. No historical 2025 data was accessed.
+
+## Final cross-symbol result and aggregation correction — 2026-12-24
+
+- Final code head: `3f0a80bf90733403645529b266032417491577f3`; PR #764 exact-head research workflow run #5 succeeded. Full repository regression: **2,405 passed, 1 skipped, 113 subtests passed**. Full research tests: **191 passed**.
+- The preregistered 14-symbol replay completed: 61,404 rows, 336 compressed files, 61,954 journal events, 14/14 event chains independently verified. 898 resolved trades: 434 in 2023 Development, 464 in 2024 Exploratory; 507 LONG / 391 SHORT.
+- Initial aggregate V1 report contained a pooled-cohort selector defect (the all-period cohort was filtered by a split ID that does not exist). V1 was preserved and hash-verified, not deleted or overwritten. Corrected V2 aggregation reused all 14 existing per-symbol ledgers idempotently and references V1's SHA-256 as superseded. No ledger was rewritten.
+- Correct V2 at assumed 32 bps: pooled mean net R `+0.2478349`, Net PF `1.33794`, N=898, but month-block 95% CI `[-0.21544, +0.83231]` crosses zero. 2023 mean net R `+0.16901`, PF `1.21696`; 2024 mean net R `+0.32156`, PF `1.46555`; both split CIs also cross zero. All count/breadth gates pass (14/14 symbols >=10 trades), but the statistical acceptance gate fails.
+- Post-hoc descriptive month diagnostic (not used to tune or change acceptance): 8/24 positive months, 16/24 negative; median monthly mean net R `-0.26943`. Cross-symbol means are heterogeneous (9 positive, 5 negative); no symbol was removed.
+- Corrected aggregate report SHA-256: `9ba6040eea3afa653f150984ea2e5b66558bf1a6e93feea99b82212ec80c97d5`; monthly diagnostic SHA-256: `361b134cbf6f2917e2040515099ba9772ad3aabff326b15499af73386d864cb8`.
+- Decision: `INSUFFICIENT_EVIDENCE_OR_REJECT`; DST-01 remains research-only. Do not tune on this sample, select positive symbols/months, or promote to Paper/Live. Next valid evidence requires a separately preregistered temporally fresh forward window and independently measured execution costs.
+- No 2025 data was accessed. No BTC source rows were loaded in this transfer screen. No Mother/Confirmation/Risk Gate, production strategy, Collector, Paper or Live changes; no deployment, merge to main or orders.
