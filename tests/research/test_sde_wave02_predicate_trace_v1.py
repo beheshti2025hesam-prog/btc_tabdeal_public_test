@@ -109,3 +109,49 @@ def test_evaluator_dispatch_threads_one_optional_trace_sink_without_changing_res
     assert candidate_traced == candidate_plain
     assert candidate_trace[-1]["check_id"] == "CANDIDATE_RECORD_CONSTRUCTED"
     assert [row["evaluation_order"] for row in candidate_trace] == list(range(len(candidate_trace)))
+
+
+def test_compression_loop_emits_exact_source_iteration_boundaries_without_behavior_change():
+    rows = _rows(100)
+    t = 80
+    for i in range(t - 8, t):
+        rows[i].update({"high": 100.2, "low": 99.8, "close": 100.0, "open": 100.0})
+    rows[t]["close"] = 101.0
+    rows[t]["quote_volume"] = 200.0
+    atr = [1.0] * len(rows)
+    plain = compression_signal(rows, t, "BULL", atr, "BULL")
+    predicates, control = [], []
+    traced = compression_signal(
+        rows, t, "BULL", atr, "BULL", trace_out=predicates, control_trace_out=control
+    )
+    assert traced == plain
+    assert [row["event_type"] for row in control] == ["LOOP_BOUNDARY", "LOOP_BOUNDARY"]
+    assert [row["marker"] for row in control] == ["START", "END"]
+    expected = list(range(t - 9, t - 64, -1))
+    assert control[1]["declared_iteration_count"] == len(expected) == 55
+    assert control[1]["iteration_indexes"] == expected
+    assert all(row["input_evidence_sha256"] for row in control)
+
+
+def test_range_cross_scan_emits_exact_executed_indexes_without_behavior_change():
+    rows = _rows(100)
+    atr = [1.0] * len(rows)
+    plain = range_signal(rows, 80, "RANGE", atr)
+    predicates, control = [], []
+    traced = range_signal(
+        rows, 80, "RANGE", atr, trace_out=predicates, control_trace_out=control
+    )
+    assert traced == plain
+    assert [row["marker"] for row in control] == ["START", "END"]
+    assert control[1]["declared_iteration_count"] == 3
+    assert control[1]["iteration_indexes"] == [77, 78, 79]
+
+
+def test_control_flow_trace_is_absent_when_opt_in_sink_is_not_supplied():
+    rows = _rows(100)
+    atr = [1.0] * len(rows)
+    predicates = []
+    plain = compression_signal(rows, 80, "BEAR", atr, "BULL")
+    traced = compression_signal(rows, 80, "BEAR", atr, "BULL", trace_out=predicates)
+    assert traced == plain
+    assert [row["check_id"] for row in predicates] == ["EXPECTED_REGIME"]
