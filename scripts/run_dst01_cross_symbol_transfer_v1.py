@@ -186,7 +186,9 @@ def _summary(trades: list[dict[str, Any]], cost_bps: int, months: tuple[str, ...
                 estimates.append(statistics.mean(sample))
         if len(estimates) >= 9_000:
             estimates.sort()
-            ci = [estimates[249], estimates[9749]]
+            lower_index = int(0.025 * (len(estimates) - 1))
+            upper_index = int(0.975 * (len(estimates) - 1))
+            ci = [estimates[lower_index], estimates[upper_index]]
     curve = peak = drawdown = 0.0
     for value in net:
         curve += value

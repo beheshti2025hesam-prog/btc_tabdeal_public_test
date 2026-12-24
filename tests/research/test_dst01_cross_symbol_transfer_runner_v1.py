@@ -35,3 +35,15 @@ def test_month_cluster_bootstrap_is_deterministic():
     assert first["n"] == 12
     assert first["active_months"] == 12
     assert first["month_block_bootstrap_95_ci"] is not None
+
+
+def test_sparse_month_bootstrap_uses_actual_valid_replication_count():
+    import datetime
+    trades = []
+    for month in (1, 2, 3):
+        stamp = int(datetime.datetime(2023, month, 15, tzinfo=datetime.timezone.utc).timestamp())
+        trades.append(trade("ETH_USDT", stamp, "LONG", 0.6, 0.4))
+    months = tuple(f"2023-{m:02d}" for m in range(1, 13))
+    result = _summary(trades, 32, months, 99)
+    assert result["n"] == 3
+    assert result["month_block_bootstrap_95_ci"] is not None
