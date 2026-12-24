@@ -157,6 +157,19 @@ def range_signal(rows,t,regime,atr,trace_out=None):
  return None,"NO_VALUE_AREA_REENTRY"
 
 
+def evaluate_hypothesis_signal(hid, rows, t, regime, atr, trace_out=None):
+ """Route one hypothesis through its existing signal function and optional trace sink."""
+ if hid == "RANGE-VOLUME-PROFILE-01":
+  return range_signal(rows, t, regime, atr, trace_out=trace_out)
+ expected_regime = HYP[hid][0]
+ return compression_signal(rows, t, regime, atr, expected_regime, trace_out=trace_out)
+
+
+def evaluate_hypothesis_candidate(hid, signal, t, rows, split_end, trace_out=None):
+ """Build a candidate through the existing builder with the same optional trace sink."""
+ return candidate_for(hid, signal, t, rows, split_end, trace_out=trace_out)
+
+
 def candidate_for(hid,signal,t,rows,split_end,trace_out=None):
  if trace_out is not None and not isinstance(trace_out,list): raise TypeError("SDE_TRACE_SINK_MUST_BE_LIST")
  stamp=ts(rows[t])+TF
@@ -249,7 +262,7 @@ def verify_chain(path):
  return n,prev
 def main():
  ap=argparse.ArgumentParser()
- ap.add_argument("--out",default=str(OUT)); ap.add_argument("--bootstrap",type=int,default=5000)
+ ap.add_argument("--out",default=str(OUT)); ap.add_argument("--bootstrap",type=int,default=5000); ap.add_argument("--predicate-trace",action="store_true",help="Include optional source predicate observations in each decision event")
  args=ap.parse_args(); global BOOTSTRAP_REPLICATES; BOOTSTRAP_REPLICATES=args.bootstrap; out=Path(args.out)
  if out.exists() and any(out.iterdir()): raise RuntimeError("OUTPUT_DIR_NOT_EMPTY_REFUSING_TO_OVERWRITE_EVIDENCE")
  out.mkdir(parents=True,exist_ok=True)
@@ -278,8 +291,8 @@ def main():
    cand=[]; decision_events=[]; funnel=Counter()
    for t in range(si,ei):
     label=labels[t].label
-    if hid=="RANGE-VOLUME-PROFILE-01": sig,reason=range_signal(rows,t,label,atr)
-    else: sig,reason=compression_signal(rows,t,label,atr,regime)
+    predicate_trace=[] if args.predicate_trace else None
+    sig,reason=evaluate_hypothesis_signal(hid,rows,t,label,atr,trace_out=predicate_trace)
     decision_slice=digest(json.dumps(rows[max(0,t-63):t+1],sort_keys=True,separators=(",",":"),allow_nan=False).encode())
     base={"schema":"hes.sde_wave02_event.v2","event_type":"NO_TRADE","hypothesis_id":hid,
      "split":split,"signal_candle_open_time":ts(rows[t]),"signal_time":ts(rows[t])+TF,
@@ -288,13 +301,16 @@ def main():
      "data_manifest_sha256":MANIFEST_SHA,"regime_policy_sha256":POLICY_SHA,
      "candle_slice_sha256":decision_slice,**AUTH}
     if sig is None:
+     if predicate_trace is not None: base["predicate_trace"]=predicate_trace
      funnel[reason]+=1; decision_events.append({**base,"reason":reason}); continue
-    candidate,rej=candidate_for(hid,sig,t,rows,ei)
+    candidate,rej=evaluate_hypothesis_candidate(hid,sig,t,rows,ei,trace_out=predicate_trace)
     if candidate is None:
+     if predicate_trace is not None: base["predicate_trace"]=predicate_trace
      funnel[rej]+=1; decision_events.append({**base,"event_type":"REJECTED","status":"REJECTED","reason":rej,"signal_details":sig}); continue
     candidate["split"]=split; candidate["decision_candle_slice_sha256"]=decision_slice
     funnel["SIGNAL"]+=1; funnel["CANDIDATES"]+=1
     cand.append(candidate)
+    if predicate_trace is not None: base["predicate_trace"]=predicate_trace
     decision_events.append({**base,"event_type":"SIGNAL","status":"SIGNAL","reason":None,
      "candidate_event_id":candidate["candidate_event_id"],"candidate_record":candidate,
      "signal_details":sig,"candle_slice_sha256":decision_slice,"entry_timestamp":candidate["entry_timestamp"],
