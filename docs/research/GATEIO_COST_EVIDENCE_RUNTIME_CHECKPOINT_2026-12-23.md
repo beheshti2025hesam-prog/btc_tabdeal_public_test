@@ -146,3 +146,17 @@ The original collector process remains alive (PID \`1958227\`, original isolated
 | Invalid payloads | 0 | 0 |
 
 Coverage remains far below the required 95% overall / 90% per-product thresholds. This is a live read-only audit point, not a canonical manifest snapshot; the prior 20:30 atomic audit snapshot remains the persisted point-in-time record. The collector continues unchanged until 2027-01-20 09:34 UTC.
+
+
+## Follow-up live audit — 2026-12-24
+
+A further read-only \`--audit\` confirms the same original collector PID \`1958227\` is still running in its original worktree with \`--run-28d\`. No restart or second collector was created.
+
+- Audit status: \`PASS\`; \`coverage_status=IN_PROGRESS\`; errors: none.
+- Journal events: **2,626**; valid timestamped observations: **2,570 / 80,640** (**3.1870%**); scheduled slots: **2,622 / 80,640** (**3.2515%**).
+- Spot: 1,281 / 40,320 valid (**3.1771%**); 3 stale timestamps, 16 fetch failures, 11 missed slots.
+- USDT perpetual: 1,289 / 40,320 valid (**3.1969%**); 11 fetch failures, 11 missed slots.
+- No future timestamps or invalid source payloads.
+- Latest event SHA-256: \`5b78a5f80ea8507b5999d40fd46f78e4bdc79712ddf6ceaea1c71dcf596b6d79\`.
+
+The required thresholds (95% overall / 90% per product) remain unmet. This is only a read-only live audit, not a persisted audit snapshot or evidence-completion decision.
