@@ -139,3 +139,8 @@ Reuse existing components only: PR #750 intake/queue/optimizer, #739 replay, #74
 Autonomy is limited to research. No automatic Mother/Confirmation/News/Risk mutation, prospective data collection activation, service/timer activation, merge/deployment, Paper/Live activation, orders or capital actions. Storage, provenance, cost, resource, backup and recovery violations pause research jobs without deleting evidence.
 
 PR #723 currently has a regime-policy/code inconsistency for a 4h TRANSITION anchor. It is now a hard parity blocker; preserve old label hashes and resolve through a versioned contract and same-snapshot tests before any family × regime scorecard is treated as canonical.
+
+
+### Regime-policy follow-up — 2026-12-24
+
+PR #723 v1.3.0 at head `2ebb0a54aad89de841153af2141f0bfe291266bd` now fails closed when the 4h anchor is TRANSITION/UNKNOWN. This fixes the policy/code contradiction; exact-head CI, a new v1.3.0 sanity report and Wave02/Mother same-snapshot parity remain required. Do not reuse the old v1.2.0 report as v1.3.0 evidence.
