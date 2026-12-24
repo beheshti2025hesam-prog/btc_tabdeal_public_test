@@ -210,6 +210,15 @@ def _summary(trades: list[dict[str, Any]], cost_bps: int, months: tuple[str, ...
     }
 
 
+
+def _split_trade_sets(all_trades: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    """Return canonical split cohorts and the pooled cohort without relabeling events."""
+    return {
+        "DEVELOPMENT_2023": [trade for trade in all_trades if trade.get("split_id") == "DEVELOPMENT_2023"],
+        "EXPLORATORY_2024": [trade for trade in all_trades if trade.get("split_id") == "EXPLORATORY_2024"],
+        "ALL_2023_2024": list(all_trades),
+    }
+
 def _write_immutable(path: Path, payload: dict[str, Any]) -> None:
     encoded = (json.dumps(payload, sort_keys=True, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode()
     if path.exists():
@@ -284,19 +293,21 @@ def run(*, output_root: Path, preflight_only: bool) -> dict[str, Any]:
                                   20261224 + cost) for cost in COSTS},
                               "run_id": report["run_id"], "report_sha256": report["report_sha256"],
                               "events_sha256": report["events_sha256"], "event_count": report["event_count"],
-                              "event_counts": report["event_counts"], "ledger_path": str(ledger_path)}
+                              "event_counts": report["event_counts"],
+                              "idempotent_replay": bool(report.get("idempotent_replay", False)),
+                              "ledger_path": str(ledger_path)}
         run_reports.append({"symbol": symbol, "run_id": report["run_id"],
                             "report_sha256": report["report_sha256"],
                             "events_sha256": report["events_sha256"], "event_count": report["event_count"],
-                            "event_counts": report["event_counts"]})
+                            "event_counts": report["event_counts"],
+                            "idempotent_replay": bool(report.get("idempotent_replay", False))})
 
     split_months = {
         "DEVELOPMENT_2023": tuple(f"2023-{month:02d}" for month in range(1, 13)),
         "EXPLORATORY_2024": tuple(f"2024-{month:02d}" for month in range(1, 13)),
         "ALL_2023_2024": tuple(f"{year}-{month:02d}" for year in (2023, 2024) for month in range(1, 13)),
     }
-    by_split = {name: [trade for trade in all_trades if trade.get("split_id") == name]
-                for name in split_months}
+    by_split = _split_trade_sets(all_trades)
     # Event ledger split IDs are canonical; aggregate every frozen cost scenario.
     summaries = {scope: {str(cost): _summary(trades, cost, months, 20261224 + cost)
                          for cost in COSTS}
@@ -326,8 +337,21 @@ def run(*, output_root: Path, preflight_only: bool) -> dict[str, Any]:
         "development_net_pf_above_1": pf_above_one(dev["net_profit_factor"]),
         "exploratory_net_pf_above_1": pf_above_one(exp["net_profit_factor"]),
     }
+    superseded_path = output_root / "cross_symbol_transfer_report.json"
+    superseded_sha256 = None
+    if superseded_path.is_file():
+        prior_report = json.loads(superseded_path.read_text(encoding="utf-8"))
+        superseded_sha256 = prior_report.get("report_sha256")
+        prior_body = {key: value for key, value in prior_report.items() if key != "report_sha256"}
+        if (prior_report.get("schema") != "hes_dst01_cross_symbol_transfer_report_v1"
+                or not isinstance(superseded_sha256, str) or len(superseded_sha256) != 64
+                or canonical_sha256(prior_body) != superseded_sha256):
+            raise ValueError("DST01_PRIOR_AGGREGATE_REPORT_UNEXPECTED_OR_HASH_INVALID")
     report = {
-        "schema": "hes_dst01_cross_symbol_transfer_report_v1",
+        "schema": "hes_dst01_cross_symbol_transfer_report_v2",
+        "supersedes_report_sha256": superseded_sha256,
+        "supersedes_reason_code": "ALL_SCOPE_COHORT_SELECTOR_OMITTED_CANONICAL_SPLIT_IDS" if superseded_sha256 else None,
+        "aggregation_only_reuse": bool(superseded_sha256 and all(item.get("idempotent_replay") is True for item in run_reports)),
         "status": "CROSS_SYMBOL_TRANSFER_SCREEN_PASS_RESEARCH_ONLY" if all(acceptance.values()) else "INSUFFICIENT_EVIDENCE_OR_REJECT",
         "hypothesis_id": frozen["hypothesis_id"], "hypothesis_sha256": frozen["hypothesis_sha256"],
         "preregistration_sha256": prereg_sha, "original_dst01_preregistration_sha256": ORIGINAL_PREREG_SHA256,
@@ -350,7 +374,7 @@ def run(*, output_root: Path, preflight_only: bool) -> dict[str, Any]:
         ],
     }
     report["report_sha256"] = canonical_sha256(report)
-    _write_immutable(output_root / "cross_symbol_transfer_report.json", report)
+    _write_immutable(output_root / "cross_symbol_transfer_report_v2.json", report)
     return report
 
 

@@ -1,4 +1,4 @@
-from scripts.run_dst01_cross_symbol_transfer_v1 import _summary, UNIVERSE, MONTHS
+from scripts.run_dst01_cross_symbol_transfer_v1 import _summary, _split_trade_sets, UNIVERSE, MONTHS
 
 
 def trade(symbol, timestamp, direction, gross, net):
@@ -47,3 +47,15 @@ def test_sparse_month_bootstrap_uses_actual_valid_replication_count():
     result = _summary(trades, 32, months, 99)
     assert result["n"] == 3
     assert result["month_block_bootstrap_95_ci"] is not None
+
+
+def test_pooled_scope_contains_both_canonical_split_cohorts():
+    dev = trade("ETH_USDT", 1672531200, "LONG", 0.6, 0.4)
+    dev["split_id"] = "DEVELOPMENT_2023"
+    exp = trade("BNB_USDT", 1704067200, "SHORT", 0.5, 0.3)
+    exp["split_id"] = "EXPLORATORY_2024"
+    cohorts = _split_trade_sets([dev, exp])
+    assert len(cohorts["DEVELOPMENT_2023"]) == 1
+    assert len(cohorts["EXPLORATORY_2024"]) == 1
+    assert len(cohorts["ALL_2023_2024"]) == 2
+    assert {item["split_id"] for item in cohorts["ALL_2023_2024"]} == {"DEVELOPMENT_2023", "EXPLORATORY_2024"}
