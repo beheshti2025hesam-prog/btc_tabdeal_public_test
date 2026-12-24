@@ -308,9 +308,14 @@ def reconcile_source_events(
             if rows:
                 _fail(branch is None or branch["selected"] is True,
                       "RECONCILIATION_PREDICATE_ON_UNSELECTED_BRANCH")
+                if branch is not None:
+                    _fail(branch["source_event_ordinal"] < rows[0]["source_event_ordinal"],
+                          "RECONCILIATION_BRANCH_WITNESS_CHRONOLOGY_INVALID")
                 event = rows[0]
                 output.append(_journal_row(spec, event, "PASS" if event["result"] == "PASS" else "FAIL"))
             elif key in applicability:
+                _fail(branch is None or branch["selected"] is True,
+                      "RECONCILIATION_APPLICABILITY_ON_UNSELECTED_BRANCH")
                 witness = applicability[key]
                 output.append(_proof_row(spec, witness, "NOT_APPLICABLE", "applicability_witness_ref"))
             else:
