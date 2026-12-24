@@ -160,3 +160,42 @@ A further read-only \`--audit\` confirms the same original collector PID \`19582
 - Latest event SHA-256: \`5b78a5f80ea8507b5999d40fd46f78e4bdc79712ddf6ceaea1c71dcf596b6d79\`.
 
 The required thresholds (95% overall / 90% per product) remain unmet. This is only a read-only live audit, not a persisted audit snapshot or evidence-completion decision.
+
+
+## 2026-12-24 continued collection and report-only attribution refresh
+
+**Exact source:** PR #747 HEAD \`e1557921158a6e16ccee124c24917d51509bbf1d\`.  
+**Focused tests:** collector, batch attribution and regime-context suites: **23 passed**.
+
+### Atomic audit snapshot
+
+At 2026-12-24 07:28:06 UTC, the existing \`--audit --audit-snapshot\` path completed with \`status=PASS\`, \`coverage_status=IN_PROGRESS\`, and no errors.
+
+- Run ID: \`f207a906e163895c8fb321c5567b1307a4b859a4c0c378758bac3aff4abce913\`.
+- Scheduled journal events: 2,630; valid timestamped observations: **2,578 / 80,640 = 3.1969%**.
+- Recorded scheduled slots: **2,630 / 80,640 = 3.2614%**.
+- Spot: 1,285 / 40,320 valid (**3.1875%**); 16 fetch failures, 11 missed slots, 3 stale timestamps.
+- USDT perpetual: 1,293 / 40,320 valid (**3.2068%**); 11 fetch failures, 11 missed slots, no stale timestamps.
+- No invalid payloads or future timestamps.
+- Scheduled journal SHA-256: \`99712e9c8229c3b4fd45643ec7e243482a7043821858cc66e92ac123084cc4d5\`.
+- Atomic audit snapshot canonical SHA-256: \`e97bced311f596564d2da1bef244e8446c5f12b4bf3b43090f6197636cb8478c\`.
+
+### Existing report-only BULL/BEAR/RANGE attribution refreshed
+
+The already-existing idempotent batch processor appended **592** new attribution events to the same append-only attribution journal. Total events are now **1,170**; the summary's valid attributed spread samples are 1,169 (one earlier source-snapshot reconfirmation event is not a spread sample).
+
+| Regime | Attributed Spot snapshots | Spread P50 | Spread P95 |
+|---|---:|---:|---:|
+| BULL | 277 | 0.021175 bps | 0.021313 bps |
+| BEAR | 245 | 0.021173 bps | 0.021332 bps |
+| RANGE | 647 | 0.021259 bps | 0.021586 bps |
+
+- 119 valid Spot observations have no matching closed-regime snapshot and remain unattributed; no regime was inferred or backfilled.
+- Attribution journal SHA-256: \`185de74682c794b9fbccbaf30ea1c03ac9d529583fdaeac901386b542f164e21\`.
+- Summary canonical SHA-256: \`24bfc8818ce6fee0a2a32c6a94761f7546c2e5aa815d9621552334215be24af7\`.
+- Summary source scheduled-journal SHA-256 exactly matches the atomic audit snapshot's journal SHA above.
+- Immediate second batch run appended **0** events and returned the identical attribution journal SHA, proving idempotency.
+- A final read-only collector audit passed with no errors and the same journal hash.
+- Original collector PID \`1958227\` remained alive in its original worktree with \`--run-28d\`; no restart or duplicate process was created.
+
+These remain descriptive Gate.io Spot public-book spread snapshots. They are not realized fills, not Tabdeal Perpetual Futures costs, not net-performance evidence, and have no candidate effect. All execution/performance eligibility flags remain false. Required 95% overall / 90% per-product coverage remains unmet; the 28-day collection continues to 2027-01-20 09:34 UTC.
