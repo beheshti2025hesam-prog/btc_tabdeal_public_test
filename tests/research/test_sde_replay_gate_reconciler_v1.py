@@ -101,10 +101,10 @@ def _predicate(check_id, event_id, ordinal, result="PASS", loop_index=None):
     return row
 
 
-def _branch(manifest, selected=False, ordinal=1):
+def _branch(manifest, selected=False, ordinal=1, controller_result=None):
     controller = manifest["entries"][0]
     target = manifest["entries"][1]
-    result = "PASS" if selected else "FAIL"
+    result = controller_result or ("PASS" if selected else "FAIL")
     return _event(
         "BRANCH_DECIDED", "branch-target", ordinal,
         branch_id="TAKE_TARGET",
@@ -146,10 +146,11 @@ def test_reconciles_many_loop_iterations_without_collapsing_rows():
     events = [
         _predicate("CONTROL", "control-predicate", 0),
         _branch(manifest, selected=True, ordinal=1),
-        _loop_boundary("LOOP_CHECK", "loop-start", 2, "START"),
-        _predicate("LOOP_CHECK", "loop-row-0", 3, loop_index=0),
-        _predicate("LOOP_CHECK", "loop-row-1", 4, result="FAIL", loop_index=1),
-        _loop_boundary("LOOP_CHECK", "loop-end", 5, "END", count=2, indexes=[0, 1]),
+        _predicate("TARGET", "target-predicate", 2),
+        _loop_boundary("LOOP_CHECK", "loop-start", 3, "START"),
+        _predicate("LOOP_CHECK", "loop-row-0", 4, loop_index=0),
+        _predicate("LOOP_CHECK", "loop-row-1", 5, result="FAIL", loop_index=1),
+        _loop_boundary("LOOP_CHECK", "loop-end", 6, "END", count=2, indexes=[0, 1]),
     ]
     result = reconcile_source_events(events, manifest=manifest, envelope=_envelope(manifest))
     many = [row for row in result["journal_gate_rows"] if row["check_id"] == "LOOP_CHECK"]
@@ -168,7 +169,7 @@ def test_branch_witness_cannot_claim_selection_opposite_controller_mapping():
     manifest = _manifest()
     events = [
         _predicate("CONTROL", "control-predicate", 0, result="FAIL"),
-        _branch(manifest, selected=True, ordinal=1),
+        _branch(manifest, selected=True, ordinal=1, controller_result="FAIL"),
     ]
     with pytest.raises(ReplayGateReconciliationError, match="BRANCH_SELECTION_MISMATCH"):
         reconcile_source_events(events, manifest=manifest, envelope=_envelope(manifest))
@@ -179,9 +180,10 @@ def test_many_loop_count_and_index_tampering_are_rejected():
     events = [
         _predicate("CONTROL", "control-predicate", 0),
         _branch(manifest, selected=True, ordinal=1),
-        _loop_boundary("LOOP_CHECK", "loop-start", 2, "START"),
-        _predicate("LOOP_CHECK", "loop-row-0", 3, loop_index=0),
-        _loop_boundary("LOOP_CHECK", "loop-end", 4, "END", count=2, indexes=[0, 1]),
+        _predicate("TARGET", "target-predicate", 2),
+        _loop_boundary("LOOP_CHECK", "loop-start", 3, "START"),
+        _predicate("LOOP_CHECK", "loop-row-0", 4, loop_index=0),
+        _loop_boundary("LOOP_CHECK", "loop-end", 5, "END", count=2, indexes=[0, 1]),
     ]
     with pytest.raises(ReplayGateReconciliationError, match="LOOP_COUNT_MISMATCH"):
         reconcile_source_events(events, manifest=manifest, envelope=_envelope(manifest))
