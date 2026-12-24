@@ -108,6 +108,17 @@ Each Journal gate row must preserve `source_evaluation_ordinal`, `source_trace_r
 
 Tests must include positive fixtures for each legitimate branch and loop state, plus one-variable-at-a-time hostile mutations. A fabricated PASS or an absence inferred from final disposition is an unconditional failure.
 
+## 6.1 Source-grounded controller hazards found during implementation review
+
+The current source code contains branch structures that cannot safely be mapped to a single binary controller without adding explicit source evidence or extending the controller expression contract:
+
+- **Range engine LONG/SHORT geometry:** `UNAMBIGUOUS_SWEEP_RECLAIM` proves only that exactly one of `long_setup` and `short_setup` is true. Its PASS result does not identify which direction was selected. Do not map the same PASS outcome to both branch IDs. Instrument distinct observation-only `LONG_SETUP_SELECTED` and `SHORT_SETUP_SELECTED` controller predicates (or freeze an equally explicit typed outcome) before reconciling `LONG_RANGE_GEOMETRY` and `SHORT_RANGE_GEOMETRY`.
+- **Wave02 causal regime cascade:** Bull, Bear, Range and Transition are an ordered classifier cascade. The Range branch requires both Bull and Bear classifier predicates to have failed; Transition requires Bull, Bear and Range to have failed. A single-controller mapping is insufficient for these branches. The contract must support a frozen ordered multi-controller conjunction (identity + observed result for each controller), or an equivalent source-emitted branch witness that preserves every controlling predicate reference.
+- **Wave02 candidate direction:** `candidate_for` selects LONG versus SHORT from the signal's direction field. Candidate geometry branch proof must bind to an explicit source-emitted direction selector, not infer direction from a final candidate or disposition.
+- **Loop boundaries:** Compression reference-window and Range value-area cross scans must preserve their actual source iteration indexes and exact boundary counts. The observed current loop bounds may be deterministic, but the reconciler must consume emitted boundaries rather than hard-code expected counts.
+
+These are implementation constraints discovered from the current source, not permissions to change strategy decisions. Branch/controller instrumentation remains observation-only and must preserve the current return values and decisions.
+
 ## 7. Release gates
 
 This design document does **not** close the implementation gate. The following remain blocked until code and exact-head CI prove them:
