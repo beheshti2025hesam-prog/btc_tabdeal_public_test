@@ -1,0 +1,149 @@
+name: HES Android signed release
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - fix/hes-android-signed-release-r8-on-dev-20261223
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hes-android-signed-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  android-release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - name: Install Android build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y librsvg2-bin
+          python3 -m pip install --disable-pip-version-check Pillow
+      - name: Install Android SDK and NDK
+        run: |
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: "1.100.1"
+          targets: aarch64-linux-android
+      - name: Install Tauri CLI
+        run: npm install --global @tauri-apps/cli@2.13.1
+      - name: Initialize Android project
+        working-directory: apps/hes-client
+        run: tauri android init --ci
+      - name: Apply targeted R8 compatibility rule for EdDSA
+        working-directory: apps/hes-client
+        run: |
+          set -euo pipefail
+          RULES="src-tauri/gen/android/app/proguard-rules.pro"
+          test -f "$RULES"
+          if ! grep -Fxq -- '-dontwarn sun.security.x509.X509Key' "$RULES"; then
+            printf '\n# EdDSA provider references this JDK-internal type optionally on Android.\n-dontwarn sun.security.x509.X509Key\n' >> "$RULES"
+          fi
+          grep -Fx -- '-dontwarn sun.security.x509.X509Key' "$RULES"
+      - name: Generate application icons
+        working-directory: apps/hes-client
+        run: tauri icon assets/hes-app-icon.svg
+      - name: Generate safe-inset adaptive Android foreground
+        working-directory: apps/hes-client
+        run: python3 scripts/android_icon_foreground.py --source assets/hes-app-icon.svg --res src-tauri/gen/android/app/src/main/res
+      - name: Build ARM64 release APK
+        working-directory: apps/hes-client
+        env:
+          CARGO_PROFILE_RELEASE_DEBUG: "0"
+        run: tauri android build --apk --ci --target aarch64
+      - name: Prepare signing key
+        env:
+          ANDROID_KEY_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          for secret_name in ANDROID_KEY_BASE64 ANDROID_KEY_PASSWORD ANDROID_KEY_ALIAS; do
+            if [[ -z "${!secret_name}" ]]; then
+              echo "::error::Required repository secret is missing or empty: ${secret_name}"
+              exit 1
+            fi
+            echo "Validated presence of ${secret_name} (value not displayed)."
+          done
+          if ! printf '%s' "$ANDROID_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/hes-android-release.p12"; then
+            echo "::error::ANDROID_KEY_BASE64 is not valid base64."
+            exit 1
+          fi
+          if [[ ! -s "$RUNNER_TEMP/hes-android-release.p12" ]]; then
+            echo "::error::Decoded Android signing keystore is empty."
+            exit 1
+          fi
+          KEYSTORE="$RUNNER_TEMP/hes-android-release.p12"
+          KEYSTORE_LIST="$RUNNER_TEMP/hes-android-keystore-list.txt"
+          if ! keytool -list -keystore "$KEYSTORE" -storetype PKCS12 -storepass "$ANDROID_KEY_PASSWORD" >"$KEYSTORE_LIST" 2>"$RUNNER_TEMP/hes-android-keytool.err"; then
+            KEYTOOL_DIAG="$RUNNER_TEMP/hes-android-keytool-diagnostic.txt"
+            cat "$KEYSTORE_LIST" "$RUNNER_TEMP/hes-android-keytool.err" > "$KEYTOOL_DIAG"
+            if grep -Eqi 'password was incorrect|keystore was tampered with|failed to decrypt safe contents entry' "$KEYTOOL_DIAG"; then
+              echo "::error::PKCS12 password verification failed. Check ANDROID_KEY_PASSWORD against the existing keystore; no secret values were displayed."
+            elif grep -Eqi 'not a valid|keystore format|DerInputStream|toDerInputStream|invalid keystore format' "$KEYTOOL_DIAG"; then
+              echo "::error::Decoded file is not a readable PKCS12 keystore. Check the original keystore file and its Base64 encoding."
+            else
+              echo "::error::PKCS12 inspection failed; emitting sanitized keytool diagnostics (no secret values are printed)."
+            fi
+            if [[ -s "$KEYTOOL_DIAG" ]]; then
+              sed -E 's#(/[^ ]+)+#<path>#g; s#(password|passphrase)[=:][^ ]+#\\1=<redacted>#Ig' "$KEYTOOL_DIAG" | tail -n 12
+            else
+              echo "keytool returned no diagnostic text."
+            fi
+            exit 1
+          fi
+          if ! keytool -list -v -keystore "$KEYSTORE" -storetype PKCS12 -storepass "$ANDROID_KEY_PASSWORD" >"$KEYSTORE_LIST" 2>"$RUNNER_TEMP/hes-android-keytool.err"; then
+            echo "::error::PKCS12 detail inspection failed after the password check."
+            exit 1
+          fi
+          if ! grep -Fq "Alias name: $ANDROID_KEY_ALIAS" "$KEYSTORE_LIST"; then
+            echo "::error::ANDROID_KEY_ALIAS does not match an alias in the validated PKCS12 keystore."
+            exit 1
+          fi
+          echo "Android PKCS12 keystore and alias validated successfully (secret values not displayed)."
+      - name: Align and sign release APK
+        env:
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        working-directory: apps/hes-client
+        run: |
+          set -euo pipefail
+          mapfile -t APKS < <(find src-tauri/gen/android/app/build/outputs/apk -type f -name '*.apk')
+          test "${#APKS[@]}" -eq 1
+          UNSIGNED="${APKS[0]}"
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -f -p 4 "$UNSIGNED" "$RUNNER_TEMP/hes-android-aligned.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign \
+            --ks "$RUNNER_TEMP/hes-android-release.p12" \
+            --ks-type PKCS12 \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass env:ANDROID_KEY_PASSWORD \
+            --key-pass env:ANDROID_KEY_PASSWORD \
+            --out "$RUNNER_TEMP/HES-Trade-Agent-Android-arm64-release.apk" \
+            "$RUNNER_TEMP/hes-android-aligned.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/HES-Trade-Agent-Android-arm64-release.apk" | tee "$RUNNER_TEMP/apk-signature-verification.txt"
+          grep -q 'Verified using v2 scheme (APK Signature Scheme v2): true' "$RUNNER_TEMP/apk-signature-verification.txt"
+          sha256sum "$RUNNER_TEMP/HES-Trade-Agent-Android-arm64-release.apk" | tee "$RUNNER_TEMP/SHA256SUMS.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: HES-Android-ARM64-Signed-Release
+          path: |
+            ${{ runner.temp }}/HES-Trade-Agent-Android-arm64-release.apk
+            ${{ runner.temp }}/SHA256SUMS.txt
+            ${{ runner.temp }}/apk-signature-verification.txt
+          if-no-files-found: error
