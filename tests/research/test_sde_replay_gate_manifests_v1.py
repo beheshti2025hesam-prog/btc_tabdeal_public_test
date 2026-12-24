@@ -188,3 +188,15 @@ def test_not_evaluated_trace_requires_explicit_branch_nonentry_reason():
     row["reason_code"] = "UNKNOWN"
     with pytest.raises(GateManifestTraceError, match="NOT_EVALUATED_REASON_INVALID"):
         validate_predicate_trace([row], manifest=RANGE_V2_GATE_MANIFEST)
+
+
+def test_wave02_many_entries_freeze_source_loop_identity_and_index_order():
+    by_id = {entry["check_id"]: entry for entry in WAVE02_V2_GATE_MANIFEST["entries"]}
+    assert by_id["REFERENCE_WINDOW_COMPLETE"]["loop_id"] == "COMPRESSION_REFERENCE_WINDOWS"
+    assert by_id["REFERENCE_WINDOW_COMPLETE"]["loop_index_order"] == "DESCENDING"
+    for check_id in ("VALUE_AREA_UPPER_CROSS", "VALUE_AREA_LOWER_CROSS"):
+        assert by_id[check_id]["loop_id"] == "VALUE_AREA_CROSS_SCAN"
+        assert by_id[check_id]["loop_index_order"] == "ASCENDING"
+    assert by_id["VALUE_AREA_UPPER_CROSS"]["flow_order"] == by_id["VALUE_AREA_LOWER_CROSS"]["flow_order"]
+    assert all("loop_id" not in entry for entry in WAVE02_V2_GATE_MANIFEST["entries"]
+               if entry["cardinality"] == "ONE")
