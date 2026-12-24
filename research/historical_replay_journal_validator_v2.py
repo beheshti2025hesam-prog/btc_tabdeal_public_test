@@ -86,6 +86,11 @@ def _validate_envelope(record: Mapping[str, Any], index: int, run_id: str) -> No
               f"JOURNAL_V2_{field.upper()}_OBJECT_REQUIRED")
     _fail(isinstance(record.get("record_type"), str),
           "JOURNAL_V2_RECORD_TYPE_REQUIRED")
+    refs = record["identity_refs"]
+    if refs.get("identity_status") == "UNRESOLVED":
+        _fail(refs.get("market_structure_id") is None
+              and refs.get("structural_opportunity_id") is None,
+              "JOURNAL_V2_IDENTITY_PROMOTION")
 
 
 def _validate_hash_chain(records: Sequence[Mapping[str, Any]]) -> str:
