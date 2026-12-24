@@ -295,3 +295,57 @@ def test_gate_rows_must_follow_occurrence_and_precede_finalization():
                        and r["payload"]["occurrence_key"] == key)
     records.insert(final_index + 1, gate)
     _assert_rejected(records, manifest, "OCCURRENCE_GATE_CHRONOLOGY_INVALID")
+
+
+
+def _many_fixture():
+    records, manifest = _fixture()
+    gate = manifest["gate_manifest"][1]
+    gate.update({
+        "cardinality": "MANY",
+        "loop_id": "HOSTILE_TEST_LOOP",
+        "loop_index_order": "DESCENDING",
+    })
+    manifest["manifest_sha256"] = canonical_sha256({
+        k: v for k, v in manifest.items() if k != "manifest_sha256"
+    })
+    records[0]["payload"]["run_manifest_sha256"] = canonical_sha256(manifest)
+    for key in [item["occurrence_key"] for item in manifest["selected_occurrences"]]:
+        row = next(r for r in records if r["record_type"] == "GATE_EVALUATED"
+                   and r["payload"]["occurrence_key"] == key
+                   and r["payload"]["ordinal"] == 1)
+        row["payload"]["source_evaluation_index"] = 1
+        duplicate = copy.deepcopy(row)
+        duplicate["payload"]["source_evaluation_index"] = 0
+        insert_at = records.index(row) + 1
+        records.insert(insert_at, duplicate)
+    records[-1]["payload"]["gate_record_count"] = 6
+    return _seal(records), manifest
+
+
+def test_v2_preserves_many_source_gate_evaluations_in_declared_order():
+    records, manifest = _many_fixture()
+    result = validate_journal_v2(records, run_manifest=manifest)
+    assert result["valid"] is True
+    assert result["gate_record_count"] == 6
+
+
+def test_v2_rejects_duplicate_many_source_evaluation_index():
+    records, manifest = _many_fixture()
+    key = manifest["selected_occurrences"][0]["occurrence_key"]
+    rows = [r for r in records if r["record_type"] == "GATE_EVALUATED"
+            and r["payload"]["occurrence_key"] == key
+            and r["payload"]["ordinal"] == 1]
+    rows[1]["payload"]["source_evaluation_index"] = 1
+    _assert_rejected(records, manifest, "GATE_LOOP_INDEX_NOT_UNIQUE")
+
+
+def test_v2_rejects_many_source_evaluations_out_of_declared_order():
+    records, manifest = _many_fixture()
+    key = manifest["selected_occurrences"][0]["occurrence_key"]
+    rows = [r for r in records if r["record_type"] == "GATE_EVALUATED"
+            and r["payload"]["occurrence_key"] == key
+            and r["payload"]["ordinal"] == 1]
+    rows[0]["payload"]["source_evaluation_index"] = 0
+    rows[1]["payload"]["source_evaluation_index"] = 1
+    _assert_rejected(records, manifest, "GATE_LOOP_INDEX_ORDER_MISMATCH")

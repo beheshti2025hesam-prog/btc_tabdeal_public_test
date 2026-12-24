@@ -169,6 +169,14 @@ def validate_journal_v2(records: Sequence[Mapping[str, Any]], *,
               "JOURNAL_V2_GATE_NAMESPACE_INVALID")
         _fail(type(gate.get("conditional")) is bool,
               "JOURNAL_V2_GATE_CONDITIONAL_FLAG_INVALID")
+        cardinality = gate.get("cardinality", "ONE")
+        _fail(cardinality in {"ONE", "MANY"},
+              "JOURNAL_V2_GATE_CARDINALITY_INVALID")
+        if cardinality == "MANY":
+            _fail(gate.get("loop_index_order") in {"ASCENDING", "DESCENDING"},
+                  "JOURNAL_V2_GATE_LOOP_ORDER_INVALID")
+            _fail(isinstance(gate.get("loop_id"), str) and gate.get("loop_id"),
+                  "JOURNAL_V2_GATE_LOOP_ID_REQUIRED")
         gate_ids.append(gid)
 
     seen_ids: set[str] = set()
@@ -284,25 +292,56 @@ def validate_journal_v2(records: Sequence[Mapping[str, Any]], *,
     _fail(set(finalized) == set(expected), "JOURNAL_V2_OCCURRENCE_FINALIZATION_INCOMPLETE")
     for key in expected:
         rows = gate_rows.get(key, [])
-        _fail(len(rows) == len(gates), "JOURNAL_V2_GATE_COVERAGE_INCOMPLETE")
+        by_ordinal: dict[int, list[Mapping[str, Any]]] = defaultdict(list)
+        for payload in rows:
+            ordinal = payload.get("ordinal")
+            _fail(_is_int(ordinal) and 0 <= ordinal < len(gates),
+                  "JOURNAL_V2_GATE_ORDINAL_MISMATCH")
+            by_ordinal[ordinal].append(payload)
         observed_index = next(i for i, row in enumerate(records) if row is observed[key])
         finalized_index = next(i for i, row in enumerate(records) if row is finalized[key])
         gate_indices = [i for i, row in enumerate(records)
                         if row["record_type"] == "GATE_EVALUATED"
                         and row["payload"].get("occurrence_key") == key]
-        _fail(observed_index < min(gate_indices) and max(gate_indices) < finalized_index,
+        _fail(bool(gate_indices) and observed_index < min(gate_indices)
+              and max(gate_indices) < finalized_index,
               "JOURNAL_V2_OCCURRENCE_GATE_CHRONOLOGY_INVALID")
-        for payload, spec in zip(rows, gates):
-            _fail(payload.get("check_id") == spec["check_id"],
-                  "JOURNAL_V2_GATE_ORDER_OR_ID_MISMATCH")
-            _fail(payload.get("check_version") == spec["check_version"],
-                  "JOURNAL_V2_GATE_VERSION_MISMATCH")
-            _fail(payload.get("ordinal") == spec["ordinal"],
-                  "JOURNAL_V2_GATE_ORDINAL_MISMATCH")
-            _fail(payload.get("provenance_namespace") == spec["provenance_namespace"],
-                  "JOURNAL_V2_GATE_NAMESPACE_MISMATCH")
-            if payload["status"] == "NOT_APPLICABLE":
-                _fail(spec["conditional"], "JOURNAL_V2_UNCONDITIONAL_GATE_NOT_APPLICABLE")
+        expected_ordinals = [spec["ordinal"] for spec in gates]
+        actual_ordinals = [row["payload"]["ordinal"] for row in records
+                           if row["record_type"] == "GATE_EVALUATED"
+                           and row["payload"].get("occurrence_key") == key]
+        _fail(actual_ordinals == sorted(actual_ordinals),
+              "JOURNAL_V2_GATE_ORDER_OR_ID_MISMATCH")
+        for spec in gates:
+            ordinal = spec["ordinal"]
+            occurrences = by_ordinal.get(ordinal, [])
+            cardinality = spec.get("cardinality", "ONE")
+            _fail(bool(occurrences), "JOURNAL_V2_GATE_COVERAGE_INCOMPLETE")
+            if cardinality == "ONE":
+                _fail(len(occurrences) == 1,
+                      "JOURNAL_V2_GATE_SINGLETON_CARDINALITY_MISMATCH")
+            else:
+                _fail(cardinality == "MANY",
+                      "JOURNAL_V2_GATE_CARDINALITY_INVALID")
+                indices = [p.get("source_evaluation_index") for p in occurrences]
+                _fail(all(_is_int(ix) and ix >= 0 for ix in indices),
+                      "JOURNAL_V2_GATE_LOOP_INDEX_REQUIRED")
+                _fail(len(indices) == len(set(indices)),
+                      "JOURNAL_V2_GATE_LOOP_INDEX_NOT_UNIQUE")
+                ordered = sorted(indices, reverse=spec["loop_index_order"] == "DESCENDING")
+                _fail(indices == ordered,
+                      "JOURNAL_V2_GATE_LOOP_INDEX_ORDER_MISMATCH")
+            for payload in occurrences:
+                _fail(payload.get("check_id") == spec["check_id"],
+                      "JOURNAL_V2_GATE_ORDER_OR_ID_MISMATCH")
+                _fail(payload.get("check_version") == spec["check_version"],
+                      "JOURNAL_V2_GATE_VERSION_MISMATCH")
+                _fail(payload.get("ordinal") == spec["ordinal"],
+                      "JOURNAL_V2_GATE_ORDINAL_MISMATCH")
+                _fail(payload.get("provenance_namespace") == spec["provenance_namespace"],
+                      "JOURNAL_V2_GATE_NAMESPACE_MISMATCH")
+                if payload["status"] == "NOT_APPLICABLE":
+                    _fail(spec["conditional"], "JOURNAL_V2_UNCONDITIONAL_GATE_NOT_APPLICABLE")
         final = finalized[key]["payload"]
         candidate_id = final.get("candidate_event_id")
         candidate_records = [r for r in records if r["record_type"] == "CANDIDATE_OBSERVED"
