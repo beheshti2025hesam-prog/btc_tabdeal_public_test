@@ -158,7 +158,9 @@ def transition_operation(
         or any(not isinstance(ref, str) or not ref.strip() for ref in evidence_refs)
     ):
         return {"allowed": False, "reason": "EVIDENCE_REQUIRED"}
-    if next_state == "COMMITTED" and not approval_ref:
+    if next_state == "COMMITTED" and (
+        not isinstance(approval_ref, str) or not approval_ref.strip()
+    ):
         return {"allowed": False, "reason": "HUMAN_APPROVAL_REQUIRED"}
     if next_state == "VERIFIED" and not evidence_refs:
         return {"allowed": False, "reason": "VERIFICATION_EVIDENCE_REQUIRED"}
