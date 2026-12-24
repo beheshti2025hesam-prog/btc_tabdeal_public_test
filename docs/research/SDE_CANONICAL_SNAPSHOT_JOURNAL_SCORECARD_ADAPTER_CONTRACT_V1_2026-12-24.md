@@ -227,3 +227,17 @@ The SDE adapter's signal functions and candidate_for may contain multiple intern
 8. **Scope:** this work does not add a Trend or Combined adapter, create News evidence, certify target-market costs, validate semantic anchors, or authorize Paper/Live/scheduler/execution.
 
 **Implementation sequence:** add the observational trace return contract to the existing predicate owners (Range evaluator/diagnostic and SDE labeler/signal/candidate functions); add trace-on/off equivalence tests; add actual-output adapter fixtures; then build the single Journal writer that preserves source events and emits only supported Journal records. Do not start the semantic-admission validator or scorecard before this bridge passes its real-output contract tests.
+
+
+## 13. Wave02 predicate trace — implementation added, exact-head verification pending
+
+The existing Wave02 source owners now expose optional trace collection:
+
+- The causal regime labeler records the actual warmup and ordered BULL / BEAR / RANGE / TRANSITION classification branches.
+- Wave02 compression and range signal functions record their evaluated regime, warmup, compression, volume, breakout/breakdown, value-area and re-entry predicates.
+- Candidate construction records next-open split/contiguity and directional risk/target geometry.
+- The adapter records its own regime/warmup, overlap-lock and next-open risk checks as ADAPTER_EXECUTION_CHECK. Strategy and regime predicates remain STRATEGY_LOCAL_CHECK.
+
+Trace rows are versioned and include stable check IDs, check versions, evaluation order, PASS/FAIL, failure reason, candle-close evaluation time, source function/version, provenance and an evidence-input digest. Short-circuited checks are not emitted. The adapter exposes tracing as an opt-in flag; its default remains trace-off, preserving the existing output shape. Focused tests compare trace-on/off label, signal, candidate and adapter outputs.
+
+This remains source/adapter evidence only. It does not create Journal v1 gate rows, Mother DECISION_FINALIZED, central Risk Gate events, semantic admission or scorecards. The 2025 holdout remains sealed. Treat the implementation as unverified until all exact-head workflows pass.

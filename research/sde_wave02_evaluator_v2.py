@@ -28,6 +28,26 @@ COSTS = {"20bps":{"fee_bps_per_side":10.0,"slippage_bps_per_side":0.0},
  "50bps":{"fee_bps_per_side":15.0,"slippage_bps_per_side":10.0}}
 
 def digest(b): return hashlib.sha256(b).hexdigest()
+
+TRACE_SCHEMA = "hes_sde_wave02_predicate_trace_v1"
+TRACE_VERSION = "SDE-WAVE02-PREDICATE-TRACE-v1"
+
+
+def trace_predicate(trace_out, *, check_id, passed, reason_code, source_function,
+                    evaluated_at, evidence, provenance="STRATEGY_LOCAL_CHECK",
+                    decision_index=None, evaluation_index=None):
+ if trace_out is None: return bool(passed)
+ if not isinstance(trace_out, list): raise TypeError("SDE_TRACE_SINK_MUST_BE_LIST")
+ evidence_sha = digest(json.dumps(evidence, sort_keys=True, separators=(",", ":"), allow_nan=True).encode("utf-8"))
+ row = {"schema":TRACE_SCHEMA,"trace_version":TRACE_VERSION,"provenance":provenance,
+        "check_id":check_id,"check_version":"v1","evaluation_order":len(trace_out),
+        "result":"PASS" if passed else "FAIL","reason_code":None if passed else reason_code,
+        "evaluated_at":int(evaluated_at),"input_evidence_sha256":evidence_sha,
+        "source_function":source_function,"source_version":"SDE-WAVE02-v2"}
+ if decision_index is not None: row["decision_index"]=int(decision_index)
+ if evaluation_index is not None: row["evaluation_index"]=int(evaluation_index)
+ trace_out.append(row)
+ return bool(passed)
 def sha_file(p): return digest(p.read_bytes())
 def ts(row): return int(row.get("open_time", row.get("timestamp")))
 def load_module(path, name):
@@ -83,70 +103,85 @@ def value_area(rows,t):
   else: right+=1; included+=bins[right]
  return {"val":lo+left*width,"vah":lo+(right+1)*width,"poc":lo+(poc+.5)*width,
          "profile_low":lo,"profile_high":hi,"poc_bin":poc,"value_area_volume_fraction":included/total}
-def compression_signal(rows,t,regime,atr,expected_regime):
- # t is signal candle index; use t-8..t-1 compression and reference end t-9..t-63
- if regime != expected_regime: return None,"REGIME_OR_WARMUP"
- if t<63 or atr[t] is None: return None,"REGIME_OR_WARMUP"
+def compression_signal(rows,t,regime,atr,expected_regime,trace_out=None):
+ if trace_out is not None and not isinstance(trace_out,list): raise TypeError("SDE_TRACE_SINK_MUST_BE_LIST")
+ stamp=ts(rows[t])+TF
+ def check(cid,passed,reason,evidence,ix=None):
+  return trace_predicate(trace_out,check_id=cid,passed=passed,reason_code=reason,source_function="compression_signal",evaluated_at=stamp,evidence=evidence,evaluation_index=ix)
+ if not check("EXPECTED_REGIME",regime==expected_regime,"REGIME_NOT_MATCHED",{"regime":regime,"expected_regime":expected_regime}): return None,"REGIME_OR_WARMUP"
+ if not check("SIGNAL_WARMUP_AND_ATR",t>=63 and atr[t] is not None,"SIGNAL_WARMUP_OR_ATR_UNAVAILABLE",{"index":t,"atr_available":atr[t] is not None}): return None,"REGIME_OR_WARMUP"
  comp=rows[t-8:t]
  cr=max(float(x["high"]) for x in comp)-min(float(x["low"]) for x in comp)
  refs=[]
  for end in range(t-9,t-64,-1):
   window=rows[end-7:end+1]
-  if len(window)!=8: return None,"REGIME_OR_WARMUP"
+  if not check("REFERENCE_WINDOW_COMPLETE",len(window)==8,"REGIME_OR_WARMUP",{"window_end_index":end,"window_length":len(window)},end): return None,"REGIME_OR_WARMUP"
   refs.append(max(float(x["high"]) for x in window)-min(float(x["low"]) for x in window))
- if cr>nearest_rank(refs,.20): return None,"COMPRESSION_NOT_LOW"
- med=statistics.median(float(x["quote_volume"]) for x in rows[t-20:t])
- if float(rows[t]["quote_volume"])<1.5*med: return None,"QUOTE_VOLUME_NOT_CONFIRMED"
+ threshold=nearest_rank(refs,.20)
+ if not check("COMPRESSION_RANGE_AT_OR_BELOW_Q20",not (cr>threshold),"COMPRESSION_NOT_LOW",{"compression_range":cr,"reference_q20":threshold}): return None,"COMPRESSION_NOT_LOW"
+ med=statistics.median(float(x["quote_volume"]) for x in rows[t-20:t]); volume=float(rows[t]["quote_volume"])
+ if not check("QUOTE_VOLUME_SPIKE",not (volume<1.5*med),"QUOTE_VOLUME_NOT_CONFIRMED",{"current_quote_volume":volume,"prior_median_quote_volume":med,"required_multiple":1.5}): return None,"QUOTE_VOLUME_NOT_CONFIRMED"
  comp_high=max(float(x["high"]) for x in comp); comp_low=min(float(x["low"]) for x in comp)
  if regime=="BULL":
-  if float(rows[t]["close"])<=comp_high: return None,"NO_BREAKOUT"
+  if not check("BULL_BREAKOUT",not (float(rows[t]["close"])<=comp_high),"NO_BREAKOUT",{"signal_close":float(rows[t]["close"]),"compression_high":comp_high}): return None,"NO_BREAKOUT"
   return {"direction":"LONG","stop":comp_low-.10*atr[t],"target_r":2.0,"compression_low":comp_low,"compression_high":comp_high},None
- if float(rows[t]["close"])>=comp_low: return None,"NO_BREAKDOWN"
+ if not check("BEAR_BREAKDOWN",not (float(rows[t]["close"])>=comp_low),"NO_BREAKDOWN",{"signal_close":float(rows[t]["close"]),"compression_low":comp_low}): return None,"NO_BREAKDOWN"
  return {"direction":"SHORT","stop":comp_high+.10*atr[t],"target_r":2.0,"compression_low":comp_low,"compression_high":comp_high},None
-def range_signal(rows,t,regime,atr):
- if regime!="RANGE": return None,"REGIME_OR_WARMUP"
- if t<58 or atr[t] is None: return None,"REGIME_OR_WARMUP"
+
+
+def range_signal(rows,t,regime,atr,trace_out=None):
+ if trace_out is not None and not isinstance(trace_out,list): raise TypeError("SDE_TRACE_SINK_MUST_BE_LIST")
+ stamp=ts(rows[t])+TF
+ def check(cid,passed,reason,evidence,ix=None):
+  return trace_predicate(trace_out,check_id=cid,passed=passed,reason_code=reason,source_function="range_signal",evaluated_at=stamp,evidence=evidence,evaluation_index=ix)
+ if not check("EXPECTED_RANGE_REGIME",regime=="RANGE","REGIME_NOT_MATCHED",{"regime":regime}): return None,"REGIME_OR_WARMUP"
+ if not check("RANGE_SIGNAL_WARMUP_AND_ATR",t>=58 and atr[t] is not None,"SIGNAL_WARMUP_OR_ATR_UNAVAILABLE",{"index":t,"atr_available":atr[t] is not None}): return None,"REGIME_OR_WARMUP"
  va=value_area(rows,t)
- if va is None: return None,"PROFILE_INVALID"
- prev=float(rows[t-1]["close"]); cur=float(rows[t]["close"])
- short_cross=None; long_cross=None
- # most recent close crossing in bars t-3..t-1
+ if not check("VALUE_AREA_AVAILABLE",va is not None,"PROFILE_INVALID",{"index":t}): return None,"PROFILE_INVALID"
+ prev=float(rows[t-1]["close"]); cur=float(rows[t]["close"]); short_cross=None; long_cross=None
  for k in range(t-3,t):
   if k<1: continue
-  if float(rows[k-1]["close"])<=va["vah"] and float(rows[k]["close"])>va["vah"]: short_cross=k
-  if float(rows[k-1]["close"])>=va["val"] and float(rows[k]["close"])<va["val"]: long_cross=k
- # signal candle t-1 remains outside; t re-enters and remains within VA
- if short_cross is not None and prev>va["vah"] and va["val"]<cur<=va["vah"]:
+  upper=float(rows[k-1]["close"])<=va["vah"] and float(rows[k]["close"])>va["vah"]
+  if check("VALUE_AREA_UPPER_CROSS",upper,"NO_VALUE_AREA_REENTRY",{"prior_close":float(rows[k-1]["close"]),"close":float(rows[k]["close"]),"vah":va["vah"]},k): short_cross=k
+  lower=float(rows[k-1]["close"])>=va["val"] and float(rows[k]["close"])<va["val"]
+  if check("VALUE_AREA_LOWER_CROSS",lower,"NO_VALUE_AREA_REENTRY",{"prior_close":float(rows[k-1]["close"]),"close":float(rows[k]["close"]),"val":va["val"]},k): long_cross=k
+ short_reentry=short_cross is not None and prev>va["vah"] and va["val"]<cur<=va["vah"]
+ if check("SHORT_VALUE_AREA_REENTRY",short_reentry,"NO_VALUE_AREA_REENTRY",{"short_cross_index":short_cross,"previous_close":prev,"current_close":cur,"val":va["val"],"vah":va["vah"]}):
   stop=max(float(x["high"]) for x in rows[short_cross:t+1])+.10*atr[t]
-  if va["poc"]>=0: return {"direction":"SHORT","stop":stop,"target":va["poc"],"cross_index":short_cross,**va},None
- if long_cross is not None and prev<va["val"] and va["val"]<=cur<va["vah"]:
+  if check("SHORT_POC_TARGET_VALID",va["poc"]>=0,"PROFILE_INVALID",{"poc":va["poc"]}):
+   return {"direction":"SHORT","stop":stop,"target":va["poc"],"cross_index":short_cross,**va},None
+ long_reentry=long_cross is not None and prev<va["val"] and va["val"]<=cur<va["vah"]
+ if check("LONG_VALUE_AREA_REENTRY",long_reentry,"NO_VALUE_AREA_REENTRY",{"long_cross_index":long_cross,"previous_close":prev,"current_close":cur,"val":va["val"],"vah":va["vah"]}):
   stop=min(float(x["low"]) for x in rows[long_cross:t+1])-.10*atr[t]
   return {"direction":"LONG","stop":stop,"target":va["poc"],"cross_index":long_cross,**va},None
  return None,"NO_VALUE_AREA_REENTRY"
-def candidate_for(hid, signal, t, rows, split_end):
+
+
+def candidate_for(hid,signal,t,rows,split_end,trace_out=None):
+ if trace_out is not None and not isinstance(trace_out,list): raise TypeError("SDE_TRACE_SINK_MUST_BE_LIST")
+ stamp=ts(rows[t])+TF
+ def check(cid,passed,reason,evidence):
+  return trace_predicate(trace_out,check_id=cid,passed=passed,reason_code=reason,source_function="candidate_for",evaluated_at=stamp,evidence=evidence)
  entry_i=t+1
- if entry_i>=split_end: return None,"NEXT_OPEN_OUTSIDE_SPLIT"
- if ts(rows[entry_i])!=ts(rows[t])+TF: return None,"NEXT_OPEN_NOT_CONTIGUOUS"
+ if not check("NEXT_OPEN_WITHIN_SPLIT",entry_i<split_end,"NEXT_OPEN_OUTSIDE_SPLIT",{"entry_index":entry_i,"split_end_index":split_end}): return None,"NEXT_OPEN_OUTSIDE_SPLIT"
+ contiguous=ts(rows[entry_i])==ts(rows[t])+TF
+ if not check("NEXT_OPEN_CONTIGUOUS",contiguous,"NEXT_OPEN_NOT_CONTIGUOUS",{"signal_open_time":ts(rows[t]),"entry_open_time":ts(rows[entry_i])}): return None,"NEXT_OPEN_NOT_CONTIGUOUS"
  entry=float(rows[entry_i]["open"]); stop=float(signal["stop"]); direction=signal["direction"]
  if direction=="LONG":
   risk=entry-stop
-  if risk<=0: return None,"ENTRY_GAP_THROUGH_STOP"
+  if not check("LONG_RISK_POSITIVE",not (risk<=0),"ENTRY_GAP_THROUGH_STOP",{"entry":entry,"stop":stop,"risk":risk}): return None,"ENTRY_GAP_THROUGH_STOP"
   target=float(signal.get("target",entry+2*risk))
   if "target" not in signal: target=entry+2*risk
-  if target<=entry: return None,"ENTRY_GAP_THROUGH_TARGET"
+  if not check("LONG_TARGET_ABOVE_ENTRY",not (target<=entry),"ENTRY_GAP_THROUGH_TARGET",{"entry":entry,"target":target}): return None,"ENTRY_GAP_THROUGH_TARGET"
  else:
   risk=stop-entry
-  if risk<=0: return None,"ENTRY_GAP_THROUGH_STOP"
+  if not check("SHORT_RISK_POSITIVE",risk>0,"ENTRY_GAP_THROUGH_STOP",{"entry":entry,"stop":stop,"risk":risk}): return None,"ENTRY_GAP_THROUGH_STOP"
   target=float(signal.get("target",entry-2*risk))
   if "target" not in signal: target=entry-2*risk
-  if target<=0 or target>=entry: return None,"ENTRY_GAP_THROUGH_TARGET"
- # no next-open already through target/stop (geometry above catches)
+  if not check("SHORT_TARGET_BELOW_ENTRY",not (target<=0 or target>=entry),"ENTRY_GAP_THROUGH_TARGET",{"entry":entry,"target":target}): return None,"ENTRY_GAP_THROUGH_TARGET"
  event=digest(f"{hid}|{ts(rows[t])+TF}|{direction}".encode())[:24]
- return {"candidate_event_id":event,"strategy_family_id":hid,"independence_group_id":hid,
-  "strategy_variant_id":hid,"strategy_family_version":"V1","candidate_time":ts(rows[t])+TF,
-  "entry_timestamp":ts(rows[entry_i]),"entry":entry,"direction":direction,"stop_loss":stop,
-  "take_profit":target,"quantity":1.0,"symbol":"BTC_USDT","timeframe":"4h",
-  "market_regime":HYP[hid][0],"split":None,"research_only":True,"execution_enabled":False},None
+ check("CANDIDATE_RECORD_CONSTRUCTED",True,None,{"hypothesis_id":hid,"candidate_event_id":event,"direction":direction})
+ return {"candidate_event_id":event,"strategy_family_id":hid,"independence_group_id":hid,"strategy_variant_id":hid,"strategy_family_version":"V1","candidate_time":ts(rows[t])+TF,"entry_timestamp":ts(rows[entry_i]),"entry":entry,"direction":direction,"stop_loss":stop,"take_profit":target,"quantity":1.0,"symbol":"BTC_USDT","timeframe":"4h","market_regime":HYP[hid][0],"split":None,"research_only":True,"execution_enabled":False},None
 def wilson(w,n):
  if n==0:return None
  z=1.959963984540054;p=w/n;d=1+z*z/n;c=(p+z*z/(2*n))/d

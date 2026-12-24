@@ -1,0 +1,74 @@
+from research.sde_causal_regime_labeler_v2 import CausalRegimeLabelerV2
+from research.sde_wave02_evaluator_v2 import TF, candidate_for, compression_signal, range_signal
+
+
+def _rows(n=100):
+    rows = []
+    for i in range(n):
+        price = 100.0 + (i % 7) * 0.03
+        rows.append({"open_time": 1_609_459_200 + i * TF, "closed": True,
+            "open": price, "high": price + 2.0, "low": price - 2.0,
+            "close": price + 0.01, "quote_volume": 100.0, "volume": 10.0})
+    return rows
+
+
+def test_regime_label_trace_is_observational_and_preserves_short_circuit_order():
+    rows = _rows(70)
+    labeler = CausalRegimeLabelerV2(window_bars=55, interval_seconds=TF)
+    plain = labeler.label(rows)
+    trace = []
+    traced = labeler.label(rows, trace_out=trace)
+    assert traced == plain
+    assert trace and all(row["schema"] == "hes_sde_wave02_predicate_trace_v1" for row in trace)
+    assert all(row["provenance"] == "STRATEGY_LOCAL_CHECK" for row in trace)
+    assert [row["evaluation_order"] for row in trace] == list(range(len(trace)))
+    assert [row["check_id"] for row in trace if row["decision_index"] == 0] == ["REGIME_WINDOW_WARMUP"]
+    warmed = [row for row in trace if row["decision_index"] == 54]
+    assert warmed[0]["check_id"] == "REGIME_WINDOW_WARMUP" and warmed[0]["result"] == "PASS"
+    assert all(row["input_evidence_sha256"] for row in trace)
+
+
+def test_compression_signal_trace_is_observational_for_success_and_early_exit():
+    rows = _rows(100)
+    t = 80
+    for i in range(t - 8, t):
+        rows[i].update({"high": 100.2, "low": 99.8, "close": 100.0, "open": 100.0})
+    rows[t]["close"] = 101.0
+    rows[t]["quote_volume"] = 200.0
+    atr = [1.0] * len(rows)
+    plain = compression_signal(rows, t, "BULL", atr, "BULL")
+    trace = []
+    traced = compression_signal(rows, t, "BULL", atr, "BULL", trace_out=trace)
+    assert traced == plain and traced[0] is not None
+    assert trace[-1]["check_id"] == "BULL_BREAKOUT" and trace[-1]["result"] == "PASS"
+    early = []
+    plain_early = compression_signal(rows, t, "BEAR", atr, "BULL")
+    traced_early = compression_signal(rows, t, "BEAR", atr, "BULL", trace_out=early)
+    assert traced_early == plain_early
+    assert [row["check_id"] for row in early] == ["EXPECTED_REGIME"]
+
+
+def test_range_signal_trace_is_observational_on_regime_early_exit():
+    rows = _rows(100)
+    atr = [1.0] * len(rows)
+    plain = range_signal(rows, 80, "BEAR", atr)
+    trace = []
+    traced = range_signal(rows, 80, "BEAR", atr, trace_out=trace)
+    assert traced == plain == (None, "REGIME_OR_WARMUP")
+    assert [row["check_id"] for row in trace] == ["EXPECTED_RANGE_REGIME"]
+
+
+def test_candidate_builder_trace_is_observational_for_candidate_and_rejection():
+    rows = _rows(10)
+    signal = {"direction": "LONG", "stop": 95.0, "target": 110.0}
+    plain = candidate_for("BULL-VOLATILITY-01", signal, 3, rows, 9)
+    trace = []
+    traced = candidate_for("BULL-VOLATILITY-01", signal, 3, rows, 9, trace_out=trace)
+    assert traced == plain and traced[0] is not None
+    assert trace[-1]["check_id"] == "CANDIDATE_RECORD_CONSTRUCTED"
+    rejected = []
+    bad_signal = {"direction": "LONG", "stop": 105.0, "target": 110.0}
+    plain_bad = candidate_for("BULL-VOLATILITY-01", bad_signal, 3, rows, 9)
+    traced_bad = candidate_for("BULL-VOLATILITY-01", bad_signal, 3, rows, 9, trace_out=rejected)
+    assert traced_bad == plain_bad
+    assert rejected[-1]["check_id"] == "LONG_RISK_POSITIVE" and rejected[-1]["result"] == "FAIL"

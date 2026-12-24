@@ -28,8 +28,11 @@ ADAPTER_VERSION = "sde_wave02_v2"
 def build_sde_wave02_adapter(
     *, authorized_context_rows: Sequence[Mapping[str, Any]],
     cost_scenarios_bps: Sequence[float] = (20.0, 30.0, 32.0, 40.0, 50.0),
+    trace_enabled: bool = False,
 ):
     """Return the SDE adapter callback; context must be the authorized prefix only."""
+    if not isinstance(trace_enabled, bool):
+        raise ValueError("SDE_TRACE_ENABLED_MUST_BE_BOOLEAN")
     context = [dict(row) for row in authorized_context_rows]
     if not context:
         raise ValueError("SDE_REPLAY_CONTEXT_EMPTY")
@@ -51,7 +54,14 @@ def build_sde_wave02_adapter(
         raise ValueError("SDE_REPLAY_COST_SCENARIO_INVALID")
 
     labeler = CausalRegimeLabelerV2(window_bars=55, interval_seconds=TF_SECONDS)
-    labels = labeler.label(context)
+    regime_trace: list[dict[str, Any]] = []
+    labels = labeler.label(context, trace_out=regime_trace if trace_enabled else None)
+    regime_trace_by_index: dict[int, list[dict[str, Any]]] = {}
+    for trace_row in regime_trace:
+        regime_trace_by_index.setdefault(trace_row["decision_index"], []).append(trace_row)
+    for trace_rows in regime_trace_by_index.values():
+        for ordinal, trace_row in enumerate(trace_rows):
+            trace_row["evaluation_order"] = ordinal
     atr = sde.wilder_atr(context)
     context_times = [sde.ts(row) for row in context]
     context_index_by_time = {stamp: index for index, stamp in enumerate(context_times)}
@@ -144,45 +154,66 @@ def build_sde_wave02_adapter(
                     "evaluation_selection_manifest_sha256": selection_sha,
                 }
             regime = labels[t].label
+            predicate_trace: list[dict[str, Any]] | None = list(regime_trace_by_index.get(t, [])) if trace_enabled else None
             decision_window_sha = hashlib.sha256(json.dumps(
                 context[max(0, t - 63):t + 1], sort_keys=True,
                 separators=(",", ":"), allow_nan=False,
             ).encode("utf-8")).hexdigest()
             if regime == "INSUFFICIENT_DATA":
+                sde.trace_predicate(predicate_trace,check_id="REGIME_LABEL_AVAILABLE",passed=False,
+                    reason_code="REGIME_WARMUP_INSUFFICIENT_55_BARS",source_function="sde_wave02_adapter",
+                    evaluated_at=signal_time,evidence={"regime":regime,"decision_index":t},
+                    provenance="ADAPTER_EXECUTION_CHECK",decision_index=t)
                 signal, reason = None, "REGIME_WARMUP_INSUFFICIENT_55_BARS"
             elif hid == "RANGE-VOLUME-PROFILE-01":
-                if regime != "RANGE":
+                if not sde.trace_predicate(predicate_trace,check_id="RANGE_REGIME_MATCH",passed=regime=="RANGE",
+                    reason_code=f"REGIME_NOT_MATCHED:{regime}",source_function="sde_wave02_adapter",
+                    evaluated_at=signal_time,evidence={"regime":regime,"expected_regime":"RANGE"},
+                    provenance="ADAPTER_EXECUTION_CHECK",decision_index=t):
                     signal, reason = None, f"REGIME_NOT_MATCHED:{regime}"
-                elif t < 58 or atr[t] is None:
+                elif not sde.trace_predicate(predicate_trace,check_id="RANGE_SIGNAL_WARMUP",passed=t>=58 and atr[t] is not None,
+                    reason_code="SIGNAL_WARMUP_OR_ATR_UNAVAILABLE",source_function="sde_wave02_adapter",
+                    evaluated_at=signal_time,evidence={"index":t,"atr_available":atr[t] is not None},
+                    provenance="ADAPTER_EXECUTION_CHECK",decision_index=t):
                     signal, reason = None, "SIGNAL_WARMUP_OR_ATR_UNAVAILABLE"
                 else:
-                    signal, reason = sde.range_signal(context, t, regime, atr)
+                    signal, reason = sde.range_signal(context,t,regime,atr,trace_out=predicate_trace)
             else:
-                if regime != expected_regime:
+                if not sde.trace_predicate(predicate_trace,check_id="EXPECTED_REGIME_MATCH",passed=regime==expected_regime,
+                    reason_code=f"REGIME_NOT_MATCHED:{regime}",source_function="sde_wave02_adapter",
+                    evaluated_at=signal_time,evidence={"regime":regime,"expected_regime":expected_regime},
+                    provenance="ADAPTER_EXECUTION_CHECK",decision_index=t):
                     signal, reason = None, f"REGIME_NOT_MATCHED:{regime}"
-                elif t < 63 or atr[t] is None:
+                elif not sde.trace_predicate(predicate_trace,check_id="SIGNAL_WARMUP",passed=t>=63 and atr[t] is not None,
+                    reason_code="SIGNAL_WARMUP_OR_ATR_UNAVAILABLE",source_function="sde_wave02_adapter",
+                    evaluated_at=signal_time,evidence={"index":t,"atr_available":atr[t] is not None},
+                    provenance="ADAPTER_EXECUTION_CHECK",decision_index=t):
                     signal, reason = None, "SIGNAL_WARMUP_OR_ATR_UNAVAILABLE"
                 else:
-                    signal, reason = sde.compression_signal(context, t, regime, atr, expected_regime)
+                    signal, reason = sde.compression_signal(context,t,regime,atr,expected_regime,trace_out=predicate_trace)
             if signal is None:
                 events.append({
                     "event_type": "NO_TRADE", "event_time": signal_time,
                     "reason_code": str(reason or "SDE_NO_SIGNAL"),
                     "market_regime": regime, "hypothesis_id": hid,
                     "decision_window_sha256": decision_window_sha,
+                    **({"predicate_trace": predicate_trace} if predicate_trace is not None else {}),
                     **occurrence,
                 })
                 continue
-            candidate, reject_reason = sde.candidate_for(hid, signal, t, context, split_end_index)
+            candidate, reject_reason = sde.candidate_for(hid, signal, t, context, split_end_index, trace_out=predicate_trace)
             if candidate is None:
                 events.append({
                     "event_type": "REJECTED", "event_time": signal_time,
                     "reason_code": str(reject_reason or "SDE_CANDIDATE_REJECTED"),
                     "market_regime": regime, "hypothesis_id": hid,
+                    "predicate_trace": predicate_trace,
                     **occurrence,
                 })
                 continue
-            if t < busy_until:
+            if not sde.trace_predicate(predicate_trace,check_id="ADAPTER_OVERLAP_LOCK_CLEAR",passed=t>=busy_until,
+                reason_code="OVERLAP_EXCLUDED",source_function="sde_wave02_adapter",evaluated_at=signal_time,
+                evidence={"decision_index":t,"busy_until":busy_until},provenance="ADAPTER_EXECUTION_CHECK",decision_index=t):
                 events.append({
                     "event_type": "REJECTED", "event_time": signal_time,
                     "reason_code": "OVERLAP_EXCLUDED",
@@ -197,7 +228,10 @@ def build_sde_wave02_adapter(
             stop = float(candidate["stop_loss"])
             target = float(candidate["take_profit"])
             risk = entry - stop if direction == "LONG" else stop - entry
-            if risk <= 0:
+            if not sde.trace_predicate(predicate_trace,check_id="ADAPTER_NEXT_OPEN_RISK_POSITIVE",passed=risk>0,
+                reason_code="NEXT_OPEN_INVALIDATES_RISK_GEOMETRY",source_function="sde_wave02_adapter",
+                evaluated_at=signal_time,evidence={"direction":direction,"entry":entry,"stop":stop,"risk":risk},
+                provenance="ADAPTER_EXECUTION_CHECK",decision_index=t):
                 events.append({
                     "event_type": "REJECTED", "event_time": signal_time,
                     "reason_code": "NEXT_OPEN_INVALIDATES_RISK_GEOMETRY",
@@ -234,6 +268,7 @@ def build_sde_wave02_adapter(
                 "entry_reference": entry, "stop_loss": stop, "take_profit": target,
                 "max_holding_bars": horizon, "hypothesis_id": hid,
                 "decision_window_sha256": decision_window_sha,
+                "predicate_trace": predicate_trace,
                 **occurrence,
             })
             events.append({

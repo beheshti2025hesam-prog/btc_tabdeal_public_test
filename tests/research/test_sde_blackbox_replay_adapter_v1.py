@@ -53,7 +53,7 @@ def test_sde_adapter_reuses_only_frozen_wave02_hypothesis_ids():
 
 def test_sde_adapter_emits_full_no_trade_funnel_inside_split():
     rows = _rows(100)
-    adapter = build_sde_wave02_adapter(authorized_context_rows=rows)
+    adapter = build_sde_wave02_adapter(authorized_context_rows=rows, trace_enabled=True)
     end = rows[-1]["open_time"] + TF
     split = ChronologicalSplit("dev", rows[0]["open_time"], end, "DEVELOPMENT", 0)
     hypothesis = {
@@ -72,13 +72,24 @@ def test_sde_adapter_emits_full_no_trade_funnel_inside_split():
             },
         },
     }
+    plain_events = build_sde_wave02_adapter(authorized_context_rows=rows)(rows, hypothesis, split)
     events = adapter(rows, hypothesis, split)
+    assert [{k: v for k, v in event.items() if k != "predicate_trace"} for event in events] == plain_events
     assert events
     no_trade_reasons = [event.get("reason_code", "") for event in events if event["event_type"] == "NO_TRADE"]
     assert any(reason.startswith("REGIME_WARMUP_INSUFFICIENT") for reason in no_trade_reasons)
     assert any(reason.startswith("REGIME_NOT_MATCHED:") for reason in no_trade_reasons)
     assert all(event["event_time"] < end for event in events)
     assert all(event.get("decision_window_sha256") for event in events)
+    decision_events = [event for event in events if event["event_type"] in {"NO_TRADE", "REJECTED", "CANDIDATE"}]
+    assert decision_events
+    for event in decision_events:
+        trace = event.get("predicate_trace")
+        assert trace and all(row["schema"] == "hes_sde_wave02_predicate_trace_v1" for row in trace)
+        assert [row["evaluation_order"] for row in trace] == list(range(len(trace)))
+        assert all(row["input_evidence_sha256"] and row["evaluated_at"] == event["event_time"] for row in trace)
+        assert all(row["provenance"] in {"STRATEGY_LOCAL_CHECK", "ADAPTER_EXECUTION_CHECK"} for row in trace)
+        assert not any(row["provenance"] in {"MOTHER_GATE", "RISK_GATE"} for row in trace)
     assert [event["event_time"] for event in events] == sorted(event["event_time"] for event in events)
     assert all(
         event.get("decision_candle_id")

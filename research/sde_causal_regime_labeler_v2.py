@@ -7,6 +7,30 @@ import json
 import math
 from typing import Iterable, Mapping
 
+TRACE_SCHEMA = "hes_sde_wave02_predicate_trace_v1"
+TRACE_VERSION = "SDE-WAVE02-PREDICATE-TRACE-v1"
+
+
+def _trace_predicate(trace_out, *, check_id, passed, reason_code, evaluated_at, evidence, decision_index):
+    if trace_out is None:
+        return bool(passed)
+    if not isinstance(trace_out, list):
+        raise TypeError("SDE_TRACE_SINK_MUST_BE_LIST")
+    evidence_sha = hashlib.sha256(
+        json.dumps(evidence, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    ).hexdigest()
+    trace_out.append({
+        "schema": TRACE_SCHEMA, "trace_version": TRACE_VERSION,
+        "provenance": "STRATEGY_LOCAL_CHECK", "check_id": check_id,
+        "check_version": "v1", "evaluation_order": len(trace_out),
+        "result": "PASS" if passed else "FAIL",
+        "reason_code": None if passed else reason_code,
+        "evaluated_at": int(evaluated_at), "input_evidence_sha256": evidence_sha,
+        "source_function": "CausalRegimeLabelerV2.label", "source_version": VERSION,
+        "decision_index": int(decision_index),
+    })
+    return bool(passed)
+
 
 SCHEMA = "hes.sde_causal_regime_label.v2"
 VERSION = "SDE-REGIME-02-v2"
@@ -98,7 +122,9 @@ class CausalRegimeLabelerV2:
             json.dumps(self.policy, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
         ).hexdigest()
 
-    def label(self, rows: Iterable[Mapping]) -> list[RegimeLabel]:
+    def label(self, rows: Iterable[Mapping], trace_out: list[dict] | None = None) -> list[RegimeLabel]:
+        if trace_out is not None and not isinstance(trace_out, list):
+            raise TypeError("SDE_TRACE_SINK_MUST_BE_LIST")
         bars = []
         previous = None
         for row in rows:
@@ -129,25 +155,39 @@ class CausalRegimeLabelerV2:
         for index, bar in enumerate(bars):
             timestamp = bar[0]
             start = index - self.window_bars + 1
-            if start < 0:
-                result.append(RegimeLabel(
-                    SCHEMA, VERSION, self.policy_sha256, timestamp,
-                    timestamp + self.interval_seconds, INSUFFICIENT,
-                    min(index + 1, self.window_bars), None, None, AUTHORITY,
-                ))
+            if not _trace_predicate(trace_out, check_id="REGIME_WINDOW_WARMUP", passed=start >= 0,
+                reason_code="REGIME_WARMUP_INSUFFICIENT", evaluated_at=timestamp + self.interval_seconds,
+                evidence={"index":index,"window_start":start,"window_bars":self.window_bars}, decision_index=index):
+                result.append(RegimeLabel(SCHEMA, VERSION, self.policy_sha256, timestamp,
+                    timestamp + self.interval_seconds, INSUFFICIENT, min(index + 1, self.window_bars),
+                    None, None, AUTHORITY))
                 continue
             closes = [item[4] for item in bars[start:index + 1]]
             net_return = closes[-1] / closes[0] - 1.0
             path_length = sum(abs(right - left) for left, right in zip(closes, closes[1:]))
             efficiency = abs(closes[-1] - closes[0]) / path_length if path_length else 0.0
-            if net_return >= self.trend_return_threshold and efficiency >= self.trend_efficiency_min:
+            bull = net_return >= self.trend_return_threshold and efficiency >= self.trend_efficiency_min
+            if _trace_predicate(trace_out, check_id="REGIME_BULL_CLASSIFIER", passed=bull,
+                reason_code="REGIME_BULL_NOT_MATCHED", evaluated_at=timestamp + self.interval_seconds,
+                evidence={"net_return":net_return,"efficiency_ratio":efficiency}, decision_index=index):
                 regime = BULL
-            elif net_return <= -self.trend_return_threshold and efficiency >= self.trend_efficiency_min:
-                regime = BEAR
-            elif abs(net_return) <= self.range_return_max and efficiency <= self.range_efficiency_max:
-                regime = RANGE
             else:
-                regime = TRANSITION
+                bear = net_return <= -self.trend_return_threshold and efficiency >= self.trend_efficiency_min
+                if _trace_predicate(trace_out, check_id="REGIME_BEAR_CLASSIFIER", passed=bear,
+                    reason_code="REGIME_BEAR_NOT_MATCHED", evaluated_at=timestamp + self.interval_seconds,
+                    evidence={"net_return":net_return,"efficiency_ratio":efficiency}, decision_index=index):
+                    regime = BEAR
+                else:
+                    range_match = abs(net_return) <= self.range_return_max and efficiency <= self.range_efficiency_max
+                    if _trace_predicate(trace_out, check_id="REGIME_RANGE_CLASSIFIER", passed=range_match,
+                        reason_code="REGIME_RANGE_NOT_MATCHED", evaluated_at=timestamp + self.interval_seconds,
+                        evidence={"net_return":net_return,"efficiency_ratio":efficiency}, decision_index=index):
+                        regime = RANGE
+                    else:
+                        _trace_predicate(trace_out, check_id="REGIME_TRANSITION_FALLBACK", passed=True,
+                            reason_code=None, evaluated_at=timestamp + self.interval_seconds,
+                            evidence={"net_return":net_return,"efficiency_ratio":efficiency}, decision_index=index)
+                        regime = TRANSITION
             result.append(RegimeLabel(
                 SCHEMA, VERSION, self.policy_sha256, timestamp,
                 timestamp + self.interval_seconds, regime, self.window_bars,
