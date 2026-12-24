@@ -18,8 +18,15 @@ from forward.range_strategy_engine_v2 import MAX_HTF_EMA50_SLOPE_ATR, CostModel,
 from forward.range_strategy_diagnostics_v1 import diagnose_range_candidate
 from forward.range_research_observer_v1 import range_input_window_sha256
 from forward.universal_indicator_engine_v1 import OHLCVBar
+from research.historical_replay_journal_validator_v1 import (
+    build_evaluation_selection_manifest_v1,
+    candidate_occurrence_key_v1,
+    evaluation_ordinal_map_v1,
+    validate_split_decision_rows_v1,
+)
 
 TF_SECONDS = {"15m": 900, "1h": 3600, "4h": 14400}
+ADAPTER_VERSION = "blackbox_range_v2"
 
 
 def canonical_snapshot_id(observed_at: str, hashes: Mapping[str, str]) -> str:
@@ -179,6 +186,62 @@ def build_blackbox_range_v2_adapter(
                 selected_indices.append(index)
         b15_open_times = [bar.timestamp for bar in b15]
         split_end_index = bisect.bisect_left(b15_open_times, split.end_open_time_exclusive)
+        replay_context = hypothesis.get("_replay_context")
+        occurrence_by_candle: dict[str, dict[str, Any]] = {}
+        if replay_context is not None:
+            if not isinstance(replay_context, Mapping):
+                raise ValueError("RANGE_REPLAY_CONTEXT_INVALID")
+            run_id = replay_context.get("run_id")
+            dataset_digest = replay_context.get("dataset_manifest_sha256")
+            selection_policy = replay_context.get("selection_policy")
+            if not isinstance(run_id, str) or not run_id or not isinstance(dataset_digest, str):
+                raise ValueError("RANGE_REPLAY_RUN_CONTEXT_REQUIRED")
+            if not isinstance(selection_policy, Mapping) or not selection_policy:
+                raise ValueError("RANGE_REPLAY_SELECTION_POLICY_REQUIRED")
+            if (
+                selection_policy.get("decision_timeframe") != "15m"
+                or selection_policy.get("stride_bars") != stride
+                or selection_policy.get("decision_close_policy") != "STRICTLY_BEFORE_SPLIT_END"
+            ):
+                raise ValueError("RANGE_REPLAY_SELECTION_POLICY_MISMATCH")
+            decision_open_times = [
+                b15[i].timestamp for i in selected_indices
+                if b15[i].timestamp + TF_SECONDS["15m"] < split.end_open_time_exclusive
+            ]
+            if not decision_open_times:
+                raise ValueError("RANGE_REPLAY_SELECTION_ROWS_EMPTY")
+            split_start = getattr(split, "start_open_time", decision_open_times[0])
+            validate_split_decision_rows_v1(
+                selected_decision_open_times=decision_open_times,
+                split_start_open_time_inclusive=split_start,
+                split_end_open_time_exclusive=split.end_open_time_exclusive,
+                timeframe_seconds=TF_SECONDS["15m"],
+            )
+            decision_candle_ids = [str(stamp) for stamp in decision_open_times]
+            selection_manifest = build_evaluation_selection_manifest_v1(
+                dataset_manifest_sha256=dataset_digest,
+                split_id=getattr(split, "split_id", "standalone_fixture"),
+                split_start_open_time_inclusive=split_start,
+                split_end_open_time_exclusive=split.end_open_time_exclusive,
+                timeframe="15m",
+                timeframe_seconds=TF_SECONDS["15m"],
+                selection_policy=selection_policy,
+                selected_decision_candle_ids=decision_candle_ids,
+            )
+            ordinals = evaluation_ordinal_map_v1(decision_candle_ids)
+            for candle_id, ordinal in ordinals.items():
+                occurrence_by_candle[candle_id] = {
+                    "decision_candle_id": candle_id,
+                    "evaluation_ordinal": ordinal,
+                    "candidate_occurrence_key": candidate_occurrence_key_v1(
+                        run_id=run_id,
+                        adapter_id="blackbox_range_v2",
+                        adapter_version=ADAPTER_VERSION,
+                        decision_candle_id=candle_id,
+                        evaluation_ordinal=ordinal,
+                    ),
+                    "evaluation_selection_manifest_sha256": selection_manifest["manifest_sha256"],
+                }
         events: list[dict[str, Any]] = []
         busy_until = -1
         for i in selected_indices:
@@ -186,10 +249,11 @@ def build_blackbox_range_v2_adapter(
             observed_epoch = bar.timestamp + 900
             if observed_epoch >= split.end_open_time_exclusive:
                 continue
+            occurrence = occurrence_by_candle.get(str(bar.timestamp), {})
             n1 = bisect.bisect_right(h1_close, observed_epoch)
             n4 = bisect.bisect_right(h4_close, observed_epoch)
             if i + 1 < 220 or n1 < 220 or n4 < 220:
-                events.append({
+                events.append({**occurrence,
                     "event_type": "NO_TRADE", "event_time": observed_epoch,
                     "reason_code": "INSUFFICIENT_CAUSAL_WARMUP",
                 })
@@ -383,6 +447,7 @@ def build_blackbox_range_v2_adapter(
                 }
             events.extend([
                 {
+                    **occurrence,
                     "event_type": "CANDIDATE", "event_time": observed_epoch,
                     "candidate_event_id": candidate_event_id,
                     "direction": "LONG", "entry_reference": candidate.entry_reference,
@@ -390,6 +455,7 @@ def build_blackbox_range_v2_adapter(
                     "input_window_sha256": hashes,
                 },
                 {
+                    **occurrence,
                     "event_type": "ENTRY", "event_time": entry_bar.timestamp,
                     "candidate_event_id": candidate_event_id,
                     "direction": "LONG", "entry_price": entry,
@@ -397,6 +463,7 @@ def build_blackbox_range_v2_adapter(
                     "input_window_sha256": hashes,
                 },
                 {
+                    **occurrence,
                     "event_type": outcome["status"], "event_time": outcome["exit_event_time"],
                     "candidate_event_id": candidate_event_id,
                     "exit_reason": outcome["exit_reason"], "exit_time": outcome["exit_time"],
