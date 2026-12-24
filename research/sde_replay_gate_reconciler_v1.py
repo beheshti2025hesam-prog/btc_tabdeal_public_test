@@ -140,6 +140,15 @@ def _validate_manifest(manifest: Mapping[str, Any]) -> dict[tuple[str, str, str,
             _fail(entry.get("loop_id") is None,
                   "RECONCILIATION_ONE_MUST_NOT_DECLARE_LOOP")
         result[key] = entry
+    for entry in result.values():
+        controller = entry.get("branch_controller")
+        if controller is not None:
+            _fail(_identity(controller) in result,
+                  "RECONCILIATION_BRANCH_CONTROLLER_NOT_IN_MANIFEST")
+        applicability_controller = entry.get("applicability_controller")
+        if applicability_controller is not None:
+            _fail(_identity(applicability_controller) in result,
+                  "RECONCILIATION_APPLICABILITY_CONTROLLER_NOT_IN_MANIFEST")
     return result
 
 
@@ -208,13 +217,20 @@ def reconcile_source_events(
               "RECONCILIATION_PREDICATE_REASON_INVALID")
         predicates.setdefault(key, []).append(event)
 
-    branch_witnesses: dict[str, Mapping[str, Any]] = {}
+    branch_witnesses: dict[tuple[str, str, str, str], Mapping[str, Any]] = {}
     for event in by_type["BRANCH_DECIDED"]:
-        branch_id = event.get("branch_id")
-        _fail(isinstance(branch_id, str) and branch_id and branch_id not in branch_witnesses,
-              "RECONCILIATION_BRANCH_WITNESS_DUPLICATE_OR_INVALID")
-        spec = next((e for e in entries.values() if e["branch_id"] == branch_id), None)
-        _fail(spec is not None, "RECONCILIATION_BRANCH_NOT_IN_MANIFEST")
+        target_key = _identity(event.get("target_identity"))
+        spec = entries.get(target_key)
+        _fail(spec is not None and spec["branch_id"] != "ALWAYS",
+              "RECONCILIATION_BRANCH_TARGET_NOT_IN_MANIFEST")
+        _fail(event.get("branch_id") == spec["branch_id"],
+              "RECONCILIATION_BRANCH_ID_MISMATCH")
+        _fail(target_key not in branch_witnesses,
+              "RECONCILIATION_BRANCH_WITNESS_DUPLICATE")
+        _fail(event.get("source_function") == spec["source_function"]
+              and event.get("source_version") == spec["source_version"]
+              and event.get("trace_contract_version") == spec["trace_contract_version"],
+              "RECONCILIATION_BRANCH_SOURCE_BINDING_MISMATCH")
         controller = spec["branch_controller"]
         _fail(_identity(event.get("controller_identity")) == _identity(controller),
               "RECONCILIATION_BRANCH_CONTROLLER_MISMATCH")
@@ -230,7 +246,7 @@ def reconcile_source_events(
         selected = controller["result_to_selected"].get(controller_row["result"])
         _fail(type(event.get("selected")) is bool and event["selected"] is selected,
               "RECONCILIATION_BRANCH_SELECTION_MISMATCH")
-        branch_witnesses[branch_id] = event
+        branch_witnesses[target_key] = event
 
     loop_boundaries: dict[str, dict[str, Mapping[str, Any]]] = {}
     for event in by_type["LOOP_BOUNDARY"]:
@@ -264,7 +280,7 @@ def reconcile_source_events(
     for key, spec in sorted(entries.items(), key=lambda item: item[1]["ordinal"]):
         rows = predicates.get(key, [])
         branch_id = spec["branch_id"]
-        branch = branch_witnesses.get(branch_id) if branch_id != "ALWAYS" else None
+        branch = branch_witnesses.get(key) if branch_id != "ALWAYS" else None
         if branch_id != "ALWAYS":
             _fail(branch is not None, "RECONCILIATION_BRANCH_WITNESS_MISSING")
         if spec["cardinality"] == "ONE":
