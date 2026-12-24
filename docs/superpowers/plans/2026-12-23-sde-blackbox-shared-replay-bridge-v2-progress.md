@@ -17,7 +17,7 @@
 - Only `sde_wave02_v2` and `blackbox_range_v2` are allowlisted; no parallel Journal or automatic append.
 
 ## Task 3 — Persisted-memory audit and documentation
-- Status: not started.
+- Status: COMPLETE; research-only persisted-memory audit, provenance/authority validation and documentation completed. No production Blackbox append.
 
 ## Rulings
 - None.
@@ -79,3 +79,19 @@
 ## Tabdeal income-history schema boundary
 
 The official [Tabdeal API Postman collection](https://github.com/Tabdeal-Exchange/tabdeal-api-postman/blob/master/Tabdeal-API-Postman.postman_collection.json) documents the FAPI Income History \`incomeType\` values as \`Transfer\`, \`TakerCommission\`, \`MakerCommission\`, \`TradePNL\`, \`AdlPNL\`, \`Liquidation\`, and \`InsuranceFund\`. The existing offline fee parser's allowlist matches this documented set. No funding-fee type is listed there; do not invent or silently accept a \`FundingFee\` value. Funding cashflows remain unverified until a separate official source or user-supplied export establishes them.
+
+
+## Ledger reconciliation — 2026-12-24
+
+The earlier top-level Task 3 `not started` marker was stale and contradicted the completed implementation record below it. It is corrected here: all three shared SDE→Blackbox bridge tasks are COMPLETE.
+
+Latest evidence refresh on the separate canonical cost-evidence workstream (PR #747):
+- 23 focused collector / regime-context / attribution tests passed on exact PR #747 HEAD.
+- Atomic scheduled audit snapshot: PASS; 2,578 valid observations / 80,640 (3.1969%); 2,630 scheduled slots (3.2614%).
+- Existing report-only attribution Journal now contains 1,170 events, with 1,169 attributed spread samples: BULL 277, BEAR 245, RANGE 647.
+- 119 valid Spot observations remain unattributed due to missing prior-closed regime evidence.
+- A second batch run appended 0 events and preserved the exact Journal hash (idempotency verified).
+- Original collector PID 1958227 remains running; no restart/duplicate.
+- These Gate.io Spot spread summaries remain descriptive only and cannot satisfy Tabdeal Perpetual Futures execution-cost evidence.
+
+**Next work after this refresh:** keep the existing 28-day collector running; do not create another collector or estimator. Continue only with non-duplicative, read-only validation and research work until the 2027-01-20 09:34 UTC coverage window closes. Private Tabdeal account evidence remains blocked pending explicit authorization or a masked export.
