@@ -248,6 +248,8 @@ def test_range_predicate_trace_is_observational_and_matches_candidate(monkeypatc
     plain = evaluate_range_strategy(**kwargs)
     trace = []
     traced = evaluate_range_strategy(**kwargs, trace_out=trace)
+    from research.sde_replay_gate_manifests_v1 import RANGE_V2_GATE_MANIFEST, validate_predicate_trace
+    assert validate_predicate_trace(trace, manifest=RANGE_V2_GATE_MANIFEST)["valid"] is True
     assert traced.as_dict() == plain.as_dict()
     assert trace
     assert [row["ordinal"] for row in trace] == list(range(len(trace)))
