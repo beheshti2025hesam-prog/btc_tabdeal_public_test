@@ -31,13 +31,13 @@ def _manifest():
             {
                 **controller, "source_version": "source-v1",
                 "trace_contract_version": "trace-v1", "cardinality": "ONE",
-                "branch_id": "ALWAYS", "conditional": False, "ordinal": 0,
+                "branch_id": "ALWAYS", "conditional": False, "flow_order": 0, "ordinal": 0,
                 "loop_id": None, "branch_controller": None,
             },
             {
                 **_identity("TARGET"), "source_version": "source-v1",
                 "trace_contract_version": "trace-v1", "cardinality": "ONE",
-                "branch_id": "TAKE_TARGET", "conditional": True, "ordinal": 1,
+                "branch_id": "TAKE_TARGET", "conditional": True, "flow_order": 10, "ordinal": 1,
                 "loop_id": None,
                 "branch_controller": {
                     **controller,
@@ -47,7 +47,7 @@ def _manifest():
             {
                 **_identity("LOOP_CHECK"), "source_version": "source-v1",
                 "trace_contract_version": "trace-v1", "cardinality": "MANY",
-                "branch_id": "ALWAYS", "conditional": False, "ordinal": 2,
+                "branch_id": "ALWAYS", "conditional": False, "flow_order": 20, "ordinal": 2,
                 "loop_id": "loop-1", "loop_index_order": "ASCENDING",
                 "branch_controller": None,
             },
