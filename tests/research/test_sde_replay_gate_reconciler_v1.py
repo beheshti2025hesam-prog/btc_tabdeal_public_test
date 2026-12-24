@@ -1,0 +1,202 @@
+import copy
+import hashlib
+import json
+
+import pytest
+
+from research.sde_replay_gate_reconciler_v1 import (
+    CONTRACT_ID,
+    ReplayGateReconciliationError,
+    reconcile_source_events,
+)
+
+
+def _identity(check_id):
+    return {
+        "provenance_namespace": "STRATEGY_LOCAL_CHECK",
+        "source_function": "evaluate",
+        "check_id": check_id,
+        "check_version": "v1",
+    }
+
+
+def _manifest():
+    controller = _identity("CONTROL")
+    return {
+        "schema": "hes.replay_adapter_gate_manifest.v1",
+        "adapter_id": "test_adapter",
+        "adapter_version": "v1",
+        "manifest_version": "test-manifest-v1",
+        "entries": [
+            {
+                **controller, "source_version": "source-v1",
+                "trace_contract_version": "trace-v1", "cardinality": "ONE",
+                "branch_id": "ALWAYS", "conditional": False, "ordinal": 0,
+                "loop_id": None, "branch_controller": None,
+            },
+            {
+                **_identity("TARGET"), "source_version": "source-v1",
+                "trace_contract_version": "trace-v1", "cardinality": "ONE",
+                "branch_id": "TAKE_TARGET", "conditional": True, "ordinal": 1,
+                "loop_id": None,
+                "branch_controller": {
+                    **controller,
+                    "result_to_selected": {"PASS": True, "FAIL": False},
+                },
+            },
+            {
+                **_identity("LOOP_CHECK"), "source_version": "source-v1",
+                "trace_contract_version": "trace-v1", "cardinality": "MANY",
+                "branch_id": "ALWAYS", "conditional": False, "ordinal": 2,
+                "loop_id": "loop-1", "loop_index_order": "ASCENDING",
+                "branch_controller": None,
+            },
+        ],
+    }
+
+
+def _envelope(manifest):
+    digest = hashlib.sha256(json.dumps(
+        manifest, sort_keys=True, separators=(",", ":"),
+        ensure_ascii=False, allow_nan=False,
+    ).encode("utf-8")).hexdigest()
+    return {
+        "reconciliation_contract": CONTRACT_ID,
+        "adapter_id": manifest["adapter_id"],
+        "adapter_version": manifest["adapter_version"],
+        "manifest_version": manifest["manifest_version"],
+        "manifest_sha256": digest,
+        "occurrence_key": "occurrence-1",
+        "decision_candle_id": "candle-1",
+        "evaluation_ordinal": 0,
+        "source_event_time_s": 100,
+    }
+
+
+def _event(kind, event_id, ordinal, **extra):
+    return {
+        "event_type": kind,
+        "event_id": event_id,
+        "occurrence_key": "occurrence-1",
+        "decision_candle_id": "candle-1",
+        "evaluation_ordinal": 0,
+        "source_event_ordinal": ordinal,
+        "source_event_time_s": 100 + ordinal,
+        "source_function": "evaluate",
+        "source_version": "source-v1",
+        "trace_contract_version": "trace-v1",
+        "input_evidence_sha256": "a" * 64,
+        **extra,
+    }
+
+
+def _predicate(check_id, event_id, ordinal, result="PASS", loop_index=None):
+    row = _event(
+        "PREDICATE_EVALUATED", event_id, ordinal,
+        **_identity(check_id), result=result,
+        reason_code=None if result == "PASS" else "SOURCE_REJECTED",
+    )
+    if loop_index is not None:
+        row["loop_index"] = loop_index
+    return row
+
+
+def _branch(manifest, selected=False, ordinal=1):
+    controller = manifest["entries"][0]
+    target = manifest["entries"][1]
+    result = "PASS" if selected else "FAIL"
+    return _event(
+        "BRANCH_DECIDED", "branch-target", ordinal,
+        branch_id="TAKE_TARGET",
+        target_identity={k: target[k] for k in (
+            "provenance_namespace", "source_function", "check_id", "check_version"
+        )},
+        controller_identity={k: controller[k] for k in (
+            "provenance_namespace", "source_function", "check_id", "check_version"
+        )},
+        controller_result=result, selected=selected,
+    )
+
+
+def _loop_boundary(check_id, event_id, ordinal, marker, count=None, indexes=None):
+    extra = {"loop_id": "loop-1", "marker": marker, **_identity(check_id)}
+    if marker == "END":
+        extra.update(declared_iteration_count=count, iteration_indexes=indexes)
+    return _event("LOOP_BOUNDARY", event_id, ordinal, **extra)
+
+
+def test_reconciles_one_branch_absence_and_many_zero_iteration_with_proofs():
+    manifest = _manifest()
+    events = [
+        _predicate("CONTROL", "control-predicate", 0, result="FAIL"),
+        _branch(manifest, selected=False, ordinal=1),
+        _loop_boundary("LOOP_CHECK", "loop-start", 2, "START"),
+        _loop_boundary("LOOP_CHECK", "loop-end", 3, "END", count=0, indexes=[]),
+    ]
+    result = reconcile_source_events(events, manifest=manifest, envelope=_envelope(manifest))
+    rows = result["journal_gate_rows"]
+    assert [row["status"] for row in rows] == ["FAIL", "NOT_EVALUATED", "NOT_EVALUATED"]
+    assert rows[1]["branch_witness_ref"] == "branch-target"
+    assert rows[2]["loop_boundary_ref"] == "loop-end"
+    assert result["valid"] is True
+
+
+def test_reconciles_many_loop_iterations_without_collapsing_rows():
+    manifest = _manifest()
+    events = [
+        _predicate("CONTROL", "control-predicate", 0),
+        _branch(manifest, selected=True, ordinal=1),
+        _loop_boundary("LOOP_CHECK", "loop-start", 2, "START"),
+        _predicate("LOOP_CHECK", "loop-row-0", 3, loop_index=0),
+        _predicate("LOOP_CHECK", "loop-row-1", 4, result="FAIL", loop_index=1),
+        _loop_boundary("LOOP_CHECK", "loop-end", 5, "END", count=2, indexes=[0, 1]),
+    ]
+    result = reconcile_source_events(events, manifest=manifest, envelope=_envelope(manifest))
+    many = [row for row in result["journal_gate_rows"] if row["check_id"] == "LOOP_CHECK"]
+    assert [row["source_loop_index"] for row in many] == [0, 1]
+    assert [row["status"] for row in many] == ["PASS", "FAIL"]
+
+
+def test_missing_branch_witness_fails_closed():
+    manifest = _manifest()
+    events = [_predicate("CONTROL", "control-predicate", 0)]
+    with pytest.raises(ReplayGateReconciliationError, match="BRANCH_WITNESS_MISSING"):
+        reconcile_source_events(events, manifest=manifest, envelope=_envelope(manifest))
+
+
+def test_branch_witness_cannot_claim_selection_opposite_controller_mapping():
+    manifest = _manifest()
+    events = [
+        _predicate("CONTROL", "control-predicate", 0, result="FAIL"),
+        _branch(manifest, selected=True, ordinal=1),
+    ]
+    with pytest.raises(ReplayGateReconciliationError, match="BRANCH_SELECTION_MISMATCH"):
+        reconcile_source_events(events, manifest=manifest, envelope=_envelope(manifest))
+
+
+def test_many_loop_count_and_index_tampering_are_rejected():
+    manifest = _manifest()
+    events = [
+        _predicate("CONTROL", "control-predicate", 0),
+        _branch(manifest, selected=True, ordinal=1),
+        _loop_boundary("LOOP_CHECK", "loop-start", 2, "START"),
+        _predicate("LOOP_CHECK", "loop-row-0", 3, loop_index=0),
+        _loop_boundary("LOOP_CHECK", "loop-end", 4, "END", count=2, indexes=[0, 1]),
+    ]
+    with pytest.raises(ReplayGateReconciliationError, match="LOOP_COUNT_MISMATCH"):
+        reconcile_source_events(events, manifest=manifest, envelope=_envelope(manifest))
+
+
+def test_manifest_digest_and_occurrence_binding_cannot_be_substituted():
+    manifest = _manifest()
+    events = [_predicate("CONTROL", "control-predicate", 0)]
+    envelope = _envelope(manifest)
+    envelope["manifest_sha256"] = "0" * 64
+    with pytest.raises(ReplayGateReconciliationError, match="MANIFEST_DIGEST_MISMATCH"):
+        reconcile_source_events(events, manifest=manifest, envelope=envelope)
+
+    envelope = _envelope(manifest)
+    hostile = copy.deepcopy(events)
+    hostile[0]["occurrence_key"] = "other-occurrence"
+    with pytest.raises(ReplayGateReconciliationError, match="EVENT_OCCURRENCE_MISMATCH"):
+        reconcile_source_events(hostile, manifest=manifest, envelope=envelope)
