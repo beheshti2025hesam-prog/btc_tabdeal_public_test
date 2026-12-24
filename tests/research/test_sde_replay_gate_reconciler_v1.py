@@ -224,7 +224,7 @@ def _multi_manifest():
             **identity, "source_version": "source-v1",
             "trace_contract_version": "trace-v1", "cardinality": "ONE",
             "branch_id": "ALWAYS", "conditional": False,
-            "flow_order": ordinal * 10, "ordinal": ordinal,
+            "flow_order": 10, "ordinal": ordinal,
             "loop_id": None, "branch_controller": None,
         })
     entries.append({
@@ -289,3 +289,15 @@ def test_multi_controller_branch_requires_every_frozen_controller_outcome():
                       if row["check_id"] == "RANGE_CLASSIFIER")
     assert target_row["status"] == "NOT_EVALUATED"
     assert target_row["branch_witness_ref"] == "multi-branch"
+
+
+def test_multi_controller_predicates_must_follow_frozen_controller_order():
+    manifest = _multi_manifest()
+    events = [
+        _predicate("BEAR_CLASSIFIER", "bear-classifier", 0, result="FAIL"),
+        _predicate("BULL_CLASSIFIER", "bull-classifier", 1, result="FAIL"),
+        _multi_branch(manifest, selected=True, ordinal=2),
+        _predicate("RANGE_CLASSIFIER", "range-classifier", 3),
+    ]
+    with pytest.raises(ReplayGateReconciliationError, match="BRANCH_CONTROLLER_ORDER_INVALID"):
+        reconcile_source_events(events, manifest=manifest, envelope=_envelope(manifest))
