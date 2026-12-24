@@ -101,3 +101,199 @@ def test_learning_bridge_keeps_forward_paper_separate_from_training(tmp_path):
     assert result["forward_paper"]["variants"]["trend_confirmation"]["resolved"]==1
     assert result["forward_paper"]["training_eligible_labels"]==0
     assert result["training_gate"]["eligible_forward_paper_labels"]==0
+
+
+def test_indicator_journals_auto_seal_above_threshold_and_keep_logical_history(tmp_path, monkeypatch):
+    decisions = tmp_path / "indicator-decisions.jsonl"
+    outcomes = tmp_path / "indicator-outcomes.jsonl"
+    monkeypatch.setattr(paper, "DECISIONS", decisions)
+    monkeypatch.setattr(paper, "OUTCOMES", outcomes)
+    writer = paper.ForwardJournalV1(decisions)
+    for n in range(3):
+        assert writer.append_event({"event_id": f"decision-{n}", "payload": "x" * 256})
+
+    result = paper.seal_indicator_journals_if_needed(max_hot_bytes=1, rollback_compatibility={"status": "PASS"})
+    assert result["decisions"]["status"] == "SEALED_ROUNDTRIP_VERIFIED"
+    assert result["decisions"]["sealed"] is True
+    assert result["decisions"]["record_count"] == 3
+    assert decisions.stat().st_size == 0
+    assert paper._journal_record_count(decisions) == 3
+    assert result["outcomes"]["status"] == "ABSENT"
+
+    # Existing writer contract remains valid after sealing and appends to the hot tail.
+    assert writer.append_event({"event_id": "decision-3", "payload": "after-seal"})
+    assert paper._journal_record_count(decisions) == 4
+
+
+def test_indicator_journal_auto_seal_respects_hot_tail_threshold(tmp_path, monkeypatch):
+    decisions = tmp_path / "indicator-decisions.jsonl"
+    outcomes = tmp_path / "indicator-outcomes.jsonl"
+    monkeypatch.setattr(paper, "DECISIONS", decisions)
+    monkeypatch.setattr(paper, "OUTCOMES", outcomes)
+    writer = paper.ForwardJournalV1(decisions)
+    writer.append_event({"event_id": "decision-1", "payload": "small"})
+
+    result = paper.seal_indicator_journals_if_needed(max_hot_bytes=1024, rollback_compatibility={"status": "PASS"})
+    assert result["decisions"]["status"] == "BELOW_THRESHOLD"
+    assert result["decisions"]["sealed"] is False
+    assert decisions.stat().st_size > 0
+    assert paper.inspect_jsonl_segments(decisions, verify=False)["status"] == "NO_SEGMENTS"
+
+
+def test_indicator_journal_auto_seal_refuses_symlink_paths(tmp_path, monkeypatch):
+    target = tmp_path / "target.jsonl"
+    target.write_text('{"event_id":"protected"}\n')
+    decisions = tmp_path / "indicator-decisions.jsonl"
+    decisions.symlink_to(target)
+    outcomes = tmp_path / "indicator-outcomes.jsonl"
+    monkeypatch.setattr(paper, "DECISIONS", decisions)
+    monkeypatch.setattr(paper, "OUTCOMES", outcomes)
+
+    result = paper.seal_indicator_journals_if_needed(max_hot_bytes=1, rollback_compatibility={"status": "PASS"})
+    assert result["decisions"]["status"] == "BLOCKED_SYMLINK"
+    assert target.read_text() == '{"event_id":"protected"}\n'
+
+
+def test_learning_bridge_reads_sealed_forward_indicator_journals(tmp_path):
+    historical_j = tmp_path / "historical.jsonl"
+    historical_o = tmp_path / "historical_out.jsonl"
+    forward_j = tmp_path / "forward.jsonl"
+    forward_o = tmp_path / "forward_out.jsonl"
+    report = tmp_path / "report.json"
+    historical_j.write_text("")
+    historical_o.write_text("")
+
+    decision = {
+        "event_id": "forward-candidate-sealed-1",
+        "strategy_family_id": "indicator_strategy",
+        "strategy_variant_id": "trend_confirmation",
+        "market_regime": "BULLISH",
+        "research_only": True,
+        "status": "OPENED",
+    }
+    outcome = {
+        "event_id": "forward-outcome-sealed-1",
+        "candidate_event_id": "forward-candidate-sealed-1",
+        "strategy_variant_id": "trend_confirmation",
+        "market_regime": "BULLISH",
+        "direction": "LONG",
+        "research_only": True,
+        "economics_status": "ASSUMPTION_BASED_SPOT_REFERENCE",
+        "net_return_pct_assumption_20bps": 0.2,
+    }
+    decision_writer = paper.ForwardJournalV1(forward_j)
+    outcome_writer = paper.ForwardJournalV1(forward_o)
+    decision_writer.append_event(decision)
+    outcome_writer.append_event(outcome)
+    decision_writer.seal()
+    outcome_writer.seal()
+
+    result = build_report(historical_j, historical_o, report, forward_j, forward_o)
+    assert result["forward_paper"]["decision_records"] == 1
+    assert result["forward_paper"]["outcome_records"] == 1
+    assert result["forward_paper"]["variants"]["trend_confirmation"]["resolved"] == 1
+    assert result["forward_paper"]["training_eligible_labels"] == 0
+    assert result["training_gate"]["eligible_forward_paper_labels"] == 0
+
+
+def test_indicator_journal_auto_seal_blocks_when_rollback_reader_is_missing(tmp_path, monkeypatch):
+    active = tmp_path / "releases" / "active"
+    (active / "scripts" / "ops").mkdir(parents=True)
+    (active / "forward").mkdir()
+    (active / "forward" / "sealed_jsonl_segments_v1.py").write_text("# reader module\n")
+    (active / "scripts" / "run_indicator_strategy_learning_v1.py").write_text(
+        "from forward.sealed_jsonl_segments_v1 import has_sealed_segments, read_jsonl_records\n"
+        "rows = read_jsonl_records(path)\n"
+    )
+    (active / "scripts" / "ops" / "hes_runtime_healthcheck_v1.py").write_text(
+        "from forward.sealed_jsonl_segments_v1 import read_jsonl_records\n"
+    )
+
+    legacy = tmp_path / "releases" / "legacy"
+    (legacy / "scripts" / "ops").mkdir(parents=True)
+    (legacy / "forward").mkdir()
+    (legacy / "scripts" / "run_indicator_strategy_learning_v1.py").write_text("def read(path): return path.read_text()\n")
+    (legacy / "scripts" / "ops" / "hes_runtime_healthcheck_v1.py").write_text("def check(path): return path.read_text()\n")
+    pointer = tmp_path / "current-before-legacy"
+    pointer.symlink_to(legacy, target_is_directory=True)
+    monkeypatch.setattr(paper, "INSTALL_ROOT", tmp_path)
+    monkeypatch.setattr(paper, "CODE_ROOT", active)
+
+    decisions = tmp_path / "indicator-decisions.jsonl"
+    outcomes = tmp_path / "indicator-outcomes.jsonl"
+    monkeypatch.setattr(paper, "DECISIONS", decisions)
+    monkeypatch.setattr(paper, "OUTCOMES", outcomes)
+    writer = paper.ForwardJournalV1(decisions)
+    writer.append_event({"event_id": "decision-legacy", "payload": "x" * 256})
+    before = decisions.read_bytes()
+
+    result = paper.seal_indicator_journals_if_needed(max_hot_bytes=1)
+    assert result["decisions"]["status"] == "BLOCKED_ROLLBACK_INCOMPATIBLE"
+    assert result["decisions"]["sealed"] is False
+    assert result["decisions"]["rollback_compatibility"]["status"] == "BLOCKED_ROLLBACK_READER_INCOMPATIBLE"
+    assert decisions.read_bytes() == before
+    assert not decisions.with_name(decisions.name + ".segments").exists()
+
+
+def test_rollback_reader_compatibility_passes_only_when_active_and_rollback_consumers_support_segments(tmp_path):
+    compatible = tmp_path / "releases" / "compatible"
+    (compatible / "scripts" / "ops").mkdir(parents=True)
+    (compatible / "forward").mkdir()
+    (compatible / "forward" / "sealed_jsonl_segments_v1.py").write_text("# reader module\n")
+    (compatible / "scripts" / "run_indicator_strategy_learning_v1.py").write_text(
+        "from forward.sealed_jsonl_segments_v1 import has_sealed_segments, read_jsonl_records\n"
+        "rows = read_jsonl_records(path)\n"
+    )
+    (compatible / "scripts" / "ops" / "hes_runtime_healthcheck_v1.py").write_text(
+        "from forward.sealed_jsonl_segments_v1 import read_jsonl_records\n"
+    )
+    pointer = tmp_path / "current-before-compatible"
+    pointer.symlink_to(compatible, target_is_directory=True)
+
+    result = paper.rollback_reader_compatibility(tmp_path, active_root=compatible)
+    assert result["status"] == "PASS"
+    assert result["active_reader"]["segment_reader_present"] is True
+    assert result["rollback_reader"]["learning_bridge"] == "PASS"
+    assert result["rollback_reader"]["runtime_healthcheck"] == "PASS"
+
+
+def test_indicator_journal_auto_seal_blocks_when_active_release_reader_is_incompatible(tmp_path, monkeypatch):
+    active = tmp_path / "releases" / "active"
+    (active / "scripts" / "ops").mkdir(parents=True)
+    (active / "forward").mkdir()
+    (active / "forward" / "sealed_jsonl_segments_v1.py").write_text("# reader module\n")
+    (active / "scripts" / "run_indicator_strategy_learning_v1.py").write_text(
+        "def read(path): return path.read_text()\n"
+    )
+    (active / "scripts" / "ops" / "hes_runtime_healthcheck_v1.py").write_text(
+        "from forward.sealed_jsonl_segments_v1 import read_jsonl_records\n"
+    )
+
+    compatible = tmp_path / "releases" / "compatible"
+    (compatible / "scripts" / "ops").mkdir(parents=True)
+    (compatible / "forward").mkdir()
+    (compatible / "forward" / "sealed_jsonl_segments_v1.py").write_text("# reader module\n")
+    (compatible / "scripts" / "run_indicator_strategy_learning_v1.py").write_text(
+        "from forward.sealed_jsonl_segments_v1 import has_sealed_segments, read_jsonl_records\n"
+        "rows = read_jsonl_records(path)\n"
+    )
+    (compatible / "scripts" / "ops" / "hes_runtime_healthcheck_v1.py").write_text(
+        "from forward.sealed_jsonl_segments_v1 import read_jsonl_records\n"
+    )
+    (tmp_path / "current-before-compatible").symlink_to(compatible, target_is_directory=True)
+    monkeypatch.setattr(paper, "INSTALL_ROOT", tmp_path)
+    monkeypatch.setattr(paper, "CODE_ROOT", active)
+
+    decisions = tmp_path / "indicator-decisions.jsonl"
+    outcomes = tmp_path / "indicator-outcomes.jsonl"
+    monkeypatch.setattr(paper, "DECISIONS", decisions)
+    monkeypatch.setattr(paper, "OUTCOMES", outcomes)
+    writer = paper.ForwardJournalV1(decisions)
+    writer.append_event({"event_id": "decision-active", "payload": "x" * 256})
+    before = decisions.read_bytes()
+
+    result = paper.seal_indicator_journals_if_needed(max_hot_bytes=1)
+    assert result["decisions"]["status"] == "BLOCKED_ROLLBACK_INCOMPATIBLE"
+    assert result["decisions"]["rollback_compatibility"]["status"] == "BLOCKED_ACTIVE_RELEASE_READER_INCOMPATIBLE"
+    assert decisions.read_bytes() == before
+    assert not decisions.with_name(decisions.name + ".segments").exists()
