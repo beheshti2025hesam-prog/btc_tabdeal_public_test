@@ -108,7 +108,10 @@ def diagnose_range_candidate(
             "checks": {},
         }
 
-    _trace(trace_out, check_id="DIAG_CANDIDATE_TYPE_VALID", result="PASS",\n        reason_code=None, evidence={"candidate_type": type(candidate).__name__}, evaluated_at=trace_time)\n\n    features = candidate.feature_snapshot
+    _trace(trace_out, check_id="DIAG_CANDIDATE_TYPE_VALID", result="PASS",
+        reason_code=None, evidence={"candidate_type": type(candidate).__name__}, evaluated_at=trace_time)
+
+    features = candidate.feature_snapshot
     required = (
         "range_lower", "range_upper", "range_width", "range_width_atr",
         "range_persistence", "atr_14", "lower_boundary_touches",
@@ -134,7 +137,9 @@ def diagnose_range_candidate(
             "failed_reason_codes": [],
             "checks": {},
         }
-    _trace(trace_out, check_id="DIAG_FEATURES_AND_WINDOW_AVAILABLE", result="PASS",\n        reason_code=None, evidence={"missing_features": [], "window_length": len(bars_15m)}, evaluated_at=trace_time)\n    if any(not isinstance(bar, OHLCVBar) or bar.closed is not True
+    _trace(trace_out, check_id="DIAG_FEATURES_AND_WINDOW_AVAILABLE", result="PASS",
+        reason_code=None, evidence={"missing_features": [], "window_length": len(bars_15m)}, evaluated_at=trace_time)
+    if any(not isinstance(bar, OHLCVBar) or bar.closed is not True
            for bar in bars_15m[-(BOUNDARY_LOOKBACK + 1):]):
         _trace(trace_out, check_id="DIAG_CLOSED_15M_WINDOW_VALID", result="FAIL",
             reason_code="RANGE_DIAGNOSTIC_CLOSED_CANDLES_REQUIRED",
@@ -148,7 +153,9 @@ def diagnose_range_candidate(
             "checks": {},
         }
 
-    _trace(trace_out, check_id="DIAG_CLOSED_15M_WINDOW_VALID", result="PASS",\n        reason_code=None, evidence={"window_length": BOUNDARY_LOOKBACK + 1, "all_closed": True}, evaluated_at=trace_time)\n    prior = bars_15m[-(BOUNDARY_LOOKBACK + 1):-1]
+    _trace(trace_out, check_id="DIAG_CLOSED_15M_WINDOW_VALID", result="PASS",
+        reason_code=None, evidence={"window_length": BOUNDARY_LOOKBACK + 1, "all_closed": True}, evaluated_at=trace_time)
+    prior = bars_15m[-(BOUNDARY_LOOKBACK + 1):-1]
     current = bars_15m[-1]
     atr = values["atr_14"]
     if atr is None or atr <= 0:
@@ -162,7 +169,9 @@ def diagnose_range_candidate(
             "checks": {},
         }
 
-    _trace(trace_out, check_id="DIAG_ATR_VALID", result="PASS",\n        reason_code=None, evidence={"atr_14": atr}, evaluated_at=trace_time)\n    lower = _percentile([bar.low for bar in prior], BOUNDARY_LOW_QUANTILE)
+    _trace(trace_out, check_id="DIAG_ATR_VALID", result="PASS",
+        reason_code=None, evidence={"atr_14": atr}, evaluated_at=trace_time)
+    lower = _percentile([bar.low for bar in prior], BOUNDARY_LOW_QUANTILE)
     upper = _percentile([bar.high for bar in prior], BOUNDARY_HIGH_QUANTILE)
     width = upper - lower
     width_atr = width / atr
