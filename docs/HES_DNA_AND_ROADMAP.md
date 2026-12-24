@@ -392,3 +392,16 @@ Reuse-first dependencies include SDE-01 registry/charter (#715), novelty/multipl
 Data/evidence boundaries remain strict: Wave02 2021–2023 development, 2024 exploratory/already inspected, 2025 sealed/unread/unauthorized; all other archives require integrity/provenance inventory. SDE research, Blackbox FAMILY_RESEARCH, historical replay, verified Paper and independent OOS evidence remain distinct. No outcome leakage, holdout reuse, unverified-cost performance claim, Mother/Confirmation/Risk Gate bypass, Paper/Live activation, deployment or orders. Full architecture contract: `docs/research/SDE_AUTONOMOUS_STRATEGY_DISCOVERY_AND_EVOLUTION_V1_2026-12-23.md`.
 
 **Roadmap P0:** source-to-contract audit and schema closure across existing SDE/Blackbox discovery, learning-cycle, replay, journal and Wave02 work before implementing the manual/automatic intake and optimizer.
+
+
+## Regime-specialist strategy family — owner target clarification — 2026-12-24
+
+The owner objective is a coordinated family with **>90% net win rate independently in each trade-eligible regime** (BULL, BEAR, RANGE), not a pooled WR. Each regime requires ≥100 independent deduplicated resolved events, ≥90 days untouched prospective evidence, observed net WR >90%, Wilson 95% lower bound >90%, positive net expectancy, net PF >1, bounded drawdown/tail risk, period robustness and verified target-venue costs. TRANSITION/HIGH_VOL/UNKNOWN defaults to safe NO_TRADE/abstention unless a distinct specialist independently qualifies. Mother remains the only arbiter; Confirmation, News veto and Risk Gate remain mandatory.
+
+Current evidence does not meet the target. Key blockers: historical replay lacks dedicated Trend Breakout and Combined-with-Indicator adapters; regime identity differs between the 55-bar 4h SDE labeler and the 15m Mother family router; the shared replay report has no complete per-regime scorecard; Indicator Trend Confirmation and Momentum share 939 identical candidate timestamps; historical News provenance is missing for Combined-with-Indicator; target Tabdeal Futures costs remain unverified. Do not tune/loosen thresholds or pool regimes to hide failures.
+
+Contracts and read-only audit:
+- `docs/research/REGIME_SPECIALIST_STRATEGY_FAMILY_90_PERCENT_ACCEPTANCE_CONTRACT_V1_2026-12-24.md`
+- `docs/research/REGIME_STRATEGY_FAMILY_SOURCE_TO_CONTRACT_GAP_AUDIT_V1_2026-12-24.md`
+
+Next P0: regime-policy parity → complete family adapters → canonical Journal per-regime scorecard → opportunity-generation root-cause work. No 2025 access, Mother/Risk changes, merge, deployment, Paper/Live activation or orders.
