@@ -17,6 +17,7 @@ TRACE_RESULT_VALUES = frozenset({"PASS", "FAIL", "NOT_EVALUATED"})
 def _entry(check_id: str, source_function: str, source_version: str,
            trace_contract_version: str, provenance_namespace: str, *,
            cardinality: str = "ONE", branch_id: str = "ALWAYS",
+           loop_id: str | None = None, loop_index_order: str | None = None,
            flow_order: int) -> dict[str, Any]:
     return {
         "check_id": check_id,
@@ -29,6 +30,8 @@ def _entry(check_id: str, source_function: str, source_version: str,
         "branch_id": branch_id,
         "conditional": branch_id != "ALWAYS",
         "flow_order": flow_order,
+        **({"loop_id": loop_id, "loop_index_order": loop_index_order}
+           if cardinality == "MANY" else {}),
     }
 
 
@@ -120,10 +123,12 @@ _WAVE_ADAPTER = "sde_wave02_adapter"
 _WAVE_ADAPTER_VERSION = "sde_wave02_v2"
 
 _WAVE_ENTRIES = []
-def _wave(check_id, function, namespace, order, *, cardinality="ONE", branch="ALWAYS"):
+def _wave(check_id, function, namespace, order, *, cardinality="ONE", branch="ALWAYS",
+          loop_id=None, loop_index_order=None):
     source_version = _WAVE_REGIME_VERSION if function == _WAVE_REGIME else _WAVE_FUNCTION_VERSION
     _WAVE_ENTRIES.append(_entry(check_id, function, source_version, _WAVE_TRACE,
                                 namespace, cardinality=cardinality, branch_id=branch,
+                                loop_id=loop_id, loop_index_order=loop_index_order,
                                 flow_order=order))
 
 # Causal regime labeler: ordered classifier cascade. Only the reached branches trace.
@@ -143,7 +148,7 @@ _wave("SIGNAL_WARMUP", _WAVE_ADAPTER, _ADAPTER, 80, branch="BULL_OR_BEAR_HYPOTHE
 # Compression hypothesis predicates.
 _wave("EXPECTED_REGIME", _WAVE_SIGNAL_COMP, _LOCAL, 90, branch="BULL_OR_BEAR_SIGNAL_PATH")
 _wave("SIGNAL_WARMUP_AND_ATR", _WAVE_SIGNAL_COMP, _LOCAL, 100, branch="COMPRESSION_REGIME_MATCH")
-_wave("REFERENCE_WINDOW_COMPLETE", _WAVE_SIGNAL_COMP, _LOCAL, 110, cardinality="MANY", branch="COMPRESSION_REFERENCE_LOOP")
+_wave("REFERENCE_WINDOW_COMPLETE", _WAVE_SIGNAL_COMP, _LOCAL, 110, cardinality="MANY", branch="COMPRESSION_REFERENCE_LOOP", loop_id="COMPRESSION_REFERENCE_WINDOWS", loop_index_order="DESCENDING")
 _wave("COMPRESSION_RANGE_AT_OR_BELOW_Q20", _WAVE_SIGNAL_COMP, _LOCAL, 120, branch="REFERENCE_LOOP_COMPLETE")
 _wave("QUOTE_VOLUME_SPIKE", _WAVE_SIGNAL_COMP, _LOCAL, 130, branch="COMPRESSION_RANGE_PASSED")
 _wave("BULL_BREAKOUT", _WAVE_SIGNAL_COMP, _LOCAL, 140, branch="BULL_HYPOTHESIS")
@@ -153,8 +158,8 @@ _wave("BEAR_BREAKDOWN", _WAVE_SIGNAL_COMP, _LOCAL, 140, branch="BEAR_HYPOTHESIS"
 _wave("EXPECTED_RANGE_REGIME", _WAVE_SIGNAL_RANGE, _LOCAL, 90, branch="RANGE_SIGNAL_PATH")
 _wave("RANGE_SIGNAL_WARMUP_AND_ATR", _WAVE_SIGNAL_RANGE, _LOCAL, 100, branch="RANGE_REGIME_MATCH")
 _wave("VALUE_AREA_AVAILABLE", _WAVE_SIGNAL_RANGE, _LOCAL, 110, branch="RANGE_WARMUP_PASSED")
-_wave("VALUE_AREA_UPPER_CROSS", _WAVE_SIGNAL_RANGE, _LOCAL, 120, cardinality="MANY", branch="VALUE_AREA_CROSS_SCAN")
-_wave("VALUE_AREA_LOWER_CROSS", _WAVE_SIGNAL_RANGE, _LOCAL, 130, cardinality="MANY", branch="VALUE_AREA_CROSS_SCAN")
+_wave("VALUE_AREA_UPPER_CROSS", _WAVE_SIGNAL_RANGE, _LOCAL, 120, cardinality="MANY", branch="VALUE_AREA_CROSS_SCAN", loop_id="VALUE_AREA_CROSS_SCAN", loop_index_order="ASCENDING")
+_wave("VALUE_AREA_LOWER_CROSS", _WAVE_SIGNAL_RANGE, _LOCAL, 120, cardinality="MANY", branch="VALUE_AREA_CROSS_SCAN", loop_id="VALUE_AREA_CROSS_SCAN", loop_index_order="ASCENDING")
 _wave("SHORT_VALUE_AREA_REENTRY", _WAVE_SIGNAL_RANGE, _LOCAL, 140, branch="SHORT_CROSS_SCAN_COMPLETE")
 _wave("SHORT_POC_TARGET_VALID", _WAVE_SIGNAL_RANGE, _LOCAL, 150, branch="SHORT_REENTRY_PASSED")
 _wave("LONG_VALUE_AREA_REENTRY", _WAVE_SIGNAL_RANGE, _LOCAL, 160, branch="SHORT_REENTRY_NOT_SELECTED")
