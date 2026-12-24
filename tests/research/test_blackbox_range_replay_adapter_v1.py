@@ -113,9 +113,21 @@ def test_range_adapter_emits_regime_bound_no_trade_events_with_real_candle_windo
         evaluation_cache=evaluation_cache, window_cache=window_cache,
     )
     split = SimpleNamespace(end_open_time_exclusive=observed + 10_000)
+    selection_policy = {
+        "selection_mode": "CHRONOLOGICAL_SPLIT_ROWS_AFTER_ADAPTER_STRIDE_AND_DECISION_CLOSE_FILTER",
+        "decision_timeframe": "15m", "stride_bars": 1,
+        "ordinal_order": "CHRONOLOGICAL",
+        "ordinal_scope": "BEFORE_WARMUP_DIAGNOSTIC_MOTIF_CANDIDATE_OR_OUTCOME_FILTERING",
+        "decision_candle_id": "SOURCE_OPEN_TIME_EPOCH_SECONDS",
+        "decision_close_policy": "STRICTLY_BEFORE_SPLIT_END",
+    }
     hypothesis = {"adapter_id": "blackbox_range_v2", "feature_definition": {
         "regime": "RANGE", "feature": "choppiness_14", "bucket": "Q4",
         "quantile_cutoffs_frozen_on_discovery_window": [40.0, 50.0, 60.0],
+    }, "_replay_context": {
+        "run_id": "range-occurrence-fixture",
+        "dataset_manifest_sha256": "a" * 64,
+        "selection_policy": selection_policy,
     }}
     events = callback(rows15, hypothesis, split)
     assert events
@@ -123,6 +135,12 @@ def test_range_adapter_emits_regime_bound_no_trade_events_with_real_candle_windo
     evaluated = [event for event in events if event.get("reason_code") == "TEST_ENGINE_NO_CANDIDATE"]
     assert len(evaluated) == 3
     assert all(event["market_regime"] == "RANGE" for event in evaluated)
+    assert all(len(event["candidate_occurrence_key"]) == 64 for event in events)
+    assert all(len(event["evaluation_selection_manifest_sha256"]) == 64 for event in events)
+    assert [event["evaluation_ordinal"] for event in evaluated] == [219, 220, 221]
+    assert [event["decision_candle_id"] for event in evaluated] == [
+        str(base + index * 900) for index in (219, 220, 221)
+    ]
     assert len(discovery_rows) == 3
     assert all(row["schema"] == "hes_blackbox_range_feature_snapshot_v1" for row in discovery_rows)
     assert all(row["research_only"] is True and row["outcomes_used_for_discovery"] is False for row in discovery_rows)
