@@ -7,6 +7,8 @@ and estimates cost-adjusted geometry. It never authorizes a trade or execution.
 from __future__ import annotations
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
+import hashlib
+import json
 import math
 from typing import Mapping, Sequence
 from decimal import Decimal, localcontext
@@ -141,14 +143,54 @@ def evaluate_range_strategy(*, source: str, symbol: str, timeframe: str,
     if trace_out is not None and not isinstance(trace_out, list):
         raise TypeError("RANGE_TRACE_SINK_MUST_BE_LIST")
 
+    trace_input_sha256: str | None = None
+
     def check(gate_id: str, passed: bool) -> bool:
+        nonlocal trace_input_sha256
         if trace_out is not None:
+            if trace_input_sha256 is None:
+                def series_payload(raw):
+                    if not isinstance(raw, Sequence):
+                        return {"type": type(raw).__name__}
+                    return [
+                        [getattr(bar, name, None) for name in (
+                            "timestamp", "open", "high", "low", "close", "volume", "quote_volume", "closed"
+                        )] if isinstance(bar, OHLCVBar) else {"type": type(bar).__name__}
+                        for bar in raw
+                    ]
+                evidence = {
+                    "source": source, "symbol": symbol, "timeframe": timeframe,
+                    "observed_at": observed_at.isoformat() if isinstance(observed_at, datetime) else None,
+                    "bars_15m": series_payload(bars_15m),
+                    "bars_1h": series_payload(bars_1h),
+                    "bars_4h": series_payload(bars_4h),
+                    "cost_model_id": repr(getattr(cost_model, "model_id", None)),
+                    "cost_fraction": repr(getattr(cost_model, "round_trip_cost_fraction", None)),
+                }
+                trace_input_sha256 = hashlib.sha256(
+                    json.dumps(evidence, sort_keys=True, separators=(",", ":"), allow_nan=True).encode("utf-8")
+                ).hexdigest()
+            evaluated_at = (
+                int(observed_at.timestamp())
+                if isinstance(observed_at, datetime) and observed_at.tzinfo is not None
+                and observed_at.utcoffset() is not None else None
+            )
             trace_out.append({
                 "schema": "hes_range_engine_predicate_trace_v1",
+                "trace_version": "RANGE-ENGINE-PREDICATE-TRACE-v1",
                 "provenance": "STRATEGY_LOCAL_CHECK",
                 "gate_id": gate_id,
+                "check_id": gate_id,
+                "check_version": "v1",
                 "passed": bool(passed),
+                "result": "PASS" if passed else "FAIL",
+                "reason_code": None if passed else gate_id,
                 "ordinal": len(trace_out),
+                "evaluation_order": len(trace_out),
+                "evaluated_at": evaluated_at,
+                "input_evidence_sha256": trace_input_sha256,
+                "source_function": "evaluate_range_strategy",
+                "source_version": FAMILY_VERSION,
             })
         return passed
     if not check("INPUT_SCOPE", source == CANONICAL_SOURCE and symbol == CANONICAL_SYMBOL and timeframe == SETUP_TIMEFRAME):

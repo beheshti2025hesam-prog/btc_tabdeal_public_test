@@ -253,6 +253,10 @@ def test_range_predicate_trace_is_observational_and_matches_candidate(monkeypatc
     assert [row["ordinal"] for row in trace] == list(range(len(trace)))
     assert all(row["schema"] == "hes_range_engine_predicate_trace_v1" for row in trace)
     assert all(row["provenance"] == "STRATEGY_LOCAL_CHECK" for row in trace)
+    assert all(row["trace_version"] == "RANGE-ENGINE-PREDICATE-TRACE-v1" for row in trace)
+    assert [row["evaluation_order"] for row in trace] == list(range(len(trace)))
+    assert all(row["result"] in {"PASS", "FAIL"} and row["input_evidence_sha256"] for row in trace)
+    assert all(row["source_function"] == "evaluate_range_strategy" for row in trace)
     assert trace[-1]["gate_id"] == "RESEARCH_CANDIDATE_FINALIZED"
     assert trace[-1]["passed"] is True
 

@@ -382,3 +382,68 @@ def test_range_split_is_half_open_for_decision_close_and_next_open_entry(monkeyp
     assert candidates[0]["event_time"] == base + 222 * 900
     assert entries[0]["event_time"] == base + 222 * 900
     assert all(e["event_time"] < base + 223 * 900 for e in events)
+
+
+def test_range_adapter_trace_is_opt_in_and_binds_real_engine_trace_to_occurrence():
+    base = 1_700_000_000
+    rows15 = [{
+        "source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "15m",
+        "closed": True, "open_time": base + i * 900,
+        "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.5,
+        "volume": 10.0, "quote_volume": 1000.0,
+    } for i in range(222)]
+    observed = base + 220 * 900
+    rows1h = [{
+        "source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "1h",
+        "closed": True, "open_time": observed - 3600 * (220 - i),
+        "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.5,
+        "volume": 10.0, "quote_volume": 1000.0,
+    } for i in range(220)]
+    rows4h = [{
+        "source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "4h",
+        "closed": True, "open_time": observed - 14400 * (220 - i),
+        "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.5,
+        "volume": 10.0, "quote_volume": 1000.0,
+    } for i in range(220)]
+    selection_policy = {
+        "selection_mode": "CHRONOLOGICAL_SPLIT_ROWS_AFTER_ADAPTER_STRIDE_AND_DECISION_CLOSE_FILTER",
+        "decision_timeframe": "15m", "stride_bars": 1,
+        "ordinal_order": "CHRONOLOGICAL",
+        "ordinal_scope": "BEFORE_WARMUP_DIAGNOSTIC_MOTIF_CANDIDATE_OR_OUTCOME_FILTERING",
+        "decision_candle_id": "SOURCE_OPEN_TIME_EPOCH_SECONDS",
+        "decision_close_policy": "STRICTLY_BEFORE_SPLIT_END",
+    }
+    hypothesis = {
+        "adapter_id": "blackbox_range_v2",
+        "hypothesis_id": "RANGE-TRACE-REAL-ENGINE",
+        "definition": {"family_id": "range_mean_reversion", "regime": "RANGE",
+            "feature": "choppiness_14", "operator": "gte", "value": 0.0},
+        "_replay_context": {"run_id": "range-trace-real-engine",
+            "dataset_manifest_sha256": "b" * 64, "selection_policy": selection_policy},
+    }
+    split = SimpleNamespace(
+        start_open_time=rows15[220]["open_time"],
+        end_open_time_exclusive=observed + 10_000,
+        split_id="range-trace-fixture",
+    )
+    common = dict(bars_1h_rows=rows1h, bars_4h_rows=rows4h, bars_15m_context_rows=rows15)
+    plain_callback = build_blackbox_range_v2_adapter(**common)
+    traced_callback = build_blackbox_range_v2_adapter(**common, trace_enabled=True)
+    plain_events = plain_callback([rows15[220]], hypothesis, split)
+    traced_events = traced_callback([rows15[220]], hypothesis, split)
+    assert plain_events
+    assert all("predicate_trace" not in event for event in plain_events)
+    assert [{k: v for k, v in event.items() if k != "predicate_trace"} for event in traced_events] == plain_events
+    traced_decisions = [event for event in traced_events if "predicate_trace" in event]
+    assert traced_decisions
+    trace = traced_decisions[0]["predicate_trace"]
+    assert trace
+    assert [row["evaluation_order"] for row in trace] == list(range(len(trace)))
+    assert all(row["evaluated_at"] == traced_decisions[0]["event_time"] for row in trace)
+    assert all(row["input_evidence_sha256"] for row in trace)
+    assert any(row["schema"] == "hes_range_engine_predicate_trace_v1"
+               and row["provenance"] == "STRATEGY_LOCAL_CHECK" for row in trace)
+    assert any(row["schema"] == "hes_range_adapter_predicate_trace_v1"
+               and row["provenance"] == "ADAPTER_EXECUTION_CHECK" for row in trace)
+    assert traced_decisions[0]["decision_candle_id"] == str(rows15[220]["open_time"])
+    assert len(traced_decisions[0]["candidate_occurrence_key"]) == 64
