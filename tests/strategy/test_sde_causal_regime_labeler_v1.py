@@ -96,7 +96,7 @@ def test_future_candles_cannot_change_a_past_decision_label():
     ({"15m": "TRANSITION", "1h": "RANGE", "4h": "BULLISH"}, "BULL"),
     ({"15m": "RANGE", "1h": "BEARISH", "4h": "BEARISH"}, "BEAR"),
     ({"15m": "TRANSITION", "1h": "TRANSITION", "4h": "RANGE"}, "RANGE"),
-    ({"15m": "RANGE", "1h": "TRANSITION", "4h": "TRANSITION"}, "RANGE"),
+    ({"15m": "RANGE", "1h": "TRANSITION", "4h": "TRANSITION"}, "UNKNOWN"),
 ])
 def test_higher_timeframe_anchor_allows_nonopposing_lower_timeframe_context(labels, expected):
     result = label_causal_regime(data=_data(labels), decision_time=DECISION)
@@ -144,3 +144,11 @@ def test_not_enough_history_fails_closed():
     data["timeframes"]["4h"] = data["timeframes"]["4h"][-100:]
     with pytest.raises(ValueError, match="INSUFFICIENT_CLOSED_CANDLES"):
         label_causal_regime(data=data, decision_time=DECISION)
+
+
+def test_transition_anchor_fails_closed_even_when_lower_timeframes_are_non_directional():
+    data = _data({"15m": "RANGE", "1h": "RANGE", "4h": "TRANSITION"})
+    result = label_causal_regime(data=data, decision_time=DECISION)
+    assert result["label"] == "UNKNOWN"
+    assert result["reason_codes"] == ["4H_REGIME_TRANSITION"]
+    assert result["consensus_policy"]["unknown_when_anchor_is_transition_or_unknown"] is True
