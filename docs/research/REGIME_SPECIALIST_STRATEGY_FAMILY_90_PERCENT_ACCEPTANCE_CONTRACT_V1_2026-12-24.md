@@ -28,6 +28,8 @@ For each specialist and regime, all of the following are required:
 2. At least **90 calendar days of prospective, untouched evidence** for the relevant strategy version and regime. Historical development/exploratory results do not substitute for this forward evidence.
 3. Observed **net** win rate >90% after verified venue fees, spread, slippage and (where applicable) funding/borrow costs.
 4. The **95% Wilson lower confidence bound is also >90%** on the untouched evaluation set.
+
+   At exactly 100 independent resolved events, the ordinary two-sided 95% Wilson lower bound first exceeds 90% at **96 wins out of 100** (96%). The 100-event rule is only a minimum floor; family-wise correction, dependence-aware uncertainty or wider intervals may require materially more events.
 5. Positive net expectancy, net profit factor >1, and all preregistered drawdown, tail-loss, turnover and exposure limits pass.
 6. Results remain credible across chronological subperiods and are not dependent on one symbol, one month, one direction, one volatility pocket or one narrow parameter setting.
 7. Multiple-testing/family-wise correction passes, with every hypothesis and material variant charged to the frozen test budget.
