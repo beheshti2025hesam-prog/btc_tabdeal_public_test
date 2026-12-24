@@ -237,3 +237,46 @@ def test_frozen_policy_json_matches_engine_and_router_versions():
         "risk_approved", "execution_enabled", "orders_placed", "historical_tuning_allowed",
         "live_activation_allowed"):
         assert policy["controls"][key] is (key == "research_only")
+
+
+def test_range_predicate_trace_is_observational_and_matches_candidate(monkeypatch):
+    observed, b15, b1h, b4h = _inputs()
+    monkeypatch.setattr(engine, "calculate_indicators", _fake_indicators)
+    kwargs = dict(source="gateio_public_spot", symbol="BTC_USDT", timeframe="15m",
+        observed_at=observed, bars_15m=b15, bars_1h=b1h, bars_4h=b4h,
+        cost_model=CostModel("TEST_15BP", 0.0015, False))
+    plain = evaluate_range_strategy(**kwargs)
+    trace = []
+    traced = evaluate_range_strategy(**kwargs, trace_out=trace)
+    assert traced.as_dict() == plain.as_dict()
+    assert trace
+    assert [row["ordinal"] for row in trace] == list(range(len(trace)))
+    assert all(row["schema"] == "hes_range_engine_predicate_trace_v1" for row in trace)
+    assert all(row["provenance"] == "STRATEGY_LOCAL_CHECK" for row in trace)
+    assert trace[-1]["gate_id"] == "RESEARCH_CANDIDATE_FINALIZED"
+    assert trace[-1]["passed"] is True
+
+
+def test_range_predicate_trace_records_only_evaluated_checks_on_early_rejection():
+    observed, b15, b1h, b4h = _inputs()
+    trace = []
+    result = evaluate_range_strategy(source="wrong_source", symbol="BTC_USDT", timeframe="15m",
+        observed_at=observed, bars_15m=b15, bars_1h=b1h, bars_4h=b4h,
+        cost_model=CostModel("TEST", 0.001, False), trace_out=trace)
+    assert result.reason_codes == ("SCOPE_MISMATCH",)
+    assert [row["gate_id"] for row in trace] == ["INPUT_SCOPE"]
+    assert trace[0]["passed"] is False
+
+
+def test_range_predicate_trace_rejection_is_output_equivalent(monkeypatch):
+    observed, b15, b1h, b4h = _inputs()
+    monkeypatch.setattr(engine, "calculate_indicators", _fake_indicators)
+    kwargs = dict(source="gateio_public_spot", symbol="BTC_USDT", timeframe="15m",
+        observed_at=observed, bars_15m=b15, bars_1h=b1h, bars_4h=b4h,
+        cost_model=CostModel("TEST", 0.05, False))
+    plain = evaluate_range_strategy(**kwargs)
+    trace = []
+    traced = evaluate_range_strategy(**kwargs, trace_out=trace)
+    assert traced.as_dict() == plain.as_dict()
+    assert trace[-1]["gate_id"] == "COST_ADJUSTED_NET_RR_FLOOR"
+    assert trace[-1]["passed"] is False

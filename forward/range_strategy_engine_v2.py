@@ -131,13 +131,31 @@ def _htf_pressure(bars: Sequence[OHLCVBar], indicators: Mapping) -> tuple[float 
 
 def evaluate_range_strategy(*, source: str, symbol: str, timeframe: str,
     observed_at: datetime, bars_15m: Sequence[OHLCVBar], bars_1h: Sequence[OHLCVBar],
-    bars_4h: Sequence[OHLCVBar], cost_model: CostModel) -> RangeCandidate:
-    """Evaluate one closed 15m setup; 1m is intentionally downstream-only."""
-    if source != CANONICAL_SOURCE or symbol != CANONICAL_SYMBOL or timeframe != SETUP_TIMEFRAME:
+    bars_4h: Sequence[OHLCVBar], cost_model: CostModel,
+    trace_out: list[dict] | None = None) -> RangeCandidate:
+    """Evaluate one closed 15m setup; 1m is intentionally downstream-only.
+
+    ``trace_out`` is an optional observational sink. Rows are emitted only
+    when the corresponding source predicate is actually evaluated.
+    """
+    if trace_out is not None and not isinstance(trace_out, list):
+        raise TypeError("RANGE_TRACE_SINK_MUST_BE_LIST")
+
+    def check(gate_id: str, passed: bool) -> bool:
+        if trace_out is not None:
+            trace_out.append({
+                "schema": "hes_range_engine_predicate_trace_v1",
+                "provenance": "STRATEGY_LOCAL_CHECK",
+                "gate_id": gate_id,
+                "passed": bool(passed),
+                "ordinal": len(trace_out),
+            })
+        return passed
+    if not check("INPUT_SCOPE", source == CANONICAL_SOURCE and symbol == CANONICAL_SYMBOL and timeframe == SETUP_TIMEFRAME):
         return _no("SCOPE_MISMATCH")
-    if not isinstance(observed_at, datetime) or observed_at.tzinfo is None or observed_at.utcoffset() is None:
+    if not check("OBSERVATION_TIME_AWARE", isinstance(observed_at, datetime) and observed_at.tzinfo is not None and observed_at.utcoffset() is not None):
         return _no("OBSERVATION_TIME_NOT_TIMEZONE_AWARE")
-    if not isinstance(cost_model, CostModel) or not isinstance(cost_model.model_id, str) or not cost_model.model_id.strip():
+    if not check("COST_MODEL_PRESENT", isinstance(cost_model, CostModel) and isinstance(cost_model.model_id, str) and bool(cost_model.model_id.strip())):
         return _no("COST_MODEL_REQUIRED")
     try:
         cost_fraction_d = as_finite_decimal(cost_model.round_trip_cost_fraction)
@@ -150,14 +168,14 @@ def evaluate_range_strategy(*, source: str, symbol: str, timeframe: str,
         return _no("COST_MODEL_INVALID", observed_at, getattr(cost_model, "model_id", "UNSET"))
     observed_at = observed_at.astimezone(timezone.utc)
     s15, err = _valid_series(bars_15m, seconds=900, minimum=MIN_BARS_15M, observed_at=observed_at)
-    if err: return _no(err, observed_at, cost_model.model_id)
+    if not check("SERIES_15M_VALID", err is None): return _no(err, observed_at, cost_model.model_id)
     s1h, err = _valid_series(bars_1h, seconds=3600, minimum=MIN_BARS_HTF, observed_at=observed_at)
-    if err: return _no("HTF_1H_" + err, observed_at, cost_model.model_id)
+    if not check("SERIES_1H_VALID", err is None): return _no("HTF_1H_" + err, observed_at, cost_model.model_id)
     s4h, err = _valid_series(bars_4h, seconds=14400, minimum=MIN_BARS_HTF, observed_at=observed_at)
-    if err: return _no("HTF_4H_" + err, observed_at, cost_model.model_id)
+    if not check("SERIES_4H_VALID", err is None): return _no("HTF_4H_" + err, observed_at, cost_model.model_id)
     assert s15 is not None and s1h is not None and s4h is not None
     current = s15[-1]
-    if current.timestamp + 900 != int(observed_at.timestamp()):
+    if not check("OBSERVATION_BOUND_TO_LAST_15M_CLOSE", current.timestamp + 900 == int(observed_at.timestamp())):
         return _no("OBSERVATION_NOT_BOUND_TO_LAST_15M_CLOSE", observed_at, cost_model.model_id)
     i15, i15_prev = _indicators(s15), _indicators(s15[:-1])
     i1h, i4h = _indicators(s1h), _indicators(s4h)
@@ -168,7 +186,7 @@ def evaluate_range_strategy(*, source: str, symbol: str, timeframe: str,
     adx1h, slope1h = _htf_pressure(s1h, i1h)
     adx4h, slope4h = _htf_pressure(s4h, i4h)
     required = (atr, adx15, chop, er, rsi, rsi_prev, mfi, mfi_prev, adx1h, slope1h, adx4h, slope4h)
-    if any(v is None for v in required) or atr is None or atr <= 0:
+    if not check("CORE_RANGE_FEATURES_AVAILABLE", not any(v is None for v in required) and atr is not None and atr > 0):
         return _no("CORE_RANGE_FEATURE_UNAVAILABLE", observed_at, cost_model.model_id)
     prior = s15[-(BOUNDARY_LOOKBACK + 1):-1]
     lower = _percentile([b.low for b in prior], BOUNDARY_LOW_QUANTILE)
@@ -187,19 +205,19 @@ def evaluate_range_strategy(*, source: str, symbol: str, timeframe: str,
         "ema50_slope_atr_4h": slope4h, "rsi_14": rsi, "rsi_14_previous": rsi_prev,
         "mfi_14": mfi, "mfi_14_previous": mfi_prev,
     }
-    if not MIN_RANGE_WIDTH_ATR <= width_atr <= MAX_RANGE_WIDTH_ATR:
+    if not check("RANGE_WIDTH_BOUNDS", MIN_RANGE_WIDTH_ATR <= width_atr <= MAX_RANGE_WIDTH_ATR):
         return _no("RANGE_WIDTH_OUT_OF_BOUNDS", observed_at, cost_model.model_id, features)
-    if persistence < MIN_RANGE_PERSISTENCE:
+    if not check("RANGE_PERSISTENCE", persistence >= MIN_RANGE_PERSISTENCE):
         return _no("RANGE_PERSISTENCE_TOO_LOW", observed_at, cost_model.model_id, features)
-    if len(lower_touches) < MIN_TOUCHES_PER_SIDE or len(upper_touches) < MIN_TOUCHES_PER_SIDE:
+    if not check("TWO_SIDED_BOUNDARY_TOUCHES", len(lower_touches) >= MIN_TOUCHES_PER_SIDE and len(upper_touches) >= MIN_TOUCHES_PER_SIDE):
         return _no("INSUFFICIENT_TWO_SIDED_BOUNDARY_INTERACTION", observed_at, cost_model.model_id, features)
-    if max(lower_touches) - min(lower_touches) < MIN_TOUCH_SEPARATION_BARS or max(upper_touches) - min(upper_touches) < MIN_TOUCH_SEPARATION_BARS:
+    if not check("BOUNDARY_TOUCH_PERSISTENCE", max(lower_touches) - min(lower_touches) >= MIN_TOUCH_SEPARATION_BARS and max(upper_touches) - min(upper_touches) >= MIN_TOUCH_SEPARATION_BARS):
         return _no("BOUNDARY_TOUCHES_NOT_PERSISTENT", observed_at, cost_model.model_id, features)
-    if chop < MIN_CHOPPINESS or er > MAX_EFFICIENCY_RATIO:
+    if not check("RANGE_CLASSIFIER", chop >= MIN_CHOPPINESS and er <= MAX_EFFICIENCY_RATIO):
         return _no("RANGE_CLASSIFIER_NOT_CONFIRMED", observed_at, cost_model.model_id, features)
-    if adx15 >= MAX_ADX_15M or adx1h >= MAX_ADX_HTF or adx4h >= MAX_ADX_HTF:
+    if not check("TREND_STRENGTH", adx15 < MAX_ADX_15M and adx1h < MAX_ADX_HTF and adx4h < MAX_ADX_HTF):
         return _no("TREND_STRENGTH_TOO_HIGH", observed_at, cost_model.model_id, features)
-    if slope1h > MAX_HTF_EMA50_SLOPE_ATR or slope4h > MAX_HTF_EMA50_SLOPE_ATR:
+    if not check("HTF_DIRECTIONAL_PRESSURE", slope1h <= MAX_HTF_EMA50_SLOPE_ATR and slope4h <= MAX_HTF_EMA50_SLOPE_ATR):
         return _no("HTF_DIRECTIONAL_PRESSURE", observed_at, cost_model.model_id, features)
     body = max(abs(current.close - current.open), atr * 0.02)
     lower_wick = min(current.open, current.close) - current.low
@@ -213,7 +231,7 @@ def evaluate_range_strategy(*, source: str, symbol: str, timeframe: str,
         and upper_wick >= MIN_WICK_TO_BODY * body
         and current.close >= upper - 0.30 * width
         and rsi > 55.0 and rsi < rsi_prev and mfi < mfi_prev and mfi > 40.0)
-    if long_setup == short_setup:
+    if not check("UNAMBIGUOUS_SWEEP_RECLAIM", long_setup != short_setup):
         return _no("NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL", observed_at, cost_model.model_id, features)
     try:
         with localcontext() as decimal_context:
@@ -226,14 +244,14 @@ def evaluate_range_strategy(*, source: str, symbol: str, timeframe: str,
             if long_setup:
                 direction = "LONG"
                 stop_d, target_d = as_finite_decimal(current.low) - buffer_d, midpoint_d
-                if not stop_d < entry_d < target_d:
+                if not check("LONG_RANGE_GEOMETRY", stop_d < entry_d < target_d):
                     return _no("INVALID_LONG_RANGE_GEOMETRY", observed_at, cost_model.model_id, features)
             else:
                 direction = "SHORT"
                 stop_d, target_d = as_finite_decimal(current.high) + buffer_d, midpoint_d
-                if not target_d < entry_d < stop_d:
+                if not check("SHORT_RANGE_GEOMETRY", target_d < entry_d < stop_d):
                     return _no("INVALID_SHORT_RANGE_GEOMETRY", observed_at, cost_model.model_id, features)
-            if min(entry_d, stop_d, target_d) <= 0 or cost_fraction_d < 0:
+            if not check("POSITIVE_PRICE_AND_NONNEGATIVE_COST", min(entry_d, stop_d, target_d) > 0 and cost_fraction_d >= 0):
                 raise ValueError("INVALID_RANGE_PRICE_OR_COST")
             risk_d, reward_d = abs(entry_d-stop_d), abs(target_d-entry_d)
             cost_d = entry_d * cost_fraction_d
@@ -244,17 +262,18 @@ def evaluate_range_strategy(*, source: str, symbol: str, timeframe: str,
         cost = float(cost_d)
         gross_rr, net_rr = float(gross_rr_d), float(net_rr_d)
         net_reward = float(net_reward_d)
-        if not all(math.isfinite(v) for v in (entry, stop, target, cost, gross_rr, net_rr, net_reward)):
+        if not check("FINITE_COST_ADJUSTED_GEOMETRY", all(math.isfinite(v) for v in (entry, stop, target, cost, gross_rr, net_rr, net_reward))):
             raise ValueError("NON_FINITE_COST_ADJUSTED_GEOMETRY")
     except (TypeError, ValueError, OverflowError):
         return _no("COST_ADJUSTED_GEOMETRY_INVALID", observed_at, cost_model.model_id, features)
     features.update({"signal_open": current.open, "signal_high": current.high, "signal_low": current.low,
         "signal_close": current.close, "cost_fraction": cost_fraction,
         "estimated_round_trip_cost_price": cost, "gross_rr": gross_rr, "net_rr_estimate": net_rr})
-    if net_reward_d <= 0 or not ratio_meets_minimum(
+    if not check("COST_ADJUSTED_NET_RR_FLOOR", net_reward_d > 0 and ratio_meets_minimum(
         net_reward_d, risk_d + cost_d, Decimal(str(MIN_NET_RR_RESEARCH))
-    ):
+    )):
         return _no("COST_ADJUSTED_NET_RR_BELOW_RESEARCH_FLOOR", observed_at, cost_model.model_id, features)
+    check("RESEARCH_CANDIDATE_FINALIZED", True)
     return RangeCandidate(FAMILY_ID, FAMILY_VERSION, POLICY_ID, POLICY_VERSION, "RESEARCH_CANDIDATE",
         direction, observed_at.isoformat(), entry, stop, target, round(gross_rr, 6), round(net_rr, 6),
         cost_model.model_id, bool(cost_model.verified), features,
