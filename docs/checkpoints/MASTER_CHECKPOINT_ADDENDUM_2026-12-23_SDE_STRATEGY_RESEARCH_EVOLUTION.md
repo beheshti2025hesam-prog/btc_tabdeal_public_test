@@ -321,7 +321,7 @@ Added a minimal, opt-in connection from the actual Wave02 evaluator `main()` cal
 - Added CLI opt-in `--predicate-trace`. Default remains off (`trace_out=None`), so ordinary evaluator behavior and report size are unchanged. When enabled, predicate rows are attached to the corresponding decision event and the report header records trace-enabled/schema metadata.
 - Added focused tests proving helper dispatch and trace-on/trace-off return parity for Range and compression early exits plus candidate construction. This does not run the evaluator or access the historical dataset.
 
-**Test evidence:** commit `2466cd6bfee8a079e65465a76bfb83e56871500c` passed all four PR workflows, including full repository regression **2,443 passed, 1 skipped, 113 subtests passed**. A follow-up metadata-only source commit `eb535dbcf9ed63066fc4de06755647f9aac53920` and documentation commits followed; exact latest-head CI must be checked before declaring this slice closed.
+**Test evidence:** commit `2466cd6bfee8a079e65465a76bfb83e56871500c` passed all four PR workflows, including full repository regression **2,443 passed, 1 skipped, 113 subtests passed**. A later report-header metadata experiment was reverted; the source file was restored byte-for-byte to the CI-verified version. All remaining follow-up commits are documentation/checkpoint-only.
 
 **Important boundary:** this connects only the legacy predicate trace rows. It does not yet emit reconciler source events, branch witnesses for the ordered regime cascade, source direction-selector evidence, or exact loop START/END boundaries and indexes. It is not yet source-to-reconciler or Journal v2 integration. Do not infer branch or loop proof from final labels/candidates or legacy row order.
 
