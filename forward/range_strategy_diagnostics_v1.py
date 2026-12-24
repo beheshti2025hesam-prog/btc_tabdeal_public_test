@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import math
+import hashlib
+import json
+from datetime import datetime, timezone
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -30,6 +33,41 @@ from .universal_indicator_engine_v1 import OHLCVBar
 
 SCHEMA = "hes_range_strategy_diagnostic_v1"
 VERSION = "hes-range-multi-failure-diagnostics-v1.0.0"
+TRACE_SCHEMA = "hes_range_diagnostic_predicate_trace_v1"
+TRACE_VERSION = "RANGE-DIAGNOSTIC-PREDICATE-TRACE-v1"
+
+
+def _trace_time(candidate, bars_15m, evaluated_at):
+    if type(evaluated_at) is int and evaluated_at >= 0:
+        return evaluated_at
+    if isinstance(candidate, RangeCandidate) and isinstance(candidate.observed_at, str):
+        try:
+            stamp = datetime.fromisoformat(candidate.observed_at)
+            if stamp.tzinfo is not None and stamp.utcoffset() is not None:
+                return int(stamp.astimezone(timezone.utc).timestamp())
+        except ValueError:
+            pass
+    if isinstance(bars_15m, Sequence) and bars_15m and isinstance(bars_15m[-1], OHLCVBar):
+        return int(bars_15m[-1].timestamp + 900)
+    return 0
+
+
+def _trace(trace_out, *, check_id, result, reason_code, evidence, evaluated_at, branch_id="ALWAYS"):
+    if trace_out is None:
+        return
+    digest = hashlib.sha256(json.dumps(
+        evidence, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+        allow_nan=False, default=str,
+    ).encode("utf-8")).hexdigest()
+    trace_out.append({
+        "schema": TRACE_SCHEMA, "trace_version": TRACE_VERSION,
+        "provenance": "ADAPTER_EXECUTION_CHECK", "check_id": check_id,
+        "check_version": "v1", "evaluation_order": len(trace_out),
+        "result": result, "reason_code": reason_code,
+        "evaluated_at": evaluated_at, "input_evidence_sha256": digest,
+        "source_function": "diagnose_range_candidate", "source_version": VERSION,
+        "branch_id": branch_id,
+    })
 
 
 def _number(features: Mapping[str, Any], key: str) -> float | None:
@@ -47,6 +85,7 @@ def _same(left: float, right: float) -> bool:
 def diagnose_range_candidate(
     candidate: RangeCandidate,
     bars_15m: Sequence[OHLCVBar],
+    *, trace_out: list[dict] | None = None, evaluated_at: int | None = None,
 ) -> dict[str, Any]:
     """Report every independently failed Range predicate without changing authority.
 
@@ -54,7 +93,11 @@ def diagnose_range_candidate(
     only deterministic checks from the engine's own feature snapshot and exact
     closed 15m input window. It never changes candidate state or gate decisions.
     """
+    if trace_out is not None and not isinstance(trace_out, list):
+        raise TypeError("RANGE_DIAGNOSTIC_TRACE_SINK_MUST_BE_LIST")
+    trace_time = _trace_time(candidate, bars_15m, evaluated_at)
     if not isinstance(candidate, RangeCandidate):
+        _trace(trace_out, check_id="DIAG_CANDIDATE_TYPE_VALID", result="FAIL",\n            reason_code="RANGE_CANDIDATE_TYPE_INVALID", evidence={"candidate_type": type(candidate).__name__},\n            evaluated_at=trace_time)
         return {
             "schema": SCHEMA,
             "status": "INCOMPLETE",
@@ -77,6 +120,7 @@ def diagnose_range_candidate(
     values = {key: _number(features, key) for key in required}
     missing = [key for key, value in values.items() if value is None]
     if missing or not isinstance(bars_15m, Sequence) or len(bars_15m) < BOUNDARY_LOOKBACK + 1:
+        _trace(trace_out, check_id="DIAG_FEATURES_AND_WINDOW_AVAILABLE", result="FAIL",\n            reason_code="RANGE_FEATURE_SNAPSHOT_OR_WINDOW_INCOMPLETE",\n            evidence={"missing_features": missing, "window_length": len(bars_15m) if isinstance(bars_15m, Sequence) else None},\n            evaluated_at=trace_time)
         return {
             "schema": SCHEMA,
             "status": "INCOMPLETE",
@@ -87,6 +131,7 @@ def diagnose_range_candidate(
         }
     if any(not isinstance(bar, OHLCVBar) or bar.closed is not True
            for bar in bars_15m[-(BOUNDARY_LOOKBACK + 1):]):
+        _trace(trace_out, check_id="DIAG_CLOSED_15M_WINDOW_VALID", result="FAIL",\n            reason_code="RANGE_DIAGNOSTIC_CLOSED_CANDLES_REQUIRED",\n            evidence={"window_length": len(bars_15m), "closed_flags": [getattr(x, "closed", None) for x in bars_15m[-(BOUNDARY_LOOKBACK + 1):]]},\n            evaluated_at=trace_time)
         return {
             "schema": SCHEMA,
             "status": "INCOMPLETE",
@@ -99,6 +144,7 @@ def diagnose_range_candidate(
     current = bars_15m[-1]
     atr = values["atr_14"]
     if atr is None or atr <= 0:
+        _trace(trace_out, check_id="DIAG_ATR_VALID", result="FAIL",\n            reason_code="RANGE_DIAGNOSTIC_ATR_INVALID", evidence={"atr_14": atr}, evaluated_at=trace_time)
         return {
             "schema": SCHEMA,
             "status": "INCOMPLETE",
@@ -133,6 +179,7 @@ def diagnose_range_candidate(
         and values["lower_boundary_touches"] == len(lower_positions)
         and values["upper_boundary_touches"] == len(upper_positions)
     )
+    _trace(trace_out, check_id="DIAG_FEATURE_SNAPSHOT_MATCHES_WINDOW",\n        result="PASS" if snapshot_consistent else "FAIL",\n        reason_code=None if snapshot_consistent else "FEATURE_SNAPSHOT_DOES_NOT_MATCH_CLOSED_15M_WINDOW",\n        evidence={"snapshot_consistent": snapshot_consistent, "range_lower": lower, "range_upper": upper,\n                  "range_width": width, "range_width_atr": width_atr, "range_persistence": persistence},\n        evaluated_at=trace_time)
     if not snapshot_consistent:
         return {
             "schema": SCHEMA,
@@ -147,7 +194,8 @@ def diagnose_range_candidate(
     checks: dict[str, dict[str, Any]] = {}
     failures: list[str] = []
 
-    def add(name: str, passed: bool, observed: Any, threshold: Any, reason: str) -> None:
+    def add(name: str, passed: bool, observed: Any, threshold: Any, reason: str, branch_id: str = "ALWAYS") -> None:
+        _trace(trace_out, check_id="DIAG_" + name.upper(), result="PASS" if passed else "FAIL",\n            reason_code=None if passed else reason, evidence={"observed": observed, "threshold": threshold},\n            evaluated_at=trace_time, branch_id=branch_id)
         checks[name] = {
             "status": "PASS" if passed else "FAIL",
             "observed": observed,
@@ -182,11 +230,13 @@ def diagnose_range_candidate(
 
     lower_separation_pass = lower_span is None or lower_span >= MIN_TOUCH_SEPARATION_BARS
     upper_separation_pass = upper_span is None or upper_span >= MIN_TOUCH_SEPARATION_BARS
+    _trace(trace_out, check_id="DIAG_LOWER_BOUNDARY_TOUCH_SEPARATION",\n        result="NOT_EVALUATED" if lower_span is None else ("PASS" if lower_separation_pass else "FAIL"),\n        reason_code="BRANCH_NOT_ENTERED:LOWER_TOUCH_COUNT_BELOW_TWO" if lower_span is None else (None if lower_separation_pass else "LOWER_BOUNDARY_TOUCH_SEPARATION_FAILED"),\n        evidence={"lower_touch_count": len(lower_positions), "lower_span_bars": lower_span},\n        evaluated_at=trace_time, branch_id="LOWER_TOUCH_COUNT_BELOW_TWO" if lower_span is None else "LOWER_TOUCH_COUNT_AT_LEAST_TWO")
     checks["lower_boundary_touch_separation"] = {
         "status": "NOT_EVALUATED" if lower_span is None else ("PASS" if lower_separation_pass else "FAIL"),
         "observed_bars": lower_span,
         "minimum_bars": MIN_TOUCH_SEPARATION_BARS,
     }
+    _trace(trace_out, check_id="DIAG_UPPER_BOUNDARY_TOUCH_SEPARATION",\n        result="NOT_EVALUATED" if upper_span is None else ("PASS" if upper_separation_pass else "FAIL"),\n        reason_code="BRANCH_NOT_ENTERED:UPPER_TOUCH_COUNT_BELOW_TWO" if upper_span is None else (None if upper_separation_pass else "UPPER_BOUNDARY_TOUCH_SEPARATION_FAILED"),\n        evidence={"upper_touch_count": len(upper_positions), "upper_span_bars": upper_span},\n        evaluated_at=trace_time, branch_id="UPPER_TOUCH_COUNT_BELOW_TWO" if upper_span is None else "UPPER_TOUCH_COUNT_AT_LEAST_TWO")
     checks["upper_boundary_touch_separation"] = {
         "status": "NOT_EVALUATED" if upper_span is None else ("PASS" if upper_separation_pass else "FAIL"),
         "observed_bars": upper_span,
@@ -271,6 +321,7 @@ def diagnose_range_candidate(
             {"entry": entry, "stop": stop, "target": target},
             {"required_order": "stop < entry < target"},
             "INVALID_LONG_RANGE_GEOMETRY",
+            branch_id="LONG_SETUP_SELECTED",
         )
     elif short_setup:
         entry, stop, target = current.close, current.high + STOP_BUFFER_ATR * atr, range_midpoint
@@ -281,6 +332,7 @@ def diagnose_range_candidate(
             {"entry": entry, "stop": stop, "target": target},
             {"required_order": "target < entry < stop"},
             "INVALID_SHORT_RANGE_GEOMETRY",
+            branch_id="SHORT_SETUP_SELECTED",
         )
 
     net_rr = _number(features, "net_rr_estimate")
@@ -293,12 +345,15 @@ def diagnose_range_candidate(
             "COST_ADJUSTED_NET_RR_BELOW_RESEARCH_FLOOR",
         )
 
+    if net_rr is None:
+        _trace(trace_out, check_id="DIAG_COST_ADJUSTED_RESEARCH_GEOMETRY",\n            result="NOT_EVALUATED", reason_code="BRANCH_NOT_ENTERED:NET_RR_UNAVAILABLE",\n            evidence={"net_rr_estimate": None}, evaluated_at=trace_time, branch_id="NET_RR_UNAVAILABLE")
     engine_reason = candidate.reason_codes[0] if candidate.reason_codes else None
     first_failure = failures[0] if failures else None
     parity = (
         (candidate.state == "RESEARCH_CANDIDATE" and first_failure is None)
         or (candidate.state == "NO_CANDIDATE" and engine_reason == first_failure)
     )
+    _trace(trace_out, check_id="DIAG_ENGINE_FIRST_FAILURE_PARITY", result="PASS" if parity else "FAIL",\n        reason_code=None if parity else "ENGINE_DIAGNOSTIC_PARITY_MISMATCH",\n        evidence={"candidate_state": candidate.state, "engine_first_failure": engine_reason,\n                  "diagnostic_first_failure": first_failure}, evaluated_at=trace_time)
     return {
         "schema": SCHEMA,
         "status": "COMPLETE" if parity else "INCONSISTENT",
