@@ -3,8 +3,48 @@ import json
 import pytest
 from research.sde_strategy_research_cycle_v1 import HashChainQueue, blackbox_research_packet, build_shared_replay_hypothesis, enqueue_hypothesis, freeze_intake, generate_bounded_variants, ingest_discovered_hypotheses, run_queued_hypotheses, score_research_evidence
 from research.blackbox_range_replay_adapter_v1 import _motif_matches
+from research.historical_replay_journal_validator_v1 import (
+    build_evaluation_selection_manifest_v1,
+    candidate_occurrence_key_v1,
+    evaluation_ordinal_map_v1,
+)
 H = "a"*64
 BASE = {"hypothesis_id":"SDE-RANGE-001","hypothesis_version":"1","intake_source":"MANUAL","adapter_id":"sde_wave02_v2","definition":{"family_id":"range","threshold":0.5},"source_hashes":{"dataset":H,"strategy":"b"*64}}
+
+def _range_no_trade_fixture_adapter(selected, frozen, split):
+    context = frozen["_replay_context"]
+    policy = context["selection_policy"]
+    stride = policy["stride_bars"]
+    stamps = [
+        int(row.get("open_time", row.get("timestamp")))
+        for offset, row in enumerate(selected)
+        if offset % stride == 0
+        and int(row.get("open_time", row.get("timestamp"))) + 900 < split.end_open_time_exclusive
+    ]
+    selection = build_evaluation_selection_manifest_v1(
+        dataset_manifest_sha256=context["dataset_manifest_sha256"],
+        split_id=split.split_id,
+        split_start_open_time_inclusive=split.start_open_time,
+        split_end_open_time_exclusive=split.end_open_time_exclusive,
+        timeframe="15m", timeframe_seconds=900,
+        selection_policy=policy,
+        selected_decision_candle_ids=[str(stamp) for stamp in stamps],
+    )
+    ordinals = evaluation_ordinal_map_v1([str(stamp) for stamp in stamps])
+    return [
+        {
+            "event_type": "NO_TRADE", "event_time": stamp + 900,
+            "reason_code": "FIXTURE_NO_SIGNAL",
+            "decision_candle_id": str(stamp), "evaluation_ordinal": ordinals[str(stamp)],
+            "candidate_occurrence_key": candidate_occurrence_key_v1(
+                run_id=context["run_id"], adapter_id="blackbox_range_v2",
+                adapter_version="blackbox_range_v2",
+                decision_candle_id=str(stamp), evaluation_ordinal=ordinals[str(stamp)],
+            ),
+            "evaluation_selection_manifest_sha256": selection["manifest_sha256"],
+        }
+        for stamp in stamps
+    ]
 
 def test_manual_and_internal_auto_share_one_frozen_contract():
     manual=freeze_intake(BASE); auto=freeze_intake({**BASE,"intake_source":"AUTO_MARKET","hypothesis_id":"AUTO-001"})
@@ -197,12 +237,12 @@ def test_queue_dispatches_to_real_shared_replay_and_resumes_idempotently(tmp_pat
     }
     hypothesis = freeze_intake(record)
     enqueue_hypothesis(queue, hypothesis)
-    rows = [{"open_time": i * 3600, "closed": True} for i in range(3)]
+    rows = [{"open_time": i * 900, "closed": True} for i in range(3)]
     manifest = DatasetManifest(
         schema="hes_historical_dataset_manifest_v1", dataset_id="tiny-test",
-        venue="fixture", market="SPOT", symbol="BTC_TEST", timeframe="1h",
-        timeframe_seconds=3600, access_class="DEVELOPMENT",
-        first_open_time=0, last_open_time=7200, row_count=3, closed_rows=3,
+        venue="fixture", market="SPOT", symbol="BTC_TEST", timeframe="15m",
+        timeframe_seconds=900, access_class="DEVELOPMENT",
+        first_open_time=0, last_open_time=1800, row_count=3, closed_rows=3,
         duplicate_count=0, gap_count=0, invalid_ohlcv_count=0,
         authorized_prefix_rows_only=True, source_prefix_sha256="b" * 64,
         manifest_sha256="c" * 64,
@@ -212,8 +252,7 @@ def test_queue_dispatches_to_real_shared_replay_and_resumes_idempotently(tmp_pat
 
     def adapter(selected, frozen, current_split):
         adapter_calls.append(frozen["hypothesis_id"])
-        return [{"event_type": "NO_TRADE", "event_time": row["open_time"],
-                 "reason_code": "FIXTURE_NO_SIGNAL"} for row in selected]
+        return _range_no_trade_fixture_adapter(selected, frozen, current_split)
 
     output_dir = tmp_path / "runs"
     output_dir.mkdir()
@@ -315,12 +354,12 @@ def test_replay_event_volume_is_bounded_before_ledger_write(tmp_path):
         "source_hashes": {"dataset": "a" * 64},
     }
     enqueue_hypothesis(queue, freeze_intake(record))
-    rows = [{"open_time": i * 3600, "closed": True} for i in range(3)]
+    rows = [{"open_time": i * 900, "closed": True} for i in range(3)]
     manifest = DatasetManifest(
         schema="hes_historical_dataset_manifest_v1", dataset_id="tiny-event-cap",
-        venue="fixture", market="SPOT", symbol="BTC_TEST", timeframe="1h",
-        timeframe_seconds=3600, access_class="DEVELOPMENT",
-        first_open_time=0, last_open_time=7200, row_count=3, closed_rows=3,
+        venue="fixture", market="SPOT", symbol="BTC_TEST", timeframe="15m",
+        timeframe_seconds=900, access_class="DEVELOPMENT",
+        first_open_time=0, last_open_time=1800, row_count=3, closed_rows=3,
         duplicate_count=0, gap_count=0, invalid_ohlcv_count=0,
         authorized_prefix_rows_only=True, source_prefix_sha256="b" * 64,
         manifest_sha256="c" * 64,
@@ -328,8 +367,7 @@ def test_replay_event_volume_is_bounded_before_ledger_write(tmp_path):
     split = ChronologicalSplit("development", 0, 10800, "DEVELOPMENT", 0)
 
     def adapter(selected, frozen, current_split):
-        return [{"event_type": "NO_TRADE", "event_time": row["open_time"],
-                 "reason_code": "FIXTURE_NO_SIGNAL"} for row in selected]
+        return _range_no_trade_fixture_adapter(selected, frozen, current_split)
 
     with pytest.raises(ValueError, match="EVENT_COUNT_LIMIT"):
         run_queued_hypotheses(queue, rows=rows, manifest=manifest, splits=[split],
