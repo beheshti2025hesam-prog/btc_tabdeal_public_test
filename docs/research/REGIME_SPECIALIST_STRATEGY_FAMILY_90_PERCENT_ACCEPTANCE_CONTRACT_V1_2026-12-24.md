@@ -87,7 +87,10 @@ This is a status inventory, not a ranking and not permission to promote:
 | Range v2 (15m) | Six unique candidates across 70,176 windows; four Spot-ineligible shorts; two eligible longs both stopped at -1R | Not accepted; funnel/gate root cause remains research |
 | ER64-only Range hypothesis | Eight replayed long entries: six STOP, two TARGET; gross total -1.5391R | Rejected/not promoted; frozen policy unchanged |
 | DST-01 cross-symbol transfer | 898 resolved events; assumed-32bp pooled mean net R +0.24783 and PF 1.33794, but month-block 95% CI [-0.21544,+0.83231] crosses zero | INSUFFICIENT_EVIDENCE_OR_REJECT |
-| Indicator / Combined Indicator | Independent routing defect was identified and a fix proposed in PR #735; this does not establish independent OOS performance or a >90% result | Requires clean family-specific replay and ablation |
+| Indicator ADX/ER/RVOL filters | 2021–2023 / 2024 adequately sampled cohorts remained ~22.9%–30.3% net WR, negative net expectancy and PF <1; ADX≥30 development gain did not replicate | Rejected; no more threshold-only sweeps |
+| Indicator exit geometry | Ten scenarios; best 2024 WR 47.5% Trend / 45.2% Momentum at 1R, but all adequately sampled scenarios remained net-negative with PF <1 | Rejected; no more isolated stop/target geometry sweeps |
+| 1h Trend + 15m pullback/reclaim | 2023: N=1,518, 28.7% net WR, -0.252R, PF 0.701; 2024: N=450, 30.4%, -0.282R, PF 0.656 | Research candidate rejected for negative expectancy; no parameter tuning |
+| Indicator / Combined Indicator | Independent routing defect was identified and a fix proposed in PR #735; Indicator Trend Confirmation and Momentum also share 939 identical candidate timestamps. Combined-with-Indicator lacks historical News-complete adapter/provenance. | Requires family-specific replay, episode deduplication and paired ablation; Combined stays blocked |
 | Gate.io cost evidence | Public-book collector PR #747 remains IN_PROGRESS; latest recorded valid observation coverage ~3.20%; Gate.io public data is not the target Tabdeal Perpetual Futures execution evidence | Costs not verified |
 
 No current strategy family is demonstrated to meet the per-regime >90% net-WR gate. This is the honest baseline. The objective remains a research target, not a performance promise.
