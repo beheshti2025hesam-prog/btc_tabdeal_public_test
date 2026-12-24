@@ -1,0 +1,76 @@
+name: Gate.io Mother Snapshot External Witness V1
+
+on:
+  push:
+    branches:
+      - research/gateio-independent-witness-v1-20261221
+    paths:
+      - ".github/workflows/gateio-mother-snapshot-witness-v1.yml"
+      - "docs/evidence/GATEIO_MOTHER_SNAPSHOT_WITNESS_INPUT_2026-12-21.json"
+      - "docs/operations/GATEIO_MOTHER_SNAPSHOT_EXTERNAL_WITNESS_V1.md"
+      - "forward/gateio_mother_snapshot_witness_v1.py"
+      - "scripts/verify_gateio_mother_snapshot_witness_v1.py"
+      - "tests/strategy/test_gateio_mother_snapshot_witness_v1.py"
+
+permissions: {}
+
+concurrency:
+  group: gateio-mother-snapshot-witness-v1-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-and-attest:
+    name: Verify pinned Gate.io candles and attest report
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    steps:
+      - name: Checkout pinned research branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+
+      - name: Run witness unit tests
+        run: python3 -m unittest tests.strategy.test_gateio_mother_snapshot_witness_v1
+
+      - name: Independently verify the exact Mother snapshot against Gate.io
+        run: >-
+          python3 scripts/verify_gateio_mother_snapshot_witness_v1.py
+          --input docs/evidence/GATEIO_MOTHER_SNAPSHOT_WITNESS_INPUT_2026-12-21.json
+          --output witness-report.json
+
+      - name: Upload witness report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: gateio-mother-snapshot-witness-${{ github.run_id }}
+          path: witness-report.json
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Create Sigstore-backed GitHub artifact attestation
+        id: attest
+        if: success()
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: docs/evidence/GATEIO_MOTHER_SNAPSHOT_WITNESS_INPUT_2026-12-21.json
+          predicate-type: https://hes.trade/attestations/gateio-mother-snapshot-witness/v1
+          predicate-path: witness-report.json
+
+      - name: Publish verification summary
+        if: always()
+        shell: bash
+        run: |
+          if [[ -f witness-report.json ]]; then
+            cat witness-report.json >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Witness report was not produced." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [[ -n "${{ steps.attest.outputs.attestation-url }}" ]]; then
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "Signed attestation: ${{ steps.attest.outputs.attestation-url }}" >> "$GITHUB_STEP_SUMMARY"
+          fi
