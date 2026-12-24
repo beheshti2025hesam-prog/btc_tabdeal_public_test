@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: hes-android-signed-release
@@ -87,6 +87,19 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/HES-Trade-Agent-Android-arm64-release.apk" | tee "$RUNNER_TEMP/apk-signature-verification.txt"
           grep -q 'Verified using v2 scheme (APK Signature Scheme v2): true' "$RUNNER_TEMP/apk-signature-verification.txt"
           sha256sum "$RUNNER_TEMP/HES-Trade-Agent-Android-arm64-release.apk" | tee "$RUNNER_TEMP/SHA256SUMS.txt"
+      - name: Publish public GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "v0.1.0-android.1" \
+            "$RUNNER_TEMP/HES-Trade-Agent-Android-arm64-release.apk" \
+            "$RUNNER_TEMP/SHA256SUMS.txt" \
+            "$RUNNER_TEMP/apk-signature-verification.txt" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "HES Trade Agent Android v0.1.0 (ARM64)" \
+            --notes "Signed Android ARM64 release. APK signature verification and SHA-256 checksum are attached."
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: HES-Android-ARM64-Signed-Release
