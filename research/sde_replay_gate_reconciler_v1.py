@@ -149,6 +149,11 @@ def _validate_manifest(manifest: Mapping[str, Any]) -> dict[tuple[str, str, str,
         if applicability_controller is not None:
             _fail(_identity(applicability_controller) in result,
                   "RECONCILIATION_APPLICABILITY_CONTROLLER_NOT_IN_MANIFEST")
+            allowed = applicability_controller.get("result_to_applicable")
+            _fail(isinstance(allowed, Mapping)
+                  and set(allowed) == PREDICATE_RESULTS
+                  and all(type(v) is bool for v in allowed.values()),
+                  "RECONCILIATION_APPLICABILITY_RESULT_MAPPING_INVALID")
     return result
 
 
@@ -257,7 +262,11 @@ def reconcile_source_events(
         loop_id, marker = event.get("loop_id"), event.get("marker")
         _fail(loop_id == spec["loop_id"] and marker in {"START", "END"},
               "RECONCILIATION_LOOP_ID_OR_MARKER_INVALID")
-        pair = loop_boundaries.setdefault(spec["check_id"], {})
+        _fail(event.get("source_function") == spec["source_function"]
+              and event.get("source_version") == spec["source_version"]
+              and event.get("trace_contract_version") == spec["trace_contract_version"],
+              "RECONCILIATION_LOOP_SOURCE_BINDING_MISMATCH")
+        pair = loop_boundaries.setdefault(key, {})
         _fail(marker not in pair, "RECONCILIATION_LOOP_BOUNDARY_DUPLICATE")
         pair[marker] = event
 
@@ -270,8 +279,19 @@ def reconcile_source_events(
         _fail(key not in applicability and event.get("applicable") is False,
               "RECONCILIATION_APPLICABILITY_WITNESS_INVALID")
         controller = spec["applicability_controller"]
+        _fail(event.get("source_function") == spec["source_function"]
+              and event.get("source_version") == spec["source_version"]
+              and event.get("trace_contract_version") == spec["trace_contract_version"],
+              "RECONCILIATION_APPLICABILITY_SOURCE_BINDING_MISMATCH")
         _fail(_identity(event.get("controller_identity")) == _identity(controller),
               "RECONCILIATION_APPLICABILITY_CONTROLLER_MISMATCH")
+        controller_rows = predicates.get(_identity(controller), [])
+        _fail(len(controller_rows) == 1
+              and controller_rows[0]["source_event_ordinal"] < event["source_event_ordinal"],
+              "RECONCILIATION_APPLICABILITY_CONTROLLER_PREDICATE_REQUIRED")
+        allowed = controller.get("result_to_applicable", {})
+        _fail(allowed.get(controller_rows[0]["result"]) is False,
+              "RECONCILIATION_APPLICABILITY_CONTROLLER_RESULT_MISMATCH")
         _fail(_sha(event.get("input_evidence_sha256")),
               "RECONCILIATION_APPLICABILITY_EVIDENCE_INVALID")
         applicability[key] = event
@@ -300,9 +320,11 @@ def reconcile_source_events(
         else:
             if branch is not None and branch["selected"] is False:
                 _fail(not rows, "RECONCILIATION_LOOP_ROWS_ON_UNSELECTED_BRANCH")
+                _fail(key not in loop_boundaries,
+                      "RECONCILIATION_LOOP_BOUNDARY_ON_UNSELECTED_BRANCH")
                 output.append(_proof_row(spec, branch, "NOT_EVALUATED", "branch_witness_ref"))
                 continue
-            pair = loop_boundaries.get(spec["check_id"], {})
+            pair = loop_boundaries.get(key, {})
             _fail(set(pair) == {"START", "END"},
                   "RECONCILIATION_MANY_LOOP_BOUNDARY_INCOMPLETE")
             start, end = pair["START"], pair["END"]
@@ -316,8 +338,8 @@ def reconcile_source_events(
             actual_indexes = [row.get("loop_index") for row in rows]
             _fail(actual_indexes == indexes,
                   "RECONCILIATION_LOOP_INDEX_COVERAGE_MISMATCH")
-            _fail(len(actual_indexes) == len(set(actual_indexes))
-                  and all(type(i) is int and i >= 0 for i in actual_indexes),
+            _fail(all(type(i) is int and i >= 0 for i in actual_indexes)
+                  and len(actual_indexes) == len(set(actual_indexes)),
                   "RECONCILIATION_LOOP_INDEX_INVALID")
             order = spec["loop_index_order"]
             if order == "ASCENDING":
