@@ -133,3 +133,24 @@ If any item is missing, unresolved or unverifiable, emit an exclusion/block reas
 ### 9.5 Deliberately unsupported by this mapping
 
 This map does not define or certify: source-specific gate evidence semantics; structural-opportunity anchor equivalence; raw OHLCV/source timestamp correctness; adapter-specific exit price/fill assumptions; target-market fees/slippage/funding; or family/regime identity when the adapter has not emitted the required provenance. Those require independent, versioned validators and tests. The current structural Journal fixture containing `IDENTITY_UNRESOLVED` is valid as a structural fixture but is explicitly not a score-admissible trade.
+
+## 10. Adapter-to-Journal compatibility gate — no synthetic lifecycle records
+
+A review of the upstream replay source-to-contract mapping identifies a dependency that must be completed before semantic-admission code can be meaningfully exercised against real adapter output:
+
+- The current shared replay runner emits the coarser event vocabulary `WINDOW_EVALUATED`, `NO_TRADE`, `REJECTED`, `CANDIDATE`, `ENTRY`, `RESOLVED`, `CENSORED` and `DATA_EXCLUDED`. It does not emit Journal v1's per-gate `GATE_EVALUATED` records or `DECISION_FINALIZED` records. Its event chain is not the gate-complete Journal contract.
+- Range's legacy `candidate_event_id` is hypothesis/window-dependent. It must not be reinterpreted as a cross-hypothesis opportunity identity. SDE's adapter-produced candidate ID also cannot be promoted to a canonical structural identity without tracing its generator and stability.
+- Both adapters have pre-candidate branches (warmup, no signal, regime mismatch, data exclusion, overlap and invalid next-open geometry) that may occur before a candidate ID exists. A canonical occurrence identity must be assigned from the frozen selected decision-row sequence *before* any such strategy or outcome branch filters the row.
+- The current SDE combined censor reason `SPLIT_OR_DATA_END_BEFORE_RESOLUTION` cannot be split into `SPLIT_BOUNDARY` versus `DATA_END` by guesswork. The adapter must emit the distinction from authoritative split/data-boundary evidence or retain an explicit unresolved censor code that is never scored.
+- Range and SDE window hashes are useful input/output provenance but do not by themselves prove canonical Snapshot identity, structural anchors, family/regime policy identity, or semantic gate evidence.
+
+**Required order correction:**
+
+1. Keep Section 9 as the frozen interpretation of Journal v1 records; do not map legacy event names directly to Journal record names by string substitution.
+2. Implement the canonical Journal writer/adapter bridge from the actual shared replay event stream. It must assign pre-branch occurrence IDs, preserve every pre-candidate NO_TRADE/REJECTED/DATA_EXCLUDED observation in coverage, and bind immutable run/dataset/split/source-window provenance.
+3. Emit `GATE_EVALUATED` and `DECISION_FINALIZED` only when the corresponding real gate/decision inputs exist and are recorded. Never manufacture per-gate rows or infer Mother decisions from a coarse adapter event.
+4. Resolve and version candidate identity/anchor semantics and distinguish split-boundary censor from data-end censor using authoritative evidence. Unresolved identity/censor states remain explicit and score-ineligible.
+5. Add real-output contract fixtures for both Wave02 and Range, then implement the semantic-admission validator against those fixtures and the existing structural validator.
+6. Only after semantic admission is independently tested should the pure statistical analyzer be implemented.
+
+This means the semantic-admission validator is **not implementation-ready against live adapter output yet**. Implementing it against synthetic Journal fixtures alone would certify the test fixture rather than the research pipeline and would create rework. The next code slice is the canonical Journal writer/adapter bridge and its real-output contract tests; the frozen Journal event map remains unchanged.
