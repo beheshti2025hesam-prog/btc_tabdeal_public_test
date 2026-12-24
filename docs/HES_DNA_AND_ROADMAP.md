@@ -405,3 +405,12 @@ Contracts and read-only audit:
 - `docs/research/REGIME_STRATEGY_FAMILY_SOURCE_TO_CONTRACT_GAP_AUDIT_V1_2026-12-24.md`
 
 Next P0: regime-policy parity → complete family adapters → canonical Journal per-regime scorecard → opportunity-generation root-cause work. No 2025 access, Mother/Risk changes, merge, deployment, Paper/Live activation or orders.
+
+
+## Autonomous strategy research cycle — operationalization priority — 2026-12-24
+
+The owner requires a continuously progressing, fully automated **research** loop: automatic/manual/Blackbox intake → provenance and novelty checks → immutable preregistration → one durable bounded queue → canonical replay → validated append-only Journal → independent family × regime scorecard → development-only bounded evolution → Blackbox feedback → reconciliation/recovery. Reuse PR #750 for intake/queue/optimizer, #739 for replay, #740 for Journal, #723 for causal regime candidate, #735 for Mother boundary and #737/#750 for evidence exchange. No duplicate queue, backtester, Journal or scheduler. Heavy jobs remain isolated from the five-minute learning tick.
+
+The full contract is `docs/research/SDE_AUTONOMOUS_CYCLE_OPERATIONAL_ORCHESTRATION_CONTRACT_V1_2026-12-24.md`. It defines durable blocker states, idempotent retries, resource/storage limits, complete NO_TRADE/rejection/censor funnel accounting, immutable trial lineage, read-only scorecard, recovery and an autonomy/approval matrix. Research automation does not authorize recurring worker activation, prospective data capture, merge, deployment, Mother/Risk changes, Paper/Live activation or orders.
+
+**New P0 blocker:** PR #723's policy says a TRANSITION anchor should be UNKNOWN while its code/description can emit RANGE for a 4h TRANSITION anchor with non-directional lower timeframes. A review comment was added to PR #723. Canonical regime parity and per-regime scorecards remain blocked until a versioned semantic decision and same-snapshot parity tests resolve this without rewriting historical labels.
