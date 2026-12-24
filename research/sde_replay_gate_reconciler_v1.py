@@ -29,6 +29,9 @@ _ENTRY_FIELDS = {
     "branch_controller", "loop_id", "loop_index_order",
     "applicability_controller",
 }
+_IDENTITY_FIELDS = {
+    "provenance_namespace", "source_function", "check_id", "check_version",
+}
 _EVENT_BASE_FIELDS = {
     "event_type", "event_id", "occurrence_key", "decision_candle_id",
     "evaluation_ordinal", "source_event_ordinal", "source_event_time_s",
@@ -95,6 +98,12 @@ def _event_base(event: Mapping[str, Any], envelope: Mapping[str, Any],
     return ordinal, timestamp
 
 
+def _strict_identity(value: Any) -> tuple[str, str, str, str]:
+    _fail(isinstance(value, Mapping) and set(value) == _IDENTITY_FIELDS,
+          "RECONCILIATION_IDENTITY_FIELDS_INVALID")
+    return _identity(value)
+
+
 def _branch_controller_specs(entry: Mapping[str, Any]) -> list[tuple[tuple[str, str, str, str], Mapping[str, Any]]]:
     controller = entry.get("branch_controller")
     if controller is None:
@@ -118,7 +127,7 @@ def _branch_controller_specs(entry: Mapping[str, Any]) -> list[tuple[tuple[str, 
         _fail(isinstance(item, Mapping)
               and set(item) == {"identity", "result_to_selected"},
               "RECONCILIATION_BRANCH_CONTROLLER_ITEM_INVALID")
-        identity = _identity(item.get("identity"))
+        identity = _strict_identity(item.get("identity"))
         mapping = item.get("result_to_selected")
         _fail(isinstance(mapping, Mapping)
               and set(mapping) == PREDICATE_RESULTS
@@ -333,12 +342,12 @@ def reconcile_source_events(
             for witness in witness_rows:
                 _fail(isinstance(witness, Mapping) and set(witness) == {"identity", "result"},
                       "RECONCILIATION_BRANCH_WITNESS_ROW_INVALID")
-                controller_keys.append(_identity(witness["identity"]))
+                controller_keys.append(_strict_identity(witness["identity"]))
                 controller_results.append(witness["result"])
         else:
             _fail("controller_identity" in event and "controller_result" in event,
                   "RECONCILIATION_BRANCH_CONTROLLER_WITNESS_REQUIRED")
-            controller_keys = [_identity(event["controller_identity"])]
+            controller_keys = [_strict_identity(event["controller_identity"])]
             controller_results = [event["controller_result"]]
         matching = [
             spec for spec in entries.values()
@@ -347,6 +356,13 @@ def reconcile_source_events(
                 == tuple(controller_keys)
         ]
         _fail(bool(matching), "RECONCILIATION_BRANCH_NOT_IN_MANIFEST")
+        mapping_signatures = {
+            tuple(sorted(mapping.items()))
+            for spec in matching
+            for _, mapping in _branch_controller_specs(spec)
+        }
+        _fail(len(mapping_signatures) == 1,
+              "RECONCILIATION_BRANCH_MAPPING_CONFLICT")
         witness_key = (branch_id, tuple(controller_keys))
         _fail(witness_key not in branch_witnesses,
               "RECONCILIATION_BRANCH_WITNESS_DUPLICATE")
@@ -425,6 +441,33 @@ def reconcile_source_events(
         _fail(_sha(event.get("input_evidence_sha256")),
               "RECONCILIATION_APPLICABILITY_EVIDENCE_INVALID")
         applicability[key] = event
+
+    previous_flow_order = -1
+    for event in events:
+        kind = event["event_type"]
+        if kind == "BRANCH_DECIDED":
+            if "controller_witnesses" in event:
+                controller_keys = tuple(
+                    _strict_identity(row["identity"])
+                    for row in event["controller_witnesses"]
+                )
+            else:
+                controller_keys = (_strict_identity(event["controller_identity"]),)
+            matching = [
+                spec for spec in entries.values()
+                if spec["branch_id"] == event["branch_id"]
+                and tuple(identity for identity, _ in _branch_controller_specs(spec))
+                    == controller_keys
+            ]
+            _fail(bool(matching), "RECONCILIATION_BRANCH_FLOW_ENTRY_MISSING")
+            flow_order = min(spec["flow_order"] for spec in matching)
+        else:
+            spec = entries.get(_identity(event))
+            _fail(spec is not None, "RECONCILIATION_EVENT_FLOW_ENTRY_MISSING")
+            flow_order = spec["flow_order"]
+        _fail(type(flow_order) is int and flow_order >= previous_flow_order,
+              "RECONCILIATION_SOURCE_FLOW_ORDER_REGRESSION")
+        previous_flow_order = flow_order
 
     output: list[dict[str, Any]] = []
     for key, spec in sorted(entries.items(), key=lambda item: item[1]["ordinal"]):
