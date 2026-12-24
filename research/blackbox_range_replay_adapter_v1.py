@@ -209,7 +209,7 @@ def build_blackbox_range_v2_adapter(
                 if b15[i].timestamp + TF_SECONDS["15m"] < split.end_open_time_exclusive
             ]
             if not decision_open_times:
-                raise ValueError("RANGE_REPLAY_SELECTION_ROWS_EMPTY")
+                return []
             split_start = getattr(split, "start_open_time", decision_open_times[0])
             validate_split_decision_rows_v1(
                 selected_decision_open_times=decision_open_times,
