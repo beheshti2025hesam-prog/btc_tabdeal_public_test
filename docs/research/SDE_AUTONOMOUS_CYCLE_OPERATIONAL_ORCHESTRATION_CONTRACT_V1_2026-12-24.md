@@ -141,16 +141,11 @@ The nominal sample floor is not a statistical guarantee; confidence and dependen
 
 No current strategy family is known to satisfy this contract. The controller must not manufacture a pass by changing denominators, dropping losses, selecting a favorable period, relabeling regimes or using assumed costs as verified.
 
-## 6. Regime-policy blocker discovered during implementation review
+## 6. Regime-policy correction and remaining parity gate
 
-The PR #723 labeler requires a focused semantic consistency review before it is treated as canonical:
+The policy/code inconsistency identified in PR #723 v1.2.0 was corrected in the separate PR #723 branch at head `2ebb0a54aad89de841153af2141f0bfe291266bd` (labeler v1.3.0): only a 4h `RANGE` anchor may produce RANGE; a 4h `TRANSITION` or UNKNOWN anchor remains UNKNOWN even when lower timeframes are non-directional. The policy field, code, tests and PR description are now aligned in that branch.
 
-- `CONSENSUS_POLICY` declares `unknown_when_anchor_is_transition_or_unknown: true`.
-- The implementation's RANGE branch currently accepts a 4h `TRANSITION` anchor when both 1h and 15m labels are `RANGE` or `TRANSITION`, and can emit `RANGE`.
-- The PR description says a RANGE result may use a 4h RANGE/TRANSITION anchor, which conflicts with the policy field.
-- This is a contract/code inconsistency, not permission to change thresholds or choose whichever label improves results.
-
-Resolve it with an explicit versioned decision, same-snapshot parity tests, and an audit of affected label outputs. Until then, preserve original hashes and mark canonical regime parity BLOCKED; do not silently relabel historical results.
+This resolves the local semantic contradiction, but **does not yet establish canonical parity**. Exact-head CI is pending; a fresh v1.3.0 sanity report must be generated separately; same-snapshot comparisons against Wave02 and Mother routing remain required. The v1.2.0 report and hashes must remain unchanged as historical evidence and must not be presented as v1.3.0 results. Until those checks pass, family × regime scorecards remain blocked from canonical qualification. No threshold tuning or outcome-driven relabeling is permitted.
 
 ## 7. Autonomy and approval matrix
 
