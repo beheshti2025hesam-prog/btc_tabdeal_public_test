@@ -177,7 +177,10 @@ def build_sde_wave02_adapter(
                     provenance="ADAPTER_EXECUTION_CHECK",decision_index=t):
                     signal, reason = None, "SIGNAL_WARMUP_OR_ATR_UNAVAILABLE"
                 else:
-                    signal, reason = sde.range_signal(context,t,regime,atr,trace_out=predicate_trace)
+                    if trace_enabled:
+                        signal, reason = sde.range_signal(context,t,regime,atr,trace_out=predicate_trace)
+                    else:
+                        signal, reason = sde.range_signal(context,t,regime,atr)
             else:
                 if not sde.trace_predicate(predicate_trace,check_id="EXPECTED_REGIME_MATCH",passed=regime==expected_regime,
                     reason_code=f"REGIME_NOT_MATCHED:{regime}",source_function="sde_wave02_adapter",
@@ -190,7 +193,10 @@ def build_sde_wave02_adapter(
                     provenance="ADAPTER_EXECUTION_CHECK",decision_index=t):
                     signal, reason = None, "SIGNAL_WARMUP_OR_ATR_UNAVAILABLE"
                 else:
-                    signal, reason = sde.compression_signal(context,t,regime,atr,expected_regime,trace_out=predicate_trace)
+                    if trace_enabled:
+                        signal, reason = sde.compression_signal(context,t,regime,atr,expected_regime,trace_out=predicate_trace)
+                    else:
+                        signal, reason = sde.compression_signal(context,t,regime,atr,expected_regime)
             if signal is None:
                 events.append({
                     "event_type": "NO_TRADE", "event_time": signal_time,
@@ -201,7 +207,10 @@ def build_sde_wave02_adapter(
                     **occurrence,
                 })
                 continue
-            candidate, reject_reason = sde.candidate_for(hid, signal, t, context, split_end_index, trace_out=predicate_trace)
+            if trace_enabled:
+                candidate, reject_reason = sde.candidate_for(hid, signal, t, context, split_end_index, trace_out=predicate_trace)
+            else:
+                candidate, reject_reason = sde.candidate_for(hid, signal, t, context, split_end_index)
             if candidate is None:
                 events.append({
                     "event_type": "REJECTED", "event_time": signal_time,
