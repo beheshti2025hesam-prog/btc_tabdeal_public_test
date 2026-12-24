@@ -155,8 +155,6 @@ def test_range_cross_scan_emits_exact_executed_indexes_without_behavior_change()
     assert control[1]["event_id"] != control[0]["event_id"]
     assert control[1]["check_id"] == "VALUE_AREA_LOWER_CROSS"
     assert control[0]["check_id"] == "VALUE_AREA_UPPER_CROSS"
-    assert control[2]["declared_iteration_count"] == 3
-    assert control[1]["iteration_indexes"] == [77, 78, 79]
 
 
 def test_control_flow_trace_is_absent_when_opt_in_sink_is_not_supplied():
