@@ -243,3 +243,19 @@ Trace rows are versioned and include stable check IDs, check versions, evaluatio
 This remains source/adapter evidence only. It does not create Journal v1 gate rows, Mother DECISION_FINALIZED, central Risk Gate events, semantic admission or scorecards. The 2025 holdout remains sealed.
 
 **Exact code/test head:** `c87dd1c686356ca847697de23a44136cc35a74bf`. All four PR workflows passed on this exact head: Universal Indicator Engine V1 (**27 focused tests passed; full suite 2,401 passed, 1 skipped, 113 subtests passed**), Gate.io Dashboard Full Repository Regression (**2,401 passed, 1 skipped, 113 subtests passed**), Native OHLCV Dashboard Single Path (**PASS**) and Native OHLCV Browser Render Smoke (**PASS**). Trace-on/off parity is covered for the labeler, compression/range signal paths, candidate construction and the adapter event stream. No semantic Journal admission or scorecard authority is granted.
+
+
+## 14. Range v2 adapter trace — implemented and exact-head verified
+
+Range v2 now carries the engine's optional source-predicate trace through the existing Blackbox replay adapter:
+
+- evaluate_range_strategy emits a versioned source trace with check ID/version, execution order, PASS/FAIL, failure reason, observation timestamp, source function/version and a digest over the supplied multitimeframe input snapshot.
+- build_blackbox_range_v2_adapter(trace_enabled=True) appends adapter-owned checks for causal warmup, diagnostic completeness, discovered motif match, research-candidate state, Spot direction boundary, next-open split/contiguity, overlap lock and next-open geometry.
+- The primary disposition event carries the combined trace beside its existing occurrence identity. ENTRY/RESOLVED lifecycle rows are not duplicated with the same decision trace.
+- Tracing is opt-in. The default adapter preserves its legacy evaluator call signature and event shape. Trace mode bypasses cached evaluator results so it can observe actual predicate execution; existing discovery output is not duplicated on cache hits.
+
+A real-engine adapter fixture now compares trace-off and trace-on event outputs after excluding the trace field, confirms source and adapter provenance, validates per-occurrence order/timestamps/evidence digests, and binds the trace to the existing evaluation occurrence key. The fixture uses pre-2025 synthetic closed-candle data and does not read the sealed 2025 holdout.
+
+**Exact code/test head:** b08888a5dc1e4c0ddb66b05344447dbe68a5cff3. All four PR workflows passed on this exact head: Universal Indicator Engine (27 focused tests; full suite 2,402 passed, 1 skipped, 113 subtests passed), Full Repository Regression (2,402 passed, 1 skipped, 113 subtests passed), Native OHLCV Dashboard Single Path and Native OHLCV Browser Render Smoke.
+
+This completes source-predicate tracing and actual adapter-output trace fixtures for Range v2 and SDE Wave02. It still does not create the shared canonical Journal writer, Mother DECISION_FINALIZED, semantic admission or Scorecard. The next permitted stage is the shared Journal writer contract and actual adapter-output fixture bridge; no semantic admission until that writer is validated.
