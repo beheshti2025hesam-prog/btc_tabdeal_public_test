@@ -219,7 +219,7 @@ def build_sde_wave02_adapter(
                     "event_type": "REJECTED", "event_time": signal_time,
                     "reason_code": str(reject_reason or "SDE_CANDIDATE_REJECTED"),
                     "market_regime": regime, "hypothesis_id": hid,
-                    "predicate_trace": predicate_trace,
+                    **({"predicate_trace": predicate_trace} if predicate_trace is not None else {}),
                     **occurrence,
                 })
                 continue
@@ -280,7 +280,7 @@ def build_sde_wave02_adapter(
                 "entry_reference": entry, "stop_loss": stop, "take_profit": target,
                 "max_holding_bars": horizon, "hypothesis_id": hid,
                 "decision_window_sha256": decision_window_sha,
-                "predicate_trace": predicate_trace,
+                **({"predicate_trace": predicate_trace} if predicate_trace is not None else {}),
                 **occurrence,
             })
             events.append({

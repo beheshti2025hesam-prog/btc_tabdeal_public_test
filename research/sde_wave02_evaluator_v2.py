@@ -175,7 +175,7 @@ def candidate_for(hid,signal,t,rows,split_end,trace_out=None):
   if not check("LONG_TARGET_ABOVE_ENTRY",not (target<=entry),"ENTRY_GAP_THROUGH_TARGET",{"entry":entry,"target":target}): return None,"ENTRY_GAP_THROUGH_TARGET"
  else:
   risk=stop-entry
-  if not check("SHORT_RISK_POSITIVE",risk>0,"ENTRY_GAP_THROUGH_STOP",{"entry":entry,"stop":stop,"risk":risk}): return None,"ENTRY_GAP_THROUGH_STOP"
+  if not check("SHORT_RISK_POSITIVE",not (risk<=0),"ENTRY_GAP_THROUGH_STOP",{"entry":entry,"stop":stop,"risk":risk}): return None,"ENTRY_GAP_THROUGH_STOP"
   target=float(signal.get("target",entry-2*risk))
   if "target" not in signal: target=entry-2*risk
   if not check("SHORT_TARGET_BELOW_ENTRY",not (target<=0 or target>=entry),"ENTRY_GAP_THROUGH_TARGET",{"entry":entry,"target":target}): return None,"ENTRY_GAP_THROUGH_TARGET"
