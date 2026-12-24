@@ -79,6 +79,7 @@ RANGE_V2_GATE_MANIFEST = {
         _entry("NEXT_OPEN_LONG_GEOMETRY_VALID", _RANGE_ADAPTER, _RANGE_ADAPTER_VERSION, _RANGE_ADAPTER_TRACE, _ADAPTER, flow_order=460),
     ],
 }
+RANGE_V2_GATE_MANIFEST["entries"].sort(key=lambda row: row["flow_order"])
 
 _WAVE_REGIME = "CausalRegimeLabelerV2.label"
 _WAVE_REGIME_VERSION = "SDE-REGIME-02-v2"
