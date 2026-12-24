@@ -309,7 +309,7 @@ def build_blackbox_range_v2_adapter(
                 candidate, diagnostic, regime = cached
                 features = dict(candidate.feature_snapshot)
             if diagnostic.get("status") != "COMPLETE":
-                events.append({
+                events.append({**occurrence,
                     "event_type": "DATA_EXCLUDED", "event_time": observed_epoch,
                     "reason_code": (diagnostic.get("reason_codes") or ["RANGE_DIAGNOSTIC_INCOMPLETE"])[0],
                     "input_window_sha256": hashes,
@@ -349,7 +349,7 @@ def build_blackbox_range_v2_adapter(
                 else:
                     discovery_sink.append(snapshot_row)
             if not _motif_matches(features, definition, regime):
-                events.append({
+                events.append({**occurrence,
                     "event_type": "NO_TRADE", "event_time": observed_epoch,
                     "reason_code": "DISCOVERED_MOTIF_NOT_SATISFIED",
                     "market_regime": regime, "input_window_sha256": hashes,
@@ -357,28 +357,28 @@ def build_blackbox_range_v2_adapter(
                 })
                 continue
             if candidate.state != "RESEARCH_CANDIDATE":
-                events.append({
+                events.append({**occurrence,
                     "event_type": "NO_TRADE", "event_time": observed_epoch,
                     "reason_code": candidate.reason_codes[0] if candidate.reason_codes else "ENGINE_NO_CANDIDATE",
                     "market_regime": regime, "input_window_sha256": hashes,
                 })
                 continue
             if candidate.direction != "LONG":
-                events.append({
+                events.append({**occurrence,
                     "event_type": "REJECTED", "event_time": observed_epoch,
                     "reason_code": "SPOT_SHORT_ECONOMICS_NOT_AUTHORIZED",
                     "input_window_sha256": hashes,
                 })
                 continue
             if observed_epoch >= split.end_open_time_exclusive or i + 1 >= split_end_index or b15[i + 1].timestamp != observed_epoch:
-                events.append({
+                events.append({**occurrence,
                     "event_type": "REJECTED", "event_time": observed_epoch,
                     "reason_code": "NEXT_OPEN_NOT_CONTIGUOUS_OR_OUTSIDE_SPLIT",
                     "input_window_sha256": hashes,
                 })
                 continue
             if i < busy_until:
-                events.append({
+                events.append({**occurrence,
                     "event_type": "REJECTED", "event_time": observed_epoch,
                     "reason_code": "OVERLAP_EXCLUDED",
                     "input_window_sha256": hashes,
@@ -390,7 +390,7 @@ def build_blackbox_range_v2_adapter(
             target = float(candidate.take_profit)
             risk = entry - stop
             if risk <= 0 or target <= entry:
-                events.append({
+                events.append({**occurrence,
                     "event_type": "REJECTED", "event_time": observed_epoch,
                     "reason_code": "NEXT_OPEN_INVALIDATES_LONG_GEOMETRY",
                     "input_window_sha256": hashes,
