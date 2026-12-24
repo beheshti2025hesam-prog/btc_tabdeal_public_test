@@ -17,6 +17,8 @@ def _row(spec, *, order=0, result="PASS", evaluation_index=None):
             if spec["trace_contract_version"] == "RANGE-ENGINE-PREDICATE-TRACE-v1"
             else "hes_range_adapter_predicate_trace_v1"
             if spec["trace_contract_version"] == "RANGE-ADAPTER-PREDICATE-TRACE-v1"
+            else "hes_range_diagnostic_predicate_trace_v1"
+            if spec["trace_contract_version"] == "RANGE-DIAGNOSTIC-PREDICATE-TRACE-v1"
             else "hes_sde_wave02_predicate_trace_v1"
         ),
         "trace_version": spec["trace_contract_version"],
