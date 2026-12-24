@@ -273,3 +273,24 @@ Source review identified important branch-controller constraints, now frozen in 
 **Still incomplete / blocked:** production Range/Wave02 branch and loop instrumentation; frozen controller/loop/applicability manifest metadata; multi-controller branch expression support; Journal v2 `ONE`/`MANY` cardinality and proof-reference integration; real adapter end-to-end fixtures; exhaustive hostile branch matrix; independent review.
 
 The isolated reconciler tests use a strict contract fixture and do not establish that current Range/Wave02 source emits the required events. Shared Writer remains blocked. Scorecard and Semantic Admission remain OFF. PR stays Draft/Open/Unmerged. No merge, deployment, runtime/worker activation, production Journal append, 2025 dataset access, Paper/Live activation, orders, capital mutation, or Mother/Confirmation/Risk changes occurred.
+
+
+## Ordered multi-controller reconciliation continuation — 2026-12-24
+
+**Current PR #750 HEAD:** `7a5f5a1072059ca27aab32d2f59873d8161a0359` (Draft/Open/Unmerged). Latest code/test head: `d9f7b9a5a07fe984dae8b698eaac109c8cb726f3`; the only commit after it is documentation-only.
+
+The isolated pure reconciler now supports both:
+- single-controller branch witnesses; and
+- frozen ordered `ALL` multi-controller branch expressions, where each controller identity/result is checked against its own source predicate and the exact declared order. Source flow-order regression, controller-order reversal, mapping conflicts, and identity/schema tampering fail closed.
+
+Added positive and hostile tests for the Wave02-style Bull+Bear failed → Range branch. The source branch witness must preserve both controller references/results; it cannot be inferred from the final regime label.
+
+**Exact code/test head CI:** all four PR workflows passed on `d9f7b9a5a07fe984dae8b698eaac109c8cb726f3`:
+- Full repository regression: **2,442 passed, 1 skipped, 113 subtests passed**.
+- Universal Indicator Engine V1: passed (27 focused tests; full regression/browser acceptance passed).
+- Native OHLCV Dashboard Single Path: **136 passed, 19 subtests passed**.
+- Native OHLCV Browser Render Smoke: passed.
+
+**Still incomplete / blocked:** production Range/Wave02 source instrumentation; production manifest controller/loop/applicability metadata; Journal v2 `ONE`/`MANY` cardinality and proof-reference integration; source-to-Journal real adapter fixtures; exhaustive branch matrix; independent review. The strict fixtures prove the reconciler contract only, not current adapter emission. Shared Writer remains blocked; Scorecard and Semantic Admission remain OFF.
+
+PR remains Draft/Open/Unmerged. No merge, deployment, runtime/worker activation, production Journal append, 2025 dataset access, Paper/Live activation, orders, capital mutation, or Mother/Confirmation/Risk changes occurred.
