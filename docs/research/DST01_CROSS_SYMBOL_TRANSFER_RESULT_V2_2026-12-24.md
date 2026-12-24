@@ -67,3 +67,7 @@ This is not a pristine temporal OOS result: 2023 is Development and 2024 Explora
 ## Safety attestation
 
 No 2025 file, candle, row, hash or statistic was accessed. No BTC source rows were loaded for this transfer screen. No Mother, Confirmation, Risk Gate, production strategy, Collector, Paper or Live execution path was changed. No deployment, merge to main, order activation or live order occurred.
+
+## Fresh temporal-data availability
+
+A read-only inventory found no existing 14-symbol 4h 2026 dataset suitable for the next temporal validation. The current recovery artifact is BTC_USDT 1m only for 24 hours (1,440 new closed candles from 2026-12-20 to 2026-12-21); this is not enough for a 4h multi-symbol OOS screen. It was not extended or modified, and no duplicate Collector was created. A fresh forward validation therefore remains blocked on a separately approved 14-symbol 4h data-capture path and a sufficient future observation window.
