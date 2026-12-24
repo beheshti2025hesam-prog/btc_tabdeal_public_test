@@ -281,7 +281,9 @@ def main():
   "data_manifest_sha256":MANIFEST_SHA,"policy_sha256":labeler.policy_sha256,
   "policy_module_sha256":sha_file(POLICY),"historical_evaluator_sha256":sha_file(EVALUATOR),
   "rows_2021_2024":len(rows),"rows_2025_read":False,"regime_counts":dict(regime_counts),
-  "costs_unverified":True,"splits":{},"authority":AUTH}
+  "costs_unverified":True,"predicate_trace_enabled":bool(args.predicate_trace),
+  "predicate_trace_schema":TRACE_SCHEMA if args.predicate_trace else None,
+  "splits":{},"authority":AUTH}
  prereg_hash={hid:sha_file(ROOT/path) for hid,(_,_,_,path) in HYP.items()}
  for split,(start,end) in splits.items():
   si=next(i for i,r in enumerate(rows) if ts(r)>=start)
