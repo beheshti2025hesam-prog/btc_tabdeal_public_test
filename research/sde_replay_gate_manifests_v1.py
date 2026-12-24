@@ -170,7 +170,7 @@ def validate_predicate_trace(trace: Sequence[Mapping[str, Any]], *,
     entries = manifest.get("entries")
     if not isinstance(entries, list) or not entries:
         raise GateManifestTraceError("GATE_MANIFEST_ENTRIES_REQUIRED")
-    index = {(e["provenance_namespace"], e["source_function"], e["check_id"]): e for e in entries}
+    index = {(e["provenance_namespace"], e["source_function"], e["check_id"]): e for e in entries}\n    if len(index) != len(entries):\n        raise GateManifestTraceError("GATE_MANIFEST_DUPLICATE_ENTRY")
     seen_single: set[tuple[str, str, str]] = set()
     seen_many: dict[tuple[str, str, str], list[int]] = {}
     last_flow_order = -1
