@@ -1,0 +1,65 @@
+# SDE Canonical Snapshot, Journal Scorecard and Adapter Contract v1
+
+Status: design contract only; research-only; not an activation approval.
+Target workstream: PR #750, dependent on PR #723 v1.3.0 and the existing shared replay / Journal / cost-evidence contracts.
+
+## 1. Canonical snapshot identity
+
+A snapshot is a content-addressed, immutable input package, not a regime label. It must bind:
+- venue, market, instrument/symbol and source identity;
+- one UTC decision timestamp and the exact closed-candle cutoff;
+- exact 15m, 1h and 4h candle windows, ordered by open time;
+- per-timeframe candle counts, first/last open and close times, gap/closure checks and SHA-256 digests;
+- source manifest hash, normalization version, indicator-engine version and regime-policy hashes;
+- explicit data-access class and provenance references.
+
+SDE v1.3.0, Wave02 and Mother must receive the same snapshot_id, decision timestamp and source-window digests. An adapter may calculate a family-specific view, but it may not silently substitute another dataset, timestamp, window, or policy. Every output must preserve both snapshot_id and its own policy/version identity.
+
+**Important compatibility boundary:** Wave02 currently uses its frozen 55-bar 4h-only CausalRegimeLabelerV2; SDE v1.3.0 uses the Universal Indicator Engine over 240-bar 15m/1h/4h windows with a 4h consensus anchor; Mother family routing currently accepts its own 15m regime vocabulary. These policies are not interchangeable. The first parity milestone proves identical source snapshot consumption and records each policy output side-by-side. It does not rewrite Wave02 or imply label equality. Any future policy migration requires a separately versioned decision, frozen mapping, adversarial tests and independent review. Missing, stale, conflicting or unmappable regime evidence remains UNKNOWN and fails closed.
+
+## 2. Independent Journal scorecard input
+
+The analyzer consumes only an immutable replay ledger after the independent Journal validator has verified the run manifest, record sequence, event hashes, source hashes, split membership and occurrence identity.
+
+A scored observation must have exactly one valid candidate occurrence and a linked RESOLVED outcome. NO_TRADE, REJECTED, CENSORED, DATA_EXCLUDED, duplicate, unmatched or unresolved records remain visible in coverage/exclusion counts but never enter the resolved-trade denominator. Duplicate occurrence keys, missing family/regime identity, broken candidate-entry-outcome links, or invalid chronology block the affected scorecard rather than being silently deduplicated.
+
+Partition independently by family/version, regime/policy version, hypothesis/variant and multiple-testing family, dataset/run/split/sample role, and cost-evidence status. No family or regime pooling may hide a weak subgroup. A pooled overview, if ever shown, is diagnostic only and cannot satisfy subgroup acceptance.
+
+## 3. Verified net-economics eligibility
+
+A net_R value is eligible for the verified-net scorecard only when the independent cost-evidence verifier confirms the exact execution venue, market/instrument, fee schedule, matched-fill slippage evidence, applicable funding cashflows, timestamp alignment and source hashes for that observation/run.
+
+Caller-supplied booleans, arbitrary hashes, assumed basis-point scenarios, public-book snapshots, or a different venue/market are not proof of verified costs. Until the verifier accepts the evidence, verified net metrics are BLOCKED_COST_EVIDENCE; gross-R and assumed-cost sensitivity may be reported in separate clearly labelled diagnostic sections.
+
+Current Wave02 cost-sensitivity rows explicitly carry costs_verified=false. Gate.io public-book collection does not establish actual Tabdeal Perpetual Futures personal fees, matched-fill realized slippage or realized funding. Do not relabel these observations as verified net results.
+
+## 4. Frozen metric definitions
+
+For each family × regime × version × sample-role partition, use only eligible resolved observations with finite verified net_R:
+- Net win rate: count(net_R > 0) / count(all eligible resolved outcomes). Zero-R outcomes are reported as flats and remain in the denominator; negative outcomes are non-wins.
+- Wilson interval: two-sided 95% Wilson score interval for the Bernoulli event net_R > 0, with fixed z = 1.959963984540054. Report both bounds and denominator.
+- Expectancy: arithmetic mean of verified net_R per resolved outcome.
+- Profit Factor: sum of positive verified net_R divided by the absolute sum of negative verified net_R. If there are no negative outcomes, report UNDEFINED_NO_LOSSES, not infinity.
+- Risk: chronological cumulative-R maximum drawdown, worst single-outcome net_R, downside deviation and empirical 5% expected shortfall. State the sample convention and report insufficient-sample status rather than inventing a value.
+
+All metrics include sample count, wins, losses, flats, excluded/censored counts, data/cost coverage, provenance hashes and a reproducible analyzer version. Empty or insufficient partitions return explicit INSUFFICIENT_SAMPLE; they never inherit another family's metrics.
+
+The >90% objective is a fixed external research target, not an optimizer parameter. The analyzer, model, and optimizer cannot alter the metric definitions, confidence level, sample-role boundaries, acceptance rules or target to obtain a pass. Minimum sample requirements and any promotion thresholds must be frozen by the independent acceptance contract before the relevant evaluation begins.
+
+## 5. Trend and Combined historical adapters
+
+Do not treat the family router, a live/shadow candidate projection, or Indicator's forward-only family engine as a historical replay adapter.
+
+Before implementing a Trend or Combined adapter, map and independently freeze its actual historical signal predicates, required feature windows, entry timing, stop/target geometry, same-bar conflict policy, costs, max holding period, overlap/cooldown behavior and outcome resolution. Use only source data and closed candles available at each decision timestamp. The adapter must emit the shared replay event contract and preserve family/version, hypothesis, snapshot, decision-candle, occurrence and split provenance.
+
+Combined must identify the exact constituent Indicator/Trend rules and combination semantics; it must not be a new strategy invented by the adapter. Missing historical News evidence is UNAVAILABLE/UNKNOWN; no synthetic News events, labels or vetoes may be fabricated.
+
+## 6. Bounded self-correction and scheduler gate
+
+Models may propose hypotheses and explain failures. Deterministic validators alone decide whether an experiment is admissible. Every proposal is immutable, preregistered, bounded, adapter-consumed and linked to its parent and source hashes. A failed validator rejects the proposal with a reason code; no automatic retry may mutate the acceptance contract.
+
+The research scheduler remains disabled until all of the following are independently attested: exact-head CI, snapshot parity contract, source/license validity, target-market cost evidence, storage quotas and free-space reserve, immutable evidence integrity, same-host and replacement-host recovery, rollback and safe-stop behavior. No automatic cleanup or compaction of immutable evidence is allowed.
+
+## 7. Non-authority invariants
+
+This design grants no Mother decision authority, Confirmation approval, Risk approval, Risk Gate bypass, training/performance eligibility, Paper/Live activation, deployment, scheduler activation or order permission. The 2025 dataset remains sealed. Historical discovery and exploratory periods remain explicitly labelled and cannot be rebranded as untouched OOS.
