@@ -357,6 +357,16 @@ def build_blackbox_range_v2_adapter(
                 })
                 continue
 
+            trace_check("RANGE_REGIME_CLASSIFICATION", regime == "RANGE",
+                "RANGE_REGIME_NOT_CONFIRMED", {
+                    "regime": regime,
+                    "diagnostic_checks": {
+                        key: value.get("status")
+                        for key, value in diagnostic.get("checks", {}).items()
+                    },
+                    "ema50_slope_atr_1h": features.get("ema50_slope_atr_1h"),
+                    "ema50_slope_atr_4h": features.get("ema50_slope_atr_4h"),
+                })
             if discovery_sink is not None and newly_evaluated:
                 observed_at = datetime.fromtimestamp(observed_epoch, tz=timezone.utc).isoformat()
                 snapshot_row = {
