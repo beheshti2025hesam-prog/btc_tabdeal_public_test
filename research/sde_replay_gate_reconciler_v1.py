@@ -384,14 +384,17 @@ def reconcile_source_events(
                event.get("trace_contract_version")) == expected_source,
               "RECONCILIATION_BRANCH_SOURCE_BINDING_MISMATCH")
         mapped = []
+        previous_controller_ordinal = -1
         controller_specs_for_branch = _branch_controller_specs(matching[0])
         for index, controller_key in enumerate(controller_keys):
             controller_rows = predicates.get(controller_key, [])
             _fail(len(controller_rows) == 1,
                   "RECONCILIATION_BRANCH_CONTROLLER_PREDICATE_REQUIRED")
             controller_row = controller_rows[0]
-            _fail(controller_row["source_event_ordinal"] < event["source_event_ordinal"],
-                  "RECONCILIATION_BRANCH_WITNESS_CHRONOLOGY_INVALID")
+            _fail(previous_controller_ordinal < controller_row["source_event_ordinal"]
+                  < event["source_event_ordinal"],
+                  "RECONCILIATION_BRANCH_CONTROLLER_ORDER_INVALID")
+            previous_controller_ordinal = controller_row["source_event_ordinal"]
             _fail(controller_results[index] == controller_row["result"],
                   "RECONCILIATION_BRANCH_CONTROLLER_RESULT_MISMATCH")
             controller_map = controller_specs_for_branch[index][1]
