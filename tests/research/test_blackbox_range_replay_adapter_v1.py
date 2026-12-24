@@ -447,5 +447,6 @@ def test_range_adapter_trace_is_opt_in_and_binds_real_engine_trace_to_occurrence
                and row["provenance"] == "STRATEGY_LOCAL_CHECK" for row in trace)
     assert any(row["schema"] == "hes_range_adapter_predicate_trace_v1"
                and row["provenance"] == "ADAPTER_EXECUTION_CHECK" for row in trace)
+    assert any(row["check_id"] == "RANGE_REGIME_CLASSIFICATION" for row in trace)
     assert traced_decisions[0]["decision_candle_id"] == str(rows15[220]["open_time"])
     assert len(traced_decisions[0]["candidate_occurrence_key"]) == 64
