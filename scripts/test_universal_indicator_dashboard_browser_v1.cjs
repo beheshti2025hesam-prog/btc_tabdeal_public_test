@@ -84,6 +84,8 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(version=>document.querySelector("#documentationTitle")?.textContent==="مستندات"&&document.querySelectorAll("#documentationIndex button").length===13&&document.querySelector("#documentationStatus")?.textContent.includes(version),expectedDocumentationVersion);
   assert.ok((await page.locator("#documentationArticle").textContent()).includes("DNA"));
   assert.equal(await page.locator("#documentationSafety").textContent(),"فقط‌خواندنی");
+  await page.locator('.section-nav a[data-page="docs"]').click();
+  await page.waitForFunction(()=>document.querySelector('[data-page="docs"]')?.hidden===false);
   await page.locator("#documentationPanel .panel-disclosure-summary").click();
   await page.waitForFunction(()=>document.querySelector("#documentationPanel .panel-disclosure")?.open===true);
   await page.locator("#documentationIndex button[data-doc-id=\"strategy\"]").click();
@@ -114,6 +116,8 @@ const server=http.createServer((req,res)=>{
   assert.ok(mobile.scrollWidth<=mobile.innerWidth+1,JSON.stringify(mobile));
   assert.ok(mobile.panelWidth<=mobile.innerWidth,JSON.stringify(mobile));
   await page.screenshot({path:path.join(root,"artifacts/universal-indicator-dashboard-mobile-rtl.png"),fullPage:true});
+  await page.locator('.section-nav a[data-page="market"]').click();
+  await page.waitForFunction(()=>document.querySelector('[data-page="market"]')?.hidden===false);
   failTechnical=true;await page.click("#technicalRefresh");
   await page.waitForFunction(()=>document.querySelector("#technicalStatus")?.textContent==="BLOCKED");
   assert.ok((await page.locator("#technicalProvenance").textContent()).includes("FAIL CLOSED"));

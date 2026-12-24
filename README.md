@@ -25,3 +25,11 @@ It collects public Tabdeal BTC_USDT futures trade data for the Data Foundation p
 
 **HES Trade Agent**  
 **Owner: Seyed Hesameddin Beheshti Shirazi**
+
+## Product delivery target — cross-platform standalone application
+
+The final HES Trade Agent product includes installable Windows, macOS and Android clients. The current Python dashboard remains the shared UI foundation; the native clients connect to one Mother Agent backend through a separately authenticated HTTPS gateway. The current tailnet-only dashboard is not the final end-user access model.
+
+The cross-platform client is under development in **apps/hes-client**. It is a Tauri 2 proof of concept, not a released application. No public gateway, production installer, APK, or deployment is claimed yet.
+
+Architecture and acceptance contract: **docs/architecture/HES_CROSS_PLATFORM_STANDALONE_APPLICATION_V1.md**.

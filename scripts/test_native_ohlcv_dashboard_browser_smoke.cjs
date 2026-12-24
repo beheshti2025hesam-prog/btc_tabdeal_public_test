@@ -2,6 +2,21 @@ const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const dashboardBaseUrl = process.env.HES_DASHBOARD_SMOKE_BASE_URL || "http://127.0.0.1:8765";
 
+function gridTrackCount(value) {
+  let depth = 0, count = 0, inTrack = false;
+  for (const char of String(value).trim()) {
+    if (char === "(") depth++;
+    else if (char === ")") depth--;
+    if (/\\s/.test(char) && depth === 0) {
+      if (inTrack) count++;
+      inTrack = false;
+    } else {
+      inTrack = true;
+    }
+  }
+  return count + (inTrack ? 1 : 0);
+}
+
 (async () => {
   const browser = await chromium.launch({ headless: true });
   try {
@@ -178,6 +193,30 @@ const dashboardBaseUrl = process.env.HES_DASHBOARD_SMOKE_BASE_URL || "http://127
       const canvas = document.querySelector("#chart canvas");
       return !!canvas && canvas.getBoundingClientRect().width > 100 && canvas.getBoundingClientRect().height > 100;
     }, null, { timeout: 15000 });
+    assert.deepEqual(await page.evaluate(() => window.HESPages?.pages), ["market", "analysis", "ai", "journal", "news", "docs", "safety"]);
+    assert.equal(await page.locator(".app-page[data-page=market] .page-title").textContent(), "Market Overview");
+    assert.equal(await page.locator(".section-nav a[data-page=market] > span").first().getAttribute("class"), "nav-icon");
+    const marketOrder = await page.locator("#marketPanel").evaluate(panel => {
+      const children = [...panel.children];
+      return {
+        title: children.findIndex(node => node.id === "marketTitle"),
+        chart: children.findIndex(node => node.classList.contains("chart-panel")),
+        toolbar: children.findIndex(node => node.classList.contains("toolbar")),
+        metrics: children.findIndex(node => node.classList.contains("metrics"))
+      };
+    });
+    assert.ok(marketOrder.title < marketOrder.chart && marketOrder.chart < marketOrder.toolbar && marketOrder.chart < marketOrder.metrics,
+      "market workspace must be title-first and chart-first");
+    for (const [pageId, visiblePanel] of [["analysis", "precisionEntryPanel"], ["ai", "motherChatPanel"], ["journal", "journalPanel"], ["news", "newsRadarPanel"], ["docs", "documentationPanel"], ["safety", "safetyPanel"]]) {
+      await page.locator('.section-nav a[data-page="' + pageId + '"]').click();
+      await page.waitForFunction(id => document.querySelector('.app-page[data-page="' + id + '"]')?.hidden === false, pageId);
+      assert.equal(await page.locator("#" + visiblePanel).evaluate(el => el.closest(".app-page").hidden), false);
+      assert.equal(await page.locator(".app-page[data-page=market]").evaluate(el => el.hidden), true);
+    }
+    await page.locator('.section-nav a[data-page="market"]').click();
+    await page.waitForFunction(() => document.querySelector('.app-page[data-page="market"]')?.hidden === false);
+    assert.ok(await page.evaluate(() => document.body.scrollHeight <= window.innerHeight + 1),
+      "the dashboard shell must not become one endless document scroll");
 
     await page.waitForFunction(
       () => document.querySelector("#v2Status")?.textContent && document.querySelector("#v2Status").textContent !== "Checking report…",
@@ -360,11 +399,11 @@ const dashboardBaseUrl = process.env.HES_DASHBOARD_SMOKE_BASE_URL || "http://127
     assert.equal(await page.locator("#newsItems .news-interpretation summary").first().textContent(), newsLocales.en.labels.title);
     await page.setViewportSize({ width: 390, height: 844 });
     const mobileNewsColumns = await page.locator("#newsItems .news-interpretation-row").first().evaluate(el =>
-      getComputedStyle(el).gridTemplateColumns.trim().split(/\s+/).length);
+      (getComputedStyle(el).gridTemplateColumns.match(/minmax\([^)]*\)|(?:\d+(?:\.\d+)?px|1fr)/g) || []).length);
     assert.equal(mobileNewsColumns, 1, "news education rows must collapse to one column on mobile");
     await page.setViewportSize({ width: 1440, height: 1000 });
     const desktopNewsColumns = await page.locator("#newsItems .news-interpretation-row").first().evaluate(el =>
-      getComputedStyle(el).gridTemplateColumns.trim().split(/\s+/).length);
+      (getComputedStyle(el).gridTemplateColumns.match(/minmax\([^)]*\)|(?:\d+(?:\.\d+)?px|1fr)/g) || []).length);
     assert.equal(desktopNewsColumns, 2, "news education rows must use the two-column desktop layout");
     assert.equal(await page.locator("#newsItems .news-interpretation-row").first().locator("strong").textContent(), newsLocales.en.labels.what);
     assert.equal((await page.locator(".chart-overlays-label").textContent()).trim(), "Chart overlays");
@@ -473,14 +512,32 @@ const dashboardBaseUrl = process.env.HES_DASHBOARD_SMOKE_BASE_URL || "http://127
     const responsiveViewports = [];
     for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 }, { width: 1440, height: 1000 }]) {
       await page.setViewportSize(viewport);
-      const minimumChartWidth = viewport.width <= 600 ? 200 : viewport.width <= 800 ? 550 : 900;
-      await page.waitForFunction((minimum) => {
-        const container = document.querySelector("#chart");
-        const canvas = document.querySelector("#chart canvas");
-        const rect = canvas?.getBoundingClientRect();
-        return !!rect && rect.width > minimum && rect.width <= container.clientWidth + 1 &&
-          document.documentElement.scrollWidth <= window.innerWidth + 1;
-      }, minimumChartWidth, { timeout: 10000 });
+      const minimumChartPlotWidth = viewport.width <= 600 ? 200 : viewport.width <= 800 ? 400 : 900;
+      try {
+        await page.waitForFunction((minimum) => {
+          const container = document.querySelector("#chart");
+          const canvas = document.querySelector("#chart canvas");
+          const rect = canvas?.getBoundingClientRect();
+          return !!rect && rect.width > minimum && rect.width <= container.clientWidth + 1 &&
+            document.documentElement.scrollWidth <= window.innerWidth + 1;
+        }, minimumChartPlotWidth, { timeout: 10000 });
+      } catch (error) {
+        const diagnostics = await page.evaluate(() => {
+          const container = document.querySelector("#chart");
+          const canvas = document.querySelector("#chart canvas");
+          const rect = canvas?.getBoundingClientRect();
+          return {
+            viewportWidth: window.innerWidth,
+            documentWidth: document.documentElement.scrollWidth,
+            bodyWidth: document.body.scrollWidth,
+            chartContainerWidth: container?.clientWidth || 0,
+            canvasWidth: rect?.width || 0,
+            appShellWidth: document.querySelector(".app-shell")?.getBoundingClientRect().width || 0,
+            pageHostWidth: document.querySelector(".page-host")?.getBoundingClientRect().width || 0
+          };
+        });
+        throw new Error("responsive chart wait failed: " + JSON.stringify(diagnostics) + "; " + error.message);
+      }
       const layout = await page.evaluate(() => {
         const container = document.querySelector("#chart");
         const canvas = document.querySelector("#chart canvas");
@@ -494,7 +551,7 @@ const dashboardBaseUrl = process.env.HES_DASHBOARD_SMOKE_BASE_URL || "http://127
           horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth + 1
         };
       });
-      assert.ok(layout.chartWidth > minimumChartWidth && layout.chartHeight > 200, "chart is not usable at viewport " + viewport.width + ": " + JSON.stringify(layout));
+      assert.ok(layout.chartWidth > minimumChartPlotWidth && layout.chartHeight > 200, "chart is not usable at viewport " + viewport.width + ": " + JSON.stringify(layout));
       assert.ok(layout.chartWidth <= layout.containerWidth + 1, "chart canvas did not resize to its container at viewport " + viewport.width + ": " + JSON.stringify(layout));
       assert.equal(layout.horizontalOverflow, false, "horizontal overflow at viewport " + viewport.width + ": " + JSON.stringify(layout));
       responsiveViewports.push(layout);
@@ -590,14 +647,32 @@ const dashboardBaseUrl = process.env.HES_DASHBOARD_SMOKE_BASE_URL || "http://127
     const oneMinuteResponsiveViewports = [];
     for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 }, { width: 1440, height: 1000 }]) {
       await page.setViewportSize(viewport);
-      const minimumChartWidth = viewport.width <= 600 ? 200 : viewport.width <= 800 ? 550 : 900;
-      await page.waitForFunction((minimum) => {
-        const container = document.querySelector("#chart");
-        const canvas = document.querySelector("#chart canvas");
-        const rect = canvas?.getBoundingClientRect();
-        return !!rect && rect.width > minimum && rect.width <= container.clientWidth + 1 &&
-          document.documentElement.scrollWidth <= window.innerWidth + 1;
-      }, minimumChartWidth, { timeout: 10000 });
+      const minimumChartPlotWidth = viewport.width <= 600 ? 200 : viewport.width <= 800 ? 400 : 900;
+      try {
+        await page.waitForFunction((minimum) => {
+          const container = document.querySelector("#chart");
+          const canvas = document.querySelector("#chart canvas");
+          const rect = canvas?.getBoundingClientRect();
+          return !!rect && rect.width > minimum && rect.width <= container.clientWidth + 1 &&
+            document.documentElement.scrollWidth <= window.innerWidth + 1;
+        }, minimumChartPlotWidth, { timeout: 10000 });
+      } catch (error) {
+        const diagnostics = await page.evaluate(() => {
+          const container = document.querySelector("#chart");
+          const canvas = document.querySelector("#chart canvas");
+          const rect = canvas?.getBoundingClientRect();
+          return {
+            viewportWidth: window.innerWidth,
+            documentWidth: document.documentElement.scrollWidth,
+            bodyWidth: document.body.scrollWidth,
+            chartContainerWidth: container?.clientWidth || 0,
+            canvasWidth: rect?.width || 0,
+            appShellWidth: document.querySelector(".app-shell")?.getBoundingClientRect().width || 0,
+            pageHostWidth: document.querySelector(".page-host")?.getBoundingClientRect().width || 0
+          };
+        });
+        throw new Error("responsive chart wait failed: " + JSON.stringify(diagnostics) + "; " + error.message);
+      }
       const layout = await page.evaluate(() => {
         const container = document.querySelector("#chart");
         const canvas = document.querySelector("#chart canvas");
@@ -611,7 +686,7 @@ const dashboardBaseUrl = process.env.HES_DASHBOARD_SMOKE_BASE_URL || "http://127
           horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth + 1
         };
       });
-      assert.ok(layout.chartWidth > minimumChartWidth && layout.chartHeight > 200, "1m chart is not usable at viewport " + viewport.width + ": " + JSON.stringify(layout));
+      assert.ok(layout.chartWidth > minimumChartPlotWidth && layout.chartHeight > 200, "1m chart is not usable at viewport " + viewport.width + ": " + JSON.stringify(layout));
       assert.ok(layout.chartWidth <= layout.containerWidth + 1, "1m chart canvas did not resize to its container at viewport " + viewport.width + ": " + JSON.stringify(layout));
       assert.equal(layout.horizontalOverflow, false, "1m chart horizontal overflow at viewport " + viewport.width + ": " + JSON.stringify(layout));
       oneMinuteResponsiveViewports.push(layout);
@@ -791,6 +866,13 @@ const dashboardBaseUrl = process.env.HES_DASHBOARD_SMOKE_BASE_URL || "http://127
     const chatToken = process.env.HES_MOTHER_CHAT_TOKEN;
     assert.ok(typeof chatToken === "string" && chatToken.length >= 32, "ephemeral browser-test chat token is missing");
     assert.equal(await page.locator("#motherChatPanel").count(), 1, "Mother Command Center panel is missing");
+    await page.locator('.section-nav a[data-page="ai"]').click();
+    await page.waitForFunction(() => {
+      const panel = document.querySelector("#motherChatPanel");
+      return panel && !panel.hidden;
+    });
+    assert.ok(await page.locator('.section-nav a[data-page="ai"]').evaluate(el => el.classList.contains("is-active")),
+      "HES AI page navigation did not activate its page");
     await page.locator("#motherChatToken").fill(chatToken);
     const loginResponsePromise = page.waitForResponse(response => {
       try { return new URL(response.url()).pathname === "/api/mother-chat/session"; } catch (_) { return false; }

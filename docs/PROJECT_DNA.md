@@ -68,3 +68,41 @@ Local full Restic same-host restore and Dropbox compact-core remote restore are 
 ## Strategy-family activation boundary
 
 Strategy families may be enabled for a dedicated PAPER_SHADOW candidate lane without being activated for live decisions. Trend-family candidates must pass the existing independent market-structure/confirmation and risk gates, the current news veto, and the closed-candle data contract. The legacy indicator-family Range variant is not admitted to Mother candidates; Range v2 remains RESEARCH_ONLY_NOT_PROMOTED until its own evidence gate passes. Shadow activation never grants decision authority, risk-gate bypass, execution, orders, or capital mutation. Live policy/ruleset activation remains a separate evidence-backed promotion decision.
+
+## Mandatory cross-platform standalone application
+
+The HES product must ship independently installable applications for Windows, macOS and Android. A browser dashboard that requires the user to join a private Tailscale network is not the final product.
+
+- Preserve the existing dashboard as the shared UI foundation; reuse its routes, charts, components and data contracts.
+- Keep one Mother Agent backend on the VPS. Native clients are presentation/access surfaces, not separate trading engines.
+- Provide a separately authenticated, versioned HTTPS API Gateway. Do not expose the current loopback dashboard service directly.
+- Tailscale remains for operator administration and maintenance only; it is not an end-user dependency.
+- Never embed VPS, SSH, Tailscale, exchange or API secrets in browser code or client binaries.
+- Keep clients read-only for trading. No order placement, policy mutation, journal writes or Risk Gate bypass.
+- Support Persian RTL and English/German/French LTR, responsive layouts, clear data freshness, NO_TRADE and Risk Gate states.
+- Offline data must be explicitly timestamped/cached and must never authorize execution.
+- Prefer one lightweight shared native shell. The first prototype uses Tauri 2; retain the choice as provisional until Windows, macOS and Android builds plus security and real-device tests pass.
+- Do not perform native build workloads on the production VPS; use isolated CI/build runners.
+
+Acceptance requires real installable Windows, macOS and Android packages, end-user access without Tailscale, a secure gateway, exact-build CI, independent review, update/rollback evidence and real-device validation. Until then the product remains NOT IMPLEMENTED / NOT ACCEPTED.
+
+Canonical architecture and current evidence: docs/architecture/HES_CROSS_PLATFORM_STANDALONE_APPLICATION_V1.md. Dashboard contract: docs/dashboard/CROSS_PLATFORM_STANDALONE_APPLICATION_V1.md.
+
+
+## Permanent signed-update and release-governance decision — 2026-12-18
+
+HES must support safe, low-friction updates after a one-time installation/migration. This is a mandatory product and architecture requirement, not an optional convenience feature.
+
+- Android: use the native package update flow. Preserve stable application ID `com.hes.tradeagent`, permanent release signing certificate, and strictly increasing `versionCode`. Download may be automatic, but ordinary Android installations may require user confirmation; never promise silent installation without managed-device privileges.
+- Windows/macOS: use the supported signed Tauri v2 updater flow, with pinned public verification key and private signing key held only in approved secret storage.
+- HES AI/server components: use controlled server-side deployment/versioning where appropriate; do not require reinstalling the Android shell for server-only changes.
+- Never publish stable builds signed with debug, temporary, or ephemeral keys. Private keys, passwords, tokens and signing files must never enter Git, logs, ordinary artifacts, or chat.
+- Stable release pipeline must build from an immutable reviewed commit; run required tests; verify package identity, signatures, monotonic versions and update metadata; emit SHA-256 checksums, provenance and an immutable release ledger.
+- Clients reject invalid signatures, wrong package identity, corrupt/incomplete downloads and downgrade attempts. Retain the last known-good release. Rollback is delivered as a forward hotfix with a higher version, not by forcing an older Android versionCode.
+- Updates must preserve user settings and valid device sessions. Defer restarts during critical operations and fail safely without damaging the installed version.
+- A one-time migration/reinstall may be required if previously installed builds use a different signing certificate. Verify the actual installed signer before promising in-place updates.
+- No stable baseline lock until permanent key custody, signed release artifacts, upgrade-from-previous-version, data/session preservation and recovery are proven on real target devices/platforms.
+- Release governance contract: `docs/release/HES_UPDATE_AND_RELEASE_GOVERNANCE_V1.md`.
+- Current state remains NOT RELEASE-READY until signing keys/secrets, production update workflows and real-device acceptance evidence are complete. This decision does not authorize deployment or live trading.
+
+Anti-rework rule: treat this decision and the release governance contract as canonical. Do not rediscover or redesign the update strategy on each release; update the same contracts and release ledger, preserve existing identities/keys, and make all changes forward-only with exact commit/test/hash evidence.

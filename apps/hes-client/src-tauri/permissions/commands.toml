@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "connect-to-server"
+description = "Allows the local HES bootstrap screen to navigate to the configured HTTPS server origin."
+commands.allow = ["connect_to_server"]
