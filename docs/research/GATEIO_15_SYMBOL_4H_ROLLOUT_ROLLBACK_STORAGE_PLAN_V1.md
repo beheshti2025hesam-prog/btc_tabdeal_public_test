@@ -3,7 +3,6 @@
 Date: 2026-12-24  
 PR: #765 — Draft / Open / Unmerged  
 Reviewed implementation HEAD: `96ddb9416cfcb9b1247b25b984128c25903fb594`  
-Current documentation HEAD at last update: `4ef97293bfdfa8dc8736c19ab4eccbee238a920c`  
 Base: `main` at `30b9dc3f6c113818b41041bf3c80446e26a0af17`
 
 ## 1. Review scope and result
