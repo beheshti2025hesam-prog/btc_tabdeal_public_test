@@ -150,9 +150,16 @@ def test_not_enough_history_fails_closed():
         label_causal_regime(data=data, decision_time=DECISION)
 
 
-def test_transition_anchor_fails_closed_even_when_lower_timeframes_are_non_directional():
-    data = _data({"15m": "RANGE", "1h": "RANGE", "4h": "TRANSITION"})
+@pytest.mark.parametrize("lower_labels", [
+    ("TRANSITION", "TRANSITION"),
+    ("RANGE", "RANGE"),
+    ("RANGE", "TRANSITION"),
+    ("TRANSITION", "RANGE"),
+])
+def test_transition_anchor_fails_closed_for_every_non_directional_lower_context(lower_labels):
+    data = _data({"15m": lower_labels[0], "1h": lower_labels[1], "4h": "TRANSITION"})
     result = label_causal_regime(data=data, decision_time=DECISION)
+    assert result["timeframe_evidence"]["4h"]["label"] == "TRANSITION"
     assert result["label"] == "UNKNOWN"
     assert result["reason_codes"] == ["4H_REGIME_TRANSITION"]
     assert result["consensus_policy"]["unknown_when_anchor_is_transition_or_unknown"] is True
