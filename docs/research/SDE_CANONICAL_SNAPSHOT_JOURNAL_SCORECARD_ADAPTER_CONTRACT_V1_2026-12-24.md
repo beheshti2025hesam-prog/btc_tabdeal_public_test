@@ -154,3 +154,21 @@ A review of the upstream replay source-to-contract mapping identifies a dependen
 6. Only after semantic admission is independently tested should the pure statistical analyzer be implemented.
 
 This means the semantic-admission validator is **not implementation-ready against live adapter output yet**. Implementing it against synthetic Journal fixtures alone would certify the test fixture rather than the research pipeline and would create rework. The next code slice is the canonical Journal writer/adapter bridge and its real-output contract tests; the frozen Journal event map remains unchanged.
+
+## 11. Range occurrence identity bridge — implemented and exact-head verified
+
+The existing occurrence-key helper and selection-manifest contract have now been reused for `blackbox_range_v2`; no second identity implementation was introduced.
+
+- The frozen Range selection policy binds 15m decision timeframe, the hypothesis's bounded `evaluation_stride_bars`, chronological ordinal scope, source candle-open identity and the strict decision-close-before-split-end rule into immutable run material/run ID.
+- The Range adapter assigns the run-scoped occurrence key and selection-manifest hash before warmup, diagnostic, motif, candidate, next-open geometry, overlap or outcome branches. Every emitted event for a selected decision row carries the same decision candle ID, ordinal, occurrence key and manifest hash, including pre-candidate `NO_TRADE`, `REJECTED` and `DATA_EXCLUDED` events and candidate/entry/resolved/censored lifecycle events.
+- The shared runner now independently reconstructs the expected selected decision rows, selection manifest hash and occurrence key. It checks full ordered coverage, contiguous ordinals, key/hash equality and collision/conflict conditions; a missing row or forged key/hash fails before immutable ledger output is written.
+- The existing SDE Wave02 occurrence identity path remains intact. Its previously wired selection policy is still 4h-only and unchanged.
+- Adversarial fixtures cover Range pre-branch identity, stride selection, runner-side recomputation, forged occurrence key, forged selection-manifest hash and missing-row rejection.
+
+**Exact code/test head:** `73f208fefad80a1e036cc7d1aab31253c5c5888c`. All four PR workflows passed on this exact head:
+- Universal Indicator Engine V1: focused tests **27 passed**; full suite **2,394 passed, 1 skipped, 113 subtests passed**.
+- Gate.io Dashboard Full Repository Regression: **2,394 passed, 1 skipped, 113 subtests passed**.
+- Native OHLCV Dashboard Single Path: PASS.
+- Native OHLCV Browser Render Smoke: PASS.
+
+**Scope boundary:** this is a source-row occurrence/provenance improvement, not the canonical multi-timeframe Snapshot bridge and not Journal v1 writer integration. It does not create per-gate `GATE_EVALUATED` rows, infer `DECISION_FINALIZED`, mint structural-opportunity IDs, resolve cross-family anchor equivalence, or certify semantic/economic outcomes. Do not feed the legacy replay event ledger directly into scorecards. The semantic-admission validator and statistical analyzer remain blocked until the actual Journal writer/adapter bridge and its real-output contract tests exist. No signal, regime, entry/exit, cost, cooldown or strategy behavior changed; no Mother/Confirmation/Risk changes; no 2025 access, scheduler, merge, deployment, Paper/Live activation or orders.
