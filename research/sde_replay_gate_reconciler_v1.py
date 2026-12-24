@@ -19,6 +19,22 @@ EVENT_TYPES = frozenset({
 PREDICATE_RESULTS = frozenset({"PASS", "FAIL"})
 CARDINALITIES = frozenset({"ONE", "MANY"})
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
+_MANIFEST_FIELDS = {
+    "schema", "adapter_id", "adapter_version", "manifest_version", "entries",
+}
+_ENTRY_FIELDS = {
+    "check_id", "check_version", "source_function", "source_version",
+    "trace_contract_version", "provenance_namespace", "cardinality",
+    "branch_id", "conditional", "flow_order", "ordinal",
+    "branch_controller", "loop_id", "loop_index_order",
+    "applicability_controller",
+}
+_EVENT_BASE_FIELDS = {
+    "event_type", "event_id", "occurrence_key", "decision_candle_id",
+    "evaluation_ordinal", "source_event_ordinal", "source_event_time_s",
+    "source_function", "source_version", "trace_contract_version",
+    "input_evidence_sha256",
+}
 
 
 class ReplayGateReconciliationError(ValueError):
@@ -87,6 +103,8 @@ def _entry_key(entry: Mapping[str, Any]) -> tuple[str, str, str, str]:
 
 
 def _validate_manifest(manifest: Mapping[str, Any]) -> dict[tuple[str, str, str, str], Mapping[str, Any]]:
+    _fail(set(manifest) == _MANIFEST_FIELDS,
+          "RECONCILIATION_MANIFEST_FIELDS_INVALID")
     _fail(manifest.get("schema") == "hes.replay_adapter_gate_manifest.v1",
           "RECONCILIATION_MANIFEST_SCHEMA_INVALID")
     _fail(isinstance(manifest.get("adapter_id"), str) and manifest["adapter_id"],
@@ -101,6 +119,16 @@ def _validate_manifest(manifest: Mapping[str, Any]) -> dict[tuple[str, str, str,
     result: dict[tuple[str, str, str, str], Mapping[str, Any]] = {}
     for ordinal, entry in enumerate(entries):
         _fail(isinstance(entry, Mapping), "RECONCILIATION_MANIFEST_ENTRY_INVALID")
+        _fail(set(entry).issubset(_ENTRY_FIELDS)
+              and {"check_id", "check_version", "source_function", "source_version",
+                   "trace_contract_version", "provenance_namespace", "cardinality",
+                   "branch_id", "conditional", "flow_order", "ordinal"}.issubset(entry),
+              "RECONCILIATION_MANIFEST_ENTRY_FIELDS_INVALID")
+        _fail(type(entry.get("conditional")) is bool
+              and entry["conditional"] is (entry.get("branch_id") != "ALWAYS"),
+              "RECONCILIATION_MANIFEST_CONDITIONAL_MISMATCH")
+        _fail(type(entry.get("flow_order")) is int,
+              "RECONCILIATION_MANIFEST_FLOW_ORDER_INVALID")
         key = _entry_key(entry)
         _fail(all(isinstance(x, str) and x for x in key),
               "RECONCILIATION_MANIFEST_IDENTITY_INVALID")
@@ -200,6 +228,37 @@ def reconcile_source_events(
         _fail(isinstance(event, Mapping), "RECONCILIATION_EVENT_INVALID")
         kind = event.get("event_type")
         _fail(kind in EVENT_TYPES, "RECONCILIATION_EVENT_TYPE_INVALID")
+        allowed_fields = {
+            "PREDICATE_EVALUATED": _EVENT_BASE_FIELDS | {
+                "provenance_namespace", "check_id", "check_version",
+                "result", "reason_code", "loop_index",
+            },
+            "BRANCH_DECIDED": _EVENT_BASE_FIELDS | {
+                "branch_id", "target_identity", "controller_identity",
+                "controller_result", "selected",
+            },
+            "LOOP_BOUNDARY": _EVENT_BASE_FIELDS | {
+                "provenance_namespace", "source_function", "check_id",
+                "check_version", "loop_id", "marker",
+                "declared_iteration_count", "iteration_indexes",
+            },
+            "APPLICABILITY_DECIDED": _EVENT_BASE_FIELDS | {
+                "provenance_namespace", "check_id", "check_version",
+                "applicable", "controller_identity", "controller_result",
+            },
+        }[kind]
+        _fail(set(event).issubset(allowed_fields)
+              and _EVENT_BASE_FIELDS.issubset(event),
+              "RECONCILIATION_EVENT_FIELDS_INVALID")
+        if kind == "LOOP_BOUNDARY":
+            _fail(
+                (event.get("marker") == "START"
+                 and "declared_iteration_count" not in event
+                 and "iteration_indexes" not in event)
+                or (event.get("marker") == "END"
+                    and {"declared_iteration_count", "iteration_indexes"}.issubset(event)),
+                "RECONCILIATION_LOOP_BOUNDARY_FIELDS_INVALID",
+            )
         ordinal, timestamp = _event_base(event, envelope, previous_ordinal, previous_time)
         previous_ordinal, previous_time = ordinal, timestamp
         _fail(event["event_id"] not in event_ids, "RECONCILIATION_EVENT_ID_DUPLICATE")
@@ -220,6 +279,12 @@ def reconcile_source_events(
         _fail((event.get("reason_code") is None) if event["result"] == "PASS"
               else bool(event.get("reason_code")),
               "RECONCILIATION_PREDICATE_REASON_INVALID")
+        if spec["cardinality"] == "MANY":
+            _fail(type(event.get("loop_index")) is int and event["loop_index"] >= 0,
+                  "RECONCILIATION_LOOP_INDEX_REQUIRED")
+        else:
+            _fail("loop_index" not in event,
+                  "RECONCILIATION_ONE_HAS_LOOP_INDEX")
         predicates.setdefault(key, []).append(event)
 
     branch_witnesses: dict[tuple[str, str, str, str], Mapping[str, Any]] = {}
@@ -290,7 +355,8 @@ def reconcile_source_events(
               and controller_rows[0]["source_event_ordinal"] < event["source_event_ordinal"],
               "RECONCILIATION_APPLICABILITY_CONTROLLER_PREDICATE_REQUIRED")
         allowed = controller.get("result_to_applicable", {})
-        _fail(allowed.get(controller_rows[0]["result"]) is False,
+        _fail(event.get("controller_result") == controller_rows[0]["result"]
+              and allowed.get(controller_rows[0]["result"]) is False,
               "RECONCILIATION_APPLICABILITY_CONTROLLER_RESULT_MISMATCH")
         _fail(_sha(event.get("input_evidence_sha256")),
               "RECONCILIATION_APPLICABILITY_EVIDENCE_INVALID")
@@ -306,6 +372,8 @@ def reconcile_source_events(
         if spec["cardinality"] == "ONE":
             _fail(len(rows) <= 1, "RECONCILIATION_ONE_DUPLICATED")
             if rows:
+                _fail(key not in applicability,
+                      "RECONCILIATION_APPLICABILITY_CONFLICTS_WITH_PREDICATE")
                 _fail(branch is None or branch["selected"] is True,
                       "RECONCILIATION_PREDICATE_ON_UNSELECTED_BRANCH")
                 if branch is not None:
@@ -323,6 +391,13 @@ def reconcile_source_events(
                       "RECONCILIATION_ONE_ABSENCE_UNPROVEN")
                 output.append(_proof_row(spec, branch, "NOT_EVALUATED", "branch_witness_ref"))
         else:
+            if key in applicability:
+                _fail(not rows and key not in loop_boundaries
+                      and (branch is None or branch["selected"] is True),
+                      "RECONCILIATION_APPLICABILITY_CONFLICTS_WITH_LOOP")
+                witness = applicability[key]
+                output.append(_proof_row(spec, witness, "NOT_APPLICABLE", "applicability_witness_ref"))
+                continue
             if branch is not None and branch["selected"] is False:
                 _fail(not rows, "RECONCILIATION_LOOP_ROWS_ON_UNSELECTED_BRANCH")
                 _fail(key not in loop_boundaries,
