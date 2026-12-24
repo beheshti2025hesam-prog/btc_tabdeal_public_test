@@ -107,7 +107,7 @@ def test_split_purge_rejects_overlap():
 
 def test_replay_logs_no_trade_and_is_idempotent(tmp_path):
     rows, manifest = _manifest(tmp_path, _rows())
-    hypothesis = _hyp()
+    hypothesis = _hyp("blackbox_indicator_v1")
     splits = [ChronologicalSplit("dev", rows[0]["open_time"], rows[-1]["open_time"] + 900, "DEVELOPMENT", 0)]
 
     adapter_calls = []
@@ -119,14 +119,14 @@ def test_replay_logs_no_trade_and_is_idempotent(tmp_path):
             {"event_type": "REJECTED", "event_time": selected[2]["open_time"], "reason_code": "COST_STRESS_FAIL"},
         ]
 
-    adapters = {"blackbox_range_v2": adapter}
+    adapters = {"blackbox_indicator_v1": adapter}
     first = run_historical_replay(
         frozen_hypothesis=hypothesis, rows=rows, manifest=manifest,
         splits=splits, adapters=adapters, output_dir=tmp_path / "runs",
     )
     second = run_historical_replay(
         frozen_hypothesis=hypothesis, rows=rows, manifest=manifest,
-        splits=splits, adapters={"blackbox_range_v2": lambda *_: pytest.fail("adapter must not rerun for verified immutable output")},
+        splits=splits, adapters={"blackbox_indicator_v1": lambda *_: pytest.fail("adapter must not rerun for verified immutable output")},
         output_dir=tmp_path / "runs",
     )
     assert first["event_counts"] == {"CANDIDATE": 1, "NO_TRADE": 1, "REJECTED": 1}
@@ -143,7 +143,7 @@ def test_replay_logs_no_trade_and_is_idempotent(tmp_path):
     with pytest.raises(ValueError, match="REPLAY_LEDGER_EVENT_HASH_MISMATCH"):
         run_historical_replay(
             frozen_hypothesis=hypothesis, rows=rows, manifest=manifest,
-            splits=splits, adapters={"blackbox_range_v2": lambda *_: pytest.fail("corrupt ledger must fail closed")},
+            splits=splits, adapters={"blackbox_indicator_v1": lambda *_: pytest.fail("corrupt ledger must fail closed")},
             output_dir=tmp_path / "runs",
         )
 
@@ -152,9 +152,9 @@ def test_replay_rejects_authority_escalation(tmp_path):
     rows, manifest = _manifest(tmp_path, _rows())
     with pytest.raises(ValueError, match="REPLAY_AUTHORITY_ESCALATION"):
         run_historical_replay(
-            frozen_hypothesis=_hyp(), rows=rows, manifest=manifest,
+            frozen_hypothesis=_hyp("blackbox_indicator_v1"), rows=rows, manifest=manifest,
             splits=[ChronologicalSplit("dev", rows[0]["open_time"], rows[-1]["open_time"] + 900, "DEVELOPMENT", 0)],
-            adapters={"blackbox_range_v2": lambda *_: [{
+            adapters={"blackbox_indicator_v1": lambda *_: [{
                 "event_type": "CANDIDATE", "event_time": rows[0]["open_time"], "execution_enabled": True,
             }]}, output_dir=tmp_path / "runs",
         )
@@ -164,14 +164,14 @@ def test_mixed_dataset_authorization_keeps_development_and_exploratory_splits_di
     rows, manifest = _manifest(
         tmp_path, _rows(), access_class="MIXED_DEVELOPMENT_EXPLORATORY",
     )
-    hypothesis = _hyp()
+    hypothesis = _hyp("blackbox_indicator_v1")
     splits = [
         ChronologicalSplit("dev", rows[0]["open_time"], rows[4]["open_time"], "DEVELOPMENT", 0),
         ChronologicalSplit("explore", rows[4]["open_time"], rows[-1]["open_time"] + 900, "EXPLORATORY", 0),
     ]
     result = run_historical_replay(
         frozen_hypothesis=hypothesis, rows=rows, manifest=manifest, splits=splits,
-        adapters={"blackbox_range_v2": lambda *_: []}, output_dir=tmp_path / "mixed-runs",
+        adapters={"blackbox_indicator_v1": lambda *_: []}, output_dir=tmp_path / "mixed-runs",
     )
     assert result["event_count"] == 0
     assert result["evidence_class"] == "HISTORICAL_RESEARCH_SIMULATION"
@@ -182,8 +182,8 @@ def test_development_manifest_cannot_be_relabelled_as_exploratory(tmp_path):
     split = ChronologicalSplit("explore", rows[0]["open_time"], rows[-1]["open_time"] + 900, "EXPLORATORY", 0)
     with pytest.raises(ValueError, match="REPLAY_SPLIT_ROLE_EXCEEDS_DATASET_AUTHORIZATION"):
         run_historical_replay(
-            frozen_hypothesis=_hyp(), rows=rows, manifest=manifest, splits=[split],
-            adapters={"blackbox_range_v2": lambda *_: []}, output_dir=tmp_path / "invalid-role",
+            frozen_hypothesis=_hyp("blackbox_indicator_v1"), rows=rows, manifest=manifest, splits=[split],
+            adapters={"blackbox_indicator_v1": lambda *_: []}, output_dir=tmp_path / "invalid-role",
         )
 
 
@@ -203,8 +203,8 @@ def test_runner_accepts_resolved_exit_close_equal_to_split_end(tmp_path):
         ]
 
     result = run_historical_replay(
-        frozen_hypothesis=_hyp(), rows=rows, manifest=manifest,
-        splits=[split], adapters={"blackbox_range_v2": adapter},
+        frozen_hypothesis=_hyp("blackbox_indicator_v1"), rows=rows, manifest=manifest,
+        splits=[split], adapters={"blackbox_indicator_v1": adapter},
         output_dir=tmp_path / "option-a-accepted",
     )
     ledger = tmp_path / "option-a-accepted" / f"{result['run_id']}.events.jsonl"
@@ -228,20 +228,20 @@ def test_runner_rejects_resolved_exit_close_after_split_end(tmp_path):
 
     with pytest.raises(ValueError, match="REPLAY_RESOLVED_EXIT_CLOSE_OUTSIDE_SPLIT"):
         run_historical_replay(
-            frozen_hypothesis=_hyp(), rows=rows, manifest=manifest,
-            splits=[split], adapters={"blackbox_range_v2": adapter},
+            frozen_hypothesis=_hyp("blackbox_indicator_v1"), rows=rows, manifest=manifest,
+            splits=[split], adapters={"blackbox_indicator_v1": adapter},
             output_dir=tmp_path / "option-a-reject-after-end",
         )
 
 def test_replay_report_binds_dataset_identity_to_immutable_run_id(tmp_path):
     rows, manifest = _manifest(tmp_path, _rows())
-    hypothesis = _hyp()
+    hypothesis = _hyp("blackbox_indicator_v1")
     split = ChronologicalSplit(
         "dev", rows[0]["open_time"], rows[-1]["open_time"] + 900, "DEVELOPMENT", 0
     )
     report = run_historical_replay(
         frozen_hypothesis=hypothesis, rows=rows, manifest=manifest,
-        splits=[split], adapters={"blackbox_range_v2": lambda *_: []},
+        splits=[split], adapters={"blackbox_indicator_v1": lambda *_: []},
         output_dir=tmp_path / "dataset-identity-runs",
     )
     identity = {
@@ -264,7 +264,7 @@ def test_replay_report_binds_dataset_identity_to_immutable_run_id(tmp_path):
             "role": split.role,
             "purge_seconds": split.purge_seconds,
         }],
-        "adapter_id": "blackbox_range_v2",
+        "adapter_id": "blackbox_indicator_v1",
         "split_exit_close_policy": report["split_exit_close_policy"],
         "evaluation_selection_policy": report["evaluation_selection_policy"],
     }
