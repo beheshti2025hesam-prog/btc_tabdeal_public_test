@@ -224,3 +224,13 @@ def test_delete_unknown_when_verified_graph_omits_target_object():
     result = evaluate_delete(**kwargs)
     assert result["decision"] == "UNKNOWN"
     assert "OBJECT_NOT_IN_DEPENDENCY_CLOSURE" in result["unknowns"]
+
+def test_operation_state_machine_rejects_blank_evidence_references():
+    blank = transition_operation(
+        "PROPOSED", "PREFLIGHT_PASSED", evidence_refs=[""]
+    )
+    whitespace = transition_operation(
+        "PROPOSED", "PREFLIGHT_PASSED", evidence_refs=["   "]
+    )
+    assert blank == {"allowed": False, "reason": "EVIDENCE_REQUIRED"}
+    assert whitespace == {"allowed": False, "reason": "EVIDENCE_REQUIRED"}
