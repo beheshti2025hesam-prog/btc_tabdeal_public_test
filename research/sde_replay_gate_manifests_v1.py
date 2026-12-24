@@ -168,6 +168,8 @@ def validate_predicate_trace(trace: Sequence[Mapping[str, Any]], *,
         raise GateManifestTraceError("GATE_MANIFEST_SCHEMA_INVALID")
     if not isinstance(trace, Sequence) or isinstance(trace, (str, bytes)):
         raise GateManifestTraceError("PREDICATE_TRACE_NOT_SEQUENCE")
+    if not trace:
+        raise GateManifestTraceError("PREDICATE_TRACE_EMPTY")
     entries = manifest.get("entries")
     if not isinstance(entries, list) or not entries:
         raise GateManifestTraceError("GATE_MANIFEST_ENTRIES_REQUIRED")
@@ -221,8 +223,8 @@ def validate_predicate_trace(trace: Sequence[Mapping[str, Any]], *,
             raise GateManifestTraceError("PREDICATE_TRACE_FLOW_ORDER_REGRESSION")
         last_flow_order = spec["flow_order"]
     for indices in seen_many.values():
-        if indices != sorted(set(indices)):
-            raise GateManifestTraceError("PREDICATE_TRACE_LOOP_INDEX_NOT_STRICT")
+        if len(indices) != len(set(indices)):
+            raise GateManifestTraceError("PREDICATE_TRACE_LOOP_INDEX_NOT_UNIQUE")
     return {
         "valid": True,
         "manifest_version": manifest["manifest_version"],
