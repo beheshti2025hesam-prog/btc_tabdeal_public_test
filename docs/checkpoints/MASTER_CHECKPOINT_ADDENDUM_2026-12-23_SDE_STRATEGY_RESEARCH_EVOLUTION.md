@@ -311,3 +311,18 @@ Updated contract document: `docs/research/SDE_REPLAY_GATE_RECONCILIATION_CONTRAC
 No duplicate trace collector was added. No strategy decision, return value, Journal, Mother, Confirmation, Risk Gate, or runtime behavior was changed. Shared Writer remains blocked; Scorecard and Semantic Admission remain OFF. PR #750 remains Draft/Open/Unmerged. No merge, deployment, worker/scheduler activation, production Journal append, 2025 dataset access, Paper/Live activation, orders, capital mutation, or Mother/Confirmation/Risk changes occurred.
 
 The contract-document-only follow-up commit is `2d9541a608adfe298f328bf1303b6440da30d478`; it does not change the verified code/test head.
+
+
+## Wave02 evaluator predicate-trace path connection — 2026-12-24
+
+Added a minimal, opt-in connection from the actual Wave02 evaluator `main()` call path to its existing predicate trace hooks:
+
+- Added `evaluate_hypothesis_signal` and `evaluate_hypothesis_candidate` dispatch helpers; `main()` now uses them and passes one shared per-occurrence sink through signal and candidate evaluation.
+- Added CLI opt-in `--predicate-trace`. Default remains off (`trace_out=None`), so ordinary evaluator behavior and report size are unchanged. When enabled, predicate rows are attached to the corresponding decision event and the report header records trace-enabled/schema metadata.
+- Added focused tests proving helper dispatch and trace-on/trace-off return parity for Range and compression early exits plus candidate construction. This does not run the evaluator or access the historical dataset.
+
+**Test evidence:** commit `2466cd6bfee8a079e65465a76bfb83e56871500c` passed all four PR workflows, including full repository regression **2,443 passed, 1 skipped, 113 subtests passed**. A follow-up metadata-only source commit `eb535dbcf9ed63066fc4de06755647f9aac53920` and documentation commits followed; exact latest-head CI must be checked before declaring this slice closed.
+
+**Important boundary:** this connects only the legacy predicate trace rows. It does not yet emit reconciler source events, branch witnesses for the ordered regime cascade, source direction-selector evidence, or exact loop START/END boundaries and indexes. It is not yet source-to-reconciler or Journal v2 integration. Do not infer branch or loop proof from final labels/candidates or legacy row order.
+
+Next priority: add source-event envelope and actual branch/loop evidence at the source points, keeping it opt-in and behavior-preserving; then build real-output reconciliation fixtures. Range still needs the same source-event instrumentation. Journal v2 cardinality/proof integration remains blocked. Shared Writer remains blocked; Scorecard and Semantic Admission remain OFF. PR #750 stays Draft/Open/Unmerged. No replay, historical data read, persistent Journal append, deployment, worker/scheduler activation, Paper/Live, orders, capital mutation, or Mother/Confirmation/Risk changes occurred.
