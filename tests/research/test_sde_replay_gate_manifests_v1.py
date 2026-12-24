@@ -46,6 +46,8 @@ def test_frozen_manifests_have_unique_source_scoped_gate_identities():
         assert len(keys) == len(set(keys))
         assert all(e["check_version"] and e["source_version"] for e in entries)
         assert all(e["trace_contract_version"] and e["branch_id"] for e in entries)
+        assert [e["ordinal"] for e in entries] == list(range(len(entries)))
+        assert all(e["conditional"] is (e["branch_id"] != "ALWAYS") for e in entries)
         assert all(e["cardinality"] in {"ONE", "MANY"} for e in entries)
 
 
