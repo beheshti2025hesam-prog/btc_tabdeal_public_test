@@ -135,3 +135,28 @@ Only after all six pass may the single shared Range/Wave02 Writer be considered.
 ## 8. Operational locks
 
 PR remains Draft/Open/Unmerged. No merge, deployment, VPS mutation, scheduler/worker activation, production Journal append, 2025 dataset access, Paper/Live activation, orders, capital mutation, or Mother/Confirmation/Risk changes.
+
+
+## 6.2 Exact-source wiring audit — 2026-12-24
+
+The current branch source was re-read at PR HEAD `1b8c1cecb113481a68d4d492f1e1ba030c5b1222`. This audit is source inspection only; no strategy replay, historical data read, or runtime activation was performed.
+
+### Range path
+
+- `blackbox_range_v2` already creates an optional `predicate_trace` when `trace_enabled` is true and passes that sink into the existing `evaluate_range_strategy(..., trace_out=...)` and `diagnose_range_candidate(..., trace_out=...)` calls.
+- The current engine and diagnostic traces are predicate rows, not the reconciler's source-event envelope. They do not yet emit `BRANCH_DECIDED`, `LOOP_BOUNDARY`, or explicit applicability events with occurrence identity, source-event ordinal, and source-event references.
+- The engine's `UNAMBIGUOUS_SWEEP_RECLAIM` remains an XOR predicate. It does not distinguish LONG from SHORT; no branch witness may be inferred from its PASS result.
+- The diagnostic's repeated boundary scans need source-emitted loop START/END and exact iteration indexes. Existing per-check trace order is not a substitute for loop boundary proof.
+
+### Wave02 path
+
+- `research/sde_wave02_evaluator_v2.py` has optional `trace_out` parameters on `compression_signal`, `range_signal`, and `candidate_for`, and a predicate-only `trace_predicate` helper.
+- The current `main()` evaluation call sites invoke those functions without `trace_out`. Therefore the existing Wave02 trace hooks are not connected to the evaluator's actual run path.
+- Even when directly supplied a sink, the legacy Wave02 rows use fields such as `evaluation_order`, `evaluated_at`, `decision_index`, and `evaluation_index`; they do not satisfy the reconciler event envelope and do not emit ordered classifier-cascade witnesses or loop boundary events.
+- The Range signal loop over reference windows and the compression loop need exact emitted boundaries/indexes. Candidate LONG/SHORT geometry needs a source selector witness tied to the actual signal direction.
+
+### Integration decision
+
+Do not add an adapter shim that fabricates the missing source events from legacy predicate rows or final regime/candidate values. The next code slice must instrument the actual source branch points and loop boundaries in optional trace mode, thread the sink through the Wave02 evaluator's real call graph, and prove trace-on/off return-value parity with real fixtures. Only then should production manifest controller/loop metadata be frozen and Journal v2 cardinality integration begin.
+
+This finding narrows the next implementation task and prevents duplicate trace collectors or a false claim of end-to-end reconciliation. The shared Writer remains blocked; Scorecard and Semantic Admission remain OFF.
