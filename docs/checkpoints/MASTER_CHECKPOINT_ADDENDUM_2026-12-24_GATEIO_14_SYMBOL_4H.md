@@ -16,7 +16,7 @@ activation, or order execution.
 - Branch: research/gateio-14symbol-4h-collector-v1-20261224.
 - Reviewed implementation HEAD: 96ddb9416cfcb9b1247b25b984128c25903fb594.
 - Documentation plan commit: 13e5b7564e7df5f8e76f0e836bca84430eb4c06d.
-- Current PR head after documentation commit: 13e5b7564e7df5f8e76f0e836bca84430eb4c06d.
+- Storage blocker documentation commit: c9042114eaa2414d68afa7a23e69d57aaa026f8b.
 - Base: main at 30b9dc3f6c113818b41041bf3c80446e26a0af17.
 - One existing collector process and one WebSocket connection; no parallel
   Collector or new service.
@@ -43,9 +43,10 @@ activation, or order execution.
 - Focused collector/reader/native/integration tests: 65 passed.
 - Full repository regression: 2,055 passed; 113 subtests passed.
 - Python compilation and git diff --check: passed.
-- PR head workflow query: 32 completed successful runs at reviewed implementation
-  HEAD 96ddb9416cfcb9b1247b25b984128c25903fb594. Documentation-only commits
-  followed; rerun CI on the final PR head before merge.
+- 32 PR workflows passed on implementation HEAD
+  96ddb9416cfcb9b1247b25b984128c25903fb594. After docs-only commits, all 32
+  workflows were triggered again on the final docs head; they were queued or
+  in progress at the last query. Final-head CI must complete before merge.
 
 ## Independent review and operational findings
 
@@ -56,26 +57,32 @@ activation, or order execution.
   segment rotation, a hard dataset storage budget, and symbol-correlated
   WebSocket acknowledgement validation are implemented and tested.
 - LIVE_WINDOW_CANDLES=5000 bounds reader memory, not on-disk retention.
-- The daily smart-storage timer currently audits the 5 GB target and cleans
-  narrowly scoped caches; it does not seal the Gate.io candle files.
-- Full details and quantitative sizing are recorded in
+- The daily smart-storage timer audits the 5 GB target and cleans narrowly
+  scoped caches; it does not seal the Gate.io candle files.
+- Full deployment/rollback and retention details are recorded in
   docs/research/GATEIO_15_SYMBOL_4H_ROLLOUT_ROLLBACK_STORAGE_PLAN_V1.md.
-- Checkpoint HEAD discrepancy from the earlier aaa8c803... value is corrected.
 
-## Read-only VPS baseline (2026-12-24)
+## Read-only VPS and storage baseline (2026-12-24)
 
 - hes-global-market-data-gateio-4h.service remains active with its original
   BTC-only configuration; no HES_GLOBAL_CANDLES_SYMBOLS setting is present.
 - The active unit keeps HES_GLOBAL_CANDLES_INTERVAL=4h and the exact existing
   BTC output path. Its ReadWritePaths already includes data/forward.
 - Existing BTC 4h ledger: 292,156 bytes / 865 rows. No non-BTC 4h ledger exists.
-- Root filesystem: 80% used, 16,442,232,832 bytes available.
-- Broad du traversal of /opt/hes-trade-agent reported about 20.94 GB but
-  encountered permission-denied subdirectories; this is not accepted as an
-  authoritative complete-HES-footprint measurement. Official storage report
-  directory was not readable to the SentinelX agent identity during this audit.
+- Official daily storage report at 2026-12-24T03:45:36.701206Z reports complete
+  local HES footprint 52,195,356,672 bytes (52.195 GB), which is
+  47,195,356,672 bytes over the strict 5,000,000,000-byte target.
+  Storage Guard status: BLOCKED.
+- Official report root filesystem: 84,423,864,320 bytes total,
+  67,501,502,464 bytes used, 16,922,361,856 bytes free (20.04% free).
+- The broad unprivileged du result (~20.94 GB) was incomplete due permission
+  errors and is superseded by the official storage report.
+- Report recovery status FULL_ARCHIVE_RESTORE_VERIFIED is explicitly based on
+  local full restore and Dropbox core restore in isolated same-host drills.
+  Replacement-host recovery remains NOT_PROVEN. This does not authorize
+  historical deletion or retention pruning.
 - Existing hes-smart-storage-maintenance.timer is reused; no duplicate timer
-  was created.
+  was created. Its current script does not rotate market candle files.
 
 ## Safety and unchanged systems
 
@@ -93,14 +100,18 @@ activation, or order execution.
    validation, automatic segment sealing, and a hard fail-closed dataset cap.
 2. Rerun focused tests and full CI on the final PR head; obtain independent
    human review before any merge.
-3. Reconcile the official complete-HES footprint against the strict <5 GB
-   target and verify backup/recovery prerequisites; no historical deletion
-   while replacement-host/offsite restore is unverified.
-4. Only after separate explicit deployment approval, use the normal immutable
-   release process to activate the 15-symbol configuration on the existing
-   4h service, preserving BTC's exact output and all other service contracts.
-5. Run a supervised forward soak with per-symbol freshness, gaps, reconnects,
+3. Resolve the 47.195 GB HES-wide overage through separately reviewed,
+   evidence-preserving lifecycle work. Deployment is blocked until a fresh
+   official report shows the complete local HES footprint strictly below
+   5,000,000,000 unique allocated bytes with headroom.
+4. Verify replacement-host recovery independently before any historical
+   deletion or age-based retention.
+5. Only after separate explicit deployment approval and the storage/recovery
+   gates pass, use the normal immutable release process to activate the
+   15-symbol configuration on the existing 4h service, preserving BTC's exact
+   output and all other service contracts.
+6. Run a supervised forward soak with per-symbol freshness, gaps, reconnects,
    storage growth and immutable provenance checks.
-6. Only after sufficient forward evidence and independently measured costs,
+7. Only after sufficient forward evidence and independently measured costs,
    resume DST-01 validation. No parameter tuning, symbol cherry-picking or
    promotion is authorized by this collector approval.
