@@ -108,9 +108,6 @@ def _branch(manifest, selected=False, ordinal=1, controller_result=None):
     return _event(
         "BRANCH_DECIDED", "branch-target", ordinal,
         branch_id="TAKE_TARGET",
-        target_identity={k: target[k] for k in (
-            "provenance_namespace", "source_function", "check_id", "check_version"
-        )},
         controller_identity={k: controller[k] for k in (
             "provenance_namespace", "source_function", "check_id", "check_version"
         )},
