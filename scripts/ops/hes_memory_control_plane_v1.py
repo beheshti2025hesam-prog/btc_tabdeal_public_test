@@ -152,7 +152,11 @@ def transition_operation(
         return {"allowed": False, "reason": "UNKNOWN_STATE"}
     if next_state not in _ALLOWED_TRANSITIONS.get(current_state, set()):
         return {"allowed": False, "reason": "ILLEGAL_TRANSITION"}
-    if next_state in {"PREFLIGHT_PASSED", "STAGED", "VERIFIED"} and not evidence_refs:
+    if next_state in {"PREFLIGHT_PASSED", "STAGED", "VERIFIED"} and (
+        not isinstance(evidence_refs, list)
+        or not evidence_refs
+        or any(not isinstance(ref, str) or not ref.strip() for ref in evidence_refs)
+    ):
         return {"allowed": False, "reason": "EVIDENCE_REQUIRED"}
     if next_state == "COMMITTED" and not approval_ref:
         return {"allowed": False, "reason": "HUMAN_APPROVAL_REQUIRED"}
