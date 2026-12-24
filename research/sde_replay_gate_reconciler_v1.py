@@ -298,6 +298,10 @@ def reconcile_source_events(
                       "RECONCILIATION_ONE_ABSENCE_UNPROVEN")
                 output.append(_proof_row(spec, branch, "NOT_EVALUATED", "branch_witness_ref"))
         else:
+            if branch is not None and branch["selected"] is False:
+                _fail(not rows, "RECONCILIATION_LOOP_ROWS_ON_UNSELECTED_BRANCH")
+                output.append(_proof_row(spec, branch, "NOT_EVALUATED", "branch_witness_ref"))
+                continue
             pair = loop_boundaries.get(spec["check_id"], {})
             _fail(set(pair) == {"START", "END"},
                   "RECONCILIATION_MANY_LOOP_BOUNDARY_INCOMPLETE")
@@ -331,8 +335,6 @@ def reconcile_source_events(
                     output.append(_journal_row(spec, event,
                                                "PASS" if event["result"] == "PASS" else "FAIL"))
             else:
-                _fail(branch is None or branch["selected"] is True,
-                      "RECONCILIATION_ZERO_LOOP_ON_UNSELECTED_BRANCH")
                 output.append(_proof_row(spec, end, "NOT_EVALUATED", "loop_boundary_ref"))
     return {
         "valid": True,
