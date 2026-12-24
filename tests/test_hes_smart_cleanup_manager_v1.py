@@ -625,3 +625,151 @@ def test_parent_of_registered_child_worktree_remains_blocked():
     assert row["registered_worktree_related"] is True
     assert row["dependency_status"] == "BLOCKED_REFERENCED"
     assert row["decision"] == "KEEP"
+
+
+def _compact_core_test_mocks(archive: bytes, *, sidecar_name: str = "hes-recovery-core-latest.tar.zst.gpg",
+                             sidecar_hash: str | None = None, list_returncode: int = 0,
+                             stream_returncode: int = 0, quota_free: int = 600_000_000):
+    import hashlib
+    import io
+    import json
+    from unittest.mock import patch
+    from scripts.ops import hes_smart_cleanup_manager_v1 as manager
+
+    digest = sidecar_hash or hashlib.sha256(archive).hexdigest()
+    manifest_text = (
+        "HES encrypted offsite core backup\n"
+        "Created UTC: 20261123T172815Z\n"
+        "Active release: opt/hes-trade-agent/releases/active\n"
+        "Rollback release: opt/hes-trade-agent/releases/rollback\n"
+        "Required evidence store: /srv/hes-evidence\n"
+        "Evidence regular-file bytes archived: 496859238\n"
+    )
+
+    def fake_run(command, **kwargs):
+        if command[1] == "lsjson":
+            return manager.subprocess.CompletedProcess(command, list_returncode,
+                stdout=json.dumps([{"Name": "hes-recovery-core-latest.tar.zst.gpg",
+                                    "Size": len(archive), "IsDir": False}]),
+                stderr="inventory failed" if list_returncode else "")
+        if command[1] == "cat" and command[2].endswith(".sha256"):
+            return manager.subprocess.CompletedProcess(command, 0,
+                stdout=f"{digest}  {sidecar_name}\n", stderr="")
+        if command[1] == "cat" and command[2].endswith(".manifest.txt"):
+            return manager.subprocess.CompletedProcess(command, 0, stdout=manifest_text, stderr="")
+        if command[1] == "about":
+            return manager.subprocess.CompletedProcess(command, 0,
+                stdout=json.dumps({"total": 2_000_000_000, "used": 1_400_000_000,
+                                   "free": quota_free}), stderr="")
+        raise AssertionError(f"unexpected command: {command}")
+
+    class FakeProcess:
+        def __init__(self, command, **kwargs):
+            self.stdout = io.BytesIO(archive)
+        def wait(self, timeout=None):
+            return stream_returncode
+        def kill(self):
+            pass
+
+    return patch.object(manager.subprocess, "run", side_effect=fake_run), \
+           patch.object(manager.subprocess, "Popen", side_effect=FakeProcess), manager
+
+
+def test_compact_core_backup_adapter_stream_verifies_current_archive_without_claiming_restore():
+    import hashlib
+    archive = b"encrypted compact core fixture"
+    run_patch, popen_patch, manager = _compact_core_test_mocks(archive)
+    with run_patch, popen_patch:
+        result = manager._compact_core_backup_status()
+
+    assert result["backup_backend"] == "compact_core_gpg_zstd"
+    assert result["backup_backend_status"] == "REMOTE_ARCHIVE_HASH_VERIFIED"
+    assert result["remote_hash_check"] == "PASS"
+    assert result["offsite_latest_sidecar_verified"] is True
+    assert result["offsite_latest"]["sha256"] == hashlib.sha256(archive).hexdigest()
+    assert result["offsite_latest"]["streamed_size_bytes"] == len(archive)
+    assert result["compact_core_manifest"]["created_utc"] == "20261123T172815Z"
+    assert result["compact_core_manifest"]["claims_evidence_store_coverage"] is True
+    assert result["offsite_evidence_store_covered"] is False
+    assert result["local_latest_sidecar_verified"] is False
+    assert result["compact_core_restore_status"] == "NOT_PROVEN"
+    assert result["replacement_host_restore_status"] == "NOT_PROVEN"
+    assert result["cleanup_authorized"] is False
+    assert result["prune_authorized"] is False
+
+
+def test_compact_core_backup_adapter_fails_closed_on_hash_mismatch():
+    archive = b"encrypted compact core fixture"
+    run_patch, popen_patch, manager = _compact_core_test_mocks(
+        archive, sidecar_hash="0" * 64
+    )
+    with run_patch, popen_patch:
+        result = manager._compact_core_backup_status()
+
+    assert result["backup_backend_status"] == "REMOTE_ARCHIVE_HASH_MISMATCH"
+    assert result["remote_hash_check"] == "FAIL"
+    assert result["offsite_latest_sidecar_verified"] is False
+    assert result["cleanup_authorized"] is False
+    assert result["prune_authorized"] is False
+
+
+def test_compact_core_backup_adapter_rejects_wrong_sidecar_filename_before_streaming():
+    archive = b"encrypted compact core fixture"
+    run_patch, popen_patch, manager = _compact_core_test_mocks(
+        archive, sidecar_name="different-archive.tar.zst.gpg"
+    )
+    with run_patch, popen_patch as stream:
+        result = manager._compact_core_backup_status()
+
+    assert result["backup_backend_status"] == "SIDECAR_FORMAT_INVALID"
+    assert result["remote_hash_check"] == "NOT_RUN"
+    assert stream.call_count == 0
+    assert result["cleanup_authorized"] is False
+
+
+def test_compact_core_backup_adapter_does_not_fall_back_to_restic_on_remote_inventory_error():
+    import json
+    from unittest.mock import patch
+    from scripts.ops import hes_smart_cleanup_manager_v1 as manager
+
+    def failed_inventory(command, **kwargs):
+        return manager.subprocess.CompletedProcess(command, 1, stdout="", stderr="remote unavailable")
+
+    with patch.object(manager.subprocess, "run", side_effect=failed_inventory):
+        result = manager._compact_core_backup_status()
+
+    assert result is not None
+    assert result["backup_backend"] == "compact_core_gpg_zstd"
+    assert result["backup_backend_status"] == "REMOTE_INVENTORY_FAILED"
+    assert result["cleanup_authorized"] is False
+    assert result["prune_authorized"] is False
+
+
+def test_compact_core_backup_adapter_returns_none_only_when_remote_object_is_absent():
+    import json
+    from unittest.mock import patch
+    from scripts.ops import hes_smart_cleanup_manager_v1 as manager
+
+    def empty_inventory(command, **kwargs):
+        return manager.subprocess.CompletedProcess(command, 0, stdout="[]", stderr="")
+
+    with patch.object(manager.subprocess, "run", side_effect=empty_inventory):
+        result = manager._compact_core_backup_status()
+
+    assert result is None
+
+
+def test_compact_core_backup_adapter_does_not_pass_backup_gate_from_manifest_claims():
+    archive = b"encrypted compact core fixture"
+    run_patch, popen_patch, manager = _compact_core_test_mocks(archive)
+    with run_patch, popen_patch:
+        backup = manager._compact_core_backup_status()
+
+    report = manager.build_manager_report(
+        _audit([]),
+        proc_refs=[], proc_errors=0, unit_refs=[], unit_errors=0,
+        backup_status=backup, active_targets=[], pointer_errors=[],
+        scheduled_refs=[], scheduled_errors=0,
+    )
+    assert report["recovery_gate"]["backup_integrity_gate"] == "INCOMPLETE"
+    assert report["recovery_gate"]["cleanup_authorization"] is False

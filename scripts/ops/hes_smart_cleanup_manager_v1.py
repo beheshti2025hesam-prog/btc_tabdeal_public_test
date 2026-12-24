@@ -772,8 +772,211 @@ def _restic_backup_status() -> dict[str, Any]:
     return result
 
 
+
+def _compact_core_backup_status() -> dict[str, Any] | None:
+    """Inspect the current encrypted compact-core object without treating it as a Restic mirror.
+
+    A present-but-unreadable compact-core object is reported as a failed compact
+    backend; it must never silently fall through to the legacy Restic mirror path.
+    This function is strictly read-only and never authorizes cleanup or pruning.
+    """
+    remote = "hesdropbox:HES Trade Agent Backups/hes-recovery-core-latest.tar.zst.gpg"
+    expected_name = "hes-recovery-core-latest.tar.zst.gpg"
+    reserve_bytes = 500_000_000
+    result: dict[str, Any] = {
+        "backup_backend": "compact_core_gpg_zstd",
+        "backup_backend_status": "NOT_VERIFIED",
+        "local_latest": None,
+        "local_latest_sidecar_verified": False,
+        "local_evidence_store_covered": False,
+        "offsite_latest": None,
+        "offsite_latest_sidecar_verified": False,
+        "offsite_evidence_store_covered": False,
+        "dropbox_quota": None,
+        "dropbox_quota_status": "NOT_RUN",
+        "dropbox_remote_latest": None,
+        "remote_size_status": "NOT_RUN",
+        "dropbox_quota_guard": "INCOMPLETE",
+        "remote_hash_check": "NOT_RUN",
+        "full_restore_status": "NOT_PROVEN",
+        "latest_full_restore_matches": False,
+        "replacement_host_restore_status": "NOT_PROVEN",
+        "compact_core_restore_status": "NOT_PROVEN",
+        "cleanup_authorized": False,
+        "prune_authorized": False,
+    }
+
+    def run(command: list[str], *, timeout: int = 45) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(command, capture_output=True, text=True, timeout=timeout, check=False)
+
+    try:
+        listed = run(["rclone", "lsjson", remote], timeout=45)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        result["backup_backend_status"] = "REMOTE_INVENTORY_UNAVAILABLE"
+        result["remote_inventory_detail"] = type(exc).__name__
+        return result
+    if listed.returncode != 0:
+        result["backup_backend_status"] = "REMOTE_INVENTORY_FAILED"
+        result["remote_inventory_detail"] = listed.stderr.strip()[-300:]
+        return result
+    try:
+        entries = json.loads(listed.stdout)
+    except (TypeError, ValueError):
+        result["backup_backend_status"] = "REMOTE_INVENTORY_UNPARSEABLE"
+        return result
+    if not isinstance(entries, list):
+        result["backup_backend_status"] = "REMOTE_INVENTORY_INVALID"
+        return result
+    if not entries:
+        return None
+    if len(entries) != 1 or not isinstance(entries[0], dict):
+        result["backup_backend_status"] = "REMOTE_OBJECT_AMBIGUOUS"
+        return result
+    entry = entries[0]
+    name = entry.get("Name") or entry.get("Path")
+    try:
+        remote_size = int(entry.get("Size", -1))
+    except (TypeError, ValueError):
+        remote_size = -1
+    if name != expected_name or entry.get("IsDir") is True or remote_size <= 0:
+        result["backup_backend_status"] = "REMOTE_OBJECT_METADATA_INVALID"
+        return result
+
+    result["offsite_latest"] = {"path": remote, "size_bytes": remote_size, "file_count": 1}
+    result["dropbox_remote_latest"] = {"size_bytes": remote_size, "file_count": 1}
+    result["remote_size_status"] = "PASS"
+
+    try:
+        sidecar = run(["rclone", "cat", remote + ".sha256"], timeout=30)
+        manifest = run(["rclone", "cat", remote + ".manifest.txt"], timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        result["backup_backend_status"] = "SIDECAR_OR_MANIFEST_UNAVAILABLE"
+        result["metadata_detail"] = type(exc).__name__
+        return result
+    if sidecar.returncode != 0:
+        result["backup_backend_status"] = "SIDECAR_UNAVAILABLE"
+        result["metadata_detail"] = sidecar.stderr.strip()[-300:]
+        return result
+    sidecar_parts = sidecar.stdout.strip().split()
+    if len(sidecar_parts) != 2 or sidecar_parts[1] != expected_name:
+        result["backup_backend_status"] = "SIDECAR_FORMAT_INVALID"
+        return result
+    expected_hash = sidecar_parts[0].lower()
+    if len(expected_hash) != 64 or any(ch not in "0123456789abcdef" for ch in expected_hash):
+        result["backup_backend_status"] = "SIDECAR_HASH_INVALID"
+        return result
+    if manifest.returncode != 0 or len(manifest.stdout.encode("utf-8")) > 128 * 1024:
+        result["backup_backend_status"] = "MANIFEST_UNAVAILABLE_OR_OVERSIZED"
+        return result
+
+    result["compact_core_manifest"] = {
+        "status": "READ_ONLY_METADATA_PARSED",
+        "created_utc": None,
+        "active_release": None,
+        "rollback_release": None,
+        "evidence_regular_file_bytes_archived": None,
+        "claims_evidence_store_coverage": "Required evidence store: /srv/hes-evidence" in manifest.stdout,
+        "manifest_sha256_sidecar": expected_hash,
+    }
+    for line in manifest.stdout.splitlines():
+        key, sep, value = line.partition(":")
+        if not sep:
+            continue
+        key = key.strip()
+        value = value.strip()
+        if key == "Created UTC":
+            result["compact_core_manifest"]["created_utc"] = value
+        elif key == "Active release":
+            result["compact_core_manifest"]["active_release"] = value
+        elif key == "Rollback release":
+            result["compact_core_manifest"]["rollback_release"] = value
+        elif key == "Evidence regular-file bytes archived":
+            try:
+                result["compact_core_manifest"]["evidence_regular_file_bytes_archived"] = int(value)
+            except ValueError:
+                result["compact_core_manifest"]["evidence_regular_file_bytes_archived"] = None
+
+    # Stream the encrypted archive to SHA-256; never buffer a 300+ MiB object in RAM.
+    process: subprocess.Popen[bytes] | None = None
+    digest = __import__("hashlib").sha256()
+    streamed_bytes = 0
+    try:
+        process = subprocess.Popen(
+            ["rclone", "cat", remote],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+        )
+        if process.stdout is None:
+            raise OSError("rclone stdout pipe unavailable")
+        while True:
+            block = process.stdout.read(1024 * 1024)
+            if not block:
+                break
+            digest.update(block)
+            streamed_bytes += len(block)
+        process.stdout.close()
+        return_code = process.wait(timeout=300)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        if process is not None:
+            process.kill()
+            process.wait()
+        result["backup_backend_status"] = "REMOTE_ARCHIVE_STREAM_FAILED"
+        result["remote_hash_detail"] = type(exc).__name__
+        return result
+
+    actual_hash = digest.hexdigest()
+    result["offsite_latest"].update({
+        "streamed_size_bytes": streamed_bytes,
+        "sha256": actual_hash,
+        "manifest_created_utc": result["compact_core_manifest"]["created_utc"],
+    })
+    hash_matches = return_code == 0 and streamed_bytes == remote_size and actual_hash == expected_hash
+    result["remote_hash_check"] = "PASS" if hash_matches else "FAIL"
+    result["offsite_latest_sidecar_verified"] = hash_matches
+    result["backup_backend_status"] = "REMOTE_ARCHIVE_HASH_VERIFIED" if hash_matches else "REMOTE_ARCHIVE_HASH_MISMATCH"
+    result["remote_hash_detail"] = {
+        "expected_sha256": expected_hash,
+        "actual_sha256": actual_hash,
+        "expected_bytes": remote_size,
+        "streamed_bytes": streamed_bytes,
+        "rclone_returncode": return_code,
+    }
+
+    try:
+        quota = run(["rclone", "about", "hesdropbox:", "--json"], timeout=45)
+        if quota.returncode == 0:
+            q = json.loads(quota.stdout)
+            total, used, free = (int(q.get(k, 0)) for k in ("total", "used", "free"))
+            result["dropbox_quota"] = {
+                "total_bytes": total,
+                "used_bytes": used,
+                "free_bytes": free,
+                "used_percent": round(100 * used / total, 2) if total else None,
+            }
+            result["dropbox_quota_status"] = "PASS"
+            result["dropbox_quota_guard"] = (
+                "PASS" if free >= reserve_bytes else "BLOCKED_BELOW_RESERVE"
+            )
+        else:
+            result["dropbox_quota_status"] = "FAIL"
+    except (OSError, subprocess.TimeoutExpired, ValueError, TypeError):
+        result["dropbox_quota_status"] = "UNAVAILABLE_OR_UNPARSEABLE"
+
+    # Manifest claims are descriptive only. Exact-archive restore, current evidence
+    # coverage and replacement-host recovery must be independently re-proven.
+    result["offsite_evidence_store_covered"] = False
+    result["full_restore_status"] = "NOT_PROVEN"
+    result["compact_core_restore_status"] = "NOT_PROVEN"
+    result["replacement_host_restore_status"] = "NOT_PROVEN"
+    result["cleanup_authorized"] = False
+    result["prune_authorized"] = False
+    return result
+
 def _backup_status() -> dict[str, Any]:
-    """Prefer the production Restic repository; retain legacy read-only fallback."""
+    """Prefer the current compact-core remote; never mislabel it as a Restic mirror."""
+    compact_core = _compact_core_backup_status()
+    if compact_core is not None:
+        return compact_core
     if Path("/var/backups/hes-trade-agent/restic-production-v1/repo").is_dir():
         return _restic_backup_status()
 
