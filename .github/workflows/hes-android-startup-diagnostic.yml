@@ -79,6 +79,13 @@ jobs:
           echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME"
           avdmanager list avd
           test -s "$ANDROID_AVD_HOME/hes-diagnostic.ini"
+          if [[ -e /dev/kvm ]]; then
+            sudo chmod 666 /dev/kvm
+            ls -l /dev/kvm
+          else
+            echo "::error::This runner does not expose /dev/kvm; x86_64 Android emulation cannot start."
+            exit 1
+          fi
           nohup "$ANDROID_HOME/emulator/emulator" -avd hes-diagnostic -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
           if ! timeout --foreground 180s adb wait-for-device; then
             echo "::error::Android emulator did not expose an adb device within 180 seconds."
