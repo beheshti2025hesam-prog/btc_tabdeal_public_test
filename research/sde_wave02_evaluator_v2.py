@@ -126,7 +126,7 @@ def value_area(rows,t):
   else: right+=1; included+=bins[right]
  return {"val":lo+left*width,"vah":lo+(right+1)*width,"poc":lo+(poc+.5)*width,
          "profile_low":lo,"profile_high":hi,"poc_bin":poc,"value_area_volume_fraction":included/total}
-def compression_signal(rows,t,regime,atr,trace_out=None,control_trace_out=None):
+def compression_signal(rows,t,regime,atr,expected_regime,trace_out=None,control_trace_out=None):
  if trace_out is not None and not isinstance(trace_out,list): raise TypeError("SDE_TRACE_SINK_MUST_BE_LIST")
  stamp=ts(rows[t])+TF
  def check(cid,passed,reason,evidence,ix=None):
@@ -331,7 +331,8 @@ def main():
    for t in range(si,ei):
     label=labels[t].label
     predicate_trace=[] if args.predicate_trace else None
-    sig,reason=evaluate_hypothesis_signal(hid,rows,t,label,atr,trace_out=predicate_trace)
+    control_trace=[] if args.predicate_trace else None
+    sig,reason=evaluate_hypothesis_signal(hid,rows,t,label,atr,trace_out=predicate_trace,control_trace_out=control_trace)
     decision_slice=digest(json.dumps(rows[max(0,t-63):t+1],sort_keys=True,separators=(",",":"),allow_nan=False).encode())
     base={"schema":"hes.sde_wave02_event.v2","event_type":"NO_TRADE","hypothesis_id":hid,
      "split":split,"signal_candle_open_time":ts(rows[t]),"signal_time":ts(rows[t])+TF,
@@ -340,16 +341,22 @@ def main():
      "data_manifest_sha256":MANIFEST_SHA,"regime_policy_sha256":POLICY_SHA,
      "candle_slice_sha256":decision_slice,**AUTH}
     if sig is None:
-     if predicate_trace is not None: base["predicate_trace"]=predicate_trace
+     if predicate_trace is not None:
+      base["predicate_trace"]=predicate_trace
+      base["control_flow_trace"]=control_trace
      funnel[reason]+=1; decision_events.append({**base,"reason":reason}); continue
     candidate,rej=evaluate_hypothesis_candidate(hid,sig,t,rows,ei,trace_out=predicate_trace)
     if candidate is None:
-     if predicate_trace is not None: base["predicate_trace"]=predicate_trace
+     if predicate_trace is not None:
+      base["predicate_trace"]=predicate_trace
+      base["control_flow_trace"]=control_trace
      funnel[rej]+=1; decision_events.append({**base,"event_type":"REJECTED","status":"REJECTED","reason":rej,"signal_details":sig}); continue
     candidate["split"]=split; candidate["decision_candle_slice_sha256"]=decision_slice
     funnel["SIGNAL"]+=1; funnel["CANDIDATES"]+=1
     cand.append(candidate)
-    if predicate_trace is not None: base["predicate_trace"]=predicate_trace
+    if predicate_trace is not None:
+     base["predicate_trace"]=predicate_trace
+     base["control_flow_trace"]=control_trace
     decision_events.append({**base,"event_type":"SIGNAL","status":"SIGNAL","reason":None,
      "candidate_event_id":candidate["candidate_event_id"],"candidate_record":candidate,
      "signal_details":sig,"candle_slice_sha256":decision_slice,"entry_timestamp":candidate["entry_timestamp"],
