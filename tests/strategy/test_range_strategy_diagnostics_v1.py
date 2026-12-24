@@ -212,3 +212,22 @@ def test_diagnostics_detects_first_failure_parity_drift():
 
     assert result["status"] == "INCONSISTENT"
     assert result["reason_codes"] == ["ENGINE_DIAGNOSTIC_PARITY_MISMATCH"]
+
+
+def test_diagnostic_predicate_trace_is_observational_and_manifest_bound():
+    from research.sde_replay_gate_manifests_v1 import (
+        RANGE_V2_GATE_MANIFEST, validate_predicate_trace,
+    )
+
+    bars, candidate, _ = _fixture()
+    plain = diagnose_range_candidate(candidate, bars)
+    trace = []
+    traced = diagnose_range_candidate(candidate, bars, trace_out=trace)
+    assert traced == plain
+    assert trace
+    assert [row["evaluation_order"] for row in trace] == list(range(len(trace)))
+    assert all(row["schema"] == "hes_range_diagnostic_predicate_trace_v1" for row in trace)
+    assert all(row["provenance"] == "ADAPTER_EXECUTION_CHECK" for row in trace)
+    assert all(row["source_function"] == "diagnose_range_candidate" for row in trace)
+    assert trace[-1]["check_id"] == "DIAG_ENGINE_FIRST_FAILURE_PARITY"
+    assert validate_predicate_trace(trace, manifest=RANGE_V2_GATE_MANIFEST)["valid"] is True
