@@ -46,3 +46,27 @@ evidence digests must remain bound to the exact source occurrence.
 
 No strategy behavior, Mother, Confirmation, News, Risk Gate, costs, execution,
 datasets, VPS, or production state is changed. No merge or deployment is authorized.
+
+
+## Integration correction — reuse the existing source reconciler
+
+The repository already contains `research/sde_replay_gate_reconciler_v1.py`, a
+pure fail-closed source-event reconciler. It already handles source-bound branch
+witnesses, applicability witnesses, `ONE`/ `MANY` cardinality, exact loop
+START/END boundaries, zero-iteration proof, and source event ordering. Its hostile
+contract tests are in
+`tests/research/test_sde_replay_gate_reconciler_v1.py`.
+
+Therefore the next task is **not** to create another branch/absence reconciler.
+Reuse this existing implementation and close the integration gap: freeze the
+required controller/loop metadata in the Range and Wave02 manifests, instrument
+actual source branch points, map its lossless output rows into Journal v2, and
+prove the mapping with real-output fixtures. The Journal validator extension
+must consume the reconciler's existing field names:
+`source_evaluation_ordinal`, `source_loop_index`, and
+`input_evidence_sha256`. Proof-backed `MANY` absence rows carry no loop index
+and must remain a single proof row; they must never be treated as an executed
+loop iteration.
+
+This correction is specifically intended to prevent duplicate implementation and
+keep the already-tested reconciler as the single source-to-Journal authority.

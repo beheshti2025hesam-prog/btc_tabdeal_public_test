@@ -236,6 +236,11 @@ def validate_journal_v2(records: Sequence[Mapping[str, Any]], *,
                   "JOURNAL_V2_GATE_ROW_NAMESPACE_INVALID")
             _fail(isinstance(payload.get("source_trace_ref"), str)
                   and payload["source_trace_ref"], "JOURNAL_V2_GATE_TRACE_REF_REQUIRED")
+            _fail(_is_int(payload.get("source_evaluation_ordinal"))
+                  and payload["source_evaluation_ordinal"] >= 0,
+                  "JOURNAL_V2_GATE_SOURCE_ORDINAL_REQUIRED")
+            _fail(_valid_sha(payload.get("input_evidence_sha256")),
+                  "JOURNAL_V2_GATE_EVIDENCE_DIGEST_INVALID")
             _fail(payload.get("status") in GATE_STATUSES,
                   "JOURNAL_V2_GATE_STATUS_INVALID")
             status = payload["status"]
@@ -323,14 +328,25 @@ def validate_journal_v2(records: Sequence[Mapping[str, Any]], *,
             else:
                 _fail(cardinality == "MANY",
                       "JOURNAL_V2_GATE_CARDINALITY_INVALID")
-                indices = [p.get("source_evaluation_index") for p in occurrences]
-                _fail(all(_is_int(ix) and ix >= 0 for ix in indices),
-                      "JOURNAL_V2_GATE_LOOP_INDEX_REQUIRED")
-                _fail(len(indices) == len(set(indices)),
-                      "JOURNAL_V2_GATE_LOOP_INDEX_NOT_UNIQUE")
-                ordered = sorted(indices, reverse=spec["loop_index_order"] == "DESCENDING")
-                _fail(indices == ordered,
-                      "JOURNAL_V2_GATE_LOOP_INDEX_ORDER_MISMATCH")
+                proof_rows = [p for p in occurrences
+                              if p["status"] in {"NOT_EVALUATED", "NOT_APPLICABLE"}]
+                if proof_rows:
+                    _fail(len(occurrences) == 1 and len(proof_rows) == 1
+                          and "source_loop_index" not in proof_rows[0],
+                          "JOURNAL_V2_GATE_LOOP_PROOF_CARDINALITY_INVALID")
+                else:
+                    indices = [p.get("source_loop_index") for p in occurrences]
+                    _fail(all(_is_int(ix) and ix >= 0 for ix in indices),
+                          "JOURNAL_V2_GATE_LOOP_INDEX_REQUIRED")
+                    _fail(len(indices) == len(set(indices)),
+                          "JOURNAL_V2_GATE_LOOP_INDEX_NOT_UNIQUE")
+                    ordered = sorted(indices, reverse=spec["loop_index_order"] == "DESCENDING")
+                    _fail(indices == ordered,
+                          "JOURNAL_V2_GATE_LOOP_INDEX_ORDER_MISMATCH")
+                    source_ordinals = [p["source_evaluation_ordinal"] for p in occurrences]
+                    _fail(source_ordinals == sorted(source_ordinals)
+                          and len(source_ordinals) == len(set(source_ordinals)),
+                          "JOURNAL_V2_GATE_LOOP_SOURCE_ORDER_INVALID")
             for payload in occurrences:
                 _fail(payload.get("check_id") == spec["check_id"],
                       "JOURNAL_V2_GATE_ORDER_OR_ID_MISMATCH")

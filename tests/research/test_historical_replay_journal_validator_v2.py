@@ -113,6 +113,8 @@ def _fixture():
                 "check_version": gate["check_version"], "ordinal": gate["ordinal"],
                 "provenance_namespace": gate["provenance_namespace"],
                 "status": status, "source_trace_ref": f"trace:{key}:{gate['check_id']}",
+                "source_evaluation_ordinal": gate["ordinal"] + 1,
+                "input_evidence_sha256": "c" * 64,
                 "source_event_time_s": event_s,
             }
             if status == "NOT_EVALUATED":
@@ -314,9 +316,11 @@ def _many_fixture():
         row = next(r for r in records if r["record_type"] == "GATE_EVALUATED"
                    and r["payload"]["occurrence_key"] == key
                    and r["payload"]["ordinal"] == 1)
-        row["payload"]["source_evaluation_index"] = 1
+        row["payload"]["source_loop_index"] = 1
+        row["payload"]["source_evaluation_ordinal"] = 2
         duplicate = copy.deepcopy(row)
-        duplicate["payload"]["source_evaluation_index"] = 0
+        duplicate["payload"]["source_loop_index"] = 0
+        duplicate["payload"]["source_evaluation_ordinal"] = 3
         insert_at = records.index(row) + 1
         records.insert(insert_at, duplicate)
     records[-1]["payload"]["gate_record_count"] = 6
@@ -336,7 +340,7 @@ def test_v2_rejects_duplicate_many_source_evaluation_index():
     rows = [r for r in records if r["record_type"] == "GATE_EVALUATED"
             and r["payload"]["occurrence_key"] == key
             and r["payload"]["ordinal"] == 1]
-    rows[1]["payload"]["source_evaluation_index"] = 1
+    rows[1]["payload"]["source_loop_index"] = 1
     _assert_rejected(records, manifest, "GATE_LOOP_INDEX_NOT_UNIQUE")
 
 
@@ -346,6 +350,6 @@ def test_v2_rejects_many_source_evaluations_out_of_declared_order():
     rows = [r for r in records if r["record_type"] == "GATE_EVALUATED"
             and r["payload"]["occurrence_key"] == key
             and r["payload"]["ordinal"] == 1]
-    rows[0]["payload"]["source_evaluation_index"] = 0
-    rows[1]["payload"]["source_evaluation_index"] = 1
+    rows[0]["payload"]["source_loop_index"] = 0
+    rows[1]["payload"]["source_loop_index"] = 1
     _assert_rejected(records, manifest, "GATE_LOOP_INDEX_ORDER_MISMATCH")
