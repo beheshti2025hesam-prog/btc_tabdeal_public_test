@@ -80,3 +80,56 @@ Therefore, no scorecard may interpret structural `valid=true` as proof that a tr
 This semantic-admission layer is a prerequisite, not a feature to infer inside the statistical analyzer. Keep the analyzer pure: it consumes only admitted immutable observations and computes the frozen metrics in Section 4. Until this layer exists and is tested, scorecards remain blocked; diagnostic gross/assumed-cost summaries must be separately labelled and cannot satisfy acceptance.
 
 **Implementation order correction:** (1) freeze the Journal event-to-disposition and semantic-admission contract; (2) implement and adversarially test that admission validator; (3) implement the pure statistical analyzer; (4) connect the canonical Snapshot identity and family adapters. Do not shortcut these dependencies by treating the existing structural validator as a semantic or economic validator.
+
+## 9. Frozen Journal event-to-disposition map v1
+
+This section freezes the *structural lifecycle interpretation* of the existing `hes.replay_journal.v1` record vocabulary. It does not certify source-specific gate meaning, anchor validity, or economic outcome semantics. A record's presence or a disposition string is never sufficient by itself to admit a scored observation.
+
+### 9.1 Run-level records
+
+| Record type | Frozen meaning | Score treatment |
+|---|---|---|
+| `RUN_STARTED` | Opens one immutable run and binds the declared gate manifest and run identity. | Run metadata only; never a trade. |
+| `RUN_COMPLETED` | Closes the run and reconciles candidate, entry, gate, terminal and integrity-root counts. | Run metadata only; never a trade. |
+
+### 9.2 Candidate lifecycle records
+
+| Record type / disposition | Frozen meaning | Score treatment |
+|---|---|---|
+| `CANDIDATE_OBSERVED` | Exactly one observed occurrence for a candidate event ID. | Denominator/coverage metadata only; not a trade or win. |
+| `IDENTITY_UNRESOLVED` | Candidate market-structure/opportunity identity could not be resolved under the recorded identity state. | Candidate is not score-admissible; retain as an explicit exclusion. |
+| `GATE_EVALUATED` | One ordered gate observation bound to the run's declared gate manifest. | Evidence/coverage only. PASS is not semantic approval until the gate-specific verifier and evidence contract pass. FAIL/VETO/NOT_EVALUATED/ERROR never become a trade outcome. |
+| `DECISION_FINALIZED: NO_TRADE` | Mother/adapter finalized no entry for this occurrence. | No trade; retain reason and coverage. |
+| `DECISION_FINALIZED: REJECTED` | Candidate was rejected before entry. | No trade; retain reason and coverage. |
+| `DECISION_FINALIZED: ENTRY_NOT_ELIGIBLE` | Candidate did not qualify for entry under the recorded lifecycle. | No trade; retain reason and coverage. A pre-entry `CENSORED` terminal may close this state, but it is never scored. |
+| `DECISION_FINALIZED: ENTRY_AUTHORIZED` | Lifecycle authorization to schedule/record an entry; not proof that the entry was actually filled or semantically safe. | Not scored until exactly one subsequent `ENTRY_SCHEDULED`, exactly one `ENTRY_RECORDED`, and exactly one valid terminal record are linked to the same candidate and pass all semantic checks. |
+| `DECISION_FINALIZED: ERROR` | Decision processing ended in error. | Excluded; never scored. |
+| `ENTRY_SCHEDULED` | One planned entry event after `ENTRY_AUTHORIZED`. | Lifecycle evidence only; not proof of fill. |
+| `ENTRY_RECORDED` | One recorded entry after the scheduled entry. | Entry evidence only; still not a resolved outcome. |
+| `COOLDOWN_STARTED` / `COOLDOWN_BLOCKED` / `COOLDOWN_RELEASED` | Cooldown state transitions or diagnostics. | Coverage/diagnostic only; never an entry, exit, or independent trade. |
+| `EXIT_RESOLVED` | Terminal resolution of an authorized and recorded entry. | The only potentially score-bearing terminal type. Admission still requires semantic linkage, identity, provenance, chronology, split and cost gates. |
+| `CENSORED` | Outcome could not be resolved within the admissible observation boundary. | Excluded from resolved-outcome denominator; retain pre-entry/post-entry censor reason and counts. |
+| `CLOSED_NO_ENTRY` | Candidate lifecycle ended without an entry. | No trade; retain coverage and reason. |
+| `ERROR` | Candidate lifecycle ended in error, before or after entry. | Excluded from resolved-outcome denominator; retain phase and reason. |
+
+### 9.3 Cardinality and order invariants
+
+For each candidate occurrence, the existing structural validator requires exactly one `CANDIDATE_OBSERVED`, exactly one `DECISION_FINALIZED`, and exactly one terminal record. For `ENTRY_AUTHORIZED`, it requires exactly one `ENTRY_SCHEDULED` and exactly one `ENTRY_RECORDED`, ordered strictly between decision and terminal. Every other disposition forbids scheduled/recorded entry. Gate rows must exactly match the frozen run gate manifest in order and version. These are structural invariants; the semantic-admission implementation must independently re-check the subset it relies on and must not silently repair, deduplicate, or reinterpret a broken chain.
+
+### 9.4 Admission boundary and required evidence
+
+A candidate can enter a resolved-outcome scorecard only when all of the following are independently verified from immutable source records and versioned manifests:
+
+1. The exact Journal bytes, run manifest and structural validation result match their canonical hashes; structural validator scope is exactly `STRUCTURAL_JOURNAL_ONLY` and the validator identity/version is allowlisted.
+2. The candidate has one unique run-scoped occurrence identity and one-to-one candidate → scheduled entry → recorded entry → `EXIT_RESOLVED` linkage. Duplicate, missing, ambiguous or cross-candidate links block the run/partition; they are not discarded as if harmless.
+3. Candidate identity is `RESOLVED`; required market-structure and structural-opportunity anchors are present and validated by the versioned anchor resolver. A non-empty string or caller-provided identity flag is not proof of anchor equivalence.
+4. Family ID/version, regime label/policy version, hypothesis ID/version, variant ID, multiple-testing family, dataset ID/hash, split ID/role, decision candle/time and canonical Snapshot ID/window digests are bound to the exact candidate by validated adapter provenance. Missing or conflicting partition identity blocks that partition; it must not be inferred from filenames, caller labels or neighboring records.
+5. Every gate used by the adapter has a versioned semantic verifier. Gate `PASS` without verifier-approved evidence is not admissible. A gate `VETO`, `FAIL`, `NOT_EVALUATED` or `ERROR` cannot be overridden by downstream scorecard code.
+6. The outcome is within the frozen split and has valid event/close chronology; the adapter's same-bar conflict, stop/target, holding-period and outcome rules are independently identified and versioned. Structural Journal validation alone does not certify these source-specific rules.
+7. Verified-net admission additionally requires the independent target-market cost verifier and an observation-linked evidence identity for fee schedule, matched-fill slippage and applicable realized funding. A caller boolean such as `costs_verified` is never accepted as evidence.
+
+If any item is missing, unresolved or unverifiable, emit an exclusion/block reason and preserve the original event in coverage. Do not silently downgrade an invalid resolved candidate into a valid NO_TRADE, and do not silently drop it from coverage. Gross/assumed-cost diagnostics may be generated only in a separate non-acceptance report with their unverified status explicit.
+
+### 9.5 Deliberately unsupported by this mapping
+
+This map does not define or certify: source-specific gate evidence semantics; structural-opportunity anchor equivalence; raw OHLCV/source timestamp correctness; adapter-specific exit price/fill assumptions; target-market fees/slippage/funding; or family/regime identity when the adapter has not emitted the required provenance. Those require independent, versioned validators and tests. The current structural Journal fixture containing `IDENTITY_UNRESOLVED` is valid as a structural fixture but is explicitly not a score-admissible trade.
