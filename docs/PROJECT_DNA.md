@@ -112,3 +112,35 @@ The structural validator and pure occurrence-key helper are covered by 28 passin
 - Not wired into adapters or runner; no strategy/runtime behavior changed. Exact-manifest repeatability only; no claim of stability across changed data/splits/policies. PR #739 remains Draft/Open/Unmerged; no deployment, activation, orders, or Paper/Live. 2025 remains sealed.
 
 - Follow-up boundary hardening: `validate_split_decision_rows_v1` now validates selected decision-candle open times before ordinal assignment. Decision candle close must be strictly before the exclusive split end; duplicate/non-increasing timestamps, invalid timestamp types and cadence misalignment fail closed. Fixtures explicitly cover Range 15m and SDE 4h rows whose close equals the split end. Still not wired into adapters; no runtime/strategy changes.
+
+
+## SDE autonomous strategy discovery and evolution — 2026-12-23
+
+SDE must have automatic and manual strategy intake, a shared immutable hypothesis registry/queue, deterministic historical replay, controlled versioned optimization, and two-way research-only Blackbox feedback. Every discovery must be replayed or remain visibly `DISCOVERED_UNTESTED`; no idea may disappear between discovery and validation.
+
+The optimizer must not maximize raw win rate alone. The long-term >90% goal requires observed net win rate >90% and Wilson 95% lower bound >90% on untouched independent validation, positive net expectancy, net PF >1, adequate sample support, controlled drawdown/tail risk, regime/period robustness, verified target-venue costs, and multiple-testing correction. Every variant consumes the frozen test budget and gets immutable parent/child lineage.
+
+Reuse existing SDE registry, novelty/multiple-testing, Blackbox discovery/learning cycle, Range snapshots, SDE bridge, shared replay runner and Journal writer. Do not duplicate the backtester, memory ledger, queue or scheduler. Historical research and FAMILY_RESEARCH remain distinct from Paper/OOS performance and training eligibility. Wave02 2025 remains sealed/unread/unauthorized; 2024 remains exploratory/already inspected. No Mother, Confirmation, Risk Gate, Paper/Live, execution or order authority may be changed by this research system. See `docs/research/SDE_AUTONOMOUS_STRATEGY_DISCOVERY_AND_EVOLUTION_V1_2026-12-23.md`.
+
+
+## Regime-specialist strategy family objective — 2026-12-24
+
+The owner wants a coordinated strategy family that independently achieves >90% **net** win rate in each trade-eligible regime (BULL, BEAR, RANGE), not just a pooled result. Per regime: at least 100 deduplicated independent resolved events, 90 days of untouched prospective evidence, observed net WR >90%, Wilson 95% lower bound >90%, positive net expectancy, net PF >1, bounded drawdown/tail risk, period robustness and verified target-venue costs. TRANSITION/HIGH_VOL/UNKNOWN is a defensive NO_TRADE state until a distinct specialist passes the same gate. Mother remains the only arbiter; Confirmation, News veto and Risk Gate remain mandatory.
+
+The 2026-12-24 read-only audit found shared replay has no distinct Trend Breakout or Combined-with-Indicator adapter, no full per-regime scorecard, and inconsistent regime identity between the 55-bar 4h SDE labeler and 15m Mother router. Indicator Trend Confirmation and Momentum have 939 identical candidate timestamps; Combined-with-Indicator lacks historical News provenance; target Tabdeal Futures costs remain unverified. Existing families are not accepted. See `docs/research/REGIME_SPECIALIST_STRATEGY_FAMILY_90_PERCENT_ACCEPTANCE_CONTRACT_V1_2026-12-24.md` and `docs/research/REGIME_STRATEGY_FAMILY_SOURCE_TO_CONTRACT_GAP_AUDIT_V1_2026-12-24.md`. Next: regime parity, adapter completeness, and Journal-backed per-regime scorecard. No threshold tuning, 2025 access, authority change, deployment or trading activation.
+
+
+## Autonomous strategy research cycle — operationalization priority — 2026-12-24
+
+The required end state is a closed-loop, recoverable research controller: discover/receive → normalize → provenance/license/adapter validation → novelty and multiple-testing reservation → immutable preregistration → durable bounded queue → canonical historical replay → validated append-only Journal → read-only per-regime scorecard → bounded development-only child-version evolution → research-only Blackbox feedback → reconciliation and safe recovery. Every idea is either advanced or visibly blocked with a stable reason; no silent backlog.
+
+Reuse existing components only: PR #750 intake/queue/optimizer, #739 replay, #740 Journal, #723 causal regime candidate, #735 Mother boundary and #737/#750 Blackbox bridge. Never add duplicate queue/backtester/Journal/scheduler. Full contract: `docs/research/SDE_AUTONOMOUS_CYCLE_OPERATIONAL_ORCHESTRATION_CONTRACT_V1_2026-12-24.md`.
+
+Autonomy is limited to research. No automatic Mother/Confirmation/News/Risk mutation, prospective data collection activation, service/timer activation, merge/deployment, Paper/Live activation, orders or capital actions. Storage, provenance, cost, resource, backup and recovery violations pause research jobs without deleting evidence.
+
+PR #723 currently has a regime-policy/code inconsistency for a 4h TRANSITION anchor. It is now a hard parity blocker; preserve old label hashes and resolve through a versioned contract and same-snapshot tests before any family × regime scorecard is treated as canonical.
+
+
+### Regime-policy follow-up — 2026-12-24
+
+PR #723 v1.3.0 at head `2ebb0a54aad89de841153af2141f0bfe291266bd` now fails closed when the 4h anchor is TRANSITION/UNKNOWN. This fixes the policy/code contradiction; exact-head CI, a new v1.3.0 sanity report and Wave02/Mother same-snapshot parity remain required. Do not reuse the old v1.2.0 report as v1.3.0 evidence.
