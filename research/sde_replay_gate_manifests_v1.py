@@ -26,6 +26,7 @@ def _entry(check_id: str, source_function: str, source_version: str,
         "provenance_namespace": provenance_namespace,
         "cardinality": cardinality,
         "branch_id": branch_id,
+        "conditional": branch_id != "ALWAYS",
         "flow_order": flow_order,
     }
 
@@ -102,6 +103,8 @@ RANGE_V2_GATE_MANIFEST = {
     ],
 }
 RANGE_V2_GATE_MANIFEST["entries"].sort(key=lambda row: row["flow_order"])
+for _ordinal, _row in enumerate(RANGE_V2_GATE_MANIFEST["entries"]):
+    _row["ordinal"] = _ordinal
 
 _WAVE_REGIME = "CausalRegimeLabelerV2.label"
 _WAVE_REGIME_VERSION = "SDE-REGIME-02-v2"
@@ -169,8 +172,10 @@ WAVE02_V2_GATE_MANIFEST = {
     "adapter_id": "sde_wave02_v2",
     "adapter_version": _WAVE_ADAPTER_VERSION,
     "manifest_version": "SDE-WAVE02-GATE-MANIFEST-v1",
-    "entries": _WAVE_ENTRIES,
+    "entries": sorted(_WAVE_ENTRIES, key=lambda row: row["flow_order"]),
 }
+for _ordinal, _row in enumerate(WAVE02_V2_GATE_MANIFEST["entries"]):
+    _row["ordinal"] = _ordinal
 
 
 class GateManifestTraceError(ValueError):
@@ -198,6 +203,11 @@ def validate_predicate_trace(trace: Sequence[Mapping[str, Any]], *,
     index = {(e["provenance_namespace"], e["source_function"], e["check_id"]): e for e in entries}
     if len(index) != len(entries):
         raise GateManifestTraceError("GATE_MANIFEST_DUPLICATE_ENTRY")
+    for ordinal, entry in enumerate(entries):
+        if entry.get("ordinal") != ordinal or type(entry.get("conditional")) is not bool:
+            raise GateManifestTraceError("GATE_MANIFEST_ORDER_OR_CONDITIONAL_INVALID")
+        if entry.get("conditional") != (entry.get("branch_id") != "ALWAYS"):
+            raise GateManifestTraceError("GATE_MANIFEST_BRANCH_FLAG_MISMATCH")
     seen_single: set[tuple[str, str, str]] = set()
     seen_many: dict[tuple[str, str, str], list[int]] = {}
     last_flow_order = -1
