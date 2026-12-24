@@ -48,7 +48,7 @@ def trace_predicate(trace_out, *, check_id, passed, reason_code, source_function
  if evaluation_index is not None: row["evaluation_index"]=int(evaluation_index)
  trace_out.append(row)
  return bool(passed)
-def trace_loop_boundary(trace_out, *, loop_id, marker, source_function, evaluated_at,
+def trace_loop_boundary(trace_out, *, loop_id, check_id, marker, source_function, evaluated_at,
                         iteration_indexes=None):
  """Record actual source loop boundaries; this is control-flow evidence, not a gate predicate."""
  if trace_out is None: return
@@ -61,8 +61,9 @@ def trace_loop_boundary(trace_out, *, loop_id, marker, source_function, evaluate
  row={"schema":"hes_sde_wave02_control_flow_v1","event_type":"LOOP_BOUNDARY",
   "event_ordinal":len(trace_out),"event_id":digest(json.dumps({"source_function":source_function,
   "evaluated_at":int(evaluated_at),**evidence},sort_keys=True,separators=(",",":")).encode())[:24],
+  "provenance_namespace":"STRATEGY_LOCAL_CHECK","check_id":check_id,"check_version":"v1",
   "source_function":source_function,"source_version":"SDE-WAVE02-v2",
-  "trace_contract_version":"SDE-WAVE02-CONTROL-FLOW-v1","evaluated_at":int(evaluated_at),
+  "trace_contract_version":TRACE_VERSION,"evaluated_at":int(evaluated_at),
   "loop_id":loop_id,"marker":marker,
   "input_evidence_sha256":digest(json.dumps(evidence,sort_keys=True,separators=(",",":")).encode())}
  if marker=="END":
@@ -137,7 +138,7 @@ def compression_signal(rows,t,regime,atr,expected_regime,trace_out=None,control_
  cr=max(float(x["high"]) for x in comp)-min(float(x["low"]) for x in comp)
  refs=[]
  reference_indexes=list(range(t-9,t-64,-1)); executed_reference_indexes=[]
- trace_loop_boundary(control_trace_out,loop_id="COMPRESSION_REFERENCE_WINDOWS",marker="START",
+ trace_loop_boundary(control_trace_out,loop_id="COMPRESSION_REFERENCE_WINDOWS",check_id="REFERENCE_WINDOW_COMPLETE",marker="START",
   source_function="compression_signal",evaluated_at=stamp)
  reference_loop_failed=False
  for end in reference_indexes:
@@ -147,7 +148,7 @@ def compression_signal(rows,t,regime,atr,expected_regime,trace_out=None,control_
    reference_loop_failed=True
    break
   refs.append(max(float(x["high"]) for x in window)-min(float(x["low"]) for x in window))
- trace_loop_boundary(control_trace_out,loop_id="COMPRESSION_REFERENCE_WINDOWS",marker="END",
+ trace_loop_boundary(control_trace_out,loop_id="COMPRESSION_REFERENCE_WINDOWS",check_id="REFERENCE_WINDOW_COMPLETE",marker="END",
   source_function="compression_signal",evaluated_at=stamp,iteration_indexes=executed_reference_indexes)
  if reference_loop_failed: return None,"REGIME_OR_WARMUP"
  threshold=nearest_rank(refs,.20)
@@ -173,7 +174,9 @@ def range_signal(rows,t,regime,atr,trace_out=None,control_trace_out=None):
  if not check("VALUE_AREA_AVAILABLE",va is not None,"PROFILE_INVALID",{"index":t}): return None,"PROFILE_INVALID"
  prev=float(rows[t-1]["close"]); cur=float(rows[t]["close"]); short_cross=None; long_cross=None
  cross_indexes=[]
- trace_loop_boundary(control_trace_out,loop_id="VALUE_AREA_CROSS_SCAN",marker="START",
+ trace_loop_boundary(control_trace_out,loop_id="VALUE_AREA_CROSS_SCAN",check_id="VALUE_AREA_UPPER_CROSS",marker="START",
+  source_function="range_signal",evaluated_at=stamp)
+ trace_loop_boundary(control_trace_out,loop_id="VALUE_AREA_CROSS_SCAN",check_id="VALUE_AREA_LOWER_CROSS",marker="START",
   source_function="range_signal",evaluated_at=stamp)
  for k in range(t-3,t):
   if k<1: continue
@@ -182,7 +185,9 @@ def range_signal(rows,t,regime,atr,trace_out=None,control_trace_out=None):
   if check("VALUE_AREA_UPPER_CROSS",upper,"NO_VALUE_AREA_REENTRY",{"prior_close":float(rows[k-1]["close"]),"close":float(rows[k]["close"]),"vah":va["vah"]},k): short_cross=k
   lower=float(rows[k-1]["close"])>=va["val"] and float(rows[k]["close"])<va["val"]
   if check("VALUE_AREA_LOWER_CROSS",lower,"NO_VALUE_AREA_REENTRY",{"prior_close":float(rows[k-1]["close"]),"close":float(rows[k]["close"]),"val":va["val"]},k): long_cross=k
- trace_loop_boundary(control_trace_out,loop_id="VALUE_AREA_CROSS_SCAN",marker="END",
+ trace_loop_boundary(control_trace_out,loop_id="VALUE_AREA_CROSS_SCAN",check_id="VALUE_AREA_UPPER_CROSS",marker="END",
+  source_function="range_signal",evaluated_at=stamp,iteration_indexes=cross_indexes)
+ trace_loop_boundary(control_trace_out,loop_id="VALUE_AREA_CROSS_SCAN",check_id="VALUE_AREA_LOWER_CROSS",marker="END",
   source_function="range_signal",evaluated_at=stamp,iteration_indexes=cross_indexes)
  short_reentry=short_cross is not None and prev>va["vah"] and va["val"]<cur<=va["vah"]
  if check("SHORT_VALUE_AREA_REENTRY",short_reentry,"NO_VALUE_AREA_REENTRY",{"short_cross_index":short_cross,"previous_close":prev,"current_close":cur,"val":va["val"],"vah":va["vah"]}):
