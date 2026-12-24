@@ -234,3 +234,13 @@ def test_operation_state_machine_rejects_blank_evidence_references():
     )
     assert blank == {"allowed": False, "reason": "EVIDENCE_REQUIRED"}
     assert whitespace == {"allowed": False, "reason": "EVIDENCE_REQUIRED"}
+
+def test_operation_state_machine_rejects_blank_approval_reference():
+    blank = transition_operation(
+        "VERIFIED", "COMMITTED", evidence_refs=["verify:1"], approval_ref=""
+    )
+    whitespace = transition_operation(
+        "VERIFIED", "COMMITTED", evidence_refs=["verify:1"], approval_ref="   "
+    )
+    assert blank == {"allowed": False, "reason": "HUMAN_APPROVAL_REQUIRED"}
+    assert whitespace == {"allowed": False, "reason": "HUMAN_APPROVAL_REQUIRED"}
