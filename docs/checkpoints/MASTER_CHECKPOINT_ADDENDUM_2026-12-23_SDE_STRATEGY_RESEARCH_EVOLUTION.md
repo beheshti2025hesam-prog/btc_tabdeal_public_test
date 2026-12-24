@@ -326,3 +326,18 @@ Added a minimal, opt-in connection from the actual Wave02 evaluator `main()` cal
 **Important boundary:** this connects only the legacy predicate trace rows. It does not yet emit reconciler source events, branch witnesses for the ordered regime cascade, source direction-selector evidence, or exact loop START/END boundaries and indexes. It is not yet source-to-reconciler or Journal v2 integration. Do not infer branch or loop proof from final labels/candidates or legacy row order.
 
 Next priority: add source-event envelope and actual branch/loop evidence at the source points, keeping it opt-in and behavior-preserving; then build real-output reconciliation fixtures. Range still needs the same source-event instrumentation. Journal v2 cardinality/proof integration remains blocked. Shared Writer remains blocked; Scorecard and Semantic Admission remain OFF. PR #750 stays Draft/Open/Unmerged. No replay, historical data read, persistent Journal append, deployment, worker/scheduler activation, Paper/Live, orders, capital mutation, or Mother/Confirmation/Risk changes occurred.
+
+
+## Wave02 source loop-boundary evidence — 2026-12-24
+
+Implemented the next narrow source-instrumentation slice on PR #750:
+
+- Optional control-flow trace rows are emitted at the actual source loop boundaries in `compression_signal` and `range_signal`.
+- Compression reference-window scan records START/END and its exact executed descending indexes.
+- Range value-area cross scan records START/END separately for upper/lower MANY check identities and the exact executed ascending indexes.
+- Wave02 manifest MANY entries now freeze loop IDs and index directions; the upper/lower checks share a single flow-order position because they are interleaved within the same source loop.
+- The existing `--predicate-trace` opt-in attaches the control-flow evidence to the corresponding decision event; trace remains off by default. Synthetic tests verify exact iteration indexes/counts and unchanged return values.
+
+The initial CI run found a test-only event-ID collision between upper/lower loop records. The digest now includes the exact check identity. Corrected source commit: `5337c6de91bb3a6d6945b991d4bc52848bdca340`. A follow-up documentation commit records the limitation and the exact next step; final-head CI is pending.
+
+**Not yet reconciler-ready:** control-flow records are still source-local; they do not carry the full occurrence/candle/evaluation envelope or a globally monotonic source-event ordinal interleaved with predicate rows. Actual branch-controller witnesses (regime cascade, direction selector) are also still missing. Do not feed these records directly to the reconciler or Journal v2. No replay or 2025 dataset access, production Journal write, deployment, worker activation, Paper/Live, orders, capital mutation, or Mother/Confirmation/Risk changes occurred. Shared Writer remains blocked; Scorecard and Semantic Admission remain OFF. PR #750 remains Draft/Open/Unmerged.
