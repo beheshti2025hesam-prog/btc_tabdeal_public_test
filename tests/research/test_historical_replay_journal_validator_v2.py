@@ -281,3 +281,16 @@ def test_run_manifest_hash_tampering_is_rejected():
     manifest["adapter_version"] = "other"
     with pytest.raises(JournalV2ValidationError, match="RUN_MANIFEST_HASH_MISMATCH"):
         validate_journal_v2(records, run_manifest=manifest)
+
+
+def test_gate_rows_must_follow_occurrence_and_precede_finalization():
+    records, manifest = _fixture()
+    key = manifest["selected_occurrences"][0]["occurrence_key"]
+    gate = next(r for r in records if r["record_type"] == "GATE_EVALUATED"
+                and r["payload"]["occurrence_key"] == key)
+    records.remove(gate)
+    final_index = next(i for i, r in enumerate(records)
+                       if r["record_type"] == "OCCURRENCE_FINALIZED"
+                       and r["payload"]["occurrence_key"] == key)
+    records.insert(final_index + 1, gate)
+    _assert_rejected(records, manifest, "OCCURRENCE_GATE_CHRONOLOGY_INVALID")
