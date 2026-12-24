@@ -1,5 +1,8 @@
 from research.sde_causal_regime_labeler_v2 import CausalRegimeLabelerV2
-from research.sde_wave02_evaluator_v2 import TF, candidate_for, compression_signal, range_signal
+from research.sde_wave02_evaluator_v2 import (
+    TF, candidate_for, compression_signal, evaluate_hypothesis_candidate,
+    evaluate_hypothesis_signal, range_signal,
+)
 
 
 def _rows(n=100):
@@ -72,3 +75,37 @@ def test_candidate_builder_trace_is_observational_for_candidate_and_rejection():
     traced_bad = candidate_for("BULL-VOLATILITY-01", bad_signal, 3, rows, 9, trace_out=rejected)
     assert traced_bad == plain_bad
     assert rejected[-1]["check_id"] == "LONG_RISK_POSITIVE" and rejected[-1]["result"] == "FAIL"
+
+
+def test_evaluator_dispatch_threads_one_optional_trace_sink_without_changing_results():
+    rows = _rows(100)
+    t = 80
+    atr = [1.0] * len(rows)
+    # Exercise the actual dispatch helpers used by main(), not just leaf functions.
+    plain = evaluate_hypothesis_signal("BULL-VOLATILITY-01", rows, t, "BEAR", atr)
+    trace = []
+    traced = evaluate_hypothesis_signal(
+        "BULL-VOLATILITY-01", rows, t, "BEAR", atr, trace_out=trace
+    )
+    assert traced == plain
+    assert [row["check_id"] for row in trace] == ["EXPECTED_REGIME"]
+
+    range_plain = evaluate_hypothesis_signal("RANGE-VOLUME-PROFILE-01", rows, t, "BEAR", atr)
+    range_trace = []
+    range_traced = evaluate_hypothesis_signal(
+        "RANGE-VOLUME-PROFILE-01", rows, t, "BEAR", atr, trace_out=range_trace
+    )
+    assert range_traced == range_plain
+    assert [row["check_id"] for row in range_trace] == ["EXPECTED_RANGE_REGIME"]
+
+    signal = {"direction": "LONG", "stop": 95.0, "target": 110.0}
+    candidate_plain = evaluate_hypothesis_candidate(
+        "BULL-VOLATILITY-01", signal, 3, rows, 99
+    )
+    candidate_trace = []
+    candidate_traced = evaluate_hypothesis_candidate(
+        "BULL-VOLATILITY-01", signal, 3, rows, 99, trace_out=candidate_trace
+    )
+    assert candidate_traced == candidate_plain
+    assert candidate_trace[-1]["check_id"] == "CANDIDATE_RECORD_CONSTRUCTED"
+    assert [row["evaluation_order"] for row in candidate_trace] == list(range(len(candidate_trace)))
