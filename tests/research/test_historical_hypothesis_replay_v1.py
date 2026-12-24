@@ -350,3 +350,35 @@ def test_range_runner_recomputes_occurrence_keys_and_selection_manifest(tmp_path
         for event in events
     )
 
+
+@pytest.mark.parametrize(("mutation", "expected"), [
+    ("occurrence_key", "RANGE_REPLAY_OCCURRENCE_KEY_MISMATCH"),
+    ("selection_hash", "RANGE_REPLAY_SELECTION_MANIFEST_HASH_MISMATCH"),
+    ("missing_row", "RANGE_REPLAY_DECISION_SELECTION_COVERAGE_MISMATCH"),
+])
+def test_range_runner_rejects_tampered_or_incomplete_occurrence_provenance(
+    tmp_path, mutation, expected,
+):
+    rows, manifest = _manifest(tmp_path, _rows())
+    split = ChronologicalSplit(
+        "dev", rows[0]["open_time"], rows[-1]["open_time"] + 900, "DEVELOPMENT", 0
+    )
+
+    def tampered_adapter(selected, frozen, current_split):
+        events = _range_occurrence_adapter(selected, frozen, current_split)
+        if mutation == "occurrence_key":
+            events[0]["candidate_occurrence_key"] = "0" * 64
+        elif mutation == "selection_hash":
+            events[0]["evaluation_selection_manifest_sha256"] = "0" * 64
+        else:
+            events.pop()
+        return events
+
+    with pytest.raises(ValueError, match=expected):
+        run_historical_replay(
+            frozen_hypothesis=_hyp(), rows=rows, manifest=manifest,
+            splits=[split], adapters={"blackbox_range_v2": tampered_adapter},
+            output_dir=tmp_path / "tampered-range-occurrence",
+        )
+    assert not list((tmp_path / "tampered-range-occurrence").glob("*.events.jsonl"))
+
