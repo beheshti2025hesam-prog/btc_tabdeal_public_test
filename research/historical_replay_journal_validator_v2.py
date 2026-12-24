@@ -255,7 +255,6 @@ def validate_journal_v2(records: Sequence[Mapping[str, Any]], *,
             if disposition == "CANDIDATE_EMITTED":
                 _fail(isinstance(candidate_id, str) and candidate_id,
                       "JOURNAL_V2_CANDIDATE_LINK_REQUIRED")
-                candidates[candidate_id].append(row)
             else:
                 _fail(candidate_id is None, "JOURNAL_V2_FALSE_CANDIDATE_LINK")
             if disposition == "CENSORED":
