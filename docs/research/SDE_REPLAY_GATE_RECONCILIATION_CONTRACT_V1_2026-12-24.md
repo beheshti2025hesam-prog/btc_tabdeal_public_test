@@ -1,8 +1,21 @@
 # SDE Replay Gate Reconciliation Contract v1 — 2026-12-24
 
-Status: **DESIGN FROZEN FOR IMPLEMENTATION; NOT YET IMPLEMENTED OR CERTIFIED**
+Status: **DESIGN FROZEN; PARTIAL ISOLATED IMPLEMENTATION; NOT INTEGRATED OR CERTIFIED**
 
 Scope: research-only reconciliation of source predicate traces from `blackbox_range_v2` and `sde_wave02_v2` into Journal v2 gate rows. This contract does not create a Writer, grant semantic admission, or alter Mother, Confirmation, Risk, execution, or capital authority.
+
+## 0. Implementation checkpoint — 2026-12-24
+
+A first isolated implementation now exists in `research/sde_replay_gate_reconciler_v1.py`. It is a pure in-memory reconciler for a strict v1 source-event envelope and returns Journal-shaped gate rows without writing or mutating a Journal. Its contract-level tests are in `tests/research/test_sde_replay_gate_reconciler_v1.py`.
+
+The isolated implementation covers:
+- source/manifest/occurrence binding and evidence digest checks;
+- source-ordered predicate events and exact branch-controller/result mapping;
+- proof-backed `NOT_EVALUATED` for unselected branches;
+- `MANY` loop START/END boundaries, exact count/index coverage, and zero-iteration proof;
+- hostile checks for missing/forged branch evidence, controller-result mismatch, and loop count/index tampering.
+
+**Boundary:** this module is not yet wired to Range or Wave02 source instrumentation. The current frozen production manifests do not yet carry the required branch-controller and loop metadata. The Journal v2 validator still uses one-row-per-manifest-entry coverage and has not adopted `ONE`/`MANY` reconciliation. Therefore this is a tested contract component, not a source-to-Journal end-to-end capability. No Writer, Scorecard, or Semantic Admission is enabled.
 
 ## 1. Why the current contract is insufficient
 
