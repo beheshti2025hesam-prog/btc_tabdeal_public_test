@@ -199,3 +199,93 @@ def test_manifest_digest_and_occurrence_binding_cannot_be_substituted():
     hostile[0]["occurrence_key"] = "other-occurrence"
     with pytest.raises(ReplayGateReconciliationError, match="EVENT_OCCURRENCE_MISMATCH"):
         reconcile_source_events(hostile, manifest=manifest, envelope=envelope)
+
+
+def _multi_manifest():
+    first = _identity("BULL_CLASSIFIER")
+    second = _identity("BEAR_CLASSIFIER")
+    target = _identity("RANGE_CLASSIFIER")
+    controller = {
+        "mode": "ALL",
+        "controllers": [
+            {
+                "identity": first,
+                "result_to_selected": {"PASS": False, "FAIL": True},
+            },
+            {
+                "identity": second,
+                "result_to_selected": {"PASS": False, "FAIL": True},
+            },
+        ],
+    }
+    entries = []
+    for ordinal, identity in enumerate((first, second)):
+        entries.append({
+            **identity, "source_version": "source-v1",
+            "trace_contract_version": "trace-v1", "cardinality": "ONE",
+            "branch_id": "ALWAYS", "conditional": False,
+            "flow_order": ordinal * 10, "ordinal": ordinal,
+            "loop_id": None, "branch_controller": None,
+        })
+    entries.append({
+        **target, "source_version": "source-v1",
+        "trace_contract_version": "trace-v1", "cardinality": "ONE",
+        "branch_id": "BULL_AND_BEAR_FAILED", "conditional": True,
+        "flow_order": 20, "ordinal": 2, "loop_id": None,
+        "branch_controller": controller,
+    })
+    return {
+        "schema": "hes.replay_adapter_gate_manifest.v1",
+        "adapter_id": "multi_adapter", "adapter_version": "v1",
+        "manifest_version": "multi-manifest-v1", "entries": entries,
+    }
+
+
+def _multi_branch(manifest, selected, ordinal=2):
+    entries = manifest["entries"]
+    identities = [entries[0], entries[1]]
+    results = ["FAIL" if selected else "FAIL", "FAIL" if selected else "PASS"]
+    return _event(
+        "BRANCH_DECIDED", "multi-branch", ordinal,
+        branch_id="BULL_AND_BEAR_FAILED",
+        controller_witnesses=[
+            {
+                "identity": {
+                    k: identity[k] for k in (
+                        "provenance_namespace", "source_function", "check_id", "check_version"
+                    )
+                },
+                "result": result,
+            }
+            for identity, result in zip(identities, results)
+        ],
+        selected=selected,
+    )
+
+
+def test_ordered_multi_controller_conjunction_proves_wave_style_cascade_branch():
+    manifest = _multi_manifest()
+    events = [
+        _predicate("BULL_CLASSIFIER", "bull-classifier", 0, result="FAIL"),
+        _predicate("BEAR_CLASSIFIER", "bear-classifier", 1, result="FAIL"),
+        _multi_branch(manifest, selected=True, ordinal=2),
+        _predicate("RANGE_CLASSIFIER", "range-classifier", 3),
+    ]
+    result = reconcile_source_events(events, manifest=manifest, envelope=_envelope(manifest))
+    target_row = next(row for row in result["journal_gate_rows"]
+                      if row["check_id"] == "RANGE_CLASSIFIER")
+    assert target_row["status"] == "PASS"
+
+
+def test_multi_controller_branch_requires_every_frozen_controller_outcome():
+    manifest = _multi_manifest()
+    events = [
+        _predicate("BULL_CLASSIFIER", "bull-classifier", 0, result="FAIL"),
+        _predicate("BEAR_CLASSIFIER", "bear-classifier", 1, result="PASS"),
+        _multi_branch(manifest, selected=False, ordinal=2),
+    ]
+    result = reconcile_source_events(events, manifest=manifest, envelope=_envelope(manifest))
+    target_row = next(row for row in result["journal_gate_rows"]
+                      if row["check_id"] == "RANGE_CLASSIFIER")
+    assert target_row["status"] == "NOT_EVALUATED"
+    assert target_row["branch_witness_ref"] == "multi-branch"
