@@ -414,3 +414,8 @@ The owner requires a continuously progressing, fully automated **research** loop
 The full contract is `docs/research/SDE_AUTONOMOUS_CYCLE_OPERATIONAL_ORCHESTRATION_CONTRACT_V1_2026-12-24.md`. It defines durable blocker states, idempotent retries, resource/storage limits, complete NO_TRADE/rejection/censor funnel accounting, immutable trial lineage, read-only scorecard, recovery and an autonomy/approval matrix. Research automation does not authorize recurring worker activation, prospective data capture, merge, deployment, Mother/Risk changes, Paper/Live activation or orders.
 
 **New P0 blocker:** PR #723's policy says a TRANSITION anchor should be UNKNOWN while its code/description can emit RANGE for a 4h TRANSITION anchor with non-directional lower timeframes. A review comment was added to PR #723. Canonical regime parity and per-regime scorecards remain blocked until a versioned semantic decision and same-snapshot parity tests resolve this without rewriting historical labels.
+
+
+### Regime-policy follow-up — 2026-12-24
+
+The PR #723 v1.2.0 transition-anchor inconsistency has been corrected in v1.3.0 at head `2ebb0a54aad89de841153af2141f0bfe291266bd`: a 4h TRANSITION/UNKNOWN anchor now returns UNKNOWN. CI, a fresh v1.3.0 sanity report and same-snapshot Wave02/Mother parity are still pending, so canonical regime parity and family × regime scorecards remain blocked.
