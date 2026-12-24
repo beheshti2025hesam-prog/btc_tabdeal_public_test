@@ -127,6 +127,8 @@ def test_compression_loop_emits_exact_source_iteration_boundaries_without_behavi
     assert traced == plain
     assert [row["event_type"] for row in control] == ["LOOP_BOUNDARY", "LOOP_BOUNDARY"]
     assert [row["marker"] for row in control] == ["START", "END"]
+    assert all(row["check_id"] == "REFERENCE_WINDOW_COMPLETE" for row in control)
+    assert all(row["trace_contract_version"] == "SDE-WAVE02-PREDICATE-TRACE-v1" for row in control)
     expected = list(range(t - 9, t - 64, -1))
     assert control[1]["declared_iteration_count"] == len(expected) == 55
     assert control[1]["iteration_indexes"] == expected
@@ -142,8 +144,18 @@ def test_range_cross_scan_emits_exact_executed_indexes_without_behavior_change()
         rows, 80, "RANGE", atr, trace_out=predicates, control_trace_out=control
     )
     assert traced == plain
-    assert [row["marker"] for row in control] == ["START", "END"]
-    assert control[1]["declared_iteration_count"] == 3
+    assert [row["marker"] for row in control] == ["START", "START", "END", "END"]
+    assert [row["check_id"] for row in control] == [
+        "VALUE_AREA_UPPER_CROSS", "VALUE_AREA_LOWER_CROSS",
+        "VALUE_AREA_UPPER_CROSS", "VALUE_AREA_LOWER_CROSS",
+    ]
+    assert control[2]["declared_iteration_count"] == 3
+    assert control[3]["declared_iteration_count"] == 3
+    assert control[2]["iteration_indexes"] == control[3]["iteration_indexes"] == [77, 78, 79]
+    assert control[1]["event_id"] != control[0]["event_id"]
+    assert control[1]["check_id"] == "VALUE_AREA_LOWER_CROSS"
+    assert control[0]["check_id"] == "VALUE_AREA_UPPER_CROSS"
+    assert control[2]["declared_iteration_count"] == 3
     assert control[1]["iteration_indexes"] == [77, 78, 79]
 
 
