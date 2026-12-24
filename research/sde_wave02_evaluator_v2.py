@@ -54,7 +54,7 @@ def trace_loop_boundary(trace_out, *, loop_id, check_id, marker, source_function
  if trace_out is None: return
  if not isinstance(trace_out,list): raise TypeError("SDE_CONTROL_TRACE_SINK_MUST_BE_LIST")
  if marker not in {"START","END"}: raise ValueError("SDE_CONTROL_TRACE_MARKER_INVALID")
- evidence={"loop_id":loop_id,"marker":marker}
+ evidence={"loop_id":loop_id,"check_id":check_id,"marker":marker}
  if marker=="END":
   if not isinstance(iteration_indexes,list): raise ValueError("SDE_CONTROL_TRACE_INDEXES_REQUIRED")
   evidence["iteration_indexes"]=list(iteration_indexes)
