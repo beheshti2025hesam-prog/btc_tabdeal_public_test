@@ -274,7 +274,7 @@ def validate_journal_v2(records: Sequence[Mapping[str, Any]], *,
             _fail(typ in {"ENTRY_SIMULATED", "EXIT_RESOLVED", "CENSORED", "ERROR"},
                   "JOURNAL_V2_RECORD_TYPE_UNSUPPORTED")
 
-    _fail(set(observed) == set(expected), "JOURNAL_V2_OCCURRENCE_COVERAGE_INCOMPLETE")
+    _fail(all(len(rows) == 1 for rows in candidates.values()),\n          "JOURNAL_V2_DUPLICATE_CANDIDATE_ID")\n    _fail(set(observed) == set(expected), "JOURNAL_V2_OCCURRENCE_COVERAGE_INCOMPLETE")
     _fail(set(finalized) == set(expected), "JOURNAL_V2_OCCURRENCE_FINALIZATION_INCOMPLETE")
     for key in expected:
         rows = gate_rows.get(key, [])
