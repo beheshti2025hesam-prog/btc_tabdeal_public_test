@@ -22,6 +22,8 @@ def _bars(timeframe, label, count=260):
             close = 100.0 + index * 1.0
         elif label == "BEARISH":
             close = 400.0 - index * 1.0
+        elif label == "TRANSITION":
+            close = 100.0 + index * 0.01 + 0.1 * sin(index * 0.4)
         else:
             close = 100.0 + 2.0 * sin(index * 0.9)
         opened = first + index * seconds
@@ -101,6 +103,8 @@ def test_future_candles_cannot_change_a_past_decision_label():
 def test_higher_timeframe_anchor_allows_nonopposing_lower_timeframe_context(labels, expected):
     result = label_causal_regime(data=_data(labels), decision_time=DECISION)
     assert result["label"] == expected
+    if labels["4h"] == "TRANSITION":
+        assert result["timeframe_evidence"]["4h"]["label"] == "TRANSITION"
 
 
 def test_higher_timeframe_anchor_is_vetoed_by_opposing_lower_timeframe():
