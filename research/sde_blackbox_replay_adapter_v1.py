@@ -55,7 +55,10 @@ def build_sde_wave02_adapter(
 
     labeler = CausalRegimeLabelerV2(window_bars=55, interval_seconds=TF_SECONDS)
     regime_trace: list[dict[str, Any]] = []
-    labels = labeler.label(context, trace_out=regime_trace if trace_enabled else None)
+    if trace_enabled:
+        labels = labeler.label(context, trace_out=regime_trace)
+    else:
+        labels = labeler.label(context)
     regime_trace_by_index: dict[int, list[dict[str, Any]]] = {}
     for trace_row in regime_trace:
         regime_trace_by_index.setdefault(trace_row["decision_index"], []).append(trace_row)
