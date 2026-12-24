@@ -228,7 +228,7 @@ def build_sde_wave02_adapter(
             stop = float(candidate["stop_loss"])
             target = float(candidate["take_profit"])
             risk = entry - stop if direction == "LONG" else stop - entry
-            if not sde.trace_predicate(predicate_trace,check_id="ADAPTER_NEXT_OPEN_RISK_POSITIVE",passed=risk>0,
+            if not sde.trace_predicate(predicate_trace,check_id="ADAPTER_NEXT_OPEN_RISK_POSITIVE",passed=not (risk<=0),
                 reason_code="NEXT_OPEN_INVALIDATES_RISK_GEOMETRY",source_function="sde_wave02_adapter",
                 evaluated_at=signal_time,evidence={"direction":direction,"entry":entry,"stop":stop,"risk":risk},
                 provenance="ADAPTER_EXECUTION_CHECK",decision_index=t):
