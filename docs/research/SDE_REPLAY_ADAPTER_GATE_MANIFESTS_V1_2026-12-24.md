@@ -9,7 +9,7 @@ The Range and Wave02 adapters already expose optional predicate-origin traces. A
 
 The frozen source inventory lives in `research/sde_replay_gate_manifests_v1.py`:
 
-- `RANGE_V2_GATE_MANIFEST`: adapter `blackbox_range_v2`, version `blackbox_range_v2`, 49 source-scoped check identities.
+- `RANGE_V2_GATE_MANIFEST`: adapter `blackbox_range_v2`, version `blackbox_range_v2`, 50 source-scoped check identities.
 - `WAVE02_V2_GATE_MANIFEST`: adapter `sde_wave02_v2`, version `sde_wave02_v2`, 34 source-scoped check identities.
 
 A check identity is the tuple (provenance namespace, source function, check ID), not check ID alone. Every entry freezes check version, source version, trace-contract version, namespace, cardinality, branch identifier and flow order.
@@ -20,7 +20,7 @@ The 49 entries are separated by source owner:
 
 1. 22 strategy-local checks from `evaluate_range_strategy`, source version `hes-range-mean-reversion-v2.0.0-research`, trace contract `RANGE-ENGINE-PREDICATE-TRACE-v1`.
 2. 19 adapter-execution diagnostic checks from `diagnose_range_candidate`, source version `hes-range-multi-failure-diagnostics-v1.0.0`, trace contract `RANGE-DIAGNOSTIC-PREDICATE-TRACE-v1`.
-3. 8 adapter-execution checks from `build_blackbox_range_v2_adapter`, source version `blackbox_range_v2`, trace contract `RANGE-ADAPTER-PREDICATE-TRACE-v1`.
+3. 9 adapter-execution checks from `build_blackbox_range_v2_adapter`, source version `blackbox_range_v2`, trace contract `RANGE-ADAPTER-PREDICATE-TRACE-v1`.
 
 The diagnostic trace is deliberately kept in `ADAPTER_EXECUTION_CHECK`. The diagnostic independently recomputes feature/window consistency and failure explanations; it is not substituted for the engine's predicate-origin trace and does not become a Mother or central Risk Gate result. It is traced because the adapter consumes its completion and checks when deriving its research regime classification.
 
