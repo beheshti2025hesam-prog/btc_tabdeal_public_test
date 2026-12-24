@@ -48,6 +48,29 @@ def trace_predicate(trace_out, *, check_id, passed, reason_code, source_function
  if evaluation_index is not None: row["evaluation_index"]=int(evaluation_index)
  trace_out.append(row)
  return bool(passed)
+def trace_loop_boundary(trace_out, *, loop_id, marker, source_function, evaluated_at,
+                        iteration_indexes=None):
+ """Record actual source loop boundaries; this is control-flow evidence, not a gate predicate."""
+ if trace_out is None: return
+ if not isinstance(trace_out,list): raise TypeError("SDE_CONTROL_TRACE_SINK_MUST_BE_LIST")
+ if marker not in {"START","END"}: raise ValueError("SDE_CONTROL_TRACE_MARKER_INVALID")
+ evidence={"loop_id":loop_id,"marker":marker}
+ if marker=="END":
+  if not isinstance(iteration_indexes,list): raise ValueError("SDE_CONTROL_TRACE_INDEXES_REQUIRED")
+  evidence["iteration_indexes"]=list(iteration_indexes)
+ row={"schema":"hes_sde_wave02_control_flow_v1","event_type":"LOOP_BOUNDARY",
+  "event_ordinal":len(trace_out),"event_id":digest(json.dumps({"source_function":source_function,
+  "evaluated_at":int(evaluated_at),**evidence},sort_keys=True,separators=(",",":")).encode())[:24],
+  "source_function":source_function,"source_version":"SDE-WAVE02-v2",
+  "trace_contract_version":"SDE-WAVE02-CONTROL-FLOW-v1","evaluated_at":int(evaluated_at),
+  "loop_id":loop_id,"marker":marker,
+  "input_evidence_sha256":digest(json.dumps(evidence,sort_keys=True,separators=(",",":")).encode())}
+ if marker=="END":
+  row["declared_iteration_count"]=len(iteration_indexes)
+  row["iteration_indexes"]=list(iteration_indexes)
+ trace_out.append(row)
+
+
 def sha_file(p): return digest(p.read_bytes())
 def ts(row): return int(row.get("open_time", row.get("timestamp")))
 def load_module(path, name):
@@ -103,7 +126,7 @@ def value_area(rows,t):
   else: right+=1; included+=bins[right]
  return {"val":lo+left*width,"vah":lo+(right+1)*width,"poc":lo+(poc+.5)*width,
          "profile_low":lo,"profile_high":hi,"poc_bin":poc,"value_area_volume_fraction":included/total}
-def compression_signal(rows,t,regime,atr,expected_regime,trace_out=None):
+def compression_signal(rows,t,regime,atr,trace_out=None,control_trace_out=None):
  if trace_out is not None and not isinstance(trace_out,list): raise TypeError("SDE_TRACE_SINK_MUST_BE_LIST")
  stamp=ts(rows[t])+TF
  def check(cid,passed,reason,evidence,ix=None):
@@ -113,10 +136,20 @@ def compression_signal(rows,t,regime,atr,expected_regime,trace_out=None):
  comp=rows[t-8:t]
  cr=max(float(x["high"]) for x in comp)-min(float(x["low"]) for x in comp)
  refs=[]
- for end in range(t-9,t-64,-1):
+ reference_indexes=list(range(t-9,t-64,-1)); executed_reference_indexes=[]
+ trace_loop_boundary(control_trace_out,loop_id="COMPRESSION_REFERENCE_WINDOWS",marker="START",
+  source_function="compression_signal",evaluated_at=stamp)
+ reference_loop_failed=False
+ for end in reference_indexes:
+  executed_reference_indexes.append(end)
   window=rows[end-7:end+1]
-  if not check("REFERENCE_WINDOW_COMPLETE",len(window)==8,"REGIME_OR_WARMUP",{"window_end_index":end,"window_length":len(window)},end): return None,"REGIME_OR_WARMUP"
+  if not check("REFERENCE_WINDOW_COMPLETE",len(window)==8,"REGIME_OR_WARMUP",{"window_end_index":end,"window_length":len(window)},end):
+   reference_loop_failed=True
+   break
   refs.append(max(float(x["high"]) for x in window)-min(float(x["low"]) for x in window))
+ trace_loop_boundary(control_trace_out,loop_id="COMPRESSION_REFERENCE_WINDOWS",marker="END",
+  source_function="compression_signal",evaluated_at=stamp,iteration_indexes=executed_reference_indexes)
+ if reference_loop_failed: return None,"REGIME_OR_WARMUP"
  threshold=nearest_rank(refs,.20)
  if not check("COMPRESSION_RANGE_AT_OR_BELOW_Q20",not (cr>threshold),"COMPRESSION_NOT_LOW",{"compression_range":cr,"reference_q20":threshold}): return None,"COMPRESSION_NOT_LOW"
  med=statistics.median(float(x["quote_volume"]) for x in rows[t-20:t]); volume=float(rows[t]["quote_volume"])
@@ -129,7 +162,7 @@ def compression_signal(rows,t,regime,atr,expected_regime,trace_out=None):
  return {"direction":"SHORT","stop":comp_high+.10*atr[t],"target_r":2.0,"compression_low":comp_low,"compression_high":comp_high},None
 
 
-def range_signal(rows,t,regime,atr,trace_out=None):
+def range_signal(rows,t,regime,atr,trace_out=None,control_trace_out=None):
  if trace_out is not None and not isinstance(trace_out,list): raise TypeError("SDE_TRACE_SINK_MUST_BE_LIST")
  stamp=ts(rows[t])+TF
  def check(cid,passed,reason,evidence,ix=None):
@@ -139,12 +172,18 @@ def range_signal(rows,t,regime,atr,trace_out=None):
  va=value_area(rows,t)
  if not check("VALUE_AREA_AVAILABLE",va is not None,"PROFILE_INVALID",{"index":t}): return None,"PROFILE_INVALID"
  prev=float(rows[t-1]["close"]); cur=float(rows[t]["close"]); short_cross=None; long_cross=None
+ cross_indexes=[]
+ trace_loop_boundary(control_trace_out,loop_id="VALUE_AREA_CROSS_SCAN",marker="START",
+  source_function="range_signal",evaluated_at=stamp)
  for k in range(t-3,t):
   if k<1: continue
+  cross_indexes.append(k)
   upper=float(rows[k-1]["close"])<=va["vah"] and float(rows[k]["close"])>va["vah"]
   if check("VALUE_AREA_UPPER_CROSS",upper,"NO_VALUE_AREA_REENTRY",{"prior_close":float(rows[k-1]["close"]),"close":float(rows[k]["close"]),"vah":va["vah"]},k): short_cross=k
   lower=float(rows[k-1]["close"])>=va["val"] and float(rows[k]["close"])<va["val"]
   if check("VALUE_AREA_LOWER_CROSS",lower,"NO_VALUE_AREA_REENTRY",{"prior_close":float(rows[k-1]["close"]),"close":float(rows[k]["close"]),"val":va["val"]},k): long_cross=k
+ trace_loop_boundary(control_trace_out,loop_id="VALUE_AREA_CROSS_SCAN",marker="END",
+  source_function="range_signal",evaluated_at=stamp,iteration_indexes=cross_indexes)
  short_reentry=short_cross is not None and prev>va["vah"] and va["val"]<cur<=va["vah"]
  if check("SHORT_VALUE_AREA_REENTRY",short_reentry,"NO_VALUE_AREA_REENTRY",{"short_cross_index":short_cross,"previous_close":prev,"current_close":cur,"val":va["val"],"vah":va["vah"]}):
   stop=max(float(x["high"]) for x in rows[short_cross:t+1])+.10*atr[t]
@@ -157,15 +196,15 @@ def range_signal(rows,t,regime,atr,trace_out=None):
  return None,"NO_VALUE_AREA_REENTRY"
 
 
-def evaluate_hypothesis_signal(hid, rows, t, regime, atr, trace_out=None):
+def evaluate_hypothesis_signal(hid, rows, t, regime, atr, trace_out=None, control_trace_out=None):
  """Route one hypothesis through its existing signal function and optional trace sink."""
  if hid == "RANGE-VOLUME-PROFILE-01":
-  return range_signal(rows, t, regime, atr, trace_out=trace_out)
+  return range_signal(rows, t, regime, atr, trace_out=trace_out, control_trace_out=control_trace_out)
  expected_regime = HYP[hid][0]
- return compression_signal(rows, t, regime, atr, expected_regime, trace_out=trace_out)
+ return compression_signal(rows, t, regime, atr, expected_regime, trace_out=trace_out, control_trace_out=control_trace_out)
 
 
-def evaluate_hypothesis_candidate(hid, signal, t, rows, split_end, trace_out=None):
+def evaluate_hypothesis_candidate(hid, signal, t, rows, split_end, trace_out=None, control_trace_out=None):
  """Build a candidate through the existing builder with the same optional trace sink."""
  return candidate_for(hid, signal, t, rows, split_end, trace_out=trace_out)
 
