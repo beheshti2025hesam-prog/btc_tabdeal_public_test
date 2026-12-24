@@ -193,3 +193,15 @@ The Wave02 signal functions now emit optional source-control-flow boundary obser
 **Important limitation:** these are source-local control-flow records, not yet complete reconciler events. They do not yet include occurrence/candle/evaluation envelope binding or one globally monotonic source-event ordinal shared with predicate rows. The current reconciler therefore must not consume them directly. The next step is a single source event stream that preserves predicate/control-flow interleaving and occurrence identity, then actual branch-controller witnesses for the Wave02 regime cascade and candidate direction. Journal v2 integration remains blocked.
 
 No replay or historical dataset was read. No production Journal was written. Shared Writer remains blocked; Scorecard and Semantic Admission remain OFF.
+
+
+### Exact-head verification closure for section 6.4 — 2026-12-24
+
+All four PR workflows completed successfully on PR head `8a67346ab1a466f2ac0da594f51ae3b8729b99e5`:
+
+- Full repository regression: **2,447 passed, 1 skipped, 113 subtests passed**.
+- Universal Indicator Engine V1: passed.
+- Native OHLCV Dashboard Single Path v1: passed.
+- Native OHLCV Browser Render Smoke v1: passed.
+
+This closes the CI gate for the current source-local loop-boundary instrumentation and its tests only. It does not close the source-event envelope, branch-controller, reconciler integration, or Journal v2 gates described above.
