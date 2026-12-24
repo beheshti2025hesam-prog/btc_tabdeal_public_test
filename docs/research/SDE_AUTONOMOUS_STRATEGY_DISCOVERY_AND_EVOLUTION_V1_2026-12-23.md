@@ -190,3 +190,18 @@ Do not present a single “best win rate” without sample count, uncertainty, c
 ## 8. Immediate next engineering task
 
 Start with a read-only source-to-contract audit of the existing SDE discovery registry, novelty controller, Blackbox five-minute learning cycle, PR #737 bridge, PR #738 Range snapshots, PR #739 replay runner, PR #740 Journal writer, and current SDE Wave02/order-flow studies. Produce a gap matrix and frozen schemas before implementing intake or optimizer code. This avoids creating duplicate queues, duplicate journals, another scheduler, or a second backtester.
+
+
+## 9. Regime-specialist family qualification — owner objective clarified (2026-12-24)
+
+The long-term >90% net win-rate objective is a **per-regime** requirement, not a pooled family average. BULL, BEAR and RANGE specialists must each independently satisfy at least 100 deduplicated resolved events, at least 90 days of untouched prospective evidence, observed net WR >90%, Wilson 95% lower bound >90%, positive net expectancy, net PF >1, bounded drawdown/tail risk, period robustness and verified target-venue costs. Pooled success cannot conceal a failed regime.
+
+TRANSITION/HIGH_VOL/UNKNOWN is a defensive state: default NO_TRADE and measured safe abstention; it must not force a trade to manufacture coverage. A separate transition-trading mechanism may be evaluated only under its own preregistered hypothesis and the same statistical/cost gates.
+
+A versioned regime contract must align historical SDE labels, Range research diagnostics and Mother multi-timeframe routing before family × regime metrics are compared. Every candidate/outcome must carry regime policy/source-window provenance. Every strategy family requires an independent adapter and complete Journal funnel; absent adapters or unavailable historical News remain explicitly unsupported, not approximated.
+
+See:
+- `docs/research/REGIME_SPECIALIST_STRATEGY_FAMILY_90_PERCENT_ACCEPTANCE_CONTRACT_V1_2026-12-24.md`
+- `docs/research/REGIME_STRATEGY_FAMILY_SOURCE_TO_CONTRACT_GAP_AUDIT_V1_2026-12-24.md`
+
+The read-only source audit found material gaps: shared replay currently allows SDE Wave02, Blackbox Range and Blackbox Indicator adapters only; it has no distinct Trend Breakout or Combined-with-Indicator adapter; its report exposes total event counts but not a full per-regime performance scorecard; the Mother family adapter uses the 15m snapshot regime while SDE Wave02 uses a separate 55-bar 4h regime policy; and the Indicator Trend Confirmation/Momentum variants share 939 identical candidate timestamps. Existing results do not meet the >90% target. The next engineering slice is regime-policy parity, followed by family adapter completeness and a Journal-backed per-regime scorecard. No threshold tuning or authority change is authorized by this clarification.
