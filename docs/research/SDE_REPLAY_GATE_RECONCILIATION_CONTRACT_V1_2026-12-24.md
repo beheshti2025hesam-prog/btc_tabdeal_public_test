@@ -1,0 +1,113 @@
+# SDE Replay Gate Reconciliation Contract v1 — 2026-12-24
+
+Status: **DESIGN FROZEN FOR IMPLEMENTATION; NOT YET IMPLEMENTED OR CERTIFIED**
+
+Scope: research-only reconciliation of source predicate traces from `blackbox_range_v2` and `sde_wave02_v2` into Journal v2 gate rows. This contract does not create a Writer, grant semantic admission, or alter Mother, Confirmation, Risk, execution, or capital authority.
+
+## 1. Why the current contract is insufficient
+
+The current manifest records source identity, source/check versions, provenance namespace, `ONE`/`MANY` cardinality, branch label and flow order. Its trace validator checks observed rows only. Journal v2 currently requires exactly one `GATE_EVALUATED` row for each manifest entry and occurrence. Those two behaviors cannot faithfully represent repeated loop evaluations or prove why a conditional check is absent.
+
+A final `NO_TRADE`, `REJECTED`, `CANDIDATE`, return value, or later gate failure is never evidence that an earlier branch did or did not execute.
+
+## 2. Versioned envelope
+
+The reconciler must require all of the following to match the frozen run manifest:
+
+- `reconciliation_contract`: `hes.replay_gate_reconciliation.v1`
+- adapter id and adapter version;
+- source manifest schema, manifest version and canonical SHA-256;
+- trace contract version, source function and source version for every trace event;
+- occurrence key, decision candle id and evaluation ordinal;
+- source event time in integer Unix seconds, converted exactly to Journal milliseconds.
+
+Unknown fields that can affect branch, loop, ordering, status, or provenance must fail closed. No default branch, inferred controller, synthetic evaluation index, or implicit zero-iteration assumption is permitted.
+
+## 3. Evidence event types
+
+The source instrumentation must emit an append-only ordered event stream. Every event carries source function/version, trace contract version, occurrence key, monotonically increasing source event ordinal, integer source timestamp, and a SHA-256 digest of the canonical input evidence.
+
+### 3.1 PREDICATE_EVALUATED
+
+Required fields: manifest check identity (namespace, function, check id, check version), result (`PASS`/`FAIL`), reason code (null only for PASS), and for `MANY` checks a non-negative source loop index. A `ONE` check may occur exactly once. A `MANY` check may occur zero or more times only when its loop boundary is also proven.
+
+### 3.2 BRANCH_DECIDED
+
+Required fields: exact manifest `branch_id`, controller check identity, controller result, selected boolean, and evidence digest. The branch decision must be emitted at the source branch point, after the controller predicate and before any check whose reachability it controls. The manifest must freeze the allowed controller identity and the result-to-selection mapping; a free-form reason string is not proof.
+
+A branch is proven not entered only when a matching `BRANCH_DECIDED(selected=false)` exists, its controller predicate exists earlier in the same occurrence, the controller result matches the frozen mapping, and the branch decision precedes the skipped check's flow position. Missing or contradictory branch evidence invalidates the occurrence.
+
+### 3.3 LOOP_BOUNDARY
+
+Required fields: manifest check identity, loop id, loop start/end marker, declared iteration count, and ordered source iteration indexes. The declared count must equal the number of corresponding predicate events. A zero-iteration `MANY` check is valid only with an explicit start/end boundary declaring count zero and an empty index list. Nonzero loops require unique indexes and exact one-to-one coverage; missing, duplicate, reordered, or fabricated indexes fail closed.
+
+### 3.4 APPLICABILITY_DECIDED
+
+`NOT_APPLICABLE` is permitted only where the frozen manifest explicitly declares an applicability controller and its allowed outcomes. A matching source event must identify that controller and evidence digest. Conditional branch absence is represented as `NOT_EVALUATED`, not `NOT_APPLICABLE`.
+
+## 4. Deterministic reconciliation algorithm
+
+For each occurrence:
+
+1. Validate the complete source event stream against the frozen manifest and source/trace versions.
+2. Validate strictly increasing event ordinals and nondecreasing source event times; reject duplicate event identities.
+3. Validate every observed predicate, branch decision, loop boundary and applicability decision.
+4. For each `ONE` entry:
+   - one predicate event → one Journal `GATE_EVALUATED`;
+   - no predicate event → emit `NOT_EVALUATED` only with a valid negative branch witness for that exact entry, otherwise reject;
+   - more than one predicate event → reject.
+5. For each `MANY` entry:
+   - emit one Journal gate row per actual predicate evaluation, preserving source loop index and order;
+   - zero rows are accepted only with a valid zero-iteration loop boundary or a valid negative branch witness proving the loop itself was not entered;
+   - do not collapse multiple evaluations into one row.
+6. Emit `NOT_APPLICABLE` only from a valid explicit applicability witness.
+7. Preserve every source event reference, evidence digest, source ordinal, loop index and branch witness reference in the Journal payload. No source event is silently dropped.
+8. Compare emitted Journal rows to the complete expected occurrence trace. Any unexplained absence, extra event, duplicate, chronology conflict, or source/manifest mismatch rejects the whole occurrence.
+
+The reconciler must be pure and deterministic. It must not write, append, retry, repair, compact, or mutate any Journal.
+
+## 5. Journal v2 cardinality extension
+
+The run manifest gate entry must freeze:
+- `cardinality`: `ONE` or `MANY`;
+- `branch_id` and `conditional`;
+- source function/version and trace contract version;
+- controller identity and allowed result mapping for conditional entries;
+- loop id and index semantics for `MANY` entries;
+- applicability controller only where `NOT_APPLICABLE` is allowed.
+
+Journal v2 validation must reconcile rows by (occurrence key, manifest check identity, source evaluation ordinal), not by positional `zip(rows, gates)`. For `ONE`, exactly one row is required after reconciliation. For `MANY`, zero or more rows are accepted only when the associated loop/branch proof validates. Completion `gate_record_count` counts actual emitted gate rows, including every loop evaluation and every proof-backed absence row.
+
+Each Journal gate row must preserve `source_evaluation_ordinal`, `source_trace_ref`, `input_evidence_sha256`, and, where applicable, `source_loop_index`, `branch_witness_ref`, `loop_boundary_ref`, or `applicability_witness_ref`.
+
+## 6. Hostile test matrix — mandatory before Writer
+
+- Unknown/forged check, controller, branch id, loop id, source function/version, trace version, namespace or manifest digest.
+- Missing branch witness; witness after the skipped gate; wrong occurrence; wrong controller result; flipped selected boolean; fabricated reason text.
+- Branch witness without its controller predicate; controller predicate without a branch witness; conflicting witnesses for the same branch.
+- `ONE` duplicated, missing unconditional `ONE`, conditional `ONE` absent without proof.
+- `MANY` duplicate index, missing index, reordered index, count mismatch, false zero-iteration claim, empty loop with nonempty index list, nonempty loop with no predicate rows.
+- Nested branches, mutually exclusive long/short branches, both branches falsely selected, neither branch selected without proof.
+- `NOT_APPLICABLE` on an unconditional entry, unknown applicability controller, contradictory applicability evidence.
+- Timestamp mismatch, non-monotonic source ordinal, duplicate event id, tampered evidence digest, event after occurrence finalization.
+- Journal row count tampering, source reference substitution, proof reference substitution, gate order manipulation, candidate/finalization chronology manipulation.
+- Real-output fixtures for every Range engine, Range diagnostic, Range adapter, Wave02 classifier, both Wave02 signal paths, candidate construction and adapter execution path.
+
+Tests must include positive fixtures for each legitimate branch and loop state, plus one-variable-at-a-time hostile mutations. A fabricated PASS or an absence inferred from final disposition is an unconditional failure.
+
+## 7. Release gates
+
+This design document does **not** close the implementation gate. The following remain blocked until code and exact-head CI prove them:
+
+1. Add frozen controller/loop/applicability metadata to source manifests.
+2. Instrument source branch and loop boundary events without changing strategy decisions or returned values.
+3. Implement pure reconciler and Journal v2 `ONE`/`MANY` validator support.
+4. Build exhaustive real-output and hostile branch matrix.
+5. Run focused tests and all required repository CI on the exact final HEAD.
+6. Independent review of evidence provenance and no-fabrication guarantees.
+
+Only after all six pass may the single shared Range/Wave02 Writer be considered. Scorecard and Semantic Admission remain OFF until that Writer and its validation are complete.
+
+## 8. Operational locks
+
+PR remains Draft/Open/Unmerged. No merge, deployment, VPS mutation, scheduler/worker activation, production Journal append, 2025 dataset access, Paper/Live activation, orders, capital mutation, or Mother/Confirmation/Risk changes.
