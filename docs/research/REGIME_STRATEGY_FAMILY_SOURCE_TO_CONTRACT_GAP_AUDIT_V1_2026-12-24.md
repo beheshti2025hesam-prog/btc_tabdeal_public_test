@@ -16,6 +16,10 @@
 | PR #750 | `30d07a2c20b14ceeaab4c03f5d8d6a14479e5193` | SDE discovery/evolution cycle and Blackbox research bridge |
 | PR #764 | `694442d19259217d22f2c6619a39fd43b9ccca6e` | DST-01 multi-symbol transfer adapter and frozen result |
 | PR #765 | `7c1968314ab1498c9173a0d2d6965b67dee5ec7a` | Opt-in 15-symbol 4h capture design; not deployed |
+| Indicator root-cause worktree | `67cf8671f4` | Frozen Indicator V1 root-cause and duplicate-candidate diagnostic |
+| Indicator quality-filter worktree | `02edf7cb42` | ADX/ER/relative-volume filter experiments and results |
+| Indicator exit-geometry worktree | `b1c8e175d4` | Ten stop/target geometry scenarios and 2024 validation |
+| Indicator pullback worktree | `2229b17386` | Preregistered 1h trend + 15m pullback/reclaim hypothesis and results |
 
 These are separate Draft PR heads. Their code is not assumed to be present in the active release or in one common merged tree.
 
@@ -80,6 +84,9 @@ The recorded Indicator root-cause diagnostic found 939 shared candidate timestam
 - ER64-only Range hypothesis: eight replayed long entries, six STOP / two TARGET, gross total -1.5391R; not promoted.
 - SDE Wave02: all six hypothesis/split cohorts below 100 resolved events; BULL did not replicate in 2024, BEAR 3/3 exploratory is underpowered, RANGE negative in both splits.
 - DST-01 transfer: 898 resolved events and positive pooled mean/PF at assumed 32 bps, but month-block 95% CI [-0.21544,+0.83231] crosses zero; decision remains INSUFFICIENT_EVIDENCE_OR_REJECT.
+- Indicator ADX/ER/relative-volume quality filters: adequately sampled 2021–2023 and 2024 cohorts remained around 22.9%–30.3% net WR with negative net expectancy and PF <1; ADX≥30 development improvement did not replicate in 2024.
+- Indicator exit-geometry sweep: 10 scenarios; highest 2024 net WR was 47.5% (Trend Confirmation, 1R) and 45.2% (Momentum Breakout, 1R), but every adequately sampled scenario retained negative mean net R and PF <1. Lower RR raised hit rate but worsened expectancy.
+- Preregistered 1h trend + 15m pullback/reclaim: 1,518 development events (28.7% net WR, -0.252R mean net, PF 0.701) and 450 exploratory 2024 events (30.4%, -0.282R, PF 0.656); improved over the frozen baseline but remained loss-making and was not promoted.
 
 These findings are reasons to diagnose and design genuinely different mechanisms, not to loosen gates or re-score old variants until they look better.
 
@@ -134,6 +141,8 @@ PR #747 records only about 3.20% valid observation coverage as of its 2026-12-24
 ### P0-D — Opportunity-generation root cause
 - Continue Trend-entry, Momentum false-breakout and Range CHOP/ER/ADX/Sweep-Reclaim diagnostics using frozen predicates.
 - Measure MFE/MAE for all eligible episodes, including non-entered/rejected opportunities.
+- The ADX/ER/relative-volume filter sweep, ten exit-geometry scenarios and the 1h/15m pullback rule have already failed positive-net-expectancy gates. Do not repeat these threshold/geometry sweeps or promote them.
+- The next Trend/Momentum experiment must be a structurally distinct, preregistered entry mechanism, with a specific falsifiable reason it should avoid the known false-breakout/late-entry failure modes. Charge it to the existing multiple-testing family.
 - No threshold loosening, ER64 promotion, or outcome-driven family selection.
 
 ## 6. Safety and scope
