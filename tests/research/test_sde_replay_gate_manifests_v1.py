@@ -171,3 +171,15 @@ def test_trace_manifest_does_not_infer_missing_checks_or_semantic_authority():
     result = validate_predicate_trace([_row(spec)], manifest=RANGE_V2_GATE_MANIFEST)
     assert "absence/short-circuit explanation for unobserved checks" in result["not_certified"]
     assert "Mother or central Risk Gate authority" in result["not_certified"]
+
+
+def test_not_evaluated_trace_requires_explicit_branch_nonentry_reason():
+    spec = next(e for e in RANGE_V2_GATE_MANIFEST["entries"]
+                if e["check_id"] == "DIAG_LOWER_BOUNDARY_TOUCH_SEPARATION")
+    row = _row(spec, result="NOT_EVALUATED")
+    row["reason_code"] = "BRANCH_NOT_ENTERED:LOWER_TOUCH_COUNT_BELOW_TWO"
+    assert validate_predicate_trace([row], manifest=RANGE_V2_GATE_MANIFEST)["valid"] is True
+
+    row["reason_code"] = "UNKNOWN"
+    with pytest.raises(GateManifestTraceError, match="NOT_EVALUATED_REASON_INVALID"):
+        validate_predicate_trace([row], manifest=RANGE_V2_GATE_MANIFEST)
