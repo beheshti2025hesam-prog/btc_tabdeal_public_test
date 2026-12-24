@@ -291,3 +291,12 @@ Smart Cleanup now validates and reads worktree_registry.repo_root, excludes the 
 ### Fail-closed temporary classification — 2026-11-23
 
 IDLM now protects an unregistered Git workspace under /tmp or /var/tmp as KEEP_UNREGISTERED_GIT_WORKSPACE whenever its root contains .git metadata. It also classifies archive/recovery/evidence/model/data/candidate/release/rollback/snapshot/test/soak/smoke/audit/review/Restic/strace-named temporary paths as KEEP_TEMP_EVIDENCE. Only generic unmarked temporary paths remain REVIEW_TEMP or REVIEW_STALE_TEMP. These are review-only labels and do not grant deletion authority. Regression tests cover Git workspace and encrypted recovery archive cases.
+
+
+## 16. 40 GB filesystem reduction readiness and fail-closed reporting — 2026-12-23
+
+The existing daily maintenance runner now always persists its machine-readable result even when the 40 GB storage guard blocks. A blocked guard is captured with return code/stdout/stderr instead of aborting before the result file is written. The report also includes a read-only HES-owned temporary-path review shortlist (largest paths, class, age and reason) and a capacity-only 40 GB preflight.
+
+The 40 GB preflight requires current used bytes to be at most 30,000,000,000 bytes so a 10 GB minimum free-space reserve remains after the target resize. Passing this arithmetic check is not resize authorization: fresh full-scope backup/restore, filesystem and partition geometry, provider-volume constraints, offline maintenance and rollback gates must all independently pass. No automatic deletion, move, backup prune, or filesystem resize is introduced. Unknown paths remain KEEP. The 5 GB local HES footprint objective remains a separate long-term storage objective, not the VPS volume size.
+
+Validation: targeted unit tests cover the reserve calculation, over-capacity blocking, HES-temp-only review reporting and the no-delete invariant.
