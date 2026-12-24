@@ -160,3 +160,19 @@ The current branch source was re-read at PR HEAD `1b8c1cecb113481a68d4d492f1e1ba
 Do not add an adapter shim that fabricates the missing source events from legacy predicate rows or final regime/candidate values. The next code slice must instrument the actual source branch points and loop boundaries in optional trace mode, thread the sink through the Wave02 evaluator's real call graph, and prove trace-on/off return-value parity with real fixtures. Only then should production manifest controller/loop metadata be frozen and Journal v2 cardinality integration begin.
 
 This finding narrows the next implementation task and prevents duplicate trace collectors or a false claim of end-to-end reconciliation. The shared Writer remains blocked; Scorecard and Semantic Admission remain OFF.
+
+
+## 6.3 Wave02 evaluator trace-path connection — 2026-12-24
+
+The Wave02 evaluator's real `main()` call path now threads one optional predicate trace sink through the existing signal dispatch and candidate builder:
+
+- `evaluate_hypothesis_signal(..., trace_out=...)` dispatches Range hypotheses to `range_signal` and Bull/Bear hypotheses to `compression_signal` without changing their strategy logic.
+- `evaluate_hypothesis_candidate(..., trace_out=...)` forwards the same sink to `candidate_for`.
+- The CLI flag `--predicate-trace` is opt-in. With the flag absent, the sink remains `None`, preserving the existing default behavior and avoiding trace payload growth. When enabled, the existing predicate observations are attached to each per-candle decision event and the report declares the trace mode/schema.
+- Focused tests cover the same dispatch helpers used by `main()`, including Range and compression early exits, candidate construction, shared sink ordering, and trace-on/trace-off return parity.
+
+**Verification:** all four PR workflows passed on code/test commit `2466cd6bfee8a079e65465a76bfb83e56871500c`; full repository regression: **2,443 passed, 1 skipped, 113 subtests passed**. The subsequent commit `eb535dbcf9ed63066fc4de06755647f9aac53920` only adds explicit trace-mode/schema metadata to the report header; it has not yet been included in that completed workflow run. Re-run all required workflows on the final updated head before treating this slice as exact-head verified.
+
+**Boundary:** this connects legacy predicate observations to the actual Wave02 evaluator call graph; it does not yet emit the reconciliation contract's source event envelope. In particular, it does not add source-bound `BRANCH_DECIDED` events for the Bull → Bear → Range → Transition cascade, explicit direction-selector witnesses, or `LOOP_BOUNDARY` events with exact source iteration indexes. The existing `MANY` checks remain legacy predicate rows. Do not treat this as reconciler-ready or Journal v2 integration.
+
+No replay was run, no historical dataset was read, and no production output or Journal was written. Default execution remains trace-off. Range source instrumentation remains unchanged. Shared Writer remains blocked; Scorecard and Semantic Admission remain OFF.
