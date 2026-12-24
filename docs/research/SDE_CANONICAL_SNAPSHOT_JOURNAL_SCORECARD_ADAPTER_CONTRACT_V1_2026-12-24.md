@@ -259,3 +259,40 @@ A real-engine adapter fixture now compares trace-off and trace-on event outputs 
 **Exact code/test head:** b08888a5dc1e4c0ddb66b05344447dbe68a5cff3. All four PR workflows passed on this exact head: Universal Indicator Engine (27 focused tests; full suite 2,402 passed, 1 skipped, 113 subtests passed), Full Repository Regression (2,402 passed, 1 skipped, 113 subtests passed), Native OHLCV Dashboard Single Path and Native OHLCV Browser Render Smoke.
 
 This completes source-predicate tracing and actual adapter-output trace fixtures for Range v2 and SDE Wave02. It still does not create the shared canonical Journal writer, Mother DECISION_FINALIZED, semantic admission or Scorecard. The next permitted stage is the shared Journal writer contract and actual adapter-output fixture bridge; no semantic admission until that writer is validated.
+
+
+## 15. Journal v1 bridge compatibility audit — implementation blockers
+
+This section records a source/validator compatibility audit at branch HEAD `165c9f1ce1e256b15cc1f9e780e10194005157e4`. It is a fail-closed implementation boundary, not a claim that the Journal writer exists.
+
+### 15.1 Pre-candidate occurrence coverage is not representable as a validated lifecycle
+
+The replay adapters assign `candidate_occurrence_key` before strategy branches, but emit `NO_TRADE`, `REJECTED` and `DATA_EXCLUDED` events before a candidate may exist. Journal v1 currently has no occurrence-level record type for these rows. The validator requires a non-null `candidate_event_id` for every `CANDIDATE_OBSERVED`, and candidate lifecycle reconciliation is driven only by records with a candidate ID. A run-level row with a null candidate ID would not be included in candidate, disposition or terminal coverage counts.
+
+**Do not** mint a fake candidate ID, silently omit these occurrences, or relabel them as candidate observations. The next schema decision must either (a) add a versioned occurrence-level lifecycle record and validator reconciliation, or (b) define a separately hashed, append-only occurrence coverage stream that is cryptographically bound to the Journal run manifest and validated alongside it. The selected design must retain one row for every selected decision occurrence, including pre-candidate branches.
+
+### 15.2 Gate manifest cardinality conflicts with short-circuit traces unless frozen explicitly
+
+The validator requires every candidate to carry the exact same ordered gate IDs and versions declared in `run_manifest.gate_manifest`. Actual Range and Wave02 traces intentionally omit predicates that were never evaluated after a short-circuit. A direct trace-to-gate conversion would therefore fail manifest coverage or, worse, tempt the writer to invent PASS rows.
+
+Before writer implementation, freeze a distinct ordered gate manifest per adapter/version (and per genuinely different adapter configuration only where required). For each declared check, the bridge may emit `NOT_EVALUATED` only when the source execution path proves that the check was skipped; it must carry a stable reason such as `SHORT_CIRCUITED_BY:<check_id>`. It must never infer PASS from a final candidate or disposition. The trace's provenance namespace, source function/version, evaluation order, timestamp and input digest must be preserved in the gate payload and evidence references. A trace item can be mapped only when its check ID/version is in that frozen manifest.
+
+### 15.3 Simulated adapter entry must not acquire Mother or exchange authority
+
+The shared replay runner's `ENTRY` event is an adapter-level simulated entry. Journal v1's `ENTRY_AUTHORIZED` disposition causes the structural validator to require `ENTRY_SCHEDULED` and `ENTRY_RECORDED`; those rows can represent replay lifecycle only if the decision authority is explicit and independently checked. The bridge must record an authority such as `ADAPTER_REPLAY_SIMULATION` in the decision/provenance reference, keep Mother decision as `NOT_PRESENT`, and state that no exchange fill occurred. The structural validator currently does not validate this authority distinction, so it cannot be treated as certified until a separate semantic bridge validator checks it. No Mother `DECISION_FINALIZED`, Confirmation approval, News veto or central Risk Gate result may be synthesized.
+
+### 15.4 Censor reason vocabulary and timestamp precision are not yet lossless
+
+Journal v1 currently accepts only `SPLIT_BOUNDARY`, `DATA_END`, `INVALID_FUTURE_DATA` and `OTHER` as censor reasons. Wave02 can emit the combined `SPLIT_OR_DATA_END_BEFORE_RESOLUTION`; Range can emit its own horizon/future-data reason. Mapping either to a more specific reason without authoritative evidence is forbidden. Preserve the exact source reason as an unresolved censor reason in a versioned extension, or retain it in a bound source-event record while marking the Journal censor classification `OTHER` only if the original reason remains losslessly attached and semantic admission excludes unresolved censor causes. Do not score censored observations.
+
+The replay event stream uses epoch-second timestamps in its current adapter contract, while Journal requires integer milliseconds for both event and recorded times. Conversion is permitted only by an explicit source timestamp contract proving the source unit and precision; no guessed multiplication or wall-clock substitution is allowed.
+
+### 15.5 Candidate identity and source provenance remain non-semantic
+
+The run-scoped occurrence key is not a structural opportunity identity. A replay candidate ID may depend on hypothesis/window identity. The bridge may use the occurrence key only as a run-scoped occurrence/candidate linkage token after an explicit schema mapping; it must keep market-structure and structural-opportunity anchors `UNRESOLVED` unless an independent anchor resolver supplies validated evidence. The source window digest is not a canonical shared Snapshot ID. Family, regime, hypothesis, variant, split, dataset and source-policy provenance must be copied from verified run/adapter manifests, never inferred from filenames or final outcomes.
+
+### 15.6 Implementation gate and next action
+
+Before writing production bridge code, add adversarial tests proving: complete pre-candidate occurrence coverage; exact per-adapter gate-manifest reconciliation under every short-circuit; no fabricated gate PASS; adapter-simulation authority cannot be read as Mother authorization or exchange fill; lossless censor reasons; timestamp-unit validation; occurrence-key stability and non-promotion to structural identity; and hash-chain determinism/idempotency.
+
+If these tests require a Journal schema/validator revision, version it explicitly rather than weakening v1 checks. Only after the bridge passes real-output fixtures and structural validation may the independent semantic-admission layer begin. Scorecards, verified-net metrics, scheduler, Paper/Live, deployment and orders remain blocked.
