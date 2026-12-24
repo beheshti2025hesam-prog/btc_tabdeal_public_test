@@ -9,6 +9,7 @@
 
 | Source | Exact head | Scope inspected |
 |---|---|---|
+| PR #723 | `de212f07ba72efdf3ae087a7e73f20cdf06c657f` | Existing causal multi-timeframe regime labeler (4h anchor; 15m/1h/4h evidence) |
 | PR #735 | `05710774bb55b1100148c8c27cac42596d7b0ec1` | Mother family evaluation adapter and family independence tests |
 | PR #739 | `3084193f5cbf4fd2e3d35e0fd75ad98c593fa566` | Shared historical replay, SDE/Range adapters, regime labeler, source-to-contract mapping |
 | PR #740 | `d948d989a5ad8fa5ee4cc5a2325f07d4a435ab44` | Replay Journal writer/validator and SDE Journal bridge |
@@ -33,16 +34,17 @@ The core does not yet expose a distinct historical adapter for the canonical Tre
 
 ### F2 — Regime identity is not yet a single cross-lane contract
 
-Two materially different regime paths are present:
+Three regime paths are present, and an existing reusable multi-timeframe labeler already provides a candidate canonical contract:
 
-1. SDE Wave02 historical labeler: frozen 55-bar trailing 4h policy; labels BULL, BEAR, RANGE, TRANSITION, and INSUFFICIENT_DATA.
-2. PR #735 Mother family evaluation adapter: computes Universal Indicator snapshots for 15m/1h/4h, then uses the 15m snapshot regime as the common `regime` field for Trend, Indicator and Range family results. It retains all three timeframe labels as evidence, but the routing regime is the 15m label.
+1. SDE Wave02 historical labeler in PR #739: frozen 55-bar trailing 4h policy; labels BULL, BEAR, RANGE, TRANSITION and INSUFFICIENT_DATA.
+2. Causal multi-timeframe labeler in PR #723: reuses the frozen Universal Indicator Engine policy, uses 4h as anchor, evaluates causal 1h/15m non-opposition, and returns BULL/BEAR/RANGE or UNKNOWN with policy/input hashes. It is research-only and not yet connected to PR #735.
+3. PR #735 Mother family evaluation adapter: computes Universal Indicator snapshots for 15m/1h/4h, then uses the 15m snapshot regime as the common `regime` field for Trend, Indicator and Range results. It retains all three labels as evidence, but the routing regime is the 15m label.
 
-The Range Blackbox replay adapter has an additional local diagnostic classification (`RANGE` versus `NO_TRADE`) based on Range gate checks. This is not equivalent to the SDE 4h regime label.
+The Range Blackbox replay adapter has an additional local diagnostic classification (`RANGE` versus `NO_TRADE`) based on Range gate checks. This is not equivalent to any of the three market-regime policies.
 
-**Impact:** a BULL/BEAR/RANGE scorecard can mix different state definitions and cannot yet be compared fairly across families. The 4h causal SDE labeler, 15m production router label and Range diagnostic state must not be silently treated as interchangeable.
+**Impact:** a BULL/BEAR/RANGE scorecard can mix different state definitions and cannot yet be compared fairly across families. The 55-bar 4h Wave02 label, the PR #723 4h-anchored multi-timeframe consensus, the 15m Mother router label and Range diagnostic state must not be silently treated as interchangeable.
 
-**Required fix:** define a versioned, outcome-independent, decision-time regime contract with explicit timeframe roles, warm-up, disagreement/TRANSITION behavior, policy hash and source-window hashes. Map each adapter's state to that contract only through tested, explicit mappings. Historical and live labels must be parity-tested on the same closed-candle snapshots before per-regime performance is compared. Do not retune thresholds as part of this parity task.
+**Required fix:** reuse and independently review PR #723's existing 4h-anchored multi-timeframe labeler as the leading canonical-regime candidate rather than creating another classifier. Define explicit migration/parity semantics against the frozen Wave02 labeler and the PR #735 router; add same-snapshot, causal, warm-up, boundary and conflict tests. Keep each original label and hash in evidence; do not rewrite historical results or retune thresholds as part of parity.
 
 ### F3 — Shared replay report is integrity-complete but not a per-regime performance scorecard
 
