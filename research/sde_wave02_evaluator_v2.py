@@ -312,12 +312,12 @@ def range_signal(rows,t,regime,atr,trace_out=None,control_trace_out=None):
   short_target_valid=check("SHORT_POC_TARGET_VALID",va["poc"]>=0,"PROFILE_INVALID",{"poc":va["poc"]})
   if short_target_valid:
    check("LONG_REENTRY_PATH_SELECTED",False,"SHORT_CANDIDATE_SELECTED",{"short_reentry":True,"short_target_valid":True})
-   trace_branch_decision(control_trace_out,branch_id="SHORT_REENTRY_NOT_SELECTED",source_function="range_signal",
+   trace_branch_decision(control_trace_out,branch_id="LONG_REENTRY_PATH_SELECTED",source_function="range_signal",
     controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"range_signal","check_id":"LONG_REENTRY_PATH_SELECTED","check_version":"v1"},
     controller_result="FAIL",selected=False,evaluated_at=stamp,decision_index=t)
    return {"direction":"SHORT","stop":stop,"target":va["poc"],"cross_index":short_cross,**va},None
  check("LONG_REENTRY_PATH_SELECTED",True,None,{"short_reentry":short_reentry_passed})
- trace_branch_decision(control_trace_out,branch_id="SHORT_REENTRY_NOT_SELECTED",source_function="range_signal",
+ trace_branch_decision(control_trace_out,branch_id="LONG_REENTRY_PATH_SELECTED",source_function="range_signal",
   controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"range_signal","check_id":"LONG_REENTRY_PATH_SELECTED","check_version":"v1"},
   controller_result="PASS",selected=True,evaluated_at=stamp,decision_index=t)
  long_reentry=long_cross is not None and prev<va["val"] and va["val"]<=cur<va["vah"]
