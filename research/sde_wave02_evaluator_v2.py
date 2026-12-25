@@ -370,20 +370,7 @@ def candidate_for(hid,signal,t,rows,split_end,trace_out=None,control_trace_out=N
  stamp=ts(rows[t])+TF
  def check(cid,passed,reason,evidence):
   return trace_predicate(trace_out,check_id=cid,passed=passed,reason_code=reason,source_function="candidate_for",evaluated_at=stamp,evidence=evidence,decision_index=t)
- entry_i=t+1
- within_split=check("NEXT_OPEN_WITHIN_SPLIT",entry_i<split_end,"NEXT_OPEN_OUTSIDE_SPLIT",{"entry_index":entry_i,"split_end_index":split_end})
- trace_branch_decision(control_trace_out,branch_id="NEXT_OPEN_WITHIN_SPLIT",source_function="candidate_for",
-  controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"candidate_for","check_id":"NEXT_OPEN_WITHIN_SPLIT","check_version":"v1"},
-  controller_result="PASS" if within_split else "FAIL",selected=within_split,evaluated_at=stamp,decision_index=t)
- if not within_split: return None,"NEXT_OPEN_OUTSIDE_SPLIT"
- contiguous=ts(rows[entry_i])==ts(rows[t])+TF
- contiguous_passed=check("NEXT_OPEN_CONTIGUOUS",contiguous,"NEXT_OPEN_NOT_CONTIGUOUS",{"signal_open_time":ts(rows[t]),"entry_open_time":ts(rows[entry_i])})
- trace_branch_decision(control_trace_out,branch_id="NEXT_OPEN_CONTIGUOUS",source_function="candidate_for",
-  controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"candidate_for","check_id":"NEXT_OPEN_CONTIGUOUS","check_version":"v1"},
-  controller_result="PASS" if contiguous_passed else "FAIL",selected=contiguous_passed,evaluated_at=stamp,decision_index=t)
- if not contiguous_passed: return None,"NEXT_OPEN_NOT_CONTIGUOUS"
- entry=float(rows[entry_i]["open"]); stop=float(signal["stop"]); direction=signal["direction"]
- direction_valid=check("SIGNAL_DIRECTION_VALID",direction in {"LONG","SHORT"},"SIGNAL_DIRECTION_INVALID",{"direction":direction,"hypothesis_id":hid})
+ direction=signal.get("direction")
  def geometry_witness(passed):
   geometry_passed=check("CANDIDATE_GEOMETRY_PASSED",passed,"CANDIDATE_GEOMETRY_REJECTED",
    {"hypothesis_id":hid,"direction":direction,"geometry_passed":bool(passed)})
@@ -393,6 +380,24 @@ def candidate_for(hid,signal,t,rows,split_end,trace_out=None,control_trace_out=N
    controller_result="PASS" if geometry_passed else "FAIL",selected=geometry_passed,
    evaluated_at=stamp,decision_index=t)
   return geometry_passed
+ entry_i=t+1
+ within_split=check("NEXT_OPEN_WITHIN_SPLIT",entry_i<split_end,"NEXT_OPEN_OUTSIDE_SPLIT",{"entry_index":entry_i,"split_end_index":split_end})
+ trace_branch_decision(control_trace_out,branch_id="NEXT_OPEN_WITHIN_SPLIT",source_function="candidate_for",
+  controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"candidate_for","check_id":"NEXT_OPEN_WITHIN_SPLIT","check_version":"v1"},
+  controller_result="PASS" if within_split else "FAIL",selected=within_split,evaluated_at=stamp,decision_index=t)
+ if not within_split:
+  geometry_witness(False)
+  return None,"NEXT_OPEN_OUTSIDE_SPLIT"
+ contiguous=ts(rows[entry_i])==ts(rows[t])+TF
+ contiguous_passed=check("NEXT_OPEN_CONTIGUOUS",contiguous,"NEXT_OPEN_NOT_CONTIGUOUS",{"signal_open_time":ts(rows[t]),"entry_open_time":ts(rows[entry_i])})
+ trace_branch_decision(control_trace_out,branch_id="NEXT_OPEN_CONTIGUOUS",source_function="candidate_for",
+  controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"candidate_for","check_id":"NEXT_OPEN_CONTIGUOUS","check_version":"v1"},
+  controller_result="PASS" if contiguous_passed else "FAIL",selected=contiguous_passed,evaluated_at=stamp,decision_index=t)
+ if not contiguous_passed:
+  geometry_witness(False)
+  return None,"NEXT_OPEN_NOT_CONTIGUOUS"
+ entry=float(rows[entry_i]["open"]); stop=float(signal["stop"]); direction=signal["direction"]
+ direction_valid=check("SIGNAL_DIRECTION_VALID",direction in {"LONG","SHORT"},"SIGNAL_DIRECTION_INVALID",{"direction":direction,"hypothesis_id":hid})
  if not direction_valid:
   geometry_witness(False)
   return None,"SIGNAL_DIRECTION_INVALID"
