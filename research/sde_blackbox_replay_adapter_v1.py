@@ -327,6 +327,25 @@ def build_sde_wave02_adapter(
                 candidate, reject_reason = sde.candidate_for(hid, signal, t, context, split_end_index, trace_out=predicate_trace, control_trace_out=control_flow_trace)
             else:
                 candidate, reject_reason = sde.candidate_for(hid, signal, t, context, split_end_index)
+            candidate_constructed = candidate is not None
+            sde.trace_predicate(
+                predicate_trace, check_id="CANDIDATE_CONSTRUCTION_ATTEMPTED",
+                passed=candidate_constructed,
+                reason_code="CANDIDATE_CONSTRUCTION_REJECTED",
+                source_function="sde_wave02_adapter", evaluated_at=signal_time,
+                evidence={"decision_index":t,"hypothesis_id":hid,
+                          "candidate_constructed":candidate_constructed,
+                          "reject_reason":str(reject_reason or "")},
+                provenance="ADAPTER_EXECUTION_CHECK", decision_index=t,
+            )
+            _trace_adapter_branch(
+                control_flow_trace, branch_id="CANDIDATE_CONSTRUCTED",
+                controller_witnesses=[{
+                    "identity": _adapter_controller_identity("CANDIDATE_CONSTRUCTION_ATTEMPTED"),
+                    "result": "PASS" if candidate_constructed else "FAIL",
+                }],
+                selected=candidate_constructed, evaluated_at=signal_time, decision_index=t,
+            )
             if candidate is None:
                 events.append({
                     "event_type": "REJECTED", "event_time": signal_time,
@@ -337,9 +356,21 @@ def build_sde_wave02_adapter(
                     **source_event_payload(),
                 })
                 continue
-            if not sde.trace_predicate(predicate_trace,check_id="ADAPTER_OVERLAP_LOCK_CLEAR",passed=t>=busy_until,
-                reason_code="OVERLAP_EXCLUDED",source_function="sde_wave02_adapter",evaluated_at=signal_time,
-                evidence={"decision_index":t,"busy_until":busy_until},provenance="ADAPTER_EXECUTION_CHECK",decision_index=t):
+            overlap_clear = sde.trace_predicate(
+                predicate_trace, check_id="ADAPTER_OVERLAP_LOCK_CLEAR", passed=t>=busy_until,
+                reason_code="OVERLAP_EXCLUDED", source_function="sde_wave02_adapter", evaluated_at=signal_time,
+                evidence={"decision_index":t,"busy_until":busy_until},
+                provenance="ADAPTER_EXECUTION_CHECK", decision_index=t,
+            )
+            _trace_adapter_branch(
+                control_flow_trace, branch_id="OVERLAP_LOCK_CLEAR",
+                controller_witnesses=[{
+                    "identity": _adapter_controller_identity("ADAPTER_OVERLAP_LOCK_CLEAR"),
+                    "result": "PASS" if overlap_clear else "FAIL",
+                }],
+                selected=overlap_clear, evaluated_at=signal_time, decision_index=t,
+            )
+            if not overlap_clear:
                 events.append({
                     "event_type": "REJECTED", "event_time": signal_time,
                     "reason_code": "OVERLAP_EXCLUDED",
@@ -356,10 +387,21 @@ def build_sde_wave02_adapter(
             stop = float(candidate["stop_loss"])
             target = float(candidate["take_profit"])
             risk = entry - stop if direction == "LONG" else stop - entry
-            if not sde.trace_predicate(predicate_trace,check_id="ADAPTER_NEXT_OPEN_RISK_POSITIVE",passed=not (risk<=0),
-                reason_code="NEXT_OPEN_INVALIDATES_RISK_GEOMETRY",source_function="sde_wave02_adapter",
-                evaluated_at=signal_time,evidence={"direction":direction,"entry":entry,"stop":stop,"risk":risk},
-                provenance="ADAPTER_EXECUTION_CHECK",decision_index=t):
+            next_open_risk_positive = sde.trace_predicate(
+                predicate_trace, check_id="ADAPTER_NEXT_OPEN_RISK_POSITIVE", passed=not (risk<=0),
+                reason_code="NEXT_OPEN_INVALIDATES_RISK_GEOMETRY", source_function="sde_wave02_adapter",
+                evaluated_at=signal_time, evidence={"direction":direction,"entry":entry,"stop":stop,"risk":risk},
+                provenance="ADAPTER_EXECUTION_CHECK", decision_index=t,
+            )
+            _trace_adapter_branch(
+                control_flow_trace, branch_id="NEXT_OPEN_RISK_POSITIVE",
+                controller_witnesses=[{
+                    "identity": _adapter_controller_identity("ADAPTER_NEXT_OPEN_RISK_POSITIVE"),
+                    "result": "PASS" if next_open_risk_positive else "FAIL",
+                }],
+                selected=next_open_risk_positive, evaluated_at=signal_time, decision_index=t,
+            )
+            if not next_open_risk_positive:
                 events.append({
                     "event_type": "REJECTED", "event_time": signal_time,
                     "reason_code": "NEXT_OPEN_INVALIDATES_RISK_GEOMETRY",
