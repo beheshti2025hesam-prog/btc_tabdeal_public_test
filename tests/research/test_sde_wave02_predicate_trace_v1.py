@@ -205,6 +205,11 @@ def test_candidate_builder_trace_is_observational_for_candidate_and_rejection():
     assert [row["check_id"] for row in rejected[-2:]] == ["LONG_RISK_POSITIVE", "CANDIDATE_GEOMETRY_PASSED"]
     assert [row["result"] for row in rejected[-2:]] == ["FAIL", "FAIL"]
     assert bad_control[-1]["branch_id"] == "GEOMETRY_PASSED" and bad_control[-1]["selected"] is False
+    applicability = [row for row in bad_control if row.get("event_type") == "APPLICABILITY_DECIDED"]
+    assert len(applicability) == 1
+    assert applicability[0]["check_id"] == "LONG_TARGET_ABOVE_ENTRY"
+    assert applicability[0]["controller_identity"]["check_id"] == "LONG_RISK_POSITIVE"
+    assert applicability[0]["applicable"] is False
     bad_target_trace, bad_target_control = [], []
     bad_target = candidate_for("BULL-VOLATILITY-01", {"direction":"LONG","stop":95.0,"target":90.0}, 3, rows, 9,
                                trace_out=bad_target_trace, control_trace_out=bad_target_control)
