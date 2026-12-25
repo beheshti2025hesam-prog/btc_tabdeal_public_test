@@ -306,10 +306,7 @@ _wave("LONG_VALUE_AREA_REENTRY", _WAVE_SIGNAL_RANGE, _LOCAL, 160, branch="LONG_R
 
 # Candidate construction and adapter execution checks.
 _wave("NEXT_OPEN_WITHIN_SPLIT", _WAVE_CANDIDATE, _LOCAL, 170)
-_wave("NEXT_OPEN_CONTIGUOUS", _WAVE_CANDIDATE, _LOCAL, 180, branch="NEXT_OPEN_WITHIN_SPLIT",
-      branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_CANDIDATE,
-          "check_id":"NEXT_OPEN_WITHIN_SPLIT","check_version":"v1",
-          "result_to_selected":{"PASS":True,"FAIL":False}})
+_wave("NEXT_OPEN_CONTIGUOUS", _WAVE_CANDIDATE, _LOCAL, 180)
 _wave("SIGNAL_DIRECTION_VALID", _WAVE_CANDIDATE, _LOCAL, 184, branch="NEXT_OPEN_CONTIGUOUS", branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_CANDIDATE,"check_id":"NEXT_OPEN_CONTIGUOUS","check_version":"v1","result_to_selected":{"PASS":True,"FAIL":False}})
 _wave("SIGNAL_DIRECTION_IS_LONG", _WAVE_CANDIDATE, _LOCAL, 185, branch="NEXT_OPEN_CONTIGUOUS", branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_CANDIDATE,"check_id":"NEXT_OPEN_CONTIGUOUS","check_version":"v1","result_to_selected":{"PASS":True,"FAIL":False}})
 _wave("SIGNAL_DIRECTION_IS_SHORT", _WAVE_CANDIDATE, _LOCAL, 186, branch="NEXT_OPEN_CONTIGUOUS", branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_CANDIDATE,"check_id":"NEXT_OPEN_CONTIGUOUS","check_version":"v1","result_to_selected":{"PASS":True,"FAIL":False}})
@@ -349,7 +346,7 @@ WAVE02_V2_GATE_MANIFEST = {
     "schema": MANIFEST_SCHEMA,
     "adapter_id": "sde_wave02_v2",
     "adapter_version": _WAVE_ADAPTER_VERSION,
-    "manifest_version": "SDE-WAVE02-GATE-MANIFEST-v8",
+    "manifest_version": "SDE-WAVE02-GATE-MANIFEST-v9",
     "entries": sorted(_WAVE_ENTRIES, key=lambda row: row["flow_order"]),
 }
 for _ordinal, _row in enumerate(WAVE02_V2_GATE_MANIFEST["entries"]):
