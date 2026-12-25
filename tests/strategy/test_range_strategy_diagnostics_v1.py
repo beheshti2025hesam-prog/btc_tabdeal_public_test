@@ -260,7 +260,9 @@ def test_diagnostics_emit_applicability_witness_for_unavailable_net_rr():
     ]
     assert applicability[0]["applicable"] is False
     assert applicability[0]["controller_result"] == "FAIL"
-    assert any(row["check_id"] == "DIAG_NET_RR_AVAILABLE" and row["result"] == "FAIL" for row in normalized)
+    assert any(row["event_type"] == "PREDICATE_EVALUATED"
+               and row["check_id"] == "DIAG_NET_RR_AVAILABLE"
+               and row["result"] == "FAIL" for row in normalized)
     assert [row["source_event_ordinal"] for row in normalized] == list(range(len(normalized)))
     assert plain["status"] == "COMPLETE"
 
