@@ -145,7 +145,8 @@ def test_candidate_builder_trace_is_observational_for_candidate_and_rejection():
     ]
     assert all(row["controller_witnesses"][1]["identity"]["check_id"] == "NEXT_OPEN_CONTIGUOUS" for row in control[:2])
     assert [row["selected"] for row in control] == [True, False, True]
-    assert all(row["controller_identity"]["source_function"] == "candidate_for" for row in control)
+    assert all(row["source_function"] == "candidate_for" for row in control)
+    assert all(row["controller_witnesses"] for row in control[:2])
     assert all(len(row["input_evidence_sha256"]) == 64 for row in control)
     direction_rows = [row for row in trace if row["check_id"].startswith("SIGNAL_DIRECTION_")]
     assert [row["check_id"] for row in direction_rows] == ["SIGNAL_DIRECTION_VALID", "SIGNAL_DIRECTION_IS_LONG", "SIGNAL_DIRECTION_IS_SHORT"]
@@ -182,7 +183,7 @@ def test_candidate_builder_trace_is_observational_for_candidate_and_rejection():
     assert gap_trace[-1]["check_id"] == "CANDIDATE_GEOMETRY_PASSED"
     assert gap_trace[-1]["result"] == "FAIL"
     assert gap_control[-1]["selected"] is False
-    assert [row["selected"] for row in gap_control] == [False, False]
+    assert [row["selected"] for row in gap_control] == [False, False, False]
     assert [row["check_id"] for row in gap_trace] == [
         "SIGNAL_DIRECTION_VALID", "SIGNAL_DIRECTION_IS_LONG", "SIGNAL_DIRECTION_IS_SHORT",
         "NEXT_OPEN_WITHIN_SPLIT", "NEXT_OPEN_CONTIGUOUS", "CANDIDATE_GEOMETRY_PASSED"
