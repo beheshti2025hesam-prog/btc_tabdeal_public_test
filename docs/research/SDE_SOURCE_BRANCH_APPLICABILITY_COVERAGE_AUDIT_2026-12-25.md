@@ -204,3 +204,39 @@ This closes the per-side Range touch-count and Net-RR applicability slice only. 
 Next: finish remaining Range branch controllers, then Wave02 adapter trace threading and the remaining source-grounded controller matrix; only after that run full manifest validation and real in-memory adapter → existing Reconciler → Journal v2 Validator. No parallel reconciler or writer.
 
 No historical replay or dataset read was performed. No strategy decision, Mother, Confirmation, News, Risk, production Journal, or runtime behavior changed. PR #750 remains Draft/Open/Unmerged; Shared Writer, Scorecard and Semantic Admission remain OFF. No merge, deployment, runtime/worker activation, production append, 2025 access, Paper/Live activation, orders or capital mutation.
+
+
+
+## Wave02 per-occurrence regime-to-signal source trace threading — exact-head CI passed — 2026-12-25
+
+**Verified code/test HEAD:** `a664993bcbe336ae0b8bf0ca2fda0dc2a5600327` on PR #750.
+
+### Implemented
+
+- Under the existing opt-in `--predicate-trace` mode, the Wave02 evaluator now runs the existing causal regime labeler with predicate and control sinks for each hypothesis occurrence.
+- Regime trace rows are grouped by their actual `decision_index`; the existing `SourceEventOrderList(order_by_key=...)` allocates an independent source ordinal stream per decision.
+- For each decision, the signal function and candidate builder receive predicate/control sinks sharing that same decision-scoped `SourceEventOrder`. Signal predicates, loop boundaries and candidate branch events carry the decision index needed to preserve the same source stream.
+- The main path now passes the existing control sink into `evaluate_hypothesis_candidate`; previously only its predicate sink was passed.
+- A deterministic occurrence key binds adapter identity/version, hypothesis, split, decision candle, split-relative evaluation ordinal, preregistration hash and dataset manifest hash.
+- Existing `normalize_source_trace_events` produces canonical source events with the occurrence/candle/evaluation envelope, preserving actual emission ordinals and event time. No second normalizer, ordering allocator or Reconciler was created.
+- The new test exercises regime → signal → candidate evidence through one decision-scoped order stream and verifies monotonic ordinals, time and envelope binding. Trace remains opt-in; the strategy calculations and decision results are unchanged.
+
+### Exact-head CI
+
+All four workflows passed on the exact code/test HEAD above:
+- Gate.io Dashboard Full Repository Regression #3689 — run `51762597788`: **2,465 passed, 1 skipped, 113 subtests passed**.
+- Universal Indicator Engine V1 #657 — run `51762597869`: success.
+- Native OHLCV Dashboard Single Path #3942 — run `51762597806`: success.
+- Native OHLCV Browser Render Smoke #4074 — run `51762597762`: success.
+
+### Remaining work — still not reconciler-certified
+
+This closes the per-occurrence source-order/envelope threading for the existing regime, signal and candidate trace sinks. It does **not** complete the Wave02 adapter branch matrix or certify the full manifest:
+- Adapter-level predicates and exact branch witnesses for regime availability, hypothesis routing and warmup/match gates are still outstanding.
+- Remaining conditional compression, Range-signal and candidate geometry entries still need source-grounded branch controllers, including the actual short-circuit and loop-completion witnesses.
+- Complete Wave02 and Range manifests must pass the existing Reconciler's manifest validator.
+- The real trace-enabled adapter output still needs to pass existing Reconciler → Journal v2 Validator in memory with hostile evidence and trace-on/off parity tests.
+
+Next: instrument the actual Wave02 adapter hypothesis/regime/warmup branch points; finish remaining source-grounded signal/candidate branch controllers; then validate both manifests and run real in-memory adapter → existing Reconciler → Journal v2 Validator. No replay or dataset read was performed in this slice.
+
+PR #750 remains Draft/Open/Unmerged. Writer, Scorecard and Semantic Admission remain OFF. No merge, deployment, runtime/worker activation, production Journal append, 2025 access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk remain untouched.
