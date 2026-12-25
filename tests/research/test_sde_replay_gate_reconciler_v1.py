@@ -414,12 +414,11 @@ def test_versioned_multi_path_applicability_any_rejects_false_when_one_path_appl
             "APPLICABILITY_DECIDED", "forged-not-applicable", 2,
             **_identity("TARGET"), applicable=False,
             controller_witnesses=[
-                {"identity": _identity("CONTROL"), "result": "FAIL"},
                 {"identity": _identity("SECOND_CONTROL"), "result": "PASS"},
             ],
         ),
     ]
-    with pytest.raises(ReplayGateReconciliationError, match="APPLICABILITY_WITNESSES_INVALID"):
+    with pytest.raises(ReplayGateReconciliationError, match="APPLICABILITY_CONTROLLER_RESULT_MISMATCH"):
         reconcile_source_events(events, manifest=manifest, envelope=_envelope(manifest))
 
 
