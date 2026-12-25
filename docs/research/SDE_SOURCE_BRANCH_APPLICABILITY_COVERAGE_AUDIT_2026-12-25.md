@@ -520,3 +520,23 @@ Exact-head GitHub CI on code/test HEAD above: all four workflows PASS:
 - Browser Render Smoke #4221: success; **zero browser errors**.
 
 **Remaining coverage boundary:** this closes the actual no-sweep/no-direction short-circuit and adapter no-candidate return paths. It does not claim that every earlier Range engine validation failure, diagnostic short-circuit, split/warmup rejection, overlap rejection, geometry failure or outcome branch has full-manifest Journal v2 coverage. Continue one source-grounded path at a time; never infer or backfill missing events.
+
+
+## Range sweep/no-sweep full-occurrence Journal v2 proof — exact-head CI green — 2026-12-25
+
+**Code/test HEAD:** `849befd6b7230b23bc10e85d678b57d80f379c49`.
+
+- Extended the real Range full-manifest integration test to cover both a real LONG candidate and a real NO_TRADE caused by no unambiguous sweep/reclaim. Both actual trace-enabled adapter occurrences are reconciled against the complete `RANGE-GATE-MANIFEST-v2` with the existing `reconcile_source_events`; every manifest gate row then passes the existing Journal v2 Validator in memory.
+- The no-sweep occurrence carries the actual failed `UNAMBIGUOUS_SWEEP_RECLAIM` predicate and its false branch witness. Source-emitted applicability evidence accounts for both direction geometries, cost-adjusted geometry/floor and candidate finalization; adapter downstream gates are also represented as not applicable. Assertions verify `NOT_EVALUATED` for unselected direction checks and `NOT_APPLICABLE` for the downstream geometry/direction gates.
+- Hostile removal of the real `INPUT_SCOPE` predicate remains rejected by the same Reconciler. Trace-on/off behavioral parity remains asserted. No fabricated predicate, inferred branch, alternate Reconciler or Journal writer was introduced.
+- This closes the previously documented Range no-direction/early-sweep-short-circuit gap for the **no-sweep occurrence**. It does not establish universal coverage of every earlier engine rejection (for example input/series/feature/range-classifier early returns), every diagnostic failure, or all possible adapter paths. Those remain explicit future coverage work; do not generalize this proof beyond the two tested Range occurrences.
+
+Exact-head CI on `849befd6b7230b23bc10e85d678b57d80f379c49` — all four workflows SUCCESS:
+- Gate.io Dashboard Full Repository Regression run `51812033318`: **2,479 passed, 1 skipped, 113 subtests passed**.
+- Universal Indicator Engine V1 run `51812033357`: **2,479 passed, 1 skipped, 113 subtests passed**; focused indicator checks **27 passed**.
+- Native OHLCV Dashboard Single Path run `51812033377`: **136 passed, 19 subtests passed**.
+- Native OHLCV Browser Render Smoke run `51812033304`: **PASS**, browser errors empty; read-only/fail-closed, orders placed false.
+
+The full-manifest Wave02 candidate proof on `f2d1d54980a399729ee9c505c536fb928179538f` remains valid; this Range change adds the no-sweep occurrence on the newer head. Structural Journal v2 validation is not performance validation or trading authorization.
+
+PR #750 remains Draft/Open/Unmerged. Writer, Scorecard and Semantic Admission remain OFF. No merge, deployment, runtime/worker activation, production Journal append, 2025 dataset access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk Gate remain untouched.
