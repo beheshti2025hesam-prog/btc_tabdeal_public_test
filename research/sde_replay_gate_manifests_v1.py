@@ -269,10 +269,7 @@ _wave("BEAR_BREAKDOWN", _WAVE_SIGNAL_COMP, _LOCAL, 140, branch="BEAR_HYPOTHESIS"
           {"identity":{"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_COMP,"check_id":"QUOTE_VOLUME_SPIKE","check_version":"v1"},"result_to_selected":{"PASS":True,"FAIL":False}}]})
 
 # Range volume-profile hypothesis predicates; cross checks are loop cardinality.
-_wave("EXPECTED_RANGE_REGIME", _WAVE_SIGNAL_RANGE, _LOCAL, 90, branch="RANGE_HYPOTHESIS",
-      branch_controller={"mode":"ALL","controllers":[
-          {"identity":{"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,"check_id":"HYPOTHESIS_IS_RANGE","check_version":"v1"},"result_to_selected":{"PASS":True,"FAIL":False}},
-          {"identity":{"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,"check_id":"REGIME_LABEL_AVAILABLE","check_version":"v1"},"result_to_selected":{"PASS":True,"FAIL":False}}]})
+_wave("EXPECTED_RANGE_REGIME", _WAVE_SIGNAL_RANGE, _LOCAL, 90)
 _wave("RANGE_SIGNAL_WARMUP_AND_ATR", _WAVE_SIGNAL_RANGE, _LOCAL, 100, branch="RANGE_REGIME_MATCH",
       branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_RANGE,
           "check_id":"EXPECTED_RANGE_REGIME","check_version":"v1",
@@ -352,7 +349,7 @@ WAVE02_V2_GATE_MANIFEST = {
     "schema": MANIFEST_SCHEMA,
     "adapter_id": "sde_wave02_v2",
     "adapter_version": _WAVE_ADAPTER_VERSION,
-    "manifest_version": "SDE-WAVE02-GATE-MANIFEST-v10",
+    "manifest_version": "SDE-WAVE02-GATE-MANIFEST-v11",
     "entries": sorted(_WAVE_ENTRIES, key=lambda row: row["flow_order"]),
 }
 for _ordinal, _row in enumerate(WAVE02_V2_GATE_MANIFEST["entries"]):
