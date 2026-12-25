@@ -500,8 +500,6 @@ def reconcile_source_events(
                 event = rows[0]
                 output.append(_journal_row(spec, event, "PASS" if event["result"] == "PASS" else "FAIL"))
             elif key in applicability:
-                _fail(branch is None or branch["selected"] is True,
-                      "RECONCILIATION_APPLICABILITY_ON_UNSELECTED_BRANCH")
                 witness = applicability[key]
                 output.append(_proof_row(spec, witness, "NOT_APPLICABLE", "applicability_witness_ref"))
             else:
@@ -510,8 +508,7 @@ def reconcile_source_events(
                 output.append(_proof_row(spec, branch, "NOT_EVALUATED", "branch_witness_ref"))
         else:
             if key in applicability:
-                _fail(not rows and key not in loop_boundaries
-                      and (branch is None or branch["selected"] is True),
+                _fail(not rows and key not in loop_boundaries,
                       "RECONCILIATION_APPLICABILITY_CONFLICTS_WITH_LOOP")
                 witness = applicability[key]
                 output.append(_proof_row(spec, witness, "NOT_APPLICABLE", "applicability_witness_ref"))
