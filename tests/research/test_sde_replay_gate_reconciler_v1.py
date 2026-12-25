@@ -355,3 +355,86 @@ def test_wave02_manifest_v12_is_admissible_to_existing_reconciler():
     assert entries["ADAPTER_NEXT_OPEN_RISK_POSITIVE"]["branch_id"] == "OVERLAP_LOCK_CLEAR"
     assert entries["ADAPTER_NEXT_OPEN_RISK_POSITIVE"]["applicability_controller"]["check_id"] == "CANDIDATE_CONSTRUCTION_ATTEMPTED"
     assert entries["ADAPTER_OUTCOME_EVALUATION_STARTED"]["branch_controller"]["check_id"] == "ADAPTER_NEXT_OPEN_RISK_POSITIVE"
+
+
+def _multi_applicability_manifest(mode="ALL"):
+    manifest = _manifest()
+    control = copy.deepcopy(manifest["entries"][0])
+    control["ordinal"] = 1
+    control["flow_order"] = 1
+    control.update(_identity("SECOND_CONTROL"))
+    target = copy.deepcopy(manifest["entries"][1])
+    target["ordinal"] = 2
+    target["flow_order"] = 2
+    target["applicability_controller"] = {
+        "version": "v2",
+        "mode": mode,
+        "controllers": [
+            {
+                "identity": _identity("CONTROL"),
+                "result_to_applicable": {"PASS": True, "FAIL": False},
+            },
+            {
+                "identity": _identity("SECOND_CONTROL"),
+                "result_to_applicable": {"PASS": True, "FAIL": False},
+            },
+        ],
+    }
+    manifest["entries"] = [manifest["entries"][0], control, target]
+    manifest["manifest_version"] += "::MULTI_APPLICABILITY_V2"
+    return manifest
+
+
+def test_versioned_multi_path_applicability_all_requires_every_controller_witness():
+    manifest = _multi_applicability_manifest("ALL")
+    events = [
+        _predicate("CONTROL", "control-predicate", 0, result="FAIL"),
+        _predicate("SECOND_CONTROL", "second-control-predicate", 1, result="FAIL"),
+        _event(
+            "APPLICABILITY_DECIDED", "target-not-applicable", 2,
+            **_identity("TARGET"), applicable=False,
+            controller_witnesses=[
+                {"identity": _identity("CONTROL"), "result": "FAIL"},
+                {"identity": _identity("SECOND_CONTROL"), "result": "FAIL"},
+            ],
+        ),
+    ]
+    result = reconcile_source_events(events, manifest=manifest, envelope=_envelope(manifest))
+    target = next(row for row in result["journal_gate_rows"] if row["check_id"] == "TARGET")
+    assert target["status"] == "NOT_APPLICABLE"
+    assert target["applicability_witness_ref"] == "target-not-applicable"
+
+
+def test_versioned_multi_path_applicability_any_rejects_false_when_one_path_applies():
+    manifest = _multi_applicability_manifest("ANY")
+    events = [
+        _predicate("CONTROL", "control-predicate", 0, result="FAIL"),
+        _predicate("SECOND_CONTROL", "second-control-predicate", 1, result="PASS"),
+        _event(
+            "APPLICABILITY_DECIDED", "forged-not-applicable", 2,
+            **_identity("TARGET"), applicable=False,
+            controller_witnesses=[
+                {"identity": _identity("CONTROL"), "result": "FAIL"},
+                {"identity": _identity("SECOND_CONTROL"), "result": "PASS"},
+            ],
+        ),
+    ]
+    with pytest.raises(ReplayGateReconciliationError, match="APPLICABILITY_CONTROLLER_RESULT_MISMATCH"):
+        reconcile_source_events(events, manifest=manifest, envelope=_envelope(manifest))
+
+
+def test_versioned_multi_path_applicability_requires_all_ordered_predicate_witnesses():
+    manifest = _multi_applicability_manifest("ALL")
+    events = [
+        _predicate("CONTROL", "control-predicate", 0, result="FAIL"),
+        _predicate("SECOND_CONTROL", "second-control-predicate", 1, result="FAIL"),
+        _event(
+            "APPLICABILITY_DECIDED", "missing-controller", 2,
+            **_identity("TARGET"), applicable=False,
+            controller_witnesses=[
+                {"identity": _identity("CONTROL"), "result": "FAIL"},
+            ],
+        ),
+    ]
+    with pytest.raises(ReplayGateReconciliationError, match="APPLICABILITY_WITNESSES_INVALID"):
+        reconcile_source_events(events, manifest=manifest, envelope=_envelope(manifest))
