@@ -539,12 +539,16 @@ def test_range_real_candidate_full_manifest_reconciles_to_journal_v2(monkeypatch
     def fake_indicators(bars, volume_semantics_qualified=True):
         step = bars[1].timestamp - bars[0].timestamp
         if step == 900:
-            current = bars[-1].timestamp >= observed - 900
+            stamp = bars[-1].timestamp
+            rsi_value, mfi_value = (
+                (42.0, 52.0) if stamp == observed
+                else (40.0, 48.0) if stamp == observed - 900
+                else (35.0, 43.0)
+            )
             values = {
                 "atr_14": 2.0, "adx_14": 15.0, "choppiness_14": 65.0,
                 "efficiency_ratio_20": 0.10,
-                "rsi_14": 40.0 if current else 35.0,
-                "mfi_14": 48.0 if current else 43.0,
+                "rsi_14": rsi_value, "mfi_14": mfi_value,
             }
         else:
             values = {"atr_14": 2.0, "adx_14": 15.0, "ema_50": 100.0}
