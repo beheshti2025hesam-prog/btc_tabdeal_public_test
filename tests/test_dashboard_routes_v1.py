@@ -115,7 +115,21 @@ class DashboardRouteTests(unittest.TestCase):
         self.assertIn("Native Indikatoren · derselbe Gate.io-Datensatz",js)
         self.assertIn("Indicateurs natifs · même lot Gate.io",js)
         self.assertNotIn('class="panel" class="chart-panel"',page)
-        self.assertIn(dashboard.CHART_ASSET_PATH,page)
+        self.assertNotIn(f'src="{dashboard.CHART_ASSET_PATH}"',page)
+        self.assertIn(f'const CHART_LIBRARY_URL="{dashboard.CHART_ASSET_PATH}"',js)
+        self.assertIn("script.integrity=CHART_LIBRARY_INTEGRITY",js)
+        self.assertIn("script.crossOrigin='anonymous'",js)
+        self.assertIn("IntersectionObserver",js)
+        self.assertIn("chartVisibilityObserver.observe(target)",js)
+        self.assertIn("rootMargin:'240px 0px'",js)
+        self.assertIn("if(!('IntersectionObserver' in window))",js)
+        self.assertIn("observeChartVisibility();",js)
+        self.assertIn('data-chart-state="idle" aria-busy="true"',page)
+        with urlopen(self.base+dashboard.CHART_ASSET_PATH) as chart_response:
+            chart_bytes=chart_response.read()
+            self.assertEqual(chart_response.headers.get_content_type(),"text/javascript")
+        expected_integrity="sha384-"+base64.b64encode(hashlib.sha384(chart_bytes).digest()).decode("ascii")
+        self.assertIn(f'const CHART_LIBRARY_INTEGRITY="{expected_integrity}"',js)
         self.assertNotIn("unpkg.com",page)
         self.assertIn("https://www.tradingview.com/",page)
         self.assertIn('src="/static/dashboard.js"',page)
@@ -845,6 +859,19 @@ class DashboardRouteTests(unittest.TestCase):
         self.assertIn("fetchWithTimeout('/api/mother-chat'", source)
         self.assertIn("},60000)", source)  # chat requests are not cut off by the polling timeout
         self.assertIn("},5000)", source)   # logout remains bounded
+
+    def test_official_hes_brand_assets_are_served_with_correct_mime_types(self):
+        assets = {
+            "/static/hes-official-logo.png": "image/png",
+            "/static/hes-official-logo.webp": "image/webp",
+            "/static/hes-official-emblem.png": "image/png",
+            "/static/hes-official-emblem.webp": "image/webp",
+        }
+        for path, expected_type in assets.items():
+            with self.subTest(path=path), urlopen(self.base + path) as response:
+                self.assertEqual(response.status, 200)
+                self.assertEqual(response.headers.get_content_type(), expected_type)
+                self.assertGreater(len(response.read()), 1000)
 
 if __name__=="__main__":
     unittest.main()
