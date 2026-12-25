@@ -377,6 +377,10 @@ def _assert_source_function_reconciles(source_function, predicates, control, suf
         controller = entry.get("applicability_controller")
         if controller and controller.get("source_function") == "sde_wave02_adapter":
             entry.pop("applicability_controller")
+        entry["conditional"] = (
+            entry["branch_id"] != "ALWAYS"
+            or entry.get("applicability_controller") is not None
+        )
         entry["ordinal"] = ordinal
     manifest = {
         "schema": WAVE02_V2_GATE_MANIFEST["schema"],
