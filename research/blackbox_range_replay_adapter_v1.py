@@ -440,6 +440,19 @@ def build_blackbox_range_v2_adapter(
                 "reason_codes": diagnostic.get("reason_codes") or []})
             trace_branch("DIAGNOSTIC_COMPLETE", "RANGE_DIAGNOSTIC_COMPLETE", diagnostic_complete)
             if not diagnostic_complete:
+                diagnostic_failure_evidence = {
+                    "diagnostic_status": diagnostic.get("status"),
+                    "reason_codes": diagnostic.get("reason_codes") or [],
+                }
+                for target_check_id in (
+                    "DISCOVERED_MOTIF_MATCH", "ENGINE_RESEARCH_CANDIDATE",
+                    "SPOT_LONG_DIRECTION_AUTHORIZED", "NEXT_OPEN_CONTIGUOUS_WITHIN_SPLIT",
+                    "ADAPTER_OVERLAP_LOCK_CLEAR", "NEXT_OPEN_LONG_GEOMETRY_VALID",
+                ):
+                    trace_applicability(
+                        target_check_id, "RANGE_DIAGNOSTIC_COMPLETE", "FAIL",
+                        diagnostic_failure_evidence,
+                    )
                 events.append({**occurrence,
                     "event_type": "DATA_EXCLUDED", "event_time": observed_epoch,
                     "reason_code": (diagnostic.get("reason_codes") or ["RANGE_DIAGNOSTIC_INCOMPLETE"])[0],
