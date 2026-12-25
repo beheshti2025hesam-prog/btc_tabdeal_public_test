@@ -413,3 +413,17 @@ PR #750 remains Draft/Open/Unmerged. Writer, Scorecard and Semantic Admission re
 - Native OHLCV Browser Render Smoke: **success**
 
 **Still not certified:** full real per-occurrence source-event reconciliation of the combined Range/Wave02 adapter outputs through `reconcile_source_events`, followed by Journal v2 validation. Structural manifest admission and exact-head CI do not substitute for that end-to-end gate. Writer, Scorecard and Semantic Admission remain OFF.
+
+
+## Actual candidate_for → existing Reconciler probe — blocker retained, 2026-12-25
+
+**Code/test HEAD:** `29a3b37b169affac3ccead8572120598b3ad2300`
+
+- Added an in-memory integration test using actual `candidate_for` predicate/control traces, normalized through the existing `normalize_source_trace_events`, then submitted to the existing `reconcile_source_events` with a scoped projection of the frozen Wave02 manifest.
+- The probe is intentionally exercising success, split-boundary, non-contiguous, invalid-direction, risk-failure and target-failure paths; no Journal write or runtime side effect is involved.
+- The first real probe exposed a genuine nested-short-circuit gap: on split-boundary rejection, downstream directional branch witnesses are not present, and the existing Reconciler correctly rejects the occurrence rather than inferring them. A subsequent v9 attempt to make next-open contiguity composite removed a branch witness required by downstream direction checks. This is **not a PASS**.
+- Exact-head candidate/full-regression workflows at this head failed on the new integration assertions; Native OHLCV workflows passed. Do not quote the earlier 2,472-pass CI as validation of this later head.
+
+**Next source fix:** make the candidate trace's direction selectors/long-short branch witnesses observable on every path without changing decision precedence; emit explicit risk/target applicability proofs when next-open eligibility prevents risk geometry evaluation; then rerun the six actual Reconciler scenarios. Only after those pass should the same scoped approach be extended to adapter and signal-function traces and then Journal v2.
+
+Writer, Scorecard and Semantic Admission remain OFF. PR #750 remains Draft/Open/Unmerged; no deployment, runtime activation, production Journal append, 2025 dataset access, Paper/Live activation, orders or capital mutation.
