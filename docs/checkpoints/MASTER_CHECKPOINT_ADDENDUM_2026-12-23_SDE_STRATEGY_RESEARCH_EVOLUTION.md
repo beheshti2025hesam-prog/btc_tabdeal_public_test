@@ -511,3 +511,17 @@ Verified source relationships without replay or dataset access:
 This was a static audit and documentation-only update. No code, strategy behavior, replay, dataset, runtime or Journal was changed. Do not mark the matrix as implementation-complete. Next: instrument the exact Range applicability points and Wave02 cascade/adapter branch points through existing shared ordering sinks, add hostile tests, then validate both manifests and run real adapter → existing Reconciler → Journal v2 Validator in memory.
 
 PR #750 remains Draft/Open/Unmerged. No merge/deploy/runtime activation/production append/2025 access/Paper or Live/orders/capital changes. Mother/Confirmation/News/Risk remain untouched. Writer, Scorecard and Semantic Admission remain OFF.
+
+
+## Wave02 causal-regime cascade — implementation checkpoint 2026-12-25
+
+Implemented and exact-head CI-verified on code head `b22630f1a9095611dff1994a41444ec921a1ebe7`:
+- CausalRegimeLabelerV2 emits explicit Range-branch and Transition-fallback selection predicates plus branch decisions on both selected and short-circuited paths, including insufficient warmup.
+- Wave02 manifest binds Bull, Bear, Range and Transition classifier branches to real source predicates; manifest version advanced to `SDE-WAVE02-GATE-MANIFEST-v2`.
+- Existing source event normalizer preserves and validates multi-controller witnesses; no duplicate event-ordering or Reconciler infrastructure.
+- Tests cover four regimes, warmup non-entry, exact manifest controller mapping, multi-controller normalization and hostile malformed witnesses.
+- Exact-head CI: Full Repository Regression #3674, Universal Indicator Engine #641, Native OHLCV Dashboard Single Path #3927 and Browser Render Smoke #4059 all SUCCESS.
+
+Still incomplete: adapter `main` does not yet thread trace sinks into the regime labeler; remaining Wave02 hypothesis/adapter branch controllers are outstanding; Range touch-count and Net-RR applicability are outstanding; neither complete manifest is certified; real adapter → existing Reconciler → Journal v2 Validator is not yet proven. Continue with Range applicability first, then Wave02 adapter threading and full in-memory reconciliation.
+
+PR #750 remains Draft/Open/Unmerged. Writer, Scorecard and Semantic Admission OFF. No merge/deploy/runtime activation/production append/2025 access/Paper or Live/orders/capital changes. Mother, Confirmation, News and Risk remain untouched.
