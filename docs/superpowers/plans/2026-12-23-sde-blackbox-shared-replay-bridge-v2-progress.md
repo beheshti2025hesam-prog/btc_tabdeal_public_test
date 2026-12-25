@@ -159,3 +159,28 @@ Exact-head CI passed all four required workflows:
 **Remaining blocker — not yet reconciler-ready:** the source traces are still local streams. They do not yet carry the reconciler's globally monotonic interleaved source_event_ordinal/time and full occurrence_key / decision_candle_id / evaluation_ordinal envelope. Manifest branch_controller coverage remains partial across the full Wave02 and Range manifests. Do not feed these local traces directly into the existing pure reconciler or Journal. Next work: complete source-to-envelope normalization using one shared event ordering, finish controller/applicability metadata from actual source conditions, then run real-output fixtures through the existing reconciler and Journal v2 validator. Do not create another reconciler.
 
 PR #750 remains Draft/Open/Unmerged. Shared Writer, Scorecard and Semantic Admission remain OFF. No merge, deployment, runtime/worker activation, production Journal append, 2025 access, Paper/Live activation, orders, capital mutation, or Mother/Confirmation/Risk changes.
+
+
+## Source-to-reconciler readiness audit — 2026-12-25
+
+Audited the current PR #750 tree (documentation HEAD `32fb12fd4bb9750f8edb1cd84c45cdc81192aeef`; latest code/test HEAD `d264606a105399942cd43cd5c9463e25473cb71e`) against the existing `research/sde_replay_gate_reconciler_v1.py` contract.
+
+### Confirmed source facts
+- The SDE and Range adapters still keep predicate rows and control-flow rows in separate per-occurrence lists. Their source helpers assign only list-local `evaluation_order`; neither adapter nor source engine emits `source_event_ordinal` or `source_event_time_s`.
+- Wave02 loop-boundary evidence is emitted by `trace_loop_boundary` into the control-flow sink, while predicates are emitted by `trace_predicate` into a different sink. Their local list positions cannot establish the true interleaved order.
+- Range engine and Range diagnostic trace helpers likewise emit predicate-only local rows. Range engine/diagnostic do not yet emit the reconciler's canonical loop-boundary event envelope.
+- The adapters create decision identity at the replay layer (decision candle and evaluation ordinal, plus a candidate occurrence key when replay context exists), but that identity is not yet attached to each source trace row using the reconciler's exact `occurrence_key` field contract.
+- The reconciler itself requires strict event-level occurrence/candle/evaluation identity, monotonically increasing global source ordinal/time, stable event IDs and evidence digests, and source/trace identity. It must not be fed the current local arrays directly.
+- Manifest controller metadata remains incomplete for conditional entries; the source-grounded controller matrix must be completed from actual predicates and branch witnesses, including ordered multi-controller cascade cases. No missing controller may be guessed from final regime, candidate, or disposition.
+
+### Implementation gate — no shortcut
+1. Introduce one opt-in, evaluation-scoped ordering sink shared by every predicate, branch and loop emitter in that evaluation; allocate ordinals at the actual emission point, not by sorting or concatenating finished arrays.
+2. Thread that same sink through the existing Wave02 and Range source call graphs, including adapter, labeler, signal, candidate, diagnostic and loop-boundary emitters. Preserve trace-off behavior and trace-on/trace-off return parity.
+3. Normalize emitted observations into the reconciler's canonical event types and attach the complete occurrence/candle/evaluation envelope, deterministic event identity, actual source time and original evidence digest. Reject missing/duplicate ordinals, timestamps or identity rather than repairing them.
+4. Emit exact loop ID, START/END marker, declared iteration count and actual iteration indexes from source execution. Do not derive loop counts from manifest constants.
+5. Complete every conditional manifest controller/applicability mapping from source-level evidence, then test positive and hostile branch/loop cases.
+6. Only after these gates pass, send real adapter output through the existing reconciler and Journal v2 validator in memory. Do not build another reconciler or activate any writer.
+
+This audit is a source/contract inspection only: no historical replay, dataset read, runtime execution, Journal append or strategy decision change was performed. No source code was changed in this audit because the current connector session cannot execute the repository test suite locally; shipping an untested event-ordering refactor would create avoidable regression risk. The next code change must be one cohesive shared-ordering implementation with exact-head CI, not a second trace collector or adapter-side inferred ordering.
+
+PR #750 remains Draft/Open/Unmerged. Shared Writer, Scorecard and Semantic Admission remain OFF. No merge, deployment, runtime/worker activation, production Journal append, 2025 access, Paper/Live activation, orders, capital mutation, or Mother/Confirmation/Risk changes.
