@@ -237,3 +237,50 @@ def test_runner_rejects_injected_registry_without_explicit_test_mode(tmp_path: P
     assert not session.exists()
     assert not journal.exists()
 
+
+
+def test_runner_keeps_integer_and_string_sequence_metadata_separate(tmp_path: Path):
+    class TypedMetadataTransport:
+        def __init__(self, on_record, on_frame_metadata, **kwargs):
+            self.on_record = on_record
+            self.on_frame_metadata = on_frame_metadata
+
+        def run_once(self):
+            self.on_frame_metadata({"normalized_sequence": 7, "marker": "integer-seven"})
+            self.on_frame_metadata({"normalized_sequence": "7", "marker": "string-seven"})
+            self.on_frame_metadata({"normalized_sequence": "007", "marker": "string-zero-padded-seven"})
+            self.on_record({
+                "symbol": "BTC_USDT", "price": "100", "amount": "0.1",
+                "side": "buy", "sequence": 7,
+                "timestamp": "2026-10-07T13:00:00Z",
+            })
+            self.on_record({
+                "symbol": "BTC_USDT", "price": "101", "amount": "0.1",
+                "side": "buy", "sequence": 7,
+                "timestamp": "2026-10-07T13:00:00Z",
+            })
+
+    runner = ControlledForwardObservationRunnerV1(
+        journal_path=tmp_path / "journal.jsonl",
+        session_path=tmp_path / "session.jsonl",
+        transport_factory=TypedMetadataTransport,
+        ws_factory=FakeWS,
+        max_runtime_seconds=1,
+        sequence_registry=verified_tabdeal_test_registry(),
+        allow_test_registry=True,
+    )
+    result = runner.run(
+        started_at=datetime(2026, 10, 7, 13, 1, tzinfo=timezone.utc)
+    )
+
+    assert result.status == "BLOCKED"
+    assert result.reason == "SEQUENCE_UNSAFE"
+    conflict = next(
+        item for item in result.diagnostics
+        if item.get("reason") == "CONFLICTING_DUPLICATE_IDENTITY"
+    )
+    assert conflict["sequence"] == 7
+    assert conflict["transport_frame_fingerprints"] == [
+        {"normalized_sequence": 7, "marker": "integer-seven"}
+    ]
+    assert not (tmp_path / "journal.jsonl").exists()
