@@ -251,8 +251,11 @@ class NewsBrainTests(unittest.TestCase):
                         if call.kwargs["source_id"] == "boc_news")
         cftc_call = next(call for call in rss_fetch.call_args_list
                          if call.kwargs["source_id"] == "cftc_general_press_releases")
+        ecb_call = next(call for call in rss_fetch.call_args_list
+                        if call.kwargs["source_id"] == "ecb_press_releases")
         self.assertEqual(boc_call.kwargs["timeout_seconds"], 15.0)
         self.assertEqual(cftc_call.kwargs["timeout_seconds"], 10.0)
+        self.assertEqual(ecb_call.kwargs["timeout_seconds"], 10.0)
 
     def test_registry_rejects_unbounded_source_timeout(self):
         registry_path = Path(__file__).resolve().parents[1] / "config" / "news_sources_v1.json"
