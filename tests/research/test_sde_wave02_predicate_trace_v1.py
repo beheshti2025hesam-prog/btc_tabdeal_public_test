@@ -38,10 +38,10 @@ def test_regime_label_trace_is_observational_and_preserves_short_circuit_order()
     warmed_control = [row for row in control if row["decision_index"] == 54]
     assert [row["branch_id"] for row in warmed_control] == [
         "WARMUP_PASSED", "BULL_CLASSIFIER_FAILED",
-        "BEAR_CLASSIFIER_FAILED", "RANGE_CLASSIFIER_FAILED",
+        "RANGE_CLASSIFIER_BRANCH_SELECTED", "TRANSITION_FALLBACK_SELECTED",
     ]
     assert [row["selected"] for row in warmed_control] == [True, True, True, False]
-    assert [row["controller_result"] for row in warmed_control] == ["PASS", "FAIL", "FAIL", "PASS"]
+    assert [row["controller_result"] for row in warmed_control] == ["PASS", "FAIL", "PASS", "FAIL"]
     assert all(row["event_type"] == "BRANCH_DECIDED" for row in control)
     assert all(row["input_evidence_sha256"] for row in control)
 
@@ -62,9 +62,9 @@ def test_regime_branch_witnesses_cover_bull_bear_range_and_transition_paths():
                 "open": previous, "high": max(previous, close) + 0.1,
                 "low": min(previous, close) - 0.1, "close": close,
             })
-        control = []
+        predicates, control = [], []
         labels = CausalRegimeLabelerV2(window_bars=3, interval_seconds=TF).label(
-            rows, control_trace_out=control
+            rows, trace_out=predicates, control_trace_out=control
         )
         assert labels[-1].label == expected
         final = [row for row in control if row["decision_index"] == 2]
@@ -73,7 +73,7 @@ def test_regime_branch_witnesses_cover_bull_bear_range_and_transition_paths():
         assert all(row["event_type"] == "BRANCH_DECIDED" for row in final)
         assert all(row["controller_identity"]["check_id"] for row in final)
         assert all(row["input_evidence_sha256"] for row in final)
-        by_id = {row["check_id"]: row for row in trace if row["decision_index"] == 2}
+        by_id = {row["check_id"]: row for row in predicates if row["decision_index"] == 2}
         assert by_id["REGIME_RANGE_BRANCH_SELECTED"]["result"] == (
             "PASS" if expected in {"RANGE", "TRANSITION"} else "FAIL"
         )
