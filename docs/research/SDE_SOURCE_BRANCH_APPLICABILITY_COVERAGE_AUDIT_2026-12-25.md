@@ -367,3 +367,17 @@ This closes only the Wave02 candidate builder's next-open split/continuity branc
 Continue with the remaining candidate geometry and adapter gates, then validate the complete Wave02 manifest, then run real in-memory Range/Wave02 adapter outputs through the existing Reconciler and Journal v2 Validator with hostile evidence and trace-on/off parity.
 
 PR #750 remains Draft/Open/Unmerged. Writer, Scorecard and Semantic Admission remain OFF. No merge, deployment, runtime/worker activation, production Journal append, 2025 access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk remain untouched.
+
+
+## Wave02 candidate geometry and adapter branch evidence — 2026-12-25
+
+**Verified code/test HEAD:** `6eb80ea4e30c9db36c8cb552632d83c29f901911`
+
+- `candidate_for` now emits the source-bound `CANDIDATE_GEOMETRY_PASSED` predicate after the next-open gates on every reached geometry path. It records an explicit false result before returning on invalid direction, non-positive LONG/SHORT risk, or invalid LONG/SHORT target geometry; it records true only after all geometry checks pass.
+- The corresponding `GEOMETRY_PASSED` branch witness is controlled by that exact predicate. `CANDIDATE_RECORD_CONSTRUCTED` is now conditional on the witnessed geometry branch, so failed geometry is not silently conflated with candidate construction.
+- The Wave02 manifest is now `SDE-WAVE02-GATE-MANIFEST-v5`. It also binds the adapter's `CANDIDATE_CONSTRUCTION_ATTEMPTED` predicate to the `CANDIDATE_CONSTRUCTED` branch, `ADAPTER_OVERLAP_LOCK_CLEAR` to `OVERLAP_LOCK_CLEAR`, and `ADAPTER_NEXT_OPEN_RISK_POSITIVE` to the witnessed overlap-clear branch.
+- The adapter emits branch evidence immediately after each actual predicate, before the corresponding early return/continuation. Predicate and branch evidence retain the shared per-decision `SourceEventOrder`; no trade, risk, or strategy semantics were changed.
+- Focused assertions cover LONG and SHORT candidate paths, geometry rejection paths, manifest bindings, and adapter branch-to-predicate consistency. Trace-on/off output parity remains asserted.
+- Exact-head CI: Gate.io Dashboard Full Repository Regression **2,471 passed, 1 skipped, 113 subtests passed**; Universal Indicator Engine V1 **2,471 passed, 1 skipped, 113 subtests passed**; Native OHLCV Dashboard Single Path **success**; Native OHLCV Browser Render Smoke **success**.
+
+**Still not certified:** full per-occurrence reconciliation of both Range and Wave02 traces through the existing Reconciler and Journal v2 Validator; hostile source-event ordering/applicability cases; complete real adapter-output validation in memory. The above CI does not waive these gates. Writer, Scorecard and Semantic Admission remain OFF.
