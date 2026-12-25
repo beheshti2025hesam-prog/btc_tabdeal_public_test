@@ -328,14 +328,14 @@ def test_wave02_regime_signal_candidate_share_one_occurrence_order_and_envelope(
     assert any(row["source_function"] in {"compression_signal", "range_signal"} for row in events)
     assert any(row["source_function"] == "candidate_for" for row in events)
     adapter_predicates = [row for row in events
-        if row["source_function"] == "sde_wave02_adapter"
+        if row["source_function"] == "evaluate_hypothesis_signal"
         and row["event_type"] == "PREDICATE_EVALUATED"]
     assert {row["check_id"] for row in adapter_predicates} >= {
         "REGIME_LABEL_AVAILABLE", "HYPOTHESIS_IS_RANGE",
         "HYPOTHESIS_IS_BULL_OR_BEAR", "EXPECTED_REGIME_MATCH", "SIGNAL_WARMUP",
     }
     adapter_branches = [row for row in events
-        if row["source_function"] == "sde_wave02_adapter"
+        if row["source_function"] == "evaluate_hypothesis_signal"
         and row["event_type"] == "BRANCH_DECIDED"]
     assert {row["branch_id"] for row in adapter_branches} == {
         "RANGE_HYPOTHESIS", "BULL_OR_BEAR_HYPOTHESIS",
