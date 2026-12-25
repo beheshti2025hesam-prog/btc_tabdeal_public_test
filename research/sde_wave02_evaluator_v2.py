@@ -385,22 +385,22 @@ def candidate_for(hid,signal,t,rows,split_end,trace_out=None,control_trace_out=N
  trace_branch_decision(control_trace_out,branch_id="NEXT_OPEN_WITHIN_SPLIT",source_function="candidate_for",
   controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"candidate_for","check_id":"NEXT_OPEN_WITHIN_SPLIT","check_version":"v1"},
   controller_result="PASS" if within_split else "FAIL",selected=within_split,evaluated_at=stamp,decision_index=t)
- if not within_split:
-  geometry_witness(False)
-  return None,"NEXT_OPEN_OUTSIDE_SPLIT"
- contiguous=ts(rows[entry_i])==ts(rows[t])+TF
- contiguous_passed=check("NEXT_OPEN_CONTIGUOUS",contiguous,"NEXT_OPEN_NOT_CONTIGUOUS",{"signal_open_time":ts(rows[t]),"entry_open_time":ts(rows[entry_i])})
+ contiguous=within_split and ts(rows[entry_i])==ts(rows[t])+TF
+ contiguous_reason="NEXT_OPEN_OUTSIDE_SPLIT" if not within_split else "NEXT_OPEN_NOT_CONTIGUOUS"
+ contiguous_passed=check("NEXT_OPEN_CONTIGUOUS",contiguous,contiguous_reason,
+  {"signal_open_time":ts(rows[t]),"entry_index":entry_i,"within_split":within_split,
+   "entry_open_time":ts(rows[entry_i]) if within_split else None})
  trace_branch_decision(control_trace_out,branch_id="NEXT_OPEN_CONTIGUOUS",source_function="candidate_for",
   controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"candidate_for","check_id":"NEXT_OPEN_CONTIGUOUS","check_version":"v1"},
   controller_result="PASS" if contiguous_passed else "FAIL",selected=contiguous_passed,evaluated_at=stamp,decision_index=t)
+ if not within_split:
+  geometry_witness(False)
+  return None,"NEXT_OPEN_OUTSIDE_SPLIT"
  if not contiguous_passed:
   geometry_witness(False)
   return None,"NEXT_OPEN_NOT_CONTIGUOUS"
  entry=float(rows[entry_i]["open"]); stop=float(signal["stop"]); direction=signal["direction"]
  direction_valid=check("SIGNAL_DIRECTION_VALID",direction in {"LONG","SHORT"},"SIGNAL_DIRECTION_INVALID",{"direction":direction,"hypothesis_id":hid})
- if not direction_valid:
-  geometry_witness(False)
-  return None,"SIGNAL_DIRECTION_INVALID"
  check("SIGNAL_DIRECTION_IS_LONG",direction=="LONG","SIGNAL_DIRECTION_NOT_LONG",{"direction":direction,"hypothesis_id":hid})
  check("SIGNAL_DIRECTION_IS_SHORT",direction=="SHORT","SIGNAL_DIRECTION_NOT_SHORT",{"direction":direction,"hypothesis_id":hid})
  if control_trace_out is not None:
@@ -421,6 +421,9 @@ def candidate_for(hid,signal,t,rows,split_end,trace_out=None,control_trace_out=N
     "evaluated_at":int(stamp),"decision_index":int(t),"branch_id":branch_id,
     "controller_identity":identity,"controller_result":controller_result,"selected":selected,
     "input_evidence_sha256":evidence_sha})
+ if not direction_valid:
+  geometry_witness(False)
+  return None,"SIGNAL_DIRECTION_INVALID"
  if direction=="LONG":
   risk=entry-stop
   if not check("LONG_RISK_POSITIVE",not (risk<=0),"ENTRY_GAP_THROUGH_STOP",{"entry":entry,"stop":stop,"risk":risk}):
