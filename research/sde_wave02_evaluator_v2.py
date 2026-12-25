@@ -360,7 +360,19 @@ def candidate_for(hid,signal,t,rows,split_end,trace_out=None,control_trace_out=N
   controller_result="PASS" if contiguous_passed else "FAIL",selected=contiguous_passed,evaluated_at=stamp,decision_index=t)
  if not contiguous_passed: return None,"NEXT_OPEN_NOT_CONTIGUOUS"
  entry=float(rows[entry_i]["open"]); stop=float(signal["stop"]); direction=signal["direction"]
- if not check("SIGNAL_DIRECTION_VALID",direction in {"LONG","SHORT"},"SIGNAL_DIRECTION_INVALID",{"direction":direction,"hypothesis_id":hid}): return None,"SIGNAL_DIRECTION_INVALID"
+ direction_valid=check("SIGNAL_DIRECTION_VALID",direction in {"LONG","SHORT"},"SIGNAL_DIRECTION_INVALID",{"direction":direction,"hypothesis_id":hid})
+ def geometry_witness(passed):
+  geometry_passed=check("CANDIDATE_GEOMETRY_PASSED",passed,"CANDIDATE_GEOMETRY_REJECTED",
+   {"hypothesis_id":hid,"direction":direction,"geometry_passed":bool(passed)})
+  trace_branch_decision(control_trace_out,branch_id="GEOMETRY_PASSED",source_function="candidate_for",
+   controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"candidate_for",
+    "check_id":"CANDIDATE_GEOMETRY_PASSED","check_version":"v1"},
+   controller_result="PASS" if geometry_passed else "FAIL",selected=geometry_passed,
+   evaluated_at=stamp,decision_index=t)
+  return geometry_passed
+ if not direction_valid:
+  geometry_witness(False)
+  return None,"SIGNAL_DIRECTION_INVALID"
  check("SIGNAL_DIRECTION_IS_LONG",direction=="LONG","SIGNAL_DIRECTION_NOT_LONG",{"direction":direction,"hypothesis_id":hid})
  check("SIGNAL_DIRECTION_IS_SHORT",direction=="SHORT","SIGNAL_DIRECTION_NOT_SHORT",{"direction":direction,"hypothesis_id":hid})
  if control_trace_out is not None:
@@ -383,16 +395,25 @@ def candidate_for(hid,signal,t,rows,split_end,trace_out=None,control_trace_out=N
     "input_evidence_sha256":evidence_sha})
  if direction=="LONG":
   risk=entry-stop
-  if not check("LONG_RISK_POSITIVE",not (risk<=0),"ENTRY_GAP_THROUGH_STOP",{"entry":entry,"stop":stop,"risk":risk}): return None,"ENTRY_GAP_THROUGH_STOP"
+  if not check("LONG_RISK_POSITIVE",not (risk<=0),"ENTRY_GAP_THROUGH_STOP",{"entry":entry,"stop":stop,"risk":risk}):
+   geometry_witness(False)
+   return None,"ENTRY_GAP_THROUGH_STOP"
   target=float(signal.get("target",entry+2*risk))
   if "target" not in signal: target=entry+2*risk
-  if not check("LONG_TARGET_ABOVE_ENTRY",not (target<=entry),"ENTRY_GAP_THROUGH_TARGET",{"entry":entry,"target":target}): return None,"ENTRY_GAP_THROUGH_TARGET"
+  if not check("LONG_TARGET_ABOVE_ENTRY",not (target<=entry),"ENTRY_GAP_THROUGH_TARGET",{"entry":entry,"target":target}):
+   geometry_witness(False)
+   return None,"ENTRY_GAP_THROUGH_TARGET"
  else:
   risk=stop-entry
-  if not check("SHORT_RISK_POSITIVE",not (risk<=0),"ENTRY_GAP_THROUGH_STOP",{"entry":entry,"stop":stop,"risk":risk}): return None,"ENTRY_GAP_THROUGH_STOP"
+  if not check("SHORT_RISK_POSITIVE",not (risk<=0),"ENTRY_GAP_THROUGH_STOP",{"entry":entry,"stop":stop,"risk":risk}):
+   geometry_witness(False)
+   return None,"ENTRY_GAP_THROUGH_STOP"
   target=float(signal.get("target",entry-2*risk))
   if "target" not in signal: target=entry-2*risk
-  if not check("SHORT_TARGET_BELOW_ENTRY",not (target<=0 or target>=entry),"ENTRY_GAP_THROUGH_TARGET",{"entry":entry,"target":target}): return None,"ENTRY_GAP_THROUGH_TARGET"
+  if not check("SHORT_TARGET_BELOW_ENTRY",not (target<=0 or target>=entry),"ENTRY_GAP_THROUGH_TARGET",{"entry":entry,"target":target}):
+   geometry_witness(False)
+   return None,"ENTRY_GAP_THROUGH_TARGET"
+ geometry_witness(True)
  event=digest(f"{hid}|{ts(rows[t])+TF}|{direction}".encode())[:24]
  check("CANDIDATE_RECORD_CONSTRUCTED",True,None,{"hypothesis_id":hid,"candidate_event_id":event,"direction":direction})
  return {"candidate_event_id":event,"strategy_family_id":hid,"independence_group_id":hid,"strategy_variant_id":hid,"strategy_family_version":"V1","candidate_time":ts(rows[t])+TF,"entry_timestamp":ts(rows[entry_i]),"entry":entry,"direction":direction,"stop_loss":stop,"take_profit":target,"quantity":1.0,"symbol":"BTC_USDT","timeframe":"4h","market_regime":HYP[hid][0],"split":None,"research_only":True,"execution_enabled":False},None
