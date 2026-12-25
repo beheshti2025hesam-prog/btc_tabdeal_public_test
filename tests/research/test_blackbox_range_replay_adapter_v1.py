@@ -716,7 +716,10 @@ def test_range_real_candidate_full_manifest_reconciles_to_journal_v2(monkeypatch
          and row.get("reason_code") == "NEXT_OPEN_NOT_CONTIGUOUS_OR_OUTSIDE_SPLIT"
          and row.get("source_events")), None,
     )
-    assert split_occurrence is not None
+    assert split_occurrence is not None, [
+        (row.get("event_type"), row.get("reason_code"), bool(row.get("source_events")))
+        for row in split_events
+    ]
     split_source_events = split_occurrence["source_events"]
     split_envelope = {
         "reconciliation_contract": CONTRACT_ID,
