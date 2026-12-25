@@ -85,7 +85,8 @@ def _same(left: float, right: float) -> bool:
 def diagnose_range_candidate(
     candidate: RangeCandidate,
     bars_15m: Sequence[OHLCVBar],
-    *, trace_out: list[dict] | None = None, evaluated_at: int | None = None,
+    *, trace_out: list[dict] | None = None, control_trace_out: list[dict] | None = None,
+    evaluated_at: int | None = None,
 ) -> dict[str, Any]:
     """Report every independently failed Range predicate without changing authority.
 
@@ -95,6 +96,10 @@ def diagnose_range_candidate(
     """
     if trace_out is not None and not isinstance(trace_out, list):
         raise TypeError("RANGE_DIAGNOSTIC_TRACE_SINK_MUST_BE_LIST")
+    if control_trace_out is not None and not isinstance(control_trace_out, list):
+        raise TypeError("RANGE_DIAGNOSTIC_CONTROL_TRACE_SINK_MUST_BE_LIST")
+    if control_trace_out is not None and trace_out is None:
+        raise ValueError("RANGE_DIAGNOSTIC_CONTROL_TRACE_REQUIRES_PREDICATE_TRACE")
     trace_time = _trace_time(candidate, bars_15m, evaluated_at)
     if not isinstance(candidate, RangeCandidate):
         _trace(trace_out, check_id="DIAG_CANDIDATE_TYPE_VALID", result="FAIL",
@@ -217,6 +222,50 @@ def diagnose_range_candidate(
     checks: dict[str, dict[str, Any]] = {}
     failures: list[str] = []
 
+    def applicability_event(target_check_id: str, controller_check_id: str,
+                            controller_result: str, evidence: Mapping[str, Any]) -> None:
+        if control_trace_out is None:
+            return
+        if controller_result != "FAIL":
+            raise ValueError("RANGE_DIAGNOSTIC_APPLICABILITY_REQUIRES_FAILED_CONTROLLER")
+        controller_identity = {
+            "provenance_namespace": "ADAPTER_EXECUTION_CHECK",
+            "source_function": "diagnose_range_candidate",
+            "check_id": controller_check_id,
+            "check_version": "v1",
+        }
+        payload = {
+            "target_check_id": target_check_id,
+            "controller_identity": controller_identity,
+            "controller_result": controller_result,
+            "applicable": False,
+            "evidence": dict(evidence),
+        }
+        evidence_sha = hashlib.sha256(json.dumps(
+            payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+            allow_nan=False, default=str,
+        ).encode("utf-8")).hexdigest()
+        control_trace_out.append({
+            "schema": "hes_range_diagnostic_control_flow_v1",
+            "event_type": "APPLICABILITY_DECIDED",
+            "event_ordinal": len(control_trace_out),
+            "event_id": hashlib.sha256(json.dumps({
+                "evaluated_at": int(trace_time), **payload,
+            }, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+               allow_nan=False, default=str).encode("utf-8")).hexdigest()[:24],
+            "provenance_namespace": "ADAPTER_EXECUTION_CHECK",
+            "check_id": target_check_id,
+            "check_version": "v1",
+            "source_function": "diagnose_range_candidate",
+            "source_version": VERSION,
+            "trace_contract_version": TRACE_VERSION,
+            "evaluated_at": int(trace_time),
+            "applicable": False,
+            "controller_identity": controller_identity,
+            "controller_result": controller_result,
+            "input_evidence_sha256": evidence_sha,
+        })
+
     def add(name: str, passed: bool, observed: Any, threshold: Any, reason: str, branch_id: str = "ALWAYS") -> None:
         _trace(trace_out, check_id="DIAG_" + name.upper(), result="PASS" if passed else "FAIL",
             reason_code=None if passed else reason, evidence={"observed": observed, "threshold": threshold},
@@ -253,25 +302,48 @@ def diagnose_range_candidate(
         "INSUFFICIENT_TWO_SIDED_BOUNDARY_INTERACTION",
     )
 
-    lower_separation_pass = lower_span is None or lower_span >= MIN_TOUCH_SEPARATION_BARS
-    upper_separation_pass = upper_span is None or upper_span >= MIN_TOUCH_SEPARATION_BARS
-    _trace(trace_out, check_id="DIAG_LOWER_BOUNDARY_TOUCH_SEPARATION",
-        result="NOT_EVALUATED" if lower_span is None else ("PASS" if lower_separation_pass else "FAIL"),
-        reason_code="BRANCH_NOT_ENTERED:LOWER_TOUCH_COUNT_BELOW_TWO" if lower_span is None else (None if lower_separation_pass else "LOWER_BOUNDARY_TOUCH_SEPARATION_FAILED"),
-        evidence={"lower_touch_count": len(lower_positions), "lower_span_bars": lower_span},
-        evaluated_at=trace_time, branch_id="LOWER_TOUCH_COUNT_BELOW_TWO" if lower_span is None else "LOWER_TOUCH_COUNT_AT_LEAST_TWO")
+    lower_count_applicable = len(lower_positions) >= 2
+    lower_controller_id = "DIAG_LOWER_TOUCH_COUNT_AT_LEAST_TWO"
+    _trace(trace_out, check_id=lower_controller_id,
+        result="PASS" if lower_count_applicable else "FAIL",
+        reason_code=None if lower_count_applicable else "LOWER_TOUCH_COUNT_BELOW_TWO",
+        evidence={"lower_touch_count": len(lower_positions), "minimum": 2},
+        evaluated_at=trace_time)
+    lower_separation_pass = lower_span is not None and lower_span >= MIN_TOUCH_SEPARATION_BARS
+    if lower_count_applicable:
+        _trace(trace_out, check_id="DIAG_LOWER_BOUNDARY_TOUCH_SEPARATION",
+            result="PASS" if lower_separation_pass else "FAIL",
+            reason_code=None if lower_separation_pass else "LOWER_BOUNDARY_TOUCH_SEPARATION_FAILED",
+            evidence={"lower_touch_count": len(lower_positions), "lower_span_bars": lower_span},
+            evaluated_at=trace_time)
+    else:
+        applicability_event("DIAG_LOWER_BOUNDARY_TOUCH_SEPARATION", lower_controller_id, "FAIL",
+            {"lower_touch_count": len(lower_positions), "lower_span_bars": None})
     checks["lower_boundary_touch_separation"] = {
-        "status": "NOT_EVALUATED" if lower_span is None else ("PASS" if lower_separation_pass else "FAIL"),
+        "status": "PASS" if lower_separation_pass else ("FAIL" if lower_count_applicable else "NOT_EVALUATED"),
         "observed_bars": lower_span,
         "minimum_bars": MIN_TOUCH_SEPARATION_BARS,
     }
-    _trace(trace_out, check_id="DIAG_UPPER_BOUNDARY_TOUCH_SEPARATION",
-        result="NOT_EVALUATED" if upper_span is None else ("PASS" if upper_separation_pass else "FAIL"),
-        reason_code="BRANCH_NOT_ENTERED:UPPER_TOUCH_COUNT_BELOW_TWO" if upper_span is None else (None if upper_separation_pass else "UPPER_BOUNDARY_TOUCH_SEPARATION_FAILED"),
-        evidence={"upper_touch_count": len(upper_positions), "upper_span_bars": upper_span},
-        evaluated_at=trace_time, branch_id="UPPER_TOUCH_COUNT_BELOW_TWO" if upper_span is None else "UPPER_TOUCH_COUNT_AT_LEAST_TWO")
+
+    upper_count_applicable = len(upper_positions) >= 2
+    upper_controller_id = "DIAG_UPPER_TOUCH_COUNT_AT_LEAST_TWO"
+    _trace(trace_out, check_id=upper_controller_id,
+        result="PASS" if upper_count_applicable else "FAIL",
+        reason_code=None if upper_count_applicable else "UPPER_TOUCH_COUNT_BELOW_TWO",
+        evidence={"upper_touch_count": len(upper_positions), "minimum": 2},
+        evaluated_at=trace_time)
+    upper_separation_pass = upper_span is not None and upper_span >= MIN_TOUCH_SEPARATION_BARS
+    if upper_count_applicable:
+        _trace(trace_out, check_id="DIAG_UPPER_BOUNDARY_TOUCH_SEPARATION",
+            result="PASS" if upper_separation_pass else "FAIL",
+            reason_code=None if upper_separation_pass else "UPPER_BOUNDARY_TOUCH_SEPARATION_FAILED",
+            evidence={"upper_touch_count": len(upper_positions), "upper_span_bars": upper_span},
+            evaluated_at=trace_time)
+    else:
+        applicability_event("DIAG_UPPER_BOUNDARY_TOUCH_SEPARATION", upper_controller_id, "FAIL",
+            {"upper_touch_count": len(upper_positions), "upper_span_bars": None})
     checks["upper_boundary_touch_separation"] = {
-        "status": "NOT_EVALUATED" if upper_span is None else ("PASS" if upper_separation_pass else "FAIL"),
+        "status": "PASS" if upper_separation_pass else ("FAIL" if upper_count_applicable else "NOT_EVALUATED"),
         "observed_bars": upper_span,
         "minimum_bars": MIN_TOUCH_SEPARATION_BARS,
     }
@@ -369,7 +441,13 @@ def diagnose_range_candidate(
         )
 
     net_rr = _number(features, "net_rr_estimate")
-    if net_rr is not None:
+    net_rr_available = net_rr is not None
+    _trace(trace_out, check_id="DIAG_NET_RR_AVAILABLE",
+        result="PASS" if net_rr_available else "FAIL",
+        reason_code=None if net_rr_available else "NET_RR_UNAVAILABLE",
+        evidence={"net_rr_available": net_rr_available},
+        evaluated_at=trace_time)
+    if net_rr_available:
         add(
             "cost_adjusted_research_geometry",
             net_rr >= MIN_NET_RR_RESEARCH,
@@ -377,11 +455,9 @@ def diagnose_range_candidate(
             {"minimum_inclusive": MIN_NET_RR_RESEARCH},
             "COST_ADJUSTED_NET_RR_BELOW_RESEARCH_FLOOR",
         )
-
-    if net_rr is None:
-        _trace(trace_out, check_id="DIAG_COST_ADJUSTED_RESEARCH_GEOMETRY",
-            result="NOT_EVALUATED", reason_code="BRANCH_NOT_ENTERED:NET_RR_UNAVAILABLE",
-            evidence={"net_rr_estimate": None}, evaluated_at=trace_time, branch_id="NET_RR_UNAVAILABLE")
+    else:
+        applicability_event("DIAG_COST_ADJUSTED_RESEARCH_GEOMETRY", "DIAG_NET_RR_AVAILABLE", "FAIL",
+            {"net_rr_estimate": None})
     engine_reason = candidate.reason_codes[0] if candidate.reason_codes else None
     first_failure = failures[0] if failures else None
     parity = (
