@@ -304,6 +304,36 @@ def test_compression_loop_emits_exact_source_iteration_boundaries_without_behavi
     _assert_source_function_reconciles("compression_signal", predicates, control, "compression", str(rows[t]["open_time"]) )
 
 
+def test_compression_short_circuit_emits_applicability_for_unentered_breakouts():
+    rows = _rows(100)
+    t = 80
+    for i in range(t - 8, t):
+        rows[i].update({"high": 110.0, "low": 90.0, "close": 100.0, "open": 100.0})
+    atr = [1.0] * len(rows)
+    order = SourceEventOrder()
+    predicates, control = SourceEventOrderList(order=order), SourceEventOrderList(order=order)
+    signal, reason = compression_signal(
+        rows, t, "BULL", atr, "BULL",
+        trace_out=predicates, control_trace_out=control,
+    )
+    assert signal is None and reason == "COMPRESSION_NOT_LOW"
+    applicability = [
+        row for row in control
+        if row.get("event_type") == "APPLICABILITY_DECIDED"
+    ]
+    assert [row["check_id"] for row in applicability] == ["BULL_BREAKOUT", "BEAR_BREAKDOWN"]
+    assert all(row["controller_identity"]["check_id"] == "COMPRESSION_RANGE_AT_OR_BELOW_Q20"
+               and row["controller_result"] == "FAIL" for row in applicability)
+    result = _assert_source_function_reconciles(
+        "compression_signal", predicates, control, "compression-short-circuit",
+        str(rows[t]["open_time"]),
+    )
+    rows_by_check = {row["check_id"]: row for row in result["journal_gate_rows"]}
+    assert rows_by_check["BULL_BREAKOUT"]["status"] == "NOT_APPLICABLE"
+    assert rows_by_check["BEAR_BREAKDOWN"]["status"] == "NOT_APPLICABLE"
+    assert rows_by_check["QUOTE_VOLUME_SPIKE"]["status"] == "NOT_EVALUATED"
+
+
 def test_range_cross_scan_emits_exact_executed_indexes_without_behavior_change():
     rows = _rows(100)
     atr = [1.0] * len(rows)
@@ -370,6 +400,7 @@ def _assert_source_function_reconciles(source_function, predicates, control, suf
     assert result["valid"] is True
     assert result["source_event_count"] == len(events)
     assert result["journal_gate_rows"]
+    return result
 
 
 def test_control_flow_trace_is_absent_when_opt_in_sink_is_not_supplied():
