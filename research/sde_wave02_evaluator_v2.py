@@ -260,13 +260,27 @@ def compression_signal(rows,t,regime,atr,expected_regime,trace_out=None,control_
 
 def range_signal(rows,t,regime,atr,trace_out=None,control_trace_out=None):
  if trace_out is not None and not isinstance(trace_out,list): raise TypeError("SDE_TRACE_SINK_MUST_BE_LIST")
+ if control_trace_out is not None and not isinstance(control_trace_out,list): raise TypeError("SDE_CONTROL_TRACE_SINK_MUST_BE_LIST")
+ if control_trace_out is not None and trace_out is None: raise ValueError("SDE_CONTROL_TRACE_REQUIRES_PREDICATE_TRACE")
  stamp=ts(rows[t])+TF
  def check(cid,passed,reason,evidence,ix=None):
   return trace_predicate(trace_out,check_id=cid,passed=passed,reason_code=reason,source_function="range_signal",evaluated_at=stamp,evidence=evidence,evaluation_index=ix,decision_index=t)
- if not check("EXPECTED_RANGE_REGIME",regime=="RANGE","REGIME_NOT_MATCHED",{"regime":regime}): return None,"REGIME_OR_WARMUP"
- if not check("RANGE_SIGNAL_WARMUP_AND_ATR",t>=58 and atr[t] is not None,"SIGNAL_WARMUP_OR_ATR_UNAVAILABLE",{"index":t,"atr_available":atr[t] is not None}): return None,"REGIME_OR_WARMUP"
+ expected_range=check("EXPECTED_RANGE_REGIME",regime=="RANGE","REGIME_NOT_MATCHED",{"regime":regime})
+ trace_branch_decision(control_trace_out,branch_id="RANGE_REGIME_MATCH",source_function="range_signal",
+  controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"range_signal","check_id":"EXPECTED_RANGE_REGIME","check_version":"v1"},
+  controller_result="PASS" if expected_range else "FAIL",selected=expected_range,evaluated_at=stamp,decision_index=t)
+ if not expected_range: return None,"REGIME_OR_WARMUP"
+ warmup_ready=check("RANGE_SIGNAL_WARMUP_AND_ATR",t>=58 and atr[t] is not None,"SIGNAL_WARMUP_OR_ATR_UNAVAILABLE",{"index":t,"atr_available":atr[t] is not None})
+ trace_branch_decision(control_trace_out,branch_id="RANGE_WARMUP_PASSED",source_function="range_signal",
+  controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"range_signal","check_id":"RANGE_SIGNAL_WARMUP_AND_ATR","check_version":"v1"},
+  controller_result="PASS" if warmup_ready else "FAIL",selected=warmup_ready,evaluated_at=stamp,decision_index=t)
+ if not warmup_ready: return None,"REGIME_OR_WARMUP"
  va=value_area(rows,t)
- if not check("VALUE_AREA_AVAILABLE",va is not None,"PROFILE_INVALID",{"index":t}): return None,"PROFILE_INVALID"
+ value_area_available=check("VALUE_AREA_AVAILABLE",va is not None,"PROFILE_INVALID",{"index":t})
+ trace_branch_decision(control_trace_out,branch_id="VALUE_AREA_CROSS_SCAN",source_function="range_signal",
+  controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"range_signal","check_id":"VALUE_AREA_AVAILABLE","check_version":"v1"},
+  controller_result="PASS" if value_area_available else "FAIL",selected=value_area_available,evaluated_at=stamp,decision_index=t)
+ if not value_area_available: return None,"PROFILE_INVALID"
  prev=float(rows[t-1]["close"]); cur=float(rows[t]["close"]); short_cross=None; long_cross=None
  cross_indexes=[]
  trace_loop_boundary(control_trace_out,loop_id="VALUE_AREA_CROSS_SCAN",check_id="VALUE_AREA_UPPER_CROSS",marker="START",
@@ -284,11 +298,28 @@ def range_signal(rows,t,regime,atr,trace_out=None,control_trace_out=None):
   source_function="range_signal",evaluated_at=stamp,iteration_indexes=cross_indexes,decision_index=t)
  trace_loop_boundary(control_trace_out,loop_id="VALUE_AREA_CROSS_SCAN",check_id="VALUE_AREA_LOWER_CROSS",marker="END",
   source_function="range_signal",evaluated_at=stamp,iteration_indexes=cross_indexes,decision_index=t)
+ check("VALUE_AREA_CROSS_SCAN_COMPLETE",True,None,{"executed_indexes":cross_indexes})
+ trace_branch_decision(control_trace_out,branch_id="SHORT_CROSS_SCAN_COMPLETE",source_function="range_signal",
+  controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"range_signal","check_id":"VALUE_AREA_CROSS_SCAN_COMPLETE","check_version":"v1"},
+  controller_result="PASS",selected=True,evaluated_at=stamp,decision_index=t)
  short_reentry=short_cross is not None and prev>va["vah"] and va["val"]<cur<=va["vah"]
- if check("SHORT_VALUE_AREA_REENTRY",short_reentry,"NO_VALUE_AREA_REENTRY",{"short_cross_index":short_cross,"previous_close":prev,"current_close":cur,"val":va["val"],"vah":va["vah"]}):
+ short_reentry_passed=check("SHORT_VALUE_AREA_REENTRY",short_reentry,"NO_VALUE_AREA_REENTRY",{"short_cross_index":short_cross,"previous_close":prev,"current_close":cur,"val":va["val"],"vah":va["vah"]})
+ trace_branch_decision(control_trace_out,branch_id="SHORT_REENTRY_PASSED",source_function="range_signal",
+  controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"range_signal","check_id":"SHORT_VALUE_AREA_REENTRY","check_version":"v1"},
+  controller_result="PASS" if short_reentry_passed else "FAIL",selected=short_reentry_passed,evaluated_at=stamp,decision_index=t)
+ if short_reentry_passed:
   stop=max(float(x["high"]) for x in rows[short_cross:t+1])+.10*atr[t]
-  if check("SHORT_POC_TARGET_VALID",va["poc"]>=0,"PROFILE_INVALID",{"poc":va["poc"]}):
+  short_target_valid=check("SHORT_POC_TARGET_VALID",va["poc"]>=0,"PROFILE_INVALID",{"poc":va["poc"]})
+  if short_target_valid:
+   check("LONG_REENTRY_PATH_SELECTED",False,"SHORT_CANDIDATE_SELECTED",{"short_reentry":True,"short_target_valid":True})
+   trace_branch_decision(control_trace_out,branch_id="SHORT_REENTRY_NOT_SELECTED",source_function="range_signal",
+    controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"range_signal","check_id":"LONG_REENTRY_PATH_SELECTED","check_version":"v1"},
+    controller_result="FAIL",selected=False,evaluated_at=stamp,decision_index=t)
    return {"direction":"SHORT","stop":stop,"target":va["poc"],"cross_index":short_cross,**va},None
+ check("LONG_REENTRY_PATH_SELECTED",True,None,{"short_reentry":short_reentry_passed})
+ trace_branch_decision(control_trace_out,branch_id="SHORT_REENTRY_NOT_SELECTED",source_function="range_signal",
+  controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"range_signal","check_id":"LONG_REENTRY_PATH_SELECTED","check_version":"v1"},
+  controller_result="PASS",selected=True,evaluated_at=stamp,decision_index=t)
  long_reentry=long_cross is not None and prev<va["val"] and va["val"]<=cur<va["vah"]
  if check("LONG_VALUE_AREA_REENTRY",long_reentry,"NO_VALUE_AREA_REENTRY",{"long_cross_index":long_cross,"previous_close":prev,"current_close":cur,"val":va["val"],"vah":va["vah"]}):
   stop=min(float(x["low"]) for x in rows[long_cross:t+1])-.10*atr[t]
