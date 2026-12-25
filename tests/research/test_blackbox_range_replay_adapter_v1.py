@@ -620,7 +620,9 @@ def test_range_no_sweep_short_circuit_full_manifest_reconciles_to_journal_v2(mon
     import math
     import forward.range_strategy_engine_v2 as engine
     from research.sde_replay_gate_manifests_v1 import RANGE_V2_GATE_MANIFEST, gate_manifest_digest
-    from research.sde_replay_gate_reconciler_v1 import CONTRACT_ID, reconcile_source_events
+    from research.sde_replay_gate_reconciler_v1 import (
+        CONTRACT_ID, ReplayGateReconciliationError, reconcile_source_events,
+    )
     from sde_replay_journal_v2_test_support import validate_reconciled_gate_rows_with_journal_v2
 
     observed = 2_000_000_000
@@ -758,4 +760,19 @@ def test_range_no_sweep_short_circuit_full_manifest_reconciles_to_journal_v2(mon
         source_events, run_id=run_id,
     )
     assert journal["valid"] is True
+
+    # Each source applicability witness is necessary: removing it must not
+    # silently turn an unobserved downstream gate into an accepted absence.
+    for missing_check_id in ("LONG_RANGE_GEOMETRY", "SPOT_LONG_DIRECTION_AUTHORIZED"):
+        hostile = [
+            row for row in source_events
+            if not (
+                row["event_type"] == "APPLICABILITY_DECIDED"
+                and row.get("check_id") == missing_check_id
+            )
+        ]
+        with pytest.raises(ReplayGateReconciliationError):
+            reconcile_source_events(
+                hostile, manifest=RANGE_V2_GATE_MANIFEST, envelope=envelope,
+            )
     assert journal["scope"] == "STRUCTURAL_JOURNAL_V2_ONLY"
