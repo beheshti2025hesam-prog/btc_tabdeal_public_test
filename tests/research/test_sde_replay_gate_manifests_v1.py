@@ -216,6 +216,8 @@ def test_wave02_many_entries_freeze_source_loop_identity_and_index_order():
     assert by_id["SIGNAL_DIRECTION_IS_SHORT"]["branch_id"] == "ALWAYS"
     assert by_id["EXPECTED_RANGE_REGIME"]["branch_id"] == "ALWAYS"
     assert by_id["EXPECTED_RANGE_REGIME"].get("branch_controller") is None
+    assert by_id["BULL_HYPOTHESIS_SELECTED"]["branch_id"] == "COMPRESSION_PASSED_FOR_HYPOTHESES"
+    assert by_id["BEAR_HYPOTHESIS_SELECTED"]["branch_id"] == "COMPRESSION_PASSED_FOR_HYPOTHESES"
     def controller_ids(check_id):
         return [
             item["identity"]["check_id"]
@@ -268,7 +270,7 @@ def test_range_manifest_binds_diagnostic_completion_to_its_adapter_controller():
 
 def test_wave02_adapter_manifest_binds_candidate_overlap_and_next_open_branches():
     entries = {row["check_id"]: row for row in WAVE02_V2_GATE_MANIFEST["entries"]}
-    assert WAVE02_V2_GATE_MANIFEST["manifest_version"] == "SDE-WAVE02-GATE-MANIFEST-v12"
+    assert WAVE02_V2_GATE_MANIFEST["manifest_version"] == "SDE-WAVE02-GATE-MANIFEST-v13"
     assert entries["ADAPTER_OVERLAP_LOCK_CLEAR"]["branch_id"] == "CANDIDATE_CONSTRUCTED"
     assert entries["ADAPTER_OVERLAP_LOCK_CLEAR"]["branch_controller"] == {
         "provenance_namespace": "ADAPTER_EXECUTION_CHECK",
