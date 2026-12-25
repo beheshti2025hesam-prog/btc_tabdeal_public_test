@@ -338,3 +338,32 @@ This closes the identified Range diagnostic geometry and diagnostic-completion b
 Next order: finish source-grounded early-exit applicability and remaining Wave02 candidate/adapter branch evidence; validate the full Wave02 manifest; then run genuine Range and Wave02 adapter outputs through existing Reconciler → Journal v2 Validator with hostile evidence and trace-on/off parity.
 
 PR #750 remains Draft/Open/Unmerged. Writer, Scorecard and Semantic Admission remain OFF. No merge, deployment, runtime/worker activation, production Journal append, 2025 access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk remain untouched.
+
+
+
+## Wave02 candidate next-open branch witnesses — exact-head CI passed — 2026-12-25
+
+**Code/test HEAD:** `49611b28787b026e600ea9033f42b8fe9b5c3119`.
+
+### Completed in this slice
+
+- The existing `candidate_for` now emits a source-bound branch witness immediately after `NEXT_OPEN_WITHIN_SPLIT`, including a false witness before the existing early return when the next open is outside the split.
+- It also emits a second branch witness after `NEXT_OPEN_CONTIGUOUS`, so downstream direction checks are explicitly NOT_EVALUATED when the next open is not contiguous.
+- The Wave02 manifest now binds `NEXT_OPEN_CONTIGUOUS` to the exact `NEXT_OPEN_WITHIN_SPLIT` controller. Because this changes the frozen inventory contract, the manifest version advanced from v3 to **`SDE-WAVE02-GATE-MANIFEST-v4`**.
+- Tests cover normal LONG/SHORT parity, split-boundary rejection, non-contiguous next-open rejection, controller identity/order and the versioned manifest mapping. Existing source-order sinks and branch-event helper are reused.
+
+### Exact-head verification
+
+All four required workflows passed on the exact code/test HEAD:
+- Gate.io Dashboard Full Repository Regression #3725 — **2,470 passed, 1 skipped, 113 subtests passed**.
+- Universal Indicator Engine V1 #693 — success.
+- Native OHLCV Dashboard Single Path #3978 — success.
+- Native OHLCV Browser Render Smoke #4110 — success.
+
+### Remaining boundary
+
+This closes only the Wave02 candidate builder's next-open split/continuity branch evidence. LONG/SHORT risk and target geometry short-circuit evidence, candidate-record construction, and adapter overlap/next-open-risk branches remain incomplete. The complete Wave02 manifest still has not passed the existing Reconciler's manifest validation. No real Range/Wave02 adapter output has yet passed existing Reconciler → Journal v2 Validator in memory.
+
+Continue with the remaining candidate geometry and adapter gates, then validate the complete Wave02 manifest, then run real in-memory Range/Wave02 adapter outputs through the existing Reconciler and Journal v2 Validator with hostile evidence and trace-on/off parity.
+
+PR #750 remains Draft/Open/Unmerged. Writer, Scorecard and Semantic Admission remain OFF. No merge, deployment, runtime/worker activation, production Journal append, 2025 access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk remain untouched.
