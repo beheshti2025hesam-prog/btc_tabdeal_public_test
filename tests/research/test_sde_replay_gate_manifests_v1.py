@@ -300,9 +300,31 @@ def test_wave02_adapter_manifest_binds_candidate_overlap_and_next_open_branches(
 def test_range_manifest_freezes_alternative_diagnostic_and_adapter_applicability_paths():
     from research.sde_replay_gate_reconciler_v1 import _validate_manifest
 
-    assert RANGE_V2_GATE_MANIFEST["manifest_version"] == "RANGE-GATE-MANIFEST-v6"
+    assert RANGE_V2_GATE_MANIFEST["manifest_version"] == "RANGE-GATE-MANIFEST-v7"
     assert len(_validate_manifest(RANGE_V2_GATE_MANIFEST)) == len(RANGE_V2_GATE_MANIFEST["entries"])
     entries = {row["check_id"]: row for row in RANGE_V2_GATE_MANIFEST["entries"]}
+    warmup_identity = {
+        "provenance_namespace": "ADAPTER_EXECUTION_CHECK",
+        "source_function": "build_blackbox_range_v2_adapter",
+        "check_id": "CAUSAL_MULTITIMEFRAME_WARMUP",
+        "check_version": "v1",
+    }
+    for check_id, entry in entries.items():
+        if check_id == "CAUSAL_MULTITIMEFRAME_WARMUP":
+            continue
+        controller = entry["applicability_controller"]
+        if "provenance_namespace" in controller:
+            identities = [{
+                "provenance_namespace": controller["provenance_namespace"],
+                "source_function": controller["source_function"],
+                "check_id": controller["check_id"],
+                "check_version": controller["check_version"],
+            }]
+        else:
+            assert controller["version"] == "v2"
+            assert controller["mode"] == "ANY"
+            identities = [row["identity"] for row in controller["controllers"]]
+        assert warmup_identity in identities, check_id
     from forward.range_strategy_diagnostics_v1 import _DIAGNOSTIC_CHECK_ORDER
     diagnostic_manifest_order = [
         row["check_id"] for row in RANGE_V2_GATE_MANIFEST["entries"]
