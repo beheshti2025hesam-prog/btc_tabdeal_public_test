@@ -81,6 +81,7 @@
     },
     {
       "id": "cftc_general_press_releases",
+      "timeout_seconds": 10.0,
       "name": "US Commodity Futures Trading Commission — General Press Releases",
       "url": "https://www.cftc.gov/RSS/RSSGP/rssgp.xml",
       "host": "www.cftc.gov",
