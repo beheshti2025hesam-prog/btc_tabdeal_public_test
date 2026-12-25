@@ -151,7 +151,7 @@ _WAVE_TRACE = "SDE-WAVE02-PREDICATE-TRACE-v1"
 _WAVE_SIGNAL_COMP = "compression_signal"
 _WAVE_SIGNAL_RANGE = "range_signal"
 _WAVE_CANDIDATE = "candidate_for"
-_WAVE_ADAPTER = "sde_wave02_adapter"
+_WAVE_ADAPTER = "evaluate_hypothesis_signal"
 _WAVE_ADAPTER_VERSION = "sde_wave02_v2"
 
 _WAVE_ENTRIES = []
