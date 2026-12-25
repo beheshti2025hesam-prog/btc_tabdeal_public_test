@@ -333,7 +333,7 @@ def build_blackbox_range_v2_adapter(
                     candidate = evaluate_range_strategy(**engine_kwargs)
                 features = dict(candidate.feature_snapshot)
                 if trace_enabled:
-                    diagnostic = diagnose_range_candidate(candidate, w15, trace_out=predicate_trace, evaluated_at=observed_epoch)
+                    diagnostic = diagnose_range_candidate(candidate, w15, trace_out=predicate_trace, control_trace_out=control_flow_trace, evaluated_at=observed_epoch)
                 else:
                     diagnostic = diagnose_range_candidate(candidate, w15)
                 regime = None
