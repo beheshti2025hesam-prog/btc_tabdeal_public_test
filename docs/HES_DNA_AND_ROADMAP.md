@@ -449,3 +449,14 @@ Latest previously verified CI head `8f70f9fb23622b6352bfefd9a85265fd2ea891bc`: a
 Follow-up hardening on the same isolated PR branch: canonical DOI normalization/validation; explicit normalized metadata/source/license/hash revalidation at freeze boundary; response byte-count and SHA-256 verification against exact bounded response bytes; OpenAlex select projection narrowed to omit primary_location (avoids incidental PDF/landing-page metadata); official OpenAlex CC0 evidence URI corrected. Added tests for DOI normalization, tampered metadata/license/source, response hash mismatch and byte-size mismatch. Full regression workflow now supports `workflow_dispatch` for exact branch verification.
 
 **Current acceptance status:** code review improvements committed, exact latest HEAD CI not yet run. Do not mark the new tests green based on prior HEAD. Next action: run `.github/workflows/gateio-dashboard-full-suite.yml` manually with branch `research/sde-strategy-research-evolution-v1-20261223`; fix only failures from that run, then record the exact tested SHA. No external API retrieval, recurring worker, scheduler or production activation has occurred. OpenAlex/Crossref remain code-allowlisted metadata-only, but automated retrieval is still absent. 2025 sealed; Mother/Confirmation/Risk Gate untouched; no merge/deploy/orders/Paper/Live.
+
+
+## SDE → Blackbox continuation checkpoint — 2026-12-25
+
+Latest verified code/test head on PR #750: `d0dc994586a37e6fdd3c7524cee26bd7eea92a0e`. All four CI workflows passed: full regression **2,450 passed / 1 skipped / 113 subtests**; Universal Indicator Engine **27 focused tests**; Dashboard Single Path **136 passed / 19 subtests**; Browser Render Smoke passed.
+
+A narrow integration improvement now preserves Wave02's existing source-emitted loop boundaries/indexes through the shared Blackbox replay adapter. Journal v2 MANY fixtures were corrected to preserve monotonic timestamps and distinguish actual loop evaluations from singleton absence proofs.
+
+Next priority remains source-faithful branch instrumentation and reconciliation, not enabling the Writer: add actual Wave02 regime-cascade and candidate-direction witnesses; add Range LONG/SHORT direction evidence; bind branch controllers into frozen manifests; create globally ordered source-event envelopes; then prove real Range/Wave02 output through the existing reconciler and Journal v2 validator.
+
+Permanent safety boundaries: no inferred branch/loop evidence, no duplicate reconciler/writer, no bypass of Mother/Confirmation/Risk, no production append, no merge/deployment/worker activation, no 2025 access, no Paper/Live or orders. PR #750 remains Draft/Open/Unmerged; Scorecard and Semantic Admission remain OFF.

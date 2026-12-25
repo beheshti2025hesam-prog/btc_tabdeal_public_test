@@ -95,3 +95,12 @@ Latest evidence refresh on the separate canonical cost-evidence workstream (PR #
 - These Gate.io Spot spread summaries remain descriptive only and cannot satisfy Tabdeal Perpetual Futures execution-cost evidence.
 
 **Next work after this refresh:** keep the existing 28-day collector running; do not create another collector or estimator. Continue only with non-duplicative, read-only validation and research work until the 2027-01-20 09:34 UTC coverage window closes. Private Tabdeal account evidence remains blocked pending explicit authorization or a masked export.
+
+
+## Continuation — Wave02 loop evidence preservation and Journal v2 MANY validation — 2026-12-25
+
+- Corrected the Journal v2 MANY test fixture: inserted rows now reseal the terminal RUN_COMPLETED timestamp monotonically, and MANY fixtures represent actual observed PASS evaluations rather than duplicating a proof-backed NOT_EVALUATED absence row.
+- Connected the existing Wave02 replay adapter to the already implemented source loop-control trace sinks. The actual compression/range signal functions now receive `control_trace_out`, and their source-emitted `control_flow_trace` is preserved on the matching decision event. No loop indexes/counts are inferred; trace remains opt-in.
+- Exact code/test HEAD: `d0dc994586a37e6fdd3c7524cee26bd7eea92a0e`. All four required workflows passed: Full Repository Regression **2,450 passed, 1 skipped, 113 subtests passed**; Universal Indicator Engine V1 **27 focused tests passed** plus the full suite; Dashboard Single Path **136 passed, 19 subtests passed**; Browser Render Smoke passed.
+- This is a narrow source-evidence preservation slice, not reconciler readiness. The current frozen Range/Wave02 manifests still lack required branch-controller metadata; Wave02 still needs a globally ordered source-event envelope and actual branch witnesses; Range still needs source direction/branch evidence. Journal v2 Writer integration, real-output end-to-end fixtures, exhaustive hostile branch matrix and independent review remain blocked.
+- PR #750 remains Draft/Open/Unmerged. No merge, deployment, runtime/worker activation, production Journal append, 2025 access, Paper/Live activation, orders, capital mutation, or Mother/Confirmation/Risk changes.

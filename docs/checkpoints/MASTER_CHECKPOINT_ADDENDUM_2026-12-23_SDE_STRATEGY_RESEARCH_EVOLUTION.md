@@ -344,3 +344,21 @@ The first CI run found a test-only event-ID collision between upper/lower loop r
 
 
 **Final exact-head CI result for the Wave02 loop-boundary slice:** PR head `8a67346ab1a466f2ac0da594f51ae3b8729b99e5` passed all four workflows: full repository regression **2,447 passed, 1 skipped, 113 subtests passed**; Universal Indicator Engine V1 passed; Native OHLCV Dashboard Single Path v1 passed; Native OHLCV Browser Render Smoke v1 passed. This verifies only the current optional source-local loop-boundary evidence and tests. Full occurrence/event envelope, branch-controller witnesses, real source-to-reconciler integration and Journal v2 remain open blockers.
+
+
+## Exact-head verification and Wave02 loop-evidence pass-through — 2026-12-25
+
+**Verified code/test HEAD:** `d0dc994586a37e6fdd3c7524cee26bd7eea92a0e`.
+
+Changes:
+- Fixed the MANY test fixture's terminal recorded-at monotonicity after loop-row insertion.
+- Corrected MANY fixture semantics so loop rows are actual observed PASS evaluations; proof-backed NOT_EVALUATED remains singleton-only.
+- Wave02 replay adapter now passes the existing optional control trace sink into the real compression/range signal functions and preserves source-emitted loop START/END/index evidence on the corresponding decision events. Trace-off behavior remains unchanged.
+
+Exact-head CI: all four workflows passed:
+- Full Repository Regression: **2,450 passed, 1 skipped, 113 subtests passed**.
+- Universal Indicator Engine V1: **27 focused tests passed**; full regression/browser acceptance passed.
+- Native OHLCV Dashboard Single Path: **136 passed, 19 subtests passed**.
+- Native OHLCV Browser Render Smoke: passed.
+
+**Still open — do not overstate completion:** the frozen production manifests still need actual branch-controller metadata; Wave02 still needs globally ordered source-event envelopes and branch witnesses; Range still needs source branch/direction evidence. No source-to-reconciler end-to-end fixture or Journal v2 Writer integration is complete. Shared Writer, Scorecard and Semantic Admission remain OFF. PR #750 stays Draft/Open/Unmerged. No merge, deployment, worker/runtime activation, production append, 2025 access, Paper/Live, orders, capital mutation, or Mother/Confirmation/Risk changes.
