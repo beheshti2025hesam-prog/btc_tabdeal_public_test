@@ -483,3 +483,14 @@ The existing pure reconciler is already implemented; do not rebuild it. Remainin
 Code/test HEAD da01466039455c723d9cbb003df1dcc5b94ebbac passed all four PR workflows: Full Repository Regression 2,451 passed / 1 skipped / 113 subtests; Universal Indicator Engine V1 27 focused tests plus full regression/browser acceptance; Dashboard Single Path success; Browser Render Smoke success. The initial CI attempt exposed a test-only expected-sequence omission for SIGNAL_DIRECTION_VALID; the corrected follow-up exact-head run is green.
 
 The existing Wave02 candidate builder now emits opt-in source-local LONG/SHORT direction predicates and a branch witness tied to the selected predicate; the existing adapter preserves the witness. This remains short of reconciler readiness: global occurrence/candle/evaluation envelope and source-event ordering are missing; full manifest controller coverage, Range direction/branch evidence, and real-output end-to-end reconciliation remain open. Reuse the existing pure reconciler; do not build another. Shared Writer, Scorecard and Semantic Admission remain OFF. PR #750 remains Draft/Open/Unmerged, with all merge/deploy/activation/production append/2025/Paper/Live/orders/capital safety locks unchanged.
+
+
+## Wave02 + Range direction branch evidence — 2026-12-25
+
+Latest verified code/test HEAD: d264606a105399942cd43cd5c9463e25473cb71e.
+
+Both existing research source paths now emit evidence for selected and unselected direction branches. Wave02 records LONG/SHORT candidate selection; Range records the sweep/reclaim short-circuit and LONG/SHORT setup selection. The Range adapter preserves the existing control-flow trace. Direction evidence is bound to actual source predicates, with explicit controller mappings in the frozen manifests. Tests cover branch absence, invalid Wave02 direction, trace sink pairing, evidence digests and unchanged valid candidate outputs.
+
+Exact-head CI: Full Repository Regression 2,451 passed / 1 skipped / 113 subtests; Universal Indicator Engine V1 27 focused tests plus full regression/browser acceptance; Dashboard Single Path success; Browser Render Smoke success.
+
+Still research-only and not reconciler-ready. The source streams still need a globally monotonic interleaved source event ordinal/time and the occurrence/candle/evaluation envelope. Full manifest controller/applicability metadata and real-output end-to-end reconciliation remain open. Reuse the existing pure reconciler; do not build a parallel one. Shared Writer, Scorecard and Semantic Admission remain OFF. PR #750 remains Draft/Open/Unmerged; no merge/deploy/runtime activation/production append/2025/Paper/Live/orders/capital changes.

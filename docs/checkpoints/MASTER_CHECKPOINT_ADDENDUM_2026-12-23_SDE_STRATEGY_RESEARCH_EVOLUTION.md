@@ -402,3 +402,21 @@ The first CI attempt found a test-only expectation omission for SIGNAL_DIRECTION
 - Native OHLCV Browser Render Smoke: success.
 
 This verifies only the current Wave02 candidate direction source-local evidence and its tests. It does not certify reconciler integration. The existing reconciler remains canonical; its globally ordered occurrence/candle/evaluation envelope and source-event ordinal/time are still missing from these local traces. Full manifest controller coverage, Range direction/branch evidence, and real-output end-to-end reconciliation remain open. Writer, Scorecard and Semantic Admission remain OFF; PR #750 remains Draft/Open/Unmerged; no merge/deploy/runtime activation/production append/2025 access/Paper/Live/orders/capital changes.
+
+
+## Wave02 + Range source direction evidence — exact-head CI — 2026-12-25
+
+Verified code/test HEAD: d264606a105399942cd43cd5c9463e25473cb71e.
+
+Implemented:
+- Wave02 candidate builder now records both LONG and SHORT branch decisions, including the selected and unselected branch, each bound to its source predicate result.
+- Range engine now records the actual sweep/reclaim short-circuit and both direction-selection results; the existing replay adapter preserves its control-flow trace and does not fabricate branch evidence when the engine exits earlier.
+- Frozen manifests include explicit controller mappings for the new direction branches. Tests cover both directions, unselected branches, invalid Wave02 direction, sink pairing, evidence digests and observational parity.
+
+Exact-head CI passed:
+- Full Repository Regression: 2,451 passed, 1 skipped, 113 subtests passed.
+- Universal Indicator Engine V1: 27 focused tests passed plus full regression/browser acceptance.
+- Native OHLCV Dashboard Single Path: success.
+- Native OHLCV Browser Render Smoke: success.
+
+Not yet reconciler-ready: source events still lack the globally ordered interleaved event ordinal/time and complete occurrence/candle/evaluation envelope. Manifest controller/applicability metadata is only partial. Next: normalize all source events through one shared ordering/envelope, finish actual-source controller metadata, then test source output -> existing pure reconciler -> Journal v2 validator. Never duplicate the reconciler or send local trace rows directly to it. Writer, Scorecard and Semantic Admission remain OFF; PR #750 stays Draft/Open/Unmerged; all production and capital safety locks remain unchanged.

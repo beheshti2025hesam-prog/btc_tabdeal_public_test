@@ -139,3 +139,23 @@ The first exact-head CI attempt exposed one test expectation omission: the newly
 - Native OHLCV Browser Render Smoke v1: passed.
 
 This confirms the source-local Wave02 candidate direction predicates/witness and associated tests at this exact code/test head. It does not certify source-to-reconciler readiness: the global occurrence/candle/evaluation envelope and interleaved source-event ordinal/time are still missing; production manifest controller coverage is partial; Range source direction/branch evidence and real-output end-to-end reconciliation remain open. The existing reconciler is reused; no parallel reconciler is to be created. Shared Writer, Scorecard and Semantic Admission remain OFF. PR #750 stays Draft/Open/Unmerged; no merge/deployment/runtime activation/production append/2025 access/Paper/Live/orders/capital changes.
+
+
+## Exact-head verification — Wave02 + Range source direction branches — 2026-12-25
+
+Verified code/test HEAD: d264606a105399942cd43cd5c9463e25473cb71e.
+
+Implemented in existing source paths, with no change to valid signal selection or trade geometry:
+- Wave02 candidate_for emits both LONG_SIGNAL and SHORT_SIGNAL BRANCH_DECIDED witnesses. Each witness is bound to its exact source predicate and records PASS/FAIL plus selected true/false, so the unselected side is explicit rather than inferred. Invalid direction inputs fail closed; control traces require their predicate trace.
+- Range engine emits a branch witness for the actual UNAMBIGUOUS_SWEEP_RECLAIM short-circuit, then emits both LONG_SETUP_SELECTED and SHORT_SETUP_SELECTED predicate/witness pairs when the direction selector is reached. The existing Range replay adapter passes through control_flow_trace; early exits preserve absence without fabricating a direction decision.
+- Frozen manifests add explicit controller mappings for these Wave02 and Range direction branches. Focused tests cover LONG, SHORT, unselected branches, invalid direction, sink pairing, source evidence digests, and trace-on/trace-off output parity.
+
+Exact-head CI passed all four required workflows:
+- Full Repository Regression: 2,451 passed, 1 skipped, 113 subtests passed.
+- Universal Indicator Engine V1: 27 focused tests passed; full regression/browser acceptance passed.
+- Native OHLCV Dashboard Single Path v1: success.
+- Native OHLCV Browser Render Smoke v1: success.
+
+**Remaining blocker — not yet reconciler-ready:** the source traces are still local streams. They do not yet carry the reconciler's globally monotonic interleaved source_event_ordinal/time and full occurrence_key / decision_candle_id / evaluation_ordinal envelope. Manifest branch_controller coverage remains partial across the full Wave02 and Range manifests. Do not feed these local traces directly into the existing pure reconciler or Journal. Next work: complete source-to-envelope normalization using one shared event ordering, finish controller/applicability metadata from actual source conditions, then run real-output fixtures through the existing reconciler and Journal v2 validator. Do not create another reconciler.
+
+PR #750 remains Draft/Open/Unmerged. Shared Writer, Scorecard and Semantic Admission remain OFF. No merge, deployment, runtime/worker activation, production Journal append, 2025 access, Paper/Live activation, orders, capital mutation, or Mother/Confirmation/Risk changes.
