@@ -1,13 +1,20 @@
+import copy
+import hashlib
+import json
+
 import pytest
 
 from research.sde_causal_regime_labeler_v2 import CausalRegimeLabelerV2
-from research.sde_replay_gate_manifests_v1 import WAVE02_V2_GATE_MANIFEST
+from research.sde_replay_gate_manifests_v1 import WAVE02_V2_GATE_MANIFEST, gate_manifest_digest
+from research.sde_replay_gate_reconciler_v1 import CONTRACT_ID, reconcile_source_events
 from research.sde_wave02_evaluator_v2 import (
     TF, candidate_for, compression_signal, evaluate_hypothesis_candidate,
     evaluate_hypothesis_signal, normalize_wave02_decision_trace, range_signal,
     wave02_occurrence_key,
 )
-from research.sde_source_event_order_v1 import SourceEventOrder, SourceEventOrderList
+from research.sde_source_event_order_v1 import (
+    SourceEventOrder, SourceEventOrderList, normalize_source_trace_events,
+)
 
 
 def _rows(n=100):
@@ -422,3 +429,77 @@ def test_wave02_next_open_continuity_branch_is_bound_to_exact_candidate_predicat
         "check_version": "v1",
         "result_to_selected": {"PASS": True, "FAIL": False},
     }
+
+
+def test_candidate_for_actual_source_events_reconcile_for_success_and_short_circuits():
+    source_function = "candidate_for"
+    entries = [
+        copy.deepcopy(row) for row in WAVE02_V2_GATE_MANIFEST["entries"]
+        if row["source_function"] == source_function
+    ]
+    assert entries
+    for ordinal, entry in enumerate(entries):
+        entry["ordinal"] = ordinal
+    scoped_manifest = {
+        "schema": WAVE02_V2_GATE_MANIFEST["schema"],
+        "adapter_id": WAVE02_V2_GATE_MANIFEST["adapter_id"],
+        "adapter_version": WAVE02_V2_GATE_MANIFEST["adapter_version"],
+        "manifest_version": WAVE02_V2_GATE_MANIFEST["manifest_version"] + "::SOURCE::candidate_for",
+        "entries": entries,
+    }
+    rows = _rows(10)
+    scenarios = [
+        ("success", {"direction":"LONG","stop":95.0,"target":110.0}, 9, "CANDIDATE"),
+        ("split-boundary", {"direction":"LONG","stop":95.0,"target":110.0}, 4, "NEXT_OPEN_OUTSIDE_SPLIT"),
+        ("non-contiguous", {"direction":"LONG","stop":95.0,"target":110.0}, 9, "NEXT_OPEN_NOT_CONTIGUOUS"),
+        ("invalid-direction", {"direction":"SIDEWAYS","stop":105.0,"target":90.0}, 9, "SIGNAL_DIRECTION_INVALID"),
+        ("risk-failure", {"direction":"LONG","stop":105.0,"target":110.0}, 9, "ENTRY_GAP_THROUGH_STOP"),
+        ("target-failure", {"direction":"LONG","stop":95.0,"target":90.0}, 9, "ENTRY_GAP_THROUGH_TARGET"),
+    ]
+    for name, signal, split_end, expected in scenarios:
+        scenario_rows = [dict(row) for row in rows]
+        if name == "non-contiguous":
+            scenario_rows[4]["open_time"] += TF
+        order = SourceEventOrder()
+        predicate_trace = SourceEventOrderList(order=order)
+        control_trace = SourceEventOrderList(order=order)
+        candidate, reason = candidate_for(
+            "BULL-VOLATILITY-01", signal, 3, scenario_rows, split_end,
+            trace_out=predicate_trace, control_trace_out=control_trace,
+        )
+        if expected == "CANDIDATE":
+            assert candidate is not None and reason is None
+        else:
+            assert candidate is None and reason == expected
+        source_events = normalize_source_trace_events(
+            predicate_trace, control_trace,
+            occurrence_key=f"candidate-for-{name}",
+            decision_candle_id=str(scenario_rows[3]["open_time"]),
+            evaluation_ordinal=0,
+        )
+        envelope = {
+            "reconciliation_contract": CONTRACT_ID,
+            "adapter_id": scoped_manifest["adapter_id"],
+            "adapter_version": scoped_manifest["adapter_version"],
+            "manifest_version": scoped_manifest["manifest_version"],
+            "manifest_sha256": gate_manifest_digest(scoped_manifest),
+            "occurrence_key": f"candidate-for-{name}",
+            "decision_candle_id": str(scenario_rows[3]["open_time"]),
+            "evaluation_ordinal": 0,
+            "source_event_time_s": source_events[0]["source_event_time_s"],
+        }
+        reconciled = reconcile_source_events(
+            source_events, manifest=scoped_manifest, envelope=envelope,
+        )
+        assert reconciled["valid"] is True, name
+        assert reconciled["source_event_count"] == len(source_events)
+        gate_rows = {row["check_id"]: row for row in reconciled["journal_gate_rows"]}
+        assert gate_rows["CANDIDATE_GEOMETRY_PASSED"]["status"] == (
+            "PASS" if candidate is not None else "FAIL"
+        )
+        if candidate is not None:
+            assert gate_rows["CANDIDATE_RECORD_CONSTRUCTED"]["status"] == "PASS"
+        else:
+            assert gate_rows["CANDIDATE_RECORD_CONSTRUCTED"]["status"] == "NOT_EVALUATED"
+
+
