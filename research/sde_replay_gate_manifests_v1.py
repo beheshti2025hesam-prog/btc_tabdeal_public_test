@@ -252,14 +252,40 @@ _wave("BEAR_BREAKDOWN", _WAVE_SIGNAL_COMP, _LOCAL, 140, branch="BEAR_HYPOTHESIS"
           {"identity":{"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_COMP,"check_id":"QUOTE_VOLUME_SPIKE","check_version":"v1"},"result_to_selected":{"PASS":True,"FAIL":False}}]})
 
 # Range volume-profile hypothesis predicates; cross checks are loop cardinality.
-_wave("EXPECTED_RANGE_REGIME", _WAVE_SIGNAL_RANGE, _LOCAL, 90, branch="RANGE_SIGNAL_PATH")
-_wave("RANGE_SIGNAL_WARMUP_AND_ATR", _WAVE_SIGNAL_RANGE, _LOCAL, 100, branch="RANGE_REGIME_MATCH")
-_wave("VALUE_AREA_AVAILABLE", _WAVE_SIGNAL_RANGE, _LOCAL, 110, branch="RANGE_WARMUP_PASSED")
-_wave("VALUE_AREA_UPPER_CROSS", _WAVE_SIGNAL_RANGE, _LOCAL, 120, cardinality="MANY", branch="VALUE_AREA_CROSS_SCAN", loop_id="VALUE_AREA_CROSS_SCAN", loop_index_order="ASCENDING")
-_wave("VALUE_AREA_LOWER_CROSS", _WAVE_SIGNAL_RANGE, _LOCAL, 120, cardinality="MANY", branch="VALUE_AREA_CROSS_SCAN", loop_id="VALUE_AREA_CROSS_SCAN", loop_index_order="ASCENDING")
-_wave("SHORT_VALUE_AREA_REENTRY", _WAVE_SIGNAL_RANGE, _LOCAL, 140, branch="SHORT_CROSS_SCAN_COMPLETE")
-_wave("SHORT_POC_TARGET_VALID", _WAVE_SIGNAL_RANGE, _LOCAL, 150, branch="SHORT_REENTRY_PASSED")
-_wave("LONG_VALUE_AREA_REENTRY", _WAVE_SIGNAL_RANGE, _LOCAL, 160, branch="SHORT_REENTRY_NOT_SELECTED")
+_wave("EXPECTED_RANGE_REGIME", _WAVE_SIGNAL_RANGE, _LOCAL, 90, branch="RANGE_HYPOTHESIS",
+      branch_controller={"mode":"ALL","controllers":[
+          {"identity":{"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,"check_id":"HYPOTHESIS_IS_RANGE","check_version":"v1"},"result_to_selected":{"PASS":True,"FAIL":False}},
+          {"identity":{"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,"check_id":"REGIME_LABEL_AVAILABLE","check_version":"v1"},"result_to_selected":{"PASS":True,"FAIL":False}}]})
+_wave("RANGE_SIGNAL_WARMUP_AND_ATR", _WAVE_SIGNAL_RANGE, _LOCAL, 100, branch="RANGE_REGIME_MATCH",
+      branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_RANGE,
+          "check_id":"EXPECTED_RANGE_REGIME","check_version":"v1",
+          "result_to_selected":{"PASS":True,"FAIL":False}})
+_wave("VALUE_AREA_AVAILABLE", _WAVE_SIGNAL_RANGE, _LOCAL, 110, branch="RANGE_WARMUP_PASSED",
+      branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_RANGE,
+          "check_id":"RANGE_SIGNAL_WARMUP_AND_ATR","check_version":"v1",
+          "result_to_selected":{"PASS":True,"FAIL":False}})
+_wave("VALUE_AREA_UPPER_CROSS", _WAVE_SIGNAL_RANGE, _LOCAL, 120, cardinality="MANY", branch="VALUE_AREA_CROSS_SCAN", loop_id="VALUE_AREA_CROSS_SCAN", loop_index_order="ASCENDING",
+      branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_RANGE,
+          "check_id":"VALUE_AREA_AVAILABLE","check_version":"v1",
+          "result_to_selected":{"PASS":True,"FAIL":False}})
+_wave("VALUE_AREA_LOWER_CROSS", _WAVE_SIGNAL_RANGE, _LOCAL, 120, cardinality="MANY", branch="VALUE_AREA_CROSS_SCAN", loop_id="VALUE_AREA_CROSS_SCAN", loop_index_order="ASCENDING",
+      branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_RANGE,
+          "check_id":"VALUE_AREA_AVAILABLE","check_version":"v1",
+          "result_to_selected":{"PASS":True,"FAIL":False}})
+_wave("VALUE_AREA_CROSS_SCAN_COMPLETE", _WAVE_SIGNAL_RANGE, _LOCAL, 130)
+_wave("SHORT_VALUE_AREA_REENTRY", _WAVE_SIGNAL_RANGE, _LOCAL, 140, branch="SHORT_CROSS_SCAN_COMPLETE",
+      branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_RANGE,
+          "check_id":"VALUE_AREA_CROSS_SCAN_COMPLETE","check_version":"v1",
+          "result_to_selected":{"PASS":True,"FAIL":False}})
+_wave("SHORT_POC_TARGET_VALID", _WAVE_SIGNAL_RANGE, _LOCAL, 150, branch="SHORT_REENTRY_PASSED",
+      branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_RANGE,
+          "check_id":"SHORT_VALUE_AREA_REENTRY","check_version":"v1",
+          "result_to_selected":{"PASS":True,"FAIL":False}})
+_wave("LONG_REENTRY_PATH_SELECTED", _WAVE_SIGNAL_RANGE, _LOCAL, 155)
+_wave("LONG_VALUE_AREA_REENTRY", _WAVE_SIGNAL_RANGE, _LOCAL, 160, branch="SHORT_REENTRY_NOT_SELECTED",
+      branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_RANGE,
+          "check_id":"LONG_REENTRY_PATH_SELECTED","check_version":"v1",
+          "result_to_selected":{"PASS":True,"FAIL":False}})
 
 # Candidate construction and adapter execution checks.
 _wave("NEXT_OPEN_WITHIN_SPLIT", _WAVE_CANDIDATE, _LOCAL, 170)
