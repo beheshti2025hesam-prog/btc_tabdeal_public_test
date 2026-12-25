@@ -266,13 +266,13 @@ def evaluate_hypothesis_signal(hid, rows, t, regime, atr, trace_out=None, contro
   return trace_predicate(trace_out,check_id=check_id,passed=passed,reason_code=reason,
    source_function="evaluate_hypothesis_signal",provenance="ADAPTER_EXECUTION_CHECK",
    evaluated_at=stamp,evidence=evidence,decision_index=t)
- adapter_check("REGIME_LABEL_AVAILABLE",regime!="INSUFFICIENT_DATA",
-  "REGIME_LABEL_UNAVAILABLE",{"regime":regime,"decision_index":t})
  is_range=hid=="RANGE-VOLUME-PROFILE-01"
  is_bull_bear=hid in {"BULL-VOLATILITY-01","BEAR-VOLATILITY-01"}
  adapter_check("HYPOTHESIS_IS_RANGE",is_range,"HYPOTHESIS_NOT_RANGE",{"hypothesis_id":hid})
  adapter_check("HYPOTHESIS_IS_BULL_OR_BEAR",is_bull_bear,
   "HYPOTHESIS_NOT_BULL_OR_BEAR",{"hypothesis_id":hid})
+ adapter_check("REGIME_LABEL_AVAILABLE",regime!="INSUFFICIENT_DATA",
+  "REGIME_LABEL_UNAVAILABLE",{"regime":regime,"decision_index":t})
  trace_adapter_branch(control_trace_out,branch_id="RANGE_HYPOTHESIS",
   controller_check_id="HYPOTHESIS_IS_RANGE",controller_result="PASS" if is_range else "FAIL",
   selected=is_range,evaluated_at=stamp,decision_index=t)
