@@ -229,7 +229,11 @@ def test_candidate_builder_trace_is_observational_for_candidate_and_rejection():
     invalid_trace = []
     invalid = candidate_for("BULL-VOLATILITY-01", {"direction":"SIDEWAYS","stop":105.0,"target":90.0}, 3, rows, 9, trace_out=invalid_trace)
     assert invalid == (None, "SIGNAL_DIRECTION_INVALID")
-    assert [row["check_id"] for row in invalid_trace[-2:]] == ["SIGNAL_DIRECTION_VALID", "CANDIDATE_GEOMETRY_PASSED"]
+    assert [row["check_id"] for row in invalid_trace] == [
+        "SIGNAL_DIRECTION_VALID", "SIGNAL_DIRECTION_IS_LONG",
+        "SIGNAL_DIRECTION_IS_SHORT", "CANDIDATE_GEOMETRY_PASSED",
+    ]
+    assert [row["result"] for row in invalid_trace] == ["FAIL", "FAIL", "FAIL", "FAIL"]
     assert [row["result"] for row in invalid_trace[-2:]] == ["FAIL", "FAIL"]
 
 
