@@ -36,6 +36,78 @@ VERSION = "hes-range-multi-failure-diagnostics-v1.1.0"
 TRACE_SCHEMA = "hes_range_diagnostic_predicate_trace_v1"
 TRACE_VERSION = "RANGE-DIAGNOSTIC-PREDICATE-TRACE-v1"
 
+_DIAGNOSTIC_CHECK_ORDER = (
+    "DIAG_CANDIDATE_TYPE_VALID",
+    "DIAG_FEATURES_AND_WINDOW_AVAILABLE",
+    "DIAG_CLOSED_15M_WINDOW_VALID",
+    "DIAG_ATR_VALID",
+    "DIAG_FEATURE_SNAPSHOT_MATCHES_WINDOW",
+    "DIAG_RANGE_WIDTH",
+    "DIAG_RANGE_PERSISTENCE",
+    "DIAG_TWO_SIDED_BOUNDARY_INTERACTION",
+    "DIAG_LOWER_TOUCH_COUNT_AT_LEAST_TWO",
+    "DIAG_LOWER_BOUNDARY_TOUCH_SEPARATION",
+    "DIAG_UPPER_TOUCH_COUNT_AT_LEAST_TWO",
+    "DIAG_UPPER_BOUNDARY_TOUCH_SEPARATION",
+    "DIAG_BOUNDARY_TOUCH_PERSISTENCE",
+    "DIAG_RANGE_CLASSIFIER",
+    "DIAG_TREND_STRENGTH",
+    "DIAG_HIGHER_TIMEFRAME_DIRECTIONAL_PRESSURE",
+    "DIAG_BOUNDARY_SWEEP_RECLAIM_REVERSAL",
+    "DIAG_LONG_SETUP_SELECTED",
+    "DIAG_SHORT_SETUP_SELECTED",
+    "DIAG_LONG_ENTRY_STOP_TARGET_GEOMETRY",
+    "DIAG_SHORT_ENTRY_STOP_TARGET_GEOMETRY",
+    "DIAG_NET_RR_AVAILABLE",
+    "DIAG_COST_ADJUSTED_RESEARCH_GEOMETRY",
+    "DIAG_ENGINE_FIRST_FAILURE_PARITY",
+)
+
+
+def _trace_early_exit_applicability(control_trace_out, *, controller_check_id,
+                                    evaluated_at, evidence):
+    if control_trace_out is None:
+        return
+    controller_identity = {
+        "provenance_namespace": "ADAPTER_EXECUTION_CHECK",
+        "source_function": "diagnose_range_candidate",
+        "check_id": controller_check_id,
+        "check_version": "v1",
+    }
+    controller_order = _DIAGNOSTIC_CHECK_ORDER.index(controller_check_id)
+    for target_check_id in _DIAGNOSTIC_CHECK_ORDER[controller_order + 1:]:
+        payload = {
+            "target_check_id": target_check_id,
+            "controller_identity": controller_identity,
+            "controller_result": "FAIL",
+            "applicable": False,
+            "evidence": dict(evidence),
+        }
+        evidence_sha = hashlib.sha256(json.dumps(
+            payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+            allow_nan=False, default=str,
+        ).encode("utf-8")).hexdigest()
+        control_trace_out.append({
+            "schema": "hes_range_diagnostic_control_flow_v1",
+            "event_type": "APPLICABILITY_DECIDED",
+            "event_ordinal": len(control_trace_out),
+            "event_id": hashlib.sha256(json.dumps({
+                "evaluated_at": int(evaluated_at), **payload,
+            }, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+               allow_nan=False, default=str).encode("utf-8")).hexdigest()[:24],
+            "provenance_namespace": "ADAPTER_EXECUTION_CHECK",
+            "check_id": target_check_id,
+            "check_version": "v1",
+            "source_function": "diagnose_range_candidate",
+            "source_version": VERSION,
+            "trace_contract_version": TRACE_VERSION,
+            "evaluated_at": int(evaluated_at),
+            "applicable": False,
+            "controller_identity": controller_identity,
+            "controller_result": "FAIL",
+            "input_evidence_sha256": evidence_sha,
+        })
+
 
 def _trace_time(candidate, bars_15m, evaluated_at):
     if type(evaluated_at) is int and evaluated_at >= 0:
@@ -105,6 +177,10 @@ def diagnose_range_candidate(
         _trace(trace_out, check_id="DIAG_CANDIDATE_TYPE_VALID", result="FAIL",
             reason_code="RANGE_CANDIDATE_TYPE_INVALID", evidence={"candidate_type": type(candidate).__name__},
             evaluated_at=trace_time)
+        _trace_early_exit_applicability(
+            control_trace_out, controller_check_id="DIAG_CANDIDATE_TYPE_VALID",
+            evaluated_at=trace_time, evidence={"candidate_type": type(candidate).__name__},
+        )
         return {
             "schema": SCHEMA,
             "status": "INCOMPLETE",
@@ -134,6 +210,11 @@ def diagnose_range_candidate(
             reason_code="RANGE_FEATURE_SNAPSHOT_OR_WINDOW_INCOMPLETE",
             evidence={"missing_features": missing, "window_length": len(bars_15m) if isinstance(bars_15m, Sequence) else None},
             evaluated_at=trace_time)
+        _trace_early_exit_applicability(
+            control_trace_out, controller_check_id="DIAG_FEATURES_AND_WINDOW_AVAILABLE",
+            evaluated_at=trace_time,
+            evidence={"missing_features": missing, "window_length": len(bars_15m) if isinstance(bars_15m, Sequence) else None},
+        )
         return {
             "schema": SCHEMA,
             "status": "INCOMPLETE",
@@ -150,6 +231,11 @@ def diagnose_range_candidate(
             reason_code="RANGE_DIAGNOSTIC_CLOSED_CANDLES_REQUIRED",
             evidence={"window_length": len(bars_15m), "closed_flags": [getattr(x, "closed", None) for x in bars_15m[-(BOUNDARY_LOOKBACK + 1):]]},
             evaluated_at=trace_time)
+        _trace_early_exit_applicability(
+            control_trace_out, controller_check_id="DIAG_CLOSED_15M_WINDOW_VALID",
+            evaluated_at=trace_time,
+            evidence={"window_length": len(bars_15m), "closed_flags": [getattr(x, "closed", None) for x in bars_15m[-(BOUNDARY_LOOKBACK + 1):]]},
+        )
         return {
             "schema": SCHEMA,
             "status": "INCOMPLETE",
@@ -166,6 +252,10 @@ def diagnose_range_candidate(
     if atr is None or atr <= 0:
         _trace(trace_out, check_id="DIAG_ATR_VALID", result="FAIL",
             reason_code="RANGE_DIAGNOSTIC_ATR_INVALID", evidence={"atr_14": atr}, evaluated_at=trace_time)
+        _trace_early_exit_applicability(
+            control_trace_out, controller_check_id="DIAG_ATR_VALID",
+            evaluated_at=trace_time, evidence={"atr_14": atr},
+        )
         return {
             "schema": SCHEMA,
             "status": "INCOMPLETE",
@@ -209,6 +299,13 @@ def diagnose_range_candidate(
                   "range_width": width, "range_width_atr": width_atr, "range_persistence": persistence},
         evaluated_at=trace_time)
     if not snapshot_consistent:
+        _trace_early_exit_applicability(
+            control_trace_out, controller_check_id="DIAG_FEATURE_SNAPSHOT_MATCHES_WINDOW",
+            evaluated_at=trace_time,
+            evidence={"snapshot_consistent": snapshot_consistent, "range_lower": lower,
+                      "range_upper": upper, "range_width": width,
+                      "range_width_atr": width_atr, "range_persistence": persistence},
+        )
         return {
             "schema": SCHEMA,
             "status": "INCONSISTENT",
