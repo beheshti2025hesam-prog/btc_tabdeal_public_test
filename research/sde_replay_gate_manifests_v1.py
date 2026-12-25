@@ -226,7 +226,13 @@ for _entry_row in RANGE_V2_GATE_MANIFEST["entries"]:
             })
         else:
             _controllers.extend(_existing["controllers"])
-    if _controllers:
+    if len(_controllers) == 1:
+        _entry_row["applicability_controller"] = {
+            **_controllers[0]["identity"],
+            "result_to_applicable": dict(_controllers[0]["result_to_applicable"]),
+        }
+        _entry_row["conditional"] = True
+    elif _controllers:
         _entry_row["applicability_controller"] = {
             "version": "v2", "mode": "ANY", "controllers": _controllers,
         }
