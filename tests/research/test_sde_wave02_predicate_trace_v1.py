@@ -29,6 +29,19 @@ def test_regime_label_trace_is_observational_and_preserves_short_circuit_order()
     warmed = [row for row in trace if row["decision_index"] == 54]
     assert warmed[0]["check_id"] == "REGIME_WINDOW_WARMUP" and warmed[0]["result"] == "PASS"
     assert all(row["input_evidence_sha256"] for row in trace)
+    control = []
+    controlled = labeler.label(rows, control_trace_out=control)
+    assert controlled == plain
+    assert [row["branch_id"] for row in control if row["decision_index"] == 0] == ["WARMUP_PASSED"]
+    warmed_control = [row for row in control if row["decision_index"] == 54]
+    assert [row["branch_id"] for row in warmed_control] == [
+        "WARMUP_PASSED", "BULL_CLASSIFIER_FAILED",
+        "BEAR_CLASSIFIER_FAILED", "RANGE_CLASSIFIER_FAILED",
+    ]
+    assert [row["selected"] for row in warmed_control] == [True, True, True, False]
+    assert [row["controller_result"] for row in warmed_control] == ["PASS", "FAIL", "FAIL", "PASS"]
+    assert all(row["event_type"] == "BRANCH_DECIDED" for row in control)
+    assert all(row["input_evidence_sha256"] for row in control)
 
 
 def test_compression_signal_trace_is_observational_for_success_and_early_exit():

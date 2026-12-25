@@ -11,6 +11,46 @@ TRACE_SCHEMA = "hes_sde_wave02_predicate_trace_v1"
 TRACE_VERSION = "SDE-WAVE02-PREDICATE-TRACE-v1"
 
 
+def _trace_branch_decision(trace_out, *, branch_id, controller_check_id, controller_result,
+                           selected, evaluated_at, evidence, decision_index):
+    """Record an actual short-circuit branch decision without inferring skipped checks."""
+    if trace_out is None:
+        return bool(selected)
+    if not isinstance(trace_out, list):
+        raise TypeError("SDE_CONTROL_TRACE_SINK_MUST_BE_LIST")
+    if controller_result not in {"PASS", "FAIL"} or type(selected) is not bool:
+        raise ValueError("SDE_BRANCH_DECISION_INVALID")
+    identity = {
+        "provenance_namespace": "STRATEGY_LOCAL_CHECK",
+        "source_function": "CausalRegimeLabelerV2.label",
+        "check_id": controller_check_id,
+        "check_version": "v1",
+    }
+    evidence_row = {
+        "branch_id": branch_id, "controller_identity": identity,
+        "controller_result": controller_result, "selected": selected,
+        "decision_index": int(decision_index), **dict(evidence),
+    }
+    evidence_sha = hashlib.sha256(
+        json.dumps(evidence_row, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    ).hexdigest()
+    event_id = hashlib.sha256(
+        json.dumps({"source_version": VERSION, "evaluated_at": int(evaluated_at), **evidence_row},
+                   sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    ).hexdigest()[:24]
+    trace_out.append({
+        "schema": "hes_sde_wave02_control_flow_v1", "event_type": "BRANCH_DECIDED",
+        "event_ordinal": len(trace_out), "event_id": event_id,
+        "provenance_namespace": "STRATEGY_LOCAL_CHECK",
+        **identity, "source_version": VERSION, "trace_contract_version": TRACE_VERSION,
+        "evaluated_at": int(evaluated_at), "decision_index": int(decision_index),
+        "branch_id": branch_id, "controller_identity": identity,
+        "controller_result": controller_result, "selected": selected,
+        "input_evidence_sha256": evidence_sha,
+    })
+    return bool(selected)
+
+
 def _trace_predicate(trace_out, *, check_id, passed, reason_code, evaluated_at, evidence, decision_index):
     if trace_out is None:
         return bool(passed)
@@ -122,9 +162,12 @@ class CausalRegimeLabelerV2:
             json.dumps(self.policy, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
         ).hexdigest()
 
-    def label(self, rows: Iterable[Mapping], trace_out: list[dict] | None = None) -> list[RegimeLabel]:
+    def label(self, rows: Iterable[Mapping], trace_out: list[dict] | None = None,
+              control_trace_out: list[dict] | None = None) -> list[RegimeLabel]:
         if trace_out is not None and not isinstance(trace_out, list):
             raise TypeError("SDE_TRACE_SINK_MUST_BE_LIST")
+        if control_trace_out is not None and not isinstance(control_trace_out, list):
+            raise TypeError("SDE_CONTROL_TRACE_SINK_MUST_BE_LIST")
         bars = []
         previous = None
         for row in rows:
@@ -155,9 +198,15 @@ class CausalRegimeLabelerV2:
         for index, bar in enumerate(bars):
             timestamp = bar[0]
             start = index - self.window_bars + 1
-            if not _trace_predicate(trace_out, check_id="REGIME_WINDOW_WARMUP", passed=start >= 0,
+            warmup_passed = _trace_predicate(trace_out, check_id="REGIME_WINDOW_WARMUP", passed=start >= 0,
                 reason_code="REGIME_WARMUP_INSUFFICIENT", evaluated_at=timestamp + self.interval_seconds,
-                evidence={"index":index,"window_start":start,"window_bars":self.window_bars}, decision_index=index):
+                evidence={"index":index,"window_start":start,"window_bars":self.window_bars}, decision_index=index)
+            _trace_branch_decision(control_trace_out, branch_id="WARMUP_PASSED",
+                controller_check_id="REGIME_WINDOW_WARMUP",
+                controller_result="PASS" if warmup_passed else "FAIL", selected=warmup_passed,
+                evaluated_at=timestamp + self.interval_seconds,
+                evidence={"window_start":start,"window_bars":self.window_bars}, decision_index=index)
+            if not warmup_passed:
                 result.append(RegimeLabel(SCHEMA, VERSION, self.policy_sha256, timestamp,
                     timestamp + self.interval_seconds, INSUFFICIENT, min(index + 1, self.window_bars),
                     None, None, AUTHORITY))
@@ -167,21 +216,39 @@ class CausalRegimeLabelerV2:
             path_length = sum(abs(right - left) for left, right in zip(closes, closes[1:]))
             efficiency = abs(closes[-1] - closes[0]) / path_length if path_length else 0.0
             bull = net_return >= self.trend_return_threshold and efficiency >= self.trend_efficiency_min
-            if _trace_predicate(trace_out, check_id="REGIME_BULL_CLASSIFIER", passed=bull,
+            bull_passed = _trace_predicate(trace_out, check_id="REGIME_BULL_CLASSIFIER", passed=bull,
                 reason_code="REGIME_BULL_NOT_MATCHED", evaluated_at=timestamp + self.interval_seconds,
-                evidence={"net_return":net_return,"efficiency_ratio":efficiency}, decision_index=index):
+                evidence={"net_return":net_return,"efficiency_ratio":efficiency}, decision_index=index)
+            _trace_branch_decision(control_trace_out, branch_id="BULL_CLASSIFIER_FAILED",
+                controller_check_id="REGIME_BULL_CLASSIFIER",
+                controller_result="PASS" if bull_passed else "FAIL", selected=not bull_passed,
+                evaluated_at=timestamp + self.interval_seconds,
+                evidence={"net_return":net_return,"efficiency_ratio":efficiency}, decision_index=index)
+            if bull_passed:
                 regime = BULL
             else:
                 bear = net_return <= -self.trend_return_threshold and efficiency >= self.trend_efficiency_min
-                if _trace_predicate(trace_out, check_id="REGIME_BEAR_CLASSIFIER", passed=bear,
+                bear_passed = _trace_predicate(trace_out, check_id="REGIME_BEAR_CLASSIFIER", passed=bear,
                     reason_code="REGIME_BEAR_NOT_MATCHED", evaluated_at=timestamp + self.interval_seconds,
-                    evidence={"net_return":net_return,"efficiency_ratio":efficiency}, decision_index=index):
+                    evidence={"net_return":net_return,"efficiency_ratio":efficiency}, decision_index=index)
+                _trace_branch_decision(control_trace_out, branch_id="BEAR_CLASSIFIER_FAILED",
+                    controller_check_id="REGIME_BEAR_CLASSIFIER",
+                    controller_result="PASS" if bear_passed else "FAIL", selected=not bear_passed,
+                    evaluated_at=timestamp + self.interval_seconds,
+                    evidence={"net_return":net_return,"efficiency_ratio":efficiency}, decision_index=index)
+                if bear_passed:
                     regime = BEAR
                 else:
                     range_match = abs(net_return) <= self.range_return_max and efficiency <= self.range_efficiency_max
-                    if _trace_predicate(trace_out, check_id="REGIME_RANGE_CLASSIFIER", passed=range_match,
+                    range_passed = _trace_predicate(trace_out, check_id="REGIME_RANGE_CLASSIFIER", passed=range_match,
                         reason_code="REGIME_RANGE_NOT_MATCHED", evaluated_at=timestamp + self.interval_seconds,
-                        evidence={"net_return":net_return,"efficiency_ratio":efficiency}, decision_index=index):
+                        evidence={"net_return":net_return,"efficiency_ratio":efficiency}, decision_index=index)
+                    _trace_branch_decision(control_trace_out, branch_id="RANGE_CLASSIFIER_FAILED",
+                        controller_check_id="REGIME_RANGE_CLASSIFIER",
+                        controller_result="PASS" if range_passed else "FAIL", selected=not range_passed,
+                        evaluated_at=timestamp + self.interval_seconds,
+                        evidence={"net_return":net_return,"efficiency_ratio":efficiency}, decision_index=index)
+                    if range_passed:
                         regime = RANGE
                     else:
                         _trace_predicate(trace_out, check_id="REGIME_TRANSITION_FALLBACK", passed=True,

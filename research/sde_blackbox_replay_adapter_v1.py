@@ -55,13 +55,19 @@ def build_sde_wave02_adapter(
 
     labeler = CausalRegimeLabelerV2(window_bars=55, interval_seconds=TF_SECONDS)
     regime_trace: list[dict[str, Any]] = []
+    regime_control_trace: list[dict[str, Any]] = []
     if trace_enabled:
-        labels = labeler.label(context, trace_out=regime_trace)
+        labels = labeler.label(
+            context, trace_out=regime_trace, control_trace_out=regime_control_trace
+        )
     else:
         labels = labeler.label(context)
     regime_trace_by_index: dict[int, list[dict[str, Any]]] = {}
+    regime_control_trace_by_index: dict[int, list[dict[str, Any]]] = {}
     for trace_row in regime_trace:
         regime_trace_by_index.setdefault(trace_row["decision_index"], []).append(trace_row)
+    for trace_row in regime_control_trace:
+        regime_control_trace_by_index.setdefault(trace_row["decision_index"], []).append(trace_row)
     for trace_rows in regime_trace_by_index.values():
         for ordinal, trace_row in enumerate(trace_rows):
             trace_row["evaluation_order"] = ordinal
@@ -158,7 +164,9 @@ def build_sde_wave02_adapter(
                 }
             regime = labels[t].label
             predicate_trace: list[dict[str, Any]] | None = list(regime_trace_by_index.get(t, [])) if trace_enabled else None
-            control_flow_trace: list[dict[str, Any]] | None = [] if trace_enabled else None
+            control_flow_trace: list[dict[str, Any]] | None = (
+                list(regime_control_trace_by_index.get(t, [])) if trace_enabled else None
+            )
             decision_window_sha = hashlib.sha256(json.dumps(
                 context[max(0, t - 63):t + 1], sort_keys=True,
                 separators=(",", ":"), allow_nan=False,

@@ -88,6 +88,7 @@ def test_sde_adapter_emits_full_no_trade_funnel_inside_split():
         trace = event.get("predicate_trace")
         control = event.get("control_flow_trace")
         assert isinstance(control, list)
+        assert any(row.get("event_type") == "BRANCH_DECIDED" for row in control)
         assert validate_predicate_trace(trace, manifest=WAVE02_V2_GATE_MANIFEST)["valid"] is True
         assert trace and all(row["schema"] == "hes_sde_wave02_predicate_trace_v1" for row in trace)
         assert [row["evaluation_order"] for row in trace] == list(range(len(trace)))
