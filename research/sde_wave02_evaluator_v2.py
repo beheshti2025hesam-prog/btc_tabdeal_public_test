@@ -74,6 +74,35 @@ def trace_loop_boundary(trace_out, *, loop_id, check_id, marker, source_function
  trace_out.append(row)
 
 
+def trace_branch_decision(control_trace_out, *, branch_id, source_function,
+                          controller_identity=None, controller_result=None,
+                          controller_witnesses=None, selected, evaluated_at,
+                          decision_index):
+ if control_trace_out is None: return
+ if not isinstance(control_trace_out,list): raise TypeError("SDE_CONTROL_TRACE_SINK_MUST_BE_LIST")
+ if (controller_witnesses is None) == (controller_identity is None):
+  raise ValueError("SDE_BRANCH_CONTROLLER_SHAPE_INVALID")
+ if controller_witnesses is not None:
+  witnesses=[{"identity":dict(row["identity"]),"result":row["result"]} for row in controller_witnesses]
+  if not witnesses or any(row["result"] not in {"PASS","FAIL"} for row in witnesses):
+   raise ValueError("SDE_BRANCH_CONTROLLER_WITNESSES_INVALID")
+  payload={"controller_witnesses":witnesses}
+ else:
+  if controller_result not in {"PASS","FAIL"}: raise ValueError("SDE_BRANCH_CONTROLLER_RESULT_INVALID")
+  payload={"controller_identity":dict(controller_identity),"controller_result":controller_result}
+ evidence={"branch_id":branch_id,**payload,"selected":bool(selected),"decision_index":int(decision_index)}
+ evidence_sha=digest(json.dumps(evidence,sort_keys=True,separators=(",",":"),allow_nan=False).encode("utf-8"))
+ control_trace_out.append({
+  "schema":"hes_sde_wave02_control_flow_v1","event_type":"BRANCH_DECIDED",
+  "event_ordinal":len(control_trace_out),
+  "event_id":digest(json.dumps({"source_version":"SDE-WAVE02-v2","evaluated_at":int(evaluated_at),**evidence},
+   sort_keys=True,separators=(",",":"),allow_nan=False).encode("utf-8"))[:24],
+  "provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":source_function,
+  "source_version":"SDE-WAVE02-v2","trace_contract_version":TRACE_VERSION,
+  "evaluated_at":int(evaluated_at),"decision_index":int(decision_index),
+  **evidence,"input_evidence_sha256":evidence_sha})
+
+
 def wave02_occurrence_key(*, hypothesis_id, split_id, decision_candle_id,
                           evaluation_ordinal, preregistration_sha256, data_manifest_sha256):
  material = {
@@ -167,8 +196,16 @@ def compression_signal(rows,t,regime,atr,expected_regime,trace_out=None,control_
  stamp=ts(rows[t])+TF
  def check(cid,passed,reason,evidence,ix=None):
   return trace_predicate(trace_out,check_id=cid,passed=passed,reason_code=reason,source_function="compression_signal",evaluated_at=stamp,evidence=evidence,evaluation_index=ix,decision_index=t)
- if not check("EXPECTED_REGIME",regime==expected_regime,"REGIME_NOT_MATCHED",{"regime":regime,"expected_regime":expected_regime}): return None,"REGIME_OR_WARMUP"
- if not check("SIGNAL_WARMUP_AND_ATR",t>=63 and atr[t] is not None,"SIGNAL_WARMUP_OR_ATR_UNAVAILABLE",{"index":t,"atr_available":atr[t] is not None}): return None,"REGIME_OR_WARMUP"
+ expected_match=check("EXPECTED_REGIME",regime==expected_regime,"REGIME_NOT_MATCHED",{"regime":regime,"expected_regime":expected_regime})
+ trace_branch_decision(control_trace_out,branch_id="COMPRESSION_REGIME_MATCH",source_function="compression_signal",
+  controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"compression_signal","check_id":"EXPECTED_REGIME","check_version":"v1"},
+  controller_result="PASS" if expected_match else "FAIL",selected=expected_match,evaluated_at=stamp,decision_index=t)
+ if not expected_match: return None,"REGIME_OR_WARMUP"
+ warmup_ready=check("SIGNAL_WARMUP_AND_ATR",t>=63 and atr[t] is not None,"SIGNAL_WARMUP_OR_ATR_UNAVAILABLE",{"index":t,"atr_available":atr[t] is not None})
+ trace_branch_decision(control_trace_out,branch_id="COMPRESSION_REFERENCE_LOOP",source_function="compression_signal",
+  controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"compression_signal","check_id":"SIGNAL_WARMUP_AND_ATR","check_version":"v1"},
+  controller_result="PASS" if warmup_ready else "FAIL",selected=warmup_ready,evaluated_at=stamp,decision_index=t)
+ if not warmup_ready: return None,"REGIME_OR_WARMUP"
  comp=rows[t-8:t]
  cr=max(float(x["high"]) for x in comp)-min(float(x["low"]) for x in comp)
  refs=[]
