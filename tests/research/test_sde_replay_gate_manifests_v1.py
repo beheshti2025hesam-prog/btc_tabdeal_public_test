@@ -93,6 +93,7 @@ def test_wave02_manifest_covers_regime_signal_candidate_and_adapter_predicates()
         "REGIME_WINDOW_WARMUP", "REGIME_BULL_CLASSIFIER", "REGIME_BEAR_CLASSIFIER",
         "REGIME_RANGE_BRANCH_SELECTED", "REGIME_RANGE_CLASSIFIER",
         "REGIME_TRANSITION_BRANCH_SELECTED", "REGIME_TRANSITION_FALLBACK",
+        "HYPOTHESIS_IS_RANGE", "HYPOTHESIS_IS_BULL_OR_BEAR",
         "REGIME_LABEL_AVAILABLE", "RANGE_REGIME_MATCH", "RANGE_SIGNAL_WARMUP",
         "EXPECTED_REGIME_MATCH", "SIGNAL_WARMUP", "EXPECTED_REGIME",
         "SIGNAL_WARMUP_AND_ATR", "REFERENCE_WINDOW_COMPLETE",
@@ -201,6 +202,10 @@ def test_wave02_many_entries_freeze_source_loop_identity_and_index_order():
     assert by_id["REFERENCE_WINDOW_COMPLETE"]["loop_id"] == "COMPRESSION_REFERENCE_WINDOWS"
     assert by_id["LONG_RISK_POSITIVE"]["branch_controller"]["check_id"] == "SIGNAL_DIRECTION_IS_LONG"
     assert by_id["SHORT_RISK_POSITIVE"]["branch_controller"]["check_id"] == "SIGNAL_DIRECTION_IS_SHORT"
+    assert by_id["RANGE_REGIME_MATCH"]["branch_controller"]["check_id"] == "HYPOTHESIS_IS_RANGE"
+    assert by_id["RANGE_SIGNAL_WARMUP"]["branch_controller"]["check_id"] == "HYPOTHESIS_IS_RANGE"
+    assert by_id["EXPECTED_REGIME_MATCH"]["branch_controller"]["check_id"] == "HYPOTHESIS_IS_BULL_OR_BEAR"
+    assert by_id["SIGNAL_WARMUP"]["branch_controller"]["check_id"] == "HYPOTHESIS_IS_BULL_OR_BEAR"
     assert by_id["SIGNAL_DIRECTION_IS_LONG"]["branch_controller"]["check_id"] == "NEXT_OPEN_CONTIGUOUS"
     assert by_id["SIGNAL_DIRECTION_IS_SHORT"]["branch_controller"]["check_id"] == "NEXT_OPEN_CONTIGUOUS"
     assert by_id["REFERENCE_WINDOW_COMPLETE"]["loop_index_order"] == "DESCENDING"
