@@ -301,7 +301,7 @@ def test_compression_loop_emits_exact_source_iteration_boundaries_without_behavi
     assert branches["BULL_HYPOTHESIS"]["selected"] is True
     assert branches["BEAR_HYPOTHESIS"]["selected"] is False
     assert all(row["input_evidence_sha256"] for row in control)
-    _assert_source_function_reconciles("compression_signal", predicates, control, "compression")
+    _assert_source_function_reconciles("compression_signal", predicates, control, "compression", str(rows[t]["open_time"]) )
 
 
 def test_range_cross_scan_emits_exact_executed_indexes_without_behavior_change():
@@ -332,10 +332,10 @@ def test_range_cross_scan_emits_exact_executed_indexes_without_behavior_change()
     assert branches["VALUE_AREA_CROSS_SCAN"]["selected"] is True
     assert branches["SHORT_CROSS_SCAN_COMPLETE"]["selected"] is True
     assert branches["LONG_REENTRY_PATH_SELECTED"]["selected"] in {True, False}
-    _assert_source_function_reconciles("range_signal", predicates, control, "range")
+    _assert_source_function_reconciles("range_signal", predicates, control, "range", str(rows[80]["open_time"]))
 
 
-def _assert_source_function_reconciles(source_function, predicates, control, suffix):
+def _assert_source_function_reconciles(source_function, predicates, control, suffix, decision_candle_id):
     entries = [
         copy.deepcopy(row) for row in WAVE02_V2_GATE_MANIFEST["entries"]
         if row["source_function"] == source_function
@@ -351,10 +351,9 @@ def _assert_source_function_reconciles(source_function, predicates, control, suf
         "entries": entries,
     }
     occurrence = suffix + "-source-occurrence"
-    candle_id = "1609459200"
     events = normalize_source_trace_events(
         predicates, control, occurrence_key=occurrence,
-        decision_candle_id=candle_id, evaluation_ordinal=0,
+        decision_candle_id=decision_candle_id, evaluation_ordinal=0,
     )
     envelope = {
         "reconciliation_contract": CONTRACT_ID,
@@ -363,7 +362,7 @@ def _assert_source_function_reconciles(source_function, predicates, control, suf
         "manifest_version": manifest["manifest_version"],
         "manifest_sha256": gate_manifest_digest(manifest),
         "occurrence_key": occurrence,
-        "decision_candle_id": candle_id,
+        "decision_candle_id": decision_candle_id,
         "evaluation_ordinal": 0,
         "source_event_time_s": events[0]["source_event_time_s"],
     }
