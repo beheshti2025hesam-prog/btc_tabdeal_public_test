@@ -476,3 +476,33 @@ def test_range_adapter_trace_is_opt_in_and_binds_real_engine_trace_to_occurrence
     assert any(row["check_id"] == "RANGE_REGIME_CLASSIFICATION" for row in trace)
     assert traced_decisions[0]["decision_candle_id"] == str(rows15[220]["open_time"])
     assert len(traced_decisions[0]["candidate_occurrence_key"]) == 64
+
+    # Full, unprojected Range manifest: actual engine + diagnostic + adapter events
+    # must reconcile as one occurrence before Journal v2 sees the resulting gate rows.
+    from research.sde_replay_gate_manifests_v1 import RANGE_V2_GATE_MANIFEST, gate_manifest_digest
+    from research.sde_replay_gate_reconciler_v1 import CONTRACT_ID, reconcile_source_events
+    from sde_replay_journal_v2_test_support import validate_reconciled_gate_rows_with_journal_v2
+
+    occurrence = traced_decisions[0]
+    envelope = {
+        "reconciliation_contract": CONTRACT_ID,
+        "adapter_id": RANGE_V2_GATE_MANIFEST["adapter_id"],
+        "adapter_version": RANGE_V2_GATE_MANIFEST["adapter_version"],
+        "manifest_version": RANGE_V2_GATE_MANIFEST["manifest_version"],
+        "manifest_sha256": gate_manifest_digest(RANGE_V2_GATE_MANIFEST),
+        "occurrence_key": occurrence["candidate_occurrence_key"],
+        "decision_candle_id": occurrence["decision_candle_id"],
+        "evaluation_ordinal": occurrence["evaluation_ordinal"],
+        "source_event_time_s": source_events[0]["source_event_time_s"],
+    }
+    reconciled = reconcile_source_events(
+        source_events, manifest=RANGE_V2_GATE_MANIFEST, envelope=envelope,
+    )
+    assert reconciled["valid"] is True
+    assert len(reconciled["journal_gate_rows"]) >= len(RANGE_V2_GATE_MANIFEST["entries"])
+    journal = validate_reconciled_gate_rows_with_journal_v2(
+        occurrence, RANGE_V2_GATE_MANIFEST, reconciled["journal_gate_rows"],
+        source_events, run_id="range-trace-real-engine",
+    )
+    assert journal["valid"] is True
+    assert journal["scope"] == "STRUCTURAL_JOURNAL_V2_ONLY"
