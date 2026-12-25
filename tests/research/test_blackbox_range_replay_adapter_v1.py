@@ -614,3 +614,148 @@ def test_range_real_candidate_full_manifest_reconciles_to_journal_v2(monkeypatch
     )]
     with pytest.raises(ReplayGateReconciliationError):
         reconcile_source_events(hostile, manifest=RANGE_V2_GATE_MANIFEST, envelope=envelope)
+
+
+def test_range_no_sweep_short_circuit_full_manifest_reconciles_to_journal_v2(monkeypatch):
+    import math
+    import forward.range_strategy_engine_v2 as engine
+    from research.sde_replay_gate_manifests_v1 import RANGE_V2_GATE_MANIFEST, gate_manifest_digest
+    from research.sde_replay_gate_reconciler_v1 import CONTRACT_ID, reconcile_source_events
+    from sde_replay_journal_v2_test_support import validate_reconciled_gate_rows_with_journal_v2
+
+    observed = 2_000_000_000
+
+    def series(count, seconds, base=100.0):
+        first = observed - count * seconds
+        output, previous = [], base
+        for index in range(count):
+            close = base + 5.0 * math.sin(index * 0.25)
+            opening = previous
+            output.append(OHLCVBar(
+                first + index * seconds, opening,
+                max(opening, close) + 0.8, min(opening, close) - 0.8,
+                close, 10.0, close * 10.0, True,
+            ))
+            previous = close
+        return output
+
+    bars15 = series(240, 900)
+    prior = bars15[-65:-1]
+    lower = engine._percentile(
+        [bar.low for bar in prior], engine.BOUNDARY_LOW_QUANTILE,
+    )
+    entry = lower + 1.0
+    # Deliberately keep the decision candle inside the range: neither side sweeps.
+    bars15[-1] = OHLCVBar(
+        bars15[-1].timestamp, entry, entry + 0.5, entry - 0.5,
+        entry + 0.1, 10.0, (entry + 0.1) * 10.0, True,
+    )
+    bars15.append(OHLCVBar(
+        observed, entry + 0.1, entry + 0.6, entry - 0.4,
+        entry + 0.2, 10.0, (entry + 0.2) * 10.0, True,
+    ))
+    bars1h, bars4h = series(240, 3600), series(240, 14400)
+
+    def fake_indicators(bars, volume_semantics_qualified=True):
+        step = bars[1].timestamp - bars[0].timestamp
+        if step == 900:
+            current = bars[-1].timestamp == observed - 900
+            values = {
+                "atr_14": 2.0, "adx_14": 15.0, "choppiness_14": 65.0,
+                "efficiency_ratio_20": 0.10,
+                "rsi_14": 40.0 if current else 35.0,
+                "mfi_14": 48.0 if current else 43.0,
+            }
+        else:
+            values = {"atr_14": 2.0, "adx_14": 15.0, "ema_50": 100.0}
+        return {key: SimpleNamespace(value=value) for key, value in values.items()}
+
+    monkeypatch.setattr(engine, "calculate_indicators", fake_indicators)
+
+    def as_rows(bars, timeframe):
+        return [{
+            "source": "gateio_public_spot", "symbol": "BTC_USDT",
+            "timeframe": timeframe, "closed": True, "open_time": bar.timestamp,
+            "open": bar.open, "high": bar.high, "low": bar.low, "close": bar.close,
+            "volume": bar.volume, "quote_volume": bar.quote_volume,
+        } for bar in bars]
+
+    rows15, rows1h, rows4h = (
+        as_rows(bars15, "15m"), as_rows(bars1h, "1h"), as_rows(bars4h, "4h")
+    )
+    selected = rows15[239]
+    run_id = "range-no-sweep-short-circuit"
+    selection_policy = {
+        "selection_mode": "CHRONOLOGICAL_SPLIT_ROWS_AFTER_ADAPTER_STRIDE_AND_DECISION_CLOSE_FILTER",
+        "decision_timeframe": "15m", "stride_bars": 1,
+        "ordinal_order": "CHRONOLOGICAL",
+        "ordinal_scope": "BEFORE_WARMUP_DIAGNOSTIC_MOTIF_CANDIDATE_OR_OUTCOME_FILTERING",
+        "decision_candle_id": "SOURCE_OPEN_TIME_EPOCH_SECONDS",
+        "decision_close_policy": "STRICTLY_BEFORE_SPLIT_END",
+    }
+    hypothesis = {
+        "adapter_id": "blackbox_range_v2",
+        "hypothesis_id": "RANGE-NO-SWEEP-SHORT-CIRCUIT",
+        "definition": {
+            "family_id": "range_mean_reversion", "regime": "RANGE",
+            "feature": "choppiness_14", "operator": "gte", "value": 0.0,
+        },
+        "_replay_context": {
+            "run_id": run_id, "dataset_manifest_sha256": "d" * 64,
+            "selection_policy": selection_policy,
+        },
+    }
+    split = SimpleNamespace(
+        start_open_time=selected["open_time"],
+        end_open_time_exclusive=observed + 9000,
+        split_id="range-no-sweep-dev",
+    )
+    callback = build_blackbox_range_v2_adapter(
+        bars_1h_rows=rows1h, bars_4h_rows=rows4h,
+        bars_15m_context_rows=rows15, trace_enabled=True,
+    )
+    events = callback([selected], hypothesis, split)
+    occurrence = next((row for row in events if row.get("source_events")), None)
+    assert occurrence is not None, [(row.get("event_type"), row.get("reason_code")) for row in events]
+    assert occurrence["event_type"] == "NO_TRADE"
+    source_events = occurrence["source_events"]
+    assert any(row["check_id"] == "UNAMBIGUOUS_SWEEP_RECLAIM"
+               and row["result"] == "FAIL" for row in source_events
+               if row["event_type"] == "PREDICATE_EVALUATED")
+    assert {
+        row["check_id"] for row in source_events if row["event_type"] == "APPLICABILITY_DECIDED"
+    } >= {
+        "LONG_RANGE_GEOMETRY", "SHORT_RANGE_GEOMETRY",
+        "POSITIVE_PRICE_AND_NONNEGATIVE_COST", "FINITE_COST_ADJUSTED_GEOMETRY",
+        "COST_ADJUSTED_NET_RR_FLOOR", "RESEARCH_CANDIDATE_FINALIZED",
+        "SPOT_LONG_DIRECTION_AUTHORIZED", "NEXT_OPEN_CONTIGUOUS_WITHIN_SPLIT",
+        "ADAPTER_OVERLAP_LOCK_CLEAR", "NEXT_OPEN_LONG_GEOMETRY_VALID",
+    }
+    envelope = {
+        "reconciliation_contract": CONTRACT_ID,
+        "adapter_id": RANGE_V2_GATE_MANIFEST["adapter_id"],
+        "adapter_version": RANGE_V2_GATE_MANIFEST["adapter_version"],
+        "manifest_version": RANGE_V2_GATE_MANIFEST["manifest_version"],
+        "manifest_sha256": gate_manifest_digest(RANGE_V2_GATE_MANIFEST),
+        "occurrence_key": occurrence["candidate_occurrence_key"],
+        "decision_candle_id": occurrence["decision_candle_id"],
+        "evaluation_ordinal": occurrence["evaluation_ordinal"],
+        "source_event_time_s": source_events[0]["source_event_time_s"],
+    }
+    reconciled = reconcile_source_events(
+        source_events, manifest=RANGE_V2_GATE_MANIFEST, envelope=envelope,
+    )
+    assert reconciled["valid"] is True
+    assert len(reconciled["journal_gate_rows"]) == len(RANGE_V2_GATE_MANIFEST["entries"])
+    rows = {row["check_id"]: row for row in reconciled["journal_gate_rows"]}
+    assert rows["LONG_SETUP_SELECTED"]["status"] == "NOT_EVALUATED"
+    assert rows["SHORT_SETUP_SELECTED"]["status"] == "NOT_EVALUATED"
+    assert rows["LONG_RANGE_GEOMETRY"]["status"] == "NOT_APPLICABLE"
+    assert rows["SHORT_RANGE_GEOMETRY"]["status"] == "NOT_APPLICABLE"
+    assert rows["SPOT_LONG_DIRECTION_AUTHORIZED"]["status"] == "NOT_APPLICABLE"
+    journal = validate_reconciled_gate_rows_with_journal_v2(
+        occurrence, RANGE_V2_GATE_MANIFEST, reconciled["journal_gate_rows"],
+        source_events, run_id=run_id,
+    )
+    assert journal["valid"] is True
+    assert journal["scope"] == "STRUCTURAL_JOURNAL_V2_ONLY"
