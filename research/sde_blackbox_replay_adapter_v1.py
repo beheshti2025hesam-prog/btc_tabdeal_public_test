@@ -321,12 +321,6 @@ def build_sde_wave02_adapter(
                 evidence={"hypothesis_id":hid,"regime":regime,"expected_regime":expected_regime,
                           "regime_label_available":regime_label_available},
                 provenance="ADAPTER_EXECUTION_CHECK", decision_index=t)
-            if not range_signal_applicable:
-                _trace_signal_family_applicability(
-                    control_flow_trace, source_function="range_signal",
-                    controller_check_id="RANGE_SIGNAL_WARMUP_APPLICABLE",
-                    controller_result="FAIL", evaluated_at=signal_time, decision_index=t,
-                )
             range_witnesses = [
                 {"identity":_adapter_controller_identity("HYPOTHESIS_IS_RANGE"),
                  "result":"PASS" if is_range_hypothesis else "FAIL"},
@@ -347,6 +341,12 @@ def build_sde_wave02_adapter(
                 controller_witnesses=bull_bear_witnesses,
                 selected=is_bull_bear_hypothesis and regime_label_available,
                 evaluated_at=signal_time, decision_index=t)
+            if not range_signal_applicable:
+                _trace_signal_family_applicability(
+                    control_flow_trace, source_function="range_signal",
+                    controller_check_id="RANGE_SIGNAL_WARMUP_APPLICABLE",
+                    controller_result="FAIL", evaluated_at=signal_time, decision_index=t,
+                )
             def source_event_payload():
                 if not trace_enabled or not occurrence:
                     return {}
