@@ -181,6 +181,14 @@ def test_wave02_full_manifest_reconciles_one_real_adapter_occurrence_and_journal
                  for item in row["predicate_trace"])),
         None,
     )
+    plain_events = build_sde_wave02_adapter(
+        authorized_context_rows=rows, trace_enabled=False,
+    )(rows[70:71], hypothesis, split)
+    assert [
+        {key: value for key, value in row.items()
+         if key not in {"predicate_trace", "control_flow_trace", "source_events"}}
+        for row in events
+    ] == plain_events
     diagnostic = [
         (
             row["event_type"],
@@ -241,6 +249,49 @@ def test_wave02_full_manifest_reconciles_one_real_adapter_occurrence_and_journal
         raise AssertionError(f"full Wave02 reconciliation failed: {exc}; branches={branch_diagnostics}") from exc
     assert reconciled["valid"] is True
     assert len(reconciled["journal_gate_rows"]) >= len(WAVE02_V2_GATE_MANIFEST["entries"])
+
+    # The real compression reference-window MANY trace is descending and lossless
+    # from source events through Reconciler rows and the Journal v2 validator.
+    many_check = "REFERENCE_WINDOW_COMPLETE"
+    many_source = [
+        row for row in source_events
+        if row["event_type"] == "PREDICATE_EVALUATED"
+        and row["check_id"] == many_check
+    ]
+    many_rows = [
+        row for row in reconciled["journal_gate_rows"]
+        if row["check_id"] == many_check and "source_loop_index" in row
+    ]
+    assert many_source
+    source_indexes = [row["loop_index"] for row in many_source]
+    journal_indexes = [row["source_loop_index"] for row in many_rows]
+    assert source_indexes == journal_indexes
+    assert source_indexes == sorted(source_indexes, reverse=True)
+    loop_boundaries = [
+        row for row in source_events
+        if row["event_type"] == "LOOP_BOUNDARY" and row["check_id"] == many_check
+    ]
+    start = next(row for row in loop_boundaries if row["marker"] == "START")
+    end = next(row for row in loop_boundaries if row["marker"] == "END")
+    assert start["source_event_ordinal"] < many_source[0]["source_event_ordinal"]
+    assert many_source[-1]["source_event_ordinal"] < end["source_event_ordinal"]
+    assert end["declared_iteration_count"] == len(source_indexes)
+    assert end["iteration_indexes"] == source_indexes
+
+    # A hostile mutation of one actual loop index must be rejected by the same
+    # Reconciler; it must not be repaired, sorted, or silently deduplicated.
+    tampered_events = [dict(row) for row in source_events]
+    tampered_many = next(
+        row for row in tampered_events
+        if row["event_type"] == "PREDICATE_EVALUATED"
+        and row["check_id"] == many_check
+    )
+    tampered_many["loop_index"] += 1
+    with pytest.raises(ValueError, match="LOOP_INDEX_COVERAGE_MISMATCH"):
+        reconcile_source_events(
+            tampered_events, manifest=WAVE02_V2_GATE_MANIFEST, envelope=envelope,
+        )
+
     journal = validate_reconciled_gate_rows_with_journal_v2(
         event, WAVE02_V2_GATE_MANIFEST, reconciled["journal_gate_rows"], source_events,
     )
