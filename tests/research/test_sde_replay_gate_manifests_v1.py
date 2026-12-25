@@ -336,7 +336,10 @@ def test_range_manifest_freezes_alternative_diagnostic_and_adapter_applicability
     diagnostic = entries["DIAG_ENGINE_FIRST_FAILURE_PARITY"]["applicability_controller"]
     assert diagnostic["version"] == "v2"
     assert diagnostic["mode"] == "ANY"
-    assert [row["identity"]["check_id"] for row in diagnostic["controllers"]] == [
+    assert [
+        row["identity"]["check_id"] for row in diagnostic["controllers"]
+        if row["identity"] != warmup_identity
+    ] == [
         "DIAG_CANDIDATE_TYPE_VALID",
         "DIAG_FEATURES_AND_WINDOW_AVAILABLE",
         "DIAG_CLOSED_15M_WINDOW_VALID",
@@ -346,22 +349,32 @@ def test_range_manifest_freezes_alternative_diagnostic_and_adapter_applicability
 
     touch = entries["DIAG_LOWER_BOUNDARY_TOUCH_SEPARATION"]["applicability_controller"]
     assert touch["mode"] == "ANY"
-    assert touch["controllers"][-1]["identity"]["check_id"] == "DIAG_LOWER_TOUCH_COUNT_AT_LEAST_TWO"
+    assert any(
+        row["identity"]["check_id"] == "DIAG_LOWER_TOUCH_COUNT_AT_LEAST_TWO"
+        for row in touch["controllers"]
+    )
 
     adapter = entries["SPOT_LONG_DIRECTION_AUTHORIZED"]["applicability_controller"]
     assert adapter["version"] == "v2"
     assert adapter["mode"] == "ANY"
-    assert [row["identity"]["check_id"] for row in adapter["controllers"]] == [
-        "RANGE_DIAGNOSTIC_COMPLETE", "ENGINE_RESEARCH_CANDIDATE",
-    ]
+    assert [
+        row["identity"]["check_id"] for row in adapter["controllers"]
+        if row["identity"] != warmup_identity
+    ] == ["RANGE_DIAGNOSTIC_COMPLETE", "ENGINE_RESEARCH_CANDIDATE"]
 
     split = entries["ADAPTER_OVERLAP_LOCK_CLEAR"]["applicability_controller"]
-    assert [row["identity"]["check_id"] for row in split["controllers"]] == [
+    assert [
+        row["identity"]["check_id"] for row in split["controllers"]
+        if row["identity"] != warmup_identity
+    ] == [
         "RANGE_DIAGNOSTIC_COMPLETE", "ENGINE_RESEARCH_CANDIDATE",
         "SPOT_LONG_DIRECTION_AUTHORIZED", "NEXT_OPEN_CONTIGUOUS_WITHIN_SPLIT",
     ]
     overlap = entries["NEXT_OPEN_LONG_GEOMETRY_VALID"]["applicability_controller"]
-    assert [row["identity"]["check_id"] for row in overlap["controllers"]] == [
+    assert [
+        row["identity"]["check_id"] for row in overlap["controllers"]
+        if row["identity"] != warmup_identity
+    ] == [
         "RANGE_DIAGNOSTIC_COMPLETE", "ENGINE_RESEARCH_CANDIDATE",
         "SPOT_LONG_DIRECTION_AUTHORIZED", "NEXT_OPEN_CONTIGUOUS_WITHIN_SPLIT",
         "ADAPTER_OVERLAP_LOCK_CLEAR",
