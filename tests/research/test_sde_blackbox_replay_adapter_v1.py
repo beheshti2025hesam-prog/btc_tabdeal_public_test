@@ -312,7 +312,7 @@ def test_sde_adapter_emits_full_no_trade_funnel_inside_split():
             adapter_events, manifest=adapter_manifest, envelope=envelope,
         )
         assert reconciled["valid"] is True
-        assert reconciled["source_event_count"] == len(source_events)
+        assert reconciled["source_event_count"] == len(adapter_events)
         assert reconciled["journal_gate_rows"]
         assert [row["source_event_ordinal"] for row in source_events] == list(range(len(source_events)))
         if event is decision_events[0]:
