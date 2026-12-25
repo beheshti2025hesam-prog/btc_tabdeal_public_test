@@ -30,7 +30,7 @@ def _entry(check_id: str, source_function: str, source_version: str,
         "provenance_namespace": provenance_namespace,
         "cardinality": cardinality,
         "branch_id": branch_id,
-        "conditional": branch_id != "ALWAYS",
+        "conditional": branch_id != "ALWAYS" or applicability_controller is not None,
         "flow_order": flow_order,
         **({"branch_controller": dict(branch_controller)} if branch_controller is not None else {}),
         **({"applicability_controller": dict(applicability_controller)} if applicability_controller is not None else {}),
@@ -402,7 +402,7 @@ WAVE02_V2_GATE_MANIFEST = {
     "schema": MANIFEST_SCHEMA,
     "adapter_id": "sde_wave02_v2",
     "adapter_version": _WAVE_ADAPTER_VERSION,
-    "manifest_version": "SDE-WAVE02-GATE-MANIFEST-v17",
+    "manifest_version": "SDE-WAVE02-GATE-MANIFEST-v18",
     "entries": sorted(_WAVE_ENTRIES, key=lambda row: row["flow_order"]),
 }
 for _ordinal, _row in enumerate(WAVE02_V2_GATE_MANIFEST["entries"]):
