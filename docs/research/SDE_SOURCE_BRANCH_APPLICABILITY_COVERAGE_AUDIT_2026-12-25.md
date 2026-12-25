@@ -540,3 +540,21 @@ Exact-head CI on `849befd6b7230b23bc10e85d678b57d80f379c49` — all four workflo
 The full-manifest Wave02 candidate proof on `f2d1d54980a399729ee9c505c536fb928179538f` remains valid; this Range change adds the no-sweep occurrence on the newer head. Structural Journal v2 validation is not performance validation or trading authorization.
 
 PR #750 remains Draft/Open/Unmerged. Writer, Scorecard and Semantic Admission remain OFF. No merge, deployment, runtime/worker activation, production Journal append, 2025 dataset access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk Gate remain untouched.
+
+
+## Range diagnostic early-error source-prefix coverage — exact-head CI green — 2026-12-25
+
+**Code/test HEAD:** `7b74d319bc0056a951280d65e348f032c627e2a0`.
+
+- Added parametrized source-trace coverage for five actual early Diagnostic exits: invalid candidate type, incomplete feature snapshot/window, unclosed 15m diagnostic window, invalid ATR, and feature-snapshot/window mismatch.
+- Each case asserts trace-on/off result parity, the exact source-observed final predicate/reason, strictly increasing shared source-event ordinals, and that no downstream Diagnostic predicates or control events are fabricated after the early return.
+- The existing `normalize_source_trace_events` is used to bind each actual emitted prefix to an occurrence identity. No second normalizer or trace mechanism was introduced.
+- Exact-head CI:
+  - Full Repository Regression #3843: **2,484 passed, 1 skipped, 113 subtests passed**.
+  - Universal Indicator Engine V1 #800: **2,484 passed, 1 skipped, 113 subtests passed**; focused indicator checks **27 passed**.
+  - Native OHLCV Dashboard Single Path #4096: **success**.
+  - Native OHLCV Browser Render Smoke #4228: **success**; browser/console errors empty.
+
+**Important boundary:** these five new Diagnostic early-error cases currently prove source-observed trace prefixes and normalization only. They are **not** claimed as full-manifest Reconciler → Journal v2 Validator PASS cases. The frozen Range manifest presently has single-controller applicability declarations for selected gates; it does not yet encode every possible earlier Diagnostic failure as a valid controller for every later absent gate. Do not infer or fabricate downstream NOT_APPLICABLE rows. Next implementation must extend the existing manifest/Reconciler contract to express source-grounded alternative applicability controllers, then add real Diagnostic/Adapter occurrences that pass the complete unprojected Range manifest and existing Journal v2 Validator. Keep the existing Reconciler and Validator; do not introduce parallel implementations.
+
+PR #750 remains Draft/Open/Unmerged. Writer, Scorecard and Semantic Admission remain OFF. No merge, deployment, runtime/worker activation, production Journal append, 2025 dataset access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk Gate remain untouched.
