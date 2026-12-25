@@ -151,7 +151,7 @@ _WAVE_TRACE = "SDE-WAVE02-PREDICATE-TRACE-v1"
 _WAVE_SIGNAL_COMP = "compression_signal"
 _WAVE_SIGNAL_RANGE = "range_signal"
 _WAVE_CANDIDATE = "candidate_for"
-_WAVE_ADAPTER = "evaluate_hypothesis_signal"
+_WAVE_ADAPTER = "sde_wave02_adapter"
 _WAVE_ADAPTER_VERSION = "sde_wave02_v2"
 
 _WAVE_ENTRIES = []
@@ -189,21 +189,37 @@ _wave("HYPOTHESIS_IS_RANGE", _WAVE_ADAPTER, _ADAPTER, 55)
 _wave("HYPOTHESIS_IS_BULL_OR_BEAR", _WAVE_ADAPTER, _ADAPTER, 56)
 _wave("REGIME_LABEL_AVAILABLE", _WAVE_ADAPTER, _ADAPTER, 60)
 _wave("RANGE_REGIME_MATCH", _WAVE_ADAPTER, _ADAPTER, 70, branch="RANGE_HYPOTHESIS",
-      branch_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
-          "check_id":"HYPOTHESIS_IS_RANGE","check_version":"v1",
-          "result_to_selected":{"PASS":True,"FAIL":False}})
+      branch_controller={"mode":"ALL","controllers":[
+          {"identity":{"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
+              "check_id":"HYPOTHESIS_IS_RANGE","check_version":"v1"},
+           "result_to_selected":{"PASS":True,"FAIL":False}},
+          {"identity":{"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
+              "check_id":"REGIME_LABEL_AVAILABLE","check_version":"v1"},
+           "result_to_selected":{"PASS":True,"FAIL":False}}]})
 _wave("RANGE_SIGNAL_WARMUP", _WAVE_ADAPTER, _ADAPTER, 80, branch="RANGE_HYPOTHESIS",
-      branch_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
-          "check_id":"HYPOTHESIS_IS_RANGE","check_version":"v1",
-          "result_to_selected":{"PASS":True,"FAIL":False}})
+      branch_controller={"mode":"ALL","controllers":[
+          {"identity":{"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
+              "check_id":"HYPOTHESIS_IS_RANGE","check_version":"v1"},
+           "result_to_selected":{"PASS":True,"FAIL":False}},
+          {"identity":{"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
+              "check_id":"REGIME_LABEL_AVAILABLE","check_version":"v1"},
+           "result_to_selected":{"PASS":True,"FAIL":False}}]})
 _wave("EXPECTED_REGIME_MATCH", _WAVE_ADAPTER, _ADAPTER, 70, branch="BULL_OR_BEAR_HYPOTHESIS",
-      branch_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
-          "check_id":"HYPOTHESIS_IS_BULL_OR_BEAR","check_version":"v1",
-          "result_to_selected":{"PASS":True,"FAIL":False}})
+      branch_controller={"mode":"ALL","controllers":[
+          {"identity":{"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
+              "check_id":"HYPOTHESIS_IS_BULL_OR_BEAR","check_version":"v1"},
+           "result_to_selected":{"PASS":True,"FAIL":False}},
+          {"identity":{"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
+              "check_id":"REGIME_LABEL_AVAILABLE","check_version":"v1"},
+           "result_to_selected":{"PASS":True,"FAIL":False}}]})
 _wave("SIGNAL_WARMUP", _WAVE_ADAPTER, _ADAPTER, 80, branch="BULL_OR_BEAR_HYPOTHESIS",
-      branch_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
-          "check_id":"HYPOTHESIS_IS_BULL_OR_BEAR","check_version":"v1",
-          "result_to_selected":{"PASS":True,"FAIL":False}})
+      branch_controller={"mode":"ALL","controllers":[
+          {"identity":{"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
+              "check_id":"HYPOTHESIS_IS_BULL_OR_BEAR","check_version":"v1"},
+           "result_to_selected":{"PASS":True,"FAIL":False}},
+          {"identity":{"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
+              "check_id":"REGIME_LABEL_AVAILABLE","check_version":"v1"},
+           "result_to_selected":{"PASS":True,"FAIL":False}}]})
 
 # Compression hypothesis predicates.
 _wave("EXPECTED_REGIME", _WAVE_SIGNAL_COMP, _LOCAL, 90, branch="BULL_OR_BEAR_SIGNAL_PATH")
