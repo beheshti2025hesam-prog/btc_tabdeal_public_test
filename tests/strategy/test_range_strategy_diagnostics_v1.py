@@ -318,3 +318,58 @@ def test_directional_diagnostic_geometry_emits_source_branch_witnesses():
     assert by_branch["LONG_SETUP_SELECTED"]["controller_identity"]["check_id"] == "DIAG_LONG_SETUP_SELECTED"
     assert by_branch["SHORT_SETUP_SELECTED"]["controller_identity"]["check_id"] == "DIAG_SHORT_SETUP_SELECTED"
     assert [row["source_event_ordinal"] for row in normalized] == list(range(len(normalized)))
+
+
+@pytest.mark.parametrize(
+    ("failure", "expected_reason", "expected_last_check"),
+    [
+        ("candidate_type", "RANGE_CANDIDATE_TYPE_INVALID", "DIAG_CANDIDATE_TYPE_VALID"),
+        ("features", "RANGE_FEATURE_SNAPSHOT_OR_WINDOW_INCOMPLETE", "DIAG_FEATURES_AND_WINDOW_AVAILABLE"),
+        ("closed_window", "RANGE_DIAGNOSTIC_CLOSED_CANDLES_REQUIRED", "DIAG_CLOSED_15M_WINDOW_VALID"),
+        ("atr", "RANGE_DIAGNOSTIC_ATR_INVALID", "DIAG_ATR_VALID"),
+        ("snapshot", "FEATURE_SNAPSHOT_DOES_NOT_MATCH_CLOSED_15M_WINDOW", "DIAG_FEATURE_SNAPSHOT_MATCHES_WINDOW"),
+    ],
+)
+def test_diagnostic_early_errors_emit_only_source_observed_prefix(failure, expected_reason, expected_last_check):
+    bars, candidate, features = _fixture()
+    if failure == "candidate_type":
+        candidate = object()
+    elif failure == "features":
+        candidate = RangeCandidate(**{**candidate.__dict__, "feature_snapshot": {}})
+    elif failure == "closed_window":
+        current = bars[-1]
+        bars[-1] = OHLCVBar(
+            current.timestamp, current.open, current.high, current.low, current.close,
+            current.volume, current.quote_volume, False,
+        )
+    elif failure == "atr":
+        invalid = dict(features)
+        invalid["atr_14"] = 0.0
+        candidate = RangeCandidate(**{**candidate.__dict__, "feature_snapshot": invalid})
+    elif failure == "snapshot":
+        invalid = dict(features)
+        invalid["range_lower"] += 0.25
+        candidate = RangeCandidate(**{**candidate.__dict__, "feature_snapshot": invalid})
+
+    plain = diagnose_range_candidate(candidate, bars)
+    order = SourceEventOrder()
+    predicates = SourceEventOrderList(order=order)
+    controls = SourceEventOrderList(order=order)
+    traced = diagnose_range_candidate(
+        candidate, bars, trace_out=predicates, control_trace_out=controls,
+    )
+
+    assert traced == plain
+    assert traced["status"] in {"INCOMPLETE", "INCONSISTENT"}
+    assert traced["reason_codes"] == [expected_reason]
+    assert predicates
+    assert predicates[-1]["check_id"] == expected_last_check
+    assert [row["source_event_ordinal"] for row in predicates] == list(range(len(predicates)))
+    assert controls == []
+    normalized = normalize_source_trace_events(
+        predicates, controls, occurrence_key=f"range-diagnostic-{failure}",
+        decision_candle_id="range-diagnostic-error-candle", evaluation_ordinal=0,
+    )
+    assert [row["source_event_ordinal"] for row in normalized] == list(range(len(normalized)))
+    assert normalized[-1]["check_id"] == expected_last_check
+    assert all(row["event_type"] == "PREDICATE_EVALUATED" for row in normalized)
