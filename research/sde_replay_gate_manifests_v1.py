@@ -170,12 +170,15 @@ _WAVE_ADAPTER_VERSION = "sde_wave02_v2"
 
 _WAVE_ENTRIES = []
 def _wave(check_id, function, namespace, order, *, cardinality="ONE", branch="ALWAYS",
-          loop_id=None, loop_index_order=None, branch_controller=None):
+          loop_id=None, loop_index_order=None, branch_controller=None,
+          applicability_controller=None):
     source_version = _WAVE_REGIME_VERSION if function == _WAVE_REGIME else _WAVE_FUNCTION_VERSION
     _WAVE_ENTRIES.append(_entry(check_id, function, source_version, _WAVE_TRACE,
                                 namespace, cardinality=cardinality, branch_id=branch,
                                 loop_id=loop_id, loop_index_order=loop_index_order,
-                                branch_controller=branch_controller, flow_order=order))
+                                branch_controller=branch_controller,
+                                applicability_controller=applicability_controller,
+                                flow_order=order))
 
 # Causal regime labeler: ordered classifier cascade. Only the reached branches trace.
 _wave("REGIME_WINDOW_WARMUP", _WAVE_REGIME, _LOCAL, 10)
@@ -236,7 +239,7 @@ _wave("SIGNAL_WARMUP", _WAVE_ADAPTER, _ADAPTER, 80, branch="BULL_OR_BEAR_HYPOTHE
            "result_to_selected":{"PASS":True,"FAIL":False}}]})
 
 # Compression hypothesis predicates.
-_wave("EXPECTED_REGIME", _WAVE_SIGNAL_COMP, _LOCAL, 90, branch="BULL_OR_BEAR_SIGNAL_PATH")
+_wave("EXPECTED_REGIME", _WAVE_SIGNAL_COMP, _LOCAL, 90)
 _wave("SIGNAL_WARMUP_AND_ATR", _WAVE_SIGNAL_COMP, _LOCAL, 100, branch="COMPRESSION_REGIME_MATCH",
       branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_COMP,
           "check_id":"EXPECTED_REGIME","check_version":"v1",
@@ -311,9 +314,21 @@ _wave("SIGNAL_DIRECTION_VALID", _WAVE_CANDIDATE, _LOCAL, 184, branch="NEXT_OPEN_
 _wave("SIGNAL_DIRECTION_IS_LONG", _WAVE_CANDIDATE, _LOCAL, 185, branch="NEXT_OPEN_CONTIGUOUS", branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_CANDIDATE,"check_id":"NEXT_OPEN_CONTIGUOUS","check_version":"v1","result_to_selected":{"PASS":True,"FAIL":False}})
 _wave("SIGNAL_DIRECTION_IS_SHORT", _WAVE_CANDIDATE, _LOCAL, 186, branch="NEXT_OPEN_CONTIGUOUS", branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_CANDIDATE,"check_id":"NEXT_OPEN_CONTIGUOUS","check_version":"v1","result_to_selected":{"PASS":True,"FAIL":False}})
 _wave("LONG_RISK_POSITIVE", _WAVE_CANDIDATE, _LOCAL, 190, branch="LONG_SIGNAL", branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_CANDIDATE,"check_id":"SIGNAL_DIRECTION_IS_LONG","check_version":"v1","result_to_selected":{"PASS":True,"FAIL":False}})
-_wave("LONG_TARGET_ABOVE_ENTRY", _WAVE_CANDIDATE, _LOCAL, 200, branch="LONG_SIGNAL_AND_RISK_POSITIVE")
+_wave("LONG_TARGET_ABOVE_ENTRY", _WAVE_CANDIDATE, _LOCAL, 200, branch="LONG_SIGNAL",
+      branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_CANDIDATE,
+          "check_id":"SIGNAL_DIRECTION_IS_LONG","check_version":"v1",
+          "result_to_selected":{"PASS":True,"FAIL":False}},
+      applicability_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_CANDIDATE,
+          "check_id":"LONG_RISK_POSITIVE","check_version":"v1",
+          "result_to_applicable":{"PASS":True,"FAIL":False}})
 _wave("SHORT_RISK_POSITIVE", _WAVE_CANDIDATE, _LOCAL, 190, branch="SHORT_SIGNAL", branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_CANDIDATE,"check_id":"SIGNAL_DIRECTION_IS_SHORT","check_version":"v1","result_to_selected":{"PASS":True,"FAIL":False}})
-_wave("SHORT_TARGET_BELOW_ENTRY", _WAVE_CANDIDATE, _LOCAL, 200, branch="SHORT_SIGNAL_AND_RISK_POSITIVE")
+_wave("SHORT_TARGET_BELOW_ENTRY", _WAVE_CANDIDATE, _LOCAL, 200, branch="SHORT_SIGNAL",
+      branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_CANDIDATE,
+          "check_id":"SIGNAL_DIRECTION_IS_SHORT","check_version":"v1",
+          "result_to_selected":{"PASS":True,"FAIL":False}},
+      applicability_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_CANDIDATE,
+          "check_id":"SHORT_RISK_POSITIVE","check_version":"v1",
+          "result_to_applicable":{"PASS":True,"FAIL":False}})
 _wave("CANDIDATE_GEOMETRY_PASSED", _WAVE_CANDIDATE, _LOCAL, 205, branch="NEXT_OPEN_CONTIGUOUS", branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_CANDIDATE,"check_id":"NEXT_OPEN_CONTIGUOUS","check_version":"v1","result_to_selected":{"PASS":True,"FAIL":False}})
 _wave("CANDIDATE_RECORD_CONSTRUCTED", _WAVE_CANDIDATE, _LOCAL, 210, branch="GEOMETRY_PASSED", branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_CANDIDATE,"check_id":"CANDIDATE_GEOMETRY_PASSED","check_version":"v1","result_to_selected":{"PASS":True,"FAIL":False}})
 _wave("CANDIDATE_CONSTRUCTION_ATTEMPTED", _WAVE_ADAPTER, _ADAPTER, 215)
@@ -334,7 +349,7 @@ WAVE02_V2_GATE_MANIFEST = {
     "schema": MANIFEST_SCHEMA,
     "adapter_id": "sde_wave02_v2",
     "adapter_version": _WAVE_ADAPTER_VERSION,
-    "manifest_version": "SDE-WAVE02-GATE-MANIFEST-v6",
+    "manifest_version": "SDE-WAVE02-GATE-MANIFEST-v7",
     "entries": sorted(_WAVE_ENTRIES, key=lambda row: row["flow_order"]),
 }
 for _ordinal, _row in enumerate(WAVE02_V2_GATE_MANIFEST["entries"]):
