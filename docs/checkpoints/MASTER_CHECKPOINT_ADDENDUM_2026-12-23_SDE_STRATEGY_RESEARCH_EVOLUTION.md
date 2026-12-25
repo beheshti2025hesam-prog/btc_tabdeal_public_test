@@ -497,3 +497,17 @@ All four exact-head workflows passed:
 **Remaining critical gate:** this closes only the normalizer capability. It does not claim that Range or Wave02 source paths emit complete applicability/branch witnesses, that the two full manifests validate against the existing reconciler, or that a real adapter output has passed Reconciler → Journal v2 Validator. Complete the source-to-manifest matrix and actual source instrumentation next; then run the in-memory end-to-end path with hostile tests and trace-on/off parity.
 
 PR #750 remains Draft/Open/Unmerged. No merge, deploy, worker/runtime activation, production Journal append, 2025 access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk remain untouched. Shared Writer, Scorecard and Semantic Admission remain OFF.
+
+
+## Source-to-manifest matrix inspection — 2026-12-25
+
+Audit: `docs/research/SDE_SOURCE_BRANCH_APPLICABILITY_COVERAGE_AUDIT_2026-12-25.md` (new source-to-manifest matrix section).
+
+Verified source relationships without replay or dataset access:
+- Range LONG/SHORT selection and geometry controllers are already source-grounded; retain them. Remaining Range gaps are per-side touch-count applicability, net-RR availability applicability, diagnostic geometry controller metadata, and the diagnostic-complete gate controlling regime classification.
+- Wave02 Bull and Bear classifier controller relationships are individually source-grounded. Range classifier and Transition fallback require ordered multi-controller cascade witnesses. Adapter/hypothesis/signal branch evidence still needs emission at actual source call sites. Direction-valid/long/short predicates are all evaluated after contiguous-next-open passes; preserve both direction observations rather than treating one as skipped.
+- Existing Reconciler supports ordered ALL branch witnesses and separate applicability controllers; no new reconciler is needed.
+
+This was a static audit and documentation-only update. No code, strategy behavior, replay, dataset, runtime or Journal was changed. Do not mark the matrix as implementation-complete. Next: instrument the exact Range applicability points and Wave02 cascade/adapter branch points through existing shared ordering sinks, add hostile tests, then validate both manifests and run real adapter → existing Reconciler → Journal v2 Validator in memory.
+
+PR #750 remains Draft/Open/Unmerged. No merge/deploy/runtime activation/production append/2025 access/Paper or Live/orders/capital changes. Mother/Confirmation/News/Risk remain untouched. Writer, Scorecard and Semantic Admission remain OFF.
