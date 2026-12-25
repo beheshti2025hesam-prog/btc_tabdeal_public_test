@@ -28,7 +28,10 @@ def test_regime_label_trace_is_observational_and_preserves_short_circuit_order()
     assert trace and all(row["schema"] == "hes_sde_wave02_predicate_trace_v1" for row in trace)
     assert all(row["provenance"] == "STRATEGY_LOCAL_CHECK" for row in trace)
     assert [row["evaluation_order"] for row in trace] == list(range(len(trace)))
-    assert [row["check_id"] for row in trace if row["decision_index"] == 0] == ["REGIME_WINDOW_WARMUP"]
+    assert [row["check_id"] for row in trace if row["decision_index"] == 0] == [
+        "REGIME_WINDOW_WARMUP", "REGIME_RANGE_BRANCH_SELECTED",
+        "REGIME_TRANSITION_BRANCH_SELECTED",
+    ]
     warmed = [row for row in trace if row["decision_index"] == 54]
     assert warmed[0]["check_id"] == "REGIME_WINDOW_WARMUP" and warmed[0]["result"] == "PASS"
     assert all(row["input_evidence_sha256"] for row in trace)
