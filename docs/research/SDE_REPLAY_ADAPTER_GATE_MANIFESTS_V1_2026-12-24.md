@@ -78,3 +78,10 @@ The correct next step is therefore to finish the branch/absence reconciliation c
 - Production Journal append: **OFF**
 - PR #750: **Draft / Open / Unmerged**
 - No merge, deployment, VPS mutation, Paper/Live activation, orders, capital mutation, Mother/Confirmation/Risk changes or 2025 dataset access.
+
+
+## Signal-level branch evidence update — 2026-12-25
+
+The Wave02 manifest now binds the compression path's regime/warmup gates, reference-loop completion, compression-range gate, volume spike and Bull/Bear branch selection to explicit source predicates and branch witnesses. The Range signal manifest now binds regime/warmup, value-area availability, cross-scan completion, short re-entry/POC and long re-entry selection. The existing per-decision source-order stream and the existing Reconciler remain the only intended path.
+
+This update is not a full manifest certification: early-exit Applicability, candidate geometry, adapter overlap/risk and Range engine/diagnostic/adapter branch evidence remain outstanding. Do not treat either manifest as reconciler-certified until `reconcile_source_events` accepts complete real source events. Writer, Scorecard and Semantic Admission stay OFF.
