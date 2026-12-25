@@ -467,3 +467,16 @@ Exact-head CI passed all four workflows:
 **Remaining gate — still not reconciler-ready:** this milestone supplies globally ordered source observations and the complete event envelope, but full manifest branch-controller/applicability coverage is still incomplete. Some conditional source branches still lack explicit source-emitted branch witnesses; do not infer them from predicate rows or final outcomes. Therefore the normalized source events are not yet passed into the existing Reconciler, and no Journal v2 end-to-end certification is claimed. Next: complete controller/applicability witnesses from actual source control-flow, validate all frozen manifests, then run real adapter output through the existing `research/sde_replay_gate_reconciler_v1.py` and Journal v2 validator in memory. Do not build a parallel reconciler.
 
 No replay or historical dataset access was performed for this change. No production Journal append, writer activation, runtime/worker activation, or strategy decision/geometry change occurred. PR #750 remains Draft/Open/Unmerged. Shared Writer, Scorecard and Semantic Admission remain OFF. No merge/deploy, 2025 access, Paper/Live activation, orders, capital mutation, or Mother/Confirmation/Risk changes.
+
+
+## Source branch/applicability coverage audit — 2026-12-25
+
+Audit record: `docs/research/SDE_SOURCE_BRANCH_APPLICABILITY_COVERAGE_AUDIT_2026-12-25.md`.
+
+Audited documentation HEAD `c55540dcf55454df4b6cc43f3937c0e9dd72d60a`; latest verified code/test HEAD remains `594854b91f2aeaed43509568aae465f913dcae3c`. Four workflows on the documentation HEAD are green: Full Repository Regression #3653, Universal Indicator Engine #621, Dashboard Single Path #3906, Browser Render Smoke #4038.
+
+The global source-event ordering/envelope is delivered, but the existing Reconciler is still blocked: conditional Range/Wave02 manifest entries are missing required controller metadata; Wave02's frozen cascade branch IDs do not all have matching source-emitted witnesses; Range diagnostic `NOT_EVALUATED` rows are not valid reconciler predicate rows and need explicit applicability evidence; and `normalize_source_trace_events` does not yet map `APPLICABILITY_DECIDED`. Do not infer branch/applicability from outcomes and do not create a second reconciler.
+
+Next: complete the source-to-manifest controller/applicability matrix; instrument exact source branch points using the existing shared ordering sink; normalize applicability events explicitly; validate both manifests; then pass real trace-enabled adapter output through the existing reconciler and Journal v2 validator in memory with hostile tests and trace-on/off parity. Shared Writer remains unauthorized until this passes.
+
+No replay/dataset read or source strategy behavior change in this audit. PR #750 remains Draft/Open/Unmerged. No merge/deploy/runtime activation/production append/2025 access/Paper or Live/orders/capital changes. Mother/Confirmation/News/Risk remain untouched; Shared Writer, Scorecard and Semantic Admission remain OFF.
