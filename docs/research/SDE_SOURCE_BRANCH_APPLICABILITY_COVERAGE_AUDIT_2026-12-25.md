@@ -583,3 +583,17 @@ PR #750 remains Draft/Open/Unmerged. Writer, Scorecard and Semantic Admission re
 - This is structural provenance validation only; it is not strategy-performance evidence, trading approval, or permission to activate any writer or execution path.
 
 PR #750 remains Draft/Open/Unmerged. No parallel Reconciler, Journal writer, Scorecard or Semantic Admission was introduced or activated. No merge, deployment, runtime/worker activation, production Journal append, 2025 dataset access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk Gate remain untouched.
+
+
+### Warmup and Overlap — full-manifest Journal v2 coverage closed — 2026-12-25
+
+**Exact code/test HEAD:** `a237f0037da058d320510f027b671a28e4e20309`.
+
+- Range manifest advanced to `RANGE-GATE-MANIFEST-v7`. The real Adapter `CAUSAL_MULTITIMEFRAME_WARMUP=FAIL` is now an explicit `ANY` applicability controller for every later Range gate, including Engine and Diagnostic gates that never execute after this Adapter return.
+- The Adapter emits one real Warmup predicate followed by manifest-bound applicability events in frozen flow order. Each target gate retains its own manifest source identity; each event points to the exact failed Warmup controller. No Engine/Diagnostic predicate was fabricated and no missing row is inferred by the Reconciler.
+- Warmup early-return now reconciles the complete Range manifest and passes the existing structural Journal v2 Validator: Warmup is `FAIL`; every downstream gate is `NOT_APPLICABLE`.
+- Overlap is now a real repeated-candidate scenario: the first actual Range candidate remains open; the second actual Engine candidate is rejected by the actual Adapter overlap lock. Both occurrences reconcile against the complete manifest and are validated together in one ordered Journal v2 run with selection ordinals 0 and 1.
+- Existing full-manifest proofs remain green for candidate, no-sweep, five Diagnostic early-error variants, Split rejection and next-open Geometry rejection. No separate Reconciler or Journal implementation was added.
+- Exact-head CI for the code/test head passed **4/4**: Full Repository Regression run 51818511710 (**2503 passed, 1 skipped, 113 subtests passed**); Universal Indicator Engine V1 run 51818511650 (**PASS**); Native OHLCV Dashboard Single Path run 51818511666 (**PASS**); Native OHLCV Browser Render Smoke run 51818511833 (**PASS**).
+
+This remains structural evidence only, not profitability validation, trading approval, or permission to activate execution or writing paths. PR #750 remains Draft/Open/Unmerged; Writer, Scorecard and Semantic Admission remain OFF. No merge, deployment, runtime activation, production Journal append, sealed 2025 data access, Paper/Live activation, orders or capital mutation.
