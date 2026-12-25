@@ -149,6 +149,50 @@ def _entry_key(entry: Mapping[str, Any]) -> tuple[str, str, str, str]:
         entry.get("check_id"), entry.get("check_version"),
     )
 
+def _applicability_controller_specs(
+    controller: Any,
+) -> tuple[str, list[tuple[tuple[str, str, str, str], Mapping[str, Any]]]]:
+    """Return a versioned ALL/ANY applicability expression.
+
+    The legacy single-controller mapping remains readable for existing manifests.
+    New manifests use {version: "v2", mode: "ALL"|"ANY", controllers: [...]}.
+    """
+    if isinstance(controller, Mapping) and "provenance_namespace" in controller:
+        _fail(set(controller) == _IDENTITY_FIELDS | {"result_to_applicable"},
+              "RECONCILIATION_APPLICABILITY_CONTROLLER_FIELDS_INVALID")
+        identity = _identity(controller)
+        mapping = controller.get("result_to_applicable")
+        _fail(isinstance(mapping, Mapping)
+              and set(mapping) == PREDICATE_RESULTS
+              and all(type(value) is bool for value in mapping.values()),
+              "RECONCILIATION_APPLICABILITY_RESULT_MAPPING_INVALID")
+        return "LEGACY_SINGLE", [(identity, mapping)]
+
+    _fail(isinstance(controller, Mapping)
+          and set(controller) == {"version", "mode", "controllers"}
+          and controller.get("version") == "v2"
+          and controller.get("mode") in {"ALL", "ANY"},
+          "RECONCILIATION_APPLICABILITY_EXPRESSION_INVALID")
+    rows = controller.get("controllers")
+    _fail(isinstance(rows, list) and len(rows) >= 2,
+          "RECONCILIATION_APPLICABILITY_CONTROLLERS_REQUIRED")
+    result = []
+    for row in rows:
+        _fail(isinstance(row, Mapping)
+              and set(row) == {"identity", "result_to_applicable"},
+              "RECONCILIATION_APPLICABILITY_CONTROLLER_ITEM_INVALID")
+        identity = _strict_identity(row.get("identity"))
+        mapping = row.get("result_to_applicable")
+        _fail(isinstance(mapping, Mapping)
+              and set(mapping) == PREDICATE_RESULTS
+              and all(type(value) is bool for value in mapping.values()),
+              "RECONCILIATION_APPLICABILITY_RESULT_MAPPING_INVALID")
+        result.append((identity, mapping))
+    identities = [identity for identity, _ in result]
+    _fail(len(identities) == len(set(identities)),
+          "RECONCILIATION_APPLICABILITY_CONTROLLER_DUPLICATE")
+    return str(controller["mode"]), result
+
 
 def _validate_manifest(manifest: Mapping[str, Any]) -> dict[tuple[str, str, str, str], Mapping[str, Any]]:
     _fail(set(manifest) == _MANIFEST_FIELDS,
@@ -221,15 +265,10 @@ def _validate_manifest(manifest: Mapping[str, Any]) -> dict[tuple[str, str, str,
                   "RECONCILIATION_BRANCH_CONTROLLER_NOT_IN_MANIFEST")
         applicability_controller = entry.get("applicability_controller")
         if applicability_controller is not None:
-            _fail(set(applicability_controller) == _IDENTITY_FIELDS | {"result_to_applicable"},
-                  "RECONCILIATION_APPLICABILITY_CONTROLLER_FIELDS_INVALID")
-            _fail(_identity(applicability_controller) in result,
-                  "RECONCILIATION_APPLICABILITY_CONTROLLER_NOT_IN_MANIFEST")
-            allowed = applicability_controller.get("result_to_applicable")
-            _fail(isinstance(allowed, Mapping)
-                  and set(allowed) == PREDICATE_RESULTS
-                  and all(type(v) is bool for v in allowed.values()),
-                  "RECONCILIATION_APPLICABILITY_RESULT_MAPPING_INVALID")
+            _, controller_specs = _applicability_controller_specs(applicability_controller)
+            for controller_identity, _ in controller_specs:
+                _fail(controller_identity in result,
+                      "RECONCILIATION_APPLICABILITY_CONTROLLER_NOT_IN_MANIFEST")
     return result
 
 
@@ -293,6 +332,7 @@ def reconcile_source_events(
             "APPLICABILITY_DECIDED": _EVENT_BASE_FIELDS | {
                 "provenance_namespace", "check_id", "check_version",
                 "applicable", "controller_identity", "controller_result",
+                "controller_witnesses",
             },
         }[kind]
         _fail(set(event).issubset(allowed_fields)
@@ -439,15 +479,42 @@ def reconcile_source_events(
               and event.get("source_version") == spec["source_version"]
               and event.get("trace_contract_version") == spec["trace_contract_version"],
               "RECONCILIATION_APPLICABILITY_SOURCE_BINDING_MISMATCH")
-        _fail(_identity(event.get("controller_identity")) == _identity(controller),
+        mode, controller_specs = _applicability_controller_specs(controller)
+        if mode == "LEGACY_SINGLE":
+            observed = [(_strict_identity(event.get("controller_identity")),
+                         event.get("controller_result"))]
+        else:
+            witnesses = event.get("controller_witnesses")
+            _fail(isinstance(witnesses, list)
+                  and len(witnesses) == len(controller_specs)
+                  and "controller_identity" not in event
+                  and "controller_result" not in event,
+                  "RECONCILIATION_APPLICABILITY_WITNESSES_INVALID")
+            observed = []
+            for witness in witnesses:
+                _fail(isinstance(witness, Mapping)
+                      and set(witness) == {"identity", "result"},
+                      "RECONCILIATION_APPLICABILITY_WITNESS_ROW_INVALID")
+                observed.append((_strict_identity(witness["identity"]), witness["result"]))
+        _fail(tuple(identity for identity, _ in observed)
+              == tuple(identity for identity, _ in controller_specs),
               "RECONCILIATION_APPLICABILITY_CONTROLLER_MISMATCH")
-        controller_rows = predicates.get(_identity(controller), [])
-        _fail(len(controller_rows) == 1
-              and controller_rows[0]["source_event_ordinal"] < event["source_event_ordinal"],
-              "RECONCILIATION_APPLICABILITY_CONTROLLER_PREDICATE_REQUIRED")
-        allowed = controller.get("result_to_applicable", {})
-        _fail(event.get("controller_result") == controller_rows[0]["result"]
-              and allowed.get(controller_rows[0]["result"]) is False,
+        applicable_values = []
+        for (identity, mapping), (observed_identity, observed_result) in zip(controller_specs, observed):
+            _fail(identity == observed_identity,
+                  "RECONCILIATION_APPLICABILITY_CONTROLLER_MISMATCH")
+            controller_rows = predicates.get(identity, [])
+            _fail(len(controller_rows) == 1
+                  and controller_rows[0]["source_event_ordinal"] < event["source_event_ordinal"],
+                  "RECONCILIATION_APPLICABILITY_CONTROLLER_PREDICATE_REQUIRED")
+            _fail(observed_result == controller_rows[0]["result"]
+                  and observed_result in mapping,
+                  "RECONCILIATION_APPLICABILITY_CONTROLLER_RESULT_MISMATCH")
+            applicable_values.append(mapping[observed_result])
+        combined_applicable = (all(applicable_values) if mode in {"ALL", "LEGACY_SINGLE"}
+                               else any(applicable_values))
+        _fail(event.get("applicable") is combined_applicable
+              and combined_applicable is False,
               "RECONCILIATION_APPLICABILITY_CONTROLLER_RESULT_MISMATCH")
         _fail(_sha(event.get("input_evidence_sha256")),
               "RECONCILIATION_APPLICABILITY_EVIDENCE_INVALID")
