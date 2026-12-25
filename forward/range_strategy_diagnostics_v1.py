@@ -295,6 +295,10 @@ def diagnose_range_candidate(
             "source_version": VERSION,
             "trace_contract_version": TRACE_VERSION,
             "evaluated_at": int(trace_time),
+            "input_evidence_sha256": hashlib.sha256(json.dumps(
+                payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+                allow_nan=False, default=str,
+            ).encode("utf-8")).hexdigest(),
             **payload,
         })
 
