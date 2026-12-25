@@ -703,6 +703,10 @@ def test_range_real_candidate_full_manifest_reconciles_to_journal_v2(monkeypatch
         )
         assert early_journal["valid"] is True, failure
         assert early_journal["scope"] == "STRUCTURAL_JOURNAL_V2_ONLY"
+    monkeypatch.setattr(
+        range_adapter_module, "diagnose_range_candidate", original_diagnostic,
+    )
+
     # Split boundary: the decision candle is selected, but no next-open row
     # exists inside the split context. Downstream overlap/geometry are N/A only
     # because the actual split-contiguity predicate failed.
