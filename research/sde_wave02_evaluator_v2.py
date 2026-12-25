@@ -212,7 +212,7 @@ def range_signal(rows,t,regime,atr,trace_out=None,control_trace_out=None):
  trace_loop_boundary(control_trace_out,loop_id="VALUE_AREA_CROSS_SCAN",check_id="VALUE_AREA_UPPER_CROSS",marker="START",
   source_function="range_signal",evaluated_at=stamp,decision_index=t)
  trace_loop_boundary(control_trace_out,loop_id="VALUE_AREA_CROSS_SCAN",check_id="VALUE_AREA_LOWER_CROSS",marker="START",
-  source_function="range_signal",evaluated_at=stamp)
+  source_function="range_signal",evaluated_at=stamp,decision_index=t)
  for k in range(t-3,t):
   if k<1: continue
   cross_indexes.append(k)
@@ -223,7 +223,7 @@ def range_signal(rows,t,regime,atr,trace_out=None,control_trace_out=None):
  trace_loop_boundary(control_trace_out,loop_id="VALUE_AREA_CROSS_SCAN",check_id="VALUE_AREA_UPPER_CROSS",marker="END",
   source_function="range_signal",evaluated_at=stamp,iteration_indexes=cross_indexes,decision_index=t)
  trace_loop_boundary(control_trace_out,loop_id="VALUE_AREA_CROSS_SCAN",check_id="VALUE_AREA_LOWER_CROSS",marker="END",
-  source_function="range_signal",evaluated_at=stamp,iteration_indexes=cross_indexes)
+  source_function="range_signal",evaluated_at=stamp,iteration_indexes=cross_indexes,decision_index=t)
  short_reentry=short_cross is not None and prev>va["vah"] and va["val"]<cur<=va["vah"]
  if check("SHORT_VALUE_AREA_REENTRY",short_reentry,"NO_VALUE_AREA_REENTRY",{"short_cross_index":short_cross,"previous_close":prev,"current_close":cur,"val":va["val"],"vah":va["vah"]}):
   stop=max(float(x["high"]) for x in rows[short_cross:t+1])+.10*atr[t]
