@@ -163,6 +163,26 @@ def test_missing_branch_witness_fails_closed():
         reconcile_source_events(events, manifest=manifest, envelope=_envelope(manifest))
 
 
+def test_applicability_proof_can_close_conditional_gate_without_branch_entry():
+    manifest = _manifest()
+    manifest["entries"][1]["applicability_controller"] = {
+        **_identity("CONTROL"),
+        "result_to_applicable": {"PASS": True, "FAIL": False},
+    }
+    events = [
+        _predicate("CONTROL", "control-predicate", 0, result="FAIL"),
+        _event(
+            "APPLICABILITY_DECIDED", "target-not-applicable", 1,
+            **_identity("TARGET"), applicable=False,
+            controller_identity=_identity("CONTROL"), controller_result="FAIL",
+        ),
+    ]
+    result = reconcile_source_events(events, manifest=manifest, envelope=_envelope(manifest))
+    target = next(row for row in result["journal_gate_rows"] if row["check_id"] == "TARGET")
+    assert target["status"] == "NOT_APPLICABLE"
+    assert target["applicability_witness_ref"] == "target-not-applicable"
+
+
 def test_branch_witness_cannot_claim_selection_opposite_controller_mapping():
     manifest = _manifest()
     events = [
