@@ -793,3 +793,15 @@ PR #750 remains Draft/Open/Unmerged. No merge, VPS deployment, runtime/worker ac
 - Exact-head CI on `849befd6b7230b23bc10e85d678b57d80f379c49`: Full Regression 2,479 passed / 1 skipped / 113 subtests; Universal Indicator 2,479 passed / 1 skipped / 113 subtests plus 27 focused checks; Native OHLCV 136 passed / 19 subtests; Browser Smoke PASS with zero browser errors. All four workflows SUCCESS.
 - Remaining next slice: extend source-grounded applicability/branch coverage to earlier Range engine early-return paths, diagnostic rejection paths, and additional adapter/no-trade/rejection occurrences. Preserve source event order and MANY cardinality; use only the existing Reconciler and Journal v2 Validator. Never weaken fail-closed behavior.
 - Safety locks unchanged: Writer, Scorecard, Semantic Admission OFF; no merge/deployment/runtime activation/production append/2025 access/Paper or Live activation/orders/capital mutation; Mother, Confirmation, News and Risk Gate untouched.
+
+
+
+## 2026-12-25 — Range alternative Applicability / Diagnostic early-error checkpoint
+
+- PR #750 remains Draft/Open/Unmerged on `research/sde-strategy-research-evolution-v1-20261223`; code/test HEAD before this documentation-only update: `a35ad5d562565c99377a6ae5ea63075464289a3f`.
+- Existing Reconciler now supports versioned v2 `ANY` alternative applicability proofs: one exact prior failed controller is selected from the declared alternatives. `ALL` retains ordered all-controller semantics; degenerate mappings are rejected; legacy single-controller manifests remain supported.
+- Range manifest advanced to `RANGE-GATE-MANIFEST-v5`. Five Diagnostic early exits now emit source-backed applicability events for skipped downstream Diagnostic gates; the adapter emits equivalent source evidence for skipped downstream adapter gates after an incomplete Diagnostic.
+- Added a full-unprojected-manifest integration loop for all five Diagnostic early-error cases. Each is expected to reconcile through the existing Reconciler and pass the existing Journal v2 Validator in memory, with disposition `DATA_EXCLUDED`. Existing candidate-path and no-sweep proofs remain intact.
+- **CI pending:** GitHub currently returns no workflow runs and no combined statuses for this head. Do not mark the slice verified until exact-head Full Repository Regression, Universal Indicator, Dashboard Single Path and Browser Render Smoke all pass.
+- Next: verify CI, then continue with Adapter Split/Warmup/Overlap/Geometry full-manifest occurrences and any remaining early engine/adapter exits. Preserve source evidence, split chronology, trace-on/off parity and MANY loop order. Do not create a parallel Reconciler or Writer.
+- Safety locks unchanged: Writer, Scorecard and Semantic Admission OFF; no merge/deployment/runtime activation/production append/2025 access/Paper or Live activation/orders/capital mutation; Mother, Confirmation, News and Risk Gate untouched.
