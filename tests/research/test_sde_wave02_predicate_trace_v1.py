@@ -234,7 +234,7 @@ def test_candidate_builder_trace_is_observational_for_candidate_and_rejection():
     assert [row["result"] for row in invalid_trace] == [
         "FAIL", "FAIL", "FAIL", "PASS", "PASS", "FAIL",
     ]
-    assert [row["result"] for row in invalid_trace[-2:]] == ["FAIL", "FAIL"]
+    assert [row["result"] for row in invalid_trace[-2:]] == ["PASS", "FAIL"]
 
 
 def test_evaluator_dispatch_threads_one_optional_trace_sink_without_changing_results():
