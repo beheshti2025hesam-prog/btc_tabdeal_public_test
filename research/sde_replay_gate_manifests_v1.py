@@ -205,6 +205,8 @@ _wave("REGIME_TRANSITION_FALLBACK", _WAVE_REGIME, _LOCAL, 50, branch="TRANSITION
 _wave("HYPOTHESIS_IS_RANGE", _WAVE_ADAPTER, _ADAPTER, 55)
 _wave("HYPOTHESIS_IS_BULL_OR_BEAR", _WAVE_ADAPTER, _ADAPTER, 56)
 _wave("REGIME_LABEL_AVAILABLE", _WAVE_ADAPTER, _ADAPTER, 60)
+_wave("RANGE_SIGNAL_WARMUP_APPLICABLE", _WAVE_ADAPTER, _ADAPTER, 61)
+_wave("SIGNAL_WARMUP_APPLICABLE", _WAVE_ADAPTER, _ADAPTER, 62)
 _wave("RANGE_REGIME_MATCH", _WAVE_ADAPTER, _ADAPTER, 70, branch="RANGE_HYPOTHESIS",
       branch_controller={"mode":"ALL","controllers":[
           {"identity":{"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
@@ -220,7 +222,10 @@ _wave("RANGE_SIGNAL_WARMUP", _WAVE_ADAPTER, _ADAPTER, 80, branch="RANGE_HYPOTHES
            "result_to_selected":{"PASS":True,"FAIL":False}},
           {"identity":{"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
               "check_id":"REGIME_LABEL_AVAILABLE","check_version":"v1"},
-           "result_to_selected":{"PASS":True,"FAIL":False}}]})
+           "result_to_selected":{"PASS":True,"FAIL":False}}]},
+      applicability_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
+          "check_id":"RANGE_SIGNAL_WARMUP_APPLICABLE","check_version":"v1",
+          "result_to_applicable":{"PASS":True,"FAIL":False}})
 _wave("EXPECTED_REGIME_MATCH", _WAVE_ADAPTER, _ADAPTER, 70, branch="BULL_OR_BEAR_HYPOTHESIS",
       branch_controller={"mode":"ALL","controllers":[
           {"identity":{"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
@@ -236,7 +241,10 @@ _wave("SIGNAL_WARMUP", _WAVE_ADAPTER, _ADAPTER, 80, branch="BULL_OR_BEAR_HYPOTHE
            "result_to_selected":{"PASS":True,"FAIL":False}},
           {"identity":{"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
               "check_id":"REGIME_LABEL_AVAILABLE","check_version":"v1"},
-           "result_to_selected":{"PASS":True,"FAIL":False}}]})
+           "result_to_selected":{"PASS":True,"FAIL":False}}]},
+      applicability_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
+          "check_id":"SIGNAL_WARMUP_APPLICABLE","check_version":"v1",
+          "result_to_applicable":{"PASS":True,"FAIL":False}})
 
 # Compression hypothesis predicates.
 _wave("EXPECTED_REGIME", _WAVE_SIGNAL_COMP, _LOCAL, 90)
@@ -361,7 +369,7 @@ WAVE02_V2_GATE_MANIFEST = {
     "schema": MANIFEST_SCHEMA,
     "adapter_id": "sde_wave02_v2",
     "adapter_version": _WAVE_ADAPTER_VERSION,
-    "manifest_version": "SDE-WAVE02-GATE-MANIFEST-v13",
+    "manifest_version": "SDE-WAVE02-GATE-MANIFEST-v14",
     "entries": sorted(_WAVE_ENTRIES, key=lambda row: row["flow_order"]),
 }
 for _ordinal, _row in enumerate(WAVE02_V2_GATE_MANIFEST["entries"]):
