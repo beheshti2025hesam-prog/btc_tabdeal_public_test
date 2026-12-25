@@ -798,13 +798,21 @@ def test_range_real_candidate_full_manifest_reconciles_to_journal_v2(monkeypatch
     # A second real engine candidate inside the first candidate's unresolved
     # position must be rejected by the overlap lock and still reconcile every
     # manifest gate through Journal v2.
+    second_lower = engine._percentile(
+        [bar.low for bar in bars15[176:240]], engine.BOUNDARY_LOW_QUANTILE,
+    )
+    first_stop = rows15[239]["low"] - engine.STOP_BUFFER_ATR * 2.0
+    assert second_lower - 0.1 > first_stop
     overlap_rows15 = [
         *rows15[:240],
-        {**rows15[239], "open_time": observed, "low": rows15[239]["low"] - 2.0},
+        {
+            **rows15[239], "open_time": observed,
+            "low": second_lower - 0.1,
+        },
         {
             **rows15[239], "open_time": observed + 900,
             "open": entry + 0.1, "high": entry + 1.0,
-            "low": entry - 1.0, "close": entry + 0.2,
+            "low": second_lower - 0.2, "close": entry + 0.2,
         },
     ]
     overlap_callback = build_blackbox_range_v2_adapter(
