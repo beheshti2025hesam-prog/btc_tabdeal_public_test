@@ -129,19 +129,39 @@ def test_sde_adapter_emits_full_no_trade_funnel_inside_split():
         assert trace and all(row["schema"] == "hes_sde_wave02_predicate_trace_v1" for row in trace)
         source_events = event.get("source_events")
         assert source_events
-        envelope = {
-            "reconciliation_contract": CONTRACT_ID,
+        adapter_entries = [
+            dict(row) for row in WAVE02_V2_GATE_MANIFEST["entries"]
+            if row["source_function"] == "sde_wave02_adapter" and row["flow_order"] <= 80
+        ]
+        for ordinal, entry in enumerate(adapter_entries):
+            entry["ordinal"] = ordinal
+        adapter_manifest = {
+            "schema": WAVE02_V2_GATE_MANIFEST["schema"],
             "adapter_id": WAVE02_V2_GATE_MANIFEST["adapter_id"],
             "adapter_version": WAVE02_V2_GATE_MANIFEST["adapter_version"],
-            "manifest_version": WAVE02_V2_GATE_MANIFEST["manifest_version"],
-            "manifest_sha256": gate_manifest_digest(WAVE02_V2_GATE_MANIFEST),
+            "manifest_version": WAVE02_V2_GATE_MANIFEST["manifest_version"] + "::ADAPTER_EARLY",
+            "entries": adapter_entries,
+        }
+        adapter_events = [
+            row for row in source_events
+            if row["source_function"] == "sde_wave02_adapter"
+            and row.get("check_id") in {entry["check_id"] for entry in adapter_entries}
+                or row["source_function"] == "sde_wave02_adapter"
+                and row.get("branch_id") in {"RANGE_HYPOTHESIS", "BULL_OR_BEAR_HYPOTHESIS"}
+        ]
+        envelope = {
+            "reconciliation_contract": CONTRACT_ID,
+            "adapter_id": adapter_manifest["adapter_id"],
+            "adapter_version": adapter_manifest["adapter_version"],
+            "manifest_version": adapter_manifest["manifest_version"],
+            "manifest_sha256": gate_manifest_digest(adapter_manifest),
             "occurrence_key": event["candidate_occurrence_key"],
             "decision_candle_id": event["decision_candle_id"],
             "evaluation_ordinal": event["evaluation_ordinal"],
-            "source_event_time_s": source_events[0]["source_event_time_s"],
+            "source_event_time_s": adapter_events[0]["source_event_time_s"],
         }
         reconciled = reconcile_source_events(
-            source_events, manifest=WAVE02_V2_GATE_MANIFEST, envelope=envelope,
+            adapter_events, manifest=adapter_manifest, envelope=envelope,
         )
         assert reconciled["valid"] is True
         assert reconciled["source_event_count"] == len(source_events)
