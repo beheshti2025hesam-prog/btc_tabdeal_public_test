@@ -437,10 +437,16 @@ def test_range_adapter_trace_is_opt_in_and_binds_real_engine_trace_to_occurrence
     traced_decisions = [event for event in traced_events if "predicate_trace" in event]
     assert traced_decisions
     assert "control_flow_trace" in traced_decisions[0]
-    # The real fixture exits before the direction selector; no direction branch evidence may be fabricated.
-    # Applicability evidence is expected when optional Net-RR data is unavailable.
-    assert not any(row["event_type"] == "BRANCH_DECIDED"
-                   for row in traced_decisions[0]["control_flow_trace"])
+    # Diagnostic branch evidence is emitted from the diagnostic's own source predicates.
+    # The fixture has no selected reversal direction, so both directional branches are false.
+    diagnostic_branches = {
+        row["branch_id"]: row for row in traced_decisions[0]["control_flow_trace"]
+        if row["event_type"] == "BRANCH_DECIDED"
+    }
+    assert diagnostic_branches["LONG_SETUP_SELECTED"]["selected"] is False
+    assert diagnostic_branches["SHORT_SETUP_SELECTED"]["selected"] is False
+    assert any(row["branch_id"] == "DIAGNOSTIC_COMPLETE" and row["selected"] is True
+               for row in traced_decisions[0]["control_flow_trace"])
     assert any(row["event_type"] == "APPLICABILITY_DECIDED"
                and row["check_id"] == "DIAG_COST_ADJUSTED_RESEARCH_GEOMETRY"
                for row in traced_decisions[0]["control_flow_trace"])
