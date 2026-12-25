@@ -303,6 +303,13 @@ def test_range_manifest_freezes_alternative_diagnostic_and_adapter_applicability
     assert RANGE_V2_GATE_MANIFEST["manifest_version"] == "RANGE-GATE-MANIFEST-v5"
     assert len(_validate_manifest(RANGE_V2_GATE_MANIFEST)) == len(RANGE_V2_GATE_MANIFEST["entries"])
     entries = {row["check_id"]: row for row in RANGE_V2_GATE_MANIFEST["entries"]}
+    from forward.range_strategy_diagnostics_v1 import _DIAGNOSTIC_CHECK_ORDER
+    diagnostic_manifest_order = [
+        row["check_id"] for row in RANGE_V2_GATE_MANIFEST["entries"]
+        if row["source_function"] == "diagnose_range_candidate"
+        and 400 <= row["flow_order"] <= 580
+    ]
+    assert diagnostic_manifest_order == list(_DIAGNOSTIC_CHECK_ORDER)
 
     diagnostic = entries["DIAG_ENGINE_FIRST_FAILURE_PARITY"]["applicability_controller"]
     assert diagnostic["version"] == "v2"
