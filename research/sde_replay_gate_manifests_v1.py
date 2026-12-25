@@ -316,14 +316,21 @@ _wave("SHORT_RISK_POSITIVE", _WAVE_CANDIDATE, _LOCAL, 190, branch="SHORT_SIGNAL"
 _wave("SHORT_TARGET_BELOW_ENTRY", _WAVE_CANDIDATE, _LOCAL, 200, branch="SHORT_SIGNAL_AND_RISK_POSITIVE")
 _wave("CANDIDATE_GEOMETRY_PASSED", _WAVE_CANDIDATE, _LOCAL, 205, branch="NEXT_OPEN_CONTIGUOUS", branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_CANDIDATE,"check_id":"NEXT_OPEN_CONTIGUOUS","check_version":"v1","result_to_selected":{"PASS":True,"FAIL":False}})
 _wave("CANDIDATE_RECORD_CONSTRUCTED", _WAVE_CANDIDATE, _LOCAL, 210, branch="GEOMETRY_PASSED", branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_CANDIDATE,"check_id":"CANDIDATE_GEOMETRY_PASSED","check_version":"v1","result_to_selected":{"PASS":True,"FAIL":False}})
-_wave("ADAPTER_OVERLAP_LOCK_CLEAR", _WAVE_ADAPTER, _ADAPTER, 220, branch="CANDIDATE_CONSTRUCTED")
-_wave("ADAPTER_NEXT_OPEN_RISK_POSITIVE", _WAVE_ADAPTER, _ADAPTER, 230, branch="OVERLAP_LOCK_CLEAR")
+_wave("CANDIDATE_CONSTRUCTION_ATTEMPTED", _WAVE_ADAPTER, _ADAPTER, 215)
+_wave("ADAPTER_OVERLAP_LOCK_CLEAR", _WAVE_ADAPTER, _ADAPTER, 220, branch="CANDIDATE_CONSTRUCTED",
+      branch_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
+          "check_id":"CANDIDATE_CONSTRUCTION_ATTEMPTED","check_version":"v1",
+          "result_to_selected":{"PASS":True,"FAIL":False}})
+_wave("ADAPTER_NEXT_OPEN_RISK_POSITIVE", _WAVE_ADAPTER, _ADAPTER, 230, branch="OVERLAP_LOCK_CLEAR",
+      branch_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
+          "check_id":"ADAPTER_OVERLAP_LOCK_CLEAR","check_version":"v1",
+          "result_to_selected":{"PASS":True,"FAIL":False}})
 
 WAVE02_V2_GATE_MANIFEST = {
     "schema": MANIFEST_SCHEMA,
     "adapter_id": "sde_wave02_v2",
     "adapter_version": _WAVE_ADAPTER_VERSION,
-    "manifest_version": "SDE-WAVE02-GATE-MANIFEST-v4",
+    "manifest_version": "SDE-WAVE02-GATE-MANIFEST-v5",
     "entries": sorted(_WAVE_ENTRIES, key=lambda row: row["flow_order"]),
 }
 for _ordinal, _row in enumerate(WAVE02_V2_GATE_MANIFEST["entries"]):
