@@ -253,8 +253,14 @@ _wave("COMPRESSION_RANGE_AT_OR_BELOW_Q20", _WAVE_SIGNAL_COMP, _LOCAL, 120, branc
       branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_COMP,
           "check_id":"REFERENCE_WINDOWS_COMPLETE","check_version":"v1",
           "result_to_selected":{"PASS":True,"FAIL":False}})
-_wave("BULL_HYPOTHESIS_SELECTED", _WAVE_SIGNAL_COMP, _LOCAL, 125)
-_wave("BEAR_HYPOTHESIS_SELECTED", _WAVE_SIGNAL_COMP, _LOCAL, 126)
+_wave("BULL_HYPOTHESIS_SELECTED", _WAVE_SIGNAL_COMP, _LOCAL, 125, branch="COMPRESSION_PASSED_FOR_HYPOTHESES",
+      branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_COMP,
+          "check_id":"COMPRESSION_RANGE_AT_OR_BELOW_Q20","check_version":"v1",
+          "result_to_selected":{"PASS":True,"FAIL":False}})
+_wave("BEAR_HYPOTHESIS_SELECTED", _WAVE_SIGNAL_COMP, _LOCAL, 126, branch="COMPRESSION_PASSED_FOR_HYPOTHESES",
+      branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_COMP,
+          "check_id":"COMPRESSION_RANGE_AT_OR_BELOW_Q20","check_version":"v1",
+          "result_to_selected":{"PASS":True,"FAIL":False}})
 _wave("QUOTE_VOLUME_SPIKE", _WAVE_SIGNAL_COMP, _LOCAL, 130, branch="COMPRESSION_RANGE_PASSED",
       branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_COMP,
           "check_id":"COMPRESSION_RANGE_AT_OR_BELOW_Q20","check_version":"v1",
@@ -355,7 +361,7 @@ WAVE02_V2_GATE_MANIFEST = {
     "schema": MANIFEST_SCHEMA,
     "adapter_id": "sde_wave02_v2",
     "adapter_version": _WAVE_ADAPTER_VERSION,
-    "manifest_version": "SDE-WAVE02-GATE-MANIFEST-v12",
+    "manifest_version": "SDE-WAVE02-GATE-MANIFEST-v13",
     "entries": sorted(_WAVE_ENTRIES, key=lambda row: row["flow_order"]),
 }
 for _ordinal, _row in enumerate(WAVE02_V2_GATE_MANIFEST["entries"]):
