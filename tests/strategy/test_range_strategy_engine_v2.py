@@ -302,3 +302,75 @@ def test_range_predicate_trace_rejection_is_output_equivalent(monkeypatch):
     assert traced.as_dict() == plain.as_dict()
     assert trace[-1]["gate_id"] == "COST_ADJUSTED_NET_RR_FLOOR"
     assert trace[-1]["passed"] is False
+
+@pytest.mark.parametrize(
+    ("failure", "expected_reason", "expected_checks"),
+    [
+        ("scope", "SCOPE_MISMATCH", ["INPUT_SCOPE"]),
+        ("observation_time", "OBSERVATION_TIME_NOT_TIMEZONE_AWARE",
+         ["INPUT_SCOPE", "OBSERVATION_TIME_AWARE"]),
+        ("cost_model", "COST_MODEL_REQUIRED",
+         ["INPUT_SCOPE", "OBSERVATION_TIME_AWARE", "COST_MODEL_PRESENT"]),
+        ("series_15m", "CLOSED_CANDLE_REQUIRED",
+         ["INPUT_SCOPE", "OBSERVATION_TIME_AWARE", "COST_MODEL_PRESENT", "SERIES_15M_VALID"]),
+        ("series_1h", "HTF_1H_CANDLE_GAP_OR_NONCANONICAL_CADENCE",
+         ["INPUT_SCOPE", "OBSERVATION_TIME_AWARE", "COST_MODEL_PRESENT",
+          "SERIES_15M_VALID", "SERIES_1H_VALID"]),
+        ("series_4h", "HTF_4H_CANDLE_GAP_OR_NONCANONICAL_CADENCE",
+         ["INPUT_SCOPE", "OBSERVATION_TIME_AWARE", "COST_MODEL_PRESENT",
+          "SERIES_15M_VALID", "SERIES_1H_VALID", "SERIES_4H_VALID"]),
+        ("observation_binding", "OBSERVATION_NOT_BOUND_TO_LAST_15M_CLOSE",
+         ["INPUT_SCOPE", "OBSERVATION_TIME_AWARE", "COST_MODEL_PRESENT",
+          "SERIES_15M_VALID", "SERIES_1H_VALID", "SERIES_4H_VALID",
+          "OBSERVATION_BOUND_TO_LAST_15M_CLOSE"]),
+        ("core_features", "CORE_RANGE_FEATURE_UNAVAILABLE",
+         ["INPUT_SCOPE", "OBSERVATION_TIME_AWARE", "COST_MODEL_PRESENT",
+          "SERIES_15M_VALID", "SERIES_1H_VALID", "SERIES_4H_VALID",
+          "OBSERVATION_BOUND_TO_LAST_15M_CLOSE", "CORE_RANGE_FEATURES_AVAILABLE"]),
+    ],
+)
+def test_range_engine_early_rejections_emit_only_real_ordered_prefix(
+    monkeypatch, failure, expected_reason, expected_checks,
+):
+    observed, b15, b1h, b4h = _inputs()
+    kwargs = dict(
+        source="gateio_public_spot", symbol="BTC_USDT", timeframe="15m",
+        observed_at=observed, bars_15m=b15, bars_1h=b1h, bars_4h=b4h,
+        cost_model=CostModel("TEST_15BP", 0.0015, False),
+    )
+    if failure == "scope":
+        kwargs["source"] = "not_canonical"
+    elif failure == "observation_time":
+        kwargs["observed_at"] = observed.replace(tzinfo=None)
+    elif failure == "cost_model":
+        kwargs["cost_model"] = None
+    elif failure == "series_15m":
+        bar = b15[-1]
+        b15[-1] = OHLCVBar(bar.timestamp, bar.open, bar.high, bar.low,
+            bar.close, bar.volume, bar.quote_volume, False)
+    elif failure == "series_1h":
+        del b1h[100]
+    elif failure == "series_4h":
+        del b4h[100]
+    elif failure == "observation_binding":
+        kwargs["observed_at"] = observed.replace(
+            second=(observed.second + 1) % 60
+        )
+    elif failure == "core_features":
+        monkeypatch.setattr(engine, "calculate_indicators", lambda bars, volume_semantics_qualified=True: {})
+    else:
+        raise AssertionError(f"unknown fixture: {failure}")
+
+    plain = evaluate_range_strategy(**kwargs)
+    trace = []
+    traced = evaluate_range_strategy(**kwargs, trace_out=trace)
+
+    assert traced.as_dict() == plain.as_dict()
+    assert traced.state == "NO_CANDIDATE"
+    assert traced.reason_codes == (expected_reason,)
+    assert [row["check_id"] for row in trace] == expected_checks
+    assert [row["evaluation_order"] for row in trace] == list(range(len(trace)))
+    assert all(row["result"] in {"PASS", "FAIL"} for row in trace)
+    assert trace[-1]["result"] == "FAIL"
+    assert trace[-1]["reason_code"] == expected_checks[-1]
+    assert traced.execution_enabled is False and traced.orders_placed is False
