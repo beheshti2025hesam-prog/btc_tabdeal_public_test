@@ -318,7 +318,8 @@ def build_blackbox_range_v2_adapter(
                 })
 
             def trace_applicability(target_check_id: str, controller_check_id: str,
-                                    controller_result: str, evidence: Mapping[str, Any]) -> None:
+                                    controller_result: str, evidence: Mapping[str, Any],
+                                    target_entry: Mapping[str, Any] | None = None) -> None:
                 if control_flow_trace is None:
                     return
                 controller_identity = {
@@ -327,8 +328,24 @@ def build_blackbox_range_v2_adapter(
                     "check_id": controller_check_id,
                     "check_version": "v1",
                 }
+                target_identity = {
+                    "provenance_namespace": (
+                        target_entry["provenance_namespace"]
+                        if target_entry is not None else "ADAPTER_EXECUTION_CHECK"
+                    ),
+                    "source_function": (
+                        target_entry["source_function"]
+                        if target_entry is not None else "build_blackbox_range_v2_adapter"
+                    ),
+                    "check_id": target_check_id,
+                    "check_version": (
+                        target_entry["check_version"] if target_entry is not None else "v1"
+                    ),
+                }
                 evidence_row = {
-                    "check_id": target_check_id, "controller_identity": controller_identity,
+                    "target_identity": target_identity,
+                    "emitter_identity": controller_identity,
+                    "controller_identity": controller_identity,
                     "controller_result": controller_result, "applicable": False,
                     **dict(evidence),
                 }
@@ -341,13 +358,19 @@ def build_blackbox_range_v2_adapter(
                         sort_keys=True, separators=(",", ":"), ensure_ascii=False,
                         allow_nan=False, default=str,
                     ).encode("utf-8")).hexdigest()[:24],
-                    "provenance_namespace": "ADAPTER_EXECUTION_CHECK",
-                    "source_function": "build_blackbox_range_v2_adapter",
-                    "source_version": ADAPTER_VERSION,
-                    "trace_contract_version": "RANGE-ADAPTER-PREDICATE-TRACE-v1",
+                    "provenance_namespace": target_identity["provenance_namespace"],
+                    "source_function": target_identity["source_function"],
+                    "source_version": (
+                        target_entry["source_version"]
+                        if target_entry is not None else ADAPTER_VERSION
+                    ),
+                    "trace_contract_version": (
+                        target_entry["trace_contract_version"]
+                        if target_entry is not None else "RANGE-ADAPTER-PREDICATE-TRACE-v1"
+                    ),
                     "evaluated_at": observed_epoch,
-                    "check_id": target_check_id,
-                    "check_version": "v1",
+                    "check_id": target_identity["check_id"],
+                    "check_version": target_identity["check_version"],
                     "input_evidence_sha256": hashlib.sha256(json.dumps(
                         evidence_row, sort_keys=True, separators=(",", ":"),
                         ensure_ascii=False, allow_nan=False, default=str,
@@ -370,6 +393,18 @@ def build_blackbox_range_v2_adapter(
             warmup_ready = i + 1 >= 220 and n1 >= 220 and n4 >= 220
             if not trace_check("CAUSAL_MULTITIMEFRAME_WARMUP", warmup_ready,
                 "INSUFFICIENT_CAUSAL_WARMUP", {"15m_count": i + 1, "1h_count": n1, "4h_count": n4}):
+                if control_flow_trace is not None:
+                    from research.sde_replay_gate_manifests_v1 import RANGE_V2_GATE_MANIFEST
+                    warmup_evidence = {
+                        "15m_count": i + 1, "1h_count": n1, "4h_count": n4,
+                    }
+                    for target_entry in RANGE_V2_GATE_MANIFEST["entries"]:
+                        if target_entry["check_id"] == "CAUSAL_MULTITIMEFRAME_WARMUP":
+                            continue
+                        trace_applicability(
+                            target_entry["check_id"], "CAUSAL_MULTITIMEFRAME_WARMUP",
+                            "FAIL", warmup_evidence, target_entry=target_entry,
+                        )
                 events.append({**occurrence,
                     "event_type": "NO_TRADE", "event_time": observed_epoch,
                     "reason_code": "INSUFFICIENT_CAUSAL_WARMUP",
