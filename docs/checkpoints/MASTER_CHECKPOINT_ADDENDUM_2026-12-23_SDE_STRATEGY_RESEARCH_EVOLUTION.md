@@ -579,3 +579,14 @@ Exact-head CI: Full Repository Regression #3698 — **2,465 passed, 1 skipped, 1
 **Still not complete:** signal-level compression/Range loop and short-circuit branch controllers; candidate geometry and post-candidate/overlap/risk branch controllers; complete Range/Wave02 manifest certification by the existing Reconciler; real adapter → existing Reconciler → Journal v2 Validator in-memory proof. No replay or dataset read. Continue with signal-level branch matrix, then candidate/adapter gates, then full manifest/reconciler proof.
 
 PR #750 remains Draft/Open/Unmerged. Shared Writer, Scorecard and Semantic Admission OFF. No merge/deploy/runtime activation/production append/2025 access/Paper or Live/orders/capital changes. Mother, Confirmation, News and Risk remain untouched.
+
+
+## Master checkpoint — Wave02 compression/Range signal branch evidence — 2026-12-25
+
+PR #750 latest branch ref: `945cd254d872059880ececf1edaa5276ad65c205`. Last CI-verified code/test head: `7e1586e9f13f429ffe3dedc6e1c3a14ae39de558` (all four workflows green; full suite **2,465 passed, 1 skipped, 113 subtests**). Latest branch-label normalization commits are not yet CI-verified.
+
+Completed in this slice: source branch witnesses and manifest/test bindings for Wave02 compression and Range signal regime/warmup, compression reference-loop completion, Range value-area cross-scan completion, short re-entry/POC and long re-entry path selection. Existing per-occurrence source-order stream is reused; no duplicate Reconciler or Journal Writer.
+
+**Still not complete:** source-grounded Applicability for all short-circuit exits; candidate geometry and adapter overlap/risk branches; Range engine/diagnostic/adapter full branch coverage; full Range/Wave02 manifest validation by the existing Reconciler; and real in-memory adapter → Reconciler → Journal v2 Validator proof. No replay/data read. Continue in that order.
+
+Hard locks remain: Writer OFF, Scorecard OFF, Semantic Admission OFF, no merge/deploy/runtime activation/production append/2025 access/Paper or Live/orders/capital changes. Mother, Confirmation, News and Risk untouched.
