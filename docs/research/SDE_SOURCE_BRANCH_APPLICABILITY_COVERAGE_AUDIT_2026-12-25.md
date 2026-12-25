@@ -275,3 +275,37 @@ This closes the adapter hypothesis-family/regime-availability branch slice only.
 Next: finish the signal-level compression/Range branch matrix, then candidate geometry/adapter gates; after that validate complete manifests and run real in-memory adapter → existing Reconciler → Journal v2 Validator. No replay or dataset read was performed in this slice.
 
 PR #750 remains Draft/Open/Unmerged. Writer, Scorecard and Semantic Admission remain OFF. No merge, deployment, runtime/worker activation, production Journal append, 2025 access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk remain untouched.
+
+
+## Wave02 compression and Range signal branch witnesses — CI verified before branch-label normalization — 2026-12-25
+
+**Latest PR #750 code/test HEAD:** `945cd254d872059880ececf1edaa5276ad65c205`.
+
+**Last CI-verified code/test HEAD:** `7e1586e9f13f429ffe3dedc6e1c3a14ae39de558`. The latest three commits only normalized the Range long-path branch label consistently in source, manifest and test; that exact final ref has not yet received a new CI run.
+
+### Implemented in this slice
+
+- Added one shared source-level branch-event helper; it preserves the existing decision-scoped `SourceEventOrderList` and does not change signal/candidate calculations.
+- Compression path now emits source branch witnesses for regime match, warmup-to-reference-loop entry, reference-loop completion, compression-range pass, and Bull/Bear hypothesis selection. The manifest now includes explicit singleton controllers for loop completion and Bull/Bear routing, while reference windows remain `MANY` with descending source indexes.
+- Range signal path now emits branch witnesses for regime match, warmup, value-area availability, cross-scan entry/completion, short re-entry/POC target and long re-entry selection. The cross scan remains `MANY` with its exact ascending indexes. The long-path branch ID is consistently `LONG_REENTRY_PATH_SELECTED`.
+- Updated manifest entries and focused tests to bind these checks to the actual source functions and to keep loop-boundary assertions separate from branch events.
+
+### CI evidence
+
+On the last CI-verified head `7e1586e9f13f429ffe3dedc6e1c3a14ae39de558`, all four workflows succeeded:
+- Full Repository Regression #3708 — **2,465 passed, 1 skipped, 113 subtests passed**.
+- Universal Indicator Engine V1 #676 — success.
+- Dashboard Single Path #3961 — success.
+- Browser Render Smoke #4093 — success.
+
+### Still blocked / next work
+
+- This is signal-level branch instrumentation, **not** complete Applicability certification. Early short-circuit paths still need explicit, source-grounded applicability evidence for every downstream conditional entry.
+- Candidate builder geometry, next-open/direction/risk branch coverage and adapter overlap/next-open-risk branches remain incomplete.
+- Range engine/diagnostic/adapter branch and applicability coverage remains incomplete, including the diagnostic-complete → regime-classification transition.
+- The full Range and Wave02 manifests have not yet passed `reconcile_source_events` manifest validation as complete source inventories.
+- No real adapter output has yet passed the existing Reconciler → Journal v2 Validator in memory. No replay or dataset read was performed.
+
+Next order: finish source-grounded Applicability across early exits; complete candidate and adapter gates; complete Range engine/diagnostic/adapter branches; validate both manifests with the existing Reconciler; then run real Range and Wave02 adapter outputs through Reconciler → Journal v2 Validator with hostile evidence and trace-on/off parity.
+
+PR #750 remains Draft/Open/Unmerged. Writer, Scorecard and Semantic Admission remain OFF. No merge, deployment, runtime/worker activation, production Journal append, 2025 access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk remain untouched.
