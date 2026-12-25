@@ -435,10 +435,14 @@ def test_range_adapter_trace_is_opt_in_and_binds_real_engine_trace_to_occurrence
     assert all("predicate_trace" not in event for event in plain_events)
     assert [{k: v for k, v in event.items() if k not in {"predicate_trace", "control_flow_trace"}} for event in traced_events] == plain_events
     traced_decisions = [event for event in traced_events if "predicate_trace" in event]
+    assert traced_decisions
     assert "control_flow_trace" in traced_decisions[0]
     assert [row["branch_id"] for row in traced_decisions[0]["control_flow_trace"]] == ["UNAMBIGUOUS_SWEEP_RECLAIM_PASSED"]
     assert traced_decisions[0]["control_flow_trace"][0]["selected"] is False
-    assert traced_decisions
+    assert traced_decisions[0]["control_flow_trace"][0]["event_type"] == "BRANCH_DECIDED"
+    assert traced_decisions[0]["control_flow_trace"][0]["controller_identity"]["check_id"] == "UNAMBIGUOUS_SWEEP_RECLAIM"
+    assert traced_decisions[0]["control_flow_trace"][0]["controller_result"] == "FAIL"
+    assert len(traced_decisions[0]["control_flow_trace"][0]["input_evidence_sha256"]) == 64
     from research.sde_replay_gate_manifests_v1 import RANGE_V2_GATE_MANIFEST, validate_predicate_trace
     trace = traced_decisions[0]["predicate_trace"]
     assert validate_predicate_trace(trace, manifest=RANGE_V2_GATE_MANIFEST)["valid"] is True

@@ -184,6 +184,8 @@ def test_range_engine_emits_symmetric_research_only_short_candidate(monkeypatch)
     assert result.direction == "SHORT"
     assert [row["branch_id"] for row in control] == ["UNAMBIGUOUS_SWEEP_RECLAIM_PASSED", "LONG_SETUP_SELECTED", "SHORT_SETUP_SELECTED"]
     assert [row["selected"] for row in control] == [True, False, True]
+    assert [row["controller_result"] for row in control] == ["PASS", "FAIL", "PASS"]
+    assert len({row["event_id"] for row in control}) == 3
     assert [row["check_id"] for row in trace if row["check_id"].endswith("_SETUP_SELECTED")] == ["LONG_SETUP_SELECTED", "SHORT_SETUP_SELECTED"]
     assert result.execution_enabled is False and result.orders_placed is False
 
@@ -262,6 +264,9 @@ def test_range_predicate_trace_is_observational_and_matches_candidate(monkeypatc
     assert [row["branch_id"] for row in control] == ["UNAMBIGUOUS_SWEEP_RECLAIM_PASSED", "LONG_SETUP_SELECTED", "SHORT_SETUP_SELECTED"]
     assert [row["selected"] for row in control] == [True, True, False]
     assert all(row["input_evidence_sha256"] for row in control)
+    assert [row["event_ordinal"] for row in control] == [0, 1, 2]
+    assert len({row["event_id"] for row in control}) == 3
+    assert all(row["event_type"] == "BRANCH_DECIDED" for row in control)
     assert trace
     assert [row["ordinal"] for row in trace] == list(range(len(trace)))
     assert all(row["schema"] == "hes_range_engine_predicate_trace_v1" for row in trace)
