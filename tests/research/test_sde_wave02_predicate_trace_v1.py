@@ -130,12 +130,17 @@ def test_candidate_builder_trace_is_observational_for_candidate_and_rejection():
     control = []
     traced = candidate_for("BULL-VOLATILITY-01", signal, 3, rows, 9, trace_out=trace, control_trace_out=control)
     assert traced == plain and traced[0] is not None
-    assert len(control) == 2
-    assert [row["event_type"] for row in control] == ["BRANCH_DECIDED", "BRANCH_DECIDED"]
-    assert [row["branch_id"] for row in control] == ["LONG_SIGNAL", "SHORT_SIGNAL"]
-    assert [row["controller_identity"]["check_id"] for row in control] == ["SIGNAL_DIRECTION_IS_LONG", "SIGNAL_DIRECTION_IS_SHORT"]
-    assert [row["controller_result"] for row in control] == ["PASS", "FAIL"]
-    assert [row["selected"] for row in control] == [True, False]
+    assert len(control) == 4
+    assert [row["event_type"] for row in control] == ["BRANCH_DECIDED"] * 4
+    assert [row["branch_id"] for row in control] == [
+        "NEXT_OPEN_WITHIN_SPLIT", "NEXT_OPEN_CONTIGUOUS", "LONG_SIGNAL", "SHORT_SIGNAL"
+    ]
+    assert [row["controller_identity"]["check_id"] for row in control] == [
+        "NEXT_OPEN_WITHIN_SPLIT", "NEXT_OPEN_CONTIGUOUS",
+        "SIGNAL_DIRECTION_IS_LONG", "SIGNAL_DIRECTION_IS_SHORT"
+    ]
+    assert [row["controller_result"] for row in control] == ["PASS", "PASS", "PASS", "FAIL"]
+    assert [row["selected"] for row in control] == [True, True, True, False]
     assert all(row["controller_identity"]["source_function"] == "candidate_for" for row in control)
     assert all(len(row["input_evidence_sha256"]) == 64 for row in control)
     direction_rows = [row for row in trace if row["check_id"].startswith("SIGNAL_DIRECTION_")]
@@ -148,11 +153,16 @@ def test_candidate_builder_trace_is_observational_for_candidate_and_rejection():
     short_traced = candidate_for("BEAR-VOLATILITY-01", short_signal, 3, rows, 9,
                                  trace_out=short_trace, control_trace_out=short_control)
     assert short_traced == short_plain and short_traced[0] is not None
-    assert len(short_control) == 2
-    assert [row["branch_id"] for row in short_control] == ["LONG_SIGNAL", "SHORT_SIGNAL"]
-    assert [row["controller_identity"]["check_id"] for row in short_control] == ["SIGNAL_DIRECTION_IS_LONG", "SIGNAL_DIRECTION_IS_SHORT"]
-    assert [row["controller_result"] for row in short_control] == ["FAIL", "PASS"]
-    assert [row["selected"] for row in short_control] == [False, True]
+    assert len(short_control) == 4
+    assert [row["branch_id"] for row in short_control] == [
+        "NEXT_OPEN_WITHIN_SPLIT", "NEXT_OPEN_CONTIGUOUS", "LONG_SIGNAL", "SHORT_SIGNAL"
+    ]
+    assert [row["controller_identity"]["check_id"] for row in short_control] == [
+        "NEXT_OPEN_WITHIN_SPLIT", "NEXT_OPEN_CONTIGUOUS",
+        "SIGNAL_DIRECTION_IS_LONG", "SIGNAL_DIRECTION_IS_SHORT"
+    ]
+    assert [row["controller_result"] for row in short_control] == ["PASS", "PASS", "FAIL", "PASS"]
+    assert [row["selected"] for row in short_control] == [True, True, False, True]
     short_direction_rows = [row for row in short_trace if row["check_id"].startswith("SIGNAL_DIRECTION_")]
     assert [row["result"] for row in short_direction_rows] == ["PASS", "FAIL", "PASS"]
     assert trace[-1]["check_id"] == "CANDIDATE_RECORD_CONSTRUCTED"
