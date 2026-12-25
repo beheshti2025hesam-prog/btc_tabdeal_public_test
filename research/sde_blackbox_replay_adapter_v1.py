@@ -118,8 +118,15 @@ def _trace_signal_family_applicability(control_trace, *, source_function: str,
         return
     controller = _adapter_controller_identity(controller_check_id)
     for entry in WAVE02_V2_GATE_MANIFEST["entries"]:
-        if (entry["source_function"] != source_function
-                or entry.get("applicability_controller") != controller):
+        controller_spec = entry.get("applicability_controller")
+        if entry["source_function"] != source_function or not isinstance(controller_spec, Mapping):
+            continue
+        declared_controller = {
+            key: controller_spec[key]
+            for key in ("provenance_namespace", "source_function", "check_id", "check_version")
+            if key in controller_spec
+        }
+        if declared_controller != controller:
             continue
         sde.trace_applicability_decision(
             control_trace, check_id=entry["check_id"],
