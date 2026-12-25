@@ -153,8 +153,17 @@ def _wave(check_id, function, namespace, order, *, cardinality="ONE", branch="AL
 _wave("REGIME_WINDOW_WARMUP", _WAVE_REGIME, _LOCAL, 10)
 _wave("REGIME_BULL_CLASSIFIER", _WAVE_REGIME, _LOCAL, 20, branch="WARMUP_PASSED")
 _wave("REGIME_BEAR_CLASSIFIER", _WAVE_REGIME, _LOCAL, 30, branch="BULL_CLASSIFIER_FAILED")
-_wave("REGIME_RANGE_CLASSIFIER", _WAVE_REGIME, _LOCAL, 40, branch="BULL_AND_BEAR_FAILED")
-_wave("REGIME_TRANSITION_FALLBACK", _WAVE_REGIME, _LOCAL, 50, branch="BULL_BEAR_RANGE_FAILED")
+_wave("REGIME_RANGE_CLASSIFIER", _WAVE_REGIME, _LOCAL, 40, branch="BULL_AND_BEAR_FAILED",
+      branch_controller={"mode":"ALL","controllers":[
+          {"identity":{"provenance_namespace":_LOCAL,"source_function":_WAVE_REGIME,"check_id":"REGIME_BULL_CLASSIFIER","check_version":"v1"},"result_to_selected":{"PASS":False,"FAIL":True}},
+          {"identity":{"provenance_namespace":_LOCAL,"source_function":_WAVE_REGIME,"check_id":"REGIME_BEAR_CLASSIFIER","check_version":"v1"},"result_to_selected":{"PASS":False,"FAIL":True}},
+      ]})
+_wave("REGIME_TRANSITION_FALLBACK", _WAVE_REGIME, _LOCAL, 50, branch="BULL_BEAR_RANGE_FAILED",
+      branch_controller={"mode":"ALL","controllers":[
+          {"identity":{"provenance_namespace":_LOCAL,"source_function":_WAVE_REGIME,"check_id":"REGIME_BULL_CLASSIFIER","check_version":"v1"},"result_to_selected":{"PASS":False,"FAIL":True}},
+          {"identity":{"provenance_namespace":_LOCAL,"source_function":_WAVE_REGIME,"check_id":"REGIME_BEAR_CLASSIFIER","check_version":"v1"},"result_to_selected":{"PASS":False,"FAIL":True}},
+          {"identity":{"provenance_namespace":_LOCAL,"source_function":_WAVE_REGIME,"check_id":"REGIME_RANGE_CLASSIFIER","check_version":"v1"},"result_to_selected":{"PASS":False,"FAIL":True}},
+      ]})
 
 # Adapter's per-hypothesis branch before signal evaluation.
 _wave("REGIME_LABEL_AVAILABLE", _WAVE_ADAPTER, _ADAPTER, 60, branch="REGIME_INSUFFICIENT")
