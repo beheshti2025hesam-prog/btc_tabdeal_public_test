@@ -590,3 +590,15 @@ Completed in this slice: source branch witnesses and manifest/test bindings for 
 **Still not complete:** source-grounded Applicability for all short-circuit exits; candidate geometry and adapter overlap/risk branches; Range engine/diagnostic/adapter full branch coverage; full Range/Wave02 manifest validation by the existing Reconciler; and real in-memory adapter → Reconciler → Journal v2 Validator proof. No replay/data read. Continue in that order.
 
 Hard locks remain: Writer OFF, Scorecard OFF, Semantic Admission OFF, no merge/deploy/runtime activation/production append/2025 access/Paper or Live/orders/capital changes. Mother, Confirmation, News and Risk untouched.
+
+
+
+## Master checkpoint — Range diagnostic geometry and completion branch witnesses — 2026-12-25
+
+PR #750 branch `research/sde-strategy-research-evolution-v1-20261223`; verified code/test HEAD `381344e087b882980cc4d7f7cd791ecb185949b2`. Exact-head CI: Full Repository Regression **2,469 passed, 1 skipped, 113 subtests**; Universal Indicator Engine, Dashboard Single Path and Browser Render Smoke all passed.
+
+Completed: Range diagnostic long/short setup predicates and branch witnesses with evidence digests; matching manifest controllers; Range adapter diagnostic-completion branch witness bound to `RANGE_DIAGNOSTIC_COMPLETE`; exact-head tests; existing Reconciler structural admission test for the full Range manifest.
+
+Not complete: per-occurrence source-event reconciliation across all Range early exits; Wave02 remaining candidate/adapter branch controllers and full manifest validation; genuine Range/Wave02 adapter → existing Reconciler → Journal v2 Validator in-memory proof. No replay or dataset read.
+
+Continue with source-grounded early-exit applicability and remaining Wave02 candidate/adapter branches, then Wave02 manifest validation, then real in-memory adapter-to-Journal validation. Writer, Scorecard and Semantic Admission remain OFF. PR stays Draft/Open/Unmerged; no merge/deploy/runtime activation/production append/2025 access/Paper or Live/orders/capital changes. Mother, Confirmation, News and Risk remain untouched.
