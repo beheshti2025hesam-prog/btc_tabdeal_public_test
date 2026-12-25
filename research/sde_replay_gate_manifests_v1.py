@@ -314,7 +314,8 @@ _wave("LONG_RISK_POSITIVE", _WAVE_CANDIDATE, _LOCAL, 190, branch="LONG_SIGNAL", 
 _wave("LONG_TARGET_ABOVE_ENTRY", _WAVE_CANDIDATE, _LOCAL, 200, branch="LONG_SIGNAL_AND_RISK_POSITIVE")
 _wave("SHORT_RISK_POSITIVE", _WAVE_CANDIDATE, _LOCAL, 190, branch="SHORT_SIGNAL", branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_CANDIDATE,"check_id":"SIGNAL_DIRECTION_IS_SHORT","check_version":"v1","result_to_selected":{"PASS":True,"FAIL":False}})
 _wave("SHORT_TARGET_BELOW_ENTRY", _WAVE_CANDIDATE, _LOCAL, 200, branch="SHORT_SIGNAL_AND_RISK_POSITIVE")
-_wave("CANDIDATE_RECORD_CONSTRUCTED", _WAVE_CANDIDATE, _LOCAL, 210, branch="GEOMETRY_PASSED")
+_wave("CANDIDATE_GEOMETRY_PASSED", _WAVE_CANDIDATE, _LOCAL, 205, branch="NEXT_OPEN_CONTIGUOUS", branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_CANDIDATE,"check_id":"NEXT_OPEN_CONTIGUOUS","check_version":"v1","result_to_selected":{"PASS":True,"FAIL":False}})
+_wave("CANDIDATE_RECORD_CONSTRUCTED", _WAVE_CANDIDATE, _LOCAL, 210, branch="GEOMETRY_PASSED", branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_CANDIDATE,"check_id":"CANDIDATE_GEOMETRY_PASSED","check_version":"v1","result_to_selected":{"PASS":True,"FAIL":False}})
 _wave("ADAPTER_OVERLAP_LOCK_CLEAR", _WAVE_ADAPTER, _ADAPTER, 220, branch="CANDIDATE_CONSTRUCTED")
 _wave("ADAPTER_NEXT_OPEN_RISK_POSITIVE", _WAVE_ADAPTER, _ADAPTER, 230, branch="OVERLAP_LOCK_CLEAR")
 
