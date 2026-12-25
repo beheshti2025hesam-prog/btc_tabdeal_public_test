@@ -168,3 +168,39 @@ This closes only the causal-regime cascade evidence inside the labeler. It does 
 Next implementation order: (1) Range lower/upper touch-count applicability and Net-RR availability through the existing shared source-order sinks; (2) Wave02 adapter-level trace threading and remaining branch controllers; (3) full manifest validation, hostile cases, trace-on/off parity; (4) real in-memory adapter → existing Reconciler → Journal v2 Validator.
 
 All safety locks remain: Writer, Scorecard and Semantic Admission OFF; PR #750 Draft/Open/Unmerged; no merge, deployment, runtime activation, production Journal append, 2025 access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk remain untouched.
+
+
+
+## Range diagnostic applicability evidence — exact-head CI passed — 2026-12-25
+
+**Verified code/test HEAD:** `c5dc7a2b4ec43b1ca229ccf17d04c7462efc4a08` on PR #750.
+
+### Implemented
+
+- Range diagnostic source version advanced to `hes-range-multi-failure-diagnostics-v1.1.0`; Range gate manifest advanced to `RANGE-GATE-MANIFEST-v2`.
+- Lower and upper boundary touch counts now emit explicit source controller predicates using the canonical `MIN_TOUCHES_PER_SIDE` threshold.
+- When a side does not meet its touch-count threshold, the diagnostic emits an `APPLICABILITY_DECIDED(applicable=false)` event for that side's separation check, bound to the exact controller identity and FAIL result. It does not emit a fake executed predicate or infer separation failure from a missing span.
+- When the touch count is sufficient, the corresponding separation predicate is emitted normally.
+- Net-RR availability is now an explicit predicate. If `net_rr_estimate` is absent, cost-adjusted research geometry is marked not applicable through a source applicability event; when present, the actual cost-adjusted geometry predicate is evaluated.
+- The existing Range replay adapter passes its existing shared `SourceEventOrderList` control sink into the diagnostic. Applicability events therefore receive source ordinals at emission time and are preserved by the existing `normalize_source_trace_events`; no new ordering system, normalizer or Reconciler was added.
+- Trace-on/trace-off diagnostic output parity is retained. Tests cover unavailable Net-RR, touch-count non-applicability, source ordering, adapter preservation and updated manifest inventory.
+
+### Exact-head CI
+
+All four workflows passed on the exact code/test HEAD above:
+- Gate.io Dashboard Full Repository Regression #3684 — run `51761866944`: **2,464 passed, 1 skipped, 113 subtests passed**.
+- Universal Indicator Engine V1 #653 — run `51761866914`: success.
+- Native OHLCV Dashboard Single Path #3937 — run `51761866917`: success.
+- Native OHLCV Browser Render Smoke #4069 — run `51761866913`: success.
+
+### Remaining work — still not reconciler-certified
+
+This closes the per-side Range touch-count and Net-RR applicability slice only. It does **not** certify either complete manifest or the end-to-end source-to-Journal path:
+- Other Range conditional entries still need exact source-grounded branch controllers, including LONG/SHORT diagnostic geometry and the diagnostic-complete gate that controls regime classification.
+- Wave02 adapter/hypothesis/signal branches still need complete source-emitted branch witnesses; the adapter main path must thread trace sinks into the regime labeler and preserve per-occurrence ordering/envelope.
+- Both complete manifests must pass the existing Reconciler's manifest validator.
+- Real trace-enabled Range and Wave02 adapter output must be reconciled in memory through the existing Reconciler and Journal v2 Validator, with hostile evidence and trace-on/off parity tests.
+
+Next: finish remaining Range branch controllers, then Wave02 adapter trace threading and the remaining source-grounded controller matrix; only after that run full manifest validation and real in-memory adapter → existing Reconciler → Journal v2 Validator. No parallel reconciler or writer.
+
+No historical replay or dataset read was performed. No strategy decision, Mother, Confirmation, News, Risk, production Journal, or runtime behavior changed. PR #750 remains Draft/Open/Unmerged; Shared Writer, Scorecard and Semantic Admission remain OFF. No merge, deployment, runtime/worker activation, production append, 2025 access, Paper/Live activation, orders or capital mutation.
