@@ -114,6 +114,11 @@ def test_sde_adapter_emits_full_no_trade_funnel_inside_split():
             overlap_branch = adapter_branches["OVERLAP_LOCK_CLEAR"]
             assert overlap_branch["controller_witnesses"][0]["identity"]["check_id"] == "ADAPTER_OVERLAP_LOCK_CLEAR"
             assert overlap_branch["selected"] is (by_check["ADAPTER_OVERLAP_LOCK_CLEAR"]["result"] == "PASS")
+        if any(row.get("event_type") == "APPLICABILITY_DECIDED" and row.get("check_id") == "ADAPTER_NEXT_OPEN_RISK_POSITIVE" for row in control):
+            applicability = next(row for row in control if row.get("event_type") == "APPLICABILITY_DECIDED" and row.get("check_id") == "ADAPTER_NEXT_OPEN_RISK_POSITIVE")
+            assert "ADAPTER_NEXT_OPEN_RISK_POSITIVE" not in by_check
+            assert applicability["controller_identity"]["check_id"] == "CANDIDATE_CONSTRUCTION_ATTEMPTED"
+            assert applicability["controller_result"] == "FAIL"
         if "ADAPTER_NEXT_OPEN_RISK_POSITIVE" in by_check:
             risk_branch = adapter_branches["NEXT_OPEN_RISK_POSITIVE"]
             assert risk_branch["controller_witnesses"][0]["identity"]["check_id"] == "ADAPTER_NEXT_OPEN_RISK_POSITIVE"
