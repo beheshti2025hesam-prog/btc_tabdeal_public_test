@@ -82,6 +82,8 @@ def _seal(records):
     last = records[-1]
     last["sequence_no"] = len(records) - 1
     last["record_id"] = f"record-{len(records)-1}"
+    # The terminal record must remain monotonic after MANY fixtures insert rows.
+    last["recorded_at_ms"] = 1_800_000_000_000 + (len(records) - 1) * 1000
     last["payload"]["integrity_root_sha256"] = previous
     last["integrity"] = {
         "canonical_payload_sha256": canonical_sha256(last["payload"]),
