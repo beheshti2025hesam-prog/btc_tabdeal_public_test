@@ -798,17 +798,21 @@ def test_range_real_candidate_full_manifest_reconciles_to_journal_v2(monkeypatch
     # A second real engine candidate inside the first candidate's unresolved
     # position must be rejected by the overlap lock and still reconcile every
     # manifest gate through Journal v2.
-    overlap_rows15 = [*rows15, {
-        **rows15[-1], "open_time": observed + 900,
-        "open": entry + 0.1, "high": entry + 1.0,
-        "low": entry - 1.0, "close": entry + 0.2,
-    }]
+    overlap_rows15 = [
+        *rows15[:240],
+        {**rows15[239], "open_time": observed},
+        {
+            **rows15[239], "open_time": observed + 900,
+            "open": entry + 0.1, "high": entry + 1.0,
+            "low": entry - 1.0, "close": entry + 0.2,
+        },
+    ]
     overlap_callback = build_blackbox_range_v2_adapter(
         bars_1h_rows=rows1h, bars_4h_rows=rows4h,
         bars_15m_context_rows=overlap_rows15, trace_enabled=True,
     )
     overlap_events = overlap_callback(
-        [selected, rows15[240]], hypothesis, split,
+        [selected, overlap_rows15[240]], hypothesis, split,
     )
     overlap_occurrence = next(
         (row for row in overlap_events if row.get("event_type") == "REJECTED"
