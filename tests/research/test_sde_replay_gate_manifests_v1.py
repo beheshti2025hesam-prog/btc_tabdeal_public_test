@@ -203,8 +203,15 @@ def test_not_evaluated_trace_requires_explicit_branch_nonentry_reason():
 def test_wave02_many_entries_freeze_source_loop_identity_and_index_order():
     by_id = {entry["check_id"]: entry for entry in WAVE02_V2_GATE_MANIFEST["entries"]}
     assert by_id["REFERENCE_WINDOW_COMPLETE"]["loop_id"] == "COMPRESSION_REFERENCE_WINDOWS"
-    assert by_id["LONG_RISK_POSITIVE"]["branch_controller"]["check_id"] == "SIGNAL_DIRECTION_IS_LONG"
-    assert by_id["SHORT_RISK_POSITIVE"]["branch_controller"]["check_id"] == "SIGNAL_DIRECTION_IS_SHORT"
+    def controller_ids(check_id):
+        return [
+            item["identity"]["check_id"]
+            for item in by_id[check_id]["branch_controller"]["controllers"]
+        ]
+    assert controller_ids("LONG_RISK_POSITIVE") == ["SIGNAL_DIRECTION_IS_LONG", "NEXT_OPEN_CONTIGUOUS"]
+    assert controller_ids("SHORT_RISK_POSITIVE") == ["SIGNAL_DIRECTION_IS_SHORT", "NEXT_OPEN_CONTIGUOUS"]
+    assert by_id["SIGNAL_DIRECTION_IS_LONG"]["branch_id"] == "ALWAYS"
+    assert by_id["SIGNAL_DIRECTION_IS_SHORT"]["branch_id"] == "ALWAYS"
     def controller_ids(check_id):
         return [
             item["identity"]["check_id"]
@@ -222,8 +229,6 @@ def test_wave02_many_entries_freeze_source_loop_identity_and_index_order():
     assert controller_ids("SIGNAL_WARMUP") == [
         "HYPOTHESIS_IS_BULL_OR_BEAR", "REGIME_LABEL_AVAILABLE"
     ]
-    assert by_id["SIGNAL_DIRECTION_IS_LONG"]["branch_controller"]["check_id"] == "NEXT_OPEN_CONTIGUOUS"
-    assert by_id["SIGNAL_DIRECTION_IS_SHORT"]["branch_controller"]["check_id"] == "NEXT_OPEN_CONTIGUOUS"
     assert by_id["REFERENCE_WINDOW_COMPLETE"]["loop_index_order"] == "DESCENDING"
     for check_id in ("VALUE_AREA_UPPER_CROSS", "VALUE_AREA_LOWER_CROSS"):
         assert by_id[check_id]["loop_id"] == "VALUE_AREA_CROSS_SCAN"
@@ -259,7 +264,7 @@ def test_range_manifest_binds_diagnostic_completion_to_its_adapter_controller():
 
 def test_wave02_adapter_manifest_binds_candidate_overlap_and_next_open_branches():
     entries = {row["check_id"]: row for row in WAVE02_V2_GATE_MANIFEST["entries"]}
-    assert WAVE02_V2_GATE_MANIFEST["manifest_version"] == "SDE-WAVE02-GATE-MANIFEST-v9"
+    assert WAVE02_V2_GATE_MANIFEST["manifest_version"] == "SDE-WAVE02-GATE-MANIFEST-v10"
     assert entries["ADAPTER_OVERLAP_LOCK_CLEAR"]["branch_id"] == "CANDIDATE_CONSTRUCTED"
     assert entries["ADAPTER_OVERLAP_LOCK_CLEAR"]["branch_controller"] == {
         "provenance_namespace": "ADAPTER_EXECUTION_CHECK",
