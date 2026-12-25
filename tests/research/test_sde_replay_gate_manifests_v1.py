@@ -202,10 +202,23 @@ def test_wave02_many_entries_freeze_source_loop_identity_and_index_order():
     assert by_id["REFERENCE_WINDOW_COMPLETE"]["loop_id"] == "COMPRESSION_REFERENCE_WINDOWS"
     assert by_id["LONG_RISK_POSITIVE"]["branch_controller"]["check_id"] == "SIGNAL_DIRECTION_IS_LONG"
     assert by_id["SHORT_RISK_POSITIVE"]["branch_controller"]["check_id"] == "SIGNAL_DIRECTION_IS_SHORT"
-    assert by_id["RANGE_REGIME_MATCH"]["branch_controller"]["check_id"] == "HYPOTHESIS_IS_RANGE"
-    assert by_id["RANGE_SIGNAL_WARMUP"]["branch_controller"]["check_id"] == "HYPOTHESIS_IS_RANGE"
-    assert by_id["EXPECTED_REGIME_MATCH"]["branch_controller"]["check_id"] == "HYPOTHESIS_IS_BULL_OR_BEAR"
-    assert by_id["SIGNAL_WARMUP"]["branch_controller"]["check_id"] == "HYPOTHESIS_IS_BULL_OR_BEAR"
+    def controller_ids(check_id):
+        return [
+            item["identity"]["check_id"]
+            for item in by_id[check_id]["branch_controller"]["controllers"]
+        ]
+    assert controller_ids("RANGE_REGIME_MATCH") == [
+        "HYPOTHESIS_IS_RANGE", "REGIME_LABEL_AVAILABLE"
+    ]
+    assert controller_ids("RANGE_SIGNAL_WARMUP") == [
+        "HYPOTHESIS_IS_RANGE", "REGIME_LABEL_AVAILABLE"
+    ]
+    assert controller_ids("EXPECTED_REGIME_MATCH") == [
+        "HYPOTHESIS_IS_BULL_OR_BEAR", "REGIME_LABEL_AVAILABLE"
+    ]
+    assert controller_ids("SIGNAL_WARMUP") == [
+        "HYPOTHESIS_IS_BULL_OR_BEAR", "REGIME_LABEL_AVAILABLE"
+    ]
     assert by_id["SIGNAL_DIRECTION_IS_LONG"]["branch_controller"]["check_id"] == "NEXT_OPEN_CONTIGUOUS"
     assert by_id["SIGNAL_DIRECTION_IS_SHORT"]["branch_controller"]["check_id"] == "NEXT_OPEN_CONTIGUOUS"
     assert by_id["REFERENCE_WINDOW_COMPLETE"]["loop_index_order"] == "DESCENDING"
