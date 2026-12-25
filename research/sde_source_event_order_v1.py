@@ -98,10 +98,28 @@ def normalize_source_trace_events(
             event = {
                 "event_type": kind,
                 "branch_id": row.get("branch_id"),
-                "controller_identity": dict(row.get("controller_identity") or {}),
-                "controller_result": row.get("controller_result"),
                 "selected": row.get("selected"),
             }
+            if "controller_witnesses" in row:
+                witnesses = row.get("controller_witnesses")
+                if not isinstance(witnesses, list) or not witnesses:
+                    raise ValueError("SOURCE_EVENT_BRANCH_WITNESSES_INVALID")
+                normalized_witnesses = []
+                for witness in witnesses:
+                    if not isinstance(witness, Mapping) or set(witness) != {"identity", "result"}:
+                        raise ValueError("SOURCE_EVENT_BRANCH_WITNESS_ROW_INVALID")
+                    identity = witness.get("identity")
+                    if (not isinstance(identity, Mapping) or set(identity) != {
+                        "provenance_namespace", "source_function", "check_id", "check_version"
+                    } or witness.get("result") not in {"PASS", "FAIL"}):
+                        raise ValueError("SOURCE_EVENT_BRANCH_WITNESS_INVALID")
+                    normalized_witnesses.append({"identity": dict(identity), "result": witness["result"]})
+                event["controller_witnesses"] = normalized_witnesses
+                if "controller_identity" in row or "controller_result" in row:
+                    raise ValueError("SOURCE_EVENT_BRANCH_WITNESS_SHAPE_CONFLICT")
+            else:
+                event["controller_identity"] = dict(row.get("controller_identity") or {})
+                event["controller_result"] = row.get("controller_result")
         elif kind == "LOOP_BOUNDARY":
             event = {
                 "event_type": kind,
