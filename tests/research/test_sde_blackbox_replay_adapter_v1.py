@@ -142,12 +142,22 @@ def _validate_reconciled_gate_rows_with_journal_v2(event, manifest, gate_rows, s
         "REJECTED": "REJECTED",
         "CANDIDATE": "CANDIDATE_EMITTED",
     }[event["event_type"]]
+    candidate_event_id = None
+    if event["event_type"] == "CANDIDATE":
+        candidate_event_id = event.get("candidate_event_id")
+        assert isinstance(candidate_event_id, str) and candidate_event_id
+        records.append(_journal_v2_row(
+            run_id, "CANDIDATE_OBSERVED", len(records), {
+                "occurrence_key": occurrence_key,
+                "source_event_time_s": event["event_time"],
+            }, event["event_time"], candidate_event_id=candidate_event_id,
+        ))
     records.append(_journal_v2_row(run_id, "OCCURRENCE_FINALIZED", len(records), {
         "occurrence_key": occurrence_key,
         "disposition": disposition,
         "decision_authority": "ADAPTER_REPLAY_SIMULATION",
         "mother_decision": "NOT_PRESENT",
-        "candidate_event_id": event.get("candidate_event_id"),
+        "candidate_event_id": candidate_event_id,
         "source_event_type": event["event_type"],
         "source_reason_code": event.get("reason_code") or "SOURCE_EVENT_NO_REASON",
         "source_event_time_s": event["event_time"],
