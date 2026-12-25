@@ -347,3 +347,17 @@ def test_wave02_regime_signal_candidate_share_one_occurrence_order_and_envelope(
         row["source_event_time_s"] for row in events
     )
     assert labels[t].decision_time == rows[t]["open_time"] + TF
+
+
+def test_wave02_next_open_continuity_branch_is_bound_to_exact_candidate_predicate():
+    entries = {row["check_id"]: row for row in WAVE02_V2_GATE_MANIFEST["entries"]}
+    assert WAVE02_V2_GATE_MANIFEST["manifest_version"] == "SDE-WAVE02-GATE-MANIFEST-v4"
+    entry = entries["NEXT_OPEN_CONTIGUOUS"]
+    assert entry["branch_id"] == "NEXT_OPEN_WITHIN_SPLIT"
+    assert entry["branch_controller"] == {
+        "provenance_namespace": "STRATEGY_LOCAL_CHECK",
+        "source_function": "candidate_for",
+        "check_id": "NEXT_OPEN_WITHIN_SPLIT",
+        "check_version": "v1",
+        "result_to_selected": {"PASS": True, "FAIL": False},
+    }
