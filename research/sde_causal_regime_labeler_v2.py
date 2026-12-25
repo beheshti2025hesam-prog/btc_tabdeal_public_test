@@ -11,25 +11,46 @@ TRACE_SCHEMA = "hes_sde_wave02_predicate_trace_v1"
 TRACE_VERSION = "SDE-WAVE02-PREDICATE-TRACE-v1"
 
 
-def _trace_branch_decision(trace_out, *, branch_id, controller_check_id, controller_result,
-                           selected, evaluated_at, evidence, decision_index):
+def _trace_branch_decision(trace_out, *, branch_id, controller_check_id=None, controller_result=None,
+                           controller_witnesses=None, selected, evaluated_at, evidence, decision_index):
     """Record an actual short-circuit branch decision without inferring skipped checks."""
     if trace_out is None:
         return bool(selected)
     if not isinstance(trace_out, list):
         raise TypeError("SDE_CONTROL_TRACE_SINK_MUST_BE_LIST")
-    if controller_result not in {"PASS", "FAIL"} or type(selected) is not bool:
+    if type(selected) is not bool:
         raise ValueError("SDE_BRANCH_DECISION_INVALID")
-    identity = {
-        "provenance_namespace": "STRATEGY_LOCAL_CHECK",
-        "source_function": "CausalRegimeLabelerV2.label",
-        "check_id": controller_check_id,
-        "check_version": "v1",
-    }
+    if controller_witnesses is None:
+        if controller_result not in {"PASS", "FAIL"} or not isinstance(controller_check_id, str) or not controller_check_id:
+            raise ValueError("SDE_BRANCH_DECISION_INVALID")
+        identity = {
+            "provenance_namespace": "STRATEGY_LOCAL_CHECK",
+            "source_function": "CausalRegimeLabelerV2.label",
+            "check_id": controller_check_id,
+            "check_version": "v1",
+        }
+        witness_rows = None
+    else:
+        if controller_check_id is not None or controller_result is not None or not isinstance(controller_witnesses, list) or not controller_witnesses:
+            raise ValueError("SDE_BRANCH_WITNESSES_INVALID")
+        witness_rows = []
+        for witness in controller_witnesses:
+            if not isinstance(witness, Mapping) or set(witness) != {"check_id", "result"} or not isinstance(witness.get("check_id"), str) or witness.get("result") not in {"PASS", "FAIL"}:
+                raise ValueError("SDE_BRANCH_WITNESS_ROW_INVALID")
+            witness_rows.append({
+                "identity": {
+                    "provenance_namespace": "STRATEGY_LOCAL_CHECK",
+                    "source_function": "CausalRegimeLabelerV2.label",
+                    "check_id": witness["check_id"],
+                    "check_version": "v1",
+                },
+                "result": witness["result"],
+            })
+        identity = None
     evidence_row = {
-        "branch_id": branch_id, "controller_identity": identity,
-        "controller_result": controller_result, "selected": selected,
-        "decision_index": int(decision_index), **dict(evidence),
+        "branch_id": branch_id,
+        **({"controller_identity": identity, "controller_result": controller_result} if witness_rows is None else {"controller_witnesses": witness_rows}),
+        "selected": selected, "decision_index": int(decision_index), **dict(evidence),
     }
     evidence_sha = hashlib.sha256(
         json.dumps(evidence_row, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
@@ -44,9 +65,9 @@ def _trace_branch_decision(trace_out, *, branch_id, controller_check_id, control
         "provenance_namespace": "STRATEGY_LOCAL_CHECK",
         **identity, "source_version": VERSION, "trace_contract_version": TRACE_VERSION,
         "evaluated_at": int(evaluated_at), "decision_index": int(decision_index),
-        "branch_id": branch_id, "controller_identity": identity,
-        "controller_result": controller_result, "selected": selected,
-        "input_evidence_sha256": evidence_sha,
+        "branch_id": branch_id,
+        **({"controller_identity": identity, "controller_result": controller_result} if witness_rows is None else {"controller_witnesses": witness_rows}),
+        "selected": selected, "input_evidence_sha256": evidence_sha,
     })
     return bool(selected)
 
@@ -231,6 +252,14 @@ class CausalRegimeLabelerV2:
                 bear_passed = _trace_predicate(trace_out, check_id="REGIME_BEAR_CLASSIFIER", passed=bear,
                     reason_code="REGIME_BEAR_NOT_MATCHED", evaluated_at=timestamp + self.interval_seconds,
                     evidence={"net_return":net_return,"efficiency_ratio":efficiency}, decision_index=index)
+                if not bear_passed:
+                    _trace_branch_decision(control_trace_out, branch_id="BULL_AND_BEAR_FAILED",
+                        controller_witnesses=[
+                            {"check_id":"REGIME_BULL_CLASSIFIER","result":"FAIL"},
+                            {"check_id":"REGIME_BEAR_CLASSIFIER","result":"FAIL"},
+                        ], selected=True, evaluated_at=timestamp + self.interval_seconds,
+                        evidence={"net_return":net_return,"efficiency_ratio":efficiency},
+                        decision_index=index)
                 _trace_branch_decision(control_trace_out, branch_id="BEAR_CLASSIFIER_FAILED",
                     controller_check_id="REGIME_BEAR_CLASSIFIER",
                     controller_result="PASS" if bear_passed else "FAIL", selected=not bear_passed,
@@ -243,6 +272,15 @@ class CausalRegimeLabelerV2:
                     range_passed = _trace_predicate(trace_out, check_id="REGIME_RANGE_CLASSIFIER", passed=range_match,
                         reason_code="REGIME_RANGE_NOT_MATCHED", evaluated_at=timestamp + self.interval_seconds,
                         evidence={"net_return":net_return,"efficiency_ratio":efficiency}, decision_index=index)
+                    if not range_passed:
+                        _trace_branch_decision(control_trace_out, branch_id="BULL_BEAR_RANGE_FAILED",
+                            controller_witnesses=[
+                                {"check_id":"REGIME_BULL_CLASSIFIER","result":"FAIL"},
+                                {"check_id":"REGIME_BEAR_CLASSIFIER","result":"FAIL"},
+                                {"check_id":"REGIME_RANGE_CLASSIFIER","result":"FAIL"},
+                            ], selected=True, evaluated_at=timestamp + self.interval_seconds,
+                            evidence={"net_return":net_return,"efficiency_ratio":efficiency},
+                            decision_index=index)
                     _trace_branch_decision(control_trace_out, branch_id="RANGE_CLASSIFIER_FAILED",
                         controller_check_id="REGIME_RANGE_CLASSIFIER",
                         controller_result="PASS" if range_passed else "FAIL", selected=not range_passed,
