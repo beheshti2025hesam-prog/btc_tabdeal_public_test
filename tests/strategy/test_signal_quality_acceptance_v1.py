@@ -4,6 +4,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 
 from forward.signal_quality_acceptance_v1 import (
+    _valid_setup_context,
     daily_signal_counts,
     evaluate_acceptance,
     load_contract,
@@ -623,3 +624,91 @@ def test_unprovenanced_family_paper_projection_is_excluded_from_precision_setup_
     assert result["status"] == "PASS", result
     assert result["precision_entry_ledger"]["invalid_15m_setup_records"] == 0
     assert result["resolved_closed_trade_count"] == 100
+
+def _make_short_setup_context(planned_entry, stop, target, *, planned_rr=None):
+    planned_float = float(planned_entry)
+    stop_float = float(stop)
+    target_float = float(target)
+    risk = abs(planned_float - stop_float)
+    if planned_rr is None:
+        planned_rr = abs(target_float - planned_float) / risk
+    base = {
+        "schema": "hes_strategy_entry_context_v1",
+        "setup_id": f"hes-setup-BTC_USDT-15m-{START}-SHORT",
+        "source": "strategy_policy_v2",
+        "market_data_source": "gateio_public_spot",
+        "symbol": "BTC_USDT",
+        "timeframe": "15m",
+        "direction": "SHORT",
+        "observed_at": START,
+        "valid_until": START + 900,
+        "planned_entry_price": planned_entry,
+        "entry_zone_low": planned_float,
+        "entry_zone_high": planned_float + risk * 0.25,
+        "entry_zone_policy": "FAVORABLE_SIDE_RISK_FRACTION_V1",
+        "entry_zone_fraction_of_risk": 0.25,
+        "stop_price": stop,
+        "target_price": target,
+        "planned_rr": planned_rr,
+        "risk_gate_state": "RISK_APPROVED",
+        "confirmation_state": "CONFIRMED_SHORT",
+        "market_regime": "DOWNTREND",
+        "policy_version": "test-policy-v1",
+        "gate_evidence_sha256": "a" * 64,
+        "setup_validated_15m": True,
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+    digest = hashlib.sha256(
+        json.dumps(base, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode()
+    ).hexdigest()
+    return {**base, "evidence_sha256": digest}
+
+
+def test_setup_context_accepts_real_float_derived_three_r_boundary():
+    context = _make_short_setup_context(
+        44971.2,
+        45292.89645,
+        44006.110649999995,
+        planned_rr=3.0000000000000155,
+    )
+    assert _valid_setup_context(
+        context,
+        setup_id=context["setup_id"],
+        digest=context["evidence_sha256"],
+        direction="SHORT",
+        market_regime="DOWNTREND",
+        timestamp=START + 240,
+        entry_price=45002.3,
+        stop_price=45292.89645,
+        target_price=44006.110649999995,
+    )
+
+
+def test_setup_context_still_rejects_materially_sub_three_r_native_floats():
+    context = _make_short_setup_context(44971.2, 45292.89645, 44006.1107)
+    assert not _valid_setup_context(
+        context,
+        setup_id=context["setup_id"],
+        digest=context["evidence_sha256"],
+        direction="SHORT",
+        market_regime="DOWNTREND",
+        timestamp=START + 240,
+    )
+
+
+def test_setup_context_keeps_string_geometry_strict_at_three_r_boundary():
+    context = _make_short_setup_context(
+        "44971.2",
+        "45292.89645",
+        "44006.110650000005",
+    )
+    assert not _valid_setup_context(
+        context,
+        setup_id=context["setup_id"],
+        digest=context["evidence_sha256"],
+        direction="SHORT",
+        market_regime="DOWNTREND",
+        timestamp=START + 240,
+    )
+
