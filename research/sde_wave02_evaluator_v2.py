@@ -129,7 +129,7 @@ def value_area(rows,t):
          "profile_low":lo,"profile_high":hi,"poc_bin":poc,"value_area_volume_fraction":included/total}
 def compression_signal(rows,t,regime,atr,expected_regime,trace_out=None,control_trace_out=None):
  if trace_out is not None and not isinstance(trace_out,list): raise TypeError("SDE_TRACE_SINK_MUST_BE_LIST")
- if control_trace_out is not None and trace_out is None: raise ValueError("SDE_CONTROL_TRACE_REQUIRES_PREDICATE_TRACE")
+ if control_trace_out is not None and not isinstance(control_trace_out,list): raise TypeError("SDE_CONTROL_TRACE_SINK_MUST_BE_LIST")
  if control_trace_out is not None and trace_out is None: raise ValueError("SDE_CONTROL_TRACE_REQUIRES_PREDICATE_TRACE")
  stamp=ts(rows[t])+TF
  def check(cid,passed,reason,evidence,ix=None):
@@ -218,6 +218,8 @@ def evaluate_hypothesis_candidate(hid, signal, t, rows, split_end, trace_out=Non
 
 def candidate_for(hid,signal,t,rows,split_end,trace_out=None,control_trace_out=None):
  if trace_out is not None and not isinstance(trace_out,list): raise TypeError("SDE_TRACE_SINK_MUST_BE_LIST")
+ if control_trace_out is not None and not isinstance(control_trace_out,list): raise TypeError("SDE_CONTROL_TRACE_SINK_MUST_BE_LIST")
+ if control_trace_out is not None and trace_out is None: raise ValueError("SDE_CONTROL_TRACE_REQUIRES_PREDICATE_TRACE")
  stamp=ts(rows[t])+TF
  def check(cid,passed,reason,evidence):
   return trace_predicate(trace_out,check_id=cid,passed=passed,reason_code=reason,source_function="candidate_for",evaluated_at=stamp,evidence=evidence)
