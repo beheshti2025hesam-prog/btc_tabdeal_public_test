@@ -227,6 +227,10 @@ def test_compression_loop_emits_exact_source_iteration_boundaries_without_behavi
     branches = {row["branch_id"]: row for row in control if row["event_type"] == "BRANCH_DECIDED"}
     assert branches["COMPRESSION_REGIME_MATCH"]["selected"] is True
     assert branches["COMPRESSION_REFERENCE_LOOP"]["selected"] is True
+    assert branches["REFERENCE_LOOP_COMPLETE"]["selected"] is True
+    assert branches["COMPRESSION_RANGE_PASSED"]["selected"] is True
+    assert branches["BULL_HYPOTHESIS"]["selected"] is True
+    assert branches["BEAR_HYPOTHESIS"]["selected"] is False
     assert all(row["input_evidence_sha256"] for row in control)
 
 
