@@ -231,10 +231,25 @@ _wave("REFERENCE_WINDOW_COMPLETE", _WAVE_SIGNAL_COMP, _LOCAL, 110, cardinality="
       branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_COMP,
           "check_id":"SIGNAL_WARMUP_AND_ATR","check_version":"v1",
           "result_to_selected":{"PASS":True,"FAIL":False}})
-_wave("COMPRESSION_RANGE_AT_OR_BELOW_Q20", _WAVE_SIGNAL_COMP, _LOCAL, 120, branch="REFERENCE_LOOP_COMPLETE")
-_wave("QUOTE_VOLUME_SPIKE", _WAVE_SIGNAL_COMP, _LOCAL, 130, branch="COMPRESSION_RANGE_PASSED")
-_wave("BULL_BREAKOUT", _WAVE_SIGNAL_COMP, _LOCAL, 140, branch="BULL_HYPOTHESIS")
-_wave("BEAR_BREAKDOWN", _WAVE_SIGNAL_COMP, _LOCAL, 140, branch="BEAR_HYPOTHESIS")
+_wave("REFERENCE_WINDOWS_COMPLETE", _WAVE_SIGNAL_COMP, _LOCAL, 115)
+_wave("COMPRESSION_RANGE_AT_OR_BELOW_Q20", _WAVE_SIGNAL_COMP, _LOCAL, 120, branch="REFERENCE_LOOP_COMPLETE",
+      branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_COMP,
+          "check_id":"REFERENCE_WINDOWS_COMPLETE","check_version":"v1",
+          "result_to_selected":{"PASS":True,"FAIL":False}})
+_wave("BULL_HYPOTHESIS_SELECTED", _WAVE_SIGNAL_COMP, _LOCAL, 125)
+_wave("BEAR_HYPOTHESIS_SELECTED", _WAVE_SIGNAL_COMP, _LOCAL, 126)
+_wave("QUOTE_VOLUME_SPIKE", _WAVE_SIGNAL_COMP, _LOCAL, 130, branch="COMPRESSION_RANGE_PASSED",
+      branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_COMP,
+          "check_id":"COMPRESSION_RANGE_AT_OR_BELOW_Q20","check_version":"v1",
+          "result_to_selected":{"PASS":True,"FAIL":False}})
+_wave("BULL_BREAKOUT", _WAVE_SIGNAL_COMP, _LOCAL, 140, branch="BULL_HYPOTHESIS",
+      branch_controller={"mode":"ALL","controllers":[
+          {"identity":{"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_COMP,"check_id":"BULL_HYPOTHESIS_SELECTED","check_version":"v1"},"result_to_selected":{"PASS":True,"FAIL":False}},
+          {"identity":{"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_COMP,"check_id":"QUOTE_VOLUME_SPIKE","check_version":"v1"},"result_to_selected":{"PASS":True,"FAIL":False}}]})
+_wave("BEAR_BREAKDOWN", _WAVE_SIGNAL_COMP, _LOCAL, 140, branch="BEAR_HYPOTHESIS",
+      branch_controller={"mode":"ALL","controllers":[
+          {"identity":{"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_COMP,"check_id":"BEAR_HYPOTHESIS_SELECTED","check_version":"v1"},"result_to_selected":{"PASS":True,"FAIL":False}},
+          {"identity":{"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_COMP,"check_id":"QUOTE_VOLUME_SPIKE","check_version":"v1"},"result_to_selected":{"PASS":True,"FAIL":False}}]})
 
 # Range volume-profile hypothesis predicates; cross checks are loop cardinality.
 _wave("EXPECTED_RANGE_REGIME", _WAVE_SIGNAL_RANGE, _LOCAL, 90, branch="RANGE_SIGNAL_PATH")
