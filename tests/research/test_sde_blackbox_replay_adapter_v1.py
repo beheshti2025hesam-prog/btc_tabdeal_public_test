@@ -18,12 +18,12 @@ from research.historical_replay_journal_validator_v2 import (
 )
 
 
-def _journal_v2_row(run_id, record_type, sequence_no, payload, event_time_s):
+def _journal_v2_row(run_id, record_type, sequence_no, payload, event_time_s, candidate_event_id=None):
     return {
         "journal_schema_version": JOURNAL_V2_SCHEMA_VERSION,
         "record_id": f"record-{sequence_no}",
         "run_id": run_id,
-        "candidate_event_id": None,
+        "candidate_event_id": candidate_event_id,
         "record_type": record_type,
         "event_time_ms": event_time_s * 1000,
         "recorded_at_ms": 1_800_000_000_000 + sequence_no * 1000,
