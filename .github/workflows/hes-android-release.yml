@@ -71,20 +71,20 @@ jobs:
         run: tauri android build --apk --ci --target aarch64
       - name: Prepare signing key
         env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           set -euo pipefail
-          for secret_name in ANDROID_KEYSTORE_BASE64 ANDROID_KEY_PASSWORD ANDROID_KEY_ALIAS; do
+          for secret_name in ANDROID_KEY_BASE64 ANDROID_KEY_PASSWORD ANDROID_KEY_ALIAS; do
             if [[ -z "${!secret_name}" ]]; then
               echo "::error::Required repository secret is missing or empty: ${secret_name}"
               exit 1
             fi
             echo "Validated presence of ${secret_name} (value not displayed)."
           done
-          if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/hes-android-release.p12"; then
-            echo "::error::ANDROID_KEYSTORE_BASE64 is not valid base64."
+          if ! printf '%s' "$ANDROID_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/hes-android-release.p12"; then
+            echo "::error::ANDROID_KEY_BASE64 is not valid base64."
             exit 1
           fi
           if [[ ! -s "$RUNNER_TEMP/hes-android-release.p12" ]]; then
