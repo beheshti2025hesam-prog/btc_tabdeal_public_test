@@ -558,3 +558,26 @@ PR #750 remains Draft/Open/Unmerged. Writer, Scorecard and Semantic Admission re
 **Important boundary:** these five new Diagnostic early-error cases currently prove source-observed trace prefixes and normalization only. They are **not** claimed as full-manifest Reconciler → Journal v2 Validator PASS cases. The frozen Range manifest presently has single-controller applicability declarations for selected gates; it does not yet encode every possible earlier Diagnostic failure as a valid controller for every later absent gate. Do not infer or fabricate downstream NOT_APPLICABLE rows. Next implementation must extend the existing manifest/Reconciler contract to express source-grounded alternative applicability controllers, then add real Diagnostic/Adapter occurrences that pass the complete unprojected Range manifest and existing Journal v2 Validator. Keep the existing Reconciler and Validator; do not introduce parallel implementations.
 
 PR #750 remains Draft/Open/Unmerged. Writer, Scorecard and Semantic Admission remain OFF. No merge, deployment, runtime/worker activation, production Journal append, 2025 dataset access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk Gate remain untouched.
+
+
+
+## Versioned alternative Applicability + Diagnostic early exits — implementation checkpoint — 2026-12-25
+
+**Code/test HEAD before this documentation update:** `a35ad5d562565c99377a6ae5ea63075464289a3f`.
+
+### What changed in the existing path
+
+- The existing Reconciler now supports a v2 `ANY` Applicability expression as a set of alternative, source-bound proof controllers. Exactly one declared controller must be witnessed for an `ANY` event; its real prior predicate result must match, map to `applicable=false`, and be chronologically earlier. `ALL` still requires every ordered controller witness. Degenerate constant mappings remain rejected. Legacy single-controller manifests remain readable.
+- Range Diagnostic now emits source-ordered `APPLICABILITY_DECIDED` evidence for every downstream Diagnostic gate skipped by each of its five real early exits: invalid candidate type, incomplete features/window, unclosed 15m window, invalid ATR, and feature/window mismatch. No downstream predicate is fabricated.
+- Range manifest is versioned to `RANGE-GATE-MANIFEST-v5`. Each later Diagnostic gate declares the alternative early-failure controllers that can explain its absence; existing local touch-count and net-RR applicability causes remain separate alternatives rather than being overwritten.
+- The Range adapter now emits source-backed applicability evidence for its downstream gates when Diagnostic is incomplete. Its downstream adapter manifest entries distinguish the Diagnostic-incomplete path from the completed-Diagnostic/no-engine-candidate path. The Diagnostic branch witness remains a separate branch proof.
+- Added tests for v2 alternative selection, hostile/multiple alternative witnesses, degenerate mappings, frozen manifest shape, and five injected Diagnostic early-error paths through the complete unprojected Range manifest, existing Reconciler, and in-memory Journal v2 Validator. `DATA_EXCLUDED` is represented as its existing Journal v2 disposition in the shared test fixture; the production validator contract is unchanged.
+
+### Evidence and verification boundary
+
+- The candidate-path full-manifest Range → Reconciler → Journal v2 test remains in the same test and manifest.
+- The five Diagnostic early-error variants are asserted to produce `DATA_EXCLUDED`, reconcile all manifest rows, and pass structural Journal v2 validation in memory. Trace evidence remains emitted through the existing shared source-order sinks.
+- The focused/full GitHub Actions results for this latest code head are **not yet available**: the GitHub connector reports no workflow runs and no combined statuses for the current head. No CI pass is claimed. The environment also does not provide a local checkout to execute pytest here. Run the exact-head full repository and Universal Indicator workflows plus the two dashboard workflows before treating this slice as verified.
+- This is structural provenance validation only; it is not strategy-performance evidence, trading approval, or permission to activate any writer or execution path.
+
+PR #750 remains Draft/Open/Unmerged. No parallel Reconciler, Journal writer, Scorecard or Semantic Admission was introduced or activated. No merge, deployment, runtime/worker activation, production Journal append, 2025 dataset access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk Gate remain untouched.
