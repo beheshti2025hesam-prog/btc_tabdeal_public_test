@@ -107,7 +107,8 @@ def test_wave02_manifest_covers_regime_signal_candidate_and_adapter_predicates()
         "LONG_REENTRY_PATH_SELECTED", "LONG_VALUE_AREA_REENTRY", "NEXT_OPEN_WITHIN_SPLIT",
         "NEXT_OPEN_CONTIGUOUS", "SIGNAL_DIRECTION_VALID", "SIGNAL_DIRECTION_IS_LONG", "SIGNAL_DIRECTION_IS_SHORT", "LONG_RISK_POSITIVE", "LONG_TARGET_ABOVE_ENTRY",
         "SHORT_RISK_POSITIVE", "SHORT_TARGET_BELOW_ENTRY",
-        "CANDIDATE_GEOMETRY_PASSED", "CANDIDATE_RECORD_CONSTRUCTED", "ADAPTER_OVERLAP_LOCK_CLEAR",
+        "CANDIDATE_GEOMETRY_PASSED", "CANDIDATE_RECORD_CONSTRUCTED",
+        "CANDIDATE_CONSTRUCTION_ATTEMPTED", "ADAPTER_OVERLAP_LOCK_CLEAR",
         "ADAPTER_NEXT_OPEN_RISK_POSITIVE",
     }
 
@@ -252,6 +253,26 @@ def test_range_manifest_binds_diagnostic_completion_to_its_adapter_controller():
         "provenance_namespace": "ADAPTER_EXECUTION_CHECK",
         "source_function": "build_blackbox_range_v2_adapter",
         "check_id": "RANGE_DIAGNOSTIC_COMPLETE",
+        "check_version": "v1",
+        "result_to_selected": {"PASS": True, "FAIL": False},
+    }
+
+def test_wave02_adapter_manifest_binds_candidate_overlap_and_next_open_branches():
+    entries = {row["check_id"]: row for row in WAVE02_V2_GATE_MANIFEST["entries"]}
+    assert WAVE02_V2_GATE_MANIFEST["manifest_version"] == "SDE-WAVE02-GATE-MANIFEST-v5"
+    assert entries["ADAPTER_OVERLAP_LOCK_CLEAR"]["branch_id"] == "CANDIDATE_CONSTRUCTED"
+    assert entries["ADAPTER_OVERLAP_LOCK_CLEAR"]["branch_controller"] == {
+        "provenance_namespace": "ADAPTER_EXECUTION_CHECK",
+        "source_function": "sde_wave02_adapter",
+        "check_id": "CANDIDATE_CONSTRUCTION_ATTEMPTED",
+        "check_version": "v1",
+        "result_to_selected": {"PASS": True, "FAIL": False},
+    }
+    assert entries["ADAPTER_NEXT_OPEN_RISK_POSITIVE"]["branch_id"] == "OVERLAP_LOCK_CLEAR"
+    assert entries["ADAPTER_NEXT_OPEN_RISK_POSITIVE"]["branch_controller"] == {
+        "provenance_namespace": "ADAPTER_EXECUTION_CHECK",
+        "source_function": "sde_wave02_adapter",
+        "check_id": "ADAPTER_OVERLAP_LOCK_CLEAR",
         "check_version": "v1",
         "result_to_selected": {"PASS": True, "FAIL": False},
     }
