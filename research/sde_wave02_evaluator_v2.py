@@ -255,6 +255,9 @@ def compression_signal(rows,t,regime,atr,expected_regime,trace_out=None,control_
  threshold=nearest_rank(refs,.20)
  compression_passed=check("COMPRESSION_RANGE_AT_OR_BELOW_Q20",not (cr>threshold),"COMPRESSION_NOT_LOW",{"compression_range":cr,"reference_q20":threshold})
  if not compression_passed:
+  trace_branch_decision(control_trace_out,branch_id="COMPRESSION_PASSED_FOR_HYPOTHESES",source_function="compression_signal",
+   controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"compression_signal","check_id":"COMPRESSION_RANGE_AT_OR_BELOW_Q20","check_version":"v1"},
+   controller_result="FAIL",selected=False,evaluated_at=stamp,decision_index=t)
   trace_branch_decision(control_trace_out,branch_id="COMPRESSION_RANGE_PASSED",source_function="compression_signal",
    controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"compression_signal","check_id":"COMPRESSION_RANGE_AT_OR_BELOW_Q20","check_version":"v1"},
    controller_result="FAIL",selected=False,evaluated_at=stamp,decision_index=t)
@@ -264,6 +267,9 @@ def compression_signal(rows,t,regime,atr,expected_regime,trace_out=None,control_
      "check_id":"COMPRESSION_RANGE_AT_OR_BELOW_Q20","check_version":"v1"},
     controller_result="FAIL",evaluated_at=stamp,decision_index=t)
   return None,"COMPRESSION_NOT_LOW"
+ trace_branch_decision(control_trace_out,branch_id="COMPRESSION_PASSED_FOR_HYPOTHESES",source_function="compression_signal",
+  controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"compression_signal","check_id":"COMPRESSION_RANGE_AT_OR_BELOW_Q20","check_version":"v1"},
+  controller_result="PASS",selected=True,evaluated_at=stamp,decision_index=t)
  bull_selected=regime=="BULL"; bear_selected=regime=="BEAR"
  check("BULL_HYPOTHESIS_SELECTED",bull_selected,"BULL_HYPOTHESIS_NOT_SELECTED",{"regime":regime})
  check("BEAR_HYPOTHESIS_SELECTED",bear_selected,"BEAR_HYPOTHESIS_NOT_SELECTED",{"regime":regime})
