@@ -389,3 +389,16 @@ Implemented in the existing Wave02 source path:
 CI pending/unavailable: no workflow runs or commit statuses have been returned for this exact head. The change is not accepted as regression-clean until exact-head CI passes.
 
 The pure source-event reconciler already exists on this PR. This slice is not yet reconciler-ready: source events still need globally ordered occurrence/candle/evaluation envelopes, and full manifest controller coverage plus actual Range direction evidence remain open. Do not create a second reconciler or pass local trace rows directly into the existing one. Writer, Scorecard and Semantic Admission remain OFF. PR #750 remains Draft/Open/Unmerged. All production and capital safety locks remain unchanged.
+
+
+## Exact-head CI — Wave02 candidate direction evidence — 2026-12-25
+
+Verified code/test HEAD: da01466039455c723d9cbb003df1dcc5b94ebbac.
+
+The first CI attempt found a test-only expectation omission for SIGNAL_DIRECTION_VALID; the test was corrected to assert the complete source predicate sequence and the SHORT path. The follow-up exact-head CI passed all four workflows:
+- Full Repository Regression: 2,451 passed, 1 skipped, 113 subtests passed.
+- Universal Indicator Engine V1: 27 focused tests passed, with full regression/browser acceptance successful.
+- Native OHLCV Dashboard Single Path: success.
+- Native OHLCV Browser Render Smoke: success.
+
+This verifies only the current Wave02 candidate direction source-local evidence and its tests. It does not certify reconciler integration. The existing reconciler remains canonical; its globally ordered occurrence/candle/evaluation envelope and source-event ordinal/time are still missing from these local traces. Full manifest controller coverage, Range direction/branch evidence, and real-output end-to-end reconciliation remain open. Writer, Scorecard and Semantic Admission remain OFF; PR #750 remains Draft/Open/Unmerged; no merge/deploy/runtime activation/production append/2025 access/Paper/Live/orders/capital changes.

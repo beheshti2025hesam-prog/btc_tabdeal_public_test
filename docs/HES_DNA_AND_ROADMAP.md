@@ -476,3 +476,10 @@ The existing Wave02 candidate builder now emits opt-in source-local LONG/SHORT d
 Latest code/test HEAD: 885207d2c9a0c2a3d178291adddcd36786f1912e. Exact-head CI is pending/unavailable (no Actions runs or commit statuses returned); do not claim green.
 
 The existing pure reconciler is already implemented; do not rebuild it. Remaining blockers are the globally ordered occurrence/candle/evaluation envelope, complete production manifest controller metadata, Range source direction/branch evidence, and real-output end-to-end reconciliation. Source-local trace rows must not be sent directly to the reconciler or Journal. Shared Writer, Scorecard and Semantic Admission stay OFF; PR #750 stays Draft/Open/Unmerged; no merge/deploy/runtime activation/production append/2025 access/Paper/Live/orders/capital changes.
+
+
+## SDE Wave02 candidate direction — exact-head CI passed — 2026-12-25
+
+Code/test HEAD da01466039455c723d9cbb003df1dcc5b94ebbac passed all four PR workflows: Full Repository Regression 2,451 passed / 1 skipped / 113 subtests; Universal Indicator Engine V1 27 focused tests plus full regression/browser acceptance; Dashboard Single Path success; Browser Render Smoke success. The initial CI attempt exposed a test-only expected-sequence omission for SIGNAL_DIRECTION_VALID; the corrected follow-up exact-head run is green.
+
+The existing Wave02 candidate builder now emits opt-in source-local LONG/SHORT direction predicates and a branch witness tied to the selected predicate; the existing adapter preserves the witness. This remains short of reconciler readiness: global occurrence/candle/evaluation envelope and source-event ordering are missing; full manifest controller coverage, Range direction/branch evidence, and real-output end-to-end reconciliation remain open. Reuse the existing pure reconciler; do not build another. Shared Writer, Scorecard and Semantic Admission remain OFF. PR #750 remains Draft/Open/Unmerged, with all merge/deploy/activation/production append/2025/Paper/Live/orders/capital safety locks unchanged.

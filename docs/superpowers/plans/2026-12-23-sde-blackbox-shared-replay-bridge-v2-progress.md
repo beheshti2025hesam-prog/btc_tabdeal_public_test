@@ -126,3 +126,16 @@ Latest evidence refresh on the separate canonical cost-evidence workstream (PR #
 - Verification pending: GitHub returned no workflow runs and no commit status checks for the exact latest code/test head 885207d2c9a0c2a3d178291adddcd36786f1912e. Do not treat this slice as CI-green.
 - This remains source-local evidence. The existing pure reconciler is already implemented, but these events still lack its required globally ordered occurrence/candle/evaluation envelope and interleaved source-event ordinals. Manifest controller metadata is partial and source-to-reconciler real-output fixtures remain open. Range source direction/branch evidence remains open. Do not feed these source-local traces directly to the reconciler or Journal.
 - PR #750 remains Draft/Open/Unmerged. No merge, deployment, runtime/worker activation, production Journal append, 2025 access, Paper/Live activation, orders, capital mutation, or Mother/Confirmation/Risk changes.
+
+
+## Exact-head verification — Wave02 candidate direction evidence — 2026-12-25
+
+Code/test HEAD: da01466039455c723d9cbb003df1dcc5b94ebbac.
+
+The first exact-head CI attempt exposed one test expectation omission: the newly added SIGNAL_DIRECTION_VALID predicate was present in the trace but not included in the expected predicate sequence. The implementation was retained; the assertion was corrected to include the validity predicate and its PASS result, and to verify the SHORT sequence as PASS/FAIL/PASS. The follow-up exact-head run passed all four required workflows:
+- Full Repository Regression: 2,451 passed, 1 skipped, 113 subtests passed.
+- Universal Indicator Engine V1: 27 focused tests passed; full regression and browser acceptance passed.
+- Native OHLCV Dashboard Single Path v1: passed.
+- Native OHLCV Browser Render Smoke v1: passed.
+
+This confirms the source-local Wave02 candidate direction predicates/witness and associated tests at this exact code/test head. It does not certify source-to-reconciler readiness: the global occurrence/candle/evaluation envelope and interleaved source-event ordinal/time are still missing; production manifest controller coverage is partial; Range source direction/branch evidence and real-output end-to-end reconciliation remain open. The existing reconciler is reused; no parallel reconciler is to be created. Shared Writer, Scorecard and Semantic Admission remain OFF. PR #750 stays Draft/Open/Unmerged; no merge/deployment/runtime activation/production append/2025 access/Paper/Live/orders/capital changes.
