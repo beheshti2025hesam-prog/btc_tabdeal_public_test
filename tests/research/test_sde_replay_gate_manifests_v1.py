@@ -242,3 +242,15 @@ def test_range_diagnostic_directional_geometry_has_source_bound_branch_controlle
         assert entry["branch_controller"]["source_function"] == "diagnose_range_candidate"
         assert entry["branch_controller"]["check_id"] == controller
         assert by_id[controller]["source_function"] == "diagnose_range_candidate"
+
+
+def test_range_manifest_binds_diagnostic_completion_to_its_adapter_controller():
+    by_id = {entry["check_id"]: entry for entry in RANGE_V2_GATE_MANIFEST["entries"]}
+    entry = by_id["RANGE_REGIME_CLASSIFICATION"]
+    assert entry["branch_controller"] == {
+        "provenance_namespace": "ADAPTER_EXECUTION_CHECK",
+        "source_function": "build_blackbox_range_v2_adapter",
+        "check_id": "RANGE_DIAGNOSTIC_COMPLETE",
+        "check_version": "v1",
+        "result_to_selected": {"PASS": True, "FAIL": False},
+    }
