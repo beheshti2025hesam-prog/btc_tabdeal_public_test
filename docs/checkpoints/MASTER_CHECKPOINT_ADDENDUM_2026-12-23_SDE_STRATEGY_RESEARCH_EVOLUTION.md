@@ -614,3 +614,24 @@ Completed: source branch witnesses after `NEXT_OPEN_WITHIN_SPLIT` and `NEXT_OPEN
 Still incomplete: Wave02 LONG/SHORT risk and target geometry short-circuit evidence, candidate-record construction and adapter overlap/next-open-risk branches; full Wave02 manifest admission to existing Reconciler; real Range/Wave02 adapter → Reconciler → Journal v2 Validator in-memory proof.
 
 Continue in that order. Writer, Scorecard and Semantic Admission remain OFF. PR stays Draft/Open/Unmerged; no merge/deploy/runtime activation/production append/2025 access/Paper or Live/orders/capital changes. Mother, Confirmation, News and Risk remain untouched.
+
+
+## 2026-12-25 continuation — Wave02 geometry and adapter branch evidence
+
+Verified code/test HEAD: `6eb80ea4e30c9db36c8cb552632d83c29f901911`.
+
+- Added an explicit source-bound candidate geometry result for every reached candidate geometry path, including false evidence before LONG/SHORT risk or target rejection returns.
+- Bound `CANDIDATE_RECORD_CONSTRUCTED` to the `GEOMETRY_PASSED` branch, controlled by the exact `CANDIDATE_GEOMETRY_PASSED` predicate.
+- Added adapter-level `CANDIDATE_CONSTRUCTION_ATTEMPTED`, `CANDIDATE_CONSTRUCTED`, `OVERLAP_LOCK_CLEAR`, and `NEXT_OPEN_RISK_POSITIVE` witnesses. Each branch is emitted immediately after its real controller predicate and before any early return.
+- Bumped the frozen Wave02 manifest to v5 and added regression tests for the new contract.
+- Exact-head CI passed: **2,471 passed, 1 skipped, 113 subtests passed** in both full repository regression and Universal Indicator Engine V1; both Native OHLCV workflows passed.
+- Trace instrumentation remains observational; tests preserve trace-on/off output parity. No Mother, Confirmation, News, or Risk Gate authority was changed.
+
+### Remaining required gates
+
+1. Complete Wave02 LONG/SHORT target/risk and candidate-record applicability coverage under hostile short-circuit scenarios.
+2. Complete adapter overlap and next-open-risk branch reconciliation for real per-occurrence outputs.
+3. Validate complete Range and Wave02 source-event streams with the existing Reconciler, then the existing Journal v2 Validator, in memory.
+4. Only after those pass, reconsider enabling Writer/Scorecard/Semantic Admission under the already-frozen controls.
+
+PR #750 remains Draft/Open/Unmerged. No merge, VPS deployment, runtime activation, production Journal append, 2025 dataset access, Paper/Live activation, orders, or capital mutation is permitted.
