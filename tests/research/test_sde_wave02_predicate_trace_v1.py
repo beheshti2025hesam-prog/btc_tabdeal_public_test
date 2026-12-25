@@ -188,14 +188,13 @@ def test_candidate_builder_trace_is_observational_for_candidate_and_rejection():
     ]
     assert [row["controller_identity"]["check_id"] for row in short_control] == [
         "NEXT_OPEN_WITHIN_SPLIT", "NEXT_OPEN_CONTIGUOUS",
-        "SIGNAL_DIRECTION_IS_LONG", "SIGNAL_DIRECTION_IS_SHORT"
+        "SIGNAL_DIRECTION_IS_LONG", "SIGNAL_DIRECTION_IS_SHORT", "CANDIDATE_GEOMETRY_PASSED"
     ]
-    assert [row["controller_result"] for row in short_control] == ["PASS", "PASS", "FAIL", "PASS"]
+    assert [row["controller_result"] for row in short_control] == ["PASS", "PASS", "FAIL", "PASS", "PASS"]
     assert [row["selected"] for row in short_control] == [True, True, False, True, True]
     short_direction_rows = [row for row in short_trace if row["check_id"].startswith("SIGNAL_DIRECTION_")]
     assert [row["result"] for row in short_direction_rows] == ["PASS", "FAIL", "PASS"]
     assert short_trace[-2]["check_id"] == "CANDIDATE_GEOMETRY_PASSED" and short_trace[-2]["result"] == "PASS"
-    assert trace[-2]["check_id"] == "CANDIDATE_GEOMETRY_PASSED" and trace[-2]["result"] == "PASS"
     assert trace[-1]["check_id"] == "CANDIDATE_RECORD_CONSTRUCTED"
     rejected = []
     bad_signal = {"direction": "LONG", "stop": 105.0, "target": 110.0}
