@@ -470,3 +470,40 @@ def test_real_adapter_manifests_keep_non_degenerate_applicability_contracts():
             else:
                 mappings = [controller["result_to_applicable"]]
             assert all(mapping["PASS"] is not mapping["FAIL"] for mapping in mappings)
+
+
+
+def test_versioned_multi_path_applicability_any_accepts_one_alternative_failed_controller():
+    manifest = _multi_applicability_manifest("ANY")
+    events = [
+        _predicate("SECOND_CONTROL", "second-control-predicate", 0, result="FAIL"),
+        _event(
+            "APPLICABILITY_DECIDED", "alternative-path-not-applicable", 1,
+            **_identity("TARGET"), applicable=False,
+            controller_witnesses=[
+                {"identity": _identity("SECOND_CONTROL"), "result": "FAIL"},
+            ],
+        ),
+    ]
+    result = reconcile_source_events(events, manifest=manifest, envelope=_envelope(manifest))
+    target = next(row for row in result["journal_gate_rows"] if row["check_id"] == "TARGET")
+    assert target["status"] == "NOT_APPLICABLE"
+    assert target["applicability_witness_ref"] == "alternative-path-not-applicable"
+
+
+def test_versioned_multi_path_applicability_any_rejects_multiple_alternative_witnesses():
+    manifest = _multi_applicability_manifest("ANY")
+    events = [
+        _predicate("CONTROL", "control-predicate", 0, result="FAIL"),
+        _predicate("SECOND_CONTROL", "second-control-predicate", 1, result="FAIL"),
+        _event(
+            "APPLICABILITY_DECIDED", "ambiguous-alternatives", 2,
+            **_identity("TARGET"), applicable=False,
+            controller_witnesses=[
+                {"identity": _identity("CONTROL"), "result": "FAIL"},
+                {"identity": _identity("SECOND_CONTROL"), "result": "FAIL"},
+            ],
+        ),
+    ]
+    with pytest.raises(ReplayGateReconciliationError, match="APPLICABILITY_WITNESSES_INVALID"):
+        reconcile_source_events(events, manifest=manifest, envelope=_envelope(manifest))
