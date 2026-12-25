@@ -396,7 +396,7 @@ def test_wave02_regime_signal_candidate_share_one_occurrence_order_and_envelope(
 
 def test_wave02_next_open_continuity_branch_is_bound_to_exact_candidate_predicate():
     entries = {row["check_id"]: row for row in WAVE02_V2_GATE_MANIFEST["entries"]}
-    assert WAVE02_V2_GATE_MANIFEST["manifest_version"] == "SDE-WAVE02-GATE-MANIFEST-v6"
+    assert WAVE02_V2_GATE_MANIFEST["manifest_version"] == "SDE-WAVE02-GATE-MANIFEST-v7"
     entry = entries["NEXT_OPEN_CONTIGUOUS"]
     assert entry["branch_id"] == "NEXT_OPEN_WITHIN_SPLIT"
     assert entry["branch_controller"] == {
