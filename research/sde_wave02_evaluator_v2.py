@@ -230,14 +230,22 @@ def candidate_for(hid,signal,t,rows,split_end,trace_out=None,control_trace_out=N
  check("SIGNAL_DIRECTION_IS_SHORT",direction=="SHORT","SIGNAL_DIRECTION_NOT_SHORT",{"direction":direction,"hypothesis_id":hid})
  if control_trace_out is not None:
   if not isinstance(control_trace_out,list): raise TypeError("SDE_CONTROL_TRACE_SINK_MUST_BE_LIST")
-  is_long=direction=="LONG"
-  branch_id="LONG_SIGNAL" if is_long else "SHORT_SIGNAL"
-  controller_check_id="SIGNAL_DIRECTION_IS_LONG" if is_long else "SIGNAL_DIRECTION_IS_SHORT"
-  identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"candidate_for","check_id":controller_check_id,"check_version":"v1"}
-  evidence={"branch_id":branch_id,"controller_identity":identity,"controller_result":"PASS","selected":True,"decision_index":int(t),"direction":direction,"candidate_hypothesis_id":hid}
-  evidence_sha=digest(json.dumps(evidence,sort_keys=True,separators=(",",":"),allow_nan=False).encode("utf-8"))
-  event_id=digest(json.dumps({"source_version":"SDE-WAVE02-v2","evaluated_at":int(stamp),**evidence},sort_keys=True,separators=(",",":"),allow_nan=False).encode("utf-8"))[:24]
-  control_trace_out.append({"schema":"hes_sde_wave02_control_flow_v1","event_type":"BRANCH_DECIDED","event_ordinal":len(control_trace_out),"event_id":event_id,"provenance_namespace":"STRATEGY_LOCAL_CHECK",**identity,"source_version":"SDE-WAVE02-v2","trace_contract_version":"SDE-WAVE02-PREDICATE-TRACE-v1","evaluated_at":int(stamp),"decision_index":int(t),"branch_id":branch_id,"controller_identity":identity,"controller_result":"PASS","selected":True,"input_evidence_sha256":evidence_sha})
+  for branch_id,controller_check_id,selected in (
+      ("LONG_SIGNAL","SIGNAL_DIRECTION_IS_LONG",direction=="LONG"),
+      ("SHORT_SIGNAL","SIGNAL_DIRECTION_IS_SHORT",direction=="SHORT")):
+   controller_result="PASS" if selected else "FAIL"
+   identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"candidate_for","check_id":controller_check_id,"check_version":"v1"}
+   evidence={"branch_id":branch_id,"controller_identity":identity,"controller_result":controller_result,
+             "selected":selected,"decision_index":int(t),"direction":direction,"candidate_hypothesis_id":hid}
+   evidence_sha=digest(json.dumps(evidence,sort_keys=True,separators=(",",":"),allow_nan=False).encode("utf-8"))
+   event_id=digest(json.dumps({"source_version":"SDE-WAVE02-v2","evaluated_at":int(stamp),**evidence},
+                              sort_keys=True,separators=(",",":"),allow_nan=False).encode("utf-8"))[:24]
+   control_trace_out.append({"schema":"hes_sde_wave02_control_flow_v1","event_type":"BRANCH_DECIDED",
+    "event_ordinal":len(control_trace_out),"event_id":event_id,"provenance_namespace":"STRATEGY_LOCAL_CHECK",
+    **identity,"source_version":"SDE-WAVE02-v2","trace_contract_version":"SDE-WAVE02-PREDICATE-TRACE-v1",
+    "evaluated_at":int(stamp),"decision_index":int(t),"branch_id":branch_id,
+    "controller_identity":identity,"controller_result":controller_result,"selected":selected,
+    "input_evidence_sha256":evidence_sha})
  if direction=="LONG":
   risk=entry-stop
   if not check("LONG_RISK_POSITIVE",not (risk<=0),"ENTRY_GAP_THROUGH_STOP",{"entry":entry,"stop":stop,"risk":risk}): return None,"ENTRY_GAP_THROUGH_STOP"
