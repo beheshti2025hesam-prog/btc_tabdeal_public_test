@@ -541,3 +541,10 @@ Exact-head CI passed all four workflows:
 **Remaining gate — still not reconciler-ready:** this milestone supplies globally ordered source observations and the complete event envelope, but full manifest branch-controller/applicability coverage is still incomplete. Some conditional source branches still lack explicit source-emitted branch witnesses; do not infer them from predicate rows or final outcomes. Therefore the normalized source events are not yet passed into the existing Reconciler, and no Journal v2 end-to-end certification is claimed. Next: complete controller/applicability witnesses from actual source control-flow, validate all frozen manifests, then run real adapter output through the existing `research/sde_replay_gate_reconciler_v1.py` and Journal v2 validator in memory. Do not build a parallel reconciler.
 
 No replay or historical dataset access was performed for this change. No production Journal append, writer activation, runtime/worker activation, or strategy decision/geometry change occurred. PR #750 remains Draft/Open/Unmerged. Shared Writer, Scorecard and Semantic Admission remain OFF. No merge/deploy, 2025 access, Paper/Live activation, orders, capital mutation, or Mother/Confirmation/Risk changes.
+
+
+## SDE source branch/applicability gate — 2026-12-25
+
+The shared source-event ordering/envelope milestone is verified, but source-to-Journal reconciliation is still blocked. The existing Range/Wave02 manifests have conditional entries without complete source-grounded controller metadata; Wave02 cascade branch witnesses are incomplete; Range diagnostic `NOT_EVALUATED` rows require explicit applicability evidence; and the canonical normalizer must map `APPLICABILITY_DECIDED` explicitly. Full audit and exact next steps: `docs/research/SDE_SOURCE_BRANCH_APPLICABILITY_COVERAGE_AUDIT_2026-12-25.md`.
+
+Priority: close this integration gap using the existing shared ordering sink, existing Reconciler and existing Journal v2 validator. No inferred branch evidence, no duplicate reconciler/writer, and no Shared Writer/Scorecard/Semantic Admission activation before real-output in-memory certification and hostile tests.
