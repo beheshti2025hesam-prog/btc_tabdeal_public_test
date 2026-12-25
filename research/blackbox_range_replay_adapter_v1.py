@@ -305,6 +305,12 @@ def build_blackbox_range_v2_adapter(
                     "source_version": ADAPTER_VERSION,
                     "trace_contract_version": "RANGE-ADAPTER-PREDICATE-TRACE-v1",
                     "evaluated_at": observed_epoch,
+                    "input_evidence_sha256": hashlib.sha256(json.dumps({
+                        "branch_id": branch_id, "selected": bool(selected),
+                        "controller_identity": controller_identity,
+                        "controller_result": controller_result,
+                    }, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+                       allow_nan=False, default=str).encode("utf-8")).hexdigest(),
                     "branch_id": branch_id,
                     "selected": bool(selected),
                     "controller_identity": controller_identity,
