@@ -480,3 +480,20 @@ The global source-event ordering/envelope is delivered, but the existing Reconci
 Next: complete the source-to-manifest controller/applicability matrix; instrument exact source branch points using the existing shared ordering sink; normalize applicability events explicitly; validate both manifests; then pass real trace-enabled adapter output through the existing reconciler and Journal v2 validator in memory with hostile tests and trace-on/off parity. Shared Writer remains unauthorized until this passes.
 
 No replay/dataset read or source strategy behavior change in this audit. PR #750 remains Draft/Open/Unmerged. No merge/deploy/runtime activation/production append/2025 access/Paper or Live/orders/capital changes. Mother/Confirmation/News/Risk remain untouched; Shared Writer, Scorecard and Semantic Admission remain OFF.
+
+
+## Applicability event normalization — exact-head CI passed — 2026-12-25
+
+**Verified code/test HEAD:** `a5ecaa81b0329b54387aa691c0c0eb2d03befe77` on PR #750.
+
+The shared source-event normalizer now explicitly preserves `APPLICABILITY_DECIDED` as a distinct canonical event (not a predicate), including exact gate/controller identity, controller result, negative applicability flag, source ordinal/time, occurrence envelope and evidence digest. Positive applicability claims, malformed controller identity/result, unknown event types and incomplete provenance fail closed. Focused positive/hostile tests were added.
+
+All four exact-head workflows passed:
+- Full Repository Regression #3659 (`51758856806`): success.
+- Universal Indicator Engine V1 #626 (`51758856861`): success.
+- Native OHLCV Dashboard Single Path #3912 (`51758856837`): success.
+- Native OHLCV Browser Render Smoke #4044 (`51758856842`): success.
+
+**Remaining critical gate:** this closes only the normalizer capability. It does not claim that Range or Wave02 source paths emit complete applicability/branch witnesses, that the two full manifests validate against the existing reconciler, or that a real adapter output has passed Reconciler → Journal v2 Validator. Complete the source-to-manifest matrix and actual source instrumentation next; then run the in-memory end-to-end path with hostile tests and trace-on/off parity.
+
+PR #750 remains Draft/Open/Unmerged. No merge, deploy, worker/runtime activation, production Journal append, 2025 access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk remain untouched. Shared Writer, Scorecard and Semantic Admission remain OFF.

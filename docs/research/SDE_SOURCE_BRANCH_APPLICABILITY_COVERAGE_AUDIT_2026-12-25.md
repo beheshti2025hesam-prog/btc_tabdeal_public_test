@@ -61,3 +61,24 @@ These workflows certify the committed branch state under their configured jobs; 
 This audit used source/contract inspection only. No historical replay, dataset read, runtime execution, production Journal append, or strategy decision change was performed.
 
 PR #750 remains Draft/Open/Unmerged. No merge, VPS deployment, runtime/worker activation, production Journal append, 2025 access, Paper/Live activation, orders, capital mutation, or Mother/Confirmation/News/Risk changes. Shared Writer, Scorecard and Semantic Admission remain OFF.
+
+
+## Applicability event normalization — exact-head CI passed — 2026-12-25
+
+Code/test HEAD: `a5ecaa81b0329b54387aa691c0c0eb2d03befe77`.
+
+Implemented in the existing `research/sde_source_event_order_v1.py` normalizer:
+- `APPLICABILITY_DECIDED` is now mapped explicitly to its own canonical event type; it can no longer fall through and be mislabeled as `PREDICATE_EVALUATED`.
+- The normalized event preserves the exact gate identity, controller identity/result, `applicable=false`, source event ordinal/time, occurrence envelope, source/trace versions and original evidence digest.
+- The normalizer rejects a positive applicability claim, invalid controller identity, unsupported controller result, unknown event type, or incomplete provenance.
+- Added focused tests for valid applicability normalization and hostile mutations.
+
+Exact-head CI on `a5ecaa81b0329b54387aa691c0c0eb2d03befe77` passed all four workflows:
+- Full Repository Regression run #3659 (`51758856806`): success.
+- Universal Indicator Engine V1 run #626 (`51758856861`): success.
+- Native OHLCV Dashboard Single Path run #3912 (`51758856837`): success.
+- Native OHLCV Browser Render Smoke run #4044 (`51758856842`): success.
+
+**Scope of closure:** only the normalization gap is closed. No production Range diagnostic or Wave02 source path yet emits a complete set of applicability witnesses, and the complete conditional branch-controller metadata is still absent from both manifests. Neither full manifest is certified against the existing reconciler, and no real adapter output has yet passed through Reconciler → Journal v2 Validator.
+
+Next priority remains: complete the source-to-manifest controller/applicability matrix; instrument exact source branch points; freeze and validate both manifests; then execute real trace-enabled Range and Wave02 adapter fixtures through the existing reconciler and Journal v2 validator in memory. Do not build another reconciler or activate Writer, Scorecard, or Semantic Admission.
