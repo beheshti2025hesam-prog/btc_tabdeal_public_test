@@ -243,17 +243,24 @@ def test_range_cross_scan_emits_exact_executed_indexes_without_behavior_change()
         rows, 80, "RANGE", atr, trace_out=predicates, control_trace_out=control
     )
     assert traced == plain
-    assert [row["marker"] for row in control] == ["START", "START", "END", "END"]
-    assert [row["check_id"] for row in control] == [
+    boundaries = [row for row in control if row["event_type"] == "LOOP_BOUNDARY"]
+    assert [row["marker"] for row in boundaries] == ["START", "START", "END", "END"]
+    assert [row["check_id"] for row in boundaries] == [
         "VALUE_AREA_UPPER_CROSS", "VALUE_AREA_LOWER_CROSS",
         "VALUE_AREA_UPPER_CROSS", "VALUE_AREA_LOWER_CROSS",
     ]
-    assert control[2]["declared_iteration_count"] == 3
-    assert control[3]["declared_iteration_count"] == 3
-    assert control[2]["iteration_indexes"] == control[3]["iteration_indexes"] == [77, 78, 79]
-    assert control[1]["event_id"] != control[0]["event_id"]
-    assert control[1]["check_id"] == "VALUE_AREA_LOWER_CROSS"
-    assert control[0]["check_id"] == "VALUE_AREA_UPPER_CROSS"
+    assert boundaries[2]["declared_iteration_count"] == 3
+    assert boundaries[3]["declared_iteration_count"] == 3
+    assert boundaries[2]["iteration_indexes"] == boundaries[3]["iteration_indexes"] == [77, 78, 79]
+    assert boundaries[1]["event_id"] != boundaries[0]["event_id"]
+    assert boundaries[1]["check_id"] == "VALUE_AREA_LOWER_CROSS"
+    assert boundaries[0]["check_id"] == "VALUE_AREA_UPPER_CROSS"
+    branches = {row["branch_id"]: row for row in control if row.get("event_type") == "BRANCH_DECIDED"}
+    assert branches["RANGE_REGIME_MATCH"]["selected"] is True
+    assert branches["RANGE_WARMUP_PASSED"]["selected"] is True
+    assert branches["VALUE_AREA_CROSS_SCAN"]["selected"] is True
+    assert branches["SHORT_CROSS_SCAN_COMPLETE"]["selected"] is True
+    assert branches["SHORT_REENTRY_NOT_SELECTED"]["selected"] in {True, False}
 
 
 def test_control_flow_trace_is_absent_when_opt_in_sink_is_not_supplied():
