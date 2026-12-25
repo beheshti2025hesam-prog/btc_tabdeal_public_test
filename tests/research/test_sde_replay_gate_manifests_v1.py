@@ -229,3 +229,16 @@ def test_wave02_many_entries_freeze_source_loop_identity_and_index_order():
     assert by_id["VALUE_AREA_UPPER_CROSS"]["flow_order"] == by_id["VALUE_AREA_LOWER_CROSS"]["flow_order"]
     assert all("loop_id" not in entry for entry in WAVE02_V2_GATE_MANIFEST["entries"]
                if entry["cardinality"] == "ONE")
+
+
+def test_range_diagnostic_directional_geometry_has_source_bound_branch_controllers():
+    by_id = {entry["check_id"]: entry for entry in RANGE_V2_GATE_MANIFEST["entries"]}
+    for target, branch, controller in (
+        ("DIAG_LONG_ENTRY_STOP_TARGET_GEOMETRY", "LONG_SETUP_SELECTED", "DIAG_LONG_SETUP_SELECTED"),
+        ("DIAG_SHORT_ENTRY_STOP_TARGET_GEOMETRY", "SHORT_SETUP_SELECTED", "DIAG_SHORT_SETUP_SELECTED"),
+    ):
+        entry = by_id[target]
+        assert entry["branch_id"] == branch
+        assert entry["branch_controller"]["source_function"] == "diagnose_range_candidate"
+        assert entry["branch_controller"]["check_id"] == controller
+        assert by_id[controller]["source_function"] == "diagnose_range_candidate"
