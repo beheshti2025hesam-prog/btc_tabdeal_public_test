@@ -681,3 +681,24 @@ Code/test HEAD: `29a3b37b169affac3ccead8572120598b3ad2300`.
 - Do not claim end-to-end source reconciliation or Journal v2 validation. The next fix must preserve original rejection precedence while ensuring direction branches and explicit risk/target applicability are source-proven on early next-open returns.
 
 Writer, Scorecard and Semantic Admission remain OFF. PR #750 stays Draft/Open/Unmerged. No merge, VPS deployment, runtime activation, production Journal append, 2025 dataset access, Paper/Live activation, orders or capital mutation.
+
+## Master checkpoint — Wave02 candidate_for Reconciler slice closed — 2026-12-25
+
+PR #750 branch: `research/sde-strategy-research-evolution-v1-20261223`.
+Verified code/test HEAD: `a537e456450e6424e0e38bfeafd08d94c7fe44e5`.
+Wave02 manifest: `SDE-WAVE02-GATE-MANIFEST-v10`.
+
+Completed:
+- Fixed the real split-boundary/non-contiguous candidate short-circuit branch-evidence gap.
+- Direction predicates are emitted before next-open predicates; rejection precedence remains unchanged.
+- LONG/SHORT selection witnesses are now source-grounded composite ALL proofs over direction selection and next-open continuity. No risk/target check is fabricated when the next-open gate fails.
+- Actual `candidate_for` source events for six success/rejection scenarios pass the existing normalizer and existing Reconciler in memory.
+- Trace-on/trace-off candidate return parity remains covered.
+- Exact-head CI: Full Repository Regression #3752 and Universal Indicator Engine V1 #718 each **2,473 passed, 1 skipped, 113 subtests passed**; Native OHLCV Dashboard Single Path #4005 and Browser Render Smoke #4137 both SUCCESS.
+
+Still incomplete:
+1. Extend actual Reconciler integration to Wave02 adapter and compression/Range signal source traces.
+2. Run reconciled Journal gate rows through the existing Journal v2 Validator in memory, proving exact occurrence/gate coverage and lossless MANY handling.
+3. Only after those pass, reconsider any downstream writer/scorecard/admission gate. They remain OFF.
+
+PR #750 remains Draft/Open/Unmerged. No merge, VPS deployment, runtime/worker activation, production Journal append, 2025 dataset access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk Gate remain untouched.
