@@ -280,6 +280,37 @@ def build_blackbox_range_v2_adapter(
                     })
                 return bool(passed)
 
+            def trace_branch(branch_id: str, controller_check_id: str, selected: bool) -> None:
+                if control_flow_trace is None:
+                    return
+                controller_identity = {
+                    "provenance_namespace": "ADAPTER_EXECUTION_CHECK",
+                    "source_function": "build_blackbox_range_v2_adapter",
+                    "check_id": controller_check_id,
+                    "check_version": "v1",
+                }
+                controller_result = "PASS" if selected else "FAIL"
+                control_flow_trace.append({
+                    "schema": "hes_range_adapter_control_flow_v1",
+                    "event_type": "BRANCH_DECIDED",
+                    "event_ordinal": len(control_flow_trace),
+                    "event_id": hashlib.sha256(json.dumps({
+                        "evaluated_at": observed_epoch, "branch_id": branch_id,
+                        "selected": bool(selected), "controller_identity": controller_identity,
+                        "controller_result": controller_result,
+                    }, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+                       allow_nan=False, default=str).encode("utf-8")).hexdigest()[:24],
+                    "provenance_namespace": "ADAPTER_EXECUTION_CHECK",
+                    "source_function": "build_blackbox_range_v2_adapter",
+                    "source_version": ADAPTER_VERSION,
+                    "trace_contract_version": "RANGE-ADAPTER-PREDICATE-TRACE-v1",
+                    "evaluated_at": observed_epoch,
+                    "branch_id": branch_id,
+                    "selected": bool(selected),
+                    "controller_identity": controller_identity,
+                    "controller_result": controller_result,
+                })
+
             def source_event_payload():
                 if not trace_enabled or not occurrence:
                     return {}
@@ -361,6 +392,7 @@ def build_blackbox_range_v2_adapter(
             trace_check("RANGE_DIAGNOSTIC_COMPLETE", diagnostic_complete,
                 "RANGE_DIAGNOSTIC_INCOMPLETE", {"diagnostic_status": diagnostic.get("status"),
                 "reason_codes": diagnostic.get("reason_codes") or []})
+            trace_branch("DIAGNOSTIC_COMPLETE", "RANGE_DIAGNOSTIC_COMPLETE", diagnostic_complete)
             if not diagnostic_complete:
                 events.append({**occurrence,
                     "event_type": "DATA_EXCLUDED", "event_time": observed_epoch,
