@@ -460,3 +460,10 @@ A narrow integration improvement now preserves Wave02's existing source-emitted 
 Next priority remains source-faithful branch instrumentation and reconciliation, not enabling the Writer: add actual Wave02 regime-cascade and candidate-direction witnesses; add Range LONG/SHORT direction evidence; bind branch controllers into frozen manifests; create globally ordered source-event envelopes; then prove real Range/Wave02 output through the existing reconciler and Journal v2 validator.
 
 Permanent safety boundaries: no inferred branch/loop evidence, no duplicate reconciler/writer, no bypass of Mother/Confirmation/Risk, no production append, no merge/deployment/worker activation, no 2025 access, no Paper/Live or orders. PR #750 remains Draft/Open/Unmerged; Scorecard and Semantic Admission remain OFF.
+
+
+## SDE Wave02 actual regime branch evidence — 2026-12-25
+
+Latest code/test head: `a9d6ab4e260e7cd1e77bcc63e50b786e7d0c08d3`. The real causal regime labeler now emits opt-in source-local branch witnesses at its actual warmup/Bull/Bear/Range short-circuit points; the replay adapter preserves them per decision. Tests cover BULL, BEAR, RANGE and TRANSITION paths and adapter pass-through. This does not yet create globally ordered reconciler events.
+
+Exact-head CI has not yet been observed; do not mark this slice accepted until its tests run green. Next priority: exact-head CI, then actual candidate direction branch evidence (LONG/SHORT), Range branch/direction evidence, manifest controller binding, and complete source event envelopes before using the existing reconciler. Keep Writer, Scorecard and Semantic Admission OFF; PR #750 Draft/Open/Unmerged; no merge/deploy/runtime activation/production append/2025 access/Paper/Live/orders/capital changes.

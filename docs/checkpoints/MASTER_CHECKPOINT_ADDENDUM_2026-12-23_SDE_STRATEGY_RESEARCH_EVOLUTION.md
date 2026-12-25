@@ -362,3 +362,14 @@ Exact-head CI: all four workflows passed:
 - Native OHLCV Browser Render Smoke: passed.
 
 **Still open — do not overstate completion:** the frozen production manifests still need actual branch-controller metadata; Wave02 still needs globally ordered source-event envelopes and branch witnesses; Range still needs source branch/direction evidence. No source-to-reconciler end-to-end fixture or Journal v2 Writer integration is complete. Shared Writer, Scorecard and Semantic Admission remain OFF. PR #750 stays Draft/Open/Unmerged. No merge, deployment, worker/runtime activation, production append, 2025 access, Paper/Live, orders, capital mutation, or Mother/Confirmation/Risk changes.
+
+
+## Wave02 regime branch witness checkpoint — 2026-12-25
+
+Code/test HEAD: `a9d6ab4e260e7cd1e77bcc63e50b786e7d0c08d3`.
+
+Implemented optional source-level branch witnesses in the actual causal regime labeler for warmup, bull rejection, bear rejection and range rejection; Wave02 adapter now preserves those witnesses by decision index together with existing loop boundary evidence. Added tests across BULL/BEAR/RANGE/TRANSITION outcomes and adapter pass-through. Trace remains opt-in and does not alter label or replay decisions.
+
+**CI status: pending/unavailable for this exact head at checkpoint time** (GitHub returned no workflow runs/status checks). Do not claim green. Next: obtain exact-head CI, then instrument actual candidate LONG/SHORT branch selection, add Range direction/branch evidence, and only then bind source events to the existing reconciler with complete occurrence envelope and global ordering. Source-local traces must not be sent directly to the reconciler or Journal.
+
+Shared Writer, Scorecard and Semantic Admission remain OFF. PR #750 remains Draft/Open/Unmerged. No merge, deployment, runtime activation, production append, 2025 access, Paper/Live, orders, capital mutation, or Mother/Confirmation/Risk changes.

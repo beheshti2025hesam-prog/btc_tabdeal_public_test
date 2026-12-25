@@ -104,3 +104,13 @@ Latest evidence refresh on the separate canonical cost-evidence workstream (PR #
 - Exact code/test HEAD: `d0dc994586a37e6fdd3c7524cee26bd7eea92a0e`. All four required workflows passed: Full Repository Regression **2,450 passed, 1 skipped, 113 subtests passed**; Universal Indicator Engine V1 **27 focused tests passed** plus the full suite; Dashboard Single Path **136 passed, 19 subtests passed**; Browser Render Smoke passed.
 - This is a narrow source-evidence preservation slice, not reconciler readiness. The current frozen Range/Wave02 manifests still lack required branch-controller metadata; Wave02 still needs a globally ordered source-event envelope and actual branch witnesses; Range still needs source direction/branch evidence. Journal v2 Writer integration, real-output end-to-end fixtures, exhaustive hostile branch matrix and independent review remain blocked.
 - PR #750 remains Draft/Open/Unmerged. No merge, deployment, runtime/worker activation, production Journal append, 2025 access, Paper/Live activation, orders, capital mutation, or Mother/Confirmation/Risk changes.
+
+
+## Continuation — Wave02 regime branch witness instrumentation — 2026-12-25
+
+- The existing causal regime labeler now has an optional, research-only `control_trace_out` sink. At the actual short-circuit decision points it records `BRANCH_DECIDED` evidence for `WARMUP_PASSED`, `BULL_CLASSIFIER_FAILED`, `BEAR_CLASSIFIER_FAILED`, and `RANGE_CLASSIFIER_FAILED`, including the exact controller identity/result, selected flag, decision index, source version, event ID and evidence digest.
+- The Wave02 Blackbox adapter passes that sink through the existing labeler call, groups branch witnesses by source decision index, and preserves them alongside the already-wired compression/range loop-boundary evidence. Trace remains opt-in; label outputs and normal replay behavior are unchanged.
+- Added adversarial path coverage for BULL, BEAR, RANGE and TRANSITION short-circuit paths, plus adapter pass-through assertions.
+- Code/test commits: `43638162a8de1d0947ef8b638ea08fe5a050fad1` and `a9d6ab4e260e7cd1e77bcc63e50b786e7d0c08d3`.
+- **Verification pending:** no Actions run was returned for the exact latest code/test head at checkpoint time. Do not treat this slice as CI-green until exact-head tests execute.
+- These are still source-local witnesses, not reconciler-ready global events. The occurrence/candle/evaluation envelope, globally monotonic source-event ordinal/time, manifest controller bindings, Range direction witnesses, and Journal v2 Writer integration remain open.
