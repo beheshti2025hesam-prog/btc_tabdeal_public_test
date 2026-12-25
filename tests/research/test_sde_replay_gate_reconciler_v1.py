@@ -313,3 +313,19 @@ def test_range_manifest_is_admissible_to_existing_reconciler():
         entry["branch_id"] == "ALWAYS" or entry.get("branch_controller")
         for entry in RANGE_V2_GATE_MANIFEST["entries"]
     )
+
+def test_wave02_manifest_v6_is_admissible_to_existing_reconciler():
+    from research.sde_replay_gate_manifests_v1 import WAVE02_V2_GATE_MANIFEST
+
+    indexed = _validate_manifest(WAVE02_V2_GATE_MANIFEST)
+    entries = {entry["check_id"]: entry for entry in WAVE02_V2_GATE_MANIFEST["entries"]}
+    assert len(indexed) == len(WAVE02_V2_GATE_MANIFEST["entries"])
+    assert WAVE02_V2_GATE_MANIFEST["manifest_version"] == "SDE-WAVE02-GATE-MANIFEST-v6"
+    assert all(
+        entry["branch_id"] == "ALWAYS" or entry.get("branch_controller")
+        for entry in WAVE02_V2_GATE_MANIFEST["entries"]
+    )
+    assert entries["CANDIDATE_RECORD_CONSTRUCTED"]["branch_controller"]["check_id"] == "CANDIDATE_GEOMETRY_PASSED"
+    assert entries["ADAPTER_OVERLAP_LOCK_CLEAR"]["branch_controller"]["check_id"] == "CANDIDATE_CONSTRUCTION_ATTEMPTED"
+    assert entries["ADAPTER_NEXT_OPEN_RISK_POSITIVE"]["branch_controller"]["check_id"] == "ADAPTER_OVERLAP_LOCK_CLEAR"
+    assert entries["ADAPTER_OUTCOME_EVALUATION_STARTED"]["branch_controller"]["check_id"] == "ADAPTER_NEXT_OPEN_RISK_POSITIVE"
