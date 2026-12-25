@@ -756,3 +756,30 @@ Documentation checkpoint commit: `478d1e6bf9a9f31c638e4c835a356994cba725c0`.
 ### Permanent safety boundary
 
 PR #750 remains Draft/Open/Unmerged. No merge, VPS deployment, runtime/worker activation, production Journal append, 2025 dataset access, Paper/Live activation, orders or capital mutation. Journal Writer, Scorecard and Semantic Admission remain OFF. Mother, Confirmation, News and Risk Gate remain untouched.
+
+
+## Master checkpoint — Range no-sweep short-circuit reconciles through Journal v2 — 2026-12-25
+
+PR #750 branch: `research/sde-strategy-research-evolution-v1-20261223`.
+
+Verified code/test HEAD: `849befd6b7230b23bc10e85d678b57d80f379c49`.
+
+### Completed
+
+- Closed the previously open real Range no-direction / `UNAMBIGUOUS_SWEEP_RECLAIM=FAIL` short-circuit. The engine now emits source-bound applicability evidence only for downstream checks skipped by that exact return.
+- Closed the downstream adapter no-candidate short-circuit with source-bound applicability witnesses controlled by the actual `ENGINE_RESEARCH_CANDIDATE=FAIL` predicate.
+- The complete, unprojected Range manifest v2 reconciles the actual trace-enabled NO_TRADE occurrence through the existing Reconciler. Its full gate-row set passes the shared in-memory Journal v2 Validator with structural-only scope.
+- Gate semantics remain distinct: direction selectors are `NOT_EVALUATED` by their witnessed unselected sweep branch; downstream engine and adapter checks are `NOT_APPLICABLE` only where their exact source controller proves the return.
+- No strategy thresholds, candidate logic, trade outcomes or execution behavior changed. No Gate bypass, fabricated event, scoped manifest, second Reconciler or duplicate Journal fixture was introduced.
+
+### Exact-head verification
+
+On code/test HEAD `849befd6b7230b23bc10e85d678b57d80f379c49`, all four workflows passed: Full Repository Regression #3836 and Universal Indicator Engine V1 #793 each **2,479 passed, 1 skipped, 113 subtests passed**; focused Indicator checks **27 passed**; Dashboard Single Path #4089 **136 passed, 19 subtests passed**; Browser Render Smoke #4221 successful with zero browser errors.
+
+### Remaining — do not overstate
+
+This closes the actual no-sweep/no-direction and adapter no-candidate paths, not every possible Range early return. Earlier engine validation failures, diagnostic short-circuits, warmup/split rejection, overlap rejection, geometry failure and outcome branches still need their own source-grounded full-manifest evidence where applicable. Continue by selecting the next uncovered path and reusing the existing source sinks, manifest, Reconciler and Journal v2 test fixture.
+
+### Permanent safety boundary
+
+PR #750 remains Draft/Open/Unmerged. No merge, VPS deployment, runtime/worker activation, production Journal append, 2025 dataset access, Paper/Live activation, orders or capital mutation. Journal Writer, Scorecard and Semantic Admission remain OFF. Mother, Confirmation, News and Risk Gate remain untouched.
