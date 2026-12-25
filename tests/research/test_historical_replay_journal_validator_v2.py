@@ -318,6 +318,10 @@ def _many_fixture():
         row = next(r for r in records if r["record_type"] == "GATE_EVALUATED"
                    and r["payload"]["occurrence_key"] == key
                    and r["payload"]["ordinal"] == 1)
+        # A MANY occurrence records actual loop evaluations, not a singleton
+        # branch-absence proof. Keep the fixture's source status consistent.
+        row["payload"]["status"] = "PASS"
+        row["payload"].pop("not_evaluated_reason", None)
         row["payload"]["source_loop_index"] = 1
         row["payload"]["source_evaluation_ordinal"] = 2
         duplicate = copy.deepcopy(row)
