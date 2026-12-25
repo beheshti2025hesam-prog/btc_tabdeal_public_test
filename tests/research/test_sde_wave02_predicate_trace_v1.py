@@ -260,7 +260,7 @@ def test_range_cross_scan_emits_exact_executed_indexes_without_behavior_change()
     assert branches["RANGE_WARMUP_PASSED"]["selected"] is True
     assert branches["VALUE_AREA_CROSS_SCAN"]["selected"] is True
     assert branches["SHORT_CROSS_SCAN_COMPLETE"]["selected"] is True
-    assert branches["SHORT_REENTRY_NOT_SELECTED"]["selected"] in {True, False}
+    assert branches["LONG_REENTRY_PATH_SELECTED"]["selected"] in {True, False}
 
 
 def test_control_flow_trace_is_absent_when_opt_in_sink_is_not_supplied():
