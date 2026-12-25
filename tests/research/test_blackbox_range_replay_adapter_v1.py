@@ -539,7 +539,7 @@ def test_range_real_candidate_full_manifest_reconciles_to_journal_v2(monkeypatch
     def fake_indicators(bars, volume_semantics_qualified=True):
         step = bars[1].timestamp - bars[0].timestamp
         if step == 900:
-            current = bars[-1].timestamp == observed - 900
+            current = bars[-1].timestamp >= observed - 900
             values = {
                 "atr_14": 2.0, "adx_14": 15.0, "choppiness_14": 65.0,
                 "efficiency_ratio_20": 0.10,
@@ -794,6 +794,60 @@ def test_range_real_candidate_full_manifest_reconciles_to_journal_v2(monkeypatch
         run_id=run_id,
     )
     assert geometry_journal["valid"] is True
+
+    # A second real engine candidate inside the first candidate's unresolved
+    # position must be rejected by the overlap lock and still reconcile every
+    # manifest gate through Journal v2.
+    overlap_rows15 = [*rows15, {
+        **rows15[-1], "open_time": observed + 900,
+        "open": entry + 0.1, "high": entry + 1.0,
+        "low": entry - 1.0, "close": entry + 0.2,
+    }]
+    overlap_callback = build_blackbox_range_v2_adapter(
+        bars_1h_rows=rows1h, bars_4h_rows=rows4h,
+        bars_15m_context_rows=overlap_rows15, trace_enabled=True,
+    )
+    overlap_events = overlap_callback(
+        [selected, rows15[240]], hypothesis, split,
+    )
+    overlap_occurrence = next(
+        (row for row in overlap_events if row.get("event_type") == "REJECTED"
+         and row.get("reason_code") == "OVERLAP_EXCLUDED"
+         and row.get("source_events")), None,
+    )
+    assert overlap_occurrence is not None, [
+        (row.get("event_type"), row.get("reason_code"))
+        for row in overlap_events
+    ]
+    overlap_source_events = overlap_occurrence["source_events"]
+    overlap_envelope = {
+        "reconciliation_contract": CONTRACT_ID,
+        "adapter_id": RANGE_V2_GATE_MANIFEST["adapter_id"],
+        "adapter_version": RANGE_V2_GATE_MANIFEST["adapter_version"],
+        "manifest_version": RANGE_V2_GATE_MANIFEST["manifest_version"],
+        "manifest_sha256": gate_manifest_digest(RANGE_V2_GATE_MANIFEST),
+        "occurrence_key": overlap_occurrence["candidate_occurrence_key"],
+        "decision_candle_id": overlap_occurrence["decision_candle_id"],
+        "evaluation_ordinal": overlap_occurrence["evaluation_ordinal"],
+        "source_event_time_s": overlap_source_events[0]["source_event_time_s"],
+    }
+    overlap_reconciled = reconcile_source_events(
+        overlap_source_events, manifest=RANGE_V2_GATE_MANIFEST,
+        envelope=overlap_envelope,
+    )
+    assert overlap_reconciled["valid"] is True
+    overlap_rows = {
+        row["check_id"]: row for row in overlap_reconciled["journal_gate_rows"]
+    }
+    assert overlap_rows["ADAPTER_OVERLAP_LOCK_CLEAR"]["status"] == "FAIL"
+    assert overlap_rows["NEXT_OPEN_LONG_GEOMETRY_VALID"]["status"] == "NOT_APPLICABLE"
+    overlap_journal = validate_reconciled_gate_rows_with_journal_v2(
+        overlap_occurrence, RANGE_V2_GATE_MANIFEST,
+        overlap_reconciled["journal_gate_rows"], overlap_source_events,
+        run_id=run_id,
+    )
+    assert overlap_journal["valid"] is True
+    assert overlap_journal["scope"] == "STRUCTURAL_JOURNAL_V2_ONLY"
 
     # Removing a real unconditional source event must fail closed at Reconciler.
     hostile = [row for row in source_events if not (
