@@ -688,6 +688,91 @@ def test_range_real_candidate_full_manifest_reconciles_to_journal_v2(monkeypatch
         )
         assert early_journal["valid"] is True, failure
         assert early_journal["scope"] == "STRUCTURAL_JOURNAL_V2_ONLY"
+    # Split boundary: the decision candle is selected, but no next-open row
+    # exists inside the split context. Downstream overlap/geometry are N/A only
+    # because the actual split-contiguity predicate failed.
+    split_callback = build_blackbox_range_v2_adapter(
+        bars_1h_rows=rows1h, bars_4h_rows=rows4h,
+        bars_15m_context_rows=rows15[:-1], trace_enabled=True,
+    )
+    split_events = split_callback([selected], hypothesis, split)
+    split_occurrence = next(
+        (row for row in split_events if row.get("event_type") == "REJECTED"
+         and row.get("reason_code") == "NEXT_OPEN_NOT_CONTIGUOUS_OR_OUTSIDE_SPLIT"
+         and row.get("source_events")), None,
+    )
+    assert split_occurrence is not None
+    split_source_events = split_occurrence["source_events"]
+    split_envelope = {
+        "reconciliation_contract": CONTRACT_ID,
+        "adapter_id": RANGE_V2_GATE_MANIFEST["adapter_id"],
+        "adapter_version": RANGE_V2_GATE_MANIFEST["adapter_version"],
+        "manifest_version": RANGE_V2_GATE_MANIFEST["manifest_version"],
+        "manifest_sha256": gate_manifest_digest(RANGE_V2_GATE_MANIFEST),
+        "occurrence_key": split_occurrence["candidate_occurrence_key"],
+        "decision_candle_id": split_occurrence["decision_candle_id"],
+        "evaluation_ordinal": split_occurrence["evaluation_ordinal"],
+        "source_event_time_s": split_source_events[0]["source_event_time_s"],
+    }
+    split_reconciled = reconcile_source_events(
+        split_source_events, manifest=RANGE_V2_GATE_MANIFEST,
+        envelope=split_envelope,
+    )
+    split_rows = {row["check_id"]: row for row in split_reconciled["journal_gate_rows"]}
+    assert split_rows["NEXT_OPEN_CONTIGUOUS_WITHIN_SPLIT"]["status"] == "FAIL"
+    assert split_rows["ADAPTER_OVERLAP_LOCK_CLEAR"]["status"] == "NOT_APPLICABLE"
+    assert split_rows["NEXT_OPEN_LONG_GEOMETRY_VALID"]["status"] == "NOT_APPLICABLE"
+    split_journal = validate_reconciled_gate_rows_with_journal_v2(
+        split_occurrence, RANGE_V2_GATE_MANIFEST,
+        split_reconciled["journal_gate_rows"], split_source_events, run_id=run_id,
+    )
+    assert split_journal["valid"] is True
+
+    # Geometry: keep the real engine candidate and alter only the next-open
+    # candle so its open invalidates the candidate's actual stop/target geometry.
+    geometry_rows15 = [dict(row) for row in rows15]
+    geometry_rows15[240].update({
+        "open": 1_000_000.0, "high": 1_000_001.0,
+        "low": 999_999.0, "close": 1_000_000.0,
+    })
+    geometry_callback = build_blackbox_range_v2_adapter(
+        bars_1h_rows=rows1h, bars_4h_rows=rows4h,
+        bars_15m_context_rows=geometry_rows15, trace_enabled=True,
+    )
+    geometry_events = geometry_callback([selected], hypothesis, split)
+    geometry_occurrence = next(
+        (row for row in geometry_events if row.get("event_type") == "REJECTED"
+         and row.get("reason_code") == "NEXT_OPEN_INVALIDATES_LONG_GEOMETRY"
+         and row.get("source_events")), None,
+    )
+    assert geometry_occurrence is not None
+    geometry_source_events = geometry_occurrence["source_events"]
+    geometry_envelope = {
+        "reconciliation_contract": CONTRACT_ID,
+        "adapter_id": RANGE_V2_GATE_MANIFEST["adapter_id"],
+        "adapter_version": RANGE_V2_GATE_MANIFEST["adapter_version"],
+        "manifest_version": RANGE_V2_GATE_MANIFEST["manifest_version"],
+        "manifest_sha256": gate_manifest_digest(RANGE_V2_GATE_MANIFEST),
+        "occurrence_key": geometry_occurrence["candidate_occurrence_key"],
+        "decision_candle_id": geometry_occurrence["decision_candle_id"],
+        "evaluation_ordinal": geometry_occurrence["evaluation_ordinal"],
+        "source_event_time_s": geometry_source_events[0]["source_event_time_s"],
+    }
+    geometry_reconciled = reconcile_source_events(
+        geometry_source_events, manifest=RANGE_V2_GATE_MANIFEST,
+        envelope=geometry_envelope,
+    )
+    geometry_rows = {
+        row["check_id"]: row for row in geometry_reconciled["journal_gate_rows"]
+    }
+    assert geometry_rows["NEXT_OPEN_LONG_GEOMETRY_VALID"]["status"] == "FAIL"
+    geometry_journal = validate_reconciled_gate_rows_with_journal_v2(
+        geometry_occurrence, RANGE_V2_GATE_MANIFEST,
+        geometry_reconciled["journal_gate_rows"], geometry_source_events,
+        run_id=run_id,
+    )
+    assert geometry_journal["valid"] is True
+
     # Removing a real unconditional source event must fail closed at Reconciler.
     hostile = [row for row in source_events if not (
         row["event_type"] == "PREDICATE_EVALUATED" and row.get("check_id") == "INPUT_SCOPE"
