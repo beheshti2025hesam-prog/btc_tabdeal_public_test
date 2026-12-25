@@ -481,9 +481,20 @@ def reconcile_source_events(
               and event.get("trace_contract_version") == spec["trace_contract_version"],
               "RECONCILIATION_APPLICABILITY_SOURCE_BINDING_MISMATCH")
         mode, controller_specs = _applicability_controller_specs(controller)
-        if mode == "LEGACY_SINGLE":
+        if mode == "LEGACY_SINGLE" or (
+            mode == "ANY"
+            and "controller_identity" in event
+            and "controller_result" in event
+            and "controller_witnesses" not in event
+        ):
             observed = [(_strict_identity(event.get("controller_identity")),
                          event.get("controller_result"))]
+            if mode == "ANY":
+                _fail(observed[0][0] in {identity for identity, _ in controller_specs},
+                      "RECONCILIATION_APPLICABILITY_CONTROLLER_MISMATCH")
+                controller_specs = [
+                    spec for spec in controller_specs if spec[0] == observed[0][0]
+                ]
         else:
             witnesses = event.get("controller_witnesses")
             expected_witness_count = len(controller_specs) if mode == "ALL" else 1
