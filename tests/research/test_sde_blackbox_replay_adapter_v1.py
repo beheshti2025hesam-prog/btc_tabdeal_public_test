@@ -107,7 +107,7 @@ def _validate_reconciled_gate_rows_with_journal_v2(event, manifest, gate_rows, s
         "evaluation_ordinal": evaluation_ordinal,
         "decision_candle_id": decision_candle_id,
         "selection_manifest_sha256": selection_hash,
-        "candidate_event_id": event.get("candidate_event_id"),
+        "candidate_event_id": None,
         "source_event_time_s": source_time,
     }, source_time))
     source_by_id = {row["event_id"]: row for row in source_events}
