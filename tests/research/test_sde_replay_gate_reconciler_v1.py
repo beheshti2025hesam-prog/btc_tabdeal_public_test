@@ -165,6 +165,10 @@ def test_missing_branch_witness_fails_closed():
 
 def test_applicability_proof_can_close_conditional_gate_without_branch_entry():
     manifest = _manifest()
+    manifest["entries"] = manifest["entries"][:2]
+    for ordinal, entry in enumerate(manifest["entries"]):
+        entry["ordinal"] = ordinal
+    manifest["manifest_version"] += "::APPLICABILITY_ONLY"
     manifest["entries"][1]["applicability_controller"] = {
         **_identity("CONTROL"),
         "result_to_applicable": {"PASS": True, "FAIL": False},
