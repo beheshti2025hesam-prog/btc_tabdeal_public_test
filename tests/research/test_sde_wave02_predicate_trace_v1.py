@@ -4,8 +4,10 @@ from research.sde_causal_regime_labeler_v2 import CausalRegimeLabelerV2
 from research.sde_replay_gate_manifests_v1 import WAVE02_V2_GATE_MANIFEST
 from research.sde_wave02_evaluator_v2 import (
     TF, candidate_for, compression_signal, evaluate_hypothesis_candidate,
-    evaluate_hypothesis_signal, range_signal,
+    evaluate_hypothesis_signal, normalize_wave02_decision_trace, range_signal,
+    wave02_occurrence_key,
 )
+from research.sde_source_event_order_v1 import SourceEventOrder, SourceEventOrderList
 
 
 def _rows(n=100):
@@ -273,3 +275,49 @@ def test_wave02_regime_cascade_manifest_binds_each_conditional_to_real_controlle
         assert (controller["provenance_namespace"], controller["check_version"]) == (
             "STRATEGY_LOCAL_CHECK", "v1"
         )
+
+
+
+def test_wave02_regime_signal_candidate_share_one_occurrence_order_and_envelope():
+    rows = _rows(100)
+    labeler = CausalRegimeLabelerV2(window_bars=55, interval_seconds=TF)
+    orders = {}
+    regime_predicates = SourceEventOrderList(order_by_key=orders)
+    regime_controls = SourceEventOrderList(order_by_key=orders)
+    labels = labeler.label(rows, trace_out=regime_predicates, control_trace_out=regime_controls)
+    t = 80
+    predicates = SourceEventOrderList(order=orders[t])
+    controls = SourceEventOrderList(order=orders[t])
+    # The signal exits on its first source predicate; candidate builder still exercises
+    # a real later source path in this same decision-scoped order stream.
+    signal, reason = evaluate_hypothesis_signal(
+        "BULL-VOLATILITY-01", rows, t, labels[t].label, [1.0] * len(rows),
+        trace_out=predicates, control_trace_out=controls,
+    )
+    if signal is not None:
+        evaluate_hypothesis_candidate(
+            "BULL-VOLATILITY-01", signal, t, rows, len(rows),
+            trace_out=predicates, control_trace_out=controls,
+        )
+    candle_id = str(rows[t]["open_time"])
+    occurrence = wave02_occurrence_key(
+        hypothesis_id="BULL-VOLATILITY-01", split_id="development_2021_2023",
+        decision_candle_id=candle_id, evaluation_ordinal=0,
+        preregistration_sha256="a" * 64, data_manifest_sha256="b" * 64,
+    )
+    events = normalize_wave02_decision_trace(
+        regime_predicates, regime_controls, predicates, controls,
+        decision_index=t, occurrence_key=occurrence,
+        decision_candle_id=candle_id, evaluation_ordinal=0,
+    )
+    assert events
+    assert [row["source_event_ordinal"] for row in events] == list(range(len(events)))
+    assert all(row["occurrence_key"] == occurrence for row in events)
+    assert all(row["decision_candle_id"] == candle_id for row in events)
+    assert all(row["evaluation_ordinal"] == 0 for row in events)
+    assert any(row["source_function"] == "CausalRegimeLabelerV2.label" for row in events)
+    assert any(row["source_function"] in {"compression_signal", "range_signal"} for row in events)
+    assert [row["source_event_time_s"] for row in events] == sorted(
+        row["source_event_time_s"] for row in events
+    )
+    assert labels[t].decision_time == rows[t]["open_time"] + TF
