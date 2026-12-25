@@ -14,6 +14,7 @@ import math
 from research import sde_wave02_evaluator_v2 as sde
 from research.sde_source_event_order_v1 import SourceEventOrder, SourceEventOrderList, normalize_source_trace_events
 from research.sde_causal_regime_labeler_v2 import CausalRegimeLabelerV2
+from research.sde_replay_gate_manifests_v1 import WAVE02_V2_GATE_MANIFEST
 from research.historical_replay_journal_validator_v1 import (
     build_evaluation_selection_manifest_v1,
     candidate_occurrence_key_v1,
@@ -105,6 +106,28 @@ def _trace_adapter_applicability(control_trace, *, check_id: str,
         "controller_identity":dict(controller_identity),"controller_result":controller_result,
         "input_evidence_sha256":evidence_sha,
     })
+
+
+
+def _trace_signal_family_applicability(control_trace, *, source_function: str,
+                                        controller_check_id: str,
+                                        controller_result: str,
+                                        evaluated_at: int,
+                                        decision_index: int) -> None:
+    if control_trace is None:
+        return
+    controller = _adapter_controller_identity(controller_check_id)
+    for entry in WAVE02_V2_GATE_MANIFEST["entries"]:
+        if (entry["source_function"] != source_function
+                or entry.get("applicability_controller") != controller):
+            continue
+        sde.trace_applicability_decision(
+            control_trace, check_id=entry["check_id"],
+            source_function=source_function,
+            controller_identity=controller,
+            controller_result=controller_result,
+            evaluated_at=evaluated_at, decision_index=decision_index,
+        )
 
 
 def build_sde_wave02_adapter(
@@ -291,6 +314,12 @@ def build_sde_wave02_adapter(
                 evidence={"hypothesis_id":hid,"regime":regime,"expected_regime":expected_regime,
                           "regime_label_available":regime_label_available},
                 provenance="ADAPTER_EXECUTION_CHECK", decision_index=t)
+            if not range_signal_applicable:
+                _trace_signal_family_applicability(
+                    control_flow_trace, source_function="range_signal",
+                    controller_check_id="RANGE_SIGNAL_WARMUP_APPLICABLE",
+                    controller_result="FAIL", evaluated_at=signal_time, decision_index=t,
+                )
             range_witnesses = [
                 {"identity":_adapter_controller_identity("HYPOTHESIS_IS_RANGE"),
                  "result":"PASS" if is_range_hypothesis else "FAIL"},
