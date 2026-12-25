@@ -314,13 +314,13 @@ def test_range_manifest_is_admissible_to_existing_reconciler():
         for entry in RANGE_V2_GATE_MANIFEST["entries"]
     )
 
-def test_wave02_manifest_v6_is_admissible_to_existing_reconciler():
+def test_wave02_manifest_v8_is_admissible_to_existing_reconciler():
     from research.sde_replay_gate_manifests_v1 import WAVE02_V2_GATE_MANIFEST
 
     indexed = _validate_manifest(WAVE02_V2_GATE_MANIFEST)
     entries = {entry["check_id"]: entry for entry in WAVE02_V2_GATE_MANIFEST["entries"]}
     assert len(indexed) == len(WAVE02_V2_GATE_MANIFEST["entries"])
-    assert WAVE02_V2_GATE_MANIFEST["manifest_version"] == "SDE-WAVE02-GATE-MANIFEST-v7"
+    assert WAVE02_V2_GATE_MANIFEST["manifest_version"] == "SDE-WAVE02-GATE-MANIFEST-v8"
     assert all(
         entry["branch_id"] == "ALWAYS" or entry.get("branch_controller")
         for entry in WAVE02_V2_GATE_MANIFEST["entries"]
