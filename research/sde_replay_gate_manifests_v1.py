@@ -289,61 +289,61 @@ _wave("BEAR_BREAKDOWN", _WAVE_SIGNAL_COMP, _LOCAL, 140, branch="BEAR_HYPOTHESIS"
           "result_to_applicable":{"PASS":True,"FAIL":False}})
 
 # Range volume-profile hypothesis predicates; cross checks are loop cardinality.
-_wave("EXPECTED_RANGE_REGIME", _WAVE_SIGNAL_RANGE, _LOCAL, 90,
+_wave("EXPECTED_RANGE_REGIME", _WAVE_SIGNAL_RANGE, _LOCAL, 150,
       applicability_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
           "check_id":"RANGE_SIGNAL_WARMUP_APPLICABLE","check_version":"v1",
           "result_to_applicable":{"PASS":True,"FAIL":False}})
-_wave("RANGE_SIGNAL_WARMUP_AND_ATR", _WAVE_SIGNAL_RANGE, _LOCAL, 100, branch="RANGE_REGIME_MATCH",
+_wave("RANGE_SIGNAL_WARMUP_AND_ATR", _WAVE_SIGNAL_RANGE, _LOCAL, 160, branch="RANGE_REGIME_MATCH",
       branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_RANGE,
           "check_id":"EXPECTED_RANGE_REGIME","check_version":"v1",
           "result_to_selected":{"PASS":True,"FAIL":False}},
       applicability_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
           "check_id":"RANGE_SIGNAL_WARMUP_APPLICABLE","check_version":"v1",
           "result_to_applicable":{"PASS":True,"FAIL":False}})
-_wave("VALUE_AREA_AVAILABLE", _WAVE_SIGNAL_RANGE, _LOCAL, 110, branch="RANGE_WARMUP_PASSED",
+_wave("VALUE_AREA_AVAILABLE", _WAVE_SIGNAL_RANGE, _LOCAL, 170, branch="RANGE_WARMUP_PASSED",
       branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_RANGE,
           "check_id":"RANGE_SIGNAL_WARMUP_AND_ATR","check_version":"v1",
           "result_to_selected":{"PASS":True,"FAIL":False}},
       applicability_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
           "check_id":"RANGE_SIGNAL_WARMUP_APPLICABLE","check_version":"v1",
           "result_to_applicable":{"PASS":True,"FAIL":False}})
-_wave("VALUE_AREA_UPPER_CROSS", _WAVE_SIGNAL_RANGE, _LOCAL, 120, cardinality="MANY", branch="VALUE_AREA_CROSS_SCAN", loop_id="VALUE_AREA_CROSS_SCAN", loop_index_order="ASCENDING",
+_wave("VALUE_AREA_UPPER_CROSS", _WAVE_SIGNAL_RANGE, _LOCAL, 180, cardinality="MANY", branch="VALUE_AREA_CROSS_SCAN", loop_id="VALUE_AREA_CROSS_SCAN", loop_index_order="ASCENDING",
       branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_RANGE,
           "check_id":"VALUE_AREA_AVAILABLE","check_version":"v1",
           "result_to_selected":{"PASS":True,"FAIL":False}},
       applicability_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
           "check_id":"RANGE_SIGNAL_WARMUP_APPLICABLE","check_version":"v1",
           "result_to_applicable":{"PASS":True,"FAIL":False}})
-_wave("VALUE_AREA_LOWER_CROSS", _WAVE_SIGNAL_RANGE, _LOCAL, 120, cardinality="MANY", branch="VALUE_AREA_CROSS_SCAN", loop_id="VALUE_AREA_CROSS_SCAN", loop_index_order="ASCENDING",
+_wave("VALUE_AREA_LOWER_CROSS", _WAVE_SIGNAL_RANGE, _LOCAL, 180, cardinality="MANY", branch="VALUE_AREA_CROSS_SCAN", loop_id="VALUE_AREA_CROSS_SCAN", loop_index_order="ASCENDING",
       branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_RANGE,
           "check_id":"VALUE_AREA_AVAILABLE","check_version":"v1",
           "result_to_selected":{"PASS":True,"FAIL":False}},
       applicability_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
           "check_id":"RANGE_SIGNAL_WARMUP_APPLICABLE","check_version":"v1",
           "result_to_applicable":{"PASS":True,"FAIL":False}})
-_wave("VALUE_AREA_CROSS_SCAN_COMPLETE", _WAVE_SIGNAL_RANGE, _LOCAL, 130,
+_wave("VALUE_AREA_CROSS_SCAN_COMPLETE", _WAVE_SIGNAL_RANGE, _LOCAL, 190,
       applicability_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
           "check_id":"RANGE_SIGNAL_WARMUP_APPLICABLE","check_version":"v1",
           "result_to_applicable":{"PASS":True,"FAIL":False}})
-_wave("SHORT_VALUE_AREA_REENTRY", _WAVE_SIGNAL_RANGE, _LOCAL, 140, branch="SHORT_CROSS_SCAN_COMPLETE",
+_wave("SHORT_VALUE_AREA_REENTRY", _WAVE_SIGNAL_RANGE, _LOCAL, 200, branch="SHORT_CROSS_SCAN_COMPLETE",
       branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_RANGE,
           "check_id":"VALUE_AREA_CROSS_SCAN_COMPLETE","check_version":"v1",
           "result_to_selected":{"PASS":True,"FAIL":False}},
       applicability_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
           "check_id":"RANGE_SIGNAL_WARMUP_APPLICABLE","check_version":"v1",
           "result_to_applicable":{"PASS":True,"FAIL":False}})
-_wave("SHORT_POC_TARGET_VALID", _WAVE_SIGNAL_RANGE, _LOCAL, 150, branch="SHORT_REENTRY_PASSED",
+_wave("SHORT_POC_TARGET_VALID", _WAVE_SIGNAL_RANGE, _LOCAL, 210, branch="SHORT_REENTRY_PASSED",
       branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_RANGE,
           "check_id":"SHORT_VALUE_AREA_REENTRY","check_version":"v1",
           "result_to_selected":{"PASS":True,"FAIL":False}},
       applicability_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
           "check_id":"RANGE_SIGNAL_WARMUP_APPLICABLE","check_version":"v1",
           "result_to_applicable":{"PASS":True,"FAIL":False}})
-_wave("LONG_REENTRY_PATH_SELECTED", _WAVE_SIGNAL_RANGE, _LOCAL, 155,
+_wave("LONG_REENTRY_PATH_SELECTED", _WAVE_SIGNAL_RANGE, _LOCAL, 215,
       applicability_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
           "check_id":"RANGE_SIGNAL_WARMUP_APPLICABLE","check_version":"v1",
           "result_to_applicable":{"PASS":True,"FAIL":False}})
-_wave("LONG_VALUE_AREA_REENTRY", _WAVE_SIGNAL_RANGE, _LOCAL, 160, branch="LONG_REENTRY_PATH_SELECTED",
+_wave("LONG_VALUE_AREA_REENTRY", _WAVE_SIGNAL_RANGE, _LOCAL, 220, branch="LONG_REENTRY_PATH_SELECTED",
       branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_RANGE,
           "check_id":"LONG_REENTRY_PATH_SELECTED","check_version":"v1",
           "result_to_selected":{"PASS":True,"FAIL":False}},
@@ -352,48 +352,48 @@ _wave("LONG_VALUE_AREA_REENTRY", _WAVE_SIGNAL_RANGE, _LOCAL, 160, branch="LONG_R
           "result_to_applicable":{"PASS":True,"FAIL":False}})
 
 # Candidate construction and adapter execution checks.
-_wave("NEXT_OPEN_WITHIN_SPLIT", _WAVE_CANDIDATE, _LOCAL, 170)
-_wave("NEXT_OPEN_CONTIGUOUS", _WAVE_CANDIDATE, _LOCAL, 180)
-_wave("SIGNAL_DIRECTION_VALID", _WAVE_CANDIDATE, _LOCAL, 160)
-_wave("SIGNAL_DIRECTION_IS_LONG", _WAVE_CANDIDATE, _LOCAL, 161)
-_wave("SIGNAL_DIRECTION_IS_SHORT", _WAVE_CANDIDATE, _LOCAL, 162)
-_wave("LONG_RISK_POSITIVE", _WAVE_CANDIDATE, _LOCAL, 190, branch="LONG_SIGNAL",
+_wave("NEXT_OPEN_WITHIN_SPLIT", _WAVE_CANDIDATE, _LOCAL, 240)
+_wave("NEXT_OPEN_CONTIGUOUS", _WAVE_CANDIDATE, _LOCAL, 250)
+_wave("SIGNAL_DIRECTION_VALID", _WAVE_CANDIDATE, _LOCAL, 230)
+_wave("SIGNAL_DIRECTION_IS_LONG", _WAVE_CANDIDATE, _LOCAL, 231)
+_wave("SIGNAL_DIRECTION_IS_SHORT", _WAVE_CANDIDATE, _LOCAL, 232)
+_wave("LONG_RISK_POSITIVE", _WAVE_CANDIDATE, _LOCAL, 260, branch="LONG_SIGNAL",
       branch_controller={"mode":"ALL","controllers":[
           {"identity":{"provenance_namespace":_LOCAL,"source_function":_WAVE_CANDIDATE,"check_id":"SIGNAL_DIRECTION_IS_LONG","check_version":"v1"},"result_to_selected":{"PASS":True,"FAIL":False}},
           {"identity":{"provenance_namespace":_LOCAL,"source_function":_WAVE_CANDIDATE,"check_id":"NEXT_OPEN_CONTIGUOUS","check_version":"v1"},"result_to_selected":{"PASS":True,"FAIL":False}}]})
-_wave("LONG_TARGET_ABOVE_ENTRY", _WAVE_CANDIDATE, _LOCAL, 200, branch="LONG_SIGNAL",
+_wave("LONG_TARGET_ABOVE_ENTRY", _WAVE_CANDIDATE, _LOCAL, 270, branch="LONG_SIGNAL",
       branch_controller={"mode":"ALL","controllers":[
           {"identity":{"provenance_namespace":_LOCAL,"source_function":_WAVE_CANDIDATE,"check_id":"SIGNAL_DIRECTION_IS_LONG","check_version":"v1"},"result_to_selected":{"PASS":True,"FAIL":False}},
           {"identity":{"provenance_namespace":_LOCAL,"source_function":_WAVE_CANDIDATE,"check_id":"NEXT_OPEN_CONTIGUOUS","check_version":"v1"},"result_to_selected":{"PASS":True,"FAIL":False}}]},
       applicability_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_CANDIDATE,
           "check_id":"LONG_RISK_POSITIVE","check_version":"v1",
           "result_to_applicable":{"PASS":True,"FAIL":False}})
-_wave("SHORT_RISK_POSITIVE", _WAVE_CANDIDATE, _LOCAL, 190, branch="SHORT_SIGNAL",
+_wave("SHORT_RISK_POSITIVE", _WAVE_CANDIDATE, _LOCAL, 260, branch="SHORT_SIGNAL",
       branch_controller={"mode":"ALL","controllers":[
           {"identity":{"provenance_namespace":_LOCAL,"source_function":_WAVE_CANDIDATE,"check_id":"SIGNAL_DIRECTION_IS_SHORT","check_version":"v1"},"result_to_selected":{"PASS":True,"FAIL":False}},
           {"identity":{"provenance_namespace":_LOCAL,"source_function":_WAVE_CANDIDATE,"check_id":"NEXT_OPEN_CONTIGUOUS","check_version":"v1"},"result_to_selected":{"PASS":True,"FAIL":False}}]})
-_wave("SHORT_TARGET_BELOW_ENTRY", _WAVE_CANDIDATE, _LOCAL, 200, branch="SHORT_SIGNAL",
+_wave("SHORT_TARGET_BELOW_ENTRY", _WAVE_CANDIDATE, _LOCAL, 270, branch="SHORT_SIGNAL",
       branch_controller={"mode":"ALL","controllers":[
           {"identity":{"provenance_namespace":_LOCAL,"source_function":_WAVE_CANDIDATE,"check_id":"SIGNAL_DIRECTION_IS_SHORT","check_version":"v1"},"result_to_selected":{"PASS":True,"FAIL":False}},
           {"identity":{"provenance_namespace":_LOCAL,"source_function":_WAVE_CANDIDATE,"check_id":"NEXT_OPEN_CONTIGUOUS","check_version":"v1"},"result_to_selected":{"PASS":True,"FAIL":False}}]},
       applicability_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_CANDIDATE,
           "check_id":"SHORT_RISK_POSITIVE","check_version":"v1",
           "result_to_applicable":{"PASS":True,"FAIL":False}})
-_wave("CANDIDATE_GEOMETRY_PASSED", _WAVE_CANDIDATE, _LOCAL, 205)
-_wave("CANDIDATE_RECORD_CONSTRUCTED", _WAVE_CANDIDATE, _LOCAL, 210, branch="GEOMETRY_PASSED", branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_CANDIDATE,"check_id":"CANDIDATE_GEOMETRY_PASSED","check_version":"v1","result_to_selected":{"PASS":True,"FAIL":False}})
-_wave("CANDIDATE_CONSTRUCTION_ATTEMPTED", _WAVE_ADAPTER, _ADAPTER, 215)
-_wave("ADAPTER_OVERLAP_LOCK_CLEAR", _WAVE_ADAPTER, _ADAPTER, 220, branch="CANDIDATE_CONSTRUCTED",
+_wave("CANDIDATE_GEOMETRY_PASSED", _WAVE_CANDIDATE, _LOCAL, 275)
+_wave("CANDIDATE_RECORD_CONSTRUCTED", _WAVE_CANDIDATE, _LOCAL, 280, branch="GEOMETRY_PASSED", branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_CANDIDATE,"check_id":"CANDIDATE_GEOMETRY_PASSED","check_version":"v1","result_to_selected":{"PASS":True,"FAIL":False}})
+_wave("CANDIDATE_CONSTRUCTION_ATTEMPTED", _WAVE_ADAPTER, _ADAPTER, 285)
+_wave("ADAPTER_OVERLAP_LOCK_CLEAR", _WAVE_ADAPTER, _ADAPTER, 290, branch="CANDIDATE_CONSTRUCTED",
       branch_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
           "check_id":"CANDIDATE_CONSTRUCTION_ATTEMPTED","check_version":"v1",
           "result_to_selected":{"PASS":True,"FAIL":False}})
-_wave("ADAPTER_NEXT_OPEN_RISK_POSITIVE", _WAVE_ADAPTER, _ADAPTER, 230, branch="OVERLAP_LOCK_CLEAR",
+_wave("ADAPTER_NEXT_OPEN_RISK_POSITIVE", _WAVE_ADAPTER, _ADAPTER, 300, branch="OVERLAP_LOCK_CLEAR",
       branch_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
           "check_id":"ADAPTER_OVERLAP_LOCK_CLEAR","check_version":"v1",
           "result_to_selected":{"PASS":True,"FAIL":False}},
       applicability_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
           "check_id":"CANDIDATE_CONSTRUCTION_ATTEMPTED","check_version":"v1",
           "result_to_applicable":{"PASS":True,"FAIL":False}})
-_wave("ADAPTER_OUTCOME_EVALUATION_STARTED", _WAVE_ADAPTER, _ADAPTER, 240, branch="NEXT_OPEN_RISK_POSITIVE",
+_wave("ADAPTER_OUTCOME_EVALUATION_STARTED", _WAVE_ADAPTER, _ADAPTER, 310, branch="NEXT_OPEN_RISK_POSITIVE",
       branch_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
           "check_id":"ADAPTER_NEXT_OPEN_RISK_POSITIVE","check_version":"v1",
           "result_to_selected":{"PASS":True,"FAIL":False}})
@@ -402,7 +402,7 @@ WAVE02_V2_GATE_MANIFEST = {
     "schema": MANIFEST_SCHEMA,
     "adapter_id": "sde_wave02_v2",
     "adapter_version": _WAVE_ADAPTER_VERSION,
-    "manifest_version": "SDE-WAVE02-GATE-MANIFEST-v16",
+    "manifest_version": "SDE-WAVE02-GATE-MANIFEST-v17",
     "entries": sorted(_WAVE_ENTRIES, key=lambda row: row["flow_order"]),
 }
 for _ordinal, _row in enumerate(WAVE02_V2_GATE_MANIFEST["entries"]):
