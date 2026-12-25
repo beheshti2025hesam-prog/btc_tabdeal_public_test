@@ -16,6 +16,7 @@ from typing import Any, Callable, Mapping, Sequence
 
 from forward.range_strategy_engine_v2 import MAX_HTF_EMA50_SLOPE_ATR, CostModel, evaluate_range_strategy
 from forward.range_strategy_diagnostics_v1 import diagnose_range_candidate
+from research.sde_source_event_order_v1 import SourceEventOrder, SourceEventOrderList, normalize_source_trace_events
 from forward.range_research_observer_v1 import range_input_window_sha256
 from forward.universal_indicator_engine_v1 import OHLCVBar
 from research.historical_replay_journal_validator_v1 import (
@@ -255,8 +256,9 @@ def build_blackbox_range_v2_adapter(
             occurrence = occurrence_by_candle.get(str(bar.timestamp), {})
             n1 = bisect.bisect_right(h1_close, observed_epoch)
             n4 = bisect.bisect_right(h4_close, observed_epoch)
-            predicate_trace: list[dict[str, Any]] | None = [] if trace_enabled else None
-            control_flow_trace: list[dict[str, Any]] | None = [] if trace_enabled else None
+            source_event_order = SourceEventOrder()
+            predicate_trace = SourceEventOrderList(order=source_event_order) if trace_enabled else None
+            control_flow_trace = SourceEventOrderList(order=source_event_order) if trace_enabled else None
 
             def trace_check(check_id: str, passed: bool, reason_code: str, evidence: Mapping[str, Any]) -> bool:
                 if predicate_trace is not None:
@@ -278,6 +280,16 @@ def build_blackbox_range_v2_adapter(
                     })
                 return bool(passed)
 
+            def source_event_payload():
+                if not trace_enabled or not occurrence:
+                    return {}
+                return {"source_events": normalize_source_trace_events(
+                    predicate_trace or [], control_flow_trace or [],
+                    occurrence_key=occurrence["candidate_occurrence_key"],
+                    decision_candle_id=occurrence["decision_candle_id"],
+                    evaluation_ordinal=occurrence["evaluation_ordinal"],
+                )}
+
             warmup_ready = i + 1 >= 220 and n1 >= 220 and n4 >= 220
             if not trace_check("CAUSAL_MULTITIMEFRAME_WARMUP", warmup_ready,
                 "INSUFFICIENT_CAUSAL_WARMUP", {"15m_count": i + 1, "1h_count": n1, "4h_count": n4}):
@@ -285,6 +297,7 @@ def build_blackbox_range_v2_adapter(
                     "event_type": "NO_TRADE", "event_time": observed_epoch,
                     "reason_code": "INSUFFICIENT_CAUSAL_WARMUP",
                     **({"predicate_trace": predicate_trace, "control_flow_trace": control_flow_trace} if predicate_trace is not None else {}),
+                    **source_event_payload(),
                 })
                 continue
             window_key = (i, observed_epoch)
@@ -355,6 +368,7 @@ def build_blackbox_range_v2_adapter(
                     "input_window_sha256": hashes,
                     "evaluation_stride_bars": stride,
                     **({"predicate_trace": predicate_trace, "control_flow_trace": control_flow_trace} if predicate_trace is not None else {}),
+                    **source_event_payload(),
                 })
                 continue
 
@@ -411,6 +425,7 @@ def build_blackbox_range_v2_adapter(
                     "market_regime": regime, "input_window_sha256": hashes,
                     "evaluation_stride_bars": stride,
                     **({"predicate_trace": predicate_trace, "control_flow_trace": control_flow_trace} if predicate_trace is not None else {}),
+                    **source_event_payload(),
                 })
                 continue
             if not trace_check("ENGINE_RESEARCH_CANDIDATE", candidate.state == "RESEARCH_CANDIDATE",
@@ -421,6 +436,7 @@ def build_blackbox_range_v2_adapter(
                     "reason_code": candidate.reason_codes[0] if candidate.reason_codes else "ENGINE_NO_CANDIDATE",
                     "market_regime": regime, "input_window_sha256": hashes,
                     **({"predicate_trace": predicate_trace, "control_flow_trace": control_flow_trace} if predicate_trace is not None else {}),
+                    **source_event_payload(),
                 })
                 continue
             if not trace_check("SPOT_LONG_DIRECTION_AUTHORIZED", candidate.direction == "LONG",
@@ -430,6 +446,7 @@ def build_blackbox_range_v2_adapter(
                     "reason_code": "SPOT_SHORT_ECONOMICS_NOT_AUTHORIZED",
                     "input_window_sha256": hashes,
                     **({"predicate_trace": predicate_trace, "control_flow_trace": control_flow_trace} if predicate_trace is not None else {}),
+                    **source_event_payload(),
                 })
                 continue
             next_open_valid = not (
@@ -445,6 +462,7 @@ def build_blackbox_range_v2_adapter(
                     "reason_code": "NEXT_OPEN_NOT_CONTIGUOUS_OR_OUTSIDE_SPLIT",
                     "input_window_sha256": hashes,
                     **({"predicate_trace": predicate_trace, "control_flow_trace": control_flow_trace} if predicate_trace is not None else {}),
+                    **source_event_payload(),
                 })
                 continue
             if not trace_check("ADAPTER_OVERLAP_LOCK_CLEAR", i >= busy_until,
@@ -454,6 +472,7 @@ def build_blackbox_range_v2_adapter(
                     "reason_code": "OVERLAP_EXCLUDED",
                     "input_window_sha256": hashes,
                     **({"predicate_trace": predicate_trace, "control_flow_trace": control_flow_trace} if predicate_trace is not None else {}),
+                    **source_event_payload(),
                 })
                 continue
             entry_bar = b15[i + 1]
@@ -470,6 +489,7 @@ def build_blackbox_range_v2_adapter(
                     "reason_code": "NEXT_OPEN_INVALIDATES_LONG_GEOMETRY",
                     "input_window_sha256": hashes,
                     **({"predicate_trace": predicate_trace, "control_flow_trace": control_flow_trace} if predicate_trace is not None else {}),
+                    **source_event_payload(),
                 })
                 continue
             future = b15[i + 1:min(split_end_index, i + 1 + MAX_HOLD_BARS)]
@@ -530,6 +550,7 @@ def build_blackbox_range_v2_adapter(
                     "stop_loss": stop, "take_profit": target,
                     "input_window_sha256": hashes,
                     **({"predicate_trace": predicate_trace, "control_flow_trace": control_flow_trace} if predicate_trace is not None else {}),
+                    **source_event_payload(),
                 },
                 {
                     **occurrence,
