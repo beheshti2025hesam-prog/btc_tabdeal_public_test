@@ -168,3 +168,23 @@ def test_family_paper_projection_alone_cannot_authorize_precision_setup():
     )
     assert result is None
     assert reason == "IMMUTABLE_15M_SETUP_NOT_FOUND"
+
+
+def test_mutable_dashboard_gate_digest_drift_keeps_original_immutable_context():
+    row, view, context = fixture()
+    original_digest = context["gate_evidence_sha256"]
+
+    # The dashboard can re-evaluate the same 15m setup between 1m polls.
+    # Dynamic report telemetry changes its gate fingerprint, but must not
+    # replace the immutable context attached to the originating 15m row.
+    view["latest_gate_evidence"]["dynamic_poll_snapshot"] = {
+        "poll_sequence": 2,
+        "report_observed_at": "2026-11-16T06:01:00+00:00",
+    }
+
+    result, reason = resolve_precision_setup_context(
+        setup_rows=[row], strategy_view=view, now_s=NOW + 60
+    )
+    assert result == context
+    assert result["gate_evidence_sha256"] == original_digest
+    assert reason == "EXACT_IMMUTABLE_15M_SETUP_LINKED"
