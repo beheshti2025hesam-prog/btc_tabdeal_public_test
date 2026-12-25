@@ -115,7 +115,9 @@ const server=http.createServer((req,res)=>{
     };
   });
   assert.equal(navigationAudit.visibleNav,11,JSON.stringify(navigationAudit));
+  assert.deepEqual([...navigationAudit.navTargets].sort(),[...navigationAudit.expected].sort(),JSON.stringify(navigationAudit));
   assert.deepEqual([...navigationAudit.panelIds].sort(),[...navigationAudit.expected].sort());
+  assert.equal(await page.locator(".section-nav > a").count(),11,"all eleven destinations must be direct, visible navigation links");
   assert.ok(navigationAudit.navIconMask!=="none"&&navigationAudit.titleIconMask!=="none",JSON.stringify(navigationAudit));
 
   assert.equal(await page.locator("#technicalSafety").textContent(),"READ ONLY · NO ORDERS");
@@ -170,6 +172,12 @@ const server=http.createServer((req,res)=>{
   const mobile=await page.evaluate(()=>({scrollWidth:document.documentElement.scrollWidth,innerWidth:innerWidth,panelWidth:document.querySelector("#technicalIntelligencePanel").getBoundingClientRect().width}));
   assert.ok(mobile.scrollWidth<=mobile.innerWidth+1,JSON.stringify(mobile));
   assert.ok(mobile.panelWidth<=mobile.innerWidth,JSON.stringify(mobile));
+  const mobileNavigation=await page.evaluate(()=>{const nav=document.querySelector(".section-nav");const links=[...nav.querySelectorAll("a[href^='#']")];return {count:links.length,visible:links.filter(a=>a.getBoundingClientRect().width>0&&getComputedStyle(a).display!=="none").length,missingTargets:links.filter(a=>!document.getElementById(a.getAttribute("href").slice(1))).map(a=>a.getAttribute("href")),navClientWidth:nav.clientWidth,navScrollWidth:nav.scrollWidth,dir:getComputedStyle(nav).direction};});
+  assert.equal(mobileNavigation.count,11,JSON.stringify(mobileNavigation));
+  assert.equal(mobileNavigation.visible,11,JSON.stringify(mobileNavigation));
+  assert.deepEqual(mobileNavigation.missingTargets,[],JSON.stringify(mobileNavigation));
+  assert.ok(mobileNavigation.navScrollWidth<=mobileNavigation.navClientWidth+1,JSON.stringify(mobileNavigation));
+  assert.equal(mobileNavigation.dir,"rtl",JSON.stringify(mobileNavigation));
   const marketNumbers=await page.evaluate(()=>({direction:getComputedStyle(document.querySelector("#marketPanel > .metrics .metric strong")).direction,whiteSpace:getComputedStyle(document.querySelector("#marketPanel > .metrics .metric:nth-child(3) strong")).whiteSpace,volumeFont:getComputedStyle(document.querySelector("#marketPanel > .metrics .metric:nth-child(3) strong")).fontSize}));
   assert.equal(marketNumbers.direction,"ltr"); assert.equal(marketNumbers.whiteSpace,"nowrap");
   await page.screenshot({path:path.join(root,"artifacts/universal-indicator-dashboard-mobile-rtl.png"),fullPage:true});
