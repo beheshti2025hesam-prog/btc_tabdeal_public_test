@@ -78,6 +78,35 @@ def _trace_adapter_branch(control_trace, *, branch_id: str,
     })
 
 
+
+def _trace_adapter_applicability(control_trace, *, check_id: str,
+                                 controller_identity: Mapping[str, str],
+                                 controller_result: str, evaluated_at: int,
+                                 decision_index: int) -> None:
+    if control_trace is None:
+        return
+    if not isinstance(control_trace, list):
+        raise TypeError("SDE_CONTROL_TRACE_SINK_MUST_BE_LIST")
+    if controller_result not in {"PASS", "FAIL"}:
+        raise ValueError("SDE_APPLICABILITY_CONTROLLER_RESULT_INVALID")
+    evidence = {"check_id":check_id,"controller_identity":dict(controller_identity),
+                "controller_result":controller_result,"applicable":False,
+                "decision_index":int(decision_index)}
+    evidence_sha = hashlib.sha256(json.dumps(evidence,sort_keys=True,separators=(",",":"),allow_nan=False).encode("utf-8")).hexdigest()
+    control_trace.append({
+        "schema":"hes_sde_wave02_control_flow_v1","event_type":"APPLICABILITY_DECIDED",
+        "event_ordinal":len(control_trace),
+        "event_id":hashlib.sha256(json.dumps({"source_version":"SDE-WAVE02-v2","evaluated_at":int(evaluated_at),**evidence},
+            sort_keys=True,separators=(",",":"),allow_nan=False).encode("utf-8")).hexdigest()[:24],
+        "provenance_namespace":"ADAPTER_EXECUTION_CHECK","source_function":"sde_wave02_adapter",
+        "source_version":"SDE-WAVE02-v2","trace_contract_version":sde.TRACE_VERSION,
+        "evaluated_at":int(evaluated_at),"decision_index":int(decision_index),
+        "check_id":check_id,"check_version":"v1","applicable":False,
+        "controller_identity":dict(controller_identity),"controller_result":controller_result,
+        "input_evidence_sha256":evidence_sha,
+    })
+
+
 def build_sde_wave02_adapter(
     *, authorized_context_rows: Sequence[Mapping[str, Any]],
     cost_scenarios_bps: Sequence[float] = (20.0, 30.0, 32.0, 40.0, 50.0),
@@ -347,6 +376,11 @@ def build_sde_wave02_adapter(
                 selected=candidate_constructed, evaluated_at=signal_time, decision_index=t,
             )
             if candidate is None:
+                _trace_adapter_applicability(
+                    control_flow_trace, check_id="ADAPTER_NEXT_OPEN_RISK_POSITIVE",
+                    controller_identity=_adapter_controller_identity("CANDIDATE_CONSTRUCTION_ATTEMPTED"),
+                    controller_result="FAIL", evaluated_at=signal_time, decision_index=t,
+                )
                 events.append({
                     "event_type": "REJECTED", "event_time": signal_time,
                     "reason_code": str(reject_reason or "SDE_CANDIDATE_REJECTED"),
