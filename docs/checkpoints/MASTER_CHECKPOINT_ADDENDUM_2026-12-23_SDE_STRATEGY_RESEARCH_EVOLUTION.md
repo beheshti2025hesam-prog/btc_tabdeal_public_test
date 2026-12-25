@@ -702,3 +702,25 @@ Still incomplete:
 3. Only after those pass, reconsider any downstream writer/scorecard/admission gate. They remain OFF.
 
 PR #750 remains Draft/Open/Unmerged. No merge, VPS deployment, runtime/worker activation, production Journal append, 2025 dataset access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk Gate remain untouched.
+
+## Master checkpoint — adapter/signal source scopes and Journal v2 slice closed — 2026-12-25
+
+PR #750 branch: `research/sde-strategy-research-evolution-v1-20261223`.
+Verified code/test HEAD: `6694530e22d5e16b00a605c14dff64a1042bcaf3`.
+Wave02 manifest: `SDE-WAVE02-GATE-MANIFEST-v14`.
+
+Completed:
+- Actual adapter early-gate traces now pass the existing normalizer and Reconciler, including a BULL-hypothesis/BEAR-regime veto with explicit warmup-gate applicability.
+- Actual `compression_signal` and `range_signal` traces reconcile in their source scopes; compression MANY loop evidence and the compression-not-low short-circuit are covered.
+- Reconciler supports source-backed applicability for conditional gates when a branch was not entered or is unselected; focused tests prove fail-closed controller binding.
+- The existing Journal v2 Validator accepts reconciled adapter early-gate rows in memory for both warmup/no-trade and regime-veto/NOT_APPLICABLE scenarios.
+- Prior actual `candidate_for` six-scenario Reconciler probe remains covered.
+- Exact-head CI: Full Repository Regression #3781 and Universal Indicator Engine V1 #746 each **2,476 passed, 1 skipped, 113 subtests passed**; focused indicator checks **27 passed**; Native OHLCV Dashboard Single Path #4034 and Browser Render Smoke #4166 both SUCCESS.
+
+Still incomplete:
+1. Reconstruct one complete per-occurrence source stream across regime labeler → adapter → compression/Range signal → candidate builder → outcome.
+2. Reconcile that stream against the complete frozen v14 manifest, without scoped omissions.
+3. Pass the complete reconciled gate-row set through the existing Journal v2 Validator in memory, including exact occurrence/gate coverage and lossless MANY loop rows.
+4. Only after those pass, reconsider downstream writer/scorecard/admission gates. They remain OFF.
+
+PR #750 remains Draft/Open/Unmerged. No merge, VPS deployment, runtime/worker activation, production Journal append, 2025 dataset access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk Gate remain untouched.
