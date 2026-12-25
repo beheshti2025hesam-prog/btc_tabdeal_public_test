@@ -1,3 +1,5 @@
+import pytest
+
 from research.sde_causal_regime_labeler_v2 import CausalRegimeLabelerV2
 from research.sde_wave02_evaluator_v2 import (
     TF, candidate_for, compression_signal, evaluate_hypothesis_candidate,
