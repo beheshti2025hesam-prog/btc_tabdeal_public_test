@@ -134,3 +134,64 @@ def test_loop_boundary_normalization_preserves_declared_and_actual_indexes():
     assert events[0]["marker"] == "START"
     assert events[1]["declared_iteration_count"] == 2
     assert events[1]["iteration_indexes"] == [4, 3]
+
+
+
+def test_applicability_decision_is_normalized_as_its_own_event_type():
+    order = SourceEventOrder()
+    predicates = SourceEventOrderList(order=order)
+    controls = SourceEventOrderList(order=order)
+    controller = {
+        "provenance_namespace": "STRATEGY_LOCAL_CHECK",
+        "source_function": "source",
+        "check_id": "TOUCH_COUNT",
+        "check_version": "v1",
+    }
+    predicates.append({
+        "provenance": "ADAPTER_EXECUTION_CHECK", "check_id": "LOWER_SEPARATION",
+        "check_version": "v1", "result": "NOT_APPLICABLE",
+        "reason_code": "BRANCH_NOT_ENTERED:LOWER_TOUCH_COUNT_BELOW_TWO",
+        "evaluated_at": 100, "input_evidence_sha256": _sha("applicability"),
+        "source_function": "source", "source_version": "v1",
+        "trace_version": "trace-v1", "event_type": "APPLICABILITY_DECIDED",
+        "applicable": False, "controller_identity": controller,
+        "controller_result": "FAIL",
+    })
+    events = normalize_source_trace_events(
+        predicates, controls, occurrence_key="occ-1",
+        decision_candle_id="candle-1", evaluation_ordinal=0,
+    )
+    assert len(events) == 1
+    assert events[0]["event_type"] == "APPLICABILITY_DECIDED"
+    assert events[0]["applicable"] is False
+    assert events[0]["controller_identity"] == controller
+    assert events[0]["controller_result"] == "FAIL"
+    assert "result" not in events[0]
+
+
+@pytest.mark.parametrize("changes,code", [
+    ({"applicable": True}, "SOURCE_EVENT_APPLICABILITY_DECISION_INVALID"),
+    ({"controller_result": "NOT_EVALUATED"}, "SOURCE_EVENT_APPLICABILITY_RESULT_INVALID"),
+    ({"controller_identity": {"check_id": "FORGED"}}, "SOURCE_EVENT_APPLICABILITY_CONTROLLER_INVALID"),
+])
+def test_applicability_normalization_rejects_incomplete_or_positive_witness(changes, code):
+    order = SourceEventOrder()
+    sink = SourceEventOrderList(order=order)
+    row = {
+        "event_type": "APPLICABILITY_DECIDED",
+        "provenance": "ADAPTER_EXECUTION_CHECK", "check_id": "GATE",
+        "check_version": "v1", "applicable": False,
+        "controller_identity": {
+            "provenance_namespace": "STRATEGY_LOCAL_CHECK",
+            "source_function": "source", "check_id": "CONTROL", "check_version": "v1",
+        },
+        "controller_result": "FAIL", "evaluated_at": 100,
+        "input_evidence_sha256": _sha("applicability"),
+        "source_function": "source", "source_version": "v1", "trace_version": "trace-v1",
+    }
+    row.update(changes)
+    sink.append(row)
+    with pytest.raises(ValueError, match=code):
+        normalize_source_trace_events(
+            sink, [], occurrence_key="occ", decision_candle_id="c", evaluation_ordinal=0,
+        )

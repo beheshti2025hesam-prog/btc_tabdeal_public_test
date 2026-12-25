@@ -114,7 +114,29 @@ def normalize_source_trace_events(
             if row.get("marker") == "END":
                 event["declared_iteration_count"] = row.get("declared_iteration_count")
                 event["iteration_indexes"] = list(row.get("iteration_indexes") or [])
+        elif kind == "APPLICABILITY_DECIDED":
+            controller_identity = row.get("controller_identity")
+            if (not isinstance(controller_identity, Mapping)
+                    or set(controller_identity) != {
+                        "provenance_namespace", "source_function", "check_id", "check_version"
+                    }):
+                raise ValueError("SOURCE_EVENT_APPLICABILITY_CONTROLLER_INVALID")
+            if row.get("applicable") is not False:
+                raise ValueError("SOURCE_EVENT_APPLICABILITY_DECISION_INVALID")
+            if row.get("controller_result") not in {"PASS", "FAIL"}:
+                raise ValueError("SOURCE_EVENT_APPLICABILITY_RESULT_INVALID")
+            event = {
+                "event_type": kind,
+                "provenance_namespace": row.get("provenance_namespace", row.get("provenance")),
+                "check_id": row.get("check_id", row.get("gate_id")),
+                "check_version": row.get("check_version", "v1"),
+                "applicable": False,
+                "controller_identity": dict(controller_identity),
+                "controller_result": row.get("controller_result"),
+            }
         else:
+            if kind not in (None, "PREDICATE_EVALUATED"):
+                raise ValueError("SOURCE_EVENT_TYPE_UNSUPPORTED")
             provenance = row.get("provenance", row.get("provenance_namespace"))
             check_id = row.get("check_id", row.get("gate_id"))
             result_value = row.get("result")
