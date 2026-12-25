@@ -438,12 +438,12 @@ def test_range_adapter_trace_is_opt_in_and_binds_real_engine_trace_to_occurrence
     assert traced_decisions
     assert "control_flow_trace" in traced_decisions[0]
     # Diagnostic branch evidence is emitted from the diagnostic's own source predicates.
-    # The fixture has no selected reversal direction, so both directional branches are false.
+    # The fixture's source features select the long reversal path only.
     diagnostic_branches = {
         row["branch_id"]: row for row in traced_decisions[0]["control_flow_trace"]
         if row["event_type"] == "BRANCH_DECIDED"
     }
-    assert diagnostic_branches["LONG_SETUP_SELECTED"]["selected"] is False
+    assert diagnostic_branches["LONG_SETUP_SELECTED"]["selected"] is True
     assert diagnostic_branches["SHORT_SETUP_SELECTED"]["selected"] is False
     assert any(row["branch_id"] == "DIAGNOSTIC_COMPLETE" and row["selected"] is True
                for row in traced_decisions[0]["control_flow_trace"])
