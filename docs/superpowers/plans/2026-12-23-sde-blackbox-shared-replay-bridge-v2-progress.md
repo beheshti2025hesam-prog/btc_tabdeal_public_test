@@ -206,3 +206,12 @@ Exact-head CI passed all four workflows:
 **Remaining gate — still not reconciler-ready:** this milestone supplies globally ordered source observations and the complete event envelope, but full manifest branch-controller/applicability coverage is still incomplete. Some conditional source branches still lack explicit source-emitted branch witnesses; do not infer them from predicate rows or final outcomes. Therefore the normalized source events are not yet passed into the existing Reconciler, and no Journal v2 end-to-end certification is claimed. Next: complete controller/applicability witnesses from actual source control-flow, validate all frozen manifests, then run real adapter output through the existing `research/sde_replay_gate_reconciler_v1.py` and Journal v2 validator in memory. Do not build a parallel reconciler.
 
 No replay or historical dataset access was performed for this change. No production Journal append, writer activation, runtime/worker activation, or strategy decision/geometry change occurred. PR #750 remains Draft/Open/Unmerged. Shared Writer, Scorecard and Semantic Admission remain OFF. No merge/deploy, 2025 access, Paper/Live activation, orders, capital mutation, or Mother/Confirmation/Risk changes.
+
+
+## Source branch/applicability coverage audit — 2026-12-25
+
+See `docs/research/SDE_SOURCE_BRANCH_APPLICABILITY_COVERAGE_AUDIT_2026-12-25.md` for the source-grounded blocker matrix and implementation sequence.
+
+The current manifests cannot yet pass the existing Reconciler's manifest validator: several conditional entries lack `branch_controller` metadata. Wave02's declared cascade branches `BULL_AND_BEAR_FAILED` and `BULL_BEAR_RANGE_FAILED` do not yet have exact matching source-emitted multi-controller witnesses. Range diagnostic's `NOT_EVALUATED` trace rows cannot be treated as executed predicates; the source must emit explicit applicability evidence, and the canonical normalizer must support `APPLICABILITY_DECIDED` rather than misclassifying it as a predicate.
+
+The next implementation is limited to source-grounded controller/applicability instrumentation, canonical normalization, manifest validation, adversarial tests, and real adapter-output → existing Reconciler → Journal v2 validator in-memory certification. No new reconciler or writer. Shared Writer, Scorecard and Semantic Admission stay OFF until the end-to-end gates pass.
