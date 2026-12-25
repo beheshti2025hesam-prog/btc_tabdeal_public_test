@@ -108,8 +108,15 @@ def test_candidate_builder_trace_is_observational_for_candidate_and_rejection():
     signal = {"direction": "LONG", "stop": 95.0, "target": 110.0}
     plain = candidate_for("BULL-VOLATILITY-01", signal, 3, rows, 9)
     trace = []
-    traced = candidate_for("BULL-VOLATILITY-01", signal, 3, rows, 9, trace_out=trace)
+    control = []
+    traced = candidate_for("BULL-VOLATILITY-01", signal, 3, rows, 9, trace_out=trace, control_trace_out=control)
     assert traced == plain and traced[0] is not None
+    assert len(control) == 1
+    assert control[0]["event_type"] == "BRANCH_DECIDED"
+    assert control[0]["branch_id"] == "LONG_SIGNAL_SELECTED"
+    assert control[0]["controller_identity"]["source_function"] == "candidate_for"
+    assert control[0]["controller_result"] == "PASS" and control[0]["selected"] is True
+    assert len(control[0]["input_evidence_sha256"]) == 64
     assert trace[-1]["check_id"] == "CANDIDATE_RECORD_CONSTRUCTED"
     rejected = []
     bad_signal = {"direction": "LONG", "stop": 105.0, "target": 110.0}

@@ -220,7 +220,7 @@ def build_sde_wave02_adapter(
                 })
                 continue
             if trace_enabled:
-                candidate, reject_reason = sde.candidate_for(hid, signal, t, context, split_end_index, trace_out=predicate_trace)
+                candidate, reject_reason = sde.candidate_for(hid, signal, t, context, split_end_index, trace_out=predicate_trace, control_trace_out=control_flow_trace)
             else:
                 candidate, reject_reason = sde.candidate_for(hid, signal, t, context, split_end_index)
             if candidate is None:

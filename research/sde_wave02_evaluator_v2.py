@@ -211,10 +211,10 @@ def evaluate_hypothesis_signal(hid, rows, t, regime, atr, trace_out=None, contro
 
 def evaluate_hypothesis_candidate(hid, signal, t, rows, split_end, trace_out=None, control_trace_out=None):
  """Build a candidate through the existing builder with the same optional trace sink."""
- return candidate_for(hid, signal, t, rows, split_end, trace_out=trace_out)
+ return candidate_for(hid, signal, t, rows, split_end, trace_out=trace_out, control_trace_out=control_trace_out)
 
 
-def candidate_for(hid,signal,t,rows,split_end,trace_out=None):
+def candidate_for(hid,signal,t,rows,split_end,trace_out=None,control_trace_out=None):
  if trace_out is not None and not isinstance(trace_out,list): raise TypeError("SDE_TRACE_SINK_MUST_BE_LIST")
  stamp=ts(rows[t])+TF
  def check(cid,passed,reason,evidence):
@@ -224,6 +224,16 @@ def candidate_for(hid,signal,t,rows,split_end,trace_out=None):
  contiguous=ts(rows[entry_i])==ts(rows[t])+TF
  if not check("NEXT_OPEN_CONTIGUOUS",contiguous,"NEXT_OPEN_NOT_CONTIGUOUS",{"signal_open_time":ts(rows[t]),"entry_open_time":ts(rows[entry_i])}): return None,"NEXT_OPEN_NOT_CONTIGUOUS"
  entry=float(rows[entry_i]["open"]); stop=float(signal["stop"]); direction=signal["direction"]
+ if control_trace_out is not None:
+  if not isinstance(control_trace_out,list): raise TypeError("SDE_CONTROL_TRACE_SINK_MUST_BE_LIST")
+  is_long=direction=="LONG"
+  branch_id="LONG_SIGNAL_SELECTED" if is_long else "SHORT_SIGNAL_SELECTED"
+  controller_check_id="SIGNAL_DIRECTION_IS_LONG" if is_long else "SIGNAL_DIRECTION_IS_SHORT"
+  identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"candidate_for","check_id":controller_check_id,"check_version":"v1"}
+  evidence={"branch_id":branch_id,"controller_identity":identity,"controller_result":"PASS","selected":True,"decision_index":int(t),"direction":direction,"candidate_hypothesis_id":hid}
+  evidence_sha=digest(json.dumps(evidence,sort_keys=True,separators=(",",":"),allow_nan=False).encode("utf-8"))
+  event_id=digest(json.dumps({"source_version":"SDE-WAVE02-v2","evaluated_at":int(stamp),**evidence},sort_keys=True,separators=(",",":"),allow_nan=False).encode("utf-8"))[:24]
+  control_trace_out.append({"schema":"hes_sde_wave02_control_flow_v1","event_type":"BRANCH_DECIDED","event_ordinal":len(control_trace_out),"event_id":event_id,"provenance_namespace":"STRATEGY_LOCAL_CHECK",**identity,"source_version":"SDE-WAVE02-v2","trace_contract_version":"SDE-WAVE02-PREDICATE-TRACE-v1","evaluated_at":int(stamp),"decision_index":int(t),"branch_id":branch_id,"controller_identity":identity,"controller_result":"PASS","selected":True,"input_evidence_sha256":evidence_sha})
  if direction=="LONG":
   risk=entry-stop
   if not check("LONG_RISK_POSITIVE",not (risk<=0),"ENTRY_GAP_THROUGH_STOP",{"entry":entry,"stop":stop,"risk":risk}): return None,"ENTRY_GAP_THROUGH_STOP"
