@@ -602,3 +602,15 @@ Completed: Range diagnostic long/short setup predicates and branch witnesses wit
 Not complete: per-occurrence source-event reconciliation across all Range early exits; Wave02 remaining candidate/adapter branch controllers and full manifest validation; genuine Range/Wave02 adapter → existing Reconciler → Journal v2 Validator in-memory proof. No replay or dataset read.
 
 Continue with source-grounded early-exit applicability and remaining Wave02 candidate/adapter branches, then Wave02 manifest validation, then real in-memory adapter-to-Journal validation. Writer, Scorecard and Semantic Admission remain OFF. PR stays Draft/Open/Unmerged; no merge/deploy/runtime activation/production append/2025 access/Paper or Live/orders/capital changes. Mother, Confirmation, News and Risk remain untouched.
+
+
+
+## Master checkpoint — Wave02 candidate next-open branch evidence — 2026-12-25
+
+PR #750 branch `research/sde-strategy-research-evolution-v1-20261223`; verified code/test HEAD `49611b28787b026e600ea9033f42b8fe9b5c3119`. Exact-head CI: Full Repository Regression **2,470 passed, 1 skipped, 113 subtests**; Universal Indicator Engine, Dashboard Single Path and Browser Render Smoke all passed.
+
+Completed: source branch witnesses after `NEXT_OPEN_WITHIN_SPLIT` and `NEXT_OPEN_CONTIGUOUS`, including false witnesses before early returns; Wave02 manifest v4 controller binding; tests for split boundary and non-contiguous next-open rejection with unchanged candidate output.
+
+Still incomplete: Wave02 LONG/SHORT risk and target geometry short-circuit evidence, candidate-record construction and adapter overlap/next-open-risk branches; full Wave02 manifest admission to existing Reconciler; real Range/Wave02 adapter → Reconciler → Journal v2 Validator in-memory proof.
+
+Continue in that order. Writer, Scorecard and Semantic Admission remain OFF. PR stays Draft/Open/Unmerged; no merge/deploy/runtime activation/production append/2025 access/Paper or Live/orders/capital changes. Mother, Confirmation, News and Risk remain untouched.
