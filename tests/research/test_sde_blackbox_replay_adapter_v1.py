@@ -107,7 +107,7 @@ def _validate_reconciled_gate_rows_with_journal_v2(event, manifest, gate_rows, s
         "evaluation_ordinal": evaluation_ordinal,
         "decision_candle_id": decision_candle_id,
         "selection_manifest_sha256": selection_hash,
-        "candidate_event_id": None,
+        "candidate_event_id": event.get("candidate_event_id"),
         "source_event_time_s": source_time,
     }, source_time))
     source_by_id = {row["event_id"]: row for row in source_events}
@@ -147,14 +147,14 @@ def _validate_reconciled_gate_rows_with_journal_v2(event, manifest, gate_rows, s
         "disposition": disposition,
         "decision_authority": "ADAPTER_REPLAY_SIMULATION",
         "mother_decision": "NOT_PRESENT",
-        "candidate_event_id": None,
+        "candidate_event_id": event.get("candidate_event_id"),
         "source_event_type": event["event_type"],
         "source_reason_code": event.get("reason_code") or "SOURCE_EVENT_NO_REASON",
         "source_event_time_s": event["event_time"],
     }, event["event_time"]))
     records.append(_journal_v2_row(run_id, "RUN_COMPLETED", len(records), {
         "occurrence_count": 1,
-        "candidate_count": 0,
+        "candidate_count": 1 if event["event_type"] == "CANDIDATE" else 0,
         "gate_record_count": len(gate_rows),
         "integrity_root_sha256": "",
     }, event["event_time"]))
