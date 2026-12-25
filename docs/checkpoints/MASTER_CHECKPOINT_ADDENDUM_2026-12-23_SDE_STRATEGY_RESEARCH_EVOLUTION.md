@@ -669,3 +669,15 @@ Verified code/test HEAD: `9fc77b3daaf3f1c1663fd9b4c51664a26ca46a0c`.
 Run actual per-occurrence source events through the existing Reconciler and then Journal v2 Validator in memory. Do not equate manifest structural admission with end-to-end evidence reconciliation. Keep Writer, Scorecard and Semantic Admission OFF until that path passes.
 
 PR #750 remains Draft/Open/Unmerged. No merge, VPS deployment, runtime activation, production Journal append, 2025 dataset access, Paper/Live activation, orders or capital mutation.
+
+
+## 2026-12-25 — Actual candidate_for Reconciler probe: blocker
+
+Code/test HEAD: `29a3b37b169affac3ccead8572120598b3ad2300`.
+
+- Added an actual in-memory `candidate_for` source-event integration probe: source predicates/control events → existing normalizer → existing Reconciler, across success and five rejection/short-circuit scenarios.
+- This probe exposed a real fail-closed blocker: split-boundary short-circuit paths do not yet provide the downstream LONG/SHORT branch witnesses needed by the Reconciler. A v9 attempt to make next-open contiguity composite removed a required branch witness; the Reconciler correctly rejected the trace.
+- Latest exact-head CI is therefore **not green**: the two Python regression workflows failed on the new integration test; both Native OHLCV workflows passed. Earlier green CI applies only to its earlier exact code head.
+- Do not claim end-to-end source reconciliation or Journal v2 validation. The next fix must preserve original rejection precedence while ensuring direction branches and explicit risk/target applicability are source-proven on early next-open returns.
+
+Writer, Scorecard and Semantic Admission remain OFF. PR #750 stays Draft/Open/Unmerged. No merge, VPS deployment, runtime activation, production Journal append, 2025 dataset access, Paper/Live activation, orders or capital mutation.
