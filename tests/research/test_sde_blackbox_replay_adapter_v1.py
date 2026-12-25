@@ -11,6 +11,154 @@ from research.sde_wave02_evaluator_v2 import TF, HYP
 from research.historical_replay_journal_validator_v1 import candidate_occurrence_key_v1
 from research.sde_replay_gate_manifests_v1 import WAVE02_V2_GATE_MANIFEST, gate_manifest_digest
 from research.sde_replay_gate_reconciler_v1 import CONTRACT_ID, reconcile_source_events
+from research.historical_replay_journal_validator_v2 import (
+    GENESIS_SHA256, SCHEMA_VERSION as JOURNAL_V2_SCHEMA_VERSION,
+    VALIDATOR_ID as JOURNAL_V2_VALIDATOR_ID, canonical_sha256,
+    occurrence_key_v2, validate_journal_v2,
+)
+
+
+def _journal_v2_row(run_id, record_type, sequence_no, payload, event_time_s):
+    return {
+        "journal_schema_version": JOURNAL_V2_SCHEMA_VERSION,
+        "record_id": f"record-{sequence_no}",
+        "run_id": run_id,
+        "candidate_event_id": None,
+        "record_type": record_type,
+        "event_time_ms": event_time_s * 1000,
+        "recorded_at_ms": 1_800_000_000_000 + sequence_no * 1000,
+        "sequence_no": sequence_no,
+        "identity_refs": {
+            "identity_status": "UNRESOLVED",
+            "market_structure_id": None,
+            "structural_opportunity_id": None,
+        },
+        "provenance": {},
+        "payload": payload,
+        "integrity": {},
+    }
+
+
+def _seal_journal_v2(records):
+    previous = GENESIS_SHA256
+    for sequence_no, row in enumerate(records):
+        row["sequence_no"] = sequence_no
+        row["record_id"] = f"record-{sequence_no}"
+        row["recorded_at_ms"] = 1_800_000_000_000 + sequence_no * 1000
+        if row["record_type"] == "RUN_COMPLETED":
+            row["payload"]["integrity_root_sha256"] = previous
+        row["integrity"] = {
+            "canonical_payload_sha256": canonical_sha256(row["payload"]),
+            "previous_record_sha256": previous,
+        }
+        row["integrity"]["record_sha256"] = canonical_sha256(row)
+        previous = row["integrity"]["record_sha256"]
+    return records
+
+
+def _validate_reconciled_gate_rows_with_journal_v2(event, manifest, gate_rows, source_events):
+    run_id = "HES-TEST-RUN"
+    decision_candle_id = event["decision_candle_id"]
+    evaluation_ordinal = event["evaluation_ordinal"]
+    occurrence_key = occurrence_key_v2(
+        run_id=run_id, adapter_id=manifest["adapter_id"],
+        adapter_version=manifest["adapter_version"],
+        decision_candle_id=decision_candle_id,
+        evaluation_ordinal=evaluation_ordinal,
+    )
+    assert occurrence_key == event["candidate_occurrence_key"]
+    selection_hash = event["evaluation_selection_manifest_sha256"]
+    gate_manifest = []
+    for entry in manifest["entries"]:
+        gate = {
+            "check_id": entry["check_id"],
+            "check_version": entry["check_version"],
+            "ordinal": entry["ordinal"],
+            "provenance_namespace": entry["provenance_namespace"],
+            "conditional": entry["conditional"],
+            "cardinality": entry["cardinality"],
+        }
+        if entry["cardinality"] == "MANY":
+            gate["loop_id"] = entry["loop_id"]
+            gate["loop_index_order"] = entry["loop_index_order"]
+        gate_manifest.append(gate)
+    body = {
+        "run_id": run_id,
+        "journal_schema_version": JOURNAL_V2_SCHEMA_VERSION,
+        "validator_id": JOURNAL_V2_VALIDATOR_ID,
+        "adapter_id": manifest["adapter_id"],
+        "adapter_version": manifest["adapter_version"],
+        "source_timestamp_unit": "UNIX_EPOCH_SECONDS_INTEGER",
+        "selection_manifest_sha256": selection_hash,
+        "selected_occurrences": [{
+            "decision_candle_id": decision_candle_id,
+            "evaluation_ordinal": evaluation_ordinal,
+            "occurrence_key": occurrence_key,
+        }],
+        "gate_manifest": gate_manifest,
+    }
+    run_manifest = {**body, "manifest_sha256": canonical_sha256(body)}
+    source_time = source_events[0]["source_event_time_s"]
+    records = [_journal_v2_row(run_id, "RUN_STARTED", 0, {
+        "run_manifest_sha256": canonical_sha256(run_manifest),
+    }, source_time)]
+    records.append(_journal_v2_row(run_id, "OCCURRENCE_OBSERVED", len(records), {
+        "occurrence_key": occurrence_key,
+        "evaluation_ordinal": evaluation_ordinal,
+        "decision_candle_id": decision_candle_id,
+        "selection_manifest_sha256": selection_hash,
+        "candidate_event_id": None,
+        "source_event_time_s": source_time,
+    }, source_time))
+    source_by_id = {row["event_id"]: row for row in source_events}
+    for gate in gate_rows:
+        payload = {
+            "occurrence_key": occurrence_key,
+            "check_id": gate["check_id"],
+            "check_version": gate["check_version"],
+            "ordinal": gate["ordinal"],
+            "provenance_namespace": gate["provenance_namespace"],
+            "status": gate["status"],
+            "source_trace_ref": gate["source_trace_ref"],
+            "source_evaluation_ordinal": gate["source_evaluation_ordinal"],
+            "input_evidence_sha256": gate["input_evidence_sha256"],
+            "source_event_time_s": gate["source_event_time_s"],
+        }
+        if "source_loop_index" in gate:
+            payload["source_loop_index"] = gate["source_loop_index"]
+        if gate["status"] == "NOT_EVALUATED":
+            proof = source_by_id[gate["source_trace_ref"]]
+            if proof["event_type"] == "BRANCH_DECIDED":
+                payload["not_evaluated_reason"] = "BRANCH_NOT_ENTERED:" + proof["branch_id"]
+            else:
+                payload["not_evaluated_reason"] = "SHORT_CIRCUITED_BY:" + proof.get("loop_id", "SOURCE_LOOP")
+        if gate["status"] == "NOT_APPLICABLE":
+            payload["not_applicable_reason"] = gate["not_applicable_reason"]
+        records.append(_journal_v2_row(
+            run_id, "GATE_EVALUATED", len(records), payload, gate["source_event_time_s"],
+        ))
+    disposition = {
+        "NO_TRADE": "NO_TRADE",
+        "REJECTED": "REJECTED",
+        "CANDIDATE": "CANDIDATE_EMITTED",
+    }[event["event_type"]]
+    records.append(_journal_v2_row(run_id, "OCCURRENCE_FINALIZED", len(records), {
+        "occurrence_key": occurrence_key,
+        "disposition": disposition,
+        "decision_authority": "ADAPTER_REPLAY_SIMULATION",
+        "mother_decision": "NOT_PRESENT",
+        "candidate_event_id": None,
+        "source_event_type": event["event_type"],
+        "source_reason_code": event.get("reason_code") or "SOURCE_EVENT_NO_REASON",
+        "source_event_time_s": event["event_time"],
+    }, event["event_time"]))
+    records.append(_journal_v2_row(run_id, "RUN_COMPLETED", len(records), {
+        "occurrence_count": 1,
+        "candidate_count": 0,
+        "gate_record_count": len(gate_rows),
+        "integrity_root_sha256": "",
+    }, event["event_time"]))
+    return validate_journal_v2(_seal_journal_v2(records), run_manifest=run_manifest)
 
 
 def _rows(n=100):
@@ -167,6 +315,12 @@ def test_sde_adapter_emits_full_no_trade_funnel_inside_split():
         assert reconciled["source_event_count"] == len(source_events)
         assert reconciled["journal_gate_rows"]
         assert [row["source_event_ordinal"] for row in source_events] == list(range(len(source_events)))
+        if event is decision_events[0]:
+            journal_result = _validate_reconciled_gate_rows_with_journal_v2(
+                event, adapter_manifest, reconciled["journal_gate_rows"], adapter_events,
+            )
+            assert journal_result["valid"] is True
+            assert journal_result["scope"] == "STRUCTURAL_JOURNAL_V2_ONLY"
         assert all(row["occurrence_key"] == event["candidate_occurrence_key"] for row in source_events)
         assert all(row["decision_candle_id"] == event["decision_candle_id"] for row in source_events)
         assert all(row["evaluation_ordinal"] == event["evaluation_ordinal"] for row in source_events)
