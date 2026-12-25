@@ -981,3 +981,21 @@ def test_range_overlap_short_circuit_emits_exact_geometry_applicability_witness(
     assert geometry_applicability["controller_identity"]["check_id"] == "ADAPTER_OVERLAP_LOCK_CLEAR"
     assert geometry_applicability["controller_result"] == "FAIL"
     assert [row["source_event_ordinal"] for row in source_events] == list(range(len(source_events)))
+
+
+
+def test_range_warmup_rejection_keeps_only_the_actual_adapter_source_prefix(monkeypatch):
+    _, events = _cooldown_fixture(
+        monkeypatch, candidate_indices=[], split_end_index=225, trace_enabled=True,
+    )
+    warmup = next(
+        event for event in events
+        if event.get("reason_code") == "INSUFFICIENT_CAUSAL_WARMUP"
+        and event.get("source_events")
+    )
+    source_events = warmup["source_events"]
+    assert len(source_events) == 1
+    assert source_events[0]["event_type"] == "PREDICATE_EVALUATED"
+    assert source_events[0]["check_id"] == "CAUSAL_MULTITIMEFRAME_WARMUP"
+    assert source_events[0]["result"] == "FAIL"
+    assert source_events[0]["source_function"] == "build_blackbox_range_v2_adapter"
