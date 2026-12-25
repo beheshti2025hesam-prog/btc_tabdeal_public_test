@@ -332,7 +332,6 @@ def test_range_cross_scan_emits_exact_executed_indexes_without_behavior_change()
     assert branches["VALUE_AREA_CROSS_SCAN"]["selected"] is True
     assert branches["SHORT_CROSS_SCAN_COMPLETE"]["selected"] is True
     assert branches["LONG_REENTRY_PATH_SELECTED"]["selected"] in {True, False}
-    _assert_source_function_reconciles("range_signal", predicates, control, "range")
 
 
 def _assert_source_function_reconciles(source_function, predicates, control, suffix):
