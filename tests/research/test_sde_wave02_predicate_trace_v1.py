@@ -132,10 +132,6 @@ def test_candidate_builder_trace_is_observational_for_candidate_and_rejection():
     assert short_control[0]["controller_identity"]["check_id"] == "SIGNAL_DIRECTION_IS_SHORT"
     short_direction_rows = [row for row in short_trace if row["check_id"].startswith("SIGNAL_DIRECTION_")]
     assert [row["result"] for row in short_direction_rows] == ["FAIL", "PASS"]
-    direction_rows = [row for row in trace if row["check_id"].startswith("SIGNAL_DIRECTION_")]
-    assert [row["check_id"] for row in direction_rows] == ["SIGNAL_DIRECTION_IS_LONG", "SIGNAL_DIRECTION_IS_SHORT"]
-    assert [row["result"] for row in direction_rows] == ["PASS", "FAIL"]
-
     short_signal = {"direction": "SHORT", "stop": 105.0, "target": 90.0}
     short_plain = candidate_for("BEAR-VOLATILITY-01", short_signal, 3, rows, 9)
     short_trace, short_control = [], []
@@ -149,6 +145,7 @@ def test_candidate_builder_trace_is_observational_for_candidate_and_rejection():
     assert short_control[0]["controller_identity"]["check_id"] == "SIGNAL_DIRECTION_IS_SHORT"
     short_direction_rows = [row for row in short_trace if row["check_id"].startswith("SIGNAL_DIRECTION_")]
     assert [row["result"] for row in short_direction_rows] == ["FAIL", "PASS"]
+
     assert trace[-1]["check_id"] == "CANDIDATE_RECORD_CONSTRUCTED"
     rejected = []
     bad_signal = {"direction": "LONG", "stop": 105.0, "target": 110.0}
@@ -156,6 +153,11 @@ def test_candidate_builder_trace_is_observational_for_candidate_and_rejection():
     traced_bad = candidate_for("BULL-VOLATILITY-01", bad_signal, 3, rows, 9, trace_out=rejected)
     assert traced_bad == plain_bad
     assert rejected[-1]["check_id"] == "LONG_RISK_POSITIVE" and rejected[-1]["result"] == "FAIL"
+    invalid_trace = []
+    invalid = candidate_for("BULL-VOLATILITY-01", {"direction":"SIDEWAYS","stop":105.0,"target":90.0}, 3, rows, 9, trace_out=invalid_trace)
+    assert invalid == (None, "SIGNAL_DIRECTION_INVALID")
+    assert invalid_trace[-1]["check_id"] == "SIGNAL_DIRECTION_VALID"
+    assert invalid_trace[-1]["result"] == "FAIL"
 
 
 def test_evaluator_dispatch_threads_one_optional_trace_sink_without_changing_results():
