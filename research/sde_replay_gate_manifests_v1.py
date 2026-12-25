@@ -271,6 +271,26 @@ for _entry_row in RANGE_V2_GATE_MANIFEST["entries"]:
             })
         else:
             _controllers.extend(_existing["controllers"])
+    _adapter_alternatives = {
+        "NEXT_OPEN_CONTIGUOUS_WITHIN_SPLIT": ("SPOT_LONG_DIRECTION_AUTHORIZED",),
+        "ADAPTER_OVERLAP_LOCK_CLEAR": (
+            "SPOT_LONG_DIRECTION_AUTHORIZED", "NEXT_OPEN_CONTIGUOUS_WITHIN_SPLIT",
+        ),
+        "NEXT_OPEN_LONG_GEOMETRY_VALID": (
+            "SPOT_LONG_DIRECTION_AUTHORIZED", "NEXT_OPEN_CONTIGUOUS_WITHIN_SPLIT",
+            "ADAPTER_OVERLAP_LOCK_CLEAR",
+        ),
+    }
+    for _check_id in _adapter_alternatives.get(_entry_row["check_id"], ()):
+        _controllers.append({
+            "identity": {
+                "provenance_namespace": _ADAPTER,
+                "source_function": _RANGE_ADAPTER,
+                "check_id": _check_id,
+                "check_version": "v1",
+            },
+            "result_to_applicable": {"PASS": True, "FAIL": False},
+        })
     if len(_controllers) == 1:
         _entry_row["applicability_controller"] = {
             **_controllers[0]["identity"],
@@ -282,7 +302,7 @@ for _entry_row in RANGE_V2_GATE_MANIFEST["entries"]:
         }
     _entry_row["conditional"] = True
 
-RANGE_V2_GATE_MANIFEST["manifest_version"] = "RANGE-GATE-MANIFEST-v5"
+RANGE_V2_GATE_MANIFEST["manifest_version"] = "RANGE-GATE-MANIFEST-v6"
 RANGE_V2_GATE_MANIFEST["entries"].sort(key=lambda row: row["flow_order"])
 for _ordinal, _row in enumerate(RANGE_V2_GATE_MANIFEST["entries"]):
     _row["ordinal"] = _ordinal
