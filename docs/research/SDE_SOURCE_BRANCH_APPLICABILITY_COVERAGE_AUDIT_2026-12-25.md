@@ -427,3 +427,25 @@ PR #750 remains Draft/Open/Unmerged. Writer, Scorecard and Semantic Admission re
 **Next source fix:** make the candidate trace's direction selectors/long-short branch witnesses observable on every path without changing decision precedence; emit explicit risk/target applicability proofs when next-open eligibility prevents risk geometry evaluation; then rerun the six actual Reconciler scenarios. Only after those pass should the same scoped approach be extended to adapter and signal-function traces and then Journal v2.
 
 Writer, Scorecard and Semantic Admission remain OFF. PR #750 remains Draft/Open/Unmerged; no deployment, runtime activation, production Journal append, 2025 dataset access, Paper/Live activation, orders or capital mutation.
+
+## Wave02 candidate_for actual source reconciliation — manifest v10 — exact-head CI green — 2026-12-25
+
+Code/test HEAD: `a537e456450e6424e0e38bfeafd08d94c7fe44e5`.
+
+The prior candidate_for integration blocker is closed for the scoped candidate-builder source function:
+
+- Direction validity, LONG selector and SHORT selector predicates are now emitted before next-open checks on every path. Original rejection precedence is preserved: split-boundary and next-open continuity rejections still return before invalid-direction rejection.
+- `LONG_SIGNAL` and `SHORT_SIGNAL` now use ordered ALL-controller witnesses: the matching direction selector plus the actual `NEXT_OPEN_CONTIGUOUS` predicate. This proves selected and non-selected paths, including split-boundary and non-contiguous short-circuits, without reading an out-of-split candle or inventing a risk result.
+- LONG/SHORT risk and target checks are bound to those exact composite branch witnesses. Failed risk checks retain the explicit target applicability witness; candidate geometry remains explicitly false on rejection paths.
+- Frozen Wave02 manifest advanced to `SDE-WAVE02-GATE-MANIFEST-v10`. Tests were updated for the source ordering and composite controller contract.
+- Added/retained the actual six-scenario in-memory probe: success, split boundary, non-contiguous next open, invalid direction, LONG risk failure and LONG target failure. Each trace passes the existing source normalizer and existing Reconciler; candidate geometry and candidate-record gate rows are checked. No Journal write occurs.
+
+Exact-head CI on code/test HEAD `a537e456450e6424e0e38bfeafd08d94c7fe44e5`:
+- Full Repository Regression run #3752: **2,473 passed, 1 skipped, 113 subtests passed**.
+- Universal Indicator Engine V1 run #718: **2,473 passed, 1 skipped, 113 subtests passed**; focused indicator checks 27 passed.
+- Native OHLCV Dashboard Single Path run #4005: SUCCESS.
+- Native OHLCV Browser Render Smoke run #4137: SUCCESS.
+
+**Scope of closure:** only the actual `candidate_for` source-event stream is now reconciled for these six scenarios. This does not certify the full Wave02 adapter stream, compression/Range signal streams, full manifest end-to-end coverage, or Journal v2 validation. Next: extend actual source reconciliation to the existing adapter and signal-function traces, then pass the reconciled in-memory rows through the existing Journal v2 Validator. Keep Writer, Scorecard and Semantic Admission OFF until those gates pass.
+
+PR #750 remains Draft/Open/Unmerged. No merge, VPS deployment, runtime/worker activation, production Journal append, 2025 dataset access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk Gate remain untouched.
