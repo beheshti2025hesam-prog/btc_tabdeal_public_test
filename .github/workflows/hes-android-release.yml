@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      EXPECTED_SIGNER_SHA256: 4b48a1ec9cd116292a62c381ea8b868adc4caf6d371e9e793bcac64de378ae5d
+      EXPECTED_SIGNER_SHA256: d57285280804935519322334ffb23d93e6d63b083f1f8df49851782391010862
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
