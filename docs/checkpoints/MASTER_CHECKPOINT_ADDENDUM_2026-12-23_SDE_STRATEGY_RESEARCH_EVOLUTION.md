@@ -798,7 +798,7 @@ PR #750 remains Draft/Open/Unmerged. No merge, VPS deployment, runtime/worker ac
 
 ## 2026-12-25 — Range alternative Applicability / Diagnostic early-error checkpoint
 
-- PR #750 remains Draft/Open/Unmerged on `research/sde-strategy-research-evolution-v1-20261223`; code/test HEAD before this documentation-only update: `a35ad5d562565c99377a6ae5ea63075464289a3f`.
+- PR #750 remains Draft/Open/Unmerged on `research/sde-strategy-research-evolution-v1-20261223`; code/test HEAD before this documentation-only update: `c7d302d2ffb63346d07911c7c04e0c9c8cb713f1`.
 - Existing Reconciler now supports versioned v2 `ANY` alternative applicability proofs: one exact prior failed controller is selected from the declared alternatives. `ALL` retains ordered all-controller semantics; degenerate mappings are rejected; legacy single-controller manifests remain supported.
 - Range manifest advanced to `RANGE-GATE-MANIFEST-v5`. Five Diagnostic early exits now emit source-backed applicability events for skipped downstream Diagnostic gates; the adapter emits equivalent source evidence for skipped downstream adapter gates after an incomplete Diagnostic.
 - Added a full-unprojected-manifest integration loop for all five Diagnostic early-error cases. Each is expected to reconcile through the existing Reconciler and pass the existing Journal v2 Validator in memory, with disposition `DATA_EXCLUDED`. Existing candidate-path and no-sweep proofs remain intact.
