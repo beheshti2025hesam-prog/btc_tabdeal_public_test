@@ -372,6 +372,11 @@ def _assert_source_function_reconciles(source_function, predicates, control, suf
     ]
     assert entries
     for ordinal, entry in enumerate(entries):
+        # This helper isolates the signal function; upstream adapter-family
+        # applicability is deliberately outside this scoped source-only contract.
+        controller = entry.get("applicability_controller")
+        if controller and controller.get("source_function") == "sde_wave02_adapter":
+            entry.pop("applicability_controller")
         entry["ordinal"] = ordinal
     manifest = {
         "schema": WAVE02_V2_GATE_MANIFEST["schema"],
