@@ -597,3 +597,23 @@ PR #750 remains Draft/Open/Unmerged. No parallel Reconciler, Journal writer, Sco
 - Exact-head CI for the code/test head passed **4/4**: Full Repository Regression run 51818511710 (**2503 passed, 1 skipped, 113 subtests passed**); Universal Indicator Engine V1 run 51818511650 (**PASS**); Native OHLCV Dashboard Single Path run 51818511666 (**PASS**); Native OHLCV Browser Render Smoke run 51818511833 (**PASS**).
 
 This remains structural evidence only, not profitability validation, trading approval, or permission to activate execution or writing paths. PR #750 remains Draft/Open/Unmerged; Writer, Scorecard and Semantic Admission remain OFF. No merge, deployment, runtime activation, production Journal append, sealed 2025 data access, Paper/Live activation, orders or capital mutation.
+
+
+## Wave02 real MANY loop → Reconciler → Journal v2 evidence — exact-head CI green — 2026-12-25
+
+**Code/test HEAD:** `ad99e92e74d973eb18cd698def1919af7d7078bd`.
+
+- Extended the existing full-manifest Wave02 candidate integration fixture; no new adapter, manifest, Reconciler or Journal implementation.
+- The real `compression_signal` `REFERENCE_WINDOW_COMPLETE` MANY loop is now explicitly checked from source through the complete Reconciler output and Journal v2 validation.
+- The fixture verifies descending source loop indexes are preserved exactly, the START/END boundaries bracket all real iterations, and END's declared count/index list exactly matches the emitted source rows.
+- A hostile mutation of one actual normalized loop index is rejected by the same Reconciler with `LOOP_INDEX_COVERAGE_MISMATCH`; no sorting, renumbering or repair is allowed.
+- Added trace-on/trace-off behavioral parity assertion on the exact same real Wave02 candidate input, excluding only trace payload fields.
+- Exact-head CI passed **4/4**:
+  - Full Repository Regression run 51822097969: **2503 passed, 1 skipped, 113 subtests passed**.
+  - Universal Indicator Engine V1 run 51822097937: **PASS**.
+  - Native OHLCV Dashboard Single Path run 51822097964: **PASS**.
+  - Native OHLCV Browser Render Smoke run 51822097939: **PASS**.
+
+**Coverage boundary:** this proves the compression reference-window MANY path in one real Wave02 candidate occurrence. The separate `range_signal` value-area cross-scan MANY path, including its zero-iteration/short-circuit proof where applicable, still needs its own real occurrence through the complete manifest and Journal v2. This does not certify every Wave02 source branch or strategy performance.
+
+PR #750 remains Draft/Open/Unmerged. Writer, Scorecard and Semantic Admission remain OFF. No merge, deployment, runtime activation, production Journal append, sealed 2025 access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk Gate remain untouched.
