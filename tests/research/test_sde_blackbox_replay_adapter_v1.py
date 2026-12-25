@@ -74,7 +74,7 @@ def test_sde_adapter_emits_full_no_trade_funnel_inside_split():
     }
     plain_events = build_sde_wave02_adapter(authorized_context_rows=rows)(rows, hypothesis, split)
     events = adapter(rows, hypothesis, split)
-    assert [{k: v for k, v in event.items() if k not in {"predicate_trace", "control_flow_trace"}} for event in events] == plain_events
+    assert [{k: v for k, v in event.items() if k not in {"predicate_trace", "control_flow_trace", "source_events"}} for event in events] == plain_events
     assert events
     no_trade_reasons = [event.get("reason_code", "") for event in events if event["event_type"] == "NO_TRADE"]
     assert any(reason.startswith("REGIME_WARMUP_INSUFFICIENT") for reason in no_trade_reasons)
@@ -91,6 +91,13 @@ def test_sde_adapter_emits_full_no_trade_funnel_inside_split():
         assert any(row.get("event_type") == "BRANCH_DECIDED" for row in control)
         assert validate_predicate_trace(trace, manifest=WAVE02_V2_GATE_MANIFEST)["valid"] is True
         assert trace and all(row["schema"] == "hes_sde_wave02_predicate_trace_v1" for row in trace)
+        source_events = event.get("source_events")
+        assert source_events
+        assert [row["source_event_ordinal"] for row in source_events] == list(range(len(source_events)))
+        assert all(row["occurrence_key"] == event["candidate_occurrence_key"] for row in source_events)
+        assert all(row["decision_candle_id"] == event["decision_candle_id"] for row in source_events)
+        assert all(row["evaluation_ordinal"] == event["evaluation_ordinal"] for row in source_events)
+        assert [row["source_event_time_s"] for row in source_events] == sorted(row["source_event_time_s"] for row in source_events)
         assert [row["evaluation_order"] for row in trace] == list(range(len(trace)))
         assert all(row["input_evidence_sha256"] and row["evaluated_at"] == event["event_time"] for row in trace)
         assert all(row["provenance"] in {"STRATEGY_LOCAL_CHECK", "ADAPTER_EXECUTION_CHECK"} for row in trace)
