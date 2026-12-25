@@ -11,7 +11,7 @@ from research.sde_wave02_evaluator_v2 import TF, HYP
 from research.historical_replay_journal_validator_v1 import candidate_occurrence_key_v1
 from research.sde_replay_gate_manifests_v1 import WAVE02_V2_GATE_MANIFEST, gate_manifest_digest
 from research.sde_replay_gate_reconciler_v1 import CONTRACT_ID, reconcile_source_events
-from tests.research.sde_replay_journal_v2_test_support import validate_reconciled_gate_rows_with_journal_v2
+from sde_replay_journal_v2_test_support import validate_reconciled_gate_rows_with_journal_v2
 from research.historical_replay_journal_validator_v2 import (
     GENESIS_SHA256, SCHEMA_VERSION as JOURNAL_V2_SCHEMA_VERSION,
     VALIDATOR_ID as JOURNAL_V2_VALIDATOR_ID, canonical_sha256,
