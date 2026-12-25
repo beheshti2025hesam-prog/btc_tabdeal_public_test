@@ -266,6 +266,38 @@ def diagnose_range_candidate(
             "input_evidence_sha256": evidence_sha,
         })
 
+    def branch_event(branch_id: str, controller_check_id: str, selected: bool) -> None:
+        if control_trace_out is None:
+            return
+        controller_identity = {
+            "provenance_namespace": "ADAPTER_EXECUTION_CHECK",
+            "source_function": "diagnose_range_candidate",
+            "check_id": controller_check_id,
+            "check_version": "v1",
+        }
+        controller_result = "PASS" if selected else "FAIL"
+        payload = {
+            "branch_id": branch_id,
+            "selected": bool(selected),
+            "controller_identity": controller_identity,
+            "controller_result": controller_result,
+        }
+        control_trace_out.append({
+            "schema": "hes_range_diagnostic_control_flow_v1",
+            "event_type": "BRANCH_DECIDED",
+            "event_ordinal": len(control_trace_out),
+            "event_id": hashlib.sha256(json.dumps({
+                "evaluated_at": int(trace_time), **payload,
+            }, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+               allow_nan=False, default=str).encode("utf-8")).hexdigest()[:24],
+            "provenance_namespace": "ADAPTER_EXECUTION_CHECK",
+            "source_function": "diagnose_range_candidate",
+            "source_version": VERSION,
+            "trace_contract_version": TRACE_VERSION,
+            "evaluated_at": int(trace_time),
+            **payload,
+        })
+
     def add(name: str, passed: bool, observed: Any, threshold: Any, reason: str, branch_id: str = "ALWAYS") -> None:
         _trace(trace_out, check_id="DIAG_" + name.upper(), result="PASS" if passed else "FAIL",
             reason_code=None if passed else reason, evidence={"observed": observed, "threshold": threshold},
@@ -416,6 +448,19 @@ def diagnose_range_candidate(
         {"exactly_one_direction_required": True},
         "NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL",
     )
+
+    _trace(trace_out, check_id="DIAG_LONG_SETUP_SELECTED",
+        result="PASS" if long_setup else "FAIL",
+        reason_code=None if long_setup else "LONG_SETUP_NOT_SELECTED",
+        evidence={"long_setup": long_setup, "short_setup": short_setup},
+        evaluated_at=trace_time)
+    branch_event("LONG_SETUP_SELECTED", "DIAG_LONG_SETUP_SELECTED", long_setup)
+    _trace(trace_out, check_id="DIAG_SHORT_SETUP_SELECTED",
+        result="PASS" if short_setup else "FAIL",
+        reason_code=None if short_setup else "SHORT_SETUP_NOT_SELECTED",
+        evidence={"long_setup": long_setup, "short_setup": short_setup},
+        evaluated_at=trace_time)
+    branch_event("SHORT_SETUP_SELECTED", "DIAG_SHORT_SETUP_SELECTED", short_setup)
 
     if long_setup:
         entry, stop, target = current.close, current.low - STOP_BUFFER_ATR * atr, range_midpoint
