@@ -147,6 +147,18 @@ def test_candidate_builder_trace_is_observational_for_candidate_and_rejection():
     assert [row["check_id"] for row in direction_rows] == ["SIGNAL_DIRECTION_VALID", "SIGNAL_DIRECTION_IS_LONG", "SIGNAL_DIRECTION_IS_SHORT"]
     assert [row["result"] for row in direction_rows] == ["PASS", "PASS", "FAIL"]
 
+    split_trace, split_control = [], []
+    split_rejected = candidate_for(
+        "BULL-VOLATILITY-01", signal, 3, rows, 4,
+        trace_out=split_trace, control_trace_out=split_control,
+    )
+    assert split_rejected == (None, "NEXT_OPEN_OUTSIDE_SPLIT")
+    assert split_control[0]["branch_id"] == "NEXT_OPEN_WITHIN_SPLIT"
+    assert split_control[0]["selected"] is False
+    assert split_control[0]["controller_result"] == "FAIL"
+    assert split_trace[0]["check_id"] == "NEXT_OPEN_WITHIN_SPLIT"
+    assert split_trace[0]["result"] == "FAIL"
+
     short_signal = {"direction": "SHORT", "stop": 105.0, "target": 90.0}
     short_plain = candidate_for("BEAR-VOLATILITY-01", short_signal, 3, rows, 9)
     short_trace, short_control = [], []
