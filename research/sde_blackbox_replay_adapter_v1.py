@@ -158,6 +158,7 @@ def build_sde_wave02_adapter(
                 }
             regime = labels[t].label
             predicate_trace: list[dict[str, Any]] | None = list(regime_trace_by_index.get(t, [])) if trace_enabled else None
+            control_flow_trace: list[dict[str, Any]] | None = [] if trace_enabled else None
             decision_window_sha = hashlib.sha256(json.dumps(
                 context[max(0, t - 63):t + 1], sort_keys=True,
                 separators=(",", ":"), allow_nan=False,
@@ -181,7 +182,7 @@ def build_sde_wave02_adapter(
                     signal, reason = None, "SIGNAL_WARMUP_OR_ATR_UNAVAILABLE"
                 else:
                     if trace_enabled:
-                        signal, reason = sde.range_signal(context,t,regime,atr,trace_out=predicate_trace)
+                        signal, reason = sde.range_signal(context,t,regime,atr,trace_out=predicate_trace,control_trace_out=control_flow_trace)
                     else:
                         signal, reason = sde.range_signal(context,t,regime,atr)
             else:
@@ -197,7 +198,7 @@ def build_sde_wave02_adapter(
                     signal, reason = None, "SIGNAL_WARMUP_OR_ATR_UNAVAILABLE"
                 else:
                     if trace_enabled:
-                        signal, reason = sde.compression_signal(context,t,regime,atr,expected_regime,trace_out=predicate_trace)
+                        signal, reason = sde.compression_signal(context,t,regime,atr,expected_regime,trace_out=predicate_trace,control_trace_out=control_flow_trace)
                     else:
                         signal, reason = sde.compression_signal(context,t,regime,atr,expected_regime)
             if signal is None:
@@ -206,7 +207,7 @@ def build_sde_wave02_adapter(
                     "reason_code": str(reason or "SDE_NO_SIGNAL"),
                     "market_regime": regime, "hypothesis_id": hid,
                     "decision_window_sha256": decision_window_sha,
-                    **({"predicate_trace": predicate_trace} if predicate_trace is not None else {}),
+                    **({"predicate_trace": predicate_trace, "control_flow_trace": control_flow_trace} if predicate_trace is not None else {}),
                     **occurrence,
                 })
                 continue
@@ -219,7 +220,7 @@ def build_sde_wave02_adapter(
                     "event_type": "REJECTED", "event_time": signal_time,
                     "reason_code": str(reject_reason or "SDE_CANDIDATE_REJECTED"),
                     "market_regime": regime, "hypothesis_id": hid,
-                    **({"predicate_trace": predicate_trace} if predicate_trace is not None else {}),
+                    **({"predicate_trace": predicate_trace, "control_flow_trace": control_flow_trace} if predicate_trace is not None else {}),
                     **occurrence,
                 })
                 continue
@@ -230,7 +231,7 @@ def build_sde_wave02_adapter(
                     "event_type": "REJECTED", "event_time": signal_time,
                     "reason_code": "OVERLAP_EXCLUDED",
                     "market_regime": regime, "hypothesis_id": hid,
-                    **({"predicate_trace": predicate_trace} if predicate_trace is not None else {}),
+                    **({"predicate_trace": predicate_trace, "control_flow_trace": control_flow_trace} if predicate_trace is not None else {}),
                     **occurrence,
                 })
                 continue
@@ -249,7 +250,7 @@ def build_sde_wave02_adapter(
                     "event_type": "REJECTED", "event_time": signal_time,
                     "reason_code": "NEXT_OPEN_INVALIDATES_RISK_GEOMETRY",
                     "market_regime": regime, "hypothesis_id": hid,
-                    **({"predicate_trace": predicate_trace} if predicate_trace is not None else {}),
+                    **({"predicate_trace": predicate_trace, "control_flow_trace": control_flow_trace} if predicate_trace is not None else {}),
                     **occurrence,
                 })
                 continue
@@ -282,7 +283,7 @@ def build_sde_wave02_adapter(
                 "entry_reference": entry, "stop_loss": stop, "take_profit": target,
                 "max_holding_bars": horizon, "hypothesis_id": hid,
                 "decision_window_sha256": decision_window_sha,
-                **({"predicate_trace": predicate_trace} if predicate_trace is not None else {}),
+                **({"predicate_trace": predicate_trace, "control_flow_trace": control_flow_trace} if predicate_trace is not None else {}),
                 **occurrence,
             })
             events.append({

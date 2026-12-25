@@ -74,7 +74,7 @@ def test_sde_adapter_emits_full_no_trade_funnel_inside_split():
     }
     plain_events = build_sde_wave02_adapter(authorized_context_rows=rows)(rows, hypothesis, split)
     events = adapter(rows, hypothesis, split)
-    assert [{k: v for k, v in event.items() if k != "predicate_trace"} for event in events] == plain_events
+    assert [{k: v for k, v in event.items() if k not in {"predicate_trace", "control_flow_trace"}} for event in events] == plain_events
     assert events
     no_trade_reasons = [event.get("reason_code", "") for event in events if event["event_type"] == "NO_TRADE"]
     assert any(reason.startswith("REGIME_WARMUP_INSUFFICIENT") for reason in no_trade_reasons)
@@ -86,6 +86,8 @@ def test_sde_adapter_emits_full_no_trade_funnel_inside_split():
     for event in decision_events:
         from research.sde_replay_gate_manifests_v1 import WAVE02_V2_GATE_MANIFEST, validate_predicate_trace
         trace = event.get("predicate_trace")
+        control = event.get("control_flow_trace")
+        assert isinstance(control, list)
         assert validate_predicate_trace(trace, manifest=WAVE02_V2_GATE_MANIFEST)["valid"] is True
         assert trace and all(row["schema"] == "hes_sde_wave02_predicate_trace_v1" for row in trace)
         assert [row["evaluation_order"] for row in trace] == list(range(len(trace)))
