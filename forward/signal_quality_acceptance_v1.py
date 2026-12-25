@@ -6,6 +6,7 @@ import json
 import math
 from datetime import datetime, timezone
 from pathlib import Path
+from core.risk.decimal_math import as_finite_decimal, ratio_meets_minimum_with_tolerance
 from .sealed_jsonl_segments_v1 import read_jsonl_records, logical_sha256, has_sealed_segments
 
 CONTRACT_RELATIVE_PATH = Path("docs/execution/SIGNAL_QUALITY_ACCEPTANCE_CONTRACT_V1.json")
@@ -188,6 +189,33 @@ def _canonical_hash(value: dict) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
+def _ratio_meets_three_r_floor(entry, stop, target) -> bool:
+    """Validate the 3R floor, tolerating only native-float representation noise."""
+    try:
+        representation_tolerance = (
+            "1e-12"
+            if all(
+                isinstance(value, float) and not isinstance(value, bool)
+                for value in (entry, stop, target)
+            )
+            else "0"
+        )
+        entry_decimal = as_finite_decimal(entry, allow_string=True)
+        stop_decimal = as_finite_decimal(stop, allow_string=True)
+        target_decimal = as_finite_decimal(target, allow_string=True)
+        risk = abs(entry_decimal - stop_decimal)
+        if risk <= 0:
+            return False
+        return ratio_meets_minimum_with_tolerance(
+            abs(target_decimal - entry_decimal),
+            risk,
+            "3.0",
+            representation_tolerance,
+        )
+    except (ArithmeticError, TypeError, ValueError):
+        return False
+
+
 def _valid_setup_context(
     context: dict,
     *,
@@ -249,7 +277,9 @@ def _valid_setup_context(
             return False
         if direction == "SHORT" and not target < low == planned <= high < stop:
             return False
-        if abs(target - planned) / risk < 3.0:
+        if not _ratio_meets_three_r_floor(
+            context["planned_entry_price"], context["stop_price"], context["target_price"]
+        ):
             return False
         if not _finite_number(context.get("planned_rr")) or not math.isclose(float(context["planned_rr"]), abs(target - planned) / risk, rel_tol=1e-9, abs_tol=1e-9):
             return False
@@ -260,7 +290,9 @@ def _valid_setup_context(
             if not low <= entry <= high or not math.isclose(stop_value, stop, rel_tol=1e-10, abs_tol=1e-9) or not math.isclose(target_value, target, rel_tol=1e-10, abs_tol=1e-9):
                 return False
             entry_risk = abs(entry - stop)
-            if entry_risk <= 0 or abs(target - entry) / entry_risk < 3.0:
+            if entry_risk <= 0 or not _ratio_meets_three_r_floor(
+                entry_price, stop_price, target_price
+            ):
                 return False
         return True
     except (KeyError, TypeError, ValueError, OverflowError, ZeroDivisionError):
