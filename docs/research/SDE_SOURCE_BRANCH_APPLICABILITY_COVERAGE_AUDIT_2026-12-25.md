@@ -449,3 +449,28 @@ Exact-head CI on code/test HEAD `a537e456450e6424e0e38bfeafd08d94c7fe44e5`:
 **Scope of closure:** only the actual `candidate_for` source-event stream is now reconciled for these six scenarios. This does not certify the full Wave02 adapter stream, compression/Range signal streams, full manifest end-to-end coverage, or Journal v2 validation. Next: extend actual source reconciliation to the existing adapter and signal-function traces, then pass the reconciled in-memory rows through the existing Journal v2 Validator. Keep Writer, Scorecard and Semantic Admission OFF until those gates pass.
 
 PR #750 remains Draft/Open/Unmerged. No merge, VPS deployment, runtime/worker activation, production Journal append, 2025 dataset access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk Gate remain untouched.
+
+## Wave02 adapter + signal source reconciliation and Journal v2 slice — manifest v14 — exact-head CI green — 2026-12-25
+
+Code/test HEAD: `6694530e22d5e16b00a605c14dff64a1042bcaf3`.
+
+The previously queued adapter/signal/Journal-v2 slice now has source-grounded in-memory evidence:
+
+- Frozen manifest advanced to `SDE-WAVE02-GATE-MANIFEST-v14`.
+- Actual `sde_wave02_adapter` early regime/branch/warmup gates are normalized and reconciled with the existing Reconciler. The probe covers the adapter's no-trade funnel and a BULL-hypothesis/BEAR-regime veto.
+- Added explicit `RANGE_SIGNAL_WARMUP_APPLICABLE` and `SIGNAL_WARMUP_APPLICABLE` source predicates. On a selected hypothesis whose regime does not match, the adapter emits the exact `APPLICABILITY_DECIDED` witness for the skipped warmup gate; an evaluated warmup failure remains a real FAIL, not NOT_APPLICABLE.
+- The existing Reconciler now allows a source-backed applicability proof to resolve a conditional gate even when its branch witness is absent or unselected. A focused test covers the missing-branch case; the applicability controller must still be a declared source predicate and the exact event must reconcile.
+- Actual `compression_signal` traces reconcile in memory for the normal loop path and for the compression-not-low short circuit. The short circuit emits applicability evidence for BULL_BREAKOUT and BEAR_BREAKDOWN; the manifest records those gates as NOT_APPLICABLE while retaining the loop and compression branch proofs. The compression branch witnesses were separated so selector and quote-volume flow order remains source-consistent.
+- Actual `range_signal` traces, including cross-scan loop boundaries, reconcile in memory against their source-function scope. Manifest v12+ correction makes `EXPECTED_RANGE_REGIME` an unconditional predicate: the actual range function's own `RANGE_REGIME_MATCH` branch is controlled by that predicate; the adapter's `RANGE_HYPOTHESIS` selection remains a separate upstream branch.
+- Existing six-scenario `candidate_for` Reconciler coverage remains in place.
+- Reconciled adapter early-gate rows are passed to the existing Journal v2 Validator entirely in memory. Both a warmup/no-trade occurrence and a regime-veto occurrence are covered, including a source-backed NOT_APPLICABLE gate. No production Journal write occurs.
+
+Exact-head CI at `6694530e22d5e16b00a605c14dff64a1042bcaf3`:
+- Full Repository Regression #3781: **2,476 passed, 1 skipped, 113 subtests passed**.
+- Universal Indicator Engine V1 #746: **2,476 passed, 1 skipped, 113 subtests passed**; focused indicator checks **27 passed**.
+- Native OHLCV Dashboard Single Path #4034: SUCCESS.
+- Native OHLCV Browser Render Smoke #4166: SUCCESS.
+
+**Scope boundary — do not overstate:** the adapter early-gate slice, compression signal source, range signal source, and candidate builder have each been reconciled using source-scoped manifest projections. Journal v2 has validated the reconciled adapter early-gate rows. This is not yet a single full-manifest per-occurrence reconciliation covering the complete regime → adapter → signal → candidate → outcome chain, nor a full Journal v2 run over every gate. The next acceptance step is to unify those real source streams for one occurrence, reconcile the complete frozen manifest, then validate the complete gate-row set with the existing Journal v2 Validator. Writer, Scorecard and Semantic Admission remain OFF.
+
+PR #750 remains Draft/Open/Unmerged. No merge, VPS deployment, runtime/worker activation, production Journal append, 2025 dataset access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk Gate remain untouched.
