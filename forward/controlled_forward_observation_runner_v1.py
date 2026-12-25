@@ -105,15 +105,24 @@ class ControlledForwardObservationRunnerV1:
 
         records: list[dict[str, Any]] = []
         record_bound_exceeded = False
-        frame_metadata_by_sequence: dict[str, list[dict[str, Any]]] = {}
+        # Keep JSON integer and string values distinct. Opaque sequence metadata
+        # must never be merged by string coercion (for example 7, "7", and "007").
+        frame_metadata_by_sequence: dict[tuple[str, int | str], list[dict[str, Any]]] = {}
         metadata_bound_exceeded = False
+
+        def sequence_metadata_key(value: Any) -> tuple[str, int | str] | None:
+            if type(value) is int:
+                return ("int", value)
+            if type(value) is str:
+                return ("str", value)
+            return None
 
         def collect_frame_metadata(metadata: dict[str, Any]) -> None:
             nonlocal metadata_bound_exceeded
             value = metadata.get("normalized_sequence", metadata.get("sequence_value"))
-            if type(value) not in (int, str):
+            key = sequence_metadata_key(value)
+            if key is None:
                 return
-            key = str(value)
             if key not in frame_metadata_by_sequence and len(frame_metadata_by_sequence) >= 50000:
                 # Avoid raising inside a WebSocket callback, where client libraries
                 # may swallow callback exceptions and leave a partial run looking successful.
@@ -206,7 +215,9 @@ class ControlledForwardObservationRunnerV1:
         diagnostics = tuple(
             {
                 **event,
-                "transport_frame_fingerprints": frame_metadata_by_sequence.get(str(event.get("sequence")), []),
+                "transport_frame_fingerprints": frame_metadata_by_sequence.get(
+                    sequence_metadata_key(event.get("sequence")), []
+                ),
             }
             if event.get("reason") == "CONFLICTING_DUPLICATE_IDENTITY"
             else event
