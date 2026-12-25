@@ -263,3 +263,33 @@ def test_diagnostics_emit_applicability_witness_for_unavailable_net_rr():
     assert any(row["check_id"] == "DIAG_NET_RR_AVAILABLE" and row["result"] == "FAIL" for row in normalized)
     assert [row["source_event_ordinal"] for row in normalized] == list(range(len(normalized)))
     assert plain["status"] == "COMPLETE"
+
+
+
+def test_touch_separation_is_marked_not_applicable_below_source_threshold(monkeypatch):
+    import forward.range_strategy_diagnostics_v1 as diagnostics
+
+    bars, candidate, _ = _fixture()
+    monkeypatch.setattr(diagnostics, "MIN_TOUCHES_PER_SIDE", 10_000)
+    order = SourceEventOrder()
+    predicates = SourceEventOrderList(order=order)
+    controls = SourceEventOrderList(order=order)
+    result = diagnostics.diagnose_range_candidate(
+        candidate, bars, trace_out=predicates, control_trace_out=controls
+    )
+    assert result["checks"]["lower_boundary_touch_separation"]["status"] == "NOT_EVALUATED"
+    assert result["checks"]["upper_boundary_touch_separation"]["status"] == "NOT_EVALUATED"
+    normalized = normalize_source_trace_events(
+        predicates, controls, occurrence_key="range-touch-occurrence",
+        decision_candle_id="range-touch-candle", evaluation_ordinal=0,
+    )
+    applicability = {
+        row["check_id"]: row for row in normalized
+        if row["event_type"] == "APPLICABILITY_DECIDED"
+    }
+    assert set(applicability) == {
+        "DIAG_LOWER_BOUNDARY_TOUCH_SEPARATION",
+        "DIAG_UPPER_BOUNDARY_TOUCH_SEPARATION",
+    }
+    assert all(row["applicable"] is False for row in applicability.values())
+    assert all(row["controller_result"] == "FAIL" for row in applicability.values())
