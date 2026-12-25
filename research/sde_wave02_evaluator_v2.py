@@ -382,9 +382,6 @@ def candidate_for(hid,signal,t,rows,split_end,trace_out=None,control_trace_out=N
   return geometry_passed
  entry_i=t+1
  within_split=check("NEXT_OPEN_WITHIN_SPLIT",entry_i<split_end,"NEXT_OPEN_OUTSIDE_SPLIT",{"entry_index":entry_i,"split_end_index":split_end})
- trace_branch_decision(control_trace_out,branch_id="NEXT_OPEN_WITHIN_SPLIT",source_function="candidate_for",
-  controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"candidate_for","check_id":"NEXT_OPEN_WITHIN_SPLIT","check_version":"v1"},
-  controller_result="PASS" if within_split else "FAIL",selected=within_split,evaluated_at=stamp,decision_index=t)
  contiguous=within_split and ts(rows[entry_i])==ts(rows[t])+TF
  contiguous_reason="NEXT_OPEN_OUTSIDE_SPLIT" if not within_split else "NEXT_OPEN_NOT_CONTIGUOUS"
  contiguous_passed=check("NEXT_OPEN_CONTIGUOUS",contiguous,contiguous_reason,
