@@ -185,7 +185,8 @@ def _applicability_controller_specs(
         mapping = row.get("result_to_applicable")
         _fail(isinstance(mapping, Mapping)
               and set(mapping) == PREDICATE_RESULTS
-              and all(type(value) is bool for value in mapping.values()),
+              and all(type(value) is bool for value in mapping.values())
+              and len(set(mapping.values())) == 2,
               "RECONCILIATION_APPLICABILITY_RESULT_MAPPING_INVALID")
         result.append((identity, mapping))
     identities = [identity for identity, _ in result]
