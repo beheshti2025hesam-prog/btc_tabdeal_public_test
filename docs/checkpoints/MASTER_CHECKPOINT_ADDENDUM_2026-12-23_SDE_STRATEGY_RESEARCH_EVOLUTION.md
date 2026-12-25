@@ -525,3 +525,21 @@ Implemented and exact-head CI-verified on code head `b22630f1a9095611dff1994a414
 Still incomplete: adapter `main` does not yet thread trace sinks into the regime labeler; remaining Wave02 hypothesis/adapter branch controllers are outstanding; Range touch-count and Net-RR applicability are outstanding; neither complete manifest is certified; real adapter → existing Reconciler → Journal v2 Validator is not yet proven. Continue with Range applicability first, then Wave02 adapter threading and full in-memory reconciliation.
 
 PR #750 remains Draft/Open/Unmerged. Writer, Scorecard and Semantic Admission OFF. No merge/deploy/runtime activation/production append/2025 access/Paper or Live/orders/capital changes. Mother, Confirmation, News and Risk remain untouched.
+
+
+
+## Range diagnostic applicability evidence — exact-head CI passed — 2026-12-25
+
+PR #750 code/test HEAD `c5dc7a2b4ec43b1ca229ccf17d04c7462efc4a08` closes the Range lower/upper touch-count and Net-RR availability applicability slice.
+
+- Range diagnostic source version: `hes-range-multi-failure-diagnostics-v1.1.0`; Range manifest: `RANGE-GATE-MANIFEST-v2`.
+- Lower/upper touch-count controller predicates use the canonical `MIN_TOUCHES_PER_SIDE` threshold. Insufficient counts produce exact `APPLICABILITY_DECIDED(applicable=false)` evidence bound to the controller predicate; no skipped predicate is fabricated.
+- Net-RR availability is explicit. Missing Net-RR marks cost-adjusted research geometry not applicable; present Net-RR runs the actual geometry predicate.
+- The existing Range adapter threads the diagnostic control events through its existing shared source-order sinks. The existing source normalizer preserves the applicability event and its occurrence envelope.
+- Trace-on/trace-off output parity and focused applicability/adapter tests are covered.
+
+Exact-head CI: Full Repository Regression #3684 — **2,464 passed, 1 skipped, 113 subtests passed**; Universal Indicator Engine V1 #653, Dashboard Single Path #3937 and Browser Render Smoke #4069 all SUCCESS.
+
+**Not yet complete:** remaining Range conditional branch controllers, Wave02 adapter-level trace threading and remaining branch controllers, complete manifest certification by the existing Reconciler, and real adapter → existing Reconciler → Journal v2 Validator in-memory proof. Continue in that order. Do not duplicate the Reconciler or writer.
+
+PR #750 remains Draft/Open/Unmerged. Shared Writer, Scorecard and Semantic Admission OFF. No merge/deploy/runtime activation/production append/2025 access/Paper or Live/orders/capital changes. Mother, Confirmation, News and Risk remain untouched.
