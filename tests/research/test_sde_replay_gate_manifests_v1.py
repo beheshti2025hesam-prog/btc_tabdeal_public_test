@@ -300,7 +300,7 @@ def test_wave02_adapter_manifest_binds_candidate_overlap_and_next_open_branches(
 def test_range_manifest_freezes_alternative_diagnostic_and_adapter_applicability_paths():
     from research.sde_replay_gate_reconciler_v1 import _validate_manifest
 
-    assert RANGE_V2_GATE_MANIFEST["manifest_version"] == "RANGE-GATE-MANIFEST-v4"
+    assert RANGE_V2_GATE_MANIFEST["manifest_version"] == "RANGE-GATE-MANIFEST-v5"
     assert len(_validate_manifest(RANGE_V2_GATE_MANIFEST)) == len(RANGE_V2_GATE_MANIFEST["entries"])
     entries = {row["check_id"]: row for row in RANGE_V2_GATE_MANIFEST["entries"]}
 
