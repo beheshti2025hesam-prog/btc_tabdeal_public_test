@@ -79,7 +79,7 @@ def trace_adapter_branch(control_trace_out, *, branch_id, controller_check_id,
  if control_trace_out is None: return
  if not isinstance(control_trace_out,list): raise TypeError("SDE_CONTROL_TRACE_SINK_MUST_BE_LIST")
  identity={"provenance_namespace":"ADAPTER_EXECUTION_CHECK",
-  "source_function":"sde_wave02_adapter","check_id":controller_check_id,"check_version":"v1"}
+  "source_function":"evaluate_hypothesis_signal","check_id":controller_check_id,"check_version":"v1"}
  evidence={"branch_id":branch_id,"controller_identity":identity,
   "controller_result":controller_result,"selected":bool(selected),
   "decision_index":int(decision_index)}
@@ -88,7 +88,7 @@ def trace_adapter_branch(control_trace_out, *, branch_id, controller_check_id,
   "event_ordinal":len(control_trace_out),
   "event_id":digest(json.dumps({"source_version":"SDE-WAVE02-v2",
    "evaluated_at":int(evaluated_at),**evidence},sort_keys=True,separators=(",",":"),allow_nan=False).encode("utf-8"))[:24],
-  "provenance_namespace":"ADAPTER_EXECUTION_CHECK","source_function":"sde_wave02_adapter",
+  "provenance_namespace":"ADAPTER_EXECUTION_CHECK","source_function":"evaluate_hypothesis_signal",
   "source_version":"SDE-WAVE02-v2","trace_contract_version":TRACE_VERSION,
   "evaluated_at":int(evaluated_at),"decision_index":int(decision_index),
   "branch_id":branch_id,"controller_identity":identity,
@@ -264,7 +264,7 @@ def evaluate_hypothesis_signal(hid, rows, t, regime, atr, trace_out=None, contro
  stamp=ts(rows[t])+TF
  def adapter_check(check_id,passed,reason,evidence):
   return trace_predicate(trace_out,check_id=check_id,passed=passed,reason_code=reason,
-   source_function="sde_wave02_adapter",provenance="ADAPTER_EXECUTION_CHECK",
+   source_function="evaluate_hypothesis_signal",provenance="ADAPTER_EXECUTION_CHECK",
    evaluated_at=stamp,evidence=evidence,decision_index=t)
  adapter_check("REGIME_LABEL_AVAILABLE",regime!="INSUFFICIENT_DATA",
   "REGIME_LABEL_UNAVAILABLE",{"regime":regime,"decision_index":t})
