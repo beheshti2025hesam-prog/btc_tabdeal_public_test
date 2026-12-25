@@ -289,37 +289,67 @@ _wave("BEAR_BREAKDOWN", _WAVE_SIGNAL_COMP, _LOCAL, 140, branch="BEAR_HYPOTHESIS"
           "result_to_applicable":{"PASS":True,"FAIL":False}})
 
 # Range volume-profile hypothesis predicates; cross checks are loop cardinality.
-_wave("EXPECTED_RANGE_REGIME", _WAVE_SIGNAL_RANGE, _LOCAL, 90)
+_wave("EXPECTED_RANGE_REGIME", _WAVE_SIGNAL_RANGE, _LOCAL, 90,
+      applicability_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
+          "check_id":"RANGE_SIGNAL_WARMUP_APPLICABLE","check_version":"v1",
+          "result_to_applicable":{"PASS":True,"FAIL":False}})
 _wave("RANGE_SIGNAL_WARMUP_AND_ATR", _WAVE_SIGNAL_RANGE, _LOCAL, 100, branch="RANGE_REGIME_MATCH",
       branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_RANGE,
           "check_id":"EXPECTED_RANGE_REGIME","check_version":"v1",
-          "result_to_selected":{"PASS":True,"FAIL":False}})
+          "result_to_selected":{"PASS":True,"FAIL":False}},
+      applicability_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
+          "check_id":"RANGE_SIGNAL_WARMUP_APPLICABLE","check_version":"v1",
+          "result_to_applicable":{"PASS":True,"FAIL":False}})
 _wave("VALUE_AREA_AVAILABLE", _WAVE_SIGNAL_RANGE, _LOCAL, 110, branch="RANGE_WARMUP_PASSED",
       branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_RANGE,
           "check_id":"RANGE_SIGNAL_WARMUP_AND_ATR","check_version":"v1",
-          "result_to_selected":{"PASS":True,"FAIL":False}})
+          "result_to_selected":{"PASS":True,"FAIL":False}},
+      applicability_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
+          "check_id":"RANGE_SIGNAL_WARMUP_APPLICABLE","check_version":"v1",
+          "result_to_applicable":{"PASS":True,"FAIL":False}})
 _wave("VALUE_AREA_UPPER_CROSS", _WAVE_SIGNAL_RANGE, _LOCAL, 120, cardinality="MANY", branch="VALUE_AREA_CROSS_SCAN", loop_id="VALUE_AREA_CROSS_SCAN", loop_index_order="ASCENDING",
       branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_RANGE,
           "check_id":"VALUE_AREA_AVAILABLE","check_version":"v1",
-          "result_to_selected":{"PASS":True,"FAIL":False}})
+          "result_to_selected":{"PASS":True,"FAIL":False}},
+      applicability_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
+          "check_id":"RANGE_SIGNAL_WARMUP_APPLICABLE","check_version":"v1",
+          "result_to_applicable":{"PASS":True,"FAIL":False}})
 _wave("VALUE_AREA_LOWER_CROSS", _WAVE_SIGNAL_RANGE, _LOCAL, 120, cardinality="MANY", branch="VALUE_AREA_CROSS_SCAN", loop_id="VALUE_AREA_CROSS_SCAN", loop_index_order="ASCENDING",
       branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_RANGE,
           "check_id":"VALUE_AREA_AVAILABLE","check_version":"v1",
-          "result_to_selected":{"PASS":True,"FAIL":False}})
-_wave("VALUE_AREA_CROSS_SCAN_COMPLETE", _WAVE_SIGNAL_RANGE, _LOCAL, 130)
+          "result_to_selected":{"PASS":True,"FAIL":False}},
+      applicability_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
+          "check_id":"RANGE_SIGNAL_WARMUP_APPLICABLE","check_version":"v1",
+          "result_to_applicable":{"PASS":True,"FAIL":False}})
+_wave("VALUE_AREA_CROSS_SCAN_COMPLETE", _WAVE_SIGNAL_RANGE, _LOCAL, 130,
+      applicability_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
+          "check_id":"RANGE_SIGNAL_WARMUP_APPLICABLE","check_version":"v1",
+          "result_to_applicable":{"PASS":True,"FAIL":False}})
 _wave("SHORT_VALUE_AREA_REENTRY", _WAVE_SIGNAL_RANGE, _LOCAL, 140, branch="SHORT_CROSS_SCAN_COMPLETE",
       branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_RANGE,
           "check_id":"VALUE_AREA_CROSS_SCAN_COMPLETE","check_version":"v1",
-          "result_to_selected":{"PASS":True,"FAIL":False}})
+          "result_to_selected":{"PASS":True,"FAIL":False}},
+      applicability_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
+          "check_id":"RANGE_SIGNAL_WARMUP_APPLICABLE","check_version":"v1",
+          "result_to_applicable":{"PASS":True,"FAIL":False}})
 _wave("SHORT_POC_TARGET_VALID", _WAVE_SIGNAL_RANGE, _LOCAL, 150, branch="SHORT_REENTRY_PASSED",
       branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_RANGE,
           "check_id":"SHORT_VALUE_AREA_REENTRY","check_version":"v1",
-          "result_to_selected":{"PASS":True,"FAIL":False}})
-_wave("LONG_REENTRY_PATH_SELECTED", _WAVE_SIGNAL_RANGE, _LOCAL, 155)
+          "result_to_selected":{"PASS":True,"FAIL":False}},
+      applicability_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
+          "check_id":"RANGE_SIGNAL_WARMUP_APPLICABLE","check_version":"v1",
+          "result_to_applicable":{"PASS":True,"FAIL":False}})
+_wave("LONG_REENTRY_PATH_SELECTED", _WAVE_SIGNAL_RANGE, _LOCAL, 155,
+      applicability_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
+          "check_id":"RANGE_SIGNAL_WARMUP_APPLICABLE","check_version":"v1",
+          "result_to_applicable":{"PASS":True,"FAIL":False}})
 _wave("LONG_VALUE_AREA_REENTRY", _WAVE_SIGNAL_RANGE, _LOCAL, 160, branch="LONG_REENTRY_PATH_SELECTED",
       branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_RANGE,
           "check_id":"LONG_REENTRY_PATH_SELECTED","check_version":"v1",
-          "result_to_selected":{"PASS":True,"FAIL":False}})
+          "result_to_selected":{"PASS":True,"FAIL":False}},
+      applicability_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
+          "check_id":"RANGE_SIGNAL_WARMUP_APPLICABLE","check_version":"v1",
+          "result_to_applicable":{"PASS":True,"FAIL":False}})
 
 # Candidate construction and adapter execution checks.
 _wave("NEXT_OPEN_WITHIN_SPLIT", _WAVE_CANDIDATE, _LOCAL, 170)
@@ -372,7 +402,7 @@ WAVE02_V2_GATE_MANIFEST = {
     "schema": MANIFEST_SCHEMA,
     "adapter_id": "sde_wave02_v2",
     "adapter_version": _WAVE_ADAPTER_VERSION,
-    "manifest_version": "SDE-WAVE02-GATE-MANIFEST-v15",
+    "manifest_version": "SDE-WAVE02-GATE-MANIFEST-v16",
     "entries": sorted(_WAVE_ENTRIES, key=lambda row: row["flow_order"]),
 }
 for _ordinal, _row in enumerate(WAVE02_V2_GATE_MANIFEST["entries"]):
