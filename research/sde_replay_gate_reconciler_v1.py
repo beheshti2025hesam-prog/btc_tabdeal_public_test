@@ -485,7 +485,7 @@ def reconcile_source_events(
             branch_witnesses.get((branch_id, controller_keys))
             if branch_id != "ALWAYS" else None
         )
-        if branch_id != "ALWAYS":
+        if branch_id != "ALWAYS" and key not in applicability:
             _fail(branch is not None, "RECONCILIATION_BRANCH_WITNESS_MISSING")
         if spec["cardinality"] == "ONE":
             _fail(len(rows) <= 1, "RECONCILIATION_ONE_DUPLICATED")
