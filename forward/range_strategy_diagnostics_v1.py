@@ -460,7 +460,6 @@ def diagnose_range_candidate(
         reason_code=None if short_setup else "SHORT_SETUP_NOT_SELECTED",
         evidence={"long_setup": long_setup, "short_setup": short_setup},
         evaluated_at=trace_time)
-    branch_event("SHORT_SETUP_SELECTED", "DIAG_SHORT_SETUP_SELECTED", short_setup)
 
     if long_setup:
         entry, stop, target = current.close, current.low - STOP_BUFFER_ATR * atr, range_midpoint
@@ -473,7 +472,8 @@ def diagnose_range_candidate(
             "INVALID_LONG_RANGE_GEOMETRY",
             branch_id="LONG_SETUP_SELECTED",
         )
-    elif short_setup:
+    branch_event("SHORT_SETUP_SELECTED", "DIAG_SHORT_SETUP_SELECTED", short_setup)
+    if short_setup:
         entry, stop, target = current.close, current.high + STOP_BUFFER_ATR * atr, range_midpoint
         geometry_pass = target < entry < stop
         add(
