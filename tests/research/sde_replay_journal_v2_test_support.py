@@ -126,6 +126,7 @@ def validate_reconciled_gate_rows_with_journal_v2(event, manifest, gate_rows, so
     disposition = {
         "NO_TRADE": "NO_TRADE",
         "REJECTED": "REJECTED",
+        "DATA_EXCLUDED": "DATA_EXCLUDED",
         "CANDIDATE": "CANDIDATE_EMITTED",
     }[event["event_type"]]
     candidate_event_id = None
