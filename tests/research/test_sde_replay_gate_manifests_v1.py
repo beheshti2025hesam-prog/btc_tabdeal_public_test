@@ -109,7 +109,7 @@ def test_wave02_manifest_covers_regime_signal_candidate_and_adapter_predicates()
         "SHORT_RISK_POSITIVE", "SHORT_TARGET_BELOW_ENTRY",
         "CANDIDATE_GEOMETRY_PASSED", "CANDIDATE_RECORD_CONSTRUCTED",
         "CANDIDATE_CONSTRUCTION_ATTEMPTED", "ADAPTER_OVERLAP_LOCK_CLEAR",
-        "ADAPTER_NEXT_OPEN_RISK_POSITIVE",
+        "ADAPTER_NEXT_OPEN_RISK_POSITIVE", "ADAPTER_OUTCOME_EVALUATION_STARTED",
     }
 
 
@@ -273,6 +273,14 @@ def test_wave02_adapter_manifest_binds_candidate_overlap_and_next_open_branches(
         "provenance_namespace": "ADAPTER_EXECUTION_CHECK",
         "source_function": "sde_wave02_adapter",
         "check_id": "ADAPTER_OVERLAP_LOCK_CLEAR",
+        "check_version": "v1",
+        "result_to_selected": {"PASS": True, "FAIL": False},
+    }
+    assert entries["ADAPTER_OUTCOME_EVALUATION_STARTED"]["branch_id"] == "NEXT_OPEN_RISK_POSITIVE"
+    assert entries["ADAPTER_OUTCOME_EVALUATION_STARTED"]["branch_controller"] == {
+        "provenance_namespace": "ADAPTER_EXECUTION_CHECK",
+        "source_function": "sde_wave02_adapter",
+        "check_id": "ADAPTER_NEXT_OPEN_RISK_POSITIVE",
         "check_version": "v1",
         "result_to_selected": {"PASS": True, "FAIL": False},
     }
