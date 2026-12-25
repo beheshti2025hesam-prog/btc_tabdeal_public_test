@@ -184,6 +184,55 @@ RANGE_V2_GATE_MANIFEST = {
                    "result_to_applicable":{"PASS":True,"FAIL":False}}, flow_order=660),
     ],
 }
+
+# Diagnostic early exits are alternative, source-proven reasons that later
+# diagnostic checks were not applicable. A single observed failed controller
+# selects exactly one path from this versioned ANY expression.
+_EARLY_DIAGNOSTIC_CONTROLLER_ROWS = (
+    ("DIAG_CANDIDATE_TYPE_VALID", 400),
+    ("DIAG_FEATURES_AND_WINDOW_AVAILABLE", 410),
+    ("DIAG_CLOSED_15M_WINDOW_VALID", 420),
+    ("DIAG_ATR_VALID", 430),
+    ("DIAG_FEATURE_SNAPSHOT_MATCHES_WINDOW", 440),
+)
+for _entry_row in RANGE_V2_GATE_MANIFEST["entries"]:
+    _order = _entry_row["flow_order"]
+    if _entry_row["source_function"] != _RANGE_DIAGNOSTIC or not 400 < _order <= 580:
+        continue
+    _controllers = [
+        {
+            "identity": {
+                "provenance_namespace": _ADAPTER,
+                "source_function": _RANGE_DIAGNOSTIC,
+                "check_id": _check_id,
+                "check_version": "v1",
+            },
+            "result_to_applicable": {"PASS": True, "FAIL": False},
+        }
+        for _check_id, _controller_order in _EARLY_DIAGNOSTIC_CONTROLLER_ROWS
+        if _controller_order < _order
+    ]
+    _existing = _entry_row.get("applicability_controller")
+    if _existing is not None:
+        if "provenance_namespace" in _existing:
+            _existing_identity = {
+                key: _existing[key] for key in (
+                    "provenance_namespace", "source_function", "check_id", "check_version",
+                )
+            }
+            _controllers.append({
+                "identity": _existing_identity,
+                "result_to_applicable": dict(_existing["result_to_applicable"]),
+            })
+        else:
+            _controllers.extend(_existing["controllers"])
+    if _controllers:
+        _entry_row["applicability_controller"] = {
+            "version": "v2", "mode": "ANY", "controllers": _controllers,
+        }
+        _entry_row["conditional"] = True
+
+RANGE_V2_GATE_MANIFEST["manifest_version"] = "RANGE-GATE-MANIFEST-v3"
 RANGE_V2_GATE_MANIFEST["entries"].sort(key=lambda row: row["flow_order"])
 for _ordinal, _row in enumerate(RANGE_V2_GATE_MANIFEST["entries"]):
     _row["ordinal"] = _ordinal
