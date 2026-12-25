@@ -486,8 +486,9 @@ def reconcile_source_events(
                          event.get("controller_result"))]
         else:
             witnesses = event.get("controller_witnesses")
+            expected_witness_count = len(controller_specs) if mode == "ALL" else 1
             _fail(isinstance(witnesses, list)
-                  and len(witnesses) == len(controller_specs)
+                  and len(witnesses) == expected_witness_count
                   and "controller_identity" not in event
                   and "controller_result" not in event,
                   "RECONCILIATION_APPLICABILITY_WITNESSES_INVALID")
@@ -497,9 +498,16 @@ def reconcile_source_events(
                       and set(witness) == {"identity", "result"},
                       "RECONCILIATION_APPLICABILITY_WITNESS_ROW_INVALID")
                 observed.append((_strict_identity(witness["identity"]), witness["result"]))
-        _fail(tuple(identity for identity, _ in observed)
-              == tuple(identity for identity, _ in controller_specs),
-              "RECONCILIATION_APPLICABILITY_CONTROLLER_MISMATCH")
+            if mode == "ALL":
+                _fail(tuple(identity for identity, _ in observed)
+                      == tuple(identity for identity, _ in controller_specs),
+                      "RECONCILIATION_APPLICABILITY_CONTROLLER_MISMATCH")
+            else:
+                _fail(observed[0][0] in {identity for identity, _ in controller_specs},
+                      "RECONCILIATION_APPLICABILITY_CONTROLLER_MISMATCH")
+                controller_specs = [
+                    spec for spec in controller_specs if spec[0] == observed[0][0]
+                ]
         applicable_values = []
         for (identity, mapping), (observed_identity, observed_result) in zip(controller_specs, observed):
             _fail(identity == observed_identity,
