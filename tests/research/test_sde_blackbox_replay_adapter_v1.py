@@ -215,7 +215,7 @@ def test_adapter_regime_veto_applicability_reconciles_into_journal_v2():
         price = close
     adapter = build_sde_wave02_adapter(authorized_context_rows=rows, trace_enabled=True)
     split = ChronologicalSplit(
-        "dev", rows[70]["open_time"], rows[-1]["open_time"] + TF, "DEVELOPMENT", 0,
+        "dev", rows[63]["open_time"], rows[-1]["open_time"] + TF, "DEVELOPMENT", 0,
     )
     hypothesis = {
         "adapter_id": "sde_wave02_v2",
