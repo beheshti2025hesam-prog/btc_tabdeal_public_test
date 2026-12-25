@@ -224,12 +224,10 @@ def candidate_for(hid,signal,t,rows,split_end,trace_out=None,control_trace_out=N
  contiguous=ts(rows[entry_i])==ts(rows[t])+TF
  if not check("NEXT_OPEN_CONTIGUOUS",contiguous,"NEXT_OPEN_NOT_CONTIGUOUS",{"signal_open_time":ts(rows[t]),"entry_open_time":ts(rows[entry_i])}): return None,"NEXT_OPEN_NOT_CONTIGUOUS"
  entry=float(rows[entry_i]["open"]); stop=float(signal["stop"]); direction=signal["direction"]
- check("SIGNAL_DIRECTION_IS_LONG",direction=="LONG","SIGNAL_DIRECTION_NOT_LONG",{"direction":direction,"hypothesis_id":hid})
- check("SIGNAL_DIRECTION_IS_SHORT",direction=="SHORT","SIGNAL_DIRECTION_NOT_SHORT",{"direction":direction,"hypothesis_id":hid})
  if control_trace_out is not None:
   if not isinstance(control_trace_out,list): raise TypeError("SDE_CONTROL_TRACE_SINK_MUST_BE_LIST")
   is_long=direction=="LONG"
-  branch_id="LONG_SIGNAL_SELECTED" if is_long else "SHORT_SIGNAL_SELECTED"
+  branch_id="LONG_SIGNAL" if is_long else "SHORT_SIGNAL"
   controller_check_id="SIGNAL_DIRECTION_IS_LONG" if is_long else "SIGNAL_DIRECTION_IS_SHORT"
   identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"candidate_for","check_id":controller_check_id,"check_version":"v1"}
   evidence={"branch_id":branch_id,"controller_identity":identity,"controller_result":"PASS","selected":True,"decision_index":int(t),"direction":direction,"candidate_hypothesis_id":hid}

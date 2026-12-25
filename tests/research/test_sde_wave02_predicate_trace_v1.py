@@ -113,7 +113,7 @@ def test_candidate_builder_trace_is_observational_for_candidate_and_rejection():
     assert traced == plain and traced[0] is not None
     assert len(control) == 1
     assert control[0]["event_type"] == "BRANCH_DECIDED"
-    assert control[0]["branch_id"] == "LONG_SIGNAL_SELECTED"
+    assert control[0]["branch_id"] == "LONG_SIGNAL"
     assert control[0]["controller_identity"]["source_function"] == "candidate_for"
     assert control[0]["controller_result"] == "PASS" and control[0]["selected"] is True
     assert len(control[0]["input_evidence_sha256"]) == 64

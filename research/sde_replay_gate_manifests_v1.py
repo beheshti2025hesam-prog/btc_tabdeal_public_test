@@ -18,6 +18,7 @@ def _entry(check_id: str, source_function: str, source_version: str,
            trace_contract_version: str, provenance_namespace: str, *,
            cardinality: str = "ONE", branch_id: str = "ALWAYS",
            loop_id: str | None = None, loop_index_order: str | None = None,
+           branch_controller: Mapping[str, Any] | None = None,
            flow_order: int) -> dict[str, Any]:
     return {
         "check_id": check_id,
@@ -30,6 +31,7 @@ def _entry(check_id: str, source_function: str, source_version: str,
         "branch_id": branch_id,
         "conditional": branch_id != "ALWAYS",
         "flow_order": flow_order,
+        **({"branch_controller": dict(branch_controller)} if branch_controller is not None else {}),
         **({"loop_id": loop_id, "loop_index_order": loop_index_order}
            if cardinality == "MANY" else {}),
     }
@@ -124,12 +126,12 @@ _WAVE_ADAPTER_VERSION = "sde_wave02_v2"
 
 _WAVE_ENTRIES = []
 def _wave(check_id, function, namespace, order, *, cardinality="ONE", branch="ALWAYS",
-          loop_id=None, loop_index_order=None):
+          loop_id=None, loop_index_order=None, branch_controller=None):
     source_version = _WAVE_REGIME_VERSION if function == _WAVE_REGIME else _WAVE_FUNCTION_VERSION
     _WAVE_ENTRIES.append(_entry(check_id, function, source_version, _WAVE_TRACE,
                                 namespace, cardinality=cardinality, branch_id=branch,
                                 loop_id=loop_id, loop_index_order=loop_index_order,
-                                flow_order=order))
+                                branch_controller=branch_controller, flow_order=order))
 
 # Causal regime labeler: ordered classifier cascade. Only the reached branches trace.
 _wave("REGIME_WINDOW_WARMUP", _WAVE_REGIME, _LOCAL, 10)
@@ -167,11 +169,9 @@ _wave("LONG_VALUE_AREA_REENTRY", _WAVE_SIGNAL_RANGE, _LOCAL, 160, branch="SHORT_
 # Candidate construction and adapter execution checks.
 _wave("NEXT_OPEN_WITHIN_SPLIT", _WAVE_CANDIDATE, _LOCAL, 170)
 _wave("NEXT_OPEN_CONTIGUOUS", _WAVE_CANDIDATE, _LOCAL, 180, branch="NEXT_OPEN_WITHIN_SPLIT")
-_wave("SIGNAL_DIRECTION_IS_LONG", _WAVE_CANDIDATE, _LOCAL, 185, branch="NEXT_OPEN_CONTIGUOUS")
-_wave("SIGNAL_DIRECTION_IS_SHORT", _WAVE_CANDIDATE, _LOCAL, 186, branch="NEXT_OPEN_CONTIGUOUS")
-_wave("LONG_RISK_POSITIVE", _WAVE_CANDIDATE, _LOCAL, 190, branch="LONG_SIGNAL")
+_wave("LONG_RISK_POSITIVE", _WAVE_CANDIDATE, _LOCAL, 190, branch="LONG_SIGNAL", branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_CANDIDATE,"check_id":"SIGNAL_DIRECTION_IS_LONG","check_version":"v1","result_to_selected":{"PASS":True,"FAIL":False}})
 _wave("LONG_TARGET_ABOVE_ENTRY", _WAVE_CANDIDATE, _LOCAL, 200, branch="LONG_SIGNAL_AND_RISK_POSITIVE")
-_wave("SHORT_RISK_POSITIVE", _WAVE_CANDIDATE, _LOCAL, 190, branch="SHORT_SIGNAL")
+_wave("SHORT_RISK_POSITIVE", _WAVE_CANDIDATE, _LOCAL, 190, branch="SHORT_SIGNAL", branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_CANDIDATE,"check_id":"SIGNAL_DIRECTION_IS_SHORT","check_version":"v1","result_to_selected":{"PASS":True,"FAIL":False}})
 _wave("SHORT_TARGET_BELOW_ENTRY", _WAVE_CANDIDATE, _LOCAL, 200, branch="SHORT_SIGNAL_AND_RISK_POSITIVE")
 _wave("CANDIDATE_RECORD_CONSTRUCTED", _WAVE_CANDIDATE, _LOCAL, 210, branch="GEOMETRY_PASSED")
 _wave("ADAPTER_OVERLAP_LOCK_CLEAR", _WAVE_ADAPTER, _ADAPTER, 220, branch="CANDIDATE_CONSTRUCTED")
