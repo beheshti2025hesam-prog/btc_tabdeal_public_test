@@ -159,6 +159,23 @@ def test_candidate_builder_trace_is_observational_for_candidate_and_rejection():
     assert split_trace[0]["check_id"] == "NEXT_OPEN_WITHIN_SPLIT"
     assert split_trace[0]["result"] == "FAIL"
 
+    gap_rows = [dict(row) for row in rows]
+    gap_rows[4]["open_time"] += TF
+    gap_trace, gap_control = [], []
+    gap_rejected = candidate_for(
+        "BULL-VOLATILITY-01", signal, 3, gap_rows, 9,
+        trace_out=gap_trace, control_trace_out=gap_control,
+    )
+    assert gap_rejected == (None, "NEXT_OPEN_NOT_CONTIGUOUS")
+    assert [row["branch_id"] for row in gap_control] == [
+        "NEXT_OPEN_WITHIN_SPLIT", "NEXT_OPEN_CONTIGUOUS"
+    ]
+    assert [row["selected"] for row in gap_control] == [True, False]
+    assert [row["check_id"] for row in gap_trace] == [
+        "NEXT_OPEN_WITHIN_SPLIT", "NEXT_OPEN_CONTIGUOUS"
+    ]
+    assert [row["result"] for row in gap_trace] == ["PASS", "FAIL"]
+
     short_signal = {"direction": "SHORT", "stop": 105.0, "target": 90.0}
     short_plain = candidate_for("BEAR-VOLATILITY-01", short_signal, 3, rows, 9)
     short_trace, short_control = [], []
