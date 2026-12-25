@@ -802,12 +802,16 @@ def test_range_real_candidate_full_manifest_reconciles_to_journal_v2(monkeypatch
         [bar.low for bar in bars15[176:240]], engine.BOUNDARY_LOW_QUANTILE,
     )
     first_stop = rows15[239]["low"] - engine.STOP_BUFFER_ATR * 2.0
-    assert second_lower - 0.1 > first_stop
+    second_low = max(
+        first_stop + 0.05,
+        min(second_lower - 0.1, rows15[239]["open"] - 0.8),
+    )
+    assert first_stop < second_low < second_lower
     overlap_rows15 = [
         *rows15[:240],
         {
             **rows15[239], "open_time": observed,
-            "low": second_lower - 0.1,
+            "low": second_low,
         },
         {
             **rows15[239], "open_time": observed + 900,
