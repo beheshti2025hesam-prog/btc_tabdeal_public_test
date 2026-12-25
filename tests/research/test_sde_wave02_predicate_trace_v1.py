@@ -50,8 +50,8 @@ def test_regime_branch_witnesses_cover_bull_bear_range_and_transition_paths():
     scenarios = [
         ("BULL", [100.0, 103.0, 106.0], ["WARMUP_PASSED", "BULL_CLASSIFIER_FAILED"], [True, False]),
         ("BEAR", [106.0, 103.0, 100.0], ["WARMUP_PASSED", "BULL_CLASSIFIER_FAILED", "BEAR_CLASSIFIER_FAILED"], [True, True, False]),
-        ("RANGE", [100.0, 100.1, 100.0], ["WARMUP_PASSED", "BULL_CLASSIFIER_FAILED", "BEAR_CLASSIFIER_FAILED", "RANGE_CLASSIFIER_FAILED"], [True, True, True, False]),
-        ("TRANSITION", [100.0, 104.0, 104.1], ["WARMUP_PASSED", "BULL_CLASSIFIER_FAILED", "BEAR_CLASSIFIER_FAILED", "RANGE_CLASSIFIER_FAILED"], [True, True, True, True]),
+        ("RANGE", [100.0, 100.1, 100.0], ["WARMUP_PASSED", "BULL_CLASSIFIER_FAILED", "BEAR_CLASSIFIER_FAILED", "BULL_AND_BEAR_FAILED", "RANGE_CLASSIFIER_FAILED"], [True, True, True, True, False]),
+        ("TRANSITION", [100.0, 104.0, 104.1], ["WARMUP_PASSED", "BULL_CLASSIFIER_FAILED", "BEAR_CLASSIFIER_FAILED", "BULL_AND_BEAR_FAILED", "RANGE_CLASSIFIER_FAILED", "BULL_BEAR_RANGE_FAILED"], [True, True, True, True, True, True]),
     ]
     for expected, closes, branch_ids, selected in scenarios:
         rows = []
@@ -71,8 +71,24 @@ def test_regime_branch_witnesses_cover_bull_bear_range_and_transition_paths():
         assert [row["branch_id"] for row in final] == branch_ids
         assert [row["selected"] for row in final] == selected
         assert all(row["event_type"] == "BRANCH_DECIDED" for row in final)
-        assert all(row["controller_identity"]["check_id"] for row in final)
+        assert all(
+            row["controller_identity"]["check_id"] if "controller_identity" in row
+            else all(w["identity"]["check_id"] for w in row["controller_witnesses"])
+            for row in final
+        )
         assert all(row["input_evidence_sha256"] for row in final)
+        if expected in {"RANGE", "TRANSITION"}:
+            combined = next(row for row in final if row["branch_id"] == "BULL_AND_BEAR_FAILED")
+            assert [w["identity"]["check_id"] for w in combined["controller_witnesses"]] == [
+                "REGIME_BULL_CLASSIFIER", "REGIME_BEAR_CLASSIFIER"
+            ]
+            assert [w["result"] for w in combined["controller_witnesses"]] == ["FAIL", "FAIL"]
+        if expected == "TRANSITION":
+            combined = next(row for row in final if row["branch_id"] == "BULL_BEAR_RANGE_FAILED")
+            assert [w["identity"]["check_id"] for w in combined["controller_witnesses"]] == [
+                "REGIME_BULL_CLASSIFIER", "REGIME_BEAR_CLASSIFIER", "REGIME_RANGE_CLASSIFIER"
+            ]
+            assert [w["result"] for w in combined["controller_witnesses"]] == ["FAIL", "FAIL", "FAIL"]
 
 
 def test_compression_signal_trace_is_observational_for_success_and_early_exit():
