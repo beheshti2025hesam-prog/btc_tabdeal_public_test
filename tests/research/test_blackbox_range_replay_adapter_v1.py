@@ -433,7 +433,7 @@ def test_range_adapter_trace_is_opt_in_and_binds_real_engine_trace_to_occurrence
     traced_events = traced_callback([rows15[220]], hypothesis, split)
     assert plain_events
     assert all("predicate_trace" not in event for event in plain_events)
-    assert [{k: v for k, v in event.items() if k not in {"predicate_trace", "control_flow_trace"}} for event in traced_events] == plain_events
+    assert [{k: v for k, v in event.items() if k not in {"predicate_trace", "control_flow_trace", "source_events"}} for event in traced_events] == plain_events
     traced_decisions = [event for event in traced_events if "predicate_trace" in event]
     assert traced_decisions
     assert "control_flow_trace" in traced_decisions[0]
@@ -443,6 +443,12 @@ def test_range_adapter_trace_is_opt_in_and_binds_real_engine_trace_to_occurrence
                    for row in traced_decisions[0]["predicate_trace"])
     from research.sde_replay_gate_manifests_v1 import RANGE_V2_GATE_MANIFEST, validate_predicate_trace
     trace = traced_decisions[0]["predicate_trace"]
+    source_events = traced_decisions[0]["source_events"]
+    assert source_events
+    assert [row["source_event_ordinal"] for row in source_events] == list(range(len(source_events)))
+    assert all(row["occurrence_key"] == traced_decisions[0]["candidate_occurrence_key"] for row in source_events)
+    assert all(row["decision_candle_id"] == traced_decisions[0]["decision_candle_id"] for row in source_events)
+    assert all(row["evaluation_ordinal"] == traced_decisions[0]["evaluation_ordinal"] for row in source_events)
     assert validate_predicate_trace(trace, manifest=RANGE_V2_GATE_MANIFEST)["valid"] is True
     assert trace
     assert [row["evaluation_order"] for row in trace] == list(range(len(trace)))
