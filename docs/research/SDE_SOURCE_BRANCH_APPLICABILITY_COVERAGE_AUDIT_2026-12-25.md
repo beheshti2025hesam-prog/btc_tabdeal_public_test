@@ -82,3 +82,47 @@ Exact-head CI on `a5ecaa81b0329b54387aa691c0c0eb2d03befe77` passed all four work
 **Scope of closure:** only the normalization gap is closed. No production Range diagnostic or Wave02 source path yet emits a complete set of applicability witnesses, and the complete conditional branch-controller metadata is still absent from both manifests. Neither full manifest is certified against the existing reconciler, and no real adapter output has yet passed through Reconciler → Journal v2 Validator.
 
 Next priority remains: complete the source-to-manifest controller/applicability matrix; instrument exact source branch points; freeze and validate both manifests; then execute real trace-enabled Range and Wave02 adapter fixtures through the existing reconciler and Journal v2 validator in memory. Do not build another reconciler or activate Writer, Scorecard, or Semantic Admission.
+
+
+## Source-to-manifest matrix inspection — 2026-12-25 (static source audit)
+
+Inspection target: PR #750 branch source at the verified checkpoint commit `71e2528d1fa24799c09bf1ebcee9a6b0dd64141b`. This is a static source/contract inspection only; no replay, dataset read, or runtime invocation was performed.
+
+### Range v2 — exact source/controller relationships
+
+| Manifest entry | Actual source fact | Evidence classification / required correction |
+|---|---|---|
+| `LONG_SETUP_SELECTED`, `SHORT_SETUP_SELECTED` | `evaluate_range_strategy` evaluates each boolean after the unique sweep/reclaim gate and emits branch decisions controlled by the corresponding selection predicate. | Existing direct controller mapping is source-grounded; retain. |
+| `LONG_RANGE_GEOMETRY`, `SHORT_RANGE_GEOMETRY` | Engine evaluates only the selected direction's geometry. | Existing controller mapping to the respective `*_SETUP_SELECTED` predicate is source-grounded; retain. |
+| `DIAG_LOWER_BOUNDARY_TOUCH_SEPARATION` | Diagnostic computes `lower_span`; when fewer than two lower touches exist, it emits a predicate row marked `NOT_EVALUATED` with `LOWER_TOUCH_COUNT_BELOW_TWO`. | Not a predicate result accepted by Reconciler. Add an explicit per-side touch-count controller predicate and a negative applicability event at this source point. Do not use the combined two-sided interaction check: it cannot prove the lower-side count independently. |
+| `DIAG_UPPER_BOUNDARY_TOUCH_SEPARATION` | Same logic for `upper_span`. | Same correction, independently controlled by upper-side touch count. |
+| `DIAG_LONG_ENTRY_STOP_TARGET_GEOMETRY`, `DIAG_SHORT_ENTRY_STOP_TARGET_GEOMETRY` | Diagnostic evaluates geometry only under `if long_setup` / `elif short_setup`; the engine already emits direction-selection branch events. | Add explicit manifest controller mappings to the corresponding engine selection identities and ensure the adapter preserves those witnesses. |
+| `DIAG_COST_ADJUSTED_RESEARCH_GEOMETRY` | Diagnostic evaluates only when `net_rr` is non-null; otherwise emits `NOT_EVALUATED` with `NET_RR_UNAVAILABLE`. | Add a dedicated source predicate for net-RR availability and a negative applicability event when absent. A null result or final candidate state is not a controller witness. |
+| `RANGE_REGIME_CLASSIFICATION` | Adapter executes this check only after `RANGE_DIAGNOSTIC_COMPLETE` passes; incomplete diagnostics take an earlier `continue`. | Record this as explicit applicability controlled by the diagnostic-complete predicate, not as an unconditional observed check or inferred final regime. |
+
+Range's shared `SourceEventOrder` is already passed to the engine's predicate/control sinks. Diagnostic and adapter source points still need to emit the missing control evidence into those same sinks; do not create a second ordering mechanism.
+
+### Wave02 — exact source/controller relationships
+
+| Manifest entry / group | Actual source fact | Evidence classification / required correction |
+|---|---|---|
+| `REGIME_BULL_CLASSIFIER` | Executed only after `REGIME_WINDOW_WARMUP` passes; source emits `WARMUP_PASSED`. | Controller relation is source-grounded. |
+| `REGIME_BEAR_CLASSIFIER` | Executed only after Bull fails; source emits `BULL_CLASSIFIER_FAILED`. | Controller relation is source-grounded. |
+| `REGIME_RANGE_CLASSIFIER` | Executed only after both Bull and Bear fail. Source emits separate Bull-failed and Bear-failed witnesses, not the manifest's single `BULL_AND_BEAR_FAILED` witness. | Manifest needs an ordered ALL-controller witness over both exact identities, or source must emit a dedicated combined witness at that branch point. |
+| `REGIME_TRANSITION_FALLBACK` | Reached only after Bull, Bear and Range all fail; source currently emits the three classifier results but no dedicated combined cascade witness. | Add ordered ALL-controller evidence including Range failure; do not infer from the final TRANSITION label. |
+| Adapter/hypothesis/signal branches (`REGIME_LABEL_AVAILABLE`, `RANGE_REGIME_MATCH`, `EXPECTED_REGIME_MATCH`, warmup and signal-path entries) | Existing evaluation loop calls the classifier and hypothesis dispatch, but the inspected main loop does not pass trace sinks into the labeler and does not emit a complete adapter branch-event stream. | Instrument the actual adapter call sites and preserve source identity/order. Do not backfill from `market_regime`, NO_TRADE or REJECTED. |
+| Compression and Range signal branches | Leaf functions emit executed predicates and loop boundaries; early returns are real short-circuits. The current manifest has conditional labels without complete branch-controller evidence. | Map each branch to the exact preceding source predicate(s), using ordered ALL witnesses where more than one condition controls entry. Keep MANY loop boundaries and executed indexes lossless. |
+| `SIGNAL_DIRECTION_VALID`, `SIGNAL_DIRECTION_IS_LONG`, `SIGNAL_DIRECTION_IS_SHORT` | These checks are all evaluated after `NEXT_OPEN_CONTIGUOUS` passes; the two direction checks are both evaluated, one PASS and one FAIL. | Their conditional relation to next-open continuity is valid; do not misclassify one direction as a skipped check. |
+| `LONG_RISK_POSITIVE`, `SHORT_RISK_POSITIVE` | Candidate builder evaluates only the selected direction and emits corresponding `LONG_SIGNAL` / `SHORT_SIGNAL` branch events controlled by the direction predicate. | Existing direct direction-controller mappings are source-grounded; retain. |
+
+### Reconciler boundary confirmed
+
+The existing Reconciler requires every conditional manifest entry to have a controller identity present in that same manifest. It supports ordered `branch_controller: {mode: "ALL", controllers: [...]}` witnesses and a distinct `applicability_controller` mapping. Its event schema accepts `APPLICABILITY_DECIDED`, but only when the source provides a real negative applicability decision and controller evidence. The Journal v2 validator remains downstream and cannot repair missing source evidence.
+
+### Current stop conditions
+
+- No Range or Wave02 manifest is certified yet.
+- No real adapter trace has been reconciled or passed into Journal v2 Validator.
+- No code changes are made in this matrix-only step; it deliberately avoids speculative branch mappings.
+- Next implementation slice: add the per-side Range touch-count / net-RR availability witnesses, then exact Wave02 cascade and adapter branch witnesses, all through existing shared ordering sinks; update manifests and adversarial tests in the same code slice before attempting real-path reconciliation.
+- Writer, Scorecard and Semantic Admission remain OFF. PR #750 remains Draft/Open/Unmerged; no merge, deployment, runtime activation, production append, 2025 access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk remain untouched.
