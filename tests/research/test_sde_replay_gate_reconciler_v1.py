@@ -507,3 +507,20 @@ def test_versioned_multi_path_applicability_any_rejects_multiple_alternative_wit
     ]
     with pytest.raises(ReplayGateReconciliationError, match="APPLICABILITY_WITNESSES_INVALID"):
         reconcile_source_events(events, manifest=manifest, envelope=_envelope(manifest))
+
+
+
+def test_versioned_multi_path_applicability_any_accepts_native_single_controller_event():
+    manifest = _multi_applicability_manifest("ANY")
+    events = [
+        _predicate("CONTROL", "control-predicate", 0, result="FAIL"),
+        _event(
+            "APPLICABILITY_DECIDED", "native-alternative-proof", 1,
+            **_identity("TARGET"), applicable=False,
+            controller_identity=_identity("CONTROL"),
+            controller_result="FAIL",
+        ),
+    ]
+    result = reconcile_source_events(events, manifest=manifest, envelope=_envelope(manifest))
+    target = next(row for row in result["journal_gate_rows"] if row["check_id"] == "TARGET")
+    assert target["status"] == "NOT_APPLICABLE"
