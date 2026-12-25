@@ -394,3 +394,22 @@ PR #750 remains Draft/Open/Unmerged. Writer, Scorecard and Semantic Admission re
 - Exact-head CI: Gate.io Dashboard Full Repository Regression **2,472 passed, 1 skipped, 113 subtests passed**; Universal Indicator Engine V1 **2,472 passed, 1 skipped, 113 subtests passed**; Native OHLCV Dashboard Single Path **success**; Native OHLCV Browser Render Smoke **success**.
 
 **Important boundary:** structural admission is not a successful per-occurrence `reconcile_source_events` run. Complete real Range/Wave02 source-event reconciliation and Journal v2 validation remain blocked pending a source-grounded treatment of nested short-circuit applicability and non-selected signal-family paths. Do not claim source-to-Journal PASS from the manifest test. Writer, Scorecard and Semantic Admission remain OFF.
+
+
+## Wave02 v8 short-circuit completeness — 2026-12-25
+
+**Verified code/test HEAD:** `9fc77b3daaf3f1c1663fd9b4c51664a26ca46a0c`
+
+- Candidate next-open evidence now records both gates on every reached path. `NEXT_OPEN_CONTIGUOUS` is evaluated as the composite `within_split AND timestamp_contiguous`; short-circuiting the split gate does not inspect an out-of-split candle, but it does emit a truthful FAIL witness with `NEXT_OPEN_OUTSIDE_SPLIT` reason.
+- `CANDIDATE_GEOMETRY_PASSED` is source-observed on split-boundary, non-contiguous, invalid-direction, risk-failure, target-failure and successful candidate paths. The downstream `CANDIDATE_RECORD_CONSTRUCTED` branch therefore has an explicit source witness rather than an unexplained absence.
+- Invalid direction now still emits the two exact LONG/SHORT equality predicates and their branch witnesses before the geometry rejection. This closes the missing opposite-direction branch evidence without changing candidate acceptance.
+- Adapter emits `APPLICABILITY_DECIDED` for `ADAPTER_NEXT_OPEN_RISK_POSITIVE` when candidate construction fails, controlled by the exact `CANDIDATE_CONSTRUCTION_ATTEMPTED=FAIL` witness. The v8 manifest makes this gate unconditional-with-applicability, preventing a missing candidate from being misclassified as a risk failure.
+- Trace-on/off behavioral parity remains asserted; no signal, entry, stop, target, overlap, risk, or outcome decision semantics were intentionally changed.
+
+**Exact-head CI at `9fc77b3`:**
+- Gate.io Dashboard Full Repository Regression: **2,472 passed, 1 skipped, 113 subtests passed**
+- Universal Indicator Engine V1: **2,472 passed, 1 skipped, 113 subtests passed**
+- Native OHLCV Dashboard Single Path: **success**
+- Native OHLCV Browser Render Smoke: **success**
+
+**Still not certified:** full real per-occurrence source-event reconciliation of the combined Range/Wave02 adapter outputs through `reconcile_source_events`, followed by Journal v2 validation. Structural manifest admission and exact-head CI do not substitute for that end-to-end gate. Writer, Scorecard and Semantic Admission remain OFF.
