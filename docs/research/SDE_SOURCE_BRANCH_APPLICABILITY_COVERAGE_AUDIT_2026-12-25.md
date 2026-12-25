@@ -474,3 +474,30 @@ Exact-head CI at `6694530e22d5e16b00a605c14dff64a1042bcaf3`:
 **Scope boundary — do not overstate:** the adapter early-gate slice, compression signal source, range signal source, and candidate builder have each been reconciled using source-scoped manifest projections. Journal v2 has validated the reconciled adapter early-gate rows. This is not yet a single full-manifest per-occurrence reconciliation covering the complete regime → adapter → signal → candidate → outcome chain, nor a full Journal v2 run over every gate. The next acceptance step is to unify those real source streams for one occurrence, reconcile the complete frozen manifest, then validate the complete gate-row set with the existing Journal v2 Validator. Writer, Scorecard and Semantic Admission remain OFF.
 
 PR #750 remains Draft/Open/Unmerged. No merge, VPS deployment, runtime/worker activation, production Journal append, 2025 dataset access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk Gate remain untouched.
+
+
+## Full per-occurrence adapter → Reconciler → Journal v2 proof — 2026-12-25
+
+**Verified code/test HEAD:** `f2d1d54980a399729ee9c505c536fb928179538f` on PR #750.
+
+The two real adapters now each have an in-memory integration test that uses their complete frozen manifest and the existing shared Reconciler, then validates the complete reconciled gate-row set with the existing Journal v2 Validator:
+
+- **Wave02:** one actual trace-enabled `sde_wave02_adapter` candidate occurrence. The source stream includes the actual causal-regime labeler, adapter routing/warmup, signal functions, and candidate builder events. The unprojected `SDE-WAVE02-GATE-MANIFEST-v19` is supplied to `reconcile_source_events`; the returned gate rows are passed to `validate_journal_v2` through the shared in-memory test fixture. The Journal result is valid with scope `STRUCTURAL_JOURNAL_V2_ONLY`.
+- **Range:** one actual trace-enabled `blackbox_range_v2` LONG-candidate occurrence, using the real Range engine, diagnostic and adapter. The unprojected `RANGE-GATE-MANIFEST-v2` is supplied to the same existing Reconciler; the full manifest gate rows then pass the same Journal v2 Validator in memory. A hostile variant that removes the real `INPUT_SCOPE` source predicate is rejected by the Reconciler. No scoped manifest projection, second Reconciler, Journal writer or persistence path is used.
+- The Journal v2 fixture builder was extracted into one shared test-support module and reused by both adapter tests; no duplicate test-side Journal implementation remains.
+- A genuine Range source-order defect was found during the first end-to-end attempt: the diagnostic LONG branch witness was emitted before the SHORT selector predicate despite its frozen flow order. The witness is now emitted at the actual direction-decision point after both selector predicates and before the geometry branch. This changes trace ordering only; strategy calculations and decisions are unchanged.
+
+**Important remaining boundary:** the Range no-direction/early-sweep-short-circuit fixture still verifies trace-on/off parity and source evidence, but it is not yet certified as a full-manifest Journal v2 occurrence; the Reconciler correctly rejects the unexplained absence of downstream checks with `RECONCILIATION_ONE_ABSENCE_UNPROVEN`. This was not bypassed or converted into a fabricated NOT_APPLICABLE result. Full-path PASS therefore applies to the actual Wave02 candidate occurrence and actual Range LONG-candidate occurrence above, not every possible short-circuit path. Additional source-grounded branch/applicability coverage is still required before claiming universal path coverage.
+
+### Exact-head CI
+
+All four workflows passed on code/test HEAD `f2d1d54980a399729ee9c505c536fb928179538f`:
+
+- Gate.io Dashboard Full Repository Regression #3832: **2,478 passed, 1 skipped, 113 subtests passed**.
+- Universal Indicator Engine V1 #789: **2,478 passed, 1 skipped, 113 subtests passed**; focused indicator checks **27 passed**.
+- Native OHLCV Dashboard Single Path #4085: **136 passed, 19 subtests passed**.
+- Native OHLCV Browser Render Smoke #4217: success; **zero console errors and zero browser errors**.
+
+Non-blocking toolchain warnings remain for Node.js 20 deprecation, `punycode`, and `url.parse()`. No test or workflow failed.
+
+PR #750 remains Draft/Open/Unmerged. Writer, Scorecard and Semantic Admission remain OFF. No merge, deployment, runtime/worker activation, production Journal append, 2025 dataset access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk Gate remain untouched.
