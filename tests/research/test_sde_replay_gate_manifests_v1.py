@@ -96,7 +96,7 @@ def test_wave02_manifest_covers_regime_signal_candidate_and_adapter_predicates()
         "VALUE_AREA_UPPER_CROSS", "VALUE_AREA_LOWER_CROSS",
         "SHORT_VALUE_AREA_REENTRY", "SHORT_POC_TARGET_VALID",
         "LONG_VALUE_AREA_REENTRY", "NEXT_OPEN_WITHIN_SPLIT",
-        "NEXT_OPEN_CONTIGUOUS", "LONG_RISK_POSITIVE", "LONG_TARGET_ABOVE_ENTRY",
+        "NEXT_OPEN_CONTIGUOUS", "SIGNAL_DIRECTION_IS_LONG", "SIGNAL_DIRECTION_IS_SHORT", "LONG_RISK_POSITIVE", "LONG_TARGET_ABOVE_ENTRY",
         "SHORT_RISK_POSITIVE", "SHORT_TARGET_BELOW_ENTRY",
         "CANDIDATE_RECORD_CONSTRUCTED", "ADAPTER_OVERLAP_LOCK_CLEAR",
         "ADAPTER_NEXT_OPEN_RISK_POSITIVE",
@@ -195,6 +195,8 @@ def test_wave02_many_entries_freeze_source_loop_identity_and_index_order():
     assert by_id["REFERENCE_WINDOW_COMPLETE"]["loop_id"] == "COMPRESSION_REFERENCE_WINDOWS"
     assert by_id["LONG_RISK_POSITIVE"]["branch_controller"]["check_id"] == "SIGNAL_DIRECTION_IS_LONG"
     assert by_id["SHORT_RISK_POSITIVE"]["branch_controller"]["check_id"] == "SIGNAL_DIRECTION_IS_SHORT"
+    assert by_id["SIGNAL_DIRECTION_IS_LONG"]["branch_controller"]["check_id"] == "NEXT_OPEN_CONTIGUOUS"
+    assert by_id["SIGNAL_DIRECTION_IS_SHORT"]["branch_controller"]["check_id"] == "NEXT_OPEN_CONTIGUOUS"
     assert by_id["REFERENCE_WINDOW_COMPLETE"]["loop_index_order"] == "DESCENDING"
     for check_id in ("VALUE_AREA_UPPER_CROSS", "VALUE_AREA_LOWER_CROSS"):
         assert by_id[check_id]["loop_id"] == "VALUE_AREA_CROSS_SCAN"
