@@ -282,7 +282,7 @@ _wave("SHORT_POC_TARGET_VALID", _WAVE_SIGNAL_RANGE, _LOCAL, 150, branch="SHORT_R
           "check_id":"SHORT_VALUE_AREA_REENTRY","check_version":"v1",
           "result_to_selected":{"PASS":True,"FAIL":False}})
 _wave("LONG_REENTRY_PATH_SELECTED", _WAVE_SIGNAL_RANGE, _LOCAL, 155)
-_wave("LONG_VALUE_AREA_REENTRY", _WAVE_SIGNAL_RANGE, _LOCAL, 160, branch="SHORT_REENTRY_NOT_SELECTED",
+_wave("LONG_VALUE_AREA_REENTRY", _WAVE_SIGNAL_RANGE, _LOCAL, 160, branch="LONG_REENTRY_PATH_SELECTED",
       branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_RANGE,
           "check_id":"LONG_REENTRY_PATH_SELECTED","check_version":"v1",
           "result_to_selected":{"PASS":True,"FAIL":False}})
