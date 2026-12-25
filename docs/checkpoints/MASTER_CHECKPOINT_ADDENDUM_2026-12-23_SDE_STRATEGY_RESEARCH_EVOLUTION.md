@@ -651,3 +651,21 @@ Verified code/test HEAD: `2bd545795a2587583533ca271d2b684294a489e9`.
 Structural manifest admission is not equivalent to a successful real per-occurrence Reconciler → Journal v2 Validator path. Nested branch short-circuits and non-selected Range/compression signal-family paths still need explicit source-grounded applicability semantics and real output fixtures. Keep Writer, Scorecard and Semantic Admission OFF until those paths pass.
 
 PR #750 remains Draft/Open/Unmerged. No merge, VPS deployment, runtime activation, production Journal append, 2025 dataset access, Paper/Live activation, orders, capital mutation, or Mother/Confirmation/News/Risk Gate changes.
+
+
+## 2026-12-25 continuation — Wave02 v8 short-circuit completeness
+
+Verified code/test HEAD: `9fc77b3daaf3f1c1663fd9b4c51664a26ca46a0c`.
+
+- Candidate next-open traces now emit both split and composite contiguity decisions, including an explicit false result when the split boundary prevents inspecting the next candle.
+- Candidate geometry now has a source-bound false witness on split-boundary and non-contiguous returns, as well as invalid direction and risk/target rejection paths. The candidate-record branch is therefore reconstructable for those paths.
+- Invalid direction now emits LONG and SHORT equality predicates and branch witnesses before rejection.
+- Adapter risk-gate applicability is explicitly proven when candidate construction fails; the witness is controlled by the real failed candidate-construction predicate. Wave02 manifest is v8.
+- Exact-head CI passed: **2,472 passed, 1 skipped, 113 subtests passed** in both full repository regression and Universal Indicator Engine V1; both Native OHLCV workflows passed.
+- Trace-on/off parity remains tested. Mother, Confirmation, News and Risk Gate were not changed.
+
+### Remaining acceptance gate
+
+Run actual per-occurrence source events through the existing Reconciler and then Journal v2 Validator in memory. Do not equate manifest structural admission with end-to-end evidence reconciliation. Keep Writer, Scorecard and Semantic Admission OFF until that path passes.
+
+PR #750 remains Draft/Open/Unmerged. No merge, VPS deployment, runtime activation, production Journal append, 2025 dataset access, Paper/Live activation, orders or capital mutation.
