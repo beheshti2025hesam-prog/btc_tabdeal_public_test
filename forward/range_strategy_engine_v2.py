@@ -240,6 +240,47 @@ def evaluate_range_strategy(*, source: str, symbol: str, timeframe: str,
             "input_evidence_sha256": evidence_sha,
         })
 
+    def trace_applicability(target_check_id: str, controller_check_id: str,
+                            controller_result: str, evidence: Mapping[str, object]) -> None:
+        """Record a source-observed downstream gate skip after a failed controller."""
+        if control_trace_out is None:
+            return
+        if controller_result not in {"PASS", "FAIL"}:
+            raise ValueError("RANGE_APPLICABILITY_CONTROLLER_RESULT_INVALID")
+        evaluated_at = int(observed_at.timestamp())
+        identity = {
+            "provenance_namespace": "STRATEGY_LOCAL_CHECK",
+            "source_function": "evaluate_range_strategy",
+            "check_id": controller_check_id,
+            "check_version": "v1",
+        }
+        evidence_row = {
+            "check_id": target_check_id, "controller_identity": identity,
+            "controller_result": controller_result, "applicable": False,
+            **dict(evidence),
+        }
+        evidence_sha = hashlib.sha256(
+            json.dumps(evidence_row, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+        ).hexdigest()
+        control_trace_out.append({
+            "schema": "hes_range_engine_control_flow_v1",
+            "event_type": "APPLICABILITY_DECIDED",
+            "event_ordinal": len(control_trace_out),
+            "event_id": hashlib.sha256(json.dumps(
+                {"source_version": FAMILY_VERSION, "evaluated_at": evaluated_at, **evidence_row},
+                sort_keys=True, separators=(",", ":"), allow_nan=False,
+            ).encode("utf-8")).hexdigest()[:24],
+            **identity,
+            "source_version": FAMILY_VERSION,
+            "trace_contract_version": "RANGE-ENGINE-PREDICATE-TRACE-v1",
+            "evaluated_at": evaluated_at,
+            "check_id": target_check_id,
+            "applicable": False,
+            "controller_identity": identity,
+            "controller_result": controller_result,
+            "input_evidence_sha256": evidence_sha,
+        })
+
     if not check("INPUT_SCOPE", source == CANONICAL_SOURCE and symbol == CANONICAL_SYMBOL and timeframe == SETUP_TIMEFRAME):
         return _no("SCOPE_MISMATCH")
     if not check("OBSERVATION_TIME_AWARE", isinstance(observed_at, datetime) and observed_at.tzinfo is not None and observed_at.utcoffset() is not None):
@@ -328,6 +369,18 @@ def evaluate_range_strategy(*, source: str, symbol: str, timeframe: str,
          "signal_open_time": current.timestamp, "observed_at": int(observed_at.timestamp())},
     )
     if not sweep_reclaim_passed:
+        # The source returns here: setup selectors and all downstream geometry/cost
+        # gates are not applicable. Record only this exact short-circuit proof.
+        for target_check_id in (
+            "LONG_RANGE_GEOMETRY", "SHORT_RANGE_GEOMETRY",
+            "POSITIVE_PRICE_AND_NONNEGATIVE_COST", "FINITE_COST_ADJUSTED_GEOMETRY",
+            "COST_ADJUSTED_NET_RR_FLOOR", "RESEARCH_CANDIDATE_FINALIZED",
+        ):
+            trace_applicability(
+                target_check_id, "UNAMBIGUOUS_SWEEP_RECLAIM", "FAIL",
+                {"long_setup": long_setup, "short_setup": short_setup,
+                 "signal_open_time": current.timestamp},
+            )
         return _no("NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL", observed_at, cost_model.model_id, features)
     long_selected = check("LONG_SETUP_SELECTED", long_setup)
     short_selected = check("SHORT_SETUP_SELECTED", short_setup)
