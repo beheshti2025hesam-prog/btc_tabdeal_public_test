@@ -380,6 +380,9 @@ def candidate_for(hid,signal,t,rows,split_end,trace_out=None,control_trace_out=N
    controller_result="PASS" if geometry_passed else "FAIL",selected=geometry_passed,
    evaluated_at=stamp,decision_index=t)
   return geometry_passed
+ direction_valid=check("SIGNAL_DIRECTION_VALID",direction in {"LONG","SHORT"},"SIGNAL_DIRECTION_INVALID",{"direction":direction,"hypothesis_id":hid})
+ long_selected=check("SIGNAL_DIRECTION_IS_LONG",direction=="LONG","SIGNAL_DIRECTION_NOT_LONG",{"direction":direction,"hypothesis_id":hid})
+ short_selected=check("SIGNAL_DIRECTION_IS_SHORT",direction=="SHORT","SIGNAL_DIRECTION_NOT_SHORT",{"direction":direction,"hypothesis_id":hid})
  entry_i=t+1
  within_split=check("NEXT_OPEN_WITHIN_SPLIT",entry_i<split_end,"NEXT_OPEN_OUTSIDE_SPLIT",{"entry_index":entry_i,"split_end_index":split_end})
  contiguous=within_split and ts(rows[entry_i])==ts(rows[t])+TF
@@ -387,37 +390,23 @@ def candidate_for(hid,signal,t,rows,split_end,trace_out=None,control_trace_out=N
  contiguous_passed=check("NEXT_OPEN_CONTIGUOUS",contiguous,contiguous_reason,
   {"signal_open_time":ts(rows[t]),"entry_index":entry_i,"within_split":within_split,
    "entry_open_time":ts(rows[entry_i]) if within_split else None})
- trace_branch_decision(control_trace_out,branch_id="NEXT_OPEN_CONTIGUOUS",source_function="candidate_for",
-  controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"candidate_for","check_id":"NEXT_OPEN_CONTIGUOUS","check_version":"v1"},
-  controller_result="PASS" if contiguous_passed else "FAIL",selected=contiguous_passed,evaluated_at=stamp,decision_index=t)
+ for branch_id,direction_check_id,direction_passed in (
+     ("LONG_SIGNAL","SIGNAL_DIRECTION_IS_LONG",long_selected),
+     ("SHORT_SIGNAL","SIGNAL_DIRECTION_IS_SHORT",short_selected)):
+  trace_branch_decision(control_trace_out,branch_id=branch_id,source_function="candidate_for",
+   controller_witnesses=[
+    {"identity":{"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"candidate_for",
+      "check_id":direction_check_id,"check_version":"v1"},"result":"PASS" if direction_passed else "FAIL"},
+    {"identity":{"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"candidate_for",
+      "check_id":"NEXT_OPEN_CONTIGUOUS","check_version":"v1"},"result":"PASS" if contiguous_passed else "FAIL"}],
+   selected=direction_passed and contiguous_passed,evaluated_at=stamp,decision_index=t)
  if not within_split:
   geometry_witness(False)
   return None,"NEXT_OPEN_OUTSIDE_SPLIT"
  if not contiguous_passed:
   geometry_witness(False)
   return None,"NEXT_OPEN_NOT_CONTIGUOUS"
- entry=float(rows[entry_i]["open"]); stop=float(signal["stop"]); direction=signal["direction"]
- direction_valid=check("SIGNAL_DIRECTION_VALID",direction in {"LONG","SHORT"},"SIGNAL_DIRECTION_INVALID",{"direction":direction,"hypothesis_id":hid})
- check("SIGNAL_DIRECTION_IS_LONG",direction=="LONG","SIGNAL_DIRECTION_NOT_LONG",{"direction":direction,"hypothesis_id":hid})
- check("SIGNAL_DIRECTION_IS_SHORT",direction=="SHORT","SIGNAL_DIRECTION_NOT_SHORT",{"direction":direction,"hypothesis_id":hid})
- if control_trace_out is not None:
-  if not isinstance(control_trace_out,list): raise TypeError("SDE_CONTROL_TRACE_SINK_MUST_BE_LIST")
-  for branch_id,controller_check_id,selected in (
-      ("LONG_SIGNAL","SIGNAL_DIRECTION_IS_LONG",direction=="LONG"),
-      ("SHORT_SIGNAL","SIGNAL_DIRECTION_IS_SHORT",direction=="SHORT")):
-   controller_result="PASS" if selected else "FAIL"
-   identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"candidate_for","check_id":controller_check_id,"check_version":"v1"}
-   evidence={"branch_id":branch_id,"controller_identity":identity,"controller_result":controller_result,
-             "selected":selected,"decision_index":int(t),"direction":direction,"candidate_hypothesis_id":hid}
-   evidence_sha=digest(json.dumps(evidence,sort_keys=True,separators=(",",":"),allow_nan=False).encode("utf-8"))
-   event_id=digest(json.dumps({"source_version":"SDE-WAVE02-v2","evaluated_at":int(stamp),**evidence},
-                              sort_keys=True,separators=(",",":"),allow_nan=False).encode("utf-8"))[:24]
-   control_trace_out.append({"schema":"hes_sde_wave02_control_flow_v1","event_type":"BRANCH_DECIDED",
-    "event_ordinal":len(control_trace_out),"event_id":event_id,"provenance_namespace":"STRATEGY_LOCAL_CHECK",
-    **identity,"source_version":"SDE-WAVE02-v2","trace_contract_version":"SDE-WAVE02-PREDICATE-TRACE-v1",
-    "evaluated_at":int(stamp),"decision_index":int(t),"branch_id":branch_id,
-    "controller_identity":identity,"controller_result":controller_result,"selected":selected,
-    "input_evidence_sha256":evidence_sha})
+ entry=float(rows[entry_i]["open"]); stop=float(signal["stop"])
  if not direction_valid:
   geometry_witness(False)
   return None,"SIGNAL_DIRECTION_INVALID"
