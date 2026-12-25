@@ -283,7 +283,23 @@ def test_adapter_regime_veto_applicability_reconciles_into_journal_v2():
 
 
 def test_wave02_full_manifest_reconciles_one_real_adapter_occurrence_and_journal_v2():
-    rows = _rows(100)
+    rows = []
+    previous_close = 100.0
+    for i in range(100):
+        opening = previous_close
+        close = 100.0 + i * 0.2
+        high = max(opening, close) + (0.01 if 55 <= i <= 62 else 0.1)
+        low = min(opening, close) - (0.01 if 55 <= i <= 62 else 0.1)
+        if i == 63:
+            close = 113.0
+            high = 113.1
+            low = 112.5
+        rows.append({
+            "open_time": 1_609_459_200 + i * TF, "closed": True,
+            "open": opening, "high": high, "low": low, "close": close,
+            "quote_volume": 200.0 if i == 63 else 100.0, "volume": 10.0,
+        })
+        previous_close = close
     adapter = build_sde_wave02_adapter(authorized_context_rows=rows, trace_enabled=True)
     split = ChronologicalSplit(
         "dev", rows[0]["open_time"], rows[-1]["open_time"] + TF, "DEVELOPMENT", 0,
