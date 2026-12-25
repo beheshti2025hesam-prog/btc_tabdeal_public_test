@@ -53,9 +53,6 @@ def test_frozen_manifests_have_unique_source_scoped_gate_identities():
         for entry in entries:
             if entry["check_id"] in {"LONG_SETUP_SELECTED", "SHORT_SETUP_SELECTED", "LONG_RANGE_GEOMETRY", "SHORT_RANGE_GEOMETRY"}:
                 assert entry["branch_controller"]["check_id"]
-        for entry in entries:
-            if entry["check_id"] in {"LONG_SETUP_SELECTED", "SHORT_SETUP_SELECTED", "LONG_RANGE_GEOMETRY", "SHORT_RANGE_GEOMETRY"}:
-                assert entry["branch_controller"]["check_id"]
         assert all(e["cardinality"] in {"ONE", "MANY"} for e in entries)
 
 
