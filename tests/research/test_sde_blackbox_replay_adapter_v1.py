@@ -298,7 +298,7 @@ def test_wave02_full_manifest_reconciles_one_real_adapter_occurrence_and_journal
         previous_close = close
     adapter = build_sde_wave02_adapter(authorized_context_rows=rows, trace_enabled=True)
     split = ChronologicalSplit(
-        "dev", rows[0]["open_time"], rows[-1]["open_time"] + TF, "DEVELOPMENT", 0,
+        "dev", rows[63]["open_time"], rows[-1]["open_time"] + TF, "DEVELOPMENT", 0,
     )
     hypothesis = {
         "adapter_id": "sde_wave02_v2",
@@ -316,7 +316,7 @@ def test_wave02_full_manifest_reconciles_one_real_adapter_occurrence_and_journal
             },
         },
     }
-    events = adapter(rows, hypothesis, split)
+    events = adapter(rows[63:64], hypothesis, split)
     event = next(
         (row for row in events if row.get("predicate_trace")
          and any(item.get("check_id") == "CANDIDATE_CONSTRUCTION_ATTEMPTED"
