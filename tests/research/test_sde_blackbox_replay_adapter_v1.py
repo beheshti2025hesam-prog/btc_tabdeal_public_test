@@ -323,7 +323,12 @@ def test_wave02_full_manifest_reconciles_one_real_adapter_occurrence_and_journal
                  for item in row["predicate_trace"])),
         None,
     )
-    assert event is not None, "fixture must reach the real candidate builder"
+    assert event is not None, (
+        "fixture must reach the real candidate builder; "
+        f"events={[(row['event_type'], row.get('reason_code'), "
+        f"[item.get('check_id') + ':' + item.get('result', '') for item in row.get('predicate_trace', [])]) "
+        f"for row in events]}"
+    )
     source_events = event["source_events"]
     envelope = {
         "reconciliation_contract": CONTRACT_ID,
