@@ -300,7 +300,7 @@ def test_wave02_adapter_manifest_binds_candidate_overlap_and_next_open_branches(
 def test_range_manifest_freezes_alternative_diagnostic_and_adapter_applicability_paths():
     from research.sde_replay_gate_reconciler_v1 import _validate_manifest
 
-    assert RANGE_V2_GATE_MANIFEST["manifest_version"] == "RANGE-GATE-MANIFEST-v5"
+    assert RANGE_V2_GATE_MANIFEST["manifest_version"] == "RANGE-GATE-MANIFEST-v6"
     assert len(_validate_manifest(RANGE_V2_GATE_MANIFEST)) == len(RANGE_V2_GATE_MANIFEST["entries"])
     entries = {row["check_id"]: row for row in RANGE_V2_GATE_MANIFEST["entries"]}
     from forward.range_strategy_diagnostics_v1 import _DIAGNOSTIC_CHECK_ORDER
@@ -331,4 +331,16 @@ def test_range_manifest_freezes_alternative_diagnostic_and_adapter_applicability
     assert adapter["mode"] == "ANY"
     assert [row["identity"]["check_id"] for row in adapter["controllers"]] == [
         "RANGE_DIAGNOSTIC_COMPLETE", "ENGINE_RESEARCH_CANDIDATE",
+    ]
+
+    split = entries["ADAPTER_OVERLAP_LOCK_CLEAR"]["applicability_controller"]
+    assert [row["identity"]["check_id"] for row in split["controllers"]] == [
+        "RANGE_DIAGNOSTIC_COMPLETE", "ENGINE_RESEARCH_CANDIDATE",
+        "SPOT_LONG_DIRECTION_AUTHORIZED", "NEXT_OPEN_CONTIGUOUS_WITHIN_SPLIT",
+    ]
+    overlap = entries["NEXT_OPEN_LONG_GEOMETRY_VALID"]["applicability_controller"]
+    assert [row["identity"]["check_id"] for row in overlap["controllers"]] == [
+        "RANGE_DIAGNOSTIC_COMPLETE", "ENGINE_RESEARCH_CANDIDATE",
+        "SPOT_LONG_DIRECTION_AUTHORIZED", "NEXT_OPEN_CONTIGUOUS_WITHIN_SPLIT",
+        "ADAPTER_OVERLAP_LOCK_CLEAR",
     ]
