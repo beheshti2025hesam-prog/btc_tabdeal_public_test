@@ -126,3 +126,45 @@ The existing Reconciler requires every conditional manifest entry to have a cont
 - No code changes are made in this matrix-only step; it deliberately avoids speculative branch mappings.
 - Next implementation slice: add the per-side Range touch-count / net-RR availability witnesses, then exact Wave02 cascade and adapter branch witnesses, all through existing shared ordering sinks; update manifests and adversarial tests in the same code slice before attempting real-path reconciliation.
 - Writer, Scorecard and Semantic Admission remain OFF. PR #750 remains Draft/Open/Unmerged; no merge, deployment, runtime activation, production append, 2025 access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk remain untouched.
+
+
+## Wave02 causal regime cascade implementation — 2026-12-25
+
+Implementation slice completed on PR #750 branch; code head before documentation-only checkpoint: `b22630f1a9095611dff1994a41444ec921a1ebe7`.
+
+### What changed
+
+- The existing `CausalRegimeLabelerV2.label` now emits two explicit source predicates for every decision, including warmup-incomplete decisions:
+  - `REGIME_RANGE_BRANCH_SELECTED`
+  - `REGIME_TRANSITION_BRANCH_SELECTED`
+- The source emits corresponding `BRANCH_DECIDED` events with the exact controller identity/result and selected flag. This proves both branch entry and non-entry, including short-circuit paths where Bear or Range classifiers were never evaluated.
+- The previous attempt to express these short-circuit cascades as a fixed ALL-controller list was replaced by the two actual aggregate source predicates. This is necessary because the labeler deliberately short-circuits: Bear is absent when Bull passes, and Range is absent when Bull or Bear passes. The aggregate predicates preserve real source semantics without fabricating a skipped classifier result.
+- The existing event normalizer preserves ordered `controller_witnesses` for genuine ALL-controller events and rejects malformed witness rows. No second normalizer or Reconciler was introduced.
+- Wave02 manifest now binds all four causal-regime conditional checks to actual source controllers:
+  - Bull classifier ← warmup passed
+  - Bear classifier ← Bull classifier failed
+  - Range classifier ← `REGIME_RANGE_BRANCH_SELECTED`
+  - Transition fallback ← `REGIME_TRANSITION_BRANCH_SELECTED`
+- Because the frozen inventory changed, the Wave02 manifest version was advanced to `SDE-WAVE02-GATE-MANIFEST-v2`; trace schema remains v1 because its row schema did not change.
+- Tests cover Bull, Bear, Range, Transition, warmup rejection, exact controller mapping, multi-controller normalization and hostile witness rejection.
+
+### Exact-head verification
+
+All four workflows passed on code head `b22630f1a9095611dff1994a41444ec921a1ebe7`:
+- Full Repository Regression #3674 — run `51760650529`: success.
+- Universal Indicator Engine V1 #641 — run `51760650531`: success.
+- Native OHLCV Dashboard Single Path #3927 — run `51760650550`: success.
+- Native OHLCV Browser Render Smoke #4059 — run `51760650554`: success.
+
+### Scope boundary — not yet complete
+
+This closes only the causal-regime cascade evidence inside the labeler. It does **not** certify the complete Wave02 manifest or adapter:
+- `sde_wave02_evaluator_v2.main` still calls the labeler without passing trace sinks; the actual adapter path must thread per-occurrence predicate/control sinks and preserve source ordering.
+- Hypothesis/signal and adapter branches beyond the regime cascade still need source-grounded controllers and complete branch evidence.
+- The complete Wave02 manifest has not yet passed `_validate_manifest` / existing Reconciler.
+- Range diagnostic per-side touch-count and Net-RR applicability are still not instrumented; Range manifest remains incomplete.
+- No real adapter trace has yet passed existing Reconciler → Journal v2 Validator.
+
+Next implementation order: (1) Range lower/upper touch-count applicability and Net-RR availability through the existing shared source-order sinks; (2) Wave02 adapter-level trace threading and remaining branch controllers; (3) full manifest validation, hostile cases, trace-on/off parity; (4) real in-memory adapter → existing Reconciler → Journal v2 Validator.
+
+All safety locks remain: Writer, Scorecard and Semantic Admission OFF; PR #750 Draft/Open/Unmerged; no merge, deployment, runtime activation, production Journal append, 2025 access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk remain untouched.
