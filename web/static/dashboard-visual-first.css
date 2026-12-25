@@ -210,12 +210,6 @@ header{padding:7px 0 15px;border-bottom:1px solid var(--hes-border)}
   background:rgba(8,15,25,.91);
   backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
 }
-.section-nav > .sr-only{
-  display:contents!important;position:static!important;width:auto!important;height:auto!important;
-  padding:0!important;margin:0!important;overflow:visible!important;clip:auto!important;
-  white-space:normal!important;border:0!important;
-}
-.section-nav > a.sr-only{display:none!important}
 .section-nav a{
   display:inline-flex;align-items:center;gap:7px;
   padding:8px 10px;border:1px solid transparent;border-radius:11px;
