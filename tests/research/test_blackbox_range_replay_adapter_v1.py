@@ -316,7 +316,7 @@ def _cooldown_fixture(monkeypatch, *, candidate_indices, split_end_index,
         index = int((observed_at.timestamp() - base - 900) // 900)
         return candidate if index in set(candidate_indices) else no_candidate
     monkeypatch.setattr(adapter_module, "evaluate_range_strategy", evaluate)
-    monkeypatch.setattr(adapter_module, "diagnose_range_candidate", lambda *_: {
+    monkeypatch.setattr(adapter_module, "diagnose_range_candidate", lambda *_, **__: {
         "status": "COMPLETE",
         "checks": {
             "range_classifier": {"status": "PASS"},
