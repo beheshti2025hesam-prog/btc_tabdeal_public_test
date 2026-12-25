@@ -783,3 +783,13 @@ This closes the actual no-sweep/no-direction and adapter no-candidate paths, not
 ### Permanent safety boundary
 
 PR #750 remains Draft/Open/Unmerged. No merge, VPS deployment, runtime/worker activation, production Journal append, 2025 dataset access, Paper/Live activation, orders or capital mutation. Journal Writer, Scorecard and Semantic Admission remain OFF. Mother, Confirmation, News and Risk Gate remain untouched.
+
+
+## 2026-12-25 — SDE Range no-sweep Journal v2 checkpoint
+
+- PR #750 remains Draft/Open/Unmerged on `research/sde-strategy-research-evolution-v1-20261223`; latest code/test HEAD: `849befd6b7230b23bc10e85d678b57d80f379c49`.
+- Range full-manifest proof now covers both actual LONG candidate and actual no-sweep NO_TRADE occurrences through the existing Reconciler and existing Journal v2 Validator in memory. Hostile removal of INPUT_SCOPE still fails closed. Trace-on/off parity retained.
+- Wave02 full-manifest candidate occurrence remains proven on prior code/test head `f2d1d54980a399729ee9c505c536fb928179538f`; no duplicate Journal builder, Reconciler or Writer.
+- Exact-head CI on `849befd6b7230b23bc10e85d678b57d80f379c49`: Full Regression 2,479 passed / 1 skipped / 113 subtests; Universal Indicator 2,479 passed / 1 skipped / 113 subtests plus 27 focused checks; Native OHLCV 136 passed / 19 subtests; Browser Smoke PASS with zero browser errors. All four workflows SUCCESS.
+- Remaining next slice: extend source-grounded applicability/branch coverage to earlier Range engine early-return paths, diagnostic rejection paths, and additional adapter/no-trade/rejection occurrences. Preserve source event order and MANY cardinality; use only the existing Reconciler and Journal v2 Validator. Never weaken fail-closed behavior.
+- Safety locks unchanged: Writer, Scorecard, Semantic Admission OFF; no merge/deployment/runtime activation/production append/2025 access/Paper or Live activation/orders/capital mutation; Mother, Confirmation, News and Risk Gate untouched.
