@@ -287,7 +287,7 @@ def test_wave02_full_manifest_reconciles_one_real_adapter_occurrence_and_journal
     previous_close = 100.0
     for i in range(100):
         opening = previous_close
-        close = 100.0 + i * 0.2 if i < 63 else 113.0 + (i - 63) * 0.2
+        close = 100.0 + i * 0.15 if i < 63 else 109.8 + (i - 63) * 0.15
         high = max(opening, close) + (0.01 if 55 <= i <= 62 else 0.1)
         low = min(opening, close) - (0.01 if 55 <= i <= 62 else 0.1)
         rows.append({
