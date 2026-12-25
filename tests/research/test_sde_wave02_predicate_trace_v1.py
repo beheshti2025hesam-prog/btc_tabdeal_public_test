@@ -156,8 +156,10 @@ def test_candidate_builder_trace_is_observational_for_candidate_and_rejection():
     assert split_control[0]["branch_id"] == "NEXT_OPEN_WITHIN_SPLIT"
     assert split_control[0]["selected"] is False
     assert split_control[0]["controller_result"] == "FAIL"
-    assert split_trace[0]["check_id"] == "NEXT_OPEN_WITHIN_SPLIT"
-    assert split_trace[0]["result"] == "FAIL"
+    assert [row["check_id"] for row in split_trace] == [
+        "NEXT_OPEN_WITHIN_SPLIT", "NEXT_OPEN_CONTIGUOUS", "CANDIDATE_GEOMETRY_PASSED"
+    ]
+    assert [row["result"] for row in split_trace] == ["FAIL", "FAIL", "FAIL"]
     assert split_trace[-1]["check_id"] == "CANDIDATE_GEOMETRY_PASSED"
     assert split_trace[-1]["result"] == "FAIL"
     assert split_control[-1]["branch_id"] == "GEOMETRY_PASSED"
@@ -179,9 +181,9 @@ def test_candidate_builder_trace_is_observational_for_candidate_and_rejection():
     assert gap_control[-1]["selected"] is False
     assert [row["selected"] for row in gap_control] == [True, False, False]
     assert [row["check_id"] for row in gap_trace] == [
-        "NEXT_OPEN_WITHIN_SPLIT", "NEXT_OPEN_CONTIGUOUS"
+        "NEXT_OPEN_WITHIN_SPLIT", "NEXT_OPEN_CONTIGUOUS", "CANDIDATE_GEOMETRY_PASSED"
     ]
-    assert [row["result"] for row in gap_trace] == ["PASS", "FAIL"]
+    assert [row["result"] for row in gap_trace] == ["PASS", "FAIL", "FAIL"]
 
     short_signal = {"direction": "SHORT", "stop": 105.0, "target": 90.0}
     short_plain = candidate_for("BEAR-VOLATILITY-01", short_signal, 3, rows, 9)
