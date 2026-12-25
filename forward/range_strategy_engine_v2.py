@@ -134,7 +134,8 @@ def _htf_pressure(bars: Sequence[OHLCVBar], indicators: Mapping) -> tuple[float 
 def evaluate_range_strategy(*, source: str, symbol: str, timeframe: str,
     observed_at: datetime, bars_15m: Sequence[OHLCVBar], bars_1h: Sequence[OHLCVBar],
     bars_4h: Sequence[OHLCVBar], cost_model: CostModel,
-    trace_out: list[dict] | None = None) -> RangeCandidate:
+    trace_out: list[dict] | None = None,
+    control_trace_out: list[dict] | None = None) -> RangeCandidate:
     """Evaluate one closed 15m setup; 1m is intentionally downstream-only.
 
     ``trace_out`` is an optional observational sink. Rows are emitted only
@@ -142,6 +143,8 @@ def evaluate_range_strategy(*, source: str, symbol: str, timeframe: str,
     """
     if trace_out is not None and not isinstance(trace_out, list):
         raise TypeError("RANGE_TRACE_SINK_MUST_BE_LIST")
+    if control_trace_out is not None and not isinstance(control_trace_out, list):
+        raise TypeError("RANGE_CONTROL_TRACE_SINK_MUST_BE_LIST")
 
     trace_input_sha256: str | None = None
 
@@ -193,6 +196,48 @@ def evaluate_range_strategy(*, source: str, symbol: str, timeframe: str,
                 "source_version": FAMILY_VERSION,
             })
         return passed
+
+    def trace_branch(branch_id: str, controller_check_id: str, controller_result: str,
+                     selected: bool, evidence: Mapping[str, Any]) -> None:
+        if control_trace_out is None:
+            return
+        if controller_result not in {"PASS", "FAIL"} or type(selected) is not bool:
+            raise ValueError("RANGE_BRANCH_DECISION_INVALID")
+        evaluated_at = int(observed_at.timestamp())
+        identity = {
+            "provenance_namespace": "STRATEGY_LOCAL_CHECK",
+            "source_function": "evaluate_range_strategy",
+            "check_id": controller_check_id,
+            "check_version": "v1",
+        }
+        evidence_row = {
+            "branch_id": branch_id, "controller_identity": identity,
+            "controller_result": controller_result, "selected": selected,
+            **dict(evidence),
+        }
+        evidence_sha = hashlib.sha256(
+            json.dumps(evidence_row, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+        ).hexdigest()
+        event_id = hashlib.sha256(
+            json.dumps({"source_version": FAMILY_VERSION, "evaluated_at": evaluated_at, **evidence_row},
+                       sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+        ).hexdigest()[:24]
+        control_trace_out.append({
+            "schema": "hes_range_engine_control_flow_v1",
+            "event_type": "BRANCH_DECIDED",
+            "event_ordinal": len(control_trace_out),
+            "event_id": event_id,
+            **identity,
+            "source_version": FAMILY_VERSION,
+            "trace_contract_version": "RANGE-ENGINE-PREDICATE-TRACE-v1",
+            "evaluated_at": evaluated_at,
+            "branch_id": branch_id,
+            "controller_identity": identity,
+            "controller_result": controller_result,
+            "selected": selected,
+            "input_evidence_sha256": evidence_sha,
+        })
+
     if not check("INPUT_SCOPE", source == CANONICAL_SOURCE and symbol == CANONICAL_SYMBOL and timeframe == SETUP_TIMEFRAME):
         return _no("SCOPE_MISMATCH")
     if not check("OBSERVATION_TIME_AWARE", isinstance(observed_at, datetime) and observed_at.tzinfo is not None and observed_at.utcoffset() is not None):
@@ -273,8 +318,27 @@ def evaluate_range_strategy(*, source: str, symbol: str, timeframe: str,
         and upper_wick >= MIN_WICK_TO_BODY * body
         and current.close >= upper - 0.30 * width
         and rsi > 55.0 and rsi < rsi_prev and mfi < mfi_prev and mfi > 40.0)
-    if not check("UNAMBIGUOUS_SWEEP_RECLAIM", long_setup != short_setup):
+    sweep_reclaim_passed = check("UNAMBIGUOUS_SWEEP_RECLAIM", long_setup != short_setup)
+    trace_branch(
+        "UNAMBIGUOUS_SWEEP_RECLAIM_PASSED", "UNAMBIGUOUS_SWEEP_RECLAIM",
+        "PASS" if sweep_reclaim_passed else "FAIL", sweep_reclaim_passed,
+        {"long_setup": long_setup, "short_setup": short_setup,
+         "signal_open_time": current.timestamp, "observed_at": int(observed_at.timestamp())},
+    )
+    if not sweep_reclaim_passed:
         return _no("NO_UNAMBIGUOUS_SWEEP_RECLAIM_REVERSAL", observed_at, cost_model.model_id, features)
+    long_selected = check("LONG_SETUP_SELECTED", long_setup)
+    short_selected = check("SHORT_SETUP_SELECTED", short_setup)
+    trace_branch(
+        "LONG_SETUP_SELECTED", "LONG_SETUP_SELECTED", "PASS" if long_selected else "FAIL",
+        long_selected, {"long_setup": long_setup, "short_setup": short_setup,
+                        "signal_open_time": current.timestamp},
+    )
+    trace_branch(
+        "SHORT_SETUP_SELECTED", "SHORT_SETUP_SELECTED", "PASS" if short_selected else "FAIL",
+        short_selected, {"long_setup": long_setup, "short_setup": short_setup,
+                         "signal_open_time": current.timestamp},
+    )
     try:
         with localcontext() as decimal_context:
             decimal_context.prec = 80

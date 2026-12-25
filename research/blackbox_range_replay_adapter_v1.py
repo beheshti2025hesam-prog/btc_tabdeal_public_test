@@ -256,6 +256,7 @@ def build_blackbox_range_v2_adapter(
             n1 = bisect.bisect_right(h1_close, observed_epoch)
             n4 = bisect.bisect_right(h4_close, observed_epoch)
             predicate_trace: list[dict[str, Any]] | None = [] if trace_enabled else None
+            control_flow_trace: list[dict[str, Any]] | None = [] if trace_enabled else None
 
             def trace_check(check_id: str, passed: bool, reason_code: str, evidence: Mapping[str, Any]) -> bool:
                 if predicate_trace is not None:
@@ -283,7 +284,7 @@ def build_blackbox_range_v2_adapter(
                 events.append({**occurrence,
                     "event_type": "NO_TRADE", "event_time": observed_epoch,
                     "reason_code": "INSUFFICIENT_CAUSAL_WARMUP",
-                    **({"predicate_trace": predicate_trace} if predicate_trace is not None else {}),
+                    **({"predicate_trace": predicate_trace, "control_flow_trace": control_flow_trace} if predicate_trace is not None else {}),
                 })
                 continue
             window_key = (i, observed_epoch)
@@ -314,7 +315,7 @@ def build_blackbox_range_v2_adapter(
                     cost_model=CostModel("ZERO_COST_SCREEN_UNVERIFIED", 0.0, False),
                 )
                 if trace_enabled:
-                    candidate = evaluate_range_strategy(**engine_kwargs, trace_out=predicate_trace)
+                    candidate = evaluate_range_strategy(**engine_kwargs, trace_out=predicate_trace, control_trace_out=control_flow_trace)
                 else:
                     candidate = evaluate_range_strategy(**engine_kwargs)
                 features = dict(candidate.feature_snapshot)
@@ -353,7 +354,7 @@ def build_blackbox_range_v2_adapter(
                     "reason_code": (diagnostic.get("reason_codes") or ["RANGE_DIAGNOSTIC_INCOMPLETE"])[0],
                     "input_window_sha256": hashes,
                     "evaluation_stride_bars": stride,
-                    **({"predicate_trace": predicate_trace} if predicate_trace is not None else {}),
+                    **({"predicate_trace": predicate_trace, "control_flow_trace": control_flow_trace} if predicate_trace is not None else {}),
                 })
                 continue
 
@@ -409,7 +410,7 @@ def build_blackbox_range_v2_adapter(
                     "reason_code": "DISCOVERED_MOTIF_NOT_SATISFIED",
                     "market_regime": regime, "input_window_sha256": hashes,
                     "evaluation_stride_bars": stride,
-                    **({"predicate_trace": predicate_trace} if predicate_trace is not None else {}),
+                    **({"predicate_trace": predicate_trace, "control_flow_trace": control_flow_trace} if predicate_trace is not None else {}),
                 })
                 continue
             if not trace_check("ENGINE_RESEARCH_CANDIDATE", candidate.state == "RESEARCH_CANDIDATE",
@@ -419,7 +420,7 @@ def build_blackbox_range_v2_adapter(
                     "event_type": "NO_TRADE", "event_time": observed_epoch,
                     "reason_code": candidate.reason_codes[0] if candidate.reason_codes else "ENGINE_NO_CANDIDATE",
                     "market_regime": regime, "input_window_sha256": hashes,
-                    **({"predicate_trace": predicate_trace} if predicate_trace is not None else {}),
+                    **({"predicate_trace": predicate_trace, "control_flow_trace": control_flow_trace} if predicate_trace is not None else {}),
                 })
                 continue
             if not trace_check("SPOT_LONG_DIRECTION_AUTHORIZED", candidate.direction == "LONG",
@@ -428,7 +429,7 @@ def build_blackbox_range_v2_adapter(
                     "event_type": "REJECTED", "event_time": observed_epoch,
                     "reason_code": "SPOT_SHORT_ECONOMICS_NOT_AUTHORIZED",
                     "input_window_sha256": hashes,
-                    **({"predicate_trace": predicate_trace} if predicate_trace is not None else {}),
+                    **({"predicate_trace": predicate_trace, "control_flow_trace": control_flow_trace} if predicate_trace is not None else {}),
                 })
                 continue
             next_open_valid = not (
@@ -443,7 +444,7 @@ def build_blackbox_range_v2_adapter(
                     "event_type": "REJECTED", "event_time": observed_epoch,
                     "reason_code": "NEXT_OPEN_NOT_CONTIGUOUS_OR_OUTSIDE_SPLIT",
                     "input_window_sha256": hashes,
-                    **({"predicate_trace": predicate_trace} if predicate_trace is not None else {}),
+                    **({"predicate_trace": predicate_trace, "control_flow_trace": control_flow_trace} if predicate_trace is not None else {}),
                 })
                 continue
             if not trace_check("ADAPTER_OVERLAP_LOCK_CLEAR", i >= busy_until,
@@ -452,7 +453,7 @@ def build_blackbox_range_v2_adapter(
                     "event_type": "REJECTED", "event_time": observed_epoch,
                     "reason_code": "OVERLAP_EXCLUDED",
                     "input_window_sha256": hashes,
-                    **({"predicate_trace": predicate_trace} if predicate_trace is not None else {}),
+                    **({"predicate_trace": predicate_trace, "control_flow_trace": control_flow_trace} if predicate_trace is not None else {}),
                 })
                 continue
             entry_bar = b15[i + 1]
@@ -468,7 +469,7 @@ def build_blackbox_range_v2_adapter(
                     "event_type": "REJECTED", "event_time": observed_epoch,
                     "reason_code": "NEXT_OPEN_INVALIDATES_LONG_GEOMETRY",
                     "input_window_sha256": hashes,
-                    **({"predicate_trace": predicate_trace} if predicate_trace is not None else {}),
+                    **({"predicate_trace": predicate_trace, "control_flow_trace": control_flow_trace} if predicate_trace is not None else {}),
                 })
                 continue
             future = b15[i + 1:min(split_end_index, i + 1 + MAX_HOLD_BARS)]
@@ -528,7 +529,7 @@ def build_blackbox_range_v2_adapter(
                     "direction": "LONG", "entry_reference": candidate.entry_reference,
                     "stop_loss": stop, "take_profit": target,
                     "input_window_sha256": hashes,
-                    **({"predicate_trace": predicate_trace} if predicate_trace is not None else {}),
+                    **({"predicate_trace": predicate_trace, "control_flow_trace": control_flow_trace} if predicate_trace is not None else {}),
                 },
                 {
                     **occurrence,

@@ -175,11 +175,16 @@ def test_range_engine_emits_symmetric_research_only_short_candidate(monkeypatch)
             values = {"atr_14": 2.0, "adx_14": 15.0, "ema_50": 100.0}
         return {key: SimpleNamespace(value=value) for key, value in values.items()}
     monkeypatch.setattr(engine, "calculate_indicators", short_indicators)
+    trace, control = [], []
     result = evaluate_range_strategy(source="gateio_public_spot", symbol="BTC_USDT",
         timeframe="15m", observed_at=observed, bars_15m=b15, bars_1h=b1h,
-        bars_4h=b4h, cost_model=CostModel("TEST_15BP", 0.0015, False))
+        bars_4h=b4h, cost_model=CostModel("TEST_15BP", 0.0015, False),
+        trace_out=trace, control_trace_out=control)
     assert result.state == "RESEARCH_CANDIDATE"
     assert result.direction == "SHORT"
+    assert [row["branch_id"] for row in control] == ["UNAMBIGUOUS_SWEEP_RECLAIM_PASSED", "LONG_SETUP_SELECTED", "SHORT_SETUP_SELECTED"]
+    assert [row["selected"] for row in control] == [True, False, True]
+    assert [row["check_id"] for row in trace if row["check_id"].endswith("_SETUP_SELECTED")] == ["LONG_SETUP_SELECTED", "SHORT_SETUP_SELECTED"]
     assert result.execution_enabled is False and result.orders_placed is False
 
 
@@ -247,10 +252,14 @@ def test_range_predicate_trace_is_observational_and_matches_candidate(monkeypatc
         cost_model=CostModel("TEST_15BP", 0.0015, False))
     plain = evaluate_range_strategy(**kwargs)
     trace = []
-    traced = evaluate_range_strategy(**kwargs, trace_out=trace)
+    control = []
+    traced = evaluate_range_strategy(**kwargs, trace_out=trace, control_trace_out=control)
     from research.sde_replay_gate_manifests_v1 import RANGE_V2_GATE_MANIFEST, validate_predicate_trace
     assert validate_predicate_trace(trace, manifest=RANGE_V2_GATE_MANIFEST)["valid"] is True
     assert traced.as_dict() == plain.as_dict()
+    assert [row["branch_id"] for row in control] == ["UNAMBIGUOUS_SWEEP_RECLAIM_PASSED", "LONG_SETUP_SELECTED", "SHORT_SETUP_SELECTED"]
+    assert [row["selected"] for row in control] == [True, True, False]
+    assert all(row["input_evidence_sha256"] for row in control)
     assert trace
     assert [row["ordinal"] for row in trace] == list(range(len(trace)))
     assert all(row["schema"] == "hes_range_engine_predicate_trace_v1" for row in trace)
