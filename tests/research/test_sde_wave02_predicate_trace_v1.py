@@ -180,7 +180,11 @@ def test_evaluator_dispatch_threads_one_optional_trace_sink_without_changing_res
         "BULL-VOLATILITY-01", rows, t, "BEAR", atr, trace_out=trace
     )
     assert traced == plain
-    assert [row["check_id"] for row in trace] == ["EXPECTED_REGIME"]
+    assert [row["check_id"] for row in trace] == [
+        "REGIME_LABEL_AVAILABLE", "HYPOTHESIS_IS_RANGE",
+        "HYPOTHESIS_IS_BULL_OR_BEAR", "EXPECTED_REGIME_MATCH", "SIGNAL_WARMUP",
+        "EXPECTED_REGIME",
+    ]
 
     range_plain = evaluate_hypothesis_signal("RANGE-VOLUME-PROFILE-01", rows, t, "BEAR", atr)
     range_trace = []
@@ -188,7 +192,11 @@ def test_evaluator_dispatch_threads_one_optional_trace_sink_without_changing_res
         "RANGE-VOLUME-PROFILE-01", rows, t, "BEAR", atr, trace_out=range_trace
     )
     assert range_traced == range_plain
-    assert [row["check_id"] for row in range_trace] == ["EXPECTED_RANGE_REGIME"]
+    assert [row["check_id"] for row in range_trace] == [
+        "REGIME_LABEL_AVAILABLE", "HYPOTHESIS_IS_RANGE",
+        "HYPOTHESIS_IS_BULL_OR_BEAR", "RANGE_REGIME_MATCH", "RANGE_SIGNAL_WARMUP",
+        "EXPECTED_RANGE_REGIME",
+    ]
 
     signal = {"direction": "LONG", "stop": 95.0, "target": 110.0}
     candidate_plain = evaluate_hypothesis_candidate(
@@ -319,6 +327,19 @@ def test_wave02_regime_signal_candidate_share_one_occurrence_order_and_envelope(
     assert any(row["source_function"] == "CausalRegimeLabelerV2.label" for row in events)
     assert any(row["source_function"] in {"compression_signal", "range_signal"} for row in events)
     assert any(row["source_function"] == "candidate_for" for row in events)
+    adapter_predicates = [row for row in events
+        if row["source_function"] == "sde_wave02_adapter"
+        and row["event_type"] == "PREDICATE_EVALUATED"]
+    assert {row["check_id"] for row in adapter_predicates} >= {
+        "REGIME_LABEL_AVAILABLE", "HYPOTHESIS_IS_RANGE",
+        "HYPOTHESIS_IS_BULL_OR_BEAR", "EXPECTED_REGIME_MATCH", "SIGNAL_WARMUP",
+    }
+    adapter_branches = [row for row in events
+        if row["source_function"] == "sde_wave02_adapter"
+        and row["event_type"] == "BRANCH_DECIDED"]
+    assert {row["branch_id"] for row in adapter_branches} == {
+        "RANGE_HYPOTHESIS", "BULL_OR_BEAR_HYPOTHESIS",
+    }
     assert [row["source_event_time_s"] for row in events] == sorted(
         row["source_event_time_s"] for row in events
     )
