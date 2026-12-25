@@ -438,3 +438,35 @@ def test_versioned_multi_path_applicability_requires_all_ordered_predicate_witne
     ]
     with pytest.raises(ReplayGateReconciliationError, match="APPLICABILITY_WITNESSES_INVALID"):
         reconcile_source_events(events, manifest=manifest, envelope=_envelope(manifest))
+
+
+
+def test_v2_applicability_rejects_degenerate_constant_controller_mapping():
+    manifest = _multi_applicability_manifest("ALL")
+    manifest["entries"][-1]["applicability_controller"]["controllers"][1][
+        "result_to_applicable"
+    ] = {"PASS": False, "FAIL": False}
+    with pytest.raises(
+        ReplayGateReconciliationError,
+        match="RECONCILIATION_APPLICABILITY_RESULT_MAPPING_INVALID",
+    ):
+        _validate_manifest(manifest)
+
+
+def test_real_adapter_manifests_keep_non_degenerate_applicability_contracts():
+    from research.sde_replay_gate_manifests_v1 import (
+        RANGE_V2_GATE_MANIFEST, WAVE02_V2_GATE_MANIFEST,
+    )
+
+    for manifest in (RANGE_V2_GATE_MANIFEST, WAVE02_V2_GATE_MANIFEST):
+        indexed = _validate_manifest(manifest)
+        assert indexed
+        for entry in manifest["entries"]:
+            controller = entry.get("applicability_controller")
+            if controller is None:
+                continue
+            if "controllers" in controller:
+                mappings = [row["result_to_applicable"] for row in controller["controllers"]]
+            else:
+                mappings = [controller["result_to_applicable"]]
+            assert all(mapping["PASS"] is not mapping["FAIL"] for mapping in mappings)
