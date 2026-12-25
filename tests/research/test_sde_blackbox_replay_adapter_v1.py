@@ -201,6 +201,87 @@ def test_sde_adapter_reuses_only_frozen_wave02_hypothesis_ids():
     }
 
 
+def test_adapter_regime_veto_applicability_reconciles_into_journal_v2():
+    rows = []
+    price = 120.0
+    for i in range(100):
+        op = price
+        close = price - 0.4
+        rows.append({
+            "open_time": 1_609_459_200 + i * TF, "closed": True,
+            "open": op, "high": op + 0.2, "low": close - 0.2, "close": close,
+            "quote_volume": 1000.0, "volume": 10.0,
+        })
+        price = close
+    adapter = build_sde_wave02_adapter(authorized_context_rows=rows, trace_enabled=True)
+    split = ChronologicalSplit(
+        "dev", rows[63]["open_time"], rows[-1]["open_time"] + TF, "DEVELOPMENT", 0,
+    )
+    hypothesis = {
+        "adapter_id": "sde_wave02_v2",
+        "definition": {"sde_hypothesis_id": "BULL-VOLATILITY-01"},
+        "_replay_context": {
+            "run_id": "HES-TEST-RUN",
+            "dataset_manifest_sha256": "a" * 64,
+            "selection_policy": {
+                "selection_mode": "ALL_CHRONOLOGICAL_SPLIT_ROWS_AFTER_DECISION_CLOSE_FILTER",
+                "decision_timeframe": "4h", "stride_bars": 1,
+                "ordinal_order": "CHRONOLOGICAL",
+                "ordinal_scope": "BEFORE_REGIME_SIGNAL_CANDIDATE_OR_OUTCOME_FILTERING",
+                "decision_candle_id": "SOURCE_OPEN_TIME_EPOCH_SECONDS",
+                "decision_close_policy": "STRICTLY_BEFORE_SPLIT_END",
+            },
+        },
+    }
+    events = adapter(rows, hypothesis, split)
+    assert events and events[0]["evaluation_ordinal"] == 0
+    event = events[0]
+    assert event["event_type"] == "NO_TRADE"
+    assert event["reason_code"] == "REGIME_NOT_MATCHED:BEAR"
+    source_events = event["source_events"]
+    adapter_entries = [
+        dict(row) for row in WAVE02_V2_GATE_MANIFEST["entries"]
+        if row["source_function"] == "sde_wave02_adapter" and row["flow_order"] <= 80
+    ]
+    for ordinal, entry in enumerate(adapter_entries):
+        entry["ordinal"] = ordinal
+    adapter_manifest = {
+        "schema": WAVE02_V2_GATE_MANIFEST["schema"],
+        "adapter_id": WAVE02_V2_GATE_MANIFEST["adapter_id"],
+        "adapter_version": WAVE02_V2_GATE_MANIFEST["adapter_version"],
+        "manifest_version": WAVE02_V2_GATE_MANIFEST["manifest_version"] + "::ADAPTER_EARLY",
+        "entries": adapter_entries,
+    }
+    entry_ids = {row["check_id"] for row in adapter_entries}
+    adapter_events = [
+        row for row in source_events
+        if row["source_function"] == "sde_wave02_adapter" and (
+            row.get("check_id") in entry_ids
+            or row.get("branch_id") in {"RANGE_HYPOTHESIS", "BULL_OR_BEAR_HYPOTHESIS"}
+        )
+    ]
+    envelope = {
+        "reconciliation_contract": CONTRACT_ID,
+        "adapter_id": adapter_manifest["adapter_id"],
+        "adapter_version": adapter_manifest["adapter_version"],
+        "manifest_version": adapter_manifest["manifest_version"],
+        "manifest_sha256": gate_manifest_digest(adapter_manifest),
+        "occurrence_key": event["candidate_occurrence_key"],
+        "decision_candle_id": event["decision_candle_id"],
+        "evaluation_ordinal": event["evaluation_ordinal"],
+        "source_event_time_s": adapter_events[0]["source_event_time_s"],
+    }
+    reconciled = reconcile_source_events(adapter_events, manifest=adapter_manifest, envelope=envelope)
+    gate_rows = {row["check_id"]: row for row in reconciled["journal_gate_rows"]}
+    assert gate_rows["SIGNAL_WARMUP"]["status"] == "NOT_APPLICABLE"
+    journal = _validate_reconciled_gate_rows_with_journal_v2(
+        event, adapter_manifest, reconciled["journal_gate_rows"], adapter_events,
+    )
+    assert journal["valid"] is True
+    assert journal["gate_record_count"] == len(adapter_entries)
+    assert any(row["status"] == "NOT_APPLICABLE" for row in reconciled["journal_gate_rows"])
+
+
 def test_sde_adapter_emits_full_no_trade_funnel_inside_split():
     rows = _rows(100)
     adapter = build_sde_wave02_adapter(authorized_context_rows=rows, trace_enabled=True)
