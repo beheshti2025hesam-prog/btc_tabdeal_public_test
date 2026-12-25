@@ -563,7 +563,7 @@ PR #750 remains Draft/Open/Unmerged. Writer, Scorecard and Semantic Admission re
 
 ## Versioned alternative Applicability + Diagnostic early exits — implementation checkpoint — 2026-12-25
 
-**Code/test HEAD before this documentation update:** `c7d302d2ffb63346d07911c7c04e0c9c8cb713f1`.
+**Code/test HEAD before this documentation update:** `c55e66b8ea807418de3908eaf7cd22953df27df6`.
 
 ### What changed in the existing path
 
@@ -577,7 +577,9 @@ PR #750 remains Draft/Open/Unmerged. Writer, Scorecard and Semantic Admission re
 
 - The candidate-path full-manifest Range → Reconciler → Journal v2 test remains in the same test and manifest.
 - The five Diagnostic early-error variants are asserted to produce `DATA_EXCLUDED`, reconcile all manifest rows, and pass structural Journal v2 validation in memory. Trace evidence remains emitted through the existing shared source-order sinks.
-- The focused/full GitHub Actions results for this latest code head are **not yet available**: the GitHub connector reports no workflow runs and no combined statuses for the current head. No CI pass is claimed. The environment also does not provide a local checkout to execute pytest here. Run the exact-head full repository and Universal Indicator workflows plus the two dashboard workflows before treating this slice as verified.
+- Adapter Split and next-open Geometry rejection are now also exercised against the complete Range manifest, existing Reconciler, and structural Journal v2 Validator. Split failure proves the later Overlap and Geometry gates are `NOT_APPLICABLE`; geometry failure records its actual predicate as `FAIL`.
+- Warmup and Overlap have source-level trace tests: Warmup proves only its real adapter predicate is emitted before return; Overlap proves the real failed lock predicate and its exact downstream Geometry applicability witness. These two scenarios are **not yet full-manifest Journal v2 proofs** and remain explicit follow-up work.
+- Exact code/test HEAD `c55e66b8ea807418de3908eaf7cd22953df27df6` passed all four GitHub Actions workflows: Full Repository Regression (run 3882: **2503 passed, 1 skipped, 113 subtests passed**), Universal Indicator Engine V1 (run 838: **PASS**), Native OHLCV Dashboard Single Path (run 4135: **PASS**), and Native OHLCV Browser Render Smoke (run 4267: **PASS**).
 - This is structural provenance validation only; it is not strategy-performance evidence, trading approval, or permission to activate any writer or execution path.
 
 PR #750 remains Draft/Open/Unmerged. No parallel Reconciler, Journal writer, Scorecard or Semantic Admission was introduced or activated. No merge, deployment, runtime/worker activation, production Journal append, 2025 dataset access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk Gate remain untouched.
