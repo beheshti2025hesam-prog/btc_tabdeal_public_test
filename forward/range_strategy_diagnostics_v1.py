@@ -458,12 +458,15 @@ def diagnose_range_candidate(
         reason_code=None if long_setup else "LONG_SETUP_NOT_SELECTED",
         evidence={"long_setup": long_setup, "short_setup": short_setup},
         evaluated_at=trace_time)
-    branch_event("LONG_SETUP_SELECTED", "DIAG_LONG_SETUP_SELECTED", long_setup)
     _trace(trace_out, check_id="DIAG_SHORT_SETUP_SELECTED",
         result="PASS" if short_setup else "FAIL",
         reason_code=None if short_setup else "SHORT_SETUP_NOT_SELECTED",
         evidence={"long_setup": long_setup, "short_setup": short_setup},
         evaluated_at=trace_time)
+    # Emit the LONG branch witness at the actual if/elif decision point, after
+    # both direction predicates have been observed and before either geometry
+    # branch executes. This preserves the frozen source-flow order.
+    branch_event("LONG_SETUP_SELECTED", "DIAG_LONG_SETUP_SELECTED", long_setup)
 
     if long_setup:
         entry, stop, target = current.close, current.low - STOP_BUFFER_ATR * atr, range_midpoint
