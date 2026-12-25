@@ -188,10 +188,16 @@ def test_evaluator_dispatch_threads_one_optional_trace_sink_without_changing_res
 
     range_plain = evaluate_hypothesis_signal("RANGE-VOLUME-PROFILE-01", rows, t, "BEAR", atr)
     range_trace = []
+    range_control = []
     range_traced = evaluate_hypothesis_signal(
-        "RANGE-VOLUME-PROFILE-01", rows, t, "BEAR", atr, trace_out=range_trace
+        "RANGE-VOLUME-PROFILE-01", rows, t, "BEAR", atr,
+        trace_out=range_trace, control_trace_out=range_control,
     )
     assert range_traced == range_plain
+    assert [row["branch_id"] for row in range_control] == [
+        "RANGE_HYPOTHESIS", "BULL_OR_BEAR_HYPOTHESIS",
+    ]
+    assert [row["selected"] for row in range_control] == [True, False]
     assert [row["check_id"] for row in range_trace] == [
         "REGIME_LABEL_AVAILABLE", "HYPOTHESIS_IS_RANGE",
         "HYPOTHESIS_IS_BULL_OR_BEAR", "RANGE_REGIME_MATCH", "RANGE_SIGNAL_WARMUP",
