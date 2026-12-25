@@ -302,14 +302,14 @@ def diagnose_range_candidate(
         "INSUFFICIENT_TWO_SIDED_BOUNDARY_INTERACTION",
     )
 
-    lower_count_applicable = len(lower_positions) >= 2
+    lower_count_applicable = len(lower_positions) >= MIN_TOUCHES_PER_SIDE
     lower_controller_id = "DIAG_LOWER_TOUCH_COUNT_AT_LEAST_TWO"
     _trace(trace_out, check_id=lower_controller_id,
         result="PASS" if lower_count_applicable else "FAIL",
         reason_code=None if lower_count_applicable else "LOWER_TOUCH_COUNT_BELOW_TWO",
-        evidence={"lower_touch_count": len(lower_positions), "minimum": 2},
+        evidence={"lower_touch_count": len(lower_positions), "minimum": MIN_TOUCHES_PER_SIDE},
         evaluated_at=trace_time)
-    lower_separation_pass = lower_span is not None and lower_span >= MIN_TOUCH_SEPARATION_BARS
+    lower_separation_pass = lower_count_applicable and lower_span is not None and lower_span >= MIN_TOUCH_SEPARATION_BARS
     if lower_count_applicable:
         _trace(trace_out, check_id="DIAG_LOWER_BOUNDARY_TOUCH_SEPARATION",
             result="PASS" if lower_separation_pass else "FAIL",
@@ -325,14 +325,14 @@ def diagnose_range_candidate(
         "minimum_bars": MIN_TOUCH_SEPARATION_BARS,
     }
 
-    upper_count_applicable = len(upper_positions) >= 2
+    upper_count_applicable = len(upper_positions) >= MIN_TOUCHES_PER_SIDE
     upper_controller_id = "DIAG_UPPER_TOUCH_COUNT_AT_LEAST_TWO"
     _trace(trace_out, check_id=upper_controller_id,
         result="PASS" if upper_count_applicable else "FAIL",
         reason_code=None if upper_count_applicable else "UPPER_TOUCH_COUNT_BELOW_TWO",
-        evidence={"upper_touch_count": len(upper_positions), "minimum": 2},
+        evidence={"upper_touch_count": len(upper_positions), "minimum": MIN_TOUCHES_PER_SIDE},
         evaluated_at=trace_time)
-    upper_separation_pass = upper_span is not None and upper_span >= MIN_TOUCH_SEPARATION_BARS
+    upper_separation_pass = upper_count_applicable and upper_span is not None and upper_span >= MIN_TOUCH_SEPARATION_BARS
     if upper_count_applicable:
         _trace(trace_out, check_id="DIAG_UPPER_BOUNDARY_TOUCH_SEPARATION",
             result="PASS" if upper_separation_pass else "FAIL",
@@ -348,8 +348,8 @@ def diagnose_range_candidate(
         "minimum_bars": MIN_TOUCH_SEPARATION_BARS,
     }
     boundary_separation_failed = (
-        (lower_span is not None and not lower_separation_pass)
-        or (upper_span is not None and not upper_separation_pass)
+        (lower_count_applicable and not lower_separation_pass)
+        or (upper_count_applicable and not upper_separation_pass)
     )
     add(
         "boundary_touch_persistence",
