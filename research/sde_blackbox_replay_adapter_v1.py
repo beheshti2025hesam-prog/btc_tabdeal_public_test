@@ -12,6 +12,7 @@ import json
 import math
 
 from research import sde_wave02_evaluator_v2 as sde
+from research.sde_source_event_order_v1 import SourceEventOrder, SourceEventOrderList, normalize_source_trace_events
 from research.sde_causal_regime_labeler_v2 import CausalRegimeLabelerV2
 from research.historical_replay_journal_validator_v1 import (
     build_evaluation_selection_manifest_v1,
@@ -54,8 +55,9 @@ def build_sde_wave02_adapter(
         raise ValueError("SDE_REPLAY_COST_SCENARIO_INVALID")
 
     labeler = CausalRegimeLabelerV2(window_bars=55, interval_seconds=TF_SECONDS)
-    regime_trace: list[dict[str, Any]] = []
-    regime_control_trace: list[dict[str, Any]] = []
+    regime_order_by_decision: dict[int, SourceEventOrder] = {}
+    regime_trace = SourceEventOrderList(order_by_key=regime_order_by_decision, key_field="decision_index")
+    regime_control_trace = SourceEventOrderList(order_by_key=regime_order_by_decision, key_field="decision_index")
     if trace_enabled:
         labels = labeler.label(
             context, trace_out=regime_trace, control_trace_out=regime_control_trace
@@ -163,14 +165,28 @@ def build_sde_wave02_adapter(
                     "evaluation_selection_manifest_sha256": selection_sha,
                 }
             regime = labels[t].label
-            predicate_trace: list[dict[str, Any]] | None = list(regime_trace_by_index.get(t, [])) if trace_enabled else None
-            control_flow_trace: list[dict[str, Any]] | None = (
-                list(regime_control_trace_by_index.get(t, [])) if trace_enabled else None
-            )
+            prior_predicate_trace = regime_trace_by_index.get(t, [])
+            prior_control_trace = regime_control_trace_by_index.get(t, [])
+            prior_ordinals = [row.get("source_event_ordinal") for row in (*prior_predicate_trace, *prior_control_trace)]
+            next_source_ordinal = max(prior_ordinals, default=-1) + 1
+            source_event_order = SourceEventOrder(start=next_source_ordinal)
+            predicate_trace = (SourceEventOrderList(prior_predicate_trace, order=source_event_order)
+                               if trace_enabled else None)
+            control_flow_trace = (SourceEventOrderList(prior_control_trace, order=source_event_order)
+                                  if trace_enabled else None)
             decision_window_sha = hashlib.sha256(json.dumps(
                 context[max(0, t - 63):t + 1], sort_keys=True,
                 separators=(",", ":"), allow_nan=False,
             ).encode("utf-8")).hexdigest()
+            def source_event_payload():
+                if not trace_enabled or not occurrence:
+                    return {}
+                return {"source_events": normalize_source_trace_events(
+                    predicate_trace or [], control_flow_trace or [],
+                    occurrence_key=occurrence["candidate_occurrence_key"],
+                    decision_candle_id=occurrence["decision_candle_id"],
+                    evaluation_ordinal=occurrence["evaluation_ordinal"],
+                )}
             if regime == "INSUFFICIENT_DATA":
                 sde.trace_predicate(predicate_trace,check_id="REGIME_LABEL_AVAILABLE",passed=False,
                     reason_code="REGIME_WARMUP_INSUFFICIENT_55_BARS",source_function="sde_wave02_adapter",
@@ -217,6 +233,7 @@ def build_sde_wave02_adapter(
                     "decision_window_sha256": decision_window_sha,
                     **({"predicate_trace": predicate_trace, "control_flow_trace": control_flow_trace} if predicate_trace is not None else {}),
                     **occurrence,
+                    **source_event_payload(),
                 })
                 continue
             if trace_enabled:
@@ -230,6 +247,7 @@ def build_sde_wave02_adapter(
                     "market_regime": regime, "hypothesis_id": hid,
                     **({"predicate_trace": predicate_trace, "control_flow_trace": control_flow_trace} if predicate_trace is not None else {}),
                     **occurrence,
+                    **source_event_payload(),
                 })
                 continue
             if not sde.trace_predicate(predicate_trace,check_id="ADAPTER_OVERLAP_LOCK_CLEAR",passed=t>=busy_until,
@@ -241,6 +259,7 @@ def build_sde_wave02_adapter(
                     "market_regime": regime, "hypothesis_id": hid,
                     **({"predicate_trace": predicate_trace, "control_flow_trace": control_flow_trace} if predicate_trace is not None else {}),
                     **occurrence,
+                    **source_event_payload(),
                 })
                 continue
 
@@ -260,6 +279,7 @@ def build_sde_wave02_adapter(
                     "market_regime": regime, "hypothesis_id": hid,
                     **({"predicate_trace": predicate_trace, "control_flow_trace": control_flow_trace} if predicate_trace is not None else {}),
                     **occurrence,
+                    **source_event_payload(),
                 })
                 continue
 
@@ -293,6 +313,7 @@ def build_sde_wave02_adapter(
                 "decision_window_sha256": decision_window_sha,
                 **({"predicate_trace": predicate_trace, "control_flow_trace": control_flow_trace} if predicate_trace is not None else {}),
                 **occurrence,
+                **source_event_payload(),
             })
             events.append({
                 "event_type": "ENTRY", "event_time": candidate["entry_timestamp"],
