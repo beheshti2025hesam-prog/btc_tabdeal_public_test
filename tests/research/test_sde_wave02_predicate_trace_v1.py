@@ -181,8 +181,8 @@ def test_evaluator_dispatch_threads_one_optional_trace_sink_without_changing_res
     )
     assert traced == plain
     assert [row["check_id"] for row in trace] == [
-        "REGIME_LABEL_AVAILABLE", "HYPOTHESIS_IS_RANGE",
-        "HYPOTHESIS_IS_BULL_OR_BEAR", "EXPECTED_REGIME_MATCH", "SIGNAL_WARMUP",
+        "HYPOTHESIS_IS_RANGE", "HYPOTHESIS_IS_BULL_OR_BEAR",
+        "REGIME_LABEL_AVAILABLE", "EXPECTED_REGIME_MATCH", "SIGNAL_WARMUP",
         "EXPECTED_REGIME",
     ]
 
@@ -199,8 +199,8 @@ def test_evaluator_dispatch_threads_one_optional_trace_sink_without_changing_res
     ]
     assert [row["selected"] for row in range_control] == [True, False]
     assert [row["check_id"] for row in range_trace] == [
-        "REGIME_LABEL_AVAILABLE", "HYPOTHESIS_IS_RANGE",
-        "HYPOTHESIS_IS_BULL_OR_BEAR", "RANGE_REGIME_MATCH", "RANGE_SIGNAL_WARMUP",
+        "HYPOTHESIS_IS_RANGE", "HYPOTHESIS_IS_BULL_OR_BEAR",
+        "REGIME_LABEL_AVAILABLE", "RANGE_REGIME_MATCH", "RANGE_SIGNAL_WARMUP",
         "EXPECTED_RANGE_REGIME",
     ]
 
