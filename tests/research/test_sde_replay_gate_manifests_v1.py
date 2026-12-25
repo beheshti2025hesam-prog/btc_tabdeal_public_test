@@ -212,6 +212,8 @@ def test_wave02_many_entries_freeze_source_loop_identity_and_index_order():
     assert controller_ids("SHORT_RISK_POSITIVE") == ["SIGNAL_DIRECTION_IS_SHORT", "NEXT_OPEN_CONTIGUOUS"]
     assert by_id["BULL_BREAKOUT"]["applicability_controller"]["check_id"] == "COMPRESSION_RANGE_AT_OR_BELOW_Q20"
     assert by_id["BEAR_BREAKDOWN"]["applicability_controller"]["check_id"] == "COMPRESSION_RANGE_AT_OR_BELOW_Q20"
+    assert by_id["RANGE_SIGNAL_WARMUP"]["applicability_controller"]["check_id"] == "RANGE_SIGNAL_WARMUP_APPLICABLE"
+    assert by_id["SIGNAL_WARMUP"]["applicability_controller"]["check_id"] == "SIGNAL_WARMUP_APPLICABLE"
     assert by_id["SIGNAL_DIRECTION_IS_LONG"]["branch_id"] == "ALWAYS"
     assert by_id["SIGNAL_DIRECTION_IS_SHORT"]["branch_id"] == "ALWAYS"
     assert by_id["EXPECTED_RANGE_REGIME"]["branch_id"] == "ALWAYS"
@@ -270,7 +272,7 @@ def test_range_manifest_binds_diagnostic_completion_to_its_adapter_controller():
 
 def test_wave02_adapter_manifest_binds_candidate_overlap_and_next_open_branches():
     entries = {row["check_id"]: row for row in WAVE02_V2_GATE_MANIFEST["entries"]}
-    assert WAVE02_V2_GATE_MANIFEST["manifest_version"] == "SDE-WAVE02-GATE-MANIFEST-v13"
+    assert WAVE02_V2_GATE_MANIFEST["manifest_version"] == "SDE-WAVE02-GATE-MANIFEST-v14"
     assert entries["ADAPTER_OVERLAP_LOCK_CLEAR"]["branch_id"] == "CANDIDATE_CONSTRUCTED"
     assert entries["ADAPTER_OVERLAP_LOCK_CLEAR"]["branch_controller"] == {
         "provenance_namespace": "ADAPTER_EXECUTION_CHECK",
