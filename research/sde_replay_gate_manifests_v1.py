@@ -402,7 +402,7 @@ WAVE02_V2_GATE_MANIFEST = {
     "schema": MANIFEST_SCHEMA,
     "adapter_id": "sde_wave02_v2",
     "adapter_version": _WAVE_ADAPTER_VERSION,
-    "manifest_version": "SDE-WAVE02-GATE-MANIFEST-v18",
+    "manifest_version": "SDE-WAVE02-GATE-MANIFEST-v19",
     "entries": sorted(_WAVE_ENTRIES, key=lambda row: row["flow_order"]),
 }
 for _ordinal, _row in enumerate(WAVE02_V2_GATE_MANIFEST["entries"]):
@@ -437,7 +437,11 @@ def validate_predicate_trace(trace: Sequence[Mapping[str, Any]], *,
     for ordinal, entry in enumerate(entries):
         if entry.get("ordinal") != ordinal or type(entry.get("conditional")) is not bool:
             raise GateManifestTraceError("GATE_MANIFEST_ORDER_OR_CONDITIONAL_INVALID")
-        if entry.get("conditional") != (entry.get("branch_id") != "ALWAYS"):
+        expected_conditional = (
+            entry.get("branch_id") != "ALWAYS"
+            or entry.get("applicability_controller") is not None
+        )
+        if entry.get("conditional") != expected_conditional:
             raise GateManifestTraceError("GATE_MANIFEST_BRANCH_FLAG_MISMATCH")
     seen_single: set[tuple[str, str, str]] = set()
     seen_many: dict[tuple[str, str, str], list[int]] = {}
