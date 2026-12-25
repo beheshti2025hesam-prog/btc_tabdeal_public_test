@@ -172,19 +172,37 @@ def test_family_paper_projection_alone_cannot_authorize_precision_setup():
 
 def test_mutable_dashboard_gate_digest_drift_keeps_original_immutable_context():
     row, view, context = fixture()
-    original_digest = context["gate_evidence_sha256"]
+    original_context_digest = context["evidence_sha256"]
+    original_gate_digest = context["gate_evidence_sha256"]
 
-    # The dashboard can re-evaluate the same 15m setup between 1m polls.
-    # Dynamic report telemetry changes its gate fingerprint, but must not
-    # replace the immutable context attached to the originating 15m row.
-    view["latest_gate_evidence"]["dynamic_poll_snapshot"] = {
+    # Re-evaluating the same 15m candle changes the dashboard's current gate
+    # payload and therefore the context it would build from that mutable view.
+    # Keep direction, risk, confirmation, structure and run provenance valid:
+    # this is digest drift, not a genuine gate veto or a new strategy run.
+    dashboard_gate = gate()
+    dashboard_gate["dynamic_poll_snapshot"] = {
         "poll_sequence": 2,
         "report_observed_at": "2026-11-16T06:01:00+00:00",
     }
+    dashboard_context = build_entry_context(
+        source="gateio_public_spot", symbol="BTC_USDT",
+        candidate_time=NOW, policy_version="test-policy-v1",
+        direction="LONG", entry=100.0, stop=99.0, target=103.0,
+        gate_evidence=dashboard_gate,
+    )
+    assert dashboard_context["gate_evidence_sha256"] != original_gate_digest
+    assert dashboard_context["evidence_sha256"] != original_context_digest
+
+    # Model the historical dashboard projection consumed by the old worker.
+    # The resolver must ignore this mutable projection and return only the
+    # independently verified context attached to the canonical 15m ledger row.
+    view["latest_gate_evidence"] = dashboard_gate
+    view["paper_setup"] = {"context": dashboard_context}
 
     result, reason = resolve_precision_setup_context(
         setup_rows=[row], strategy_view=view, now_s=NOW + 60
     )
     assert result == context
-    assert result["gate_evidence_sha256"] == original_digest
+    assert result["evidence_sha256"] == original_context_digest
+    assert result["gate_evidence_sha256"] == original_gate_digest
     assert reason == "EXACT_IMMUTABLE_15M_SETUP_LINKED"
