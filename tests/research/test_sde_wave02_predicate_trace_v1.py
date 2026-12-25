@@ -294,11 +294,12 @@ def test_wave02_regime_signal_candidate_share_one_occurrence_order_and_envelope(
         "BULL-VOLATILITY-01", rows, t, labels[t].label, [1.0] * len(rows),
         trace_out=predicates, control_trace_out=controls,
     )
-    if signal is not None:
-        evaluate_hypothesis_candidate(
-            "BULL-VOLATILITY-01", signal, t, rows, len(rows),
-            trace_out=predicates, control_trace_out=controls,
-        )
+    candidate, candidate_reason = evaluate_hypothesis_candidate(
+        "BULL-VOLATILITY-01",
+        {"direction": "LONG", "stop": 95.0, "target": 110.0},
+        t, rows, len(rows), trace_out=predicates, control_trace_out=controls,
+    )
+    assert candidate is not None and candidate_reason is None
     candle_id = str(rows[t]["open_time"])
     occurrence = wave02_occurrence_key(
         hypothesis_id="BULL-VOLATILITY-01", split_id="development_2021_2023",
@@ -317,6 +318,7 @@ def test_wave02_regime_signal_candidate_share_one_occurrence_order_and_envelope(
     assert all(row["evaluation_ordinal"] == 0 for row in events)
     assert any(row["source_function"] == "CausalRegimeLabelerV2.label" for row in events)
     assert any(row["source_function"] in {"compression_signal", "range_signal"} for row in events)
+    assert any(row["source_function"] == "candidate_for" for row in events)
     assert [row["source_event_time_s"] for row in events] == sorted(
         row["source_event_time_s"] for row in events
     )
