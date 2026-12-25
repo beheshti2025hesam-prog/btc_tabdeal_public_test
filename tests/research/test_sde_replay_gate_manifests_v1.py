@@ -272,7 +272,7 @@ def test_range_manifest_binds_diagnostic_completion_to_its_adapter_controller():
 
 def test_wave02_adapter_manifest_binds_candidate_overlap_and_next_open_branches():
     entries = {row["check_id"]: row for row in WAVE02_V2_GATE_MANIFEST["entries"]}
-    assert WAVE02_V2_GATE_MANIFEST["manifest_version"] == "SDE-WAVE02-GATE-MANIFEST-v15"
+    assert WAVE02_V2_GATE_MANIFEST["manifest_version"] == "SDE-WAVE02-GATE-MANIFEST-v16"
     assert entries["ADAPTER_OVERLAP_LOCK_CLEAR"]["branch_id"] == "CANDIDATE_CONSTRUCTED"
     assert entries["ADAPTER_OVERLAP_LOCK_CLEAR"]["branch_controller"] == {
         "provenance_namespace": "ADAPTER_EXECUTION_CHECK",
@@ -284,6 +284,7 @@ def test_wave02_adapter_manifest_binds_candidate_overlap_and_next_open_branches(
     assert entries["ADAPTER_NEXT_OPEN_RISK_POSITIVE"]["branch_id"] == "OVERLAP_LOCK_CLEAR"
     assert entries["ADAPTER_NEXT_OPEN_RISK_POSITIVE"]["applicability_controller"]["check_id"] == "CANDIDATE_CONSTRUCTION_ATTEMPTED"
     assert entries["ADAPTER_NEXT_OPEN_RISK_POSITIVE"]["branch_controller"]["check_id"] == "ADAPTER_OVERLAP_LOCK_CLEAR"
+    assert entries["EXPECTED_RANGE_REGIME"]["applicability_controller"]["check_id"] == "RANGE_SIGNAL_WARMUP_APPLICABLE"
     assert entries["ADAPTER_OUTCOME_EVALUATION_STARTED"]["branch_id"] == "NEXT_OPEN_RISK_POSITIVE"
     assert entries["ADAPTER_OUTCOME_EVALUATION_STARTED"]["branch_controller"] == {
         "provenance_namespace": "ADAPTER_EXECUTION_CHECK",
