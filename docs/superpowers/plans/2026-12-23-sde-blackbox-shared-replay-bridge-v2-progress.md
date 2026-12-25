@@ -184,3 +184,25 @@ Audited the current PR #750 tree (documentation HEAD `32fb12fd4bb9750f8edb1cd84c
 This audit is a source/contract inspection only: no historical replay, dataset read, runtime execution, Journal append or strategy decision change was performed. No source code was changed in this audit because the current connector session cannot execute the repository test suite locally; shipping an untested event-ordering refactor would create avoidable regression risk. The next code change must be one cohesive shared-ordering implementation with exact-head CI, not a second trace collector or adapter-side inferred ordering.
 
 PR #750 remains Draft/Open/Unmerged. Shared Writer, Scorecard and Semantic Admission remain OFF. No merge, deployment, runtime/worker activation, production Journal append, 2025 access, Paper/Live activation, orders, capital mutation, or Mother/Confirmation/Risk changes.
+
+
+## Shared source-event ordering and envelope — exact-head CI passed — 2026-12-25
+
+Code/test HEAD: `594854b91f2aeaed43509568aae465f913dcae3c`.
+
+Implemented one reusable `research/sde_source_event_order_v1.py` helper and threaded it through the existing Wave02 and Range adapter trace paths:
+- Predicate and control-flow sinks now share one evaluation-scoped ordinal allocator. Ordinals are assigned by the list-compatible sink at the actual source `append` point, not inferred from timestamps or from concatenating local arrays.
+- Wave02 regime-label traces use isolated per-decision counters; the adapter resumes that same decision's counter for signal, candidate and adapter checks. Range engine, diagnostic and adapter checks share one counter for each occurrence.
+- Each emitted trace row carries its actual `source_event_ordinal` and `source_event_time_s`. The adapter normalizer merges the two streams by the assigned ordinal and emits canonical `PREDICATE_EVALUATED`, `BRANCH_DECIDED` and `LOOP_BOUNDARY` source events with `occurrence_key`, `decision_candle_id`, `evaluation_ordinal`, source identity/version, trace contract, evidence digest and deterministic event ID.
+- Loop boundaries preserve the source loop ID, START/END marker, declared iteration count and actual iteration indexes. Missing timestamps, preassigned ordinals, duplicate/non-increasing ordinals, non-monotonic event times, missing provenance and incomplete occurrence identity fail closed. No synthetic applicability event is created.
+- Trace-off behavior and strategy decision/output parity remain covered by the existing adapter tests; new helper tests cover interleaving, per-occurrence isolation, invalid ordering/time and loop envelope preservation.
+
+Exact-head CI passed all four workflows:
+- Full Repository Regression: **2,456 passed, 1 skipped, 113 subtests passed**.
+- Universal Indicator Engine V1: **27 focused tests passed**, full regression/browser acceptance successful.
+- Native OHLCV Dashboard Single Path v1: success.
+- Native OHLCV Browser Render Smoke v1: success.
+
+**Remaining gate — still not reconciler-ready:** this milestone supplies globally ordered source observations and the complete event envelope, but full manifest branch-controller/applicability coverage is still incomplete. Some conditional source branches still lack explicit source-emitted branch witnesses; do not infer them from predicate rows or final outcomes. Therefore the normalized source events are not yet passed into the existing Reconciler, and no Journal v2 end-to-end certification is claimed. Next: complete controller/applicability witnesses from actual source control-flow, validate all frozen manifests, then run real adapter output through the existing `research/sde_replay_gate_reconciler_v1.py` and Journal v2 validator in memory. Do not build a parallel reconciler.
+
+No replay or historical dataset access was performed for this change. No production Journal append, writer activation, runtime/worker activation, or strategy decision/geometry change occurred. PR #750 remains Draft/Open/Unmerged. Shared Writer, Scorecard and Semantic Admission remain OFF. No merge/deploy, 2025 access, Paper/Live activation, orders, capital mutation, or Mother/Confirmation/Risk changes.
