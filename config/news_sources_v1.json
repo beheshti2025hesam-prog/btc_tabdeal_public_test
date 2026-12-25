@@ -105,6 +105,7 @@
     },
     {
       "id": "ecb_press_releases",
+      "timeout_seconds": 10.0,
       "name": "European Central Bank — Market Information Dissemination RSS",
       "url": "https://mid.ecb.europa.eu/rss/mid.xml",
       "host": "mid.ecb.europa.eu",
