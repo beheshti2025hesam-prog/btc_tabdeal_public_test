@@ -251,6 +251,8 @@ def test_range_predicate_trace_is_observational_and_matches_candidate(monkeypatc
         observed_at=observed, bars_15m=b15, bars_1h=b1h, bars_4h=b4h,
         cost_model=CostModel("TEST_15BP", 0.0015, False))
     plain = evaluate_range_strategy(**kwargs)
+    with pytest.raises(ValueError, match="RANGE_CONTROL_TRACE_REQUIRES_PREDICATE_TRACE"):
+        evaluate_range_strategy(**kwargs, control_trace_out=[])
     trace = []
     control = []
     traced = evaluate_range_strategy(**kwargs, trace_out=trace, control_trace_out=control)

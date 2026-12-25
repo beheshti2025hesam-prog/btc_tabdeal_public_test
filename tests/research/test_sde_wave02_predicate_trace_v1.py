@@ -105,6 +105,8 @@ def test_range_signal_trace_is_observational_on_regime_early_exit():
 
 def test_candidate_builder_trace_is_observational_for_candidate_and_rejection():
     rows = _rows(10)
+    with pytest.raises(ValueError, match="SDE_CONTROL_TRACE_REQUIRES_PREDICATE_TRACE"):
+        candidate_for("BULL-VOLATILITY-01", {"direction":"LONG","stop":95.0,"target":110.0}, 3, rows, 9, control_trace_out=[])
     signal = {"direction": "LONG", "stop": 95.0, "target": 110.0}
     plain = candidate_for("BULL-VOLATILITY-01", signal, 3, rows, 9)
     trace = []

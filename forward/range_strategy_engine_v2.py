@@ -145,6 +145,8 @@ def evaluate_range_strategy(*, source: str, symbol: str, timeframe: str,
         raise TypeError("RANGE_TRACE_SINK_MUST_BE_LIST")
     if control_trace_out is not None and not isinstance(control_trace_out, list):
         raise TypeError("RANGE_CONTROL_TRACE_SINK_MUST_BE_LIST")
+    if control_trace_out is not None and trace_out is None:
+        raise ValueError("RANGE_CONTROL_TRACE_REQUIRES_PREDICATE_TRACE")
 
     trace_input_sha256: str | None = None
 
