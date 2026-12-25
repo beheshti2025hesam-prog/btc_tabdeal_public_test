@@ -130,17 +130,17 @@ def test_candidate_builder_trace_is_observational_for_candidate_and_rejection():
     control = []
     traced = candidate_for("BULL-VOLATILITY-01", signal, 3, rows, 9, trace_out=trace, control_trace_out=control)
     assert traced == plain and traced[0] is not None
-    assert len(control) == 4
-    assert [row["event_type"] for row in control] == ["BRANCH_DECIDED"] * 4
+    assert len(control) == 5
+    assert [row["event_type"] for row in control] == ["BRANCH_DECIDED"] * 5
     assert [row["branch_id"] for row in control] == [
-        "NEXT_OPEN_WITHIN_SPLIT", "NEXT_OPEN_CONTIGUOUS", "LONG_SIGNAL", "SHORT_SIGNAL"
+        "NEXT_OPEN_WITHIN_SPLIT", "NEXT_OPEN_CONTIGUOUS", "LONG_SIGNAL", "SHORT_SIGNAL", "GEOMETRY_PASSED"
     ]
     assert [row["controller_identity"]["check_id"] for row in control] == [
         "NEXT_OPEN_WITHIN_SPLIT", "NEXT_OPEN_CONTIGUOUS",
-        "SIGNAL_DIRECTION_IS_LONG", "SIGNAL_DIRECTION_IS_SHORT"
+        "SIGNAL_DIRECTION_IS_LONG", "SIGNAL_DIRECTION_IS_SHORT", "CANDIDATE_GEOMETRY_PASSED"
     ]
-    assert [row["controller_result"] for row in control] == ["PASS", "PASS", "PASS", "FAIL"]
-    assert [row["selected"] for row in control] == [True, True, True, False]
+    assert [row["controller_result"] for row in control] == ["PASS", "PASS", "PASS", "FAIL", "PASS"]
+    assert [row["selected"] for row in control] == [True, True, True, False, True]
     assert all(row["controller_identity"]["source_function"] == "candidate_for" for row in control)
     assert all(len(row["input_evidence_sha256"]) == 64 for row in control)
     direction_rows = [row for row in trace if row["check_id"].startswith("SIGNAL_DIRECTION_")]
@@ -182,30 +182,42 @@ def test_candidate_builder_trace_is_observational_for_candidate_and_rejection():
     short_traced = candidate_for("BEAR-VOLATILITY-01", short_signal, 3, rows, 9,
                                  trace_out=short_trace, control_trace_out=short_control)
     assert short_traced == short_plain and short_traced[0] is not None
-    assert len(short_control) == 4
+    assert len(short_control) == 5
     assert [row["branch_id"] for row in short_control] == [
-        "NEXT_OPEN_WITHIN_SPLIT", "NEXT_OPEN_CONTIGUOUS", "LONG_SIGNAL", "SHORT_SIGNAL"
+        "NEXT_OPEN_WITHIN_SPLIT", "NEXT_OPEN_CONTIGUOUS", "LONG_SIGNAL", "SHORT_SIGNAL", "GEOMETRY_PASSED"
     ]
     assert [row["controller_identity"]["check_id"] for row in short_control] == [
         "NEXT_OPEN_WITHIN_SPLIT", "NEXT_OPEN_CONTIGUOUS",
         "SIGNAL_DIRECTION_IS_LONG", "SIGNAL_DIRECTION_IS_SHORT"
     ]
     assert [row["controller_result"] for row in short_control] == ["PASS", "PASS", "FAIL", "PASS"]
-    assert [row["selected"] for row in short_control] == [True, True, False, True]
+    assert [row["selected"] for row in short_control] == [True, True, False, True, True]
     short_direction_rows = [row for row in short_trace if row["check_id"].startswith("SIGNAL_DIRECTION_")]
     assert [row["result"] for row in short_direction_rows] == ["PASS", "FAIL", "PASS"]
+    assert short_trace[-2]["check_id"] == "CANDIDATE_GEOMETRY_PASSED" and short_trace[-2]["result"] == "PASS"
+    assert trace[-2]["check_id"] == "CANDIDATE_GEOMETRY_PASSED" and trace[-2]["result"] == "PASS"
     assert trace[-1]["check_id"] == "CANDIDATE_RECORD_CONSTRUCTED"
     rejected = []
     bad_signal = {"direction": "LONG", "stop": 105.0, "target": 110.0}
     plain_bad = candidate_for("BULL-VOLATILITY-01", bad_signal, 3, rows, 9)
-    traced_bad = candidate_for("BULL-VOLATILITY-01", bad_signal, 3, rows, 9, trace_out=rejected)
+    bad_control = []
+    traced_bad = candidate_for("BULL-VOLATILITY-01", bad_signal, 3, rows, 9, trace_out=rejected, control_trace_out=bad_control)
     assert traced_bad == plain_bad
-    assert rejected[-1]["check_id"] == "LONG_RISK_POSITIVE" and rejected[-1]["result"] == "FAIL"
+    assert [row["check_id"] for row in rejected[-2:]] == ["LONG_RISK_POSITIVE", "CANDIDATE_GEOMETRY_PASSED"]
+    assert [row["result"] for row in rejected[-2:]] == ["FAIL", "FAIL"]
+    assert bad_control[-1]["branch_id"] == "GEOMETRY_PASSED" and bad_control[-1]["selected"] is False
+    bad_target_trace, bad_target_control = [], []
+    bad_target = candidate_for("BULL-VOLATILITY-01", {"direction":"LONG","stop":95.0,"target":90.0}, 3, rows, 9,
+                               trace_out=bad_target_trace, control_trace_out=bad_target_control)
+    assert bad_target == (None, "ENTRY_GAP_THROUGH_TARGET")
+    assert [row["check_id"] for row in bad_target_trace[-2:]] == ["LONG_TARGET_ABOVE_ENTRY", "CANDIDATE_GEOMETRY_PASSED"]
+    assert [row["result"] for row in bad_target_trace[-2:]] == ["FAIL", "FAIL"]
+    assert bad_target_control[-1]["selected"] is False
     invalid_trace = []
     invalid = candidate_for("BULL-VOLATILITY-01", {"direction":"SIDEWAYS","stop":105.0,"target":90.0}, 3, rows, 9, trace_out=invalid_trace)
     assert invalid == (None, "SIGNAL_DIRECTION_INVALID")
-    assert invalid_trace[-1]["check_id"] == "SIGNAL_DIRECTION_VALID"
-    assert invalid_trace[-1]["result"] == "FAIL"
+    assert [row["check_id"] for row in invalid_trace[-2:]] == ["SIGNAL_DIRECTION_VALID", "CANDIDATE_GEOMETRY_PASSED"]
+    assert [row["result"] for row in invalid_trace[-2:]] == ["FAIL", "FAIL"]
 
 
 def test_evaluator_dispatch_threads_one_optional_trace_sink_without_changing_results():
