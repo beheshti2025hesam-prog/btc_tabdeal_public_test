@@ -217,13 +217,16 @@ def test_compression_loop_emits_exact_source_iteration_boundaries_without_behavi
         rows, t, "BULL", atr, "BULL", trace_out=predicates, control_trace_out=control
     )
     assert traced == plain
-    assert [row["event_type"] for row in control] == ["LOOP_BOUNDARY", "LOOP_BOUNDARY"]
-    assert [row["marker"] for row in control] == ["START", "END"]
-    assert all(row["check_id"] == "REFERENCE_WINDOW_COMPLETE" for row in control)
-    assert all(row["trace_contract_version"] == "SDE-WAVE02-PREDICATE-TRACE-v1" for row in control)
+    boundaries = [row for row in control if row["event_type"] == "LOOP_BOUNDARY"]
+    assert [row["marker"] for row in boundaries] == ["START", "END"]
+    assert all(row["check_id"] == "REFERENCE_WINDOW_COMPLETE" for row in boundaries)
+    assert all(row["trace_contract_version"] == "SDE-WAVE02-PREDICATE-TRACE-v1" for row in boundaries)
     expected = list(range(t - 9, t - 64, -1))
-    assert control[1]["declared_iteration_count"] == len(expected) == 55
-    assert control[1]["iteration_indexes"] == expected
+    assert boundaries[1]["declared_iteration_count"] == len(expected) == 55
+    assert boundaries[1]["iteration_indexes"] == expected
+    branches = {row["branch_id"]: row for row in control if row["event_type"] == "BRANCH_DECIDED"}
+    assert branches["COMPRESSION_REGIME_MATCH"]["selected"] is True
+    assert branches["COMPRESSION_REFERENCE_LOOP"]["selected"] is True
     assert all(row["input_evidence_sha256"] for row in control)
 
 
