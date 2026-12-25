@@ -242,7 +242,7 @@ class NewsBrainTests(unittest.TestCase):
         registry_path = Path(__file__).resolve().parents[1] / "config" / "news_sources_v1.json"
         with (
             patch("core.market_intelligence.news_brain.fetch_rss", return_value=[]) as rss_fetch,
-            patch("core.market_intelligence.news_brain.fetch_gate_announcements", return_value=[]),
+            patch("core.market_intelligence.news_brain.fetch_gate_announcements", return_value=[]) as gate_fetch,
         ):
             self.brain.run_from_registry(
                 registry_path, MarketContext("crypto", "BTCUSDT", "range"), now=NOW
@@ -251,8 +251,17 @@ class NewsBrainTests(unittest.TestCase):
                         if call.kwargs["source_id"] == "boc_news")
         cftc_call = next(call for call in rss_fetch.call_args_list
                          if call.kwargs["source_id"] == "cftc_general_press_releases")
+        ecb_call = next(call for call in rss_fetch.call_args_list
+                        if call.kwargs["source_id"] == "ecb_press_releases")
         self.assertEqual(boc_call.kwargs["timeout_seconds"], 15.0)
-        self.assertEqual(cftc_call.kwargs["timeout_seconds"], 5.0)
+        self.assertEqual(cftc_call.kwargs["timeout_seconds"], 10.0)
+        self.assertEqual(ecb_call.kwargs["timeout_seconds"], 10.0)
+        rss_timeouts = {call.kwargs["source_id"]: call.kwargs["timeout_seconds"]
+                        for call in rss_fetch.call_args_list}
+        for source_id in ("fed_press_all", "bis_media_releases", "boj_whats_new",
+                          "investin_news_newsdesk", "decrypt_news"):
+            self.assertEqual(rss_timeouts[source_id], 10.0)
+        self.assertEqual(gate_fetch.call_args.kwargs["timeout_seconds"], 10.0)
 
     def test_registry_rejects_unbounded_source_timeout(self):
         registry_path = Path(__file__).resolve().parents[1] / "config" / "news_sources_v1.json"
