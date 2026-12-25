@@ -1,6 +1,7 @@
 from __future__ import annotations
 import argparse, hashlib, importlib.util, json, math, random, statistics, sys
 from collections import Counter, defaultdict
+from research.sde_source_event_order_v1 import SourceEventOrderList, normalize_source_trace_events
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -49,7 +50,7 @@ def trace_predicate(trace_out, *, check_id, passed, reason_code, source_function
  trace_out.append(row)
  return bool(passed)
 def trace_loop_boundary(trace_out, *, loop_id, check_id, marker, source_function, evaluated_at,
-                        iteration_indexes=None):
+                        iteration_indexes=None, decision_index=None):
  """Record actual source loop boundaries; this is control-flow evidence, not a gate predicate."""
  if trace_out is None: return
  if not isinstance(trace_out,list): raise TypeError("SDE_CONTROL_TRACE_SINK_MUST_BE_LIST")
@@ -66,10 +67,42 @@ def trace_loop_boundary(trace_out, *, loop_id, check_id, marker, source_function
   "trace_contract_version":TRACE_VERSION,"evaluated_at":int(evaluated_at),
   "loop_id":loop_id,"marker":marker,
   "input_evidence_sha256":digest(json.dumps(evidence,sort_keys=True,separators=(",",":")).encode())}
+ if decision_index is not None: row["decision_index"]=int(decision_index)
  if marker=="END":
   row["declared_iteration_count"]=len(iteration_indexes)
   row["iteration_indexes"]=list(iteration_indexes)
  trace_out.append(row)
+
+
+def wave02_occurrence_key(*, hypothesis_id, split_id, decision_candle_id,
+                          evaluation_ordinal, preregistration_sha256, data_manifest_sha256):
+ material = {
+  "adapter_id":"sde_wave02_v2","adapter_version":"sde_wave02_v2",
+  "hypothesis_id":hypothesis_id,"split_id":split_id,
+  "decision_candle_id":decision_candle_id,"evaluation_ordinal":int(evaluation_ordinal),
+  "preregistration_sha256":preregistration_sha256,
+  "data_manifest_sha256":data_manifest_sha256,
+ }
+ return digest(json.dumps(material,sort_keys=True,separators=(",",":"),allow_nan=False).encode("utf-8"))
+
+
+def normalize_wave02_decision_trace(regime_predicate_trace, regime_control_trace,
+                                    predicate_trace, control_trace, *,
+                                    decision_index, occurrence_key,
+                                    decision_candle_id, evaluation_ordinal):
+ def selected(rows):
+  return [dict(row) for row in rows if row.get("decision_index") == decision_index]
+ predicates = selected(regime_predicate_trace) + selected(predicate_trace)
+ controls = selected(regime_control_trace) + selected(control_trace)
+ for index,row in enumerate(predicates):
+  row["evaluation_order"] = index
+ for index,row in enumerate(controls):
+  if "event_ordinal" in row:
+   row["event_ordinal"] = index
+ return normalize_source_trace_events(
+  predicates, controls, occurrence_key=occurrence_key,
+  decision_candle_id=decision_candle_id, evaluation_ordinal=evaluation_ordinal,
+ )
 
 
 def sha_file(p): return digest(p.read_bytes())
@@ -133,7 +166,7 @@ def compression_signal(rows,t,regime,atr,expected_regime,trace_out=None,control_
  if control_trace_out is not None and trace_out is None: raise ValueError("SDE_CONTROL_TRACE_REQUIRES_PREDICATE_TRACE")
  stamp=ts(rows[t])+TF
  def check(cid,passed,reason,evidence,ix=None):
-  return trace_predicate(trace_out,check_id=cid,passed=passed,reason_code=reason,source_function="compression_signal",evaluated_at=stamp,evidence=evidence,evaluation_index=ix)
+  return trace_predicate(trace_out,check_id=cid,passed=passed,reason_code=reason,source_function="compression_signal",evaluated_at=stamp,evidence=evidence,evaluation_index=ix,decision_index=t)
  if not check("EXPECTED_REGIME",regime==expected_regime,"REGIME_NOT_MATCHED",{"regime":regime,"expected_regime":expected_regime}): return None,"REGIME_OR_WARMUP"
  if not check("SIGNAL_WARMUP_AND_ATR",t>=63 and atr[t] is not None,"SIGNAL_WARMUP_OR_ATR_UNAVAILABLE",{"index":t,"atr_available":atr[t] is not None}): return None,"REGIME_OR_WARMUP"
  comp=rows[t-8:t]
@@ -141,7 +174,7 @@ def compression_signal(rows,t,regime,atr,expected_regime,trace_out=None,control_
  refs=[]
  reference_indexes=list(range(t-9,t-64,-1)); executed_reference_indexes=[]
  trace_loop_boundary(control_trace_out,loop_id="COMPRESSION_REFERENCE_WINDOWS",check_id="REFERENCE_WINDOW_COMPLETE",marker="START",
-  source_function="compression_signal",evaluated_at=stamp)
+  source_function="compression_signal",evaluated_at=stamp,decision_index=t)
  reference_loop_failed=False
  for end in reference_indexes:
   executed_reference_indexes.append(end)
@@ -151,7 +184,7 @@ def compression_signal(rows,t,regime,atr,expected_regime,trace_out=None,control_
    break
   refs.append(max(float(x["high"]) for x in window)-min(float(x["low"]) for x in window))
  trace_loop_boundary(control_trace_out,loop_id="COMPRESSION_REFERENCE_WINDOWS",check_id="REFERENCE_WINDOW_COMPLETE",marker="END",
-  source_function="compression_signal",evaluated_at=stamp,iteration_indexes=executed_reference_indexes)
+  source_function="compression_signal",evaluated_at=stamp,iteration_indexes=executed_reference_indexes,decision_index=t)
  if reference_loop_failed: return None,"REGIME_OR_WARMUP"
  threshold=nearest_rank(refs,.20)
  if not check("COMPRESSION_RANGE_AT_OR_BELOW_Q20",not (cr>threshold),"COMPRESSION_NOT_LOW",{"compression_range":cr,"reference_q20":threshold}): return None,"COMPRESSION_NOT_LOW"
@@ -169,7 +202,7 @@ def range_signal(rows,t,regime,atr,trace_out=None,control_trace_out=None):
  if trace_out is not None and not isinstance(trace_out,list): raise TypeError("SDE_TRACE_SINK_MUST_BE_LIST")
  stamp=ts(rows[t])+TF
  def check(cid,passed,reason,evidence,ix=None):
-  return trace_predicate(trace_out,check_id=cid,passed=passed,reason_code=reason,source_function="range_signal",evaluated_at=stamp,evidence=evidence,evaluation_index=ix)
+  return trace_predicate(trace_out,check_id=cid,passed=passed,reason_code=reason,source_function="range_signal",evaluated_at=stamp,evidence=evidence,evaluation_index=ix,decision_index=t)
  if not check("EXPECTED_RANGE_REGIME",regime=="RANGE","REGIME_NOT_MATCHED",{"regime":regime}): return None,"REGIME_OR_WARMUP"
  if not check("RANGE_SIGNAL_WARMUP_AND_ATR",t>=58 and atr[t] is not None,"SIGNAL_WARMUP_OR_ATR_UNAVAILABLE",{"index":t,"atr_available":atr[t] is not None}): return None,"REGIME_OR_WARMUP"
  va=value_area(rows,t)
@@ -177,7 +210,7 @@ def range_signal(rows,t,regime,atr,trace_out=None,control_trace_out=None):
  prev=float(rows[t-1]["close"]); cur=float(rows[t]["close"]); short_cross=None; long_cross=None
  cross_indexes=[]
  trace_loop_boundary(control_trace_out,loop_id="VALUE_AREA_CROSS_SCAN",check_id="VALUE_AREA_UPPER_CROSS",marker="START",
-  source_function="range_signal",evaluated_at=stamp)
+  source_function="range_signal",evaluated_at=stamp,decision_index=t)
  trace_loop_boundary(control_trace_out,loop_id="VALUE_AREA_CROSS_SCAN",check_id="VALUE_AREA_LOWER_CROSS",marker="START",
   source_function="range_signal",evaluated_at=stamp)
  for k in range(t-3,t):
@@ -188,7 +221,7 @@ def range_signal(rows,t,regime,atr,trace_out=None,control_trace_out=None):
   lower=float(rows[k-1]["close"])>=va["val"] and float(rows[k]["close"])<va["val"]
   if check("VALUE_AREA_LOWER_CROSS",lower,"NO_VALUE_AREA_REENTRY",{"prior_close":float(rows[k-1]["close"]),"close":float(rows[k]["close"]),"val":va["val"]},k): long_cross=k
  trace_loop_boundary(control_trace_out,loop_id="VALUE_AREA_CROSS_SCAN",check_id="VALUE_AREA_UPPER_CROSS",marker="END",
-  source_function="range_signal",evaluated_at=stamp,iteration_indexes=cross_indexes)
+  source_function="range_signal",evaluated_at=stamp,iteration_indexes=cross_indexes,decision_index=t)
  trace_loop_boundary(control_trace_out,loop_id="VALUE_AREA_CROSS_SCAN",check_id="VALUE_AREA_LOWER_CROSS",marker="END",
   source_function="range_signal",evaluated_at=stamp,iteration_indexes=cross_indexes)
  short_reentry=short_cross is not None and prev>va["vah"] and va["val"]<cur<=va["vah"]
@@ -222,7 +255,7 @@ def candidate_for(hid,signal,t,rows,split_end,trace_out=None,control_trace_out=N
  if control_trace_out is not None and trace_out is None: raise ValueError("SDE_CONTROL_TRACE_REQUIRES_PREDICATE_TRACE")
  stamp=ts(rows[t])+TF
  def check(cid,passed,reason,evidence):
-  return trace_predicate(trace_out,check_id=cid,passed=passed,reason_code=reason,source_function="candidate_for",evaluated_at=stamp,evidence=evidence)
+  return trace_predicate(trace_out,check_id=cid,passed=passed,reason_code=reason,source_function="candidate_for",evaluated_at=stamp,evidence=evidence,decision_index=t)
  entry_i=t+1
  if not check("NEXT_OPEN_WITHIN_SPLIT",entry_i<split_end,"NEXT_OPEN_OUTSIDE_SPLIT",{"entry_index":entry_i,"split_end_index":split_end}): return None,"NEXT_OPEN_OUTSIDE_SPLIT"
  contiguous=ts(rows[entry_i])==ts(rows[t])+TF
@@ -358,10 +391,36 @@ def main():
   # candidates and per-candle decisions; all event rows kept until chain writer
   for hid,(regime,_,horizon,_) in HYP.items():
    cand=[]; decision_events=[]; funnel=Counter()
+   decision_orders={}
+   if args.predicate_trace:
+    regime_predicates=SourceEventOrderList(order_by_key=decision_orders)
+    regime_controls=SourceEventOrderList(order_by_key=decision_orders)
+    hypothesis_labels=labeler.label(rows,trace_out=regime_predicates,control_trace_out=regime_controls)
+    if hypothesis_labels != labels: raise RuntimeError("REGIME_TRACE_ON_OFF_PARITY_MISMATCH")
+   else:
+    regime_predicates=[]; regime_controls=[]; hypothesis_labels=labels
    for t in range(si,ei):
-    label=labels[t].label
-    predicate_trace=[] if args.predicate_trace else None
-    control_trace=[] if args.predicate_trace else None
+    label=hypothesis_labels[t].label
+    predicate_trace=SourceEventOrderList(order=decision_orders[t]) if args.predicate_trace else None
+    control_trace=SourceEventOrderList(order=decision_orders[t]) if args.predicate_trace else None
+    decision_candle_id=str(ts(rows[t]))
+    evaluation_ordinal=t-si
+    occurrence_key=wave02_occurrence_key(
+     hypothesis_id=hid,split_id=split,decision_candle_id=decision_candle_id,
+     evaluation_ordinal=evaluation_ordinal,preregistration_sha256=prereg_hash[hid],
+     data_manifest_sha256=MANIFEST_SHA)
+    def attach_trace_fields(event):
+     if predicate_trace is None: return
+     event["predicate_trace"]=[
+      dict(row) for row in regime_predicates if row.get("decision_index")==t
+     ] + [dict(row) for row in predicate_trace]
+     event["control_flow_trace"]=[
+      dict(row) for row in regime_controls if row.get("decision_index")==t
+     ] + [dict(row) for row in control_trace]
+     event["source_events"]=normalize_wave02_decision_trace(
+      regime_predicates,regime_controls,predicate_trace,control_trace,
+      decision_index=t,occurrence_key=occurrence_key,
+      decision_candle_id=decision_candle_id,evaluation_ordinal=evaluation_ordinal)
     sig,reason=evaluate_hypothesis_signal(hid,rows,t,label,atr,trace_out=predicate_trace,control_trace_out=control_trace)
     decision_slice=digest(json.dumps(rows[max(0,t-63):t+1],sort_keys=True,separators=(",",":"),allow_nan=False).encode())
     base={"schema":"hes.sde_wave02_event.v2","event_type":"NO_TRADE","hypothesis_id":hid,
@@ -371,22 +430,17 @@ def main():
      "data_manifest_sha256":MANIFEST_SHA,"regime_policy_sha256":POLICY_SHA,
      "candle_slice_sha256":decision_slice,**AUTH}
     if sig is None:
-     if predicate_trace is not None:
-      base["predicate_trace"]=predicate_trace
-      base["control_flow_trace"]=control_trace
+     attach_trace_fields(base)
      funnel[reason]+=1; decision_events.append({**base,"reason":reason}); continue
-    candidate,rej=evaluate_hypothesis_candidate(hid,sig,t,rows,ei,trace_out=predicate_trace)
+    candidate,rej=evaluate_hypothesis_candidate(
+     hid,sig,t,rows,ei,trace_out=predicate_trace,control_trace_out=control_trace)
     if candidate is None:
-     if predicate_trace is not None:
-      base["predicate_trace"]=predicate_trace
-      base["control_flow_trace"]=control_trace
+     attach_trace_fields(base)
      funnel[rej]+=1; decision_events.append({**base,"event_type":"REJECTED","status":"REJECTED","reason":rej,"signal_details":sig}); continue
     candidate["split"]=split; candidate["decision_candle_slice_sha256"]=decision_slice
     funnel["SIGNAL"]+=1; funnel["CANDIDATES"]+=1
     cand.append(candidate)
-    if predicate_trace is not None:
-     base["predicate_trace"]=predicate_trace
-     base["control_flow_trace"]=control_trace
+    attach_trace_fields(base)
     decision_events.append({**base,"event_type":"SIGNAL","status":"SIGNAL","reason":None,
      "candidate_event_id":candidate["candidate_event_id"],"candidate_record":candidate,
      "signal_details":sig,"candle_slice_sha256":decision_slice,"entry_timestamp":candidate["entry_timestamp"],
