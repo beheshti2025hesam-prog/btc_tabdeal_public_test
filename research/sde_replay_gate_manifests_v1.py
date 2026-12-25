@@ -185,11 +185,25 @@ _wave("REGIME_TRANSITION_FALLBACK", _WAVE_REGIME, _LOCAL, 50, branch="TRANSITION
           "result_to_selected":{"PASS":True,"FAIL":False}})
 
 # Adapter's per-hypothesis branch before signal evaluation.
-_wave("REGIME_LABEL_AVAILABLE", _WAVE_ADAPTER, _ADAPTER, 60, branch="REGIME_INSUFFICIENT")
-_wave("RANGE_REGIME_MATCH", _WAVE_ADAPTER, _ADAPTER, 70, branch="RANGE_HYPOTHESIS")
-_wave("RANGE_SIGNAL_WARMUP", _WAVE_ADAPTER, _ADAPTER, 80, branch="RANGE_HYPOTHESIS_AND_REGIME_MATCH")
-_wave("EXPECTED_REGIME_MATCH", _WAVE_ADAPTER, _ADAPTER, 70, branch="BULL_OR_BEAR_HYPOTHESIS")
-_wave("SIGNAL_WARMUP", _WAVE_ADAPTER, _ADAPTER, 80, branch="BULL_OR_BEAR_HYPOTHESIS_AND_REGIME_MATCH")
+_wave("HYPOTHESIS_IS_RANGE", _WAVE_ADAPTER, _ADAPTER, 55)
+_wave("HYPOTHESIS_IS_BULL_OR_BEAR", _WAVE_ADAPTER, _ADAPTER, 56)
+_wave("REGIME_LABEL_AVAILABLE", _WAVE_ADAPTER, _ADAPTER, 60)
+_wave("RANGE_REGIME_MATCH", _WAVE_ADAPTER, _ADAPTER, 70, branch="RANGE_HYPOTHESIS",
+      branch_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
+          "check_id":"HYPOTHESIS_IS_RANGE","check_version":"v1",
+          "result_to_selected":{"PASS":True,"FAIL":False}})
+_wave("RANGE_SIGNAL_WARMUP", _WAVE_ADAPTER, _ADAPTER, 80, branch="RANGE_HYPOTHESIS",
+      branch_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
+          "check_id":"HYPOTHESIS_IS_RANGE","check_version":"v1",
+          "result_to_selected":{"PASS":True,"FAIL":False}})
+_wave("EXPECTED_REGIME_MATCH", _WAVE_ADAPTER, _ADAPTER, 70, branch="BULL_OR_BEAR_HYPOTHESIS",
+      branch_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
+          "check_id":"HYPOTHESIS_IS_BULL_OR_BEAR","check_version":"v1",
+          "result_to_selected":{"PASS":True,"FAIL":False}})
+_wave("SIGNAL_WARMUP", _WAVE_ADAPTER, _ADAPTER, 80, branch="BULL_OR_BEAR_HYPOTHESIS",
+      branch_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
+          "check_id":"HYPOTHESIS_IS_BULL_OR_BEAR","check_version":"v1",
+          "result_to_selected":{"PASS":True,"FAIL":False}})
 
 # Compression hypothesis predicates.
 _wave("EXPECTED_REGIME", _WAVE_SIGNAL_COMP, _LOCAL, 90, branch="BULL_OR_BEAR_SIGNAL_PATH")
@@ -228,7 +242,7 @@ WAVE02_V2_GATE_MANIFEST = {
     "schema": MANIFEST_SCHEMA,
     "adapter_id": "sde_wave02_v2",
     "adapter_version": _WAVE_ADAPTER_VERSION,
-    "manifest_version": "SDE-WAVE02-GATE-MANIFEST-v2",
+    "manifest_version": "SDE-WAVE02-GATE-MANIFEST-v3",
     "entries": sorted(_WAVE_ENTRIES, key=lambda row: row["flow_order"]),
 }
 for _ordinal, _row in enumerate(WAVE02_V2_GATE_MANIFEST["entries"]):
