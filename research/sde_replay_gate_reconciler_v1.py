@@ -172,8 +172,12 @@ def _validate_manifest(manifest: Mapping[str, Any]) -> dict[tuple[str, str, str,
                    "trace_contract_version", "provenance_namespace", "cardinality",
                    "branch_id", "conditional", "flow_order", "ordinal"}.issubset(entry),
               "RECONCILIATION_MANIFEST_ENTRY_FIELDS_INVALID")
+        expected_conditional = (
+            entry.get("branch_id") != "ALWAYS"
+            or entry.get("applicability_controller") is not None
+        )
         _fail(type(entry.get("conditional")) is bool
-              and entry["conditional"] is (entry.get("branch_id") != "ALWAYS"),
+              and entry["conditional"] is expected_conditional,
               "RECONCILIATION_MANIFEST_CONDITIONAL_MISMATCH")
         _fail(type(entry.get("flow_order")) is int,
               "RECONCILIATION_MANIFEST_FLOW_ORDER_INVALID")
