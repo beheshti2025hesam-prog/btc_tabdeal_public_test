@@ -273,7 +273,7 @@ def test_range_candidate_entry_and_resolved_events_share_candidate_identity(monk
 
 
 def _cooldown_fixture(monkeypatch, *, candidate_indices, split_end_index,
-                      low_overrides=None, high_overrides=None):
+                      low_overrides=None, high_overrides=None, trace_enabled=False):
     import research.blackbox_range_replay_adapter_v1 as adapter_module
 
     base = 1_700_000_000
@@ -324,13 +324,28 @@ def _cooldown_fixture(monkeypatch, *, candidate_indices, split_end_index,
             "higher_timeframe_directional_pressure": {"status": "PASS"},
         },
     })
-    callback = build_blackbox_range_v2_adapter(bars_1h_rows=rows1h, bars_4h_rows=rows4h)
+    callback = build_blackbox_range_v2_adapter(
+        bars_1h_rows=rows1h, bars_4h_rows=rows4h, trace_enabled=trace_enabled,
+    )
     split = SimpleNamespace(end_open_time_exclusive=base + split_end_index * 900)
     hypothesis = {
         "hypothesis_id": "TEST-COOLDOWN", "adapter_id": "blackbox_range_v2",
         "definition": {"regime": "RANGE", "feature": "choppiness_14",
                        "operator": "gte", "value": 0.0},
     }
+    if trace_enabled:
+        hypothesis["_replay_context"] = {
+            "run_id": "range-cooldown-trace",
+            "dataset_manifest_sha256": "e" * 64,
+            "selection_policy": {
+                "selection_mode": "CHRONOLOGICAL_SPLIT_ROWS_AFTER_ADAPTER_STRIDE_AND_DECISION_CLOSE_FILTER",
+                "decision_timeframe": "15m", "stride_bars": 1,
+                "ordinal_order": "CHRONOLOGICAL",
+                "ordinal_scope": "BEFORE_WARMUP_DIAGNOSTIC_MOTIF_CANDIDATE_OR_OUTCOME_FILTERING",
+                "decision_candle_id": "SOURCE_OPEN_TIME_EPOCH_SECONDS",
+                "decision_close_policy": "STRICTLY_BEFORE_SPLIT_END",
+            },
+        }
     return base, callback(rows15, hypothesis, split)
 
 
@@ -941,3 +956,28 @@ def test_range_no_sweep_short_circuit_full_manifest_reconciles_to_journal_v2(mon
                 hostile, manifest=RANGE_V2_GATE_MANIFEST, envelope=envelope,
             )
     assert journal["scope"] == "STRUCTURAL_JOURNAL_V2_ONLY"
+
+
+
+def test_range_overlap_short_circuit_emits_exact_geometry_applicability_witness(monkeypatch):
+    _, events = _cooldown_fixture(
+        monkeypatch, candidate_indices=[220, 221], split_end_index=225,
+        trace_enabled=True,
+    )
+    overlap = next(
+        event for event in events
+        if event.get("reason_code") == "OVERLAP_EXCLUDED" and event.get("source_events")
+    )
+    source_events = overlap["source_events"]
+    assert any(row["event_type"] == "PREDICATE_EVALUATED"
+               and row.get("check_id") == "ADAPTER_OVERLAP_LOCK_CLEAR"
+               and row.get("result") == "FAIL" for row in source_events)
+    geometry_applicability = next(
+        row for row in source_events
+        if row["event_type"] == "APPLICABILITY_DECIDED"
+        and row.get("check_id") == "NEXT_OPEN_LONG_GEOMETRY_VALID"
+    )
+    assert geometry_applicability["applicable"] is False
+    assert geometry_applicability["controller_identity"]["check_id"] == "ADAPTER_OVERLAP_LOCK_CLEAR"
+    assert geometry_applicability["controller_result"] == "FAIL"
+    assert [row["source_event_ordinal"] for row in source_events] == list(range(len(source_events)))
