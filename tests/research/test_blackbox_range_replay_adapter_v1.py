@@ -445,7 +445,9 @@ def test_range_adapter_trace_is_opt_in_and_binds_real_engine_trace_to_occurrence
     }
     assert diagnostic_branches["LONG_SETUP_SELECTED"]["selected"] is False
     assert diagnostic_branches["SHORT_SETUP_SELECTED"]["selected"] is False
-    assert any(row["branch_id"] == "DIAGNOSTIC_COMPLETE" and row["selected"] is True
+    assert any(row.get("event_type") == "BRANCH_DECIDED"
+               and row.get("branch_id") == "DIAGNOSTIC_COMPLETE"
+               and row.get("selected") is True
                for row in traced_decisions[0]["control_flow_trace"])
     assert any(row["event_type"] == "APPLICABILITY_DECIDED"
                and row["check_id"] == "DIAG_COST_ADJUSTED_RESEARCH_GEOMETRY"
