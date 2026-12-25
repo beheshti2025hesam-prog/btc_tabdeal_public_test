@@ -800,7 +800,7 @@ def test_range_real_candidate_full_manifest_reconciles_to_journal_v2(monkeypatch
     # manifest gate through Journal v2.
     overlap_rows15 = [
         *rows15[:240],
-        {**rows15[239], "open_time": observed},
+        {**rows15[239], "open_time": observed, "low": rows15[239]["low"] - 2.0},
         {
             **rows15[239], "open_time": observed + 900,
             "open": entry + 0.1, "high": entry + 1.0,
