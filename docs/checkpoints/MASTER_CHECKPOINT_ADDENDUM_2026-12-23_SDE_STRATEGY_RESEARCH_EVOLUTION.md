@@ -543,3 +543,21 @@ Exact-head CI: Full Repository Regression #3684 — **2,464 passed, 1 skipped, 1
 **Not yet complete:** remaining Range conditional branch controllers, Wave02 adapter-level trace threading and remaining branch controllers, complete manifest certification by the existing Reconciler, and real adapter → existing Reconciler → Journal v2 Validator in-memory proof. Continue in that order. Do not duplicate the Reconciler or writer.
 
 PR #750 remains Draft/Open/Unmerged. Shared Writer, Scorecard and Semantic Admission OFF. No merge/deploy/runtime activation/production append/2025 access/Paper or Live/orders/capital changes. Mother, Confirmation, News and Risk remain untouched.
+
+
+
+## Wave02 per-occurrence regime-to-signal source trace threading — exact-head CI passed — 2026-12-25
+
+PR #750 code/test HEAD `a664993bcbe336ae0b8bf0ca2fda0dc2a5600327` completes the Wave02 per-decision source ordering and occurrence envelope across the existing regime labeler, signal function and candidate builder when `--predicate-trace` is enabled.
+
+- Existing `SourceEventOrderList(order_by_key=decision_index)` gives each decision an independent source-event ordinal stream. The labeler emits its real regime predicate/branch events; signal predicates/loop boundaries and candidate predicates/branch events continue the same decision-scoped order.
+- Main now passes both predicate and control sinks into the existing candidate builder.
+- A deterministic occurrence key binds adapter/version, hypothesis, split, decision candle, split-relative ordinal, preregistration hash and dataset manifest hash.
+- Existing source normalizer emits canonical events with occurrence/candle/evaluation envelope. Trace remains opt-in; strategy calculations and outcomes are unchanged.
+- Exact-head tests verify regime → signal → candidate ordering, source time and occurrence envelope.
+
+Exact-head CI: Full Repository Regression #3689 — **2,465 passed, 1 skipped, 113 subtests passed**; Universal Indicator Engine V1 #657, Dashboard Single Path #3942 and Browser Render Smoke #4074 all SUCCESS.
+
+**Still not complete:** adapter-level regime availability/hypothesis routing/warmup branch witnesses; remaining conditional signal/candidate geometry controllers; full Range/Wave02 manifest validation by the existing Reconciler; and real adapter → existing Reconciler → Journal v2 Validator in-memory proof. No replay or dataset read was performed. Continue with the exact Wave02 adapter branch matrix, then full manifest/reconciler tests.
+
+PR #750 remains Draft/Open/Unmerged. Shared Writer, Scorecard and Semantic Admission OFF. No merge/deploy/runtime activation/production append/2025 access/Paper or Live/orders/capital changes. Mother, Confirmation, News and Risk remain untouched.
