@@ -243,7 +243,11 @@ for _entry_row in RANGE_V2_GATE_MANIFEST["entries"]:
 # engine research candidate. Each APPLICABILITY_DECIDED row selects one path.
 for _entry_row in RANGE_V2_GATE_MANIFEST["entries"]:
     _order = _entry_row["flow_order"]
-    if _entry_row["source_function"] != _RANGE_ADAPTER or _order <= 600:
+    if (
+        _entry_row["source_function"] != _RANGE_ADAPTER
+        or _order <= 600
+        or _entry_row["check_id"] == "RANGE_REGIME_CLASSIFICATION"
+    ):
         continue
     _controllers = [{
         "identity": {
@@ -278,7 +282,7 @@ for _entry_row in RANGE_V2_GATE_MANIFEST["entries"]:
         }
     _entry_row["conditional"] = True
 
-RANGE_V2_GATE_MANIFEST["manifest_version"] = "RANGE-GATE-MANIFEST-v4"
+RANGE_V2_GATE_MANIFEST["manifest_version"] = "RANGE-GATE-MANIFEST-v5"
 RANGE_V2_GATE_MANIFEST["entries"].sort(key=lambda row: row["flow_order"])
 for _ordinal, _row in enumerate(RANGE_V2_GATE_MANIFEST["entries"]):
     _row["ordinal"] = _ordinal
