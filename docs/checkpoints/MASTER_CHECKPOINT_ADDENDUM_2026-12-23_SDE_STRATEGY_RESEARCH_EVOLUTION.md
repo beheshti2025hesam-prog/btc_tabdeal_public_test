@@ -806,3 +806,26 @@ PR #750 remains Draft/Open/Unmerged. No merge, VPS deployment, runtime/worker ac
 - Adapter Split and next-open Geometry rejection now pass full Range manifest → existing Reconciler → structural Journal v2 tests. Warmup and Overlap have source-level trace tests, but their full-manifest Journal v2 proofs remain incomplete; this is the next priority. Warmup needs a principled upstream-to-downstream applicability source contract rather than fabricated engine evidence. Overlap needs a real repeated-candidate occurrence under the existing chronological split and lock rules.
 - Preserve source evidence, split chronology, trace-on/off parity and loop order. Do not create a parallel Reconciler or Writer.
 - Safety locks unchanged: Writer, Scorecard and Semantic Admission OFF; no merge/deployment/runtime activation/production append/2025 access/Paper or Live activation/orders/capital mutation; Mother, Confirmation, News and Risk Gate untouched.
+
+
+## Master checkpoint — Range Warmup and Overlap full-manifest Journal v2 proof — 2026-12-25
+
+PR #750 branch: `research/sde-strategy-research-evolution-v1-20261223`.
+
+Exact code/test HEAD: `a237f0037da058d320510f027b671a28e4e20309`.
+
+### Completed
+
+- Versioned Range manifest is now `RANGE-GATE-MANIFEST-v7`. The real Adapter Warmup FAIL is an alternative applicability controller for every downstream Engine, Diagnostic and Adapter gate.
+- The Warmup short-circuit emits the actual failed controller and manifest-bound NOT_APPLICABLE witnesses in source-flow order. The complete manifest passes the existing Reconciler and structural Journal v2 Validator; no Engine/Diagnostic evidence is fabricated.
+- A real second Range candidate is generated while the first candidate remains unresolved. The second is rejected by the actual overlap lock. Both occurrences are reconciled and validated together in one ordered Journal v2 run with ordinals 0 and 1.
+- Candidate, no-sweep, five Diagnostic early-error cases, Split, Overlap and next-open Geometry now have full-manifest Reconciler coverage and structural Journal v2 validation.
+- Exact code/test HEAD CI is green, **4/4**: Full Repository Regression run 51818511710 — 2503 passed, 1 skipped, 113 subtests passed; Universal Indicator Engine V1 run 51818511650 — PASS; Native OHLCV Dashboard Single Path run 51818511666 — PASS; Native OHLCV Browser Render Smoke run 51818511833 — PASS.
+
+### Next work
+
+Move to the next unverified source branch/occurrence family in the existing SDE Adapter inventory. Keep the same source evidence → existing Reconciler → Journal v2 Validator path, and prove ordered MANY cardinality, trace-on/off parity and tamper rejection where not already covered. Do not duplicate the Reconciler or Writer, and do not claim strategy performance from structural validation.
+
+### Safety boundary
+
+PR #750 remains Draft/Open/Unmerged. Writer, Scorecard and Semantic Admission remain OFF. No merge, deployment, runtime/worker activation, production Journal append, sealed 2025 dataset access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk Gate remain untouched.
