@@ -729,3 +729,30 @@ PR #750 remains Draft/Open/Unmerged. No merge, VPS deployment, runtime/worker ac
 ## 2026-12-25 — Journal v2 applicability semantics root-cause correction
 
 The exact-head full-regression CI exposed a genuine integration defect: the complete Wave02 adapter trace reached Journal v2, but source-proven NOT_APPLICABLE results for Range signal gates were rejected because the manifest defined conditional only from branch_id. Three gates are unconditional inside range_signal but can be legitimately skipped by the upstream adapter; their exact adapter-level applicability witnesses already exist. The manifest/reconciler contract now treats a declared applicability controller as Journal-conditional while retaining source-proof requirements. The frozen Wave02 manifest is now v19. Follow-up regression fixtures also ensure source-only projections remove upstream applicability semantics when their controller is excluded, and a CANDIDATE disposition has its required CANDIDATE_OBSERVED Journal record. No strategy decision, threshold, or authority changed. PR remains Draft/Open/Unmerged pending exact-head CI. No deployment, runtime activation, production Journal write, 2025 access, Paper/Live activation, orders or capital mutation.
+
+
+## Master checkpoint — real Wave02 and Range candidate paths validated through Journal v2 — 2026-12-25
+
+PR #750 branch: `research/sde-strategy-research-evolution-v1-20261223`.
+
+Verified code/test HEAD: `f2d1d54980a399729ee9c505c536fb928179538f`.
+Documentation checkpoint commit: `478d1e6bf9a9f31c638e4c835a356994cba725c0`.
+
+### Completed
+
+- **Wave02:** an actual trace-enabled adapter candidate occurrence now traverses the complete, unprojected manifest v19 → existing source-event Reconciler → existing Journal v2 Validator in memory. Journal validation passes with structural-only scope.
+- **Range:** an actual trace-enabled Range LONG-candidate occurrence from the real engine, diagnostic and adapter traverses the complete, unprojected Range manifest v2 → same existing Reconciler → same Journal v2 Validator in memory. Journal validation passes with structural-only scope.
+- A hostile Range trace with the real `INPUT_SCOPE` predicate removed is rejected. No Gate was weakened, no missing check was inferred, and no scoped manifest projection was used for either full-path proof.
+- Extracted one shared in-memory Journal v2 test fixture for both adapter tests; removed the duplicate test-side builder.
+- Fixed a real Range diagnostic source-order defect by emitting the LONG branch witness at its actual direction-decision point, after both LONG/SHORT selector predicates and before geometry. Strategy calculations, thresholds and decisions remain unchanged.
+- Exact code/test HEAD CI: Full Repository Regression #3832 and Universal Indicator Engine V1 #789 each **2,478 passed, 1 skipped, 113 subtests passed**; focused indicator checks **27 passed**; Dashboard Single Path #4085 **136 passed, 19 subtests passed**; Browser Render Smoke #4217 successful with zero console/browser errors.
+
+### Remaining — do not overstate
+
+- Range's no-direction/early-sweep-short-circuit fixture is still not full-manifest Journal v2 certified. The existing Reconciler correctly rejects the unexplained downstream absence as `RECONCILIATION_ONE_ABSENCE_UNPROVEN`. This remains a source-coverage task; do not convert it to an inferred NOT_APPLICABLE or bypass the Gate.
+- Full-path PASS is currently proven for one real Wave02 candidate occurrence and one real Range LONG-candidate occurrence. Universal coverage of every no-trade, rejection, warmup, short-circuit and outcome path is not yet established.
+- Continue by adding source-grounded branch/applicability evidence for the remaining Range early-return paths, then test those actual traces through the same full manifest → Reconciler → Journal v2 path. Reuse existing code and shared order sinks; no parallel Reconciler or writer.
+
+### Permanent safety boundary
+
+PR #750 remains Draft/Open/Unmerged. No merge, VPS deployment, runtime/worker activation, production Journal append, 2025 dataset access, Paper/Live activation, orders or capital mutation. Journal Writer, Scorecard and Semantic Admission remain OFF. Mother, Confirmation, News and Risk Gate remain untouched.
