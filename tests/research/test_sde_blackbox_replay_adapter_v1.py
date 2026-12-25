@@ -345,9 +345,42 @@ def test_wave02_full_manifest_reconciles_one_real_adapter_occurrence_and_journal
         "evaluation_ordinal": event["evaluation_ordinal"],
         "source_event_time_s": source_events[0]["source_event_time_s"],
     }
-    reconciled = reconcile_source_events(
-        source_events, manifest=WAVE02_V2_GATE_MANIFEST, envelope=envelope,
-    )
+    try:
+        reconciled = reconcile_source_events(
+            source_events, manifest=WAVE02_V2_GATE_MANIFEST, envelope=envelope,
+        )
+    except Exception as exc:
+        branch_diagnostics = []
+        for source in source_events:
+            if source.get("event_type") != "BRANCH_DECIDED":
+                continue
+            witnesses = source.get("controller_witnesses")
+            identities = (
+                [row["identity"] for row in witnesses]
+                if witnesses else [source.get("controller_identity")]
+            )
+            expected = [
+                entry for entry in WAVE02_V2_GATE_MANIFEST["entries"]
+                if entry["branch_id"] == source.get("branch_id")
+            ]
+            branch_diagnostics.append({
+                "branch_id": source.get("branch_id"),
+                "source_function": source.get("source_function"),
+                "controllers": [
+                    (row or {}).get("source_function", "") + ":" + (row or {}).get("check_id", "")
+                    for row in identities
+                ],
+                "manifest_controllers": [
+                    [controller.get("source_function", "") + ":" + controller.get("check_id", "")
+                     for controller in (
+                         entry.get("branch_controller", {}).get("controllers", [])
+                         and [row["identity"] for row in entry["branch_controller"]["controllers"]]
+                         or [entry.get("branch_controller", {})]
+                     )]
+                    for entry in expected
+                ],
+            })
+        raise AssertionError(f"full Wave02 reconciliation failed: {exc}; branches={branch_diagnostics}") from exc
     assert reconciled["valid"] is True
     assert len(reconciled["journal_gate_rows"]) >= len(WAVE02_V2_GATE_MANIFEST["entries"])
     journal = _validate_reconciled_gate_rows_with_journal_v2(
