@@ -366,11 +366,21 @@ def test_diagnostic_early_errors_emit_only_source_observed_prefix(failure, expec
     assert predicates
     assert predicates[-1]["check_id"] == expected_last_check
     assert [row["source_event_ordinal"] for row in predicates] == list(range(len(predicates)))
-    assert controls == []
+    from forward.range_strategy_diagnostics_v1 import _DIAGNOSTIC_CHECK_ORDER
+    skipped_checks = list(_DIAGNOSTIC_CHECK_ORDER[
+        _DIAGNOSTIC_CHECK_ORDER.index(expected_last_check) + 1:
+    ])
+    assert [row["check_id"] for row in controls] == skipped_checks
+    assert all(row["controller_identity"]["check_id"] == expected_last_check
+               and row["controller_result"] == "FAIL"
+               and row["applicable"] is False for row in controls)
     normalized = normalize_source_trace_events(
         predicates, controls, occurrence_key=f"range-diagnostic-{failure}",
         decision_candle_id="range-diagnostic-error-candle", evaluation_ordinal=0,
     )
     assert [row["source_event_ordinal"] for row in normalized] == list(range(len(normalized)))
-    assert normalized[-1]["check_id"] == expected_last_check
-    assert all(row["event_type"] == "PREDICATE_EVALUATED" for row in normalized)
+    assert normalized[-1]["check_id"] == skipped_checks[-1]
+    assert [row["check_id"] for row in normalized
+            if row["event_type"] == "APPLICABILITY_DECIDED"] == skipped_checks
+    assert all(row["event_type"] == "PREDICATE_EVALUATED"
+               for row in normalized[:len(predicates)])
