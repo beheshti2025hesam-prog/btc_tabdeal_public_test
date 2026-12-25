@@ -124,6 +124,21 @@ def test_candidate_builder_trace_is_observational_for_candidate_and_rejection():
     short_signal = {"direction": "SHORT", "stop": 105.0, "target": 90.0}
     short_plain = candidate_for("BEAR-VOLATILITY-01", short_signal, 3, rows, 9)
     short_trace, short_control = [], []
+    short_traced = candidate_for("BEAR-VOLATILITY-01", short_signal, 3, rows, 9,
+                                 trace_out=short_trace, control_trace_out=short_control)
+    assert short_traced == short_plain and short_traced[0] is not None
+    assert len(short_control) == 1
+    assert short_control[0]["branch_id"] == "SHORT_SIGNAL"
+    assert short_control[0]["controller_identity"]["check_id"] == "SIGNAL_DIRECTION_IS_SHORT"
+    short_direction_rows = [row for row in short_trace if row["check_id"].startswith("SIGNAL_DIRECTION_")]
+    assert [row["result"] for row in short_direction_rows] == ["FAIL", "PASS"]
+    direction_rows = [row for row in trace if row["check_id"].startswith("SIGNAL_DIRECTION_")]
+    assert [row["check_id"] for row in direction_rows] == ["SIGNAL_DIRECTION_IS_LONG", "SIGNAL_DIRECTION_IS_SHORT"]
+    assert [row["result"] for row in direction_rows] == ["PASS", "FAIL"]
+
+    short_signal = {"direction": "SHORT", "stop": 105.0, "target": 90.0}
+    short_plain = candidate_for("BEAR-VOLATILITY-01", short_signal, 3, rows, 9)
+    short_trace, short_control = [], []
     short_traced = candidate_for(
         "BEAR-VOLATILITY-01", short_signal, 3, rows, 9,
         trace_out=short_trace, control_trace_out=short_control,
