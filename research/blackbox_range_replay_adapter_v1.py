@@ -541,6 +541,14 @@ def build_blackbox_range_v2_adapter(
                 continue
             if not trace_check("SPOT_LONG_DIRECTION_AUTHORIZED", candidate.direction == "LONG",
                 "SPOT_SHORT_ECONOMICS_NOT_AUTHORIZED", {"candidate_direction": candidate.direction}):
+                for target_check_id in (
+                    "NEXT_OPEN_CONTIGUOUS_WITHIN_SPLIT", "ADAPTER_OVERLAP_LOCK_CLEAR",
+                    "NEXT_OPEN_LONG_GEOMETRY_VALID",
+                ):
+                    trace_applicability(
+                        target_check_id, "SPOT_LONG_DIRECTION_AUTHORIZED", "FAIL",
+                        {"candidate_direction": candidate.direction},
+                    )
                 events.append({**occurrence,
                     "event_type": "REJECTED", "event_time": observed_epoch,
                     "reason_code": "SPOT_SHORT_ECONOMICS_NOT_AUTHORIZED",
@@ -557,6 +565,19 @@ def build_blackbox_range_v2_adapter(
                 "NEXT_OPEN_NOT_CONTIGUOUS_OR_OUTSIDE_SPLIT", {"observed_epoch": observed_epoch,
                 "next_open": b15[i + 1].timestamp if i + 1 < len(b15) else None,
                 "split_end": split.end_open_time_exclusive, "split_end_index": split_end_index, "index": i}):
+                split_failure_evidence = {
+                    "observed_epoch": observed_epoch,
+                    "next_open": b15[i + 1].timestamp if i + 1 < len(b15) else None,
+                    "split_end": split.end_open_time_exclusive,
+                    "split_end_index": split_end_index, "index": i,
+                }
+                for target_check_id in (
+                    "ADAPTER_OVERLAP_LOCK_CLEAR", "NEXT_OPEN_LONG_GEOMETRY_VALID",
+                ):
+                    trace_applicability(
+                        target_check_id, "NEXT_OPEN_CONTIGUOUS_WITHIN_SPLIT", "FAIL",
+                        split_failure_evidence,
+                    )
                 events.append({**occurrence,
                     "event_type": "REJECTED", "event_time": observed_epoch,
                     "reason_code": "NEXT_OPEN_NOT_CONTIGUOUS_OR_OUTSIDE_SPLIT",
@@ -567,6 +588,10 @@ def build_blackbox_range_v2_adapter(
                 continue
             if not trace_check("ADAPTER_OVERLAP_LOCK_CLEAR", i >= busy_until,
                 "OVERLAP_EXCLUDED", {"decision_index": i, "busy_until": busy_until}):
+                trace_applicability(
+                    "NEXT_OPEN_LONG_GEOMETRY_VALID", "ADAPTER_OVERLAP_LOCK_CLEAR", "FAIL",
+                    {"decision_index": i, "busy_until": busy_until},
+                )
                 events.append({**occurrence,
                     "event_type": "REJECTED", "event_time": observed_epoch,
                     "reason_code": "OVERLAP_EXCLUDED",
