@@ -325,12 +325,16 @@ _wave("ADAPTER_NEXT_OPEN_RISK_POSITIVE", _WAVE_ADAPTER, _ADAPTER, 230, branch="O
       branch_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
           "check_id":"ADAPTER_OVERLAP_LOCK_CLEAR","check_version":"v1",
           "result_to_selected":{"PASS":True,"FAIL":False}})
+_wave("ADAPTER_OUTCOME_EVALUATION_STARTED", _WAVE_ADAPTER, _ADAPTER, 240, branch="NEXT_OPEN_RISK_POSITIVE",
+      branch_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
+          "check_id":"ADAPTER_NEXT_OPEN_RISK_POSITIVE","check_version":"v1",
+          "result_to_selected":{"PASS":True,"FAIL":False}})
 
 WAVE02_V2_GATE_MANIFEST = {
     "schema": MANIFEST_SCHEMA,
     "adapter_id": "sde_wave02_v2",
     "adapter_version": _WAVE_ADAPTER_VERSION,
-    "manifest_version": "SDE-WAVE02-GATE-MANIFEST-v5",
+    "manifest_version": "SDE-WAVE02-GATE-MANIFEST-v6",
     "entries": sorted(_WAVE_ENTRIES, key=lambda row: row["flow_order"]),
 }
 for _ordinal, _row in enumerate(WAVE02_V2_GATE_MANIFEST["entries"]):
