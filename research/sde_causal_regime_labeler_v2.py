@@ -229,6 +229,18 @@ class CausalRegimeLabelerV2:
                 evaluated_at=timestamp + self.interval_seconds,
                 evidence={"window_start":start,"window_bars":self.window_bars}, decision_index=index)
             if not warmup_passed:
+                evidence = {"window_start":start,"window_bars":self.window_bars}
+                for check_id, branch_id in (
+                    ("REGIME_RANGE_BRANCH_SELECTED","RANGE_CLASSIFIER_BRANCH_SELECTED"),
+                    ("REGIME_TRANSITION_BRANCH_SELECTED","TRANSITION_FALLBACK_SELECTED"),
+                ):
+                    _trace_predicate(trace_out, check_id=check_id, passed=False,
+                        reason_code="REGIME_WARMUP_INSUFFICIENT", evaluated_at=timestamp + self.interval_seconds,
+                        evidence=evidence, decision_index=index)
+                    _trace_branch_decision(control_trace_out, branch_id=branch_id,
+                        controller_check_id=check_id, controller_result="FAIL", selected=False,
+                        evaluated_at=timestamp + self.interval_seconds,
+                        evidence=evidence, decision_index=index)
                 result.append(RegimeLabel(SCHEMA, VERSION, self.policy_sha256, timestamp,
                     timestamp + self.interval_seconds, INSUFFICIENT, min(index + 1, self.window_bars),
                     None, None, AUTHORITY))
@@ -237,63 +249,54 @@ class CausalRegimeLabelerV2:
             net_return = closes[-1] / closes[0] - 1.0
             path_length = sum(abs(right - left) for left, right in zip(closes, closes[1:]))
             efficiency = abs(closes[-1] - closes[0]) / path_length if path_length else 0.0
+            evidence = {"net_return":net_return,"efficiency_ratio":efficiency}
             bull = net_return >= self.trend_return_threshold and efficiency >= self.trend_efficiency_min
             bull_passed = _trace_predicate(trace_out, check_id="REGIME_BULL_CLASSIFIER", passed=bull,
                 reason_code="REGIME_BULL_NOT_MATCHED", evaluated_at=timestamp + self.interval_seconds,
-                evidence={"net_return":net_return,"efficiency_ratio":efficiency}, decision_index=index)
+                evidence=evidence, decision_index=index)
             _trace_branch_decision(control_trace_out, branch_id="BULL_CLASSIFIER_FAILED",
                 controller_check_id="REGIME_BULL_CLASSIFIER",
                 controller_result="PASS" if bull_passed else "FAIL", selected=not bull_passed,
                 evaluated_at=timestamp + self.interval_seconds,
-                evidence={"net_return":net_return,"efficiency_ratio":efficiency}, decision_index=index)
+                evidence=evidence, decision_index=index)
             if bull_passed:
                 regime = BULL
+                range_selected = False
             else:
                 bear = net_return <= -self.trend_return_threshold and efficiency >= self.trend_efficiency_min
                 bear_passed = _trace_predicate(trace_out, check_id="REGIME_BEAR_CLASSIFIER", passed=bear,
                     reason_code="REGIME_BEAR_NOT_MATCHED", evaluated_at=timestamp + self.interval_seconds,
-                    evidence={"net_return":net_return,"efficiency_ratio":efficiency}, decision_index=index)
-                if not bear_passed:
-                    _trace_branch_decision(control_trace_out, branch_id="BULL_AND_BEAR_FAILED",
-                        controller_witnesses=[
-                            {"check_id":"REGIME_BULL_CLASSIFIER","result":"FAIL"},
-                            {"check_id":"REGIME_BEAR_CLASSIFIER","result":"FAIL"},
-                        ], selected=True, evaluated_at=timestamp + self.interval_seconds,
-                        evidence={"net_return":net_return,"efficiency_ratio":efficiency},
-                        decision_index=index)
-                _trace_branch_decision(control_trace_out, branch_id="BEAR_CLASSIFIER_FAILED",
-                    controller_check_id="REGIME_BEAR_CLASSIFIER",
-                    controller_result="PASS" if bear_passed else "FAIL", selected=not bear_passed,
-                    evaluated_at=timestamp + self.interval_seconds,
-                    evidence={"net_return":net_return,"efficiency_ratio":efficiency}, decision_index=index)
+                    evidence=evidence, decision_index=index)
                 if bear_passed:
                     regime = BEAR
+                    range_selected = False
                 else:
-                    range_match = abs(net_return) <= self.range_return_max and efficiency <= self.range_efficiency_max
-                    range_passed = _trace_predicate(trace_out, check_id="REGIME_RANGE_CLASSIFIER", passed=range_match,
-                        reason_code="REGIME_RANGE_NOT_MATCHED", evaluated_at=timestamp + self.interval_seconds,
-                        evidence={"net_return":net_return,"efficiency_ratio":efficiency}, decision_index=index)
-                    if not range_passed:
-                        _trace_branch_decision(control_trace_out, branch_id="BULL_BEAR_RANGE_FAILED",
-                            controller_witnesses=[
-                                {"check_id":"REGIME_BULL_CLASSIFIER","result":"FAIL"},
-                                {"check_id":"REGIME_BEAR_CLASSIFIER","result":"FAIL"},
-                                {"check_id":"REGIME_RANGE_CLASSIFIER","result":"FAIL"},
-                            ], selected=True, evaluated_at=timestamp + self.interval_seconds,
-                            evidence={"net_return":net_return,"efficiency_ratio":efficiency},
-                            decision_index=index)
-                    _trace_branch_decision(control_trace_out, branch_id="RANGE_CLASSIFIER_FAILED",
-                        controller_check_id="REGIME_RANGE_CLASSIFIER",
-                        controller_result="PASS" if range_passed else "FAIL", selected=not range_passed,
-                        evaluated_at=timestamp + self.interval_seconds,
-                        evidence={"net_return":net_return,"efficiency_ratio":efficiency}, decision_index=index)
-                    if range_passed:
-                        regime = RANGE
-                    else:
-                        _trace_predicate(trace_out, check_id="REGIME_TRANSITION_FALLBACK", passed=True,
-                            reason_code=None, evaluated_at=timestamp + self.interval_seconds,
-                            evidence={"net_return":net_return,"efficiency_ratio":efficiency}, decision_index=index)
-                        regime = TRANSITION
+                    range_selected = True
+            _trace_predicate(trace_out, check_id="REGIME_RANGE_BRANCH_SELECTED", passed=range_selected,
+                reason_code="REGIME_RANGE_BRANCH_NOT_SELECTED", evaluated_at=timestamp + self.interval_seconds,
+                evidence=evidence, decision_index=index)
+            _trace_branch_decision(control_trace_out, branch_id="RANGE_CLASSIFIER_BRANCH_SELECTED",
+                controller_check_id="REGIME_RANGE_BRANCH_SELECTED",
+                controller_result="PASS" if range_selected else "FAIL", selected=range_selected,
+                evaluated_at=timestamp + self.interval_seconds, evidence=evidence, decision_index=index)
+            if range_selected:
+                range_match = abs(net_return) <= self.range_return_max and efficiency <= self.range_efficiency_max
+                range_passed = _trace_predicate(trace_out, check_id="REGIME_RANGE_CLASSIFIER", passed=range_match,
+                    reason_code="REGIME_RANGE_NOT_MATCHED", evaluated_at=timestamp + self.interval_seconds,
+                    evidence=evidence, decision_index=index)
+                regime = RANGE if range_passed else TRANSITION
+            transition_selected = regime == TRANSITION
+            _trace_predicate(trace_out, check_id="REGIME_TRANSITION_BRANCH_SELECTED", passed=transition_selected,
+                reason_code="REGIME_TRANSITION_BRANCH_NOT_SELECTED", evaluated_at=timestamp + self.interval_seconds,
+                evidence=evidence, decision_index=index)
+            _trace_branch_decision(control_trace_out, branch_id="TRANSITION_FALLBACK_SELECTED",
+                controller_check_id="REGIME_TRANSITION_BRANCH_SELECTED",
+                controller_result="PASS" if transition_selected else "FAIL", selected=transition_selected,
+                evaluated_at=timestamp + self.interval_seconds, evidence=evidence, decision_index=index)
+            if transition_selected:
+                _trace_predicate(trace_out, check_id="REGIME_TRANSITION_FALLBACK", passed=True,
+                    reason_code=None, evaluated_at=timestamp + self.interval_seconds,
+                    evidence=evidence, decision_index=index)
             result.append(RegimeLabel(
                 SCHEMA, VERSION, self.policy_sha256, timestamp,
                 timestamp + self.interval_seconds, regime, self.window_bars,
