@@ -103,6 +103,29 @@ def trace_branch_decision(control_trace_out, *, branch_id, source_function,
   **evidence,"input_evidence_sha256":evidence_sha})
 
 
+
+def trace_applicability_decision(control_trace_out, *, check_id, source_function,
+                                 controller_identity, controller_result,
+                                 evaluated_at, decision_index):
+ if control_trace_out is None: return
+ if not isinstance(control_trace_out,list): raise TypeError("SDE_CONTROL_TRACE_SINK_MUST_BE_LIST")
+ if controller_result not in {"PASS","FAIL"}: raise ValueError("SDE_APPLICABILITY_CONTROLLER_RESULT_INVALID")
+ evidence={"check_id":check_id,"controller_identity":dict(controller_identity),
+           "controller_result":controller_result,"applicable":False,"decision_index":int(decision_index)}
+ evidence_sha=digest(json.dumps(evidence,sort_keys=True,separators=(",",":"),allow_nan=False).encode("utf-8"))
+ control_trace_out.append({
+  "schema":"hes_sde_wave02_control_flow_v1","event_type":"APPLICABILITY_DECIDED",
+  "event_ordinal":len(control_trace_out),
+  "event_id":digest(json.dumps({"source_version":"SDE-WAVE02-v2","evaluated_at":int(evaluated_at),**evidence},
+   sort_keys=True,separators=(",",":"),allow_nan=False).encode("utf-8"))[:24],
+  "provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":source_function,
+  "source_version":"SDE-WAVE02-v2","trace_contract_version":TRACE_VERSION,
+  "evaluated_at":int(evaluated_at),"decision_index":int(decision_index),
+  "check_id":check_id,"check_version":"v1","applicable":False,
+  "controller_identity":dict(controller_identity),"controller_result":controller_result,
+  "input_evidence_sha256":evidence_sha})
+
+
 def wave02_occurrence_key(*, hypothesis_id, split_id, decision_candle_id,
                           evaluation_ordinal, preregistration_sha256, data_manifest_sha256):
  material = {
@@ -396,6 +419,9 @@ def candidate_for(hid,signal,t,rows,split_end,trace_out=None,control_trace_out=N
  if direction=="LONG":
   risk=entry-stop
   if not check("LONG_RISK_POSITIVE",not (risk<=0),"ENTRY_GAP_THROUGH_STOP",{"entry":entry,"stop":stop,"risk":risk}):
+   trace_applicability_decision(control_trace_out,check_id="LONG_TARGET_ABOVE_ENTRY",source_function="candidate_for",
+    controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"candidate_for",
+     "check_id":"LONG_RISK_POSITIVE","check_version":"v1"},controller_result="FAIL",evaluated_at=stamp,decision_index=t)
    geometry_witness(False)
    return None,"ENTRY_GAP_THROUGH_STOP"
   target=float(signal.get("target",entry+2*risk))
@@ -406,6 +432,9 @@ def candidate_for(hid,signal,t,rows,split_end,trace_out=None,control_trace_out=N
  else:
   risk=stop-entry
   if not check("SHORT_RISK_POSITIVE",not (risk<=0),"ENTRY_GAP_THROUGH_STOP",{"entry":entry,"stop":stop,"risk":risk}):
+   trace_applicability_decision(control_trace_out,check_id="SHORT_TARGET_BELOW_ENTRY",source_function="candidate_for",
+    controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"candidate_for",
+     "check_id":"SHORT_RISK_POSITIVE","check_version":"v1"},controller_result="FAIL",evaluated_at=stamp,decision_index=t)
    geometry_witness(False)
    return None,"ENTRY_GAP_THROUGH_STOP"
   target=float(signal.get("target",entry-2*risk))
