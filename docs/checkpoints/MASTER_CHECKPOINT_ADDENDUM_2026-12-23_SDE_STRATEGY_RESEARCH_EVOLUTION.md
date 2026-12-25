@@ -635,3 +635,19 @@ Verified code/test HEAD: `6eb80ea4e30c9db36c8cb552632d83c29f901911`.
 4. Only after those pass, reconsider enabling Writer/Scorecard/Semantic Admission under the already-frozen controls.
 
 PR #750 remains Draft/Open/Unmerged. No merge, VPS deployment, runtime activation, production Journal append, 2025 dataset access, Paper/Live activation, orders, or capital mutation is permitted.
+
+
+## 2026-12-25 continuation — Wave02 manifest v7 / Reconciler structural validation
+
+Verified code/test HEAD: `2bd545795a2587583533ca271d2b684294a489e9`.
+
+- Wave02 manifest v7 now represents `EXPECTED_REGIME` as unconditional within its own source function and binds LONG/SHORT target checks to the exact direction selector.
+- A failed LONG/SHORT risk gate now emits explicit `APPLICABILITY_DECIDED` evidence for the corresponding target geometry check, including the exact risk-controller identity/result and evidence digest.
+- Added a test proving the complete Wave02 v7 manifest is structurally admissible to the existing Reconciler, including all branch-controller and applicability-controller references.
+- Exact-head CI passed: **2,472 passed, 1 skipped, 113 subtests passed** in both full repository regression and Universal Indicator Engine V1; both Native OHLCV workflows passed.
+
+### Remaining acceptance boundary
+
+Structural manifest admission is not equivalent to a successful real per-occurrence Reconciler → Journal v2 Validator path. Nested branch short-circuits and non-selected Range/compression signal-family paths still need explicit source-grounded applicability semantics and real output fixtures. Keep Writer, Scorecard and Semantic Admission OFF until those paths pass.
+
+PR #750 remains Draft/Open/Unmerged. No merge, VPS deployment, runtime activation, production Journal append, 2025 dataset access, Paper/Live activation, orders, capital mutation, or Mother/Confirmation/News/Risk Gate changes.
