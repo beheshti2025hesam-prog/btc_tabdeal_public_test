@@ -9,6 +9,8 @@ from research.historical_hypothesis_replay_v1 import (
 from research.sde_blackbox_replay_adapter_v1 import build_sde_wave02_adapter
 from research.sde_wave02_evaluator_v2 import TF, HYP
 from research.historical_replay_journal_validator_v1 import candidate_occurrence_key_v1
+from research.sde_replay_gate_manifests_v1 import WAVE02_V2_GATE_MANIFEST, gate_manifest_digest
+from research.sde_replay_gate_reconciler_v1 import CONTRACT_ID, reconcile_source_events
 
 
 def _rows(n=100):
@@ -127,6 +129,23 @@ def test_sde_adapter_emits_full_no_trade_funnel_inside_split():
         assert trace and all(row["schema"] == "hes_sde_wave02_predicate_trace_v1" for row in trace)
         source_events = event.get("source_events")
         assert source_events
+        envelope = {
+            "reconciliation_contract": CONTRACT_ID,
+            "adapter_id": WAVE02_V2_GATE_MANIFEST["adapter_id"],
+            "adapter_version": WAVE02_V2_GATE_MANIFEST["adapter_version"],
+            "manifest_version": WAVE02_V2_GATE_MANIFEST["manifest_version"],
+            "manifest_sha256": gate_manifest_digest(WAVE02_V2_GATE_MANIFEST),
+            "occurrence_key": event["candidate_occurrence_key"],
+            "decision_candle_id": event["decision_candle_id"],
+            "evaluation_ordinal": event["evaluation_ordinal"],
+            "source_event_time_s": source_events[0]["source_event_time_s"],
+        }
+        reconciled = reconcile_source_events(
+            source_events, manifest=WAVE02_V2_GATE_MANIFEST, envelope=envelope,
+        )
+        assert reconciled["valid"] is True
+        assert reconciled["source_event_count"] == len(source_events)
+        assert reconciled["journal_gate_rows"]
         assert [row["source_event_ordinal"] for row in source_events] == list(range(len(source_events)))
         assert all(row["occurrence_key"] == event["candidate_occurrence_key"] for row in source_events)
         assert all(row["decision_candle_id"] == event["decision_candle_id"] for row in source_events)
