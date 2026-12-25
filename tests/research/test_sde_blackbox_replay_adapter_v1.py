@@ -282,6 +282,60 @@ def test_adapter_regime_veto_applicability_reconciles_into_journal_v2():
     assert any(row["status"] == "NOT_APPLICABLE" for row in reconciled["journal_gate_rows"])
 
 
+def test_wave02_full_manifest_reconciles_one_real_adapter_occurrence_and_journal_v2():
+    rows = _rows(100)
+    adapter = build_sde_wave02_adapter(authorized_context_rows=rows, trace_enabled=True)
+    split = ChronologicalSplit(
+        "dev", rows[0]["open_time"], rows[-1]["open_time"] + TF, "DEVELOPMENT", 0,
+    )
+    hypothesis = {
+        "adapter_id": "sde_wave02_v2",
+        "definition": {"sde_hypothesis_id": "BULL-VOLATILITY-01"},
+        "_replay_context": {
+            "run_id": "HES-TEST-RUN",
+            "dataset_manifest_sha256": "a" * 64,
+            "selection_policy": {
+                "selection_mode": "ALL_CHRONOLOGICAL_SPLIT_ROWS_AFTER_DECISION_CLOSE_FILTER",
+                "decision_timeframe": "4h", "stride_bars": 1,
+                "ordinal_order": "CHRONOLOGICAL",
+                "ordinal_scope": "BEFORE_REGIME_SIGNAL_CANDIDATE_OR_OUTCOME_FILTERING",
+                "decision_candle_id": "SOURCE_OPEN_TIME_EPOCH_SECONDS",
+                "decision_close_policy": "STRICTLY_BEFORE_SPLIT_END",
+            },
+        },
+    }
+    events = adapter(rows, hypothesis, split)
+    event = next(
+        (row for row in events if row.get("predicate_trace")
+         and any(item.get("check_id") == "CANDIDATE_CONSTRUCTION_ATTEMPTED"
+                 for item in row["predicate_trace"])),
+        None,
+    )
+    assert event is not None, "fixture must reach the real candidate builder"
+    source_events = event["source_events"]
+    envelope = {
+        "reconciliation_contract": CONTRACT_ID,
+        "adapter_id": WAVE02_V2_GATE_MANIFEST["adapter_id"],
+        "adapter_version": WAVE02_V2_GATE_MANIFEST["adapter_version"],
+        "manifest_version": WAVE02_V2_GATE_MANIFEST["manifest_version"],
+        "manifest_sha256": gate_manifest_digest(WAVE02_V2_GATE_MANIFEST),
+        "occurrence_key": event["candidate_occurrence_key"],
+        "decision_candle_id": event["decision_candle_id"],
+        "evaluation_ordinal": event["evaluation_ordinal"],
+        "source_event_time_s": source_events[0]["source_event_time_s"],
+    }
+    reconciled = reconcile_source_events(
+        source_events, manifest=WAVE02_V2_GATE_MANIFEST, envelope=envelope,
+    )
+    assert reconciled["valid"] is True
+    assert len(reconciled["journal_gate_rows"]) >= len(WAVE02_V2_GATE_MANIFEST["entries"])
+    journal = _validate_reconciled_gate_rows_with_journal_v2(
+        event, WAVE02_V2_GATE_MANIFEST, reconciled["journal_gate_rows"], source_events,
+    )
+    assert journal["valid"] is True
+    assert journal["scope"] == "STRUCTURAL_JOURNAL_V2_ONLY"
+
+
 def test_sde_adapter_emits_full_no_trade_funnel_inside_split():
     rows = _rows(100)
     adapter = build_sde_wave02_adapter(authorized_context_rows=rows, trace_enabled=True)
