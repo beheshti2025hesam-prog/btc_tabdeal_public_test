@@ -222,11 +222,34 @@ def compression_signal(rows,t,regime,atr,expected_regime,trace_out=None,control_
   refs.append(max(float(x["high"]) for x in window)-min(float(x["low"]) for x in window))
  trace_loop_boundary(control_trace_out,loop_id="COMPRESSION_REFERENCE_WINDOWS",check_id="REFERENCE_WINDOW_COMPLETE",marker="END",
   source_function="compression_signal",evaluated_at=stamp,iteration_indexes=executed_reference_indexes,decision_index=t)
- if reference_loop_failed: return None,"REGIME_OR_WARMUP"
+ reference_complete=not reference_loop_failed
+ check("REFERENCE_WINDOWS_COMPLETE",reference_complete,"REFERENCE_WINDOWS_INCOMPLETE",
+  {"declared_indexes":reference_indexes,"executed_indexes":executed_reference_indexes})
+ trace_branch_decision(control_trace_out,branch_id="REFERENCE_LOOP_COMPLETE",source_function="compression_signal",
+  controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"compression_signal","check_id":"REFERENCE_WINDOWS_COMPLETE","check_version":"v1"},
+  controller_result="PASS" if reference_complete else "FAIL",selected=reference_complete,evaluated_at=stamp,decision_index=t)
+ if not reference_complete: return None,"REGIME_OR_WARMUP"
  threshold=nearest_rank(refs,.20)
- if not check("COMPRESSION_RANGE_AT_OR_BELOW_Q20",not (cr>threshold),"COMPRESSION_NOT_LOW",{"compression_range":cr,"reference_q20":threshold}): return None,"COMPRESSION_NOT_LOW"
+ compression_passed=check("COMPRESSION_RANGE_AT_OR_BELOW_Q20",not (cr>threshold),"COMPRESSION_NOT_LOW",{"compression_range":cr,"reference_q20":threshold})
+ trace_branch_decision(control_trace_out,branch_id="COMPRESSION_RANGE_PASSED",source_function="compression_signal",
+  controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"compression_signal","check_id":"COMPRESSION_RANGE_AT_OR_BELOW_Q20","check_version":"v1"},
+  controller_result="PASS" if compression_passed else "FAIL",selected=compression_passed,evaluated_at=stamp,decision_index=t)
+ if not compression_passed: return None,"COMPRESSION_NOT_LOW"
+ bull_selected=regime=="BULL"; bear_selected=regime=="BEAR"
+ check("BULL_HYPOTHESIS_SELECTED",bull_selected,"BULL_HYPOTHESIS_NOT_SELECTED",{"regime":regime})
+ check("BEAR_HYPOTHESIS_SELECTED",bear_selected,"BEAR_HYPOTHESIS_NOT_SELECTED",{"regime":regime})
  med=statistics.median(float(x["quote_volume"]) for x in rows[t-20:t]); volume=float(rows[t]["quote_volume"])
- if not check("QUOTE_VOLUME_SPIKE",not (volume<1.5*med),"QUOTE_VOLUME_NOT_CONFIRMED",{"current_quote_volume":volume,"prior_median_quote_volume":med,"required_multiple":1.5}): return None,"QUOTE_VOLUME_NOT_CONFIRMED"
+ volume_spike=check("QUOTE_VOLUME_SPIKE",not (volume<1.5*med),"QUOTE_VOLUME_NOT_CONFIRMED",{"current_quote_volume":volume,"prior_median_quote_volume":med,"required_multiple":1.5})
+ for branch_id,controller_id,controller_result in (
+  ("BULL_HYPOTHESIS","BULL_HYPOTHESIS_SELECTED","PASS" if bull_selected else "FAIL"),
+  ("BEAR_HYPOTHESIS","BEAR_HYPOTHESIS_SELECTED","PASS" if bear_selected else "FAIL")):
+  selected=volume_spike and controller_result=="PASS"
+  trace_branch_decision(control_trace_out,branch_id=branch_id,source_function="compression_signal",
+   controller_witnesses=[
+    {"identity":{"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"compression_signal","check_id":controller_id,"check_version":"v1"},"result":controller_result},
+    {"identity":{"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"compression_signal","check_id":"QUOTE_VOLUME_SPIKE","check_version":"v1"},"result":"PASS" if volume_spike else "FAIL"}],
+   selected=selected,evaluated_at=stamp,decision_index=t)
+ if not volume_spike: return None,"QUOTE_VOLUME_NOT_CONFIRMED"
  comp_high=max(float(x["high"]) for x in comp); comp_low=min(float(x["low"]) for x in comp)
  if regime=="BULL":
   if not check("BULL_BREAKOUT",not (float(rows[t]["close"])<=comp_high),"NO_BREAKOUT",{"signal_close":float(rows[t]["close"]),"compression_high":comp_high}): return None,"NO_BREAKOUT"
