@@ -233,7 +233,7 @@ def test_adapter_regime_veto_applicability_reconciles_into_journal_v2():
             },
         },
     }
-    events = adapter(rows, hypothesis, split)
+    events = adapter(rows[63:], hypothesis, split)
     assert events and events[0]["evaluation_ordinal"] == 0
     event = events[0]
     assert event["event_type"] == "NO_TRADE"
