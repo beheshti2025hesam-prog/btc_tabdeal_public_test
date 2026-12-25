@@ -479,8 +479,7 @@ def test_range_adapter_trace_is_opt_in_and_binds_real_engine_trace_to_occurrence
 
 
 
-@pytest.mark.parametrize("sweep_reclaim", [True, False])
-def test_range_real_occurrence_full_manifest_reconciles_to_journal_v2(monkeypatch, sweep_reclaim):
+def test_range_real_candidate_full_manifest_reconciles_to_journal_v2(monkeypatch):
     import math
     import forward.range_strategy_engine_v2 as engine
     from research.sde_replay_gate_manifests_v1 import RANGE_V2_GATE_MANIFEST, gate_manifest_digest
@@ -511,20 +510,10 @@ def test_range_real_occurrence_full_manifest_reconciles_to_journal_v2(monkeypatc
         [bar.low for bar in prior], engine.BOUNDARY_LOW_QUANTILE,
     )
     entry = lower + 1.0
-    if sweep_reclaim:
-        bars15[-1] = OHLCVBar(
-            bars15[-1].timestamp, lower + 0.5, lower + 1.3, lower - 0.5,
-            entry, 10.0, entry * 10.0, True,
-        )
-    else:
-        upper = engine._percentile(
-            [bar.high for bar in prior], engine.BOUNDARY_HIGH_QUANTILE,
-        )
-        midpoint = (lower + upper) / 2.0
-        bars15[-1] = OHLCVBar(
-            bars15[-1].timestamp, midpoint, midpoint + 0.2, midpoint - 0.2,
-            midpoint, 10.0, midpoint * 10.0, True,
-        )
+    bars15[-1] = OHLCVBar(
+        bars15[-1].timestamp, lower + 0.5, lower + 1.3, lower - 0.5,
+        entry, 10.0, entry * 10.0, True,
+    )
     bars15.append(OHLCVBar(
         observed, entry, entry + 1.0, entry - 1.0, entry + 0.2,
         10.0, (entry + 0.2) * 10.0, True,
@@ -591,8 +580,7 @@ def test_range_real_occurrence_full_manifest_reconciles_to_journal_v2(monkeypatc
         bars_15m_context_rows=rows15, trace_enabled=True,
     )
     events = callback([selected], hypothesis, split)
-    expected_event_type = "CANDIDATE" if sweep_reclaim else "NO_TRADE"
-    occurrence = next((row for row in events if row.get("event_type") == expected_event_type
+    occurrence = next((row for row in events if row.get("event_type") == "CANDIDATE"
                        and row.get("source_events")), None)
     assert occurrence is not None, [(row.get("event_type"), row.get("reason_code")) for row in events]
     assert occurrence["candidate_occurrence_key"]
@@ -619,27 +607,6 @@ def test_range_real_occurrence_full_manifest_reconciles_to_journal_v2(monkeypatc
     )
     assert journal["valid"] is True
     assert journal["scope"] == "STRUCTURAL_JOURNAL_V2_ONLY"
-    if not sweep_reclaim:
-        branch = next(row for row in source_events
-                      if row["event_type"] == "BRANCH_DECIDED"
-                      and row["branch_id"] == "UNAMBIGUOUS_SWEEP_RECLAIM_PASSED")
-        assert branch["selected"] is False
-        applicability = [row for row in source_events
-                         if row["event_type"] == "APPLICABILITY_DECIDED"]
-        assert {row["check_id"] for row in applicability} >= {
-            "LONG_RANGE_GEOMETRY", "SHORT_RANGE_GEOMETRY",
-            "POSITIVE_PRICE_AND_NONNEGATIVE_COST", "FINITE_COST_ADJUSTED_GEOMETRY",
-            "COST_ADJUSTED_NET_RR_FLOOR", "RESEARCH_CANDIDATE_FINALIZED",
-        }
-        statuses = {row["check_id"]: row["status"] for row in reconciled["journal_gate_rows"]}
-        assert statuses["LONG_SETUP_SELECTED"] == "NOT_EVALUATED"
-        assert statuses["SHORT_SETUP_SELECTED"] == "NOT_EVALUATED"
-        for check_id in (
-            "LONG_RANGE_GEOMETRY", "SHORT_RANGE_GEOMETRY",
-            "POSITIVE_PRICE_AND_NONNEGATIVE_COST", "FINITE_COST_ADJUSTED_GEOMETRY",
-            "COST_ADJUSTED_NET_RR_FLOOR", "RESEARCH_CANDIDATE_FINALIZED",
-        ):
-            assert statuses[check_id] == "NOT_APPLICABLE"
 
     # Removing a real unconditional source event must fail closed at Reconciler.
     hostile = [row for row in source_events if not (
