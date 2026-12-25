@@ -829,3 +829,21 @@ Move to the next unverified source branch/occurrence family in the existing SDE 
 ### Safety boundary
 
 PR #750 remains Draft/Open/Unmerged. Writer, Scorecard and Semantic Admission remain OFF. No merge, deployment, runtime/worker activation, production Journal append, sealed 2025 dataset access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk Gate remain untouched.
+
+
+## Master checkpoint — Wave02 MANY loop integrity and trace parity — 2026-12-25
+
+PR #750 branch: `research/sde-strategy-research-evolution-v1-20261223`.
+
+Exact code/test HEAD: `ad99e92e74d973eb18cd698def1919af7d7078bd`.
+
+- The existing full-manifest Wave02 candidate test now proves the actual `compression_signal` `REFERENCE_WINDOW_COMPLETE` MANY loop through the source trace, existing Reconciler and Journal v2 Validator.
+- Exact descending source loop indexes are preserved in Reconciler gate rows; loop START/END boundaries and declared iteration count/indexes match the actual iterations.
+- Tampering with a real normalized loop index is rejected by the existing Reconciler (`LOOP_INDEX_COVERAGE_MISMATCH`).
+- Trace-on/trace-off behavioral parity is asserted on the same real candidate input.
+- Exact-head CI: Full Repository Regression run 51822097969 — 2503 passed, 1 skipped, 113 subtests passed; Universal Indicator Engine V1 run 51822097937 — PASS; Native OHLCV Dashboard Single Path run 51822097964 — PASS; Native OHLCV Browser Render Smoke run 51822097939 — PASS.
+- Audit doc updated at commit `60cf4f135978456a80105c042eddde24c683387b`.
+
+Next priority: create a real `RANGE-VOLUME-PROFILE-01` Wave02 occurrence and prove the separate `range_signal` value-area cross-scan MANY path (ascending loop order), including truthful zero-iteration/short-circuit evidence, through the complete manifest → existing Reconciler → Journal v2 Validator. Then continue remaining unverified source branch/occurrence families. Do not duplicate the Reconciler or Writer; preserve source evidence and fail-closed tamper behavior.
+
+Safety boundary unchanged: PR #750 stays Draft/Open/Unmerged. Writer, Scorecard and Semantic Admission OFF. No merge, deployment, runtime/worker activation, production Journal append, sealed 2025 access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk Gate untouched.
