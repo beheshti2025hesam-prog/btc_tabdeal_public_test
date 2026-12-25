@@ -294,3 +294,34 @@ def test_wave02_adapter_manifest_binds_candidate_overlap_and_next_open_branches(
         "check_version": "v1",
         "result_to_selected": {"PASS": True, "FAIL": False},
     }
+
+
+
+def test_range_manifest_freezes_alternative_diagnostic_and_adapter_applicability_paths():
+    from research.sde_replay_gate_reconciler_v1 import _validate_manifest
+
+    assert RANGE_V2_GATE_MANIFEST["manifest_version"] == "RANGE-GATE-MANIFEST-v4"
+    assert len(_validate_manifest(RANGE_V2_GATE_MANIFEST)) == len(RANGE_V2_GATE_MANIFEST["entries"])
+    entries = {row["check_id"]: row for row in RANGE_V2_GATE_MANIFEST["entries"]}
+
+    diagnostic = entries["DIAG_ENGINE_FIRST_FAILURE_PARITY"]["applicability_controller"]
+    assert diagnostic["version"] == "v2"
+    assert diagnostic["mode"] == "ANY"
+    assert [row["identity"]["check_id"] for row in diagnostic["controllers"]] == [
+        "DIAG_CANDIDATE_TYPE_VALID",
+        "DIAG_FEATURES_AND_WINDOW_AVAILABLE",
+        "DIAG_CLOSED_15M_WINDOW_VALID",
+        "DIAG_ATR_VALID",
+        "DIAG_FEATURE_SNAPSHOT_MATCHES_WINDOW",
+    ]
+
+    touch = entries["DIAG_LOWER_BOUNDARY_TOUCH_SEPARATION"]["applicability_controller"]
+    assert touch["mode"] == "ANY"
+    assert touch["controllers"][-1]["identity"]["check_id"] == "DIAG_LOWER_TOUCH_COUNT_AT_LEAST_TWO"
+
+    adapter = entries["SPOT_LONG_DIRECTION_AUTHORIZED"]["applicability_controller"]
+    assert adapter["version"] == "v2"
+    assert adapter["mode"] == "ANY"
+    assert [row["identity"]["check_id"] for row in adapter["controllers"]] == [
+        "RANGE_DIAGNOSTIC_COMPLETE", "ENGINE_RESEARCH_CANDIDATE",
+    ]
