@@ -563,7 +563,7 @@ PR #750 remains Draft/Open/Unmerged. Writer, Scorecard and Semantic Admission re
 
 ## Versioned alternative Applicability + Diagnostic early exits — implementation checkpoint — 2026-12-25
 
-**Code/test HEAD before this documentation update:** `a35ad5d562565c99377a6ae5ea63075464289a3f`.
+**Code/test HEAD before this documentation update:** `c7d302d2ffb63346d07911c7c04e0c9c8cb713f1`.
 
 ### What changed in the existing path
 
