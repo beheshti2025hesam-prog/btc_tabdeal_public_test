@@ -1,6 +1,7 @@
 import pytest
 
 from research.sde_causal_regime_labeler_v2 import CausalRegimeLabelerV2
+from research.sde_replay_gate_manifests_v1 import WAVE02_V2_GATE_MANIFEST
 from research.sde_wave02_evaluator_v2 import (
     TF, candidate_for, compression_signal, evaluate_hypothesis_candidate,
     evaluate_hypothesis_signal, range_signal,
@@ -249,3 +250,21 @@ def test_control_flow_trace_is_absent_when_opt_in_sink_is_not_supplied():
     traced = compression_signal(rows, 80, "BEAR", atr, "BULL", trace_out=predicates)
     assert traced == plain
     assert [row["check_id"] for row in predicates] == ["EXPECTED_REGIME"]
+
+
+def test_wave02_regime_cascade_manifest_binds_each_conditional_to_real_controller():
+    entries = {row["check_id"]: row for row in WAVE02_V2_GATE_MANIFEST["entries"]}
+    expected = {
+        "REGIME_BULL_CLASSIFIER": ("REGIME_WINDOW_WARMUP", {"PASS": True, "FAIL": False}),
+        "REGIME_BEAR_CLASSIFIER": ("REGIME_BULL_CLASSIFIER", {"PASS": False, "FAIL": True}),
+        "REGIME_RANGE_CLASSIFIER": ("REGIME_RANGE_BRANCH_SELECTED", {"PASS": True, "FAIL": False}),
+        "REGIME_TRANSITION_FALLBACK": ("REGIME_TRANSITION_BRANCH_SELECTED", {"PASS": True, "FAIL": False}),
+    }
+    for check_id, (controller_id, mapping) in expected.items():
+        controller = entries[check_id]["branch_controller"]
+        assert controller["check_id"] == controller_id
+        assert controller["source_function"] == "CausalRegimeLabelerV2.label"
+        assert controller["result_to_selected"] == mapping
+        assert (controller["provenance_namespace"], controller["check_version"]) == (
+            "STRATEGY_LOCAL_CHECK", "v1"
+        )
