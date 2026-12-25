@@ -561,3 +561,21 @@ Exact-head CI: Full Repository Regression #3689 — **2,465 passed, 1 skipped, 1
 **Still not complete:** adapter-level regime availability/hypothesis routing/warmup branch witnesses; remaining conditional signal/candidate geometry controllers; full Range/Wave02 manifest validation by the existing Reconciler; and real adapter → existing Reconciler → Journal v2 Validator in-memory proof. No replay or dataset read was performed. Continue with the exact Wave02 adapter branch matrix, then full manifest/reconciler tests.
 
 PR #750 remains Draft/Open/Unmerged. Shared Writer, Scorecard and Semantic Admission OFF. No merge/deploy/runtime activation/production append/2025 access/Paper or Live/orders/capital changes. Mother, Confirmation, News and Risk remain untouched.
+
+
+
+## Wave02 adapter hypothesis/regime branch witnesses — exact-head CI passed — 2026-12-25
+
+PR #750 code/test HEAD `36320f1b033a031ee38ae464a1d22b5d1cade366` completes the actual Wave02 adapter's hypothesis-family and regime-availability branch evidence.
+
+- Actual source function is `sde_wave02_adapter` in `research/sde_blackbox_replay_adapter_v1.py`.
+- Always-evaluated controller predicates: `HYPOTHESIS_IS_RANGE`, `HYPOTHESIS_IS_BULL_OR_BEAR`, `REGIME_LABEL_AVAILABLE`.
+- Emits `BRANCH_DECIDED` for both `RANGE_HYPOTHESIS` and `BULL_OR_BEAR_HYPOTHESIS`, selected from ordered ALL-controller witnesses: hypothesis-family identity plus regime-label availability. Both selected and non-selected paths are evidenced.
+- Range regime-match/warmup and Bull/Bear expected-regime/warmup manifest entries now use matching ALL-controller mappings. Existing source-order sinks preserve the actual emission ordinals.
+- Wave02 manifest version advanced to `SDE-WAVE02-GATE-MANIFEST-v3`; no duplicate adapter or Reconciler.
+
+Exact-head CI: Full Repository Regression #3698 — **2,465 passed, 1 skipped, 113 subtests passed**; Universal Indicator Engine V1 #666, Dashboard Single Path #3951 and Browser Render Smoke #4083 all SUCCESS.
+
+**Still not complete:** signal-level compression/Range loop and short-circuit branch controllers; candidate geometry and post-candidate/overlap/risk branch controllers; complete Range/Wave02 manifest certification by the existing Reconciler; real adapter → existing Reconciler → Journal v2 Validator in-memory proof. No replay or dataset read. Continue with signal-level branch matrix, then candidate/adapter gates, then full manifest/reconciler proof.
+
+PR #750 remains Draft/Open/Unmerged. Shared Writer, Scorecard and Semantic Admission OFF. No merge/deploy/runtime activation/production append/2025 access/Paper or Live/orders/capital changes. Mother, Confirmation, News and Risk remain untouched.
