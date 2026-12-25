@@ -55,7 +55,7 @@ RANGE_V2_GATE_MANIFEST = {
     "schema": MANIFEST_SCHEMA,
     "adapter_id": "blackbox_range_v2",
     "adapter_version": _RANGE_ADAPTER_VERSION,
-    "manifest_version": "RANGE-GATE-MANIFEST-v1",
+    "manifest_version": "RANGE-GATE-MANIFEST-v2",
     "entries": [
         _entry("INPUT_SCOPE", _RANGE_ENGINE, _RANGE_ENGINE_VERSION, _RANGE_ENGINE_TRACE, _LOCAL, flow_order=100),
         _entry("OBSERVATION_TIME_AWARE", _RANGE_ENGINE, _RANGE_ENGINE_VERSION, _RANGE_ENGINE_TRACE, _LOCAL, flow_order=110),
