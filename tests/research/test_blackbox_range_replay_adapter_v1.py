@@ -501,7 +501,10 @@ def test_range_real_candidate_full_manifest_reconciles_to_journal_v2(monkeypatch
     from research.sde_replay_gate_reconciler_v1 import (
         CONTRACT_ID, ReplayGateReconciliationError, reconcile_source_events,
     )
-    from sde_replay_journal_v2_test_support import validate_reconciled_gate_rows_with_journal_v2
+    from sde_replay_journal_v2_test_support import (
+        validate_reconciled_gate_rows_with_journal_v2,
+        validate_reconciled_occurrences_with_journal_v2,
+    )
 
     observed = 2_000_000_000
 
@@ -861,10 +864,39 @@ def test_range_real_candidate_full_manifest_reconciles_to_journal_v2(monkeypatch
     }
     assert overlap_rows["ADAPTER_OVERLAP_LOCK_CLEAR"]["status"] == "FAIL"
     assert overlap_rows["NEXT_OPEN_LONG_GEOMETRY_VALID"]["status"] == "NOT_APPLICABLE"
-    overlap_journal = validate_reconciled_gate_rows_with_journal_v2(
-        overlap_occurrence, RANGE_V2_GATE_MANIFEST,
-        overlap_reconciled["journal_gate_rows"], overlap_source_events,
-        run_id=run_id,
+    first_overlap_candidate = next(
+        row for row in overlap_events
+        if row.get("event_type") == "CANDIDATE" and row.get("source_events")
+    )
+    first_overlap_source_events = first_overlap_candidate["source_events"]
+    first_overlap_reconciled = reconcile_source_events(
+        first_overlap_source_events, manifest=RANGE_V2_GATE_MANIFEST,
+        envelope={
+            "reconciliation_contract": CONTRACT_ID,
+            "adapter_id": RANGE_V2_GATE_MANIFEST["adapter_id"],
+            "adapter_version": RANGE_V2_GATE_MANIFEST["adapter_version"],
+            "manifest_version": RANGE_V2_GATE_MANIFEST["manifest_version"],
+            "manifest_sha256": gate_manifest_digest(RANGE_V2_GATE_MANIFEST),
+            "occurrence_key": first_overlap_candidate["candidate_occurrence_key"],
+            "decision_candle_id": first_overlap_candidate["decision_candle_id"],
+            "evaluation_ordinal": first_overlap_candidate["evaluation_ordinal"],
+            "source_event_time_s": first_overlap_source_events[0]["source_event_time_s"],
+        },
+    )
+    overlap_journal = validate_reconciled_occurrences_with_journal_v2(
+        [
+            {
+                "event": first_overlap_candidate,
+                "gate_rows": first_overlap_reconciled["journal_gate_rows"],
+                "source_events": first_overlap_source_events,
+            },
+            {
+                "event": overlap_occurrence,
+                "gate_rows": overlap_reconciled["journal_gate_rows"],
+                "source_events": overlap_source_events,
+            },
+        ],
+        RANGE_V2_GATE_MANIFEST, run_id=run_id,
     )
     assert overlap_journal["valid"] is True
     assert overlap_journal["scope"] == "STRUCTURAL_JOURNAL_V2_ONLY"
