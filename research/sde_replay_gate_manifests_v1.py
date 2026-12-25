@@ -262,11 +262,17 @@ _wave("QUOTE_VOLUME_SPIKE", _WAVE_SIGNAL_COMP, _LOCAL, 130, branch="COMPRESSION_
 _wave("BULL_BREAKOUT", _WAVE_SIGNAL_COMP, _LOCAL, 140, branch="BULL_HYPOTHESIS",
       branch_controller={"mode":"ALL","controllers":[
           {"identity":{"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_COMP,"check_id":"BULL_HYPOTHESIS_SELECTED","check_version":"v1"},"result_to_selected":{"PASS":True,"FAIL":False}},
-          {"identity":{"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_COMP,"check_id":"QUOTE_VOLUME_SPIKE","check_version":"v1"},"result_to_selected":{"PASS":True,"FAIL":False}}]})
+          {"identity":{"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_COMP,"check_id":"QUOTE_VOLUME_SPIKE","check_version":"v1"},"result_to_selected":{"PASS":True,"FAIL":False}}]},
+      applicability_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_COMP,
+          "check_id":"COMPRESSION_RANGE_AT_OR_BELOW_Q20","check_version":"v1",
+          "result_to_applicable":{"PASS":True,"FAIL":False}})
 _wave("BEAR_BREAKDOWN", _WAVE_SIGNAL_COMP, _LOCAL, 140, branch="BEAR_HYPOTHESIS",
       branch_controller={"mode":"ALL","controllers":[
           {"identity":{"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_COMP,"check_id":"BEAR_HYPOTHESIS_SELECTED","check_version":"v1"},"result_to_selected":{"PASS":True,"FAIL":False}},
-          {"identity":{"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_COMP,"check_id":"QUOTE_VOLUME_SPIKE","check_version":"v1"},"result_to_selected":{"PASS":True,"FAIL":False}}]})
+          {"identity":{"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_COMP,"check_id":"QUOTE_VOLUME_SPIKE","check_version":"v1"},"result_to_selected":{"PASS":True,"FAIL":False}}]},
+      applicability_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_COMP,
+          "check_id":"COMPRESSION_RANGE_AT_OR_BELOW_Q20","check_version":"v1",
+          "result_to_applicable":{"PASS":True,"FAIL":False}})
 
 # Range volume-profile hypothesis predicates; cross checks are loop cardinality.
 _wave("EXPECTED_RANGE_REGIME", _WAVE_SIGNAL_RANGE, _LOCAL, 90)
@@ -349,7 +355,7 @@ WAVE02_V2_GATE_MANIFEST = {
     "schema": MANIFEST_SCHEMA,
     "adapter_id": "sde_wave02_v2",
     "adapter_version": _WAVE_ADAPTER_VERSION,
-    "manifest_version": "SDE-WAVE02-GATE-MANIFEST-v11",
+    "manifest_version": "SDE-WAVE02-GATE-MANIFEST-v12",
     "entries": sorted(_WAVE_ENTRIES, key=lambda row: row["flow_order"]),
 }
 for _ordinal, _row in enumerate(WAVE02_V2_GATE_MANIFEST["entries"]):
