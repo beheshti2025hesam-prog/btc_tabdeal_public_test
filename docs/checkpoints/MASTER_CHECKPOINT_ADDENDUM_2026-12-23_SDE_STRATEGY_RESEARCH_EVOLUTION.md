@@ -724,3 +724,8 @@ Still incomplete:
 4. Only after those pass, reconsider downstream writer/scorecard/admission gates. They remain OFF.
 
 PR #750 remains Draft/Open/Unmerged. No merge, VPS deployment, runtime/worker activation, production Journal append, 2025 dataset access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk Gate remain untouched.
+
+
+## 2026-12-25 — Journal v2 applicability semantics root-cause correction
+
+The exact-head full-regression CI exposed a genuine integration defect: the complete Wave02 adapter trace reached Journal v2, but source-proven NOT_APPLICABLE results for Range signal gates were rejected because the manifest defined conditional only from branch_id. Three gates are unconditional inside range_signal but can be legitimately skipped by the upstream adapter; their exact adapter-level applicability witnesses already exist. The manifest/reconciler contract now treats a declared applicability controller as Journal-conditional while retaining source-proof requirements. The frozen Wave02 manifest is now v19. Follow-up regression fixtures also ensure source-only projections remove upstream applicability semantics when their controller is excluded, and a CANDIDATE disposition has its required CANDIDATE_OBSERVED Journal record. No strategy decision, threshold, or authority changed. PR remains Draft/Open/Unmerged pending exact-head CI. No deployment, runtime activation, production Journal write, 2025 access, Paper/Live activation, orders or capital mutation.
