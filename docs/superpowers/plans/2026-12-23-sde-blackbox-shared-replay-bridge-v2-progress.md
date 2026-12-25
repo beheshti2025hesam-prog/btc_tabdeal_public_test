@@ -114,3 +114,15 @@ Latest evidence refresh on the separate canonical cost-evidence workstream (PR #
 - Code/test commits: `43638162a8de1d0947ef8b638ea08fe5a050fad1` and `a9d6ab4e260e7cd1e77bcc63e50b786e7d0c08d3`.
 - **Verification pending:** no Actions run was returned for the exact latest code/test head at checkpoint time. Do not treat this slice as CI-green until exact-head tests execute.
 - These are still source-local witnesses, not reconciler-ready global events. The occurrence/candle/evaluation envelope, globally monotonic source-event ordinal/time, manifest controller bindings, Range direction witnesses, and Journal v2 Writer integration remain open.
+
+
+## Continuation — Wave02 candidate direction evidence — 2026-12-25
+
+- The existing candidate_for source function now emits opt-in SIGNAL_DIRECTION_IS_LONG and SIGNAL_DIRECTION_IS_SHORT predicate rows at the actual direction-selection point, before the existing LONG/else geometry branch. The candidate builder also emits a source-local BRANCH_DECIDED witness bound to the selected direction predicate, decision index, source version and evidence digest.
+- The existing Wave02 replay adapter passes its already-used control_flow_trace sink into candidate_for; no parallel trace channel was introduced.
+- The frozen Wave02 manifest now includes both direction predicate identities and explicit branch-controller mappings for the LONG/SHORT risk branches. The mappings bind PASS/FAIL to selected/not-selected, and the direction predicates are themselves conditioned on the already observed NEXT_OPEN_CONTIGUOUS controller.
+- Focused tests were extended for LONG and SHORT selection, exact controller identity/result, evidence digest, and trace-on/trace-off output parity.
+- Code/test commits: 41e4aa569edfe4973fe46b971cb17153592f3dd5, 8eb198b6183cc0c273d9739e4703adf0db296e76, cf84304336371294a5551b299ad091dbd2bc8daf, edfc00d914fa30b3276b86adeddd71ae260712d0, 885207d2c9a0c2a3d178291adddcd36786f1912e.
+- Verification pending: GitHub returned no workflow runs and no commit status checks for the exact latest code/test head 885207d2c9a0c2a3d178291adddcd36786f1912e. Do not treat this slice as CI-green.
+- This remains source-local evidence. The existing pure reconciler is already implemented, but these events still lack its required globally ordered occurrence/candle/evaluation envelope and interleaved source-event ordinals. Manifest controller metadata is partial and source-to-reconciler real-output fixtures remain open. Range source direction/branch evidence remains open. Do not feed these source-local traces directly to the reconciler or Journal.
+- PR #750 remains Draft/Open/Unmerged. No merge, deployment, runtime/worker activation, production Journal append, 2025 access, Paper/Live activation, orders, capital mutation, or Mother/Confirmation/Risk changes.

@@ -373,3 +373,19 @@ Implemented optional source-level branch witnesses in the actual causal regime l
 **CI status: pending/unavailable for this exact head at checkpoint time** (GitHub returned no workflow runs/status checks). Do not claim green. Next: obtain exact-head CI, then instrument actual candidate LONG/SHORT branch selection, add Range direction/branch evidence, and only then bind source events to the existing reconciler with complete occurrence envelope and global ordering. Source-local traces must not be sent directly to the reconciler or Journal.
 
 Shared Writer, Scorecard and Semantic Admission remain OFF. PR #750 remains Draft/Open/Unmerged. No merge, deployment, runtime activation, production append, 2025 access, Paper/Live, orders, capital mutation, or Mother/Confirmation/Risk changes.
+
+
+## Wave02 candidate LONG/SHORT source evidence — 2026-12-25
+
+Code/test HEAD: 885207d2c9a0c2a3d178291adddcd36786f1912e.
+
+Implemented in the existing Wave02 source path:
+- candidate_for emits explicit LONG and SHORT direction predicates at the actual source branch.
+- It emits a branch witness bound to the exact selected direction predicate.
+- The existing replay adapter preserves the witness in its existing control-flow trace.
+- Frozen Wave02 manifest now records direction predicate entries and branch-controller mappings for the corresponding LONG/SHORT risk branches.
+- Tests cover LONG and SHORT selection and unchanged candidate output when tracing is enabled.
+
+CI pending/unavailable: no workflow runs or commit statuses have been returned for this exact head. The change is not accepted as regression-clean until exact-head CI passes.
+
+The pure source-event reconciler already exists on this PR. This slice is not yet reconciler-ready: source events still need globally ordered occurrence/candle/evaluation envelopes, and full manifest controller coverage plus actual Range direction evidence remain open. Do not create a second reconciler or pass local trace rows directly into the existing one. Writer, Scorecard and Semantic Admission remain OFF. PR #750 remains Draft/Open/Unmerged. All production and capital safety locks remain unchanged.

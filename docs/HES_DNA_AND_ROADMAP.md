@@ -467,3 +467,12 @@ Permanent safety boundaries: no inferred branch/loop evidence, no duplicate reco
 Latest code/test head: `a9d6ab4e260e7cd1e77bcc63e50b786e7d0c08d3`. The real causal regime labeler now emits opt-in source-local branch witnesses at its actual warmup/Bull/Bear/Range short-circuit points; the replay adapter preserves them per decision. Tests cover BULL, BEAR, RANGE and TRANSITION paths and adapter pass-through. This does not yet create globally ordered reconciler events.
 
 Exact-head CI has not yet been observed; do not mark this slice accepted until its tests run green. Next priority: exact-head CI, then actual candidate direction branch evidence (LONG/SHORT), Range branch/direction evidence, manifest controller binding, and complete source event envelopes before using the existing reconciler. Keep Writer, Scorecard and Semantic Admission OFF; PR #750 Draft/Open/Unmerged; no merge/deploy/runtime activation/production append/2025 access/Paper/Live/orders/capital changes.
+
+
+## SDE Wave02 candidate direction evidence — 2026-12-25
+
+The existing Wave02 candidate builder now emits opt-in source-local LONG/SHORT direction predicates and a BRANCH_DECIDED witness tied to the selected predicate. The existing adapter preserves the witness through its current control-flow trace sink. The frozen manifest adds the direction identities and explicit controller mappings for LONG/SHORT risk branches. Focused LONG/SHORT tests and trace parity assertions were added.
+
+Latest code/test HEAD: 885207d2c9a0c2a3d178291adddcd36786f1912e. Exact-head CI is pending/unavailable (no Actions runs or commit statuses returned); do not claim green.
+
+The existing pure reconciler is already implemented; do not rebuild it. Remaining blockers are the globally ordered occurrence/candle/evaluation envelope, complete production manifest controller metadata, Range source direction/branch evidence, and real-output end-to-end reconciliation. Source-local trace rows must not be sent directly to the reconciler or Journal. Shared Writer, Scorecard and Semantic Admission stay OFF; PR #750 stays Draft/Open/Unmerged; no merge/deploy/runtime activation/production append/2025 access/Paper/Live/orders/capital changes.
