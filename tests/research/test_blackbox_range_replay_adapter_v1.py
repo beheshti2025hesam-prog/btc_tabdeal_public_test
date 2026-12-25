@@ -97,7 +97,7 @@ def test_range_adapter_emits_regime_bound_no_trade_events_with_real_candle_windo
         return original_window_hash(bars)
     monkeypatch.setattr(adapter_module, "range_input_window_sha256", counted_window_hash)
     monkeypatch.setattr(adapter_module, "evaluate_range_strategy", lambda **_: (engine_calls.append(1) or fake_candidate))
-    monkeypatch.setattr(adapter_module, "diagnose_range_candidate", lambda *_: {
+    monkeypatch.setattr(adapter_module, "diagnose_range_candidate", lambda *_, **__: {
         "status": "COMPLETE",
         "checks": {
             "range_classifier": {"status": "PASS"},
