@@ -74,29 +74,6 @@ def trace_loop_boundary(trace_out, *, loop_id, check_id, marker, source_function
  trace_out.append(row)
 
 
-def trace_adapter_branch(control_trace_out, *, branch_id, controller_check_id,
-                         controller_result, selected, evaluated_at, decision_index):
- if control_trace_out is None: return
- if not isinstance(control_trace_out,list): raise TypeError("SDE_CONTROL_TRACE_SINK_MUST_BE_LIST")
- identity={"provenance_namespace":"ADAPTER_EXECUTION_CHECK",
-  "source_function":"evaluate_hypothesis_signal","check_id":controller_check_id,"check_version":"v1"}
- evidence={"branch_id":branch_id,"controller_identity":identity,
-  "controller_result":controller_result,"selected":bool(selected),
-  "decision_index":int(decision_index)}
- evidence_sha=digest(json.dumps(evidence,sort_keys=True,separators=(",",":"),allow_nan=False).encode("utf-8"))
- row={"schema":"hes_sde_wave02_control_flow_v1","event_type":"BRANCH_DECIDED",
-  "event_ordinal":len(control_trace_out),
-  "event_id":digest(json.dumps({"source_version":"SDE-WAVE02-v2",
-   "evaluated_at":int(evaluated_at),**evidence},sort_keys=True,separators=(",",":"),allow_nan=False).encode("utf-8"))[:24],
-  "provenance_namespace":"ADAPTER_EXECUTION_CHECK","source_function":"evaluate_hypothesis_signal",
-  "source_version":"SDE-WAVE02-v2","trace_contract_version":TRACE_VERSION,
-  "evaluated_at":int(evaluated_at),"decision_index":int(decision_index),
-  "branch_id":branch_id,"controller_identity":identity,
-  "controller_result":controller_result,"selected":bool(selected),
-  "input_evidence_sha256":evidence_sha}
- control_trace_out.append(row)
-
-
 def wave02_occurrence_key(*, hypothesis_id, split_id, decision_candle_id,
                           evaluation_ordinal, preregistration_sha256, data_manifest_sha256):
  material = {
@@ -261,38 +238,10 @@ def range_signal(rows,t,regime,atr,trace_out=None,control_trace_out=None):
 
 def evaluate_hypothesis_signal(hid, rows, t, regime, atr, trace_out=None, control_trace_out=None):
  """Route one hypothesis through its existing signal function and optional trace sink."""
- stamp=ts(rows[t])+TF
- def adapter_check(check_id,passed,reason,evidence):
-  return trace_predicate(trace_out,check_id=check_id,passed=passed,reason_code=reason,
-   source_function="evaluate_hypothesis_signal",provenance="ADAPTER_EXECUTION_CHECK",
-   evaluated_at=stamp,evidence=evidence,decision_index=t)
- is_range=hid=="RANGE-VOLUME-PROFILE-01"
- is_bull_bear=hid in {"BULL-VOLATILITY-01","BEAR-VOLATILITY-01"}
- adapter_check("HYPOTHESIS_IS_RANGE",is_range,"HYPOTHESIS_NOT_RANGE",{"hypothesis_id":hid})
- adapter_check("HYPOTHESIS_IS_BULL_OR_BEAR",is_bull_bear,
-  "HYPOTHESIS_NOT_BULL_OR_BEAR",{"hypothesis_id":hid})
- adapter_check("REGIME_LABEL_AVAILABLE",regime!="INSUFFICIENT_DATA",
-  "REGIME_LABEL_UNAVAILABLE",{"regime":regime,"decision_index":t})
- trace_adapter_branch(control_trace_out,branch_id="RANGE_HYPOTHESIS",
-  controller_check_id="HYPOTHESIS_IS_RANGE",controller_result="PASS" if is_range else "FAIL",
-  selected=is_range,evaluated_at=stamp,decision_index=t)
- trace_adapter_branch(control_trace_out,branch_id="BULL_OR_BEAR_HYPOTHESIS",
-  controller_check_id="HYPOTHESIS_IS_BULL_OR_BEAR",
-  controller_result="PASS" if is_bull_bear else "FAIL",
-  selected=is_bull_bear,evaluated_at=stamp,decision_index=t)
- if is_range:
-  adapter_check("RANGE_REGIME_MATCH",regime=="RANGE","RANGE_REGIME_NOT_MATCHED",
-   {"hypothesis_id":hid,"regime":regime})
-  adapter_check("RANGE_SIGNAL_WARMUP",t>=58 and atr[t] is not None,
-   "SIGNAL_WARMUP_OR_ATR_UNAVAILABLE",{"index":t,"atr_available":atr[t] is not None})
-  return range_signal(rows,t,regime,atr,trace_out=trace_out,control_trace_out=control_trace_out)
- expected_regime=HYP[hid][0]
- adapter_check("EXPECTED_REGIME_MATCH",regime==expected_regime,"EXPECTED_REGIME_NOT_MATCHED",
-  {"hypothesis_id":hid,"regime":regime,"expected_regime":expected_regime})
- adapter_check("SIGNAL_WARMUP",t>=63 and atr[t] is not None,
-  "SIGNAL_WARMUP_OR_ATR_UNAVAILABLE",{"index":t,"atr_available":atr[t] is not None})
- return compression_signal(rows,t,regime,atr,expected_regime,
-  trace_out=trace_out,control_trace_out=control_trace_out)
+ if hid == "RANGE-VOLUME-PROFILE-01":
+  return range_signal(rows, t, regime, atr, trace_out=trace_out, control_trace_out=control_trace_out)
+ expected_regime = HYP[hid][0]
+ return compression_signal(rows, t, regime, atr, expected_regime, trace_out=trace_out, control_trace_out=control_trace_out)
 
 
 def evaluate_hypothesis_candidate(hid, signal, t, rows, split_end, trace_out=None, control_trace_out=None):
