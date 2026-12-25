@@ -381,3 +381,16 @@ PR #750 remains Draft/Open/Unmerged. Writer, Scorecard and Semantic Admission re
 - Exact-head CI: Gate.io Dashboard Full Repository Regression **2,471 passed, 1 skipped, 113 subtests passed**; Universal Indicator Engine V1 **2,471 passed, 1 skipped, 113 subtests passed**; Native OHLCV Dashboard Single Path **success**; Native OHLCV Browser Render Smoke **success**.
 
 **Still not certified:** full per-occurrence reconciliation of both Range and Wave02 traces through the existing Reconciler and Journal v2 Validator; hostile source-event ordering/applicability cases; complete real adapter-output validation in memory. The above CI does not waive these gates. Writer, Scorecard and Semantic Admission remain OFF.
+
+
+## Wave02 manifest v7 and Reconciler structural admission — 2026-12-25
+
+**Verified code/test HEAD:** `2bd545795a2587583533ca271d2b684294a489e9`
+
+- Wave02 manifest advanced to `SDE-WAVE02-GATE-MANIFEST-v7`.
+- `EXPECTED_REGIME` is now correctly unconditional within the `compression_signal` source function; the adapter's decision whether to dispatch that function is not misrepresented as a source-local branch.
+- LONG/SHORT target geometry is bound to the exact direction selector (`SIGNAL_DIRECTION_IS_LONG` / `SIGNAL_DIRECTION_IS_SHORT`). If the corresponding risk predicate fails, `candidate_for` emits a source-bound `APPLICABILITY_DECIDED` event for the target check, with the exact risk predicate identity/result and evidence digest, before returning. This distinguishes a risk-failed, non-applicable target check from an unexplained missing predicate.
+- The existing Reconciler's `_validate_manifest` now has an exact Wave02 v7 regression test. It validates every Wave02 manifest entry, branch controller and applicability-controller reference against the existing Reconciler contract. **Structural manifest admission passed.**
+- Exact-head CI: Gate.io Dashboard Full Repository Regression **2,472 passed, 1 skipped, 113 subtests passed**; Universal Indicator Engine V1 **2,472 passed, 1 skipped, 113 subtests passed**; Native OHLCV Dashboard Single Path **success**; Native OHLCV Browser Render Smoke **success**.
+
+**Important boundary:** structural admission is not a successful per-occurrence `reconcile_source_events` run. Complete real Range/Wave02 source-event reconciliation and Journal v2 validation remain blocked pending a source-grounded treatment of nested short-circuit applicability and non-selected signal-family paths. Do not claim source-to-Journal PASS from the manifest test. Writer, Scorecard and Semantic Admission remain OFF.
