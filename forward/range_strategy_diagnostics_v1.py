@@ -32,7 +32,7 @@ from .range_strategy_engine_v2 import (
 from .universal_indicator_engine_v1 import OHLCVBar
 
 SCHEMA = "hes_range_strategy_diagnostic_v1"
-VERSION = "hes-range-multi-failure-diagnostics-v1.0.0"
+VERSION = "hes-range-multi-failure-diagnostics-v1.1.0"
 TRACE_SCHEMA = "hes_range_diagnostic_predicate_trace_v1"
 TRACE_VERSION = "RANGE-DIAGNOSTIC-PREDICATE-TRACE-v1"
 
