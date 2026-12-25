@@ -242,7 +242,7 @@ class NewsBrainTests(unittest.TestCase):
         registry_path = Path(__file__).resolve().parents[1] / "config" / "news_sources_v1.json"
         with (
             patch("core.market_intelligence.news_brain.fetch_rss", return_value=[]) as rss_fetch,
-            patch("core.market_intelligence.news_brain.fetch_gate_announcements", return_value=[]),
+            patch("core.market_intelligence.news_brain.fetch_gate_announcements", return_value=[]) as gate_fetch,
         ):
             self.brain.run_from_registry(
                 registry_path, MarketContext("crypto", "BTCUSDT", "range"), now=NOW
