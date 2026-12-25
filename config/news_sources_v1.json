@@ -16,6 +16,7 @@
   "sources": [
     {
       "id": "fed_press_all",
+      "timeout_seconds": 10.0,
       "name": "Federal Reserve Board — All Press Releases",
       "url": "https://www.federalreserve.gov/feeds/press_all.xml",
       "host": "www.federalreserve.gov",
@@ -168,6 +169,7 @@
     },
     {
       "id": "gateio_official_announcements",
+      "timeout_seconds": 10.0,
       "name": "Gate.io Official Announcements",
       "url": "https://api.gateio.ws/api/v4/ann/list_article",
       "host": "api.gateio.ws",
@@ -194,6 +196,7 @@
     },
     {
       "id": "bis_media_releases",
+      "timeout_seconds": 10.0,
       "name": "Bank for International Settlements — Media Releases",
       "url": "https://www.bis.org/doclist/all_pressrels.rss",
       "host": "www.bis.org",
@@ -217,6 +220,7 @@
     },
     {
       "id": "boj_whats_new",
+      "timeout_seconds": 10.0,
       "name": "Bank of Japan — English What's New RSS",
       "url": "https://www.boj.or.jp/en/rss/whatsnew.xml",
       "host": "www.boj.or.jp",
@@ -264,6 +268,7 @@
     },
     {
       "id": "investin_news_newsdesk",
+      "timeout_seconds": 10.0,
       "name": "InvestIn.News NewsDesk (AI summaries, publisher attributed)",
       "url": "https://investin.news/newsdesk/feed.xml",
       "host": "investin.news",
@@ -284,6 +289,7 @@
     },
     {
       "id": "decrypt_news",
+      "timeout_seconds": 10.0,
       "name": "Decrypt — Crypto News RSS",
       "url": "https://decrypt.co/feed",
       "host": "decrypt.co",
