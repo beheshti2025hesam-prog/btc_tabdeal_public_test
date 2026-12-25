@@ -240,3 +240,38 @@ This closes the per-occurrence source-order/envelope threading for the existing 
 Next: instrument the actual Wave02 adapter hypothesis/regime/warmup branch points; finish remaining source-grounded signal/candidate branch controllers; then validate both manifests and run real in-memory adapter → existing Reconciler → Journal v2 Validator. No replay or dataset read was performed in this slice.
 
 PR #750 remains Draft/Open/Unmerged. Writer, Scorecard and Semantic Admission remain OFF. No merge, deployment, runtime/worker activation, production Journal append, 2025 access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk remain untouched.
+
+
+
+## Wave02 adapter hypothesis/regime branch witnesses — exact-head CI passed — 2026-12-25
+
+**Verified code/test HEAD:** `36320f1b033a031ee38ae464a1d22b5d1cade366` on PR #750.
+
+### Implemented
+
+- Correctly bound the adapter-level evidence to the actual adapter source function `sde_wave02_adapter` in `research/sde_blackbox_replay_adapter_v1.py`; no duplicate adapter or dispatcher was added.
+- Added always-evaluated adapter predicates `HYPOTHESIS_IS_RANGE`, `HYPOTHESIS_IS_BULL_OR_BEAR` and `REGIME_LABEL_AVAILABLE` in manifest flow order.
+- The actual adapter now emits both `BRANCH_DECIDED` events for `RANGE_HYPOTHESIS` and `BULL_OR_BEAR_HYPOTHESIS`, including for unselected paths. Each event carries ordered ALL-controller witnesses: the matching hypothesis-family predicate plus regime-label availability. The selected value is derived from those exact PASS/FAIL results.
+- Range regime-match/warmup and Bull/Bear expected-regime/warmup entries now use matching ALL-controller mappings in the existing manifest. The existing source-order sink assigns the branch events their real source ordinals.
+- Range/Wave02 manifest version advanced to `SDE-WAVE02-GATE-MANIFEST-v3`. The source function and controller identities now match the actual adapter path.
+- Added adapter-level assertions for branch IDs, controller witness identity/order and selected consistency; manifest tests verify the exact ALL-controller mappings. No signal calculation, gate result, reason code or candidate decision was changed.
+
+### Exact-head CI
+
+All four workflows passed on the exact code/test HEAD above:
+- Gate.io Dashboard Full Repository Regression #3698 — run `51763937137`: **2,465 passed, 1 skipped, 113 subtests passed**.
+- Universal Indicator Engine V1 #666 — run `51763937090`: success.
+- Native OHLCV Dashboard Single Path #3951 — run `51763937092`: success.
+- Native OHLCV Browser Render Smoke #4083 — run `51763937026`: success.
+
+### Remaining work — still not reconciler-certified
+
+This closes the adapter hypothesis-family/regime-availability branch slice only. Remaining:
+- Signal-level compression and Range loop/short-circuit branches still need exact source-emitted branch/applicability controllers.
+- Candidate geometry and adapter post-candidate/overlap/risk branches still need source-grounded controller witnesses.
+- Complete Range and Wave02 manifests must pass the existing Reconciler's manifest validator.
+- Real trace-enabled adapter output must pass the existing Reconciler → Journal v2 Validator in memory, including hostile evidence and trace-on/off parity.
+
+Next: finish the signal-level compression/Range branch matrix, then candidate geometry/adapter gates; after that validate complete manifests and run real in-memory adapter → existing Reconciler → Journal v2 Validator. No replay or dataset read was performed in this slice.
+
+PR #750 remains Draft/Open/Unmerged. Writer, Scorecard and Semantic Admission remain OFF. No merge, deployment, runtime/worker activation, production Journal append, 2025 access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk remain untouched.
