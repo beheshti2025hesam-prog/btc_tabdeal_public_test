@@ -215,7 +215,7 @@ def test_adapter_regime_veto_applicability_reconciles_into_journal_v2():
         price = close
     adapter = build_sde_wave02_adapter(authorized_context_rows=rows, trace_enabled=True)
     split = ChronologicalSplit(
-        "dev", rows[63]["open_time"], rows[-1]["open_time"] + TF, "DEVELOPMENT", 0,
+        "dev", rows[70]["open_time"], rows[-1]["open_time"] + TF, "DEVELOPMENT", 0,
     )
     hypothesis = {
         "adapter_id": "sde_wave02_v2",
@@ -287,18 +287,18 @@ def test_wave02_full_manifest_reconciles_one_real_adapter_occurrence_and_journal
     previous_close = 100.0
     for i in range(100):
         opening = previous_close
-        close = 100.0 + i * 0.15 if i < 63 else 109.8 + (i - 63) * 0.15
-        high = max(opening, close) + (0.01 if 55 <= i <= 62 else 0.1)
-        low = min(opening, close) - (0.01 if 55 <= i <= 62 else 0.1)
+        close = 100.0 + i * 0.15 if i < 70 else 110.5 + (i - 70) * 0.15
+        high = max(opening, close) + (0.01 if 62 <= i <= 69 else 0.1)
+        low = min(opening, close) - (0.01 if 62 <= i <= 69 else 0.1)
         rows.append({
             "open_time": 1_609_459_200 + i * TF, "closed": True,
             "open": opening, "high": high, "low": low, "close": close,
-            "quote_volume": 200.0 if i == 63 else 100.0, "volume": 10.0,
+            "quote_volume": 200.0 if i == 70 else 100.0, "volume": 10.0,
         })
         previous_close = close
     adapter = build_sde_wave02_adapter(authorized_context_rows=rows, trace_enabled=True)
     split = ChronologicalSplit(
-        "dev", rows[63]["open_time"], rows[-1]["open_time"] + TF, "DEVELOPMENT", 0,
+        "dev", rows[70]["open_time"], rows[-1]["open_time"] + TF, "DEVELOPMENT", 0,
     )
     hypothesis = {
         "adapter_id": "sde_wave02_v2",
@@ -316,7 +316,7 @@ def test_wave02_full_manifest_reconciles_one_real_adapter_occurrence_and_journal
             },
         },
     }
-    events = adapter(rows[63:64], hypothesis, split)
+    events = adapter(rows[70:71], hypothesis, split)
     event = next(
         (row for row in events if row.get("predicate_trace")
          and any(item.get("check_id") == "CANDIDATE_CONSTRUCTION_ATTEMPTED"
