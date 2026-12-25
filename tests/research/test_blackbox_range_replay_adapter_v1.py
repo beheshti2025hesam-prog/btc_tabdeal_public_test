@@ -608,58 +608,86 @@ def test_range_real_candidate_full_manifest_reconciles_to_journal_v2(monkeypatch
     assert journal["valid"] is True
     assert journal["scope"] == "STRUCTURAL_JOURNAL_V2_ONLY"
 
-    # Inject a real Diagnostic early return at its source boundary. The adapter
-    # must preserve the failed controller and prove every skipped manifest gate.
+    # Inject each real Diagnostic early return at its source boundary. The
+    # adapter must preserve the failed controller and prove every skipped gate.
     import research.blackbox_range_replay_adapter_v1 as range_adapter_module
+    from dataclasses import replace
     original_diagnostic = range_adapter_module.diagnose_range_candidate
+    early_cases = (
+        ("candidate_type", "DIAG_CANDIDATE_TYPE_VALID"),
+        ("features", "DIAG_FEATURES_AND_WINDOW_AVAILABLE"),
+        ("closed_window", "DIAG_CLOSED_15M_WINDOW_VALID"),
+        ("atr", "DIAG_ATR_VALID"),
+        ("snapshot", "DIAG_FEATURE_SNAPSHOT_MATCHES_WINDOW"),
+    )
+    for failure, failed_controller in early_cases:
+        def diagnostic_early_failure(candidate, bars, *, _failure=failure, **kwargs):
+            if _failure == "candidate_type":
+                candidate = object()
+            elif _failure == "features":
+                candidate = replace(candidate, feature_snapshot={})
+            elif _failure == "closed_window":
+                bars = list(bars)
+                current = bars[-1]
+                bars[-1] = OHLCVBar(
+                    current.timestamp, current.open, current.high, current.low,
+                    current.close, current.volume, current.quote_volume, False,
+                )
+            elif _failure == "atr":
+                features = dict(candidate.feature_snapshot)
+                features["atr_14"] = 0.0
+                candidate = replace(candidate, feature_snapshot=features)
+            elif _failure == "snapshot":
+                features = dict(candidate.feature_snapshot)
+                features["range_lower"] += 0.25
+                candidate = replace(candidate, feature_snapshot=features)
+            return original_diagnostic(candidate, bars, **kwargs)
 
-    def diagnostic_candidate_type_failure(candidate, bars, **kwargs):
-        return original_diagnostic(object(), bars, **kwargs)
-
-    monkeypatch.setattr(
-        range_adapter_module, "diagnose_range_candidate",
-        diagnostic_candidate_type_failure,
-    )
-    early_events = callback([selected], hypothesis, split)
-    early_occurrence = next(
-        (row for row in early_events if row.get("event_type") == "DATA_EXCLUDED"
-         and row.get("source_events")), None,
-    )
-    assert early_occurrence is not None
-    early_source_events = early_occurrence["source_events"]
-    assert any(row["event_type"] == "PREDICATE_EVALUATED"
-               and row.get("check_id") == "DIAG_CANDIDATE_TYPE_VALID"
-               and row.get("result") == "FAIL" for row in early_source_events)
-    assert any(row["event_type"] == "APPLICABILITY_DECIDED"
-               and row.get("check_id") == "DIAG_FEATURES_AND_WINDOW_AVAILABLE"
-               for row in early_source_events)
-    early_envelope = {
-        "reconciliation_contract": CONTRACT_ID,
-        "adapter_id": RANGE_V2_GATE_MANIFEST["adapter_id"],
-        "adapter_version": RANGE_V2_GATE_MANIFEST["adapter_version"],
-        "manifest_version": RANGE_V2_GATE_MANIFEST["manifest_version"],
-        "manifest_sha256": gate_manifest_digest(RANGE_V2_GATE_MANIFEST),
-        "occurrence_key": early_occurrence["candidate_occurrence_key"],
-        "decision_candle_id": early_occurrence["decision_candle_id"],
-        "evaluation_ordinal": early_occurrence["evaluation_ordinal"],
-        "source_event_time_s": early_source_events[0]["source_event_time_s"],
-    }
-    early_reconciled = reconcile_source_events(
-        early_source_events, manifest=RANGE_V2_GATE_MANIFEST, envelope=early_envelope,
-    )
-    assert early_reconciled["valid"] is True
-    early_rows = {row["check_id"]: row for row in early_reconciled["journal_gate_rows"]}
-    assert early_rows["DIAG_FEATURES_AND_WINDOW_AVAILABLE"]["status"] == "NOT_APPLICABLE"
-    assert early_rows["DIAG_ENGINE_FIRST_FAILURE_PARITY"]["status"] == "NOT_APPLICABLE"
-    assert early_rows["DISCOVERED_MOTIF_MATCH"]["status"] == "NOT_APPLICABLE"
-    assert early_rows["ENGINE_RESEARCH_CANDIDATE"]["status"] == "NOT_APPLICABLE"
-    early_journal = validate_reconciled_gate_rows_with_journal_v2(
-        early_occurrence, RANGE_V2_GATE_MANIFEST,
-        early_reconciled["journal_gate_rows"], early_source_events, run_id=run_id,
-    )
-    assert early_journal["valid"] is True
-    assert early_journal["scope"] == "STRUCTURAL_JOURNAL_V2_ONLY"
-
+        monkeypatch.setattr(
+            range_adapter_module, "diagnose_range_candidate", diagnostic_early_failure,
+        )
+        early_events = callback([selected], hypothesis, split)
+        early_occurrence = next(
+            (row for row in early_events if row.get("event_type") == "DATA_EXCLUDED"
+             and row.get("source_events")), None,
+        )
+        assert early_occurrence is not None, failure
+        early_source_events = early_occurrence["source_events"]
+        assert any(row["event_type"] == "PREDICATE_EVALUATED"
+                   and row.get("check_id") == failed_controller
+                   and row.get("result") == "FAIL" for row in early_source_events)
+        assert any(row["event_type"] == "APPLICABILITY_DECIDED"
+                   and row.get("controller_identity", {}).get("check_id") == failed_controller
+                   for row in early_source_events)
+        early_envelope = {
+            "reconciliation_contract": CONTRACT_ID,
+            "adapter_id": RANGE_V2_GATE_MANIFEST["adapter_id"],
+            "adapter_version": RANGE_V2_GATE_MANIFEST["adapter_version"],
+            "manifest_version": RANGE_V2_GATE_MANIFEST["manifest_version"],
+            "manifest_sha256": gate_manifest_digest(RANGE_V2_GATE_MANIFEST),
+            "occurrence_key": early_occurrence["candidate_occurrence_key"],
+            "decision_candle_id": early_occurrence["decision_candle_id"],
+            "evaluation_ordinal": early_occurrence["evaluation_ordinal"],
+            "source_event_time_s": early_source_events[0]["source_event_time_s"],
+        }
+        early_reconciled = reconcile_source_events(
+            early_source_events, manifest=RANGE_V2_GATE_MANIFEST,
+            envelope=early_envelope,
+        )
+        assert early_reconciled["valid"] is True, failure
+        early_rows = {
+            row["check_id"]: row for row in early_reconciled["journal_gate_rows"]
+        }
+        assert early_rows["DIAG_ENGINE_FIRST_FAILURE_PARITY"]["status"] == "NOT_APPLICABLE"
+        assert early_rows["DISCOVERED_MOTIF_MATCH"]["status"] == "NOT_APPLICABLE"
+        assert early_rows["ENGINE_RESEARCH_CANDIDATE"]["status"] == "NOT_APPLICABLE"
+        early_journal = validate_reconciled_gate_rows_with_journal_v2(
+            early_occurrence, RANGE_V2_GATE_MANIFEST,
+            early_reconciled["journal_gate_rows"], early_source_events,
+            run_id=run_id,
+        )
+        assert early_journal["valid"] is True, failure
+        assert early_journal["scope"] == "STRUCTURAL_JOURNAL_V2_ONLY"
     # Removing a real unconditional source event must fail closed at Reconciler.
     hostile = [row for row in source_events if not (
         row["event_type"] == "PREDICATE_EVALUATED" and row.get("check_id") == "INPUT_SCOPE"
