@@ -7,6 +7,7 @@ import pytest
 from research.sde_replay_gate_reconciler_v1 import (
     CONTRACT_ID,
     ReplayGateReconciliationError,
+    _validate_manifest,
     reconcile_source_events,
 )
 
@@ -301,3 +302,14 @@ def test_multi_controller_predicates_must_follow_frozen_controller_order():
     ]
     with pytest.raises(ReplayGateReconciliationError, match="BRANCH_CONTROLLER_ORDER_INVALID"):
         reconcile_source_events(events, manifest=manifest, envelope=_envelope(manifest))
+
+
+def test_range_manifest_is_admissible_to_existing_reconciler():
+    from research.sde_replay_gate_manifests_v1 import RANGE_V2_GATE_MANIFEST
+
+    indexed = _validate_manifest(RANGE_V2_GATE_MANIFEST)
+    assert len(indexed) == len(RANGE_V2_GATE_MANIFEST["entries"])
+    assert all(
+        entry["branch_id"] == "ALWAYS" or entry.get("branch_controller")
+        for entry in RANGE_V2_GATE_MANIFEST["entries"]
+    )
