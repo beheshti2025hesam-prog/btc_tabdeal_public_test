@@ -309,3 +309,32 @@ On the last CI-verified head `7e1586e9f13f429ffe3dedc6e1c3a14ae39de558`, all fou
 Next order: finish source-grounded Applicability across early exits; complete candidate and adapter gates; complete Range engine/diagnostic/adapter branches; validate both manifests with the existing Reconciler; then run real Range and Wave02 adapter outputs through Reconciler → Journal v2 Validator with hostile evidence and trace-on/off parity.
 
 PR #750 remains Draft/Open/Unmerged. Writer, Scorecard and Semantic Admission remain OFF. No merge, deployment, runtime/worker activation, production Journal append, 2025 access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk remain untouched.
+
+
+
+## Range diagnostic direction + adapter diagnostic-completion witnesses — exact-head CI passed — 2026-12-25
+
+**Code/test HEAD:** `381344e087b882980cc4d7f7cd791ecb185949b2`.
+
+### Completed in this slice
+
+- `diagnose_range_candidate` now emits explicit `DIAG_LONG_SETUP_SELECTED` and `DIAG_SHORT_SETUP_SELECTED` predicates, then source-bound `BRANCH_DECIDED` witnesses for both directional paths. Each witness carries its controller identity/result and SHA-256 evidence digest.
+- The diagnostic geometry manifest entries now bind to those exact local controller predicates; skipped long/short geometry is represented by a false branch witness, not a fabricated geometry predicate.
+- The Range replay adapter now emits `DIAGNOSTIC_COMPLETE` branch evidence controlled by its actual `RANGE_DIAGNOSTIC_COMPLETE` predicate. `RANGE_REGIME_CLASSIFICATION` is bound to this branch, including the diagnostic-incomplete path.
+- Added exact source-order, trace-on/off parity and branch-selection tests, plus a test proving the complete Range manifest is structurally admissible to the **existing** Reconciler `_validate_manifest`. No new Reconciler, writer, or ordering mechanism was added.
+
+### Exact-head verification
+
+All four required workflows passed on the exact code/test HEAD above:
+- Gate.io Dashboard Full Repository Regression #3719 — **2,469 passed, 1 skipped, 113 subtests passed**.
+- Universal Indicator Engine V1 #687 — success.
+- Native OHLCV Dashboard Single Path #3972 — success.
+- Native OHLCV Browser Render Smoke #4104 — success.
+
+### Remaining boundary
+
+This closes the identified Range diagnostic geometry and diagnostic-completion branch-controller gaps and proves **Range manifest structural admission only**. It does not certify complete per-occurrence source-event reconciliation: early short-circuit paths across Range engine/adapter still need complete source-emitted absence/applicability evidence. Wave02 still has outstanding conditional candidate/adapter controllers and branch witnesses. The complete Wave02 manifest has not yet passed existing Reconciler validation. No real Range or Wave02 adapter output has yet passed existing Reconciler → Journal v2 Validator in memory.
+
+Next order: finish source-grounded early-exit applicability and remaining Wave02 candidate/adapter branch evidence; validate the full Wave02 manifest; then run genuine Range and Wave02 adapter outputs through existing Reconciler → Journal v2 Validator with hostile evidence and trace-on/off parity.
+
+PR #750 remains Draft/Open/Unmerged. Writer, Scorecard and Semantic Admission remain OFF. No merge, deployment, runtime/worker activation, production Journal append, 2025 access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk remain untouched.
