@@ -298,7 +298,7 @@ def test_wave02_full_manifest_reconciles_one_real_adapter_occurrence_and_journal
         previous_close = close
     adapter = build_sde_wave02_adapter(authorized_context_rows=rows, trace_enabled=True)
     split = ChronologicalSplit(
-        "dev", rows[70]["open_time"], rows[-1]["open_time"] + TF, "DEVELOPMENT", 0,
+        "dev", rows[0]["open_time"], rows[-1]["open_time"] + TF, "DEVELOPMENT", 0,
     )
     hypothesis = {
         "adapter_id": "sde_wave02_v2",
