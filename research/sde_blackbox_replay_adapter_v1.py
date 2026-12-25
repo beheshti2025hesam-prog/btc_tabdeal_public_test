@@ -26,6 +26,58 @@ SEALED_2025_START = 1_735_689_600
 ADAPTER_VERSION = "sde_wave02_v2"
 
 
+def _adapter_controller_identity(check_id: str) -> dict[str, str]:
+    return {
+        "provenance_namespace": "ADAPTER_EXECUTION_CHECK",
+        "source_function": "sde_wave02_adapter",
+        "check_id": check_id,
+        "check_version": "v1",
+    }
+
+
+def _trace_adapter_branch(control_trace, *, branch_id: str,
+                          controller_witnesses: list[dict[str, Any]],
+                          selected: bool, evaluated_at: int,
+                          decision_index: int) -> None:
+    if control_trace is None:
+        return
+    if not isinstance(control_trace, list):
+        raise TypeError("SDE_CONTROL_TRACE_SINK_MUST_BE_LIST")
+    witnesses = [
+        {"identity": dict(row["identity"]), "result": row["result"]}
+        for row in controller_witnesses
+    ]
+    evidence = {
+        "branch_id": branch_id,
+        "controller_witnesses": witnesses,
+        "selected": bool(selected),
+        "decision_index": int(decision_index),
+    }
+    evidence_sha = hashlib.sha256(json.dumps(
+        evidence, sort_keys=True, separators=(",", ":"), allow_nan=False,
+    ).encode("utf-8")).hexdigest()
+    control_trace.append({
+        "schema": "hes_sde_wave02_control_flow_v1",
+        "event_type": "BRANCH_DECIDED",
+        "event_ordinal": len(control_trace),
+        "event_id": hashlib.sha256(json.dumps({
+            "source_version": "SDE-WAVE02-v2",
+            "evaluated_at": int(evaluated_at),
+            **evidence,
+        }, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()[:24],
+        "provenance_namespace": "ADAPTER_EXECUTION_CHECK",
+        "source_function": "sde_wave02_adapter",
+        "source_version": "SDE-WAVE02-v2",
+        "trace_contract_version": sde.TRACE_VERSION,
+        "evaluated_at": int(evaluated_at),
+        "decision_index": int(decision_index),
+        "branch_id": branch_id,
+        "controller_witnesses": witnesses,
+        "selected": bool(selected),
+        "input_evidence_sha256": evidence_sha,
+    })
+
+
 def build_sde_wave02_adapter(
     *, authorized_context_rows: Sequence[Mapping[str, Any]],
     cost_scenarios_bps: Sequence[float] = (20.0, 30.0, 32.0, 40.0, 50.0),
@@ -165,6 +217,9 @@ def build_sde_wave02_adapter(
                     "evaluation_selection_manifest_sha256": selection_sha,
                 }
             regime = labels[t].label
+            is_range_hypothesis = hid == "RANGE-VOLUME-PROFILE-01"
+            is_bull_bear_hypothesis = hid in {"BULL-VOLATILITY-01", "BEAR-VOLATILITY-01"}
+            regime_label_available = regime != "INSUFFICIENT_DATA"
             prior_predicate_trace = regime_trace_by_index.get(t, [])
             prior_control_trace = regime_control_trace_by_index.get(t, [])
             prior_ordinals = [row.get("source_event_ordinal") for row in (*prior_predicate_trace, *prior_control_trace)]
@@ -178,6 +233,42 @@ def build_sde_wave02_adapter(
                 context[max(0, t - 63):t + 1], sort_keys=True,
                 separators=(",", ":"), allow_nan=False,
             ).encode("utf-8")).hexdigest()
+            sde.trace_predicate(predicate_trace, check_id="HYPOTHESIS_IS_RANGE",
+                passed=is_range_hypothesis, reason_code="HYPOTHESIS_NOT_RANGE",
+                source_function="sde_wave02_adapter", evaluated_at=signal_time,
+                evidence={"hypothesis_id":hid}, provenance="ADAPTER_EXECUTION_CHECK",
+                decision_index=t)
+            sde.trace_predicate(predicate_trace, check_id="HYPOTHESIS_IS_BULL_OR_BEAR",
+                passed=is_bull_bear_hypothesis, reason_code="HYPOTHESIS_NOT_BULL_OR_BEAR",
+                source_function="sde_wave02_adapter", evaluated_at=signal_time,
+                evidence={"hypothesis_id":hid}, provenance="ADAPTER_EXECUTION_CHECK",
+                decision_index=t)
+            sde.trace_predicate(predicate_trace, check_id="REGIME_LABEL_AVAILABLE",
+                passed=regime_label_available,
+                reason_code="REGIME_WARMUP_INSUFFICIENT_55_BARS",
+                source_function="sde_wave02_adapter", evaluated_at=signal_time,
+                evidence={"regime":regime,"decision_index":t},
+                provenance="ADAPTER_EXECUTION_CHECK", decision_index=t)
+            range_witnesses = [
+                {"identity":_adapter_controller_identity("HYPOTHESIS_IS_RANGE"),
+                 "result":"PASS" if is_range_hypothesis else "FAIL"},
+                {"identity":_adapter_controller_identity("REGIME_LABEL_AVAILABLE"),
+                 "result":"PASS" if regime_label_available else "FAIL"},
+            ]
+            bull_bear_witnesses = [
+                {"identity":_adapter_controller_identity("HYPOTHESIS_IS_BULL_OR_BEAR"),
+                 "result":"PASS" if is_bull_bear_hypothesis else "FAIL"},
+                {"identity":_adapter_controller_identity("REGIME_LABEL_AVAILABLE"),
+                 "result":"PASS" if regime_label_available else "FAIL"},
+            ]
+            _trace_adapter_branch(control_flow_trace, branch_id="RANGE_HYPOTHESIS",
+                controller_witnesses=range_witnesses,
+                selected=is_range_hypothesis and regime_label_available,
+                evaluated_at=signal_time, decision_index=t)
+            _trace_adapter_branch(control_flow_trace, branch_id="BULL_OR_BEAR_HYPOTHESIS",
+                controller_witnesses=bull_bear_witnesses,
+                selected=is_bull_bear_hypothesis and regime_label_available,
+                evaluated_at=signal_time, decision_index=t)
             def source_event_payload():
                 if not trace_enabled or not occurrence:
                     return {}
@@ -188,10 +279,6 @@ def build_sde_wave02_adapter(
                     evaluation_ordinal=occurrence["evaluation_ordinal"],
                 )}
             if regime == "INSUFFICIENT_DATA":
-                sde.trace_predicate(predicate_trace,check_id="REGIME_LABEL_AVAILABLE",passed=False,
-                    reason_code="REGIME_WARMUP_INSUFFICIENT_55_BARS",source_function="sde_wave02_adapter",
-                    evaluated_at=signal_time,evidence={"regime":regime,"decision_index":t},
-                    provenance="ADAPTER_EXECUTION_CHECK",decision_index=t)
                 signal, reason = None, "REGIME_WARMUP_INSUFFICIENT_55_BARS"
             elif hid == "RANGE-VOLUME-PROFILE-01":
                 if not sde.trace_predicate(predicate_trace,check_id="RANGE_REGIME_MATCH",passed=regime=="RANGE",
