@@ -195,3 +195,45 @@ def test_applicability_normalization_rejects_incomplete_or_positive_witness(chan
         normalize_source_trace_events(
             sink, [], occurrence_key="occ", decision_candle_id="c", evaluation_ordinal=0,
         )
+
+
+def test_normalizer_preserves_ordered_multi_controller_branch_witnesses_and_rejects_bad_rows():
+    order = SourceEventOrder()
+    controls = SourceEventOrderList(order=order)
+    identities = [
+        {"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"label",
+         "check_id":"BULL","check_version":"v1"},
+        {"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"label",
+         "check_id":"BEAR","check_version":"v1"},
+    ]
+    controls.append({
+        "event_type":"BRANCH_DECIDED","provenance_namespace":"STRATEGY_LOCAL_CHECK",
+        "source_function":"label","check_id":"BULL","check_version":"v1",
+        "source_version":"v1","trace_contract_version":"trace-v1","evaluated_at":100,
+        "branch_id":"BULL_AND_BEAR_FAILED","selected":True,
+        "controller_witnesses":[
+            {"identity":identities[0],"result":"FAIL"},
+            {"identity":identities[1],"result":"FAIL"},
+        ],
+        "input_evidence_sha256":_sha("combined-branch"),
+    })
+    events=normalize_source_trace_events(
+        [],controls,occurrence_key="occ",decision_candle_id="c",evaluation_ordinal=0,
+    )
+    assert events[0]["controller_witnesses"] == [
+        {"identity":identities[0],"result":"FAIL"},
+        {"identity":identities[1],"result":"FAIL"},
+    ]
+    assert "controller_identity" not in events[0]
+    assert "controller_result" not in events[0]
+
+    bad = SourceEventOrderList(order=SourceEventOrder())
+    row = dict(controls[0])
+    row.pop("source_event_ordinal",None)
+    row.pop("source_event_time_s",None)
+    row["controller_witnesses"] = [{"identity":identities[0],"result":"MAYBE"}]
+    bad.append(row)
+    with pytest.raises(ValueError,match="SOURCE_EVENT_BRANCH_WITNESS_INVALID"):
+        normalize_source_trace_events(
+            [],bad,occurrence_key="occ",decision_candle_id="c",evaluation_ordinal=0,
+        )
