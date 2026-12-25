@@ -280,7 +280,8 @@ def test_compression_loop_emits_exact_source_iteration_boundaries_without_behavi
     rows[t]["quote_volume"] = 200.0
     atr = [1.0] * len(rows)
     plain = compression_signal(rows, t, "BULL", atr, "BULL")
-    predicates, control = [], []
+    order = SourceEventOrder()
+    predicates, control = SourceEventOrderList(order=order), SourceEventOrderList(order=order)
     traced = compression_signal(
         rows, t, "BULL", atr, "BULL", trace_out=predicates, control_trace_out=control
     )
@@ -300,13 +301,15 @@ def test_compression_loop_emits_exact_source_iteration_boundaries_without_behavi
     assert branches["BULL_HYPOTHESIS"]["selected"] is True
     assert branches["BEAR_HYPOTHESIS"]["selected"] is False
     assert all(row["input_evidence_sha256"] for row in control)
+    _assert_source_function_reconciles("compression_signal", predicates, control, "compression")
 
 
 def test_range_cross_scan_emits_exact_executed_indexes_without_behavior_change():
     rows = _rows(100)
     atr = [1.0] * len(rows)
     plain = range_signal(rows, 80, "RANGE", atr)
-    predicates, control = [], []
+    order = SourceEventOrder()
+    predicates, control = SourceEventOrderList(order=order), SourceEventOrderList(order=order)
     traced = range_signal(
         rows, 80, "RANGE", atr, trace_out=predicates, control_trace_out=control
     )
@@ -329,6 +332,45 @@ def test_range_cross_scan_emits_exact_executed_indexes_without_behavior_change()
     assert branches["VALUE_AREA_CROSS_SCAN"]["selected"] is True
     assert branches["SHORT_CROSS_SCAN_COMPLETE"]["selected"] is True
     assert branches["LONG_REENTRY_PATH_SELECTED"]["selected"] in {True, False}
+    _assert_source_function_reconciles("range_signal", predicates, control, "range")
+
+
+def _assert_source_function_reconciles(source_function, predicates, control, suffix):
+    entries = [
+        copy.deepcopy(row) for row in WAVE02_V2_GATE_MANIFEST["entries"]
+        if row["source_function"] == source_function
+    ]
+    assert entries
+    for ordinal, entry in enumerate(entries):
+        entry["ordinal"] = ordinal
+    manifest = {
+        "schema": WAVE02_V2_GATE_MANIFEST["schema"],
+        "adapter_id": WAVE02_V2_GATE_MANIFEST["adapter_id"],
+        "adapter_version": WAVE02_V2_GATE_MANIFEST["adapter_version"],
+        "manifest_version": WAVE02_V2_GATE_MANIFEST["manifest_version"] + "::SOURCE::" + suffix,
+        "entries": entries,
+    }
+    occurrence = suffix + "-source-occurrence"
+    candle_id = "1609459200"
+    events = normalize_source_trace_events(
+        predicates, control, occurrence_key=occurrence,
+        decision_candle_id=candle_id, evaluation_ordinal=0,
+    )
+    envelope = {
+        "reconciliation_contract": CONTRACT_ID,
+        "adapter_id": manifest["adapter_id"],
+        "adapter_version": manifest["adapter_version"],
+        "manifest_version": manifest["manifest_version"],
+        "manifest_sha256": gate_manifest_digest(manifest),
+        "occurrence_key": occurrence,
+        "decision_candle_id": candle_id,
+        "evaluation_ordinal": 0,
+        "source_event_time_s": events[0]["source_event_time_s"],
+    }
+    result = reconcile_source_events(events, manifest=manifest, envelope=envelope)
+    assert result["valid"] is True
+    assert result["source_event_count"] == len(events)
+    assert result["journal_gate_rows"]
 
 
 def test_control_flow_trace_is_absent_when_opt_in_sink_is_not_supplied():
