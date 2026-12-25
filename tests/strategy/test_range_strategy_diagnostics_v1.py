@@ -293,3 +293,26 @@ def test_touch_separation_is_marked_not_applicable_below_source_threshold(monkey
     }
     assert all(row["applicable"] is False for row in applicability.values())
     assert all(row["controller_result"] == "FAIL" for row in applicability.values())
+
+
+def test_directional_diagnostic_geometry_emits_source_branch_witnesses():
+    bars, candidate, _ = _fixture()
+    order = SourceEventOrder()
+    predicates = SourceEventOrderList(order=order)
+    controls = SourceEventOrderList(order=order)
+    plain = diagnose_range_candidate(candidate, bars)
+    traced = diagnose_range_candidate(
+        candidate, bars, trace_out=predicates, control_trace_out=controls
+    )
+    assert traced == plain
+    normalized = normalize_source_trace_events(
+        predicates, controls, occurrence_key="range-geometry-occurrence",
+        decision_candle_id="range-geometry-candle", evaluation_ordinal=0,
+    )
+    branch_events = [row for row in normalized if row["event_type"] == "BRANCH_DECIDED"]
+    by_branch = {row["branch_id"]: row for row in branch_events}
+    assert by_branch["LONG_SETUP_SELECTED"]["selected"] is True
+    assert by_branch["SHORT_SETUP_SELECTED"]["selected"] is False
+    assert by_branch["LONG_SETUP_SELECTED"]["controller_identity"]["check_id"] == "DIAG_LONG_SETUP_SELECTED"
+    assert by_branch["SHORT_SETUP_SELECTED"]["controller_identity"]["check_id"] == "DIAG_SHORT_SETUP_SELECTED"
+    assert [row["source_event_ordinal"] for row in normalized] == list(range(len(normalized)))
