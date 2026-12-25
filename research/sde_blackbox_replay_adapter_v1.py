@@ -412,6 +412,14 @@ def build_sde_wave02_adapter(
                 })
                 continue
 
+            sde.trace_predicate(
+                predicate_trace, check_id="ADAPTER_OUTCOME_EVALUATION_STARTED", passed=True,
+                reason_code="OUTCOME_EVALUATION_NOT_REACHED", source_function="sde_wave02_adapter",
+                evaluated_at=signal_time,
+                evidence={"decision_index":t,"entry_index":entry_index,"horizon_bars":horizon,
+                          "split_end_index":split_end_index},
+                provenance="ADAPTER_EXECUTION_CHECK", decision_index=t,
+            )
             future = context[entry_index:min(split_end_index, entry_index + horizon)]
             resolved = None
             for offset, bar in enumerate(future):
