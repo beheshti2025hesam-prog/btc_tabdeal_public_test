@@ -317,6 +317,46 @@ def build_blackbox_range_v2_adapter(
                     "controller_result": controller_result,
                 })
 
+            def trace_applicability(target_check_id: str, controller_check_id: str,
+                                    controller_result: str, evidence: Mapping[str, Any]) -> None:
+                if control_flow_trace is None:
+                    return
+                controller_identity = {
+                    "provenance_namespace": "ADAPTER_EXECUTION_CHECK",
+                    "source_function": "build_blackbox_range_v2_adapter",
+                    "check_id": controller_check_id,
+                    "check_version": "v1",
+                }
+                evidence_row = {
+                    "check_id": target_check_id, "controller_identity": controller_identity,
+                    "controller_result": controller_result, "applicable": False,
+                    **dict(evidence),
+                }
+                control_flow_trace.append({
+                    "schema": "hes_range_adapter_control_flow_v1",
+                    "event_type": "APPLICABILITY_DECIDED",
+                    "event_ordinal": len(control_flow_trace),
+                    "event_id": hashlib.sha256(json.dumps(
+                        {"evaluated_at": observed_epoch, **evidence_row},
+                        sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+                        allow_nan=False, default=str,
+                    ).encode("utf-8")).hexdigest()[:24],
+                    "provenance_namespace": "ADAPTER_EXECUTION_CHECK",
+                    "source_function": "build_blackbox_range_v2_adapter",
+                    "source_version": ADAPTER_VERSION,
+                    "trace_contract_version": "RANGE-ADAPTER-PREDICATE-TRACE-v1",
+                    "evaluated_at": observed_epoch,
+                    "check_id": target_check_id,
+                    "check_version": "v1",
+                    "input_evidence_sha256": hashlib.sha256(json.dumps(
+                        evidence_row, sort_keys=True, separators=(",", ":"),
+                        ensure_ascii=False, allow_nan=False, default=str,
+                    ).encode("utf-8")).hexdigest(),
+                    "applicable": False,
+                    "controller_identity": controller_identity,
+                    "controller_result": controller_result,
+                })
+
             def source_event_payload():
                 if not trace_enabled or not occurrence:
                     return {}
@@ -469,6 +509,15 @@ def build_blackbox_range_v2_adapter(
             if not trace_check("ENGINE_RESEARCH_CANDIDATE", candidate.state == "RESEARCH_CANDIDATE",
                 "ENGINE_NO_CANDIDATE", {"candidate_state": candidate.state,
                 "reason_codes": list(candidate.reason_codes)}):
+                for target_check_id in (
+                    "SPOT_LONG_DIRECTION_AUTHORIZED", "NEXT_OPEN_CONTIGUOUS_WITHIN_SPLIT",
+                    "ADAPTER_OVERLAP_LOCK_CLEAR", "NEXT_OPEN_LONG_GEOMETRY_VALID",
+                ):
+                    trace_applicability(
+                        target_check_id, "ENGINE_RESEARCH_CANDIDATE", "FAIL",
+                        {"candidate_state": candidate.state,
+                         "reason_codes": list(candidate.reason_codes)},
+                    )
                 events.append({**occurrence,
                     "event_type": "NO_TRADE", "event_time": observed_epoch,
                     "reason_code": candidate.reason_codes[0] if candidate.reason_codes else "ENGINE_NO_CANDIDATE",
