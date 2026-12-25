@@ -327,5 +327,7 @@ def test_wave02_manifest_v8_is_admissible_to_existing_reconciler():
     )
     assert entries["CANDIDATE_RECORD_CONSTRUCTED"]["branch_controller"]["check_id"] == "CANDIDATE_GEOMETRY_PASSED"
     assert entries["ADAPTER_OVERLAP_LOCK_CLEAR"]["branch_controller"]["check_id"] == "CANDIDATE_CONSTRUCTION_ATTEMPTED"
-    assert entries["ADAPTER_NEXT_OPEN_RISK_POSITIVE"]["branch_controller"]["check_id"] == "ADAPTER_OVERLAP_LOCK_CLEAR"
+    assert entries["CANDIDATE_GEOMETRY_PASSED"]["branch_id"] == "ALWAYS"
+    assert entries["ADAPTER_NEXT_OPEN_RISK_POSITIVE"]["branch_id"] == "ALWAYS"
+    assert entries["ADAPTER_NEXT_OPEN_RISK_POSITIVE"]["applicability_controller"]["check_id"] == "CANDIDATE_CONSTRUCTION_ATTEMPTED"
     assert entries["ADAPTER_OUTCOME_EVALUATION_STARTED"]["branch_controller"]["check_id"] == "ADAPTER_NEXT_OPEN_RISK_POSITIVE"
