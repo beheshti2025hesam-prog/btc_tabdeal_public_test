@@ -397,8 +397,14 @@ def main():
     regime_controls=SourceEventOrderList(order_by_key=decision_orders)
     hypothesis_labels=labeler.label(rows,trace_out=regime_predicates,control_trace_out=regime_controls)
     if hypothesis_labels != labels: raise RuntimeError("REGIME_TRACE_ON_OFF_PARITY_MISMATCH")
+    regime_predicates_by_index=defaultdict(list)
+    regime_controls_by_index=defaultdict(list)
+    for row in regime_predicates: regime_predicates_by_index[row["decision_index"]].append(row)
+    for row in regime_controls: regime_controls_by_index[row["decision_index"]].append(row)
    else:
-    regime_predicates=[]; regime_controls=[]; hypothesis_labels=labels
+    regime_predicates=[]; regime_controls=[]
+    regime_predicates_by_index=defaultdict(list); regime_controls_by_index=defaultdict(list)
+    hypothesis_labels=labels
    for t in range(si,ei):
     label=hypothesis_labels[t].label
     predicate_trace=SourceEventOrderList(order=decision_orders[t]) if args.predicate_trace else None
@@ -412,13 +418,13 @@ def main():
     def attach_trace_fields(event):
      if predicate_trace is None: return
      event["predicate_trace"]=[
-      dict(row) for row in regime_predicates if row.get("decision_index")==t
+      dict(row) for row in regime_predicates_by_index[t]
      ] + [dict(row) for row in predicate_trace]
      event["control_flow_trace"]=[
-      dict(row) for row in regime_controls if row.get("decision_index")==t
+      dict(row) for row in regime_controls_by_index[t]
      ] + [dict(row) for row in control_trace]
      event["source_events"]=normalize_wave02_decision_trace(
-      regime_predicates,regime_controls,predicate_trace,control_trace,
+      regime_predicates_by_index[t],regime_controls_by_index[t],predicate_trace,control_trace,
       decision_index=t,occurrence_key=occurrence_key,
       decision_candle_id=decision_candle_id,evaluation_ordinal=evaluation_ordinal)
     sig,reason=evaluate_hypothesis_signal(hid,rows,t,label,atr,trace_out=predicate_trace,control_trace_out=control_trace)
