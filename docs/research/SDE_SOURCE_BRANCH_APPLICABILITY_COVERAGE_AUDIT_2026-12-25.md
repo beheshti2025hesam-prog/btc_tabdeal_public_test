@@ -501,3 +501,22 @@ All four workflows passed on code/test HEAD `f2d1d54980a399729ee9c505c536fb92817
 Non-blocking toolchain warnings remain for Node.js 20 deprecation, `punycode`, and `url.parse()`. No test or workflow failed.
 
 PR #750 remains Draft/Open/Unmerged. Writer, Scorecard and Semantic Admission remain OFF. No merge, deployment, runtime/worker activation, production Journal append, 2025 dataset access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk Gate remain untouched.
+
+
+### Range no-sweep short-circuit — full-manifest Journal v2 path closed — 2026-12-25
+
+Code/test HEAD: `849befd6b7230b23bc10e85d678b57d80f379c49`.
+
+- Added source-emitted `APPLICABILITY_DECIDED` witnesses at the actual Range engine return after `UNAMBIGUOUS_SWEEP_RECLAIM=FAIL`. Both direction selectors remain `NOT_EVALUATED` through the real sweep branch witness; downstream geometry/cost/finalization checks are explicitly `NOT_APPLICABLE` under that exact failed controller.
+- Added adapter-level applicability witnesses when the real `ENGINE_RESEARCH_CANDIDATE=FAIL` return prevents spot-direction, next-open, overlap and next-open-geometry checks from running.
+- Updated the existing Range manifest v2 with those exact source/controller identities. No new Reconciler, projected manifest, inferred gate result or Gate relaxation.
+- Added a real-engine, trace-enabled no-sweep fixture. Its complete unprojected Range manifest now passes the existing Reconciler; the full gate-row set passes the shared in-memory Journal v2 Validator. The test asserts the truthful `NOT_EVALUATED` and `NOT_APPLICABLE` distinctions and confirms NO_TRADE disposition.
+- Existing candidate-path hostile test still proves that removing the real `INPUT_SCOPE` predicate is rejected.
+
+Exact-head GitHub CI on code/test HEAD above: all four workflows PASS:
+- Full Repository Regression #3836: **2,479 passed, 1 skipped, 113 subtests passed**.
+- Universal Indicator Engine V1 #793: **2,479 passed, 1 skipped, 113 subtests passed**; focused indicator checks **27 passed**.
+- Dashboard Single Path #4089: **136 passed, 19 subtests passed**.
+- Browser Render Smoke #4221: success; **zero browser errors**.
+
+**Remaining coverage boundary:** this closes the actual no-sweep/no-direction short-circuit and adapter no-candidate return paths. It does not claim that every earlier Range engine validation failure, diagnostic short-circuit, split/warmup rejection, overlap rejection, geometry failure or outcome branch has full-manifest Journal v2 coverage. Continue one source-grounded path at a time; never infer or backfill missing events.
