@@ -94,7 +94,7 @@ def test_sde_adapter_emits_full_no_trade_funnel_inside_split():
             if row.get("event_type") == "BRANCH_DECIDED"
             and row.get("source_function") == "sde_wave02_adapter"
         }
-        assert set(adapter_branches) == {"RANGE_HYPOTHESIS", "BULL_OR_BEAR_HYPOTHESIS"}
+        assert {"RANGE_HYPOTHESIS", "BULL_OR_BEAR_HYPOTHESIS"} <= set(adapter_branches)
         expected_controllers = {
             "RANGE_HYPOTHESIS": ("HYPOTHESIS_IS_RANGE", "REGIME_LABEL_AVAILABLE"),
             "BULL_OR_BEAR_HYPOTHESIS": ("HYPOTHESIS_IS_BULL_OR_BEAR", "REGIME_LABEL_AVAILABLE"),
@@ -105,6 +105,19 @@ def test_sde_adapter_emits_full_no_trade_funnel_inside_split():
             assert branch["selected"] is all(
                 row["result"] == "PASS" for row in branch["controller_witnesses"]
             )
+        by_check = {row["check_id"]: row for row in trace}
+        if "CANDIDATE_CONSTRUCTION_ATTEMPTED" in by_check:
+            candidate_branch = adapter_branches["CANDIDATE_CONSTRUCTED"]
+            assert candidate_branch["controller_witnesses"][0]["identity"]["check_id"] == "CANDIDATE_CONSTRUCTION_ATTEMPTED"
+            assert candidate_branch["selected"] is (by_check["CANDIDATE_CONSTRUCTION_ATTEMPTED"]["result"] == "PASS")
+        if "ADAPTER_OVERLAP_LOCK_CLEAR" in by_check:
+            overlap_branch = adapter_branches["OVERLAP_LOCK_CLEAR"]
+            assert overlap_branch["controller_witnesses"][0]["identity"]["check_id"] == "ADAPTER_OVERLAP_LOCK_CLEAR"
+            assert overlap_branch["selected"] is (by_check["ADAPTER_OVERLAP_LOCK_CLEAR"]["result"] == "PASS")
+        if "ADAPTER_NEXT_OPEN_RISK_POSITIVE" in by_check:
+            risk_branch = adapter_branches["NEXT_OPEN_RISK_POSITIVE"]
+            assert risk_branch["controller_witnesses"][0]["identity"]["check_id"] == "ADAPTER_NEXT_OPEN_RISK_POSITIVE"
+            assert risk_branch["selected"] is (by_check["ADAPTER_NEXT_OPEN_RISK_POSITIVE"]["result"] == "PASS")
         assert validate_predicate_trace(trace, manifest=WAVE02_V2_GATE_MANIFEST)["valid"] is True
         assert trace and all(row["schema"] == "hes_sde_wave02_predicate_trace_v1" for row in trace)
         source_events = event.get("source_events")
