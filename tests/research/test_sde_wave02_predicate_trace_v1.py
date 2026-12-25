@@ -488,9 +488,12 @@ def test_candidate_for_actual_source_events_reconcile_for_success_and_short_circ
             "evaluation_ordinal": 0,
             "source_event_time_s": source_events[0]["source_event_time_s"],
         }
-        reconciled = reconcile_source_events(
-            source_events, manifest=scoped_manifest, envelope=envelope,
-        )
+        try:
+            reconciled = reconcile_source_events(
+                source_events, manifest=scoped_manifest, envelope=envelope,
+            )
+        except Exception as exc:
+            raise AssertionError(f"{name}: {exc}") from exc
         assert reconciled["valid"] is True, name
         assert reconciled["source_event_count"] == len(source_events)
         gate_rows = {row["check_id"]: row for row in reconciled["journal_gate_rows"]}
