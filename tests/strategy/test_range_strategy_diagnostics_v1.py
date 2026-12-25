@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from math import sin
 
 from forward.range_strategy_diagnostics_v1 import diagnose_range_candidate
+from research.sde_source_event_order_v1 import SourceEventOrder, SourceEventOrderList, normalize_source_trace_events
 from forward.range_strategy_engine_v2 import (
     BOUNDARY_HIGH_QUANTILE,
     BOUNDARY_LOW_QUANTILE,
@@ -231,3 +232,41 @@ def test_diagnostic_predicate_trace_is_observational_and_manifest_bound():
     assert all(row["source_function"] == "diagnose_range_candidate" for row in trace)
     assert trace[-1]["check_id"] == "DIAG_ENGINE_FIRST_FAILURE_PARITY"
     assert validate_predicate_trace(trace, manifest=RANGE_V2_GATE_MANIFEST)["valid"] is True
+
+
+
+def test_diagnostics_emit_applicability_witnesses_for_unavailable_touch_counts_and_net_rr():
+    bars, candidate, features = _fixture()
+    features = dict(features)
+    # Force the lower boundary count below two while keeping the diagnostic snapshot internally consistent.
+    lower = features["range_lower"]
+    prior = bars[-65:-1]
+    lower_positions = [i for i, bar in enumerate(prior) if bar.low <= lower + BOUNDARY_TOUCH_ATR * features["atr_14"]]
+    if len(lower_positions) >= 2:
+        for i in lower_positions[1:]:
+            bar = bars[-65 + i]
+            bars[-65 + i] = OHLCVBar(
+                bar.timestamp, bar.open, max(bar.high, lower + 2.0),
+                lower + 1.0, max(bar.close, lower + 1.1), bar.volume, bar.quote_volume, True,
+            )
+        # Rebuild the candidate snapshot's exact boundary counts from the altered closed window.
+        prior = bars[-65:-1]
+        lower_positions = [i for i, bar in enumerate(prior) if bar.low <= lower + BOUNDARY_TOUCH_ATR * features["atr_14"]]
+        features["lower_boundary_touches"] = len(lower_positions)
+    features["net_rr_estimate"] = None
+    unavailable = RangeCandidate(**{**candidate.__dict__, "feature_snapshot": features, "net_rr_estimate": None})
+    order = SourceEventOrder()
+    predicates = SourceEventOrderList(order=order)
+    controls = SourceEventOrderList(order=order)
+    result = diagnose_range_candidate(unavailable, bars, trace_out=predicates, control_trace_out=controls)
+    assert result["status"] in {"COMPLETE", "INCONSISTENT"}
+    normalized = normalize_source_trace_events(
+        predicates, controls, occurrence_key="range-occurrence",
+        decision_candle_id="range-candle", evaluation_ordinal=0,
+    )
+    applicability = [row for row in normalized if row["event_type"] == "APPLICABILITY_DECIDED"]
+    assert any(row["check_id"] == "DIAG_COST_ADJUSTED_RESEARCH_GEOMETRY" for row in applicability)
+    assert all(row["applicable"] is False for row in applicability)
+    assert all(row["source_event_ordinal"] >= 0 for row in normalized)
+    assert [row["source_event_ordinal"] for row in normalized] == list(range(len(normalized)))
+    assert any(row["check_id"] == "DIAG_NET_RR_AVAILABLE" and row["result"] == "FAIL" for row in normalized)
