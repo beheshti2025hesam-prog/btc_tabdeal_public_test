@@ -341,12 +341,6 @@ def build_sde_wave02_adapter(
                 controller_witnesses=bull_bear_witnesses,
                 selected=is_bull_bear_hypothesis and regime_label_available,
                 evaluated_at=signal_time, decision_index=t)
-            if not range_signal_applicable:
-                _trace_signal_family_applicability(
-                    control_flow_trace, source_function="range_signal",
-                    controller_check_id="RANGE_SIGNAL_WARMUP_APPLICABLE",
-                    controller_result="FAIL", evaluated_at=signal_time, decision_index=t,
-                )
             def source_event_payload():
                 if not trace_enabled or not occurrence:
                     return {}
@@ -400,6 +394,12 @@ def build_sde_wave02_adapter(
                         signal, reason = sde.compression_signal(context,t,regime,atr,expected_regime,trace_out=predicate_trace,control_trace_out=control_flow_trace)
                     else:
                         signal, reason = sde.compression_signal(context,t,regime,atr,expected_regime)
+            if not range_signal_applicable:
+                _trace_signal_family_applicability(
+                    control_flow_trace, source_function="range_signal",
+                    controller_check_id="RANGE_SIGNAL_WARMUP_APPLICABLE",
+                    controller_result="FAIL", evaluated_at=signal_time, decision_index=t,
+                )
             if signal is None:
                 events.append({
                     "event_type": "NO_TRADE", "event_time": signal_time,
