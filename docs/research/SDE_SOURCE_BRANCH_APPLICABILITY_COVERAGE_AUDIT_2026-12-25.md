@@ -540,3 +540,21 @@ Exact-head CI on `849befd6b7230b23bc10e85d678b57d80f379c49` — all four workflo
 The full-manifest Wave02 candidate proof on `f2d1d54980a399729ee9c505c536fb928179538f` remains valid; this Range change adds the no-sweep occurrence on the newer head. Structural Journal v2 validation is not performance validation or trading authorization.
 
 PR #750 remains Draft/Open/Unmerged. Writer, Scorecard and Semantic Admission remain OFF. No merge, deployment, runtime/worker activation, production Journal append, 2025 dataset access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk Gate remain untouched.
+
+
+## Range early-sweep / no-direction short-circuit — exact-head proof — 2026-12-25
+
+Code/test HEAD: `9893377f2292639f234e9e0369b32a9c8b933f09`.
+
+- Extended the existing real-engine Range full-manifest test into two source-grounded cases: a real LONG candidate and a no-direction / no-unambiguous-sweep NO_TRADE occurrence.
+- The no-direction case confirms the actual `UNAMBIGUOUS_SWEEP_RECLAIM_PASSED` branch witness is `selected=false`; the existing engine source emits six negative applicability witnesses for downstream geometry, price/cost, finite geometry, net-RR floor and candidate-finalization checks.
+- The existing full, unprojected Range manifest v2 and existing Reconciler produce complete gate rows. Selector checks are `NOT_EVALUATED`; downstream geometry/cost/finalization checks are `NOT_APPLICABLE`, each backed by its exact source witness. The same in-memory Journal v2 validator accepts the complete occurrence. Existing hostile removal of the unconditional `INPUT_SCOPE` predicate remains rejected.
+- No inference, synthetic predicate, manifest projection, weakened gate, alternate Reconciler or writer was introduced. The fixture uses the real Range engine/diagnostic/adapter path with trace enabled.
+
+All four exact-head workflows passed on the code/test HEAD:
+- Full Repository Regression #3837: **2,480 passed, 1 skipped, 113 subtests passed**.
+- Universal Indicator Engine V1 #794: **2,480 passed, 1 skipped, 113 subtests passed**; focused indicator checks **27 passed**.
+- Dashboard Single Path #4090: **136 passed, 19 subtests passed**.
+- Browser Render Smoke #4222: success; zero console errors and zero browser errors.
+
+**Scope qualification:** this closes the real Range no-direction / early-sweep short-circuit fixture only. It does not claim that every possible Range early return, all possible candidate branches, or every Wave02 occurrence has been exhaustively certified. Existing Wave02 and Range candidate-path proofs remain intact. PR #750 stays Draft/Open/Unmerged. Writer, Scorecard and Semantic Admission remain OFF. No merge, deployment, runtime activation, production Journal append, 2025 access, Paper/Live activation, orders or capital mutation. Mother, Confirmation, News and Risk Gate remain untouched.
