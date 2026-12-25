@@ -35,7 +35,9 @@ def test_regime_label_trace_is_observational_and_preserves_short_circuit_order()
     control = []
     controlled = labeler.label(rows, control_trace_out=control)
     assert controlled == plain
-    assert [row["branch_id"] for row in control if row["decision_index"] == 0] == ["WARMUP_PASSED"]
+    assert [row["branch_id"] for row in control if row["decision_index"] == 0] == [
+        "WARMUP_PASSED", "RANGE_CLASSIFIER_BRANCH_SELECTED", "TRANSITION_FALLBACK_SELECTED",
+    ]
     warmed_control = [row for row in control if row["decision_index"] == 54]
     assert [row["branch_id"] for row in warmed_control] == [
         "WARMUP_PASSED", "BULL_CLASSIFIER_FAILED",
