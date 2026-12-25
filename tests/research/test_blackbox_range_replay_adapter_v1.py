@@ -1045,7 +1045,11 @@ def test_range_overlap_short_circuit_emits_exact_geometry_applicability_witness(
 
 
 
-def test_range_warmup_rejection_keeps_only_the_actual_adapter_source_prefix(monkeypatch):
+def test_range_warmup_rejection_reconciles_full_manifest_and_journal_v2(monkeypatch):
+    from research.sde_replay_gate_manifests_v1 import RANGE_V2_GATE_MANIFEST, gate_manifest_digest
+    from research.sde_replay_gate_reconciler_v1 import CONTRACT_ID, reconcile_source_events
+    from sde_replay_journal_v2_test_support import validate_reconciled_gate_rows_with_journal_v2
+
     _, events = _cooldown_fixture(
         monkeypatch, candidate_indices=[], split_end_index=225, trace_enabled=True,
     )
@@ -1055,8 +1059,40 @@ def test_range_warmup_rejection_keeps_only_the_actual_adapter_source_prefix(monk
         and event.get("source_events")
     )
     source_events = warmup["source_events"]
-    assert len(source_events) == 1
     assert source_events[0]["event_type"] == "PREDICATE_EVALUATED"
     assert source_events[0]["check_id"] == "CAUSAL_MULTITIMEFRAME_WARMUP"
     assert source_events[0]["result"] == "FAIL"
     assert source_events[0]["source_function"] == "build_blackbox_range_v2_adapter"
+    assert sum(row["event_type"] == "APPLICABILITY_DECIDED" for row in source_events) == (
+        len(RANGE_V2_GATE_MANIFEST["entries"]) - 1
+    )
+
+    envelope = {
+        "reconciliation_contract": CONTRACT_ID,
+        "adapter_id": RANGE_V2_GATE_MANIFEST["adapter_id"],
+        "adapter_version": RANGE_V2_GATE_MANIFEST["adapter_version"],
+        "manifest_version": RANGE_V2_GATE_MANIFEST["manifest_version"],
+        "manifest_sha256": gate_manifest_digest(RANGE_V2_GATE_MANIFEST),
+        "occurrence_key": warmup["candidate_occurrence_key"],
+        "decision_candle_id": warmup["decision_candle_id"],
+        "evaluation_ordinal": warmup["evaluation_ordinal"],
+        "source_event_time_s": source_events[0]["source_event_time_s"],
+    }
+    reconciled = reconcile_source_events(
+        source_events, manifest=RANGE_V2_GATE_MANIFEST, envelope=envelope,
+    )
+    assert reconciled["valid"] is True
+    rows = {row["check_id"]: row for row in reconciled["journal_gate_rows"]}
+    assert len(rows) == len(RANGE_V2_GATE_MANIFEST["entries"])
+    assert rows["CAUSAL_MULTITIMEFRAME_WARMUP"]["status"] == "FAIL"
+    assert all(
+        row["status"] == "NOT_APPLICABLE"
+        for check_id, row in rows.items()
+        if check_id != "CAUSAL_MULTITIMEFRAME_WARMUP"
+    )
+    journal = validate_reconciled_gate_rows_with_journal_v2(
+        warmup, RANGE_V2_GATE_MANIFEST, reconciled["journal_gate_rows"],
+        source_events, run_id="range-cooldown-trace",
+    )
+    assert journal["valid"] is True
+    assert journal["scope"] == "STRUCTURAL_JOURNAL_V2_ONLY"
