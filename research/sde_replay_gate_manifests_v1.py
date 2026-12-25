@@ -302,7 +302,48 @@ for _entry_row in RANGE_V2_GATE_MANIFEST["entries"]:
         }
     _entry_row["conditional"] = True
 
-RANGE_V2_GATE_MANIFEST["manifest_version"] = "RANGE-GATE-MANIFEST-v6"
+# Adapter warmup is an earlier, independent short-circuit than Engine and
+# Diagnostic execution. Every later manifest gate accepts this real Adapter
+# predicate as an alternative reason for NOT_APPLICABLE.
+_WARMUP_IDENTITY = {
+    "provenance_namespace": _ADAPTER,
+    "source_function": _RANGE_ADAPTER,
+    "check_id": "CAUSAL_MULTITIMEFRAME_WARMUP",
+    "check_version": "v1",
+}
+for _entry_row in RANGE_V2_GATE_MANIFEST["entries"]:
+    if _entry_row["check_id"] == "CAUSAL_MULTITIMEFRAME_WARMUP":
+        continue
+    _warmup_controller = {
+        "identity": dict(_WARMUP_IDENTITY),
+        "result_to_applicable": {"PASS": True, "FAIL": False},
+    }
+    _existing = _entry_row.get("applicability_controller")
+    if _existing is None:
+        _entry_row["applicability_controller"] = {
+            **_WARMUP_IDENTITY,
+            "result_to_applicable": {"PASS": True, "FAIL": False},
+        }
+    else:
+        if "provenance_namespace" in _existing:
+            _controllers = [{
+                "identity": {
+                    key: _existing[key] for key in (
+                        "provenance_namespace", "source_function", "check_id", "check_version",
+                    )
+                },
+                "result_to_applicable": dict(_existing["result_to_applicable"]),
+            }]
+        else:
+            _controllers = list(_existing["controllers"])
+        if all(row["identity"] != _WARMUP_IDENTITY for row in _controllers):
+            _controllers.append(_warmup_controller)
+        _entry_row["applicability_controller"] = {
+            "version": "v2", "mode": "ANY", "controllers": _controllers,
+        }
+    _entry_row["conditional"] = True
+
+RANGE_V2_GATE_MANIFEST["manifest_version"] = "RANGE-GATE-MANIFEST-v7"
 RANGE_V2_GATE_MANIFEST["entries"].sort(key=lambda row: row["flow_order"])
 for _ordinal, _row in enumerate(RANGE_V2_GATE_MANIFEST["entries"]):
     _row["ordinal"] = _ordinal
