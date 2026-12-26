@@ -797,11 +797,13 @@ class ReplayJournalWriterV2(ReplayJournalWriterV1):
     def read_back_validate(path: str | os.PathLike[str], *,
                            run_manifest: Mapping[str, Any]) -> dict[str, Any]:
         source = Path(path)
-        raw = source.read_bytes()
-        if not raw.endswith(b"\n"):
-            raise JournalWriterError("JOURNAL_V2_WRITER_TRAILING_PARTIAL_RECORD")
+        records = []
         try:
-            records = [json.loads(line) for line in raw.splitlines()]
+            with source.open("rb") as stream:
+                for line in stream:
+                    if not line.endswith(b"\n"):
+                        raise JournalWriterError("JOURNAL_V2_WRITER_TRAILING_PARTIAL_RECORD")
+                    records.append(json.loads(line))
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise JournalWriterError("JOURNAL_V2_WRITER_READBACK_INVALID_JSON") from exc
         return validate_journal_v2(records, run_manifest=run_manifest)

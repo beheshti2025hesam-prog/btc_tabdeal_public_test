@@ -666,6 +666,10 @@ def run_historical_replay(
                         completed = journal_writer.complete(
                             event_time_s=split.end_open_time_exclusive,
                         )
+                        # The complete() call has already validated and sealed
+                        # the in-memory chain. Release those large row objects
+                        # before independent on-disk read-back to cap peak RSS.
+                        journal_writer.records.clear()
                     verified = ReplayJournalWriterV2.read_back_validate(
                         journal_path, run_manifest=v2_manifest,
                     )

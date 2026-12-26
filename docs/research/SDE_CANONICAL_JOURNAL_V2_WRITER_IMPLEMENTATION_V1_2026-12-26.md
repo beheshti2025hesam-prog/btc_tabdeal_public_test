@@ -33,6 +33,8 @@ The independent Journal v2 validator also requires every CANDIDATE_EMITTED occur
 
 Journal v2 durability is checkpointed once per complete occurrence rather than once per individual gate row: all rows for the occurrence are appended in sequence and then the file descriptor is fsynced. The completed-run seal is independently fsynced. If a crash interrupts an occurrence before its checkpoint, the unsealed run is not resumable and read-back rejects it; previously checkpointed occurrences remain durable. This avoids a filesystem journal commit for every gate row while retaining fail-closed crash semantics.
 
+Independent read-back streams JSONL records line by line rather than holding a full raw-file byte buffer and a second split-lines copy. After the writer has sealed and validated the in-memory chain, the replay integration releases its in-memory record objects before the independent on-disk read-back. This controls peak memory on multi-hundred-megabyte journals without weakening full-record/hash validation.
+
 ## Durability and completion
 
 - New run files use exclusive creation, no-follow where supported, and restrictive file permissions.

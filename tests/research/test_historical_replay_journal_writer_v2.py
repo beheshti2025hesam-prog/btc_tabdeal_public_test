@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 
@@ -142,6 +143,29 @@ def test_v2_writer_fsyncs_once_per_occurrence_and_again_on_completion(tmp_path, 
     assert calls == [fd]
     writer.complete(event_time_s=1_640_995_201)
     assert calls == [fd, fd]
+
+
+
+def test_v2_readback_streams_jsonl_without_bulk_read_bytes(tmp_path, monkeypatch):
+    run_manifest, adapter_manifest, source_events, event = _fixture()
+    path = tmp_path / "stream-readback.jsonl"
+    with ReplayJournalWriterV2(
+        path=path, run_manifest=run_manifest, started_at_event_time_s=1_640_995_200,
+        clock_ms=lambda: 1_800_000_000_000,
+    ) as writer:
+        writer.record_occurrence(
+            event=event, source_events=source_events,
+            adapter_gate_manifest=adapter_manifest,
+        )
+        writer.complete(event_time_s=1_640_995_201)
+
+    def forbidden_bulk_read(_self):
+        raise AssertionError("read_back_validate must stream JSONL lines")
+
+    monkeypatch.setattr(Path, "read_bytes", forbidden_bulk_read)
+    verified = ReplayJournalWriterV2.read_back_validate(path, run_manifest=run_manifest)
+    assert verified["valid"] is True
+    assert verified["occurrence_count"] == 1
 
 
 def test_v2_writer_leaves_crashed_run_incomplete_and_detectable(tmp_path):

@@ -21,6 +21,10 @@ The occurrence-fsync improvement removed the per-row filesystem commit bottlenec
 
 The validator now builds occurrence-indexed positions and row groups in one pass, then checks each occurrence using those indexes. This removes repeated whole-journal scans while preserving all chronology, gate, candidate, lifecycle, hash-chain and manifest checks. A 1,200-occurrence regression fixture now validates in approximately 1.6 seconds locally (33 focused writer/validator tests pass).
 
+## Read-back memory correction
+
+The third attempt successfully wrote a sealed SDE Journal v2 for all 6,569 selected 4h occurrences (398,520 gate rows; 15 candidates), but the process exited during independent read-back while the in-memory writer rows and a bulk raw-file/split-lines copy were simultaneously retained. The completed Journal is preserved as an artifact, but no report binding or end-to-end run completion is claimed yet. The independent read-back now streams JSONL lines, and the replay integration releases writer row objects after sealing and before read-back. A regression forbids bulk read_bytes() in read-back.
+
 ## Next action
 
 1. Complete the full tests/research suite with the linear-time validator.
