@@ -25,6 +25,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.security.MessageDigest
 import java.net.URL
+import java.io.ByteArrayOutputStream
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.zip.ZipFile
@@ -97,52 +98,183 @@ class HesUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun fetchManifest(invoke: Invoke) {
         io.execute {
-            var connection: HttpsURLConnection? = null
             try {
                 ensureTrustConfiguration()
-                if (!releaseHost.matches(Regex("""[a-z0-9.-]+""")) ||
-                    releaseHost.startsWith(".") ||
-                    releaseHost.endsWith(".") ||
-                    releaseHost.contains("..")
-                ) {
-                    throw SecurityException("The pinned HES release hostname is invalid.")
-                }
-
-                val manifestUrl = URL("https://$releaseHost/android/stable/manifest.json")
-                connection = manifestUrl.openConnection() as HttpsURLConnection
-                connection.instanceFollowRedirects = false
-                connection.connectTimeout = 10_000
-                connection.readTimeout = 15_000
-                connection.requestMethod = "GET"
-                connection.setRequestProperty("Accept", "application/json")
-
-                if (connection.responseCode != HttpsURLConnection.HTTP_OK) {
-                    throw IllegalStateException("HES release manifest request failed with HTTP ${connection.responseCode}.")
-                }
-                if (connection.contentLengthLong > 262_144L) {
-                    throw SecurityException("HES release manifest exceeds the size limit.")
-                }
-                val rawManifest = connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
-                    val output = StringBuilder()
-                    val buffer = CharArray(4096)
-                    while (true) {
-                        val count = reader.read(buffer)
-                        if (count < 0) break
-                        output.append(buffer, 0, count)
-                        if (output.length > 262_144) {
-                            throw SecurityException("HES release manifest exceeds the size limit.")
-                        }
-                    }
-                    output.toString()
-                }
+                val apiUrl = "https://api.github.com/repos/${GitHubReleasePolicy.REPOSITORY}/releases?per_page=100"
+                val releases = fetchHttpsBytes(
+                    apiUrl,
+                    1_048_576,
+                    allowAssetRedirect = false,
+                    expectedInitialHost = "api.github.com"
+                )
+                val manifestUrl = GitHubReleasePolicy.latestManifestAssetUrl(
+                    String(releases.bytes, Charsets.UTF_8)
+                )
+                val manifest = fetchHttpsBytes(
+                    manifestUrl,
+                    262_144,
+                    allowAssetRedirect = true,
+                    expectedInitialHost = "github.com"
+                )
+                val rawManifest = String(manifest.bytes, Charsets.UTF_8)
                 JSONObject(rawManifest)
                 invoke.resolve(JSObject().put("signedManifestJson", rawManifest))
             } catch (error: Exception) {
                 invoke.reject(error.message ?: "Could not fetch the signed HES release manifest.")
-            } finally {
-                connection?.disconnect()
             }
         }
+    }
+
+    private data class HttpBody(val bytes: ByteArray)
+
+    /**
+     * GitHub's public Releases API is queried without credentials. Asset redirects
+     * are followed manually and only to the exact GitHub release-asset CDN host.
+     */
+    private fun fetchHttpsBytes(
+        startUrl: String,
+        maxBytes: Int,
+        allowAssetRedirect: Boolean,
+        expectedInitialHost: String
+    ): HttpBody {
+        var current = URL(startUrl)
+        val visited = mutableSetOf<String>()
+        for (hop in 0..3) {
+            val uri = current.toURI()
+            val host = uri.host?.lowercase(Locale.ROOT)
+                ?: throw SecurityException("GitHub returned an invalid release URL.")
+            if (uri.scheme != "https" ||
+                uri.userInfo != null ||
+                uri.fragment != null ||
+                (uri.port != -1 && uri.port != 443)
+            ) {
+                throw SecurityException("GitHub release transport must remain on HTTPS.")
+            }
+            val hostAllowed = if (hop == 0) {
+                host == expectedInitialHost
+            } else {
+                allowAssetRedirect && GitHubReleasePolicy.validateRedirectTarget(current.toExternalForm())
+            }
+            if (!hostAllowed || !visited.add(current.toExternalForm())) {
+                throw SecurityException("GitHub release redirect is outside the approved host allowlist.")
+            }
+
+            val connection = current.openConnection() as HttpsURLConnection
+            try {
+                connection.instanceFollowRedirects = false
+                connection.connectTimeout = 10_000
+                connection.readTimeout = 15_000
+                connection.requestMethod = "GET"
+                connection.setRequestProperty("Accept", if (expectedInitialHost == "api.github.com") {
+                    "application/vnd.github+json"
+                } else {
+                    "application/octet-stream"
+                })
+                connection.setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+                connection.setRequestProperty("User-Agent", "HES-Trade-Agent-Android-Updater")
+
+                val status = connection.responseCode
+                if (status in setOf(301, 302, 303, 307, 308)) {
+                    if (!allowAssetRedirect || hop == 3) {
+                        throw SecurityException("GitHub release redirect limit or policy rejected the response.")
+                    }
+                    val location = connection.getHeaderField("Location")
+                        ?: throw SecurityException("GitHub release redirect did not include a destination.")
+                    val next = URL(current, location)
+                    if (!GitHubReleasePolicy.validateRedirectTarget(next.toExternalForm())) {
+                        throw SecurityException("GitHub release redirect target is not approved.")
+                    }
+                    current = next
+                    continue
+                }
+                if (status != HttpsURLConnection.HTTP_OK) {
+                    throw IllegalStateException("GitHub release request failed with HTTP $status.")
+                }
+                if (connection.contentLengthLong > maxBytes.toLong()) {
+                    throw SecurityException("GitHub release response exceeds the size limit.")
+                }
+                val output = ByteArrayOutputStream()
+                connection.inputStream.use { input ->
+                    val buffer = ByteArray(4096)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        if (output.size() + count > maxBytes) {
+                            throw SecurityException("GitHub release response exceeds the size limit.")
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                }
+                if (allowAssetRedirect &&
+                    host !in setOf("github.com", "release-assets.githubusercontent.com")
+                ) {
+                    throw SecurityException("GitHub release asset resolved to an unapproved host.")
+                }
+                return HttpBody(output.toByteArray())
+            } finally {
+                connection.disconnect()
+            }
+        }
+        throw SecurityException("GitHub release redirect chain was not completed.")
+    }
+
+    /**
+     * Resolve the APK's signed browser URL before DownloadManager receives it.
+     * The final CDN URL may contain a short-lived query token; it is never logged
+     * or persisted by HES and is accepted only from the exact approved CDN host.
+     */
+    private fun resolveReleaseAssetUrl(startUrl: String): String {
+        var current = URL(startUrl)
+        val visited = mutableSetOf<String>()
+        for (hop in 0..3) {
+            val uri = current.toURI()
+            val host = uri.host?.lowercase(Locale.ROOT)
+                ?: throw SecurityException("APK download URL has no valid host.")
+            if (uri.scheme != "https" ||
+                host !in setOf("github.com", "release-assets.githubusercontent.com") ||
+                uri.userInfo != null ||
+                uri.fragment != null ||
+                (uri.port != -1 && uri.port != 443) ||
+                !visited.add(current.toExternalForm())
+            ) {
+                throw SecurityException("APK download URL is outside the approved GitHub transport.")
+            }
+            if (hop > 0 && !GitHubReleasePolicy.validateRedirectTarget(current.toExternalForm())) {
+                throw SecurityException("APK redirect host is not approved.")
+            }
+            val connection = current.openConnection() as HttpsURLConnection
+            try {
+                connection.instanceFollowRedirects = false
+                connection.connectTimeout = 10_000
+                connection.readTimeout = 15_000
+                connection.requestMethod = "GET"
+                connection.setRequestProperty("Range", "bytes=0-0")
+                connection.setRequestProperty("User-Agent", "HES-Trade-Agent-Android-Updater")
+                val status = connection.responseCode
+                if (status == HttpsURLConnection.HTTP_OK || status == 206) {
+                    if (host == "release-assets.githubusercontent.com" ||
+                        host == "github.com"
+                    ) {
+                        return current.toExternalForm()
+                    }
+                }
+                if (status in setOf(301, 302, 303, 307, 308)) {
+                    if (hop == 3) throw SecurityException("APK redirect chain exceeded the hop limit.")
+                    val location = connection.getHeaderField("Location")
+                        ?: throw SecurityException("APK redirect did not include a destination.")
+                    val next = URL(current, location)
+                    if (!GitHubReleasePolicy.validateRedirectTarget(next.toExternalForm())) {
+                        throw SecurityException("APK redirect target is not approved.")
+                    }
+                    current = next
+                    continue
+                }
+                throw IllegalStateException("GitHub APK asset could not be resolved (HTTP $status).")
+            } finally {
+                connection.disconnect()
+            }
+        }
+        throw SecurityException("GitHub APK redirect chain was not completed.")
     }
 
     @Command
@@ -175,7 +307,8 @@ class HesUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
                     throw IllegalStateException("Could not replace the previous incomplete APK.")
                 }
 
-                val request = DownloadManager.Request(Uri.parse(args.downloadUrl))
+                val resolvedDownloadUrl = resolveReleaseAssetUrl(args.downloadUrl)
+                val request = DownloadManager.Request(Uri.parse(resolvedDownloadUrl))
                     .setTitle("HES Trade Agent update")
                     .setDescription("Downloading version ${args.version}")
                     .setMimeType("application/vnd.android.package-archive")
@@ -332,17 +465,10 @@ class HesUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
         if (!args.sha256.matches(Regex("""[A-Fa-f0-9]{64}"""))) {
             throw IllegalArgumentException("Invalid SHA-256 digest.")
         }
-        val uri = Uri.parse(args.downloadUrl)
-        if (uri.scheme != "https" ||
-            uri.host?.lowercase(Locale.ROOT) != releaseHost ||
-            (uri.port != -1 && uri.port != 443) ||
-            uri.userInfo != null ||
-            uri.query != null ||
-            uri.fragment != null ||
-            uri.path.isNullOrBlank() ||
-            uri.path == "/"
+        if (releaseHost != "github.com" ||
+            !GitHubReleasePolicy.validateApkAssetUrl(args.downloadUrl, args.version)
         ) {
-            throw SecurityException("APK URL is outside the pinned HTTPS release origin.")
+            throw SecurityException("APK URL does not identify the expected signed HES GitHub release asset.")
         }
     }
 

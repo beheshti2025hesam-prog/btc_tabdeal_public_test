@@ -1,0 +1,203 @@
+name: HES Android GitHub Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_notes:
+        description: User-facing release notes
+        required: true
+        type: string
+      minimum_version_code:
+        description: Exact installed versionCode captured from the target device
+        required: true
+        type: string
+      minimum_version_name:
+        description: Exact installed stable versionName captured from the target device
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hes-android-github-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    environment: hes-android-release
+    env:
+      EXPECTED_SIGNER_SHA256: d57285280804935519322334ffb23d93e6d63b083f1f8df49851782391010862
+      RELEASE_NOTES: ${{ inputs.release_notes }}
+      MINIMUM_VERSION_CODE: ${{ inputs.minimum_version_code }}
+      MINIMUM_VERSION_NAME: ${{ inputs.minimum_version_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - name: Install Android build and manifest tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y librsvg2-bin
+          python3 -m pip install --disable-pip-version-check Pillow cryptography
+      - name: Install Android SDK and NDK
+        run: |
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: "1.100.1"
+          targets: aarch64-linux-android
+      - name: Install Tauri CLI
+        run: npm install --global @tauri-apps/cli@2.13.1
+      - name: Initialize Android project
+        working-directory: apps/hes-client
+        run: tauri android init --ci
+      - name: Apply Android Release compatibility rules
+        working-directory: apps/hes-client
+        run: |
+          set -euo pipefail
+          RULES="src-tauri/gen/android/app/proguard-rules.pro"
+          test -f "$RULES"
+          grep -Fxq -- '-dontwarn sun.security.x509.X509Key' "$RULES" || printf '\n-dontwarn sun.security.x509.X509Key\n' >> "$RULES"
+          grep -Fxq -- '-keep class androidx.work.impl.WorkDatabase_Impl { *; }' "$RULES" || printf '\n-keep class androidx.work.impl.WorkDatabase_Impl { *; }\n' >> "$RULES"
+      - name: Generate HES Android icons
+        working-directory: apps/hes-client
+        run: |
+          tauri icon assets/hes-app-icon.svg
+          python3 scripts/android_icon_foreground.py --source assets/hes-app-icon.svg --res src-tauri/gen/android/app/src/main/res
+      - name: Build ARM64 Release APK
+        working-directory: apps/hes-client
+        env:
+          CARGO_PROFILE_RELEASE_DEBUG: "0"
+        run: |
+          set -euo pipefail
+          tauri android build --apk --ci --target aarch64
+          MAPPING="$(find src-tauri/gen/android/app/build/outputs/mapping -type f -name mapping.txt -print -quit)"
+          test -n "$MAPPING"
+          grep -Fq 'androidx.work.impl.WorkDatabase_Impl -> androidx.work.impl.WorkDatabase_Impl:' "$MAPPING"
+      - name: Validate Android signing secrets and prepare keystore
+        env:
+          ANDROID_KEY_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          for name in ANDROID_KEY_BASE64 ANDROID_KEY_PASSWORD ANDROID_KEY_ALIAS; do
+            if [[ -z "${!name}" ]]; then echo "::error::Missing required secret: $name"; exit 1; fi
+          done
+          printf '%s' "$ANDROID_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/hes-android-release.p12"
+          test -s "$RUNNER_TEMP/hes-android-release.p12"
+          keytool -list -keystore "$RUNNER_TEMP/hes-android-release.p12" -storetype PKCS12 -storepass "$ANDROID_KEY_PASSWORD" > "$RUNNER_TEMP/keystore-list.txt"
+          grep -Fq "Alias name: $ANDROID_KEY_ALIAS" "$RUNNER_TEMP/keystore-list.txt"
+      - name: Align, sign, and verify ARM64 APK
+        id: version
+        env:
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        working-directory: apps/hes-client
+        run: |
+          set -euo pipefail
+          mapfile -t APKS < <(find src-tauri/gen/android/app/build/outputs/apk -type f -name '*.apk')
+          test "${#APKS[@]}" -eq 1
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -f -p 4 "${APKS[0]}" "$RUNNER_TEMP/hes-android-aligned.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign \
+            --ks "$RUNNER_TEMP/hes-android-release.p12" \
+            --ks-type PKCS12 \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass env:ANDROID_KEY_PASSWORD \
+            --key-pass env:ANDROID_KEY_PASSWORD \
+            --out "$RUNNER_TEMP/HES-Android-ARM64-Signed-Release.apk" \
+            "$RUNNER_TEMP/hes-android-aligned.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/HES-Android-ARM64-Signed-Release.apk" | tee "$RUNNER_TEMP/apk-signature-verification.txt"
+          grep -q 'Verified using v2 scheme (APK Signature Scheme v2): true' "$RUNNER_TEMP/apk-signature-verification.txt"
+          grep -Fq "Signer #1 certificate SHA-256 digest: $EXPECTED_SIGNER_SHA256" "$RUNNER_TEMP/apk-signature-verification.txt"
+          unzip -Z1 "$RUNNER_TEMP/HES-Android-ARM64-Signed-Release.apk" | grep -Fxq 'lib/arm64-v8a/libhes_client.so'
+          if unzip -Z1 "$RUNNER_TEMP/HES-Android-ARM64-Signed-Release.apk" | grep -Eq '^lib/(armeabi-v7a|x86|x86_64)/'; then
+            echo "Unexpected non-ARM64 native library found" >&2
+            exit 1
+          fi
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$RUNNER_TEMP/HES-Android-ARM64-Signed-Release.apk" > "$RUNNER_TEMP/apk-badging.txt"
+          python3 - "$RUNNER_TEMP/apk-badging.txt" "$MINIMUM_VERSION_CODE" "$MINIMUM_VERSION_NAME" "$GITHUB_OUTPUT" <<'PY'
+          import re, sys
+          from pathlib import Path
+          text = Path(sys.argv[1]).read_text(encoding="utf-8")
+          minimum_code = int(sys.argv[2])
+          minimum_name = sys.argv[3]
+          match = re.search(r"package: name='com\.hes\.tradeagent' versionCode='([0-9]+)' versionName='([^']+)'", text)
+          assert match, "APK package/version metadata is missing or malformed"
+          code, version = int(match.group(1)), match.group(2)
+          stable = r"[0-9]+\.[0-9]+\.[0-9]+"
+          assert re.fullmatch(stable, minimum_name), "Installed versionName must be stable MAJOR.MINOR.PATCH"
+          assert code > minimum_code, f"APK versionCode {code} must exceed installed versionCode {minimum_code}"
+          assert re.fullmatch(stable, version), "Only stable MAJOR.MINOR.PATCH releases are allowed"
+          current_parts = tuple(int(part) for part in version.split("."))
+          installed_parts = tuple(int(part) for part in minimum_name.split("."))
+          assert current_parts > installed_parts, f"APK versionName {version} must be newer than installed versionName {minimum_name}"
+          with open(sys.argv[4], "a", encoding="utf-8") as output:
+              output.write(f"version={version}\nversion_code={code}\n")
+          PY
+      - name: Create signed Ed25519 update manifest
+        id: manifest
+        env:
+          HES_UPDATE_MANIFEST_SIGNING_KEY_HEX: ${{ secrets.HES_UPDATE_MANIFEST_SIGNING_KEY_HEX }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$HES_UPDATE_MANIFEST_SIGNING_KEY_HEX" ]]; then
+            echo "::error::Missing protected environment secret HES_UPDATE_MANIFEST_SIGNING_KEY_HEX"
+            exit 1
+          fi
+          CONFIG_VALUES="$(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          config = json.loads(Path("apps/hes-client/src-tauri/tauri.conf.json").read_text(encoding="utf-8"))
+          updater = config["plugins"]["hes-updater"]
+          print(updater["manifestPublicKeyHex"])
+          print(updater["trustedSignerSha256"].replace(":", "").replace(" ", "").lower())
+          print(updater["releaseHost"])
+          PY
+          )"
+          PUBLIC_KEY="$(printf '%s\n' "$CONFIG_VALUES" | sed -n '1p')"
+          CONFIG_SIGNER="$(printf '%s\n' "$CONFIG_VALUES" | sed -n '2p')"
+          CONFIG_HOST="$(printf '%s\n' "$CONFIG_VALUES" | sed -n '3p')"
+          if [[ -z "$PUBLIC_KEY" || "$CONFIG_SIGNER" != "$EXPECTED_SIGNER_SHA256" || "$CONFIG_HOST" != "github.com" ]]; then
+            echo "::error::Pinned update public key, signer fingerprint, or GitHub origin is missing/mismatched; refusing to publish."
+            exit 1
+          fi
+          VERSION="${{ steps.version.outputs.version }}"
+          VERSION_CODE="${{ steps.version.outputs.version_code }}"
+          python3 apps/hes-client/scripts/create_android_update_manifest.py \
+            --apk "$RUNNER_TEMP/HES-Android-ARM64-Signed-Release.apk" \
+            --version "$VERSION" \
+            --version-code "$VERSION_CODE" \
+            --release-notes "$RELEASE_NOTES" \
+            --expected-public-key-hex "$PUBLIC_KEY" \
+            --output "$RUNNER_TEMP/hes-android-manifest.json"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=hes-android-v$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Publish stable GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.manifest.outputs.tag }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::Release tag already exists; refusing to overwrite a published release."
+            exit 1
+          fi
+          gh release create "$TAG" \
+            "$RUNNER_TEMP/HES-Android-ARM64-Signed-Release.apk" \
+            "$RUNNER_TEMP/hes-android-manifest.json" \
+            --title "HES Android ${{ steps.manifest.outputs.version }}" \
+            --notes "$RELEASE_NOTES"
+          gh release view "$TAG" --json isDraft,isPrerelease,assets

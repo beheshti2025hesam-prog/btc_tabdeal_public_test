@@ -84,3 +84,67 @@ The Rust client now has a pure verification primitive for a `SignedUpdateManifes
 - The signed metadata must be verified before validating or acting on its version, URL, or SHA-256 fields.
 
 This is a tested cryptographic primitive, not yet a complete update channel. The production public key and release origin are intentionally unset pending owner-controlled key generation and release infrastructure. No private key belongs in Git, CI logs, or APK contents. The Android app does not yet fetch this envelope, schedule downloads, verify the installed APK signing certificate, or hand off installation to Android.
+
+
+## Free distribution decision — GitHub Releases (2026-12-26)
+
+Owner decision: use free GitHub Releases now; do not purchase a domain or hosting at this stage. Keep the release-origin configuration abstract so a future owner-controlled HTTPS domain can replace GitHub without changing the app's update-verification contract.
+
+### Required GitHub channel shape
+
+- Fixed public repository: `beheshti2025hesam-prog/btc_tabdeal_public_test`.
+- Stable release tags use `hes-android-vMAJOR.MINOR.PATCH`; draft and prerelease releases are ignored.
+- Each stable release must contain exactly one uploaded `hes-android-manifest.json` and exactly one uploaded `HES-Android-ARM64-Signed-Release.apk`.
+- The Android client queries the public GitHub Releases API (`api.github.com`) and selects the newest published stable release with both expected assets. The manifest asset is fetched from its exact GitHub release URL; the manifest's APK URL must identify the exact expected APK asset in the same tag.
+- The manifest signature remains Ed25519 and must be verified by the app-pinned public key before any version, artifact URL, or digest is trusted.
+- The signed APK URL must identify an asset in the configured repository and expected release/tag. Keep the SHA-256, package ID, ABI, versionName/versionCode, and installed-certificate checks unchanged.
+
+### Redirect and download security
+
+The Kotlin implementation now resolves release metadata through the fixed public Releases API. Redirects are followed manually with a four-request maximum and HTTPS-only validation. The current exact redirect allowlist is `release-assets.githubusercontent.com`; wildcard suffix matching is not used. If GitHub changes its CDN hostname, the updater fails closed until that exact host is reviewed and added with tests.
+
+- The API response is bounded to 1 MiB; the signed manifest asset is bounded to 256 KiB.
+- The initial API host and repository path are fixed in the client. The manifest and APK browser URLs must match the exact repository, stable tag, and asset filenames.
+- The APK's GitHub redirect is resolved before the URL is handed to Android DownloadManager. The final CDN query string is treated as an opaque temporary token and is not copied into HES preferences or logs.
+- The signed manifest is still verified by Rust Ed25519 before the app trusts its version, digest, or APK URL.
+- APK SHA-256, package ID, ARM64 ABI, monotonic versionCode, and installed signer checks remain mandatory before Android's user-confirmed installer is opened.
+
+### Release automation
+
+- Build the production ARM64 Release APK using the already-established Android signing identity; never rotate or regenerate that key for this work.
+- Generate the Ed25519 manifest signature in a protected GitHub Actions job. The private Ed25519 key must be read only from a protected Actions secret/environment and must never enter Git, artifacts, logs, or the APK.
+- Publish the APK and signed manifest as assets on the fixed stable GitHub Release only after all build/signature checks pass.
+- Keep publishing disabled until the owner provisions the Ed25519 private key as a protected secret and the app's reviewed config pins its corresponding public key plus the verified installed APK signer fingerprint.
+
+### Acceptance tests specific to GitHub
+
+- Public release lookup finds only the configured stable tag and exact expected assets.
+- Missing, draft, prerelease, wrong-tag, duplicate-name, or malformed assets fail closed.
+- Redirect tests cover each observed approved GitHub host, maximum-hop handling, loops, HTTP downgrade, unapproved host, malformed URL, and expired/invalid temporary CDN URL.
+- APK download interrupted/retried, digest mismatch, signer mismatch, package/ABI mismatch, and downgrade all fail safely without replacing the installed app or deleting app data.
+- Real-device upgrade/cancel/data-preservation testing remains mandatory.
+
+Status: this section is the approved implementation contract only. It does not claim that GitHub Releases publishing, redirect handling, or end-to-end update installation has been implemented or tested.
+
+
+## GitHub Releases implementation slice — 2026-12-26
+
+Implemented on the isolated follow-up branch:
+- Public release discovery for the fixed repository and `hes-android-vX.Y.Z` stable tag convention.
+- Exact manifest/APK asset-name, release-state, tag, repository path, and HTTPS URL checks.
+- Manual redirect resolution with a four-request cap and exact `release-assets.githubusercontent.com` allowlist; unapproved hosts and HTTP downgrade fail closed.
+- Bounded API/manifest responses and APK redirect preflight before DownloadManager.
+- Kotlin unit tests for stable-release selection, wrong asset/repository paths, duplicate/missing assets, and redirect host policy.
+- Added `apps/hes-client/scripts/create_android_update_manifest.py`: it signs the exact Rust-compatible manifest payload with a 32-byte Ed25519 seed supplied only through a protected environment variable, and refuses to sign unless the derived public key matches the app-pinned public key.
+- Added Python tests for manifest signature verification, APK SHA-256, invalid versions/versionCodes, empty artifacts, and key mismatch.
+- App configuration now pins the non-secret transport origin `github.com`; the Ed25519 public key and APK signer fingerprint remain empty, intentionally keeping production update checks disabled.
+
+Still not complete:
+- Run Android Gradle unit tests and full CI on a CI-enabled PR target.
+- Confirm the exact GitHub asset redirect chain with a published HES test release before enabling the channel; the allowlist intentionally supports only the reviewed CDN hostname.
+- Added a manual-only publisher scaffold at `.github/workflows/hes-android-github-release.yml`. It builds/signs ARM64 Release, checks the existing APK signer fingerprint, enforces a caller-supplied minimum installed versionCode, requires the app-pinned Ed25519 public key and protected `HES_UPDATE_MANIFEST_SIGNING_KEY_HEX` secret, then creates the stable GitHub Release. It is restricted to manual dispatch from `main` and the `hes-android-release` environment; it has not been run.
+- Owner must configure/protect the `hes-android-release` environment and provision the Ed25519 private seed as an environment secret. No secret was created or exposed by this work.
+- Capture the installed app's signer fingerprint/versionCode on the physical device, then test upgrade, cancel, interrupted download, integrity failures, and data preservation.
+- Do not publish a release or populate production trust anchors until these gates pass.
+
+This implementation slice does not publish an APK, alter the installed app, or make the updater production-ready. The publisher workflow cannot be run until this PR is integrated into the default branch and the owner-controlled public/private Ed25519 trust anchors and versionCode are prepared.

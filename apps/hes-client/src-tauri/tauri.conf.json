@@ -29,7 +29,7 @@
   },
   "plugins": {
     "hes-updater": {
-      "releaseHost": "",
+      "releaseHost": "github.com",
       "manifestPublicKeyHex": "",
       "trustedSignerSha256": ""
     }
