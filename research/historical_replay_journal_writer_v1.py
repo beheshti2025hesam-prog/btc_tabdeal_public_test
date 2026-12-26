@@ -504,7 +504,9 @@ class ReplayJournalWriterV2(ReplayJournalWriterV1):
                     or spec.get("ordinal") != source_spec.get("ordinal")
                     or spec.get("provenance_namespace") != source_spec.get("provenance_namespace")
                     or spec.get("conditional") != source_spec.get("conditional")
-                    or spec.get("cardinality", "ONE") != source_spec.get("cardinality", "ONE")):
+                    or spec.get("cardinality", "ONE") != source_spec.get("cardinality", "ONE")
+                    or spec.get("loop_id") != source_spec.get("loop_id")
+                    or spec.get("loop_index_order") != source_spec.get("loop_index_order")):
                 raise JournalWriterError("JOURNAL_V2_WRITER_GATE_MANIFEST_MISMATCH")
 
         ref = dict(identity_refs or {
