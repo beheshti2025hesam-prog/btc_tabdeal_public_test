@@ -8,9 +8,12 @@ on:
         required: true
         type: string
       minimum_version_code:
-        description: Installed versionCode that this update must exceed
+        description: Exact installed versionCode captured from the target device
         required: true
-        default: "1"
+        type: string
+      minimum_version_name:
+        description: Exact installed stable versionName captured from the target device
+        required: true
         type: string
 
 permissions:
@@ -30,6 +33,7 @@ jobs:
       EXPECTED_SIGNER_SHA256: d57285280804935519322334ffb23d93e6d63b083f1f8df49851782391010862
       RELEASE_NOTES: ${{ inputs.release_notes }}
       MINIMUM_VERSION_CODE: ${{ inputs.minimum_version_code }}
+      MINIMUM_VERSION_NAME: ${{ inputs.minimum_version_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -124,19 +128,25 @@ jobs:
             exit 1
           fi
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$RUNNER_TEMP/HES-Android-ARM64-Signed-Release.apk" > "$RUNNER_TEMP/apk-badging.txt"
-          python3 - "$RUNNER_TEMP/apk-badging.txt" "$MINIMUM_VERSION_CODE" "$GITHUB_OUTPUT" <<'PY'
+          python3 - "$RUNNER_TEMP/apk-badging.txt" "$MINIMUM_VERSION_CODE" "$MINIMUM_VERSION_NAME" "$GITHUB_OUTPUT" <<'PY'
           import re, sys
           from pathlib import Path
           text = Path(sys.argv[1]).read_text(encoding="utf-8")
-          minimum = int(sys.argv[2])
+          minimum_code = int(sys.argv[2])
+          minimum_name = sys.argv[3]
           match = re.search(r"package: name='com\.hes\.tradeagent' versionCode='([0-9]+)' versionName='([^']+)'", text)
           assert match, "APK package/version metadata is missing or malformed"
           code, version = int(match.group(1)), match.group(2)
-          assert code > minimum, f"APK versionCode {code} must exceed installed minimum {minimum}"
-          assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version), "Only stable MAJOR.MINOR.PATCH releases are allowed"
-          with open(sys.argv[3], "a", encoding="utf-8") as output:
+          stable = r"[0-9]+\.[0-9]+\.[0-9]+"
+          assert re.fullmatch(stable, minimum_name), "Installed versionName must be stable MAJOR.MINOR.PATCH"
+          assert code > minimum_code, f"APK versionCode {code} must exceed installed versionCode {minimum_code}"
+          assert re.fullmatch(stable, version), "Only stable MAJOR.MINOR.PATCH releases are allowed"
+          current_parts = tuple(int(part) for part in version.split("."))
+          installed_parts = tuple(int(part) for part in minimum_name.split("."))
+          assert current_parts > installed_parts, f"APK versionName {version} must be newer than installed versionName {minimum_name}"
+          with open(sys.argv[4], "a", encoding="utf-8") as output:
               output.write(f"version={version}\nversion_code={code}\n")
-          PY
+          PYY
       - name: Create signed Ed25519 update manifest
         id: manifest
         env:
