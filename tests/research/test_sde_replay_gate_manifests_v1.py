@@ -96,7 +96,7 @@ def test_wave02_manifest_covers_regime_signal_candidate_and_adapter_predicates()
         "REGIME_TRANSITION_BRANCH_SELECTED", "REGIME_TRANSITION_FALLBACK",
         "HYPOTHESIS_IS_RANGE", "HYPOTHESIS_IS_BULL_OR_BEAR",
         "REGIME_LABEL_AVAILABLE", "RANGE_SIGNAL_WARMUP_APPLICABLE", "SIGNAL_WARMUP_APPLICABLE",
-        "RANGE_ENGINE_APPLICABLE", "COMPRESSION_ENGINE_APPLICABLE",
+        "RANGE_ENGINE_APPLICABLE", "COMPRESSION_ENGINE_APPLICABLE", "SIGNAL_AVAILABLE",
         "RANGE_REGIME_MATCH", "RANGE_SIGNAL_WARMUP", "EXPECTED_REGIME_MATCH", "SIGNAL_WARMUP", "EXPECTED_REGIME",
         "SIGNAL_WARMUP_AND_ATR", "REFERENCE_WINDOW_COMPLETE", "REFERENCE_WINDOWS_COMPLETE",
         "COMPRESSION_RANGE_AT_OR_BELOW_Q20", "BULL_HYPOTHESIS_SELECTED",
@@ -215,7 +215,10 @@ def test_wave02_many_entries_freeze_source_loop_identity_and_index_order():
         controller = by_id[check_id]["applicability_controller"]
         assert controller["version"] == "v2" and controller["mode"] == "ANY"
         controller_ids = [row["identity"]["check_id"] for row in controller["controllers"]]
-        assert controller_ids == ["COMPRESSION_ENGINE_APPLICABLE", "COMPRESSION_RANGE_AT_OR_BELOW_Q20"]
+        assert controller_ids == [
+            "COMPRESSION_ENGINE_APPLICABLE", "COMPRESSION_RANGE_AT_OR_BELOW_Q20",
+            "REFERENCE_WINDOWS_COMPLETE",
+        ]
     compression_entries = [
         entry for entry in WAVE02_V2_GATE_MANIFEST["entries"]
         if entry["source_function"] == "compression_signal"
@@ -294,7 +297,7 @@ def test_range_manifest_binds_diagnostic_completion_to_its_adapter_controller():
 
 def test_wave02_adapter_manifest_binds_candidate_overlap_and_next_open_branches():
     entries = {row["check_id"]: row for row in WAVE02_V2_GATE_MANIFEST["entries"]}
-    assert WAVE02_V2_GATE_MANIFEST["manifest_version"] == "SDE-WAVE02-GATE-MANIFEST-v20"
+    assert WAVE02_V2_GATE_MANIFEST["manifest_version"] == "SDE-WAVE02-GATE-MANIFEST-v23"
     assert entries["ADAPTER_OVERLAP_LOCK_CLEAR"]["branch_id"] == "CANDIDATE_CONSTRUCTED"
     assert entries["ADAPTER_OVERLAP_LOCK_CLEAR"]["branch_controller"] == {
         "provenance_namespace": "ADAPTER_EXECUTION_CHECK",
@@ -304,8 +307,25 @@ def test_wave02_adapter_manifest_binds_candidate_overlap_and_next_open_branches(
         "result_to_selected": {"PASS": True, "FAIL": False},
     }
     assert entries["ADAPTER_NEXT_OPEN_RISK_POSITIVE"]["branch_id"] == "OVERLAP_LOCK_CLEAR"
-    assert entries["ADAPTER_NEXT_OPEN_RISK_POSITIVE"]["applicability_controller"]["check_id"] == "CANDIDATE_CONSTRUCTION_ATTEMPTED"
+    next_open_applicability = entries["ADAPTER_NEXT_OPEN_RISK_POSITIVE"]["applicability_controller"]
+    assert next_open_applicability["version"] == "v2"
+    assert next_open_applicability["mode"] == "ANY"
+    assert {
+        item["identity"]["check_id"] for item in next_open_applicability["controllers"]
+    } == {"SIGNAL_AVAILABLE", "CANDIDATE_CONSTRUCTION_ATTEMPTED"}
     assert entries["ADAPTER_NEXT_OPEN_RISK_POSITIVE"]["branch_controller"]["check_id"] == "ADAPTER_OVERLAP_LOCK_CLEAR"
+    assert entries["SIGNAL_AVAILABLE"]["flow_order"] == 225
+    assert entries["CANDIDATE_CONSTRUCTION_ATTEMPTED"]["branch_id"] == "SIGNAL_AVAILABLE"
+    assert entries["SIGNAL_DIRECTION_VALID"]["applicability_controller"]["check_id"] == "SIGNAL_AVAILABLE"
+    outcome_applicability = entries["ADAPTER_OUTCOME_EVALUATION_STARTED"]["applicability_controller"]
+    assert outcome_applicability["version"] == "v2"
+    assert outcome_applicability["mode"] == "ANY"
+    assert {
+        item["identity"]["check_id"] for item in outcome_applicability["controllers"]
+    } == {
+        "SIGNAL_AVAILABLE", "CANDIDATE_CONSTRUCTION_ATTEMPTED",
+        "ADAPTER_OVERLAP_LOCK_CLEAR", "ADAPTER_NEXT_OPEN_RISK_POSITIVE",
+    }
     assert entries["EXPECTED_RANGE_REGIME"]["applicability_controller"]["check_id"] == "RANGE_ENGINE_APPLICABLE"
     assert entries["EXPECTED_RANGE_REGIME"]["conditional"] is True
     assert entries["ADAPTER_OUTCOME_EVALUATION_STARTED"]["branch_id"] == "NEXT_OPEN_RISK_POSITIVE"

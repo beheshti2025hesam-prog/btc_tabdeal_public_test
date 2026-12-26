@@ -558,13 +558,20 @@ def reconcile_source_events(
                     == controller_keys
             ]
             _fail(bool(matching), "RECONCILIATION_BRANCH_FLOW_ENTRY_MISSING")
-            flow_order = min(spec["flow_order"] for spec in matching)
+            # Branch witnesses have no standalone predicate flow slot: the
+            # source emits them after their controllers and sometimes after
+            # additional adapter checks. Preserve that observed position while
+            # still requiring every declared controller to precede the witness.
+            flow_order = max(
+                previous_flow_order,
+                max(entries[identity]["flow_order"] for identity in controller_keys),
+            )
         else:
             spec = entries.get(_identity(event))
             _fail(spec is not None, "RECONCILIATION_EVENT_FLOW_ENTRY_MISSING")
             flow_order = spec["flow_order"]
         _fail(type(flow_order) is int and flow_order >= previous_flow_order,
-              "RECONCILIATION_SOURCE_FLOW_ORDER_REGRESSION")
+              f"RECONCILIATION_SOURCE_FLOW_ORDER_REGRESSION:{previous_flow_order}->{flow_order}:{kind}:{event.get('branch_id', event.get('check_id', 'UNKNOWN'))}")
         previous_flow_order = flow_order
 
     output: list[dict[str, Any]] = []
@@ -595,7 +602,7 @@ def reconcile_source_events(
                 output.append(_proof_row(spec, witness, "NOT_APPLICABLE", "applicability_witness_ref"))
             else:
                 _fail(branch is not None and branch["selected"] is False,
-                      "RECONCILIATION_ONE_ABSENCE_UNPROVEN")
+                      f"RECONCILIATION_ONE_ABSENCE_UNPROVEN:{spec['check_id']}")
                 output.append(_proof_row(spec, branch, "NOT_EVALUATED", "branch_witness_ref"))
         else:
             if key in applicability:

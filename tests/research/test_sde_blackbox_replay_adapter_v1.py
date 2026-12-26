@@ -1,3 +1,4 @@
+import json
 import random
 
 import pytest
@@ -9,6 +10,9 @@ from research.historical_hypothesis_replay_v1 import (
 from research.sde_blackbox_replay_adapter_v1 import build_sde_wave02_adapter
 from research.sde_wave02_evaluator_v2 import TF, HYP
 from research.historical_replay_journal_validator_v1 import candidate_occurrence_key_v1
+from research.historical_replay_journal_writer_v1 import (
+    ReplayJournalWriterV2, build_journal_v2_run_manifest,
+)
 from research.sde_replay_gate_manifests_v1 import WAVE02_V2_GATE_MANIFEST, gate_manifest_digest
 from research.sde_replay_gate_reconciler_v1 import CONTRACT_ID, reconcile_source_events
 from sde_replay_journal_v2_test_support import validate_reconciled_gate_rows_with_journal_v2
@@ -138,6 +142,71 @@ def test_adapter_regime_veto_applicability_reconciles_into_journal_v2():
     assert journal["valid"] is True
     assert journal["gate_record_count"] == len(adapter_entries)
     assert any(row["status"] == "NOT_APPLICABLE" for row in reconciled["journal_gate_rows"])
+
+
+
+def test_bull_regime_signal_warmup_and_reference_loop_short_circuits_reconcile():
+    rows = []
+    price = 100.0
+    for i in range(100):
+        opening = price
+        close = price + 0.45
+        rows.append({
+            "open_time": 1_609_459_200 + i * TF, "closed": True,
+            "open": opening, "high": close + 0.12, "low": opening - 0.12,
+            "close": close, "quote_volume": 1500.0, "volume": 12.0,
+        })
+        price = close
+    adapter = build_sde_wave02_adapter(authorized_context_rows=rows, trace_enabled=True)
+    split = ChronologicalSplit(
+        "dev", rows[55]["open_time"], rows[-1]["open_time"] + TF, "DEVELOPMENT", 0,
+    )
+    hypothesis = {
+        "adapter_id": "sde_wave02_v2",
+        "definition": {"sde_hypothesis_id": "BULL-VOLATILITY-01"},
+        "_replay_context": {
+            "run_id": "HES-TEST-BULL-WARMUP",
+            "dataset_manifest_sha256": "b" * 64,
+            "selection_policy": {
+                "selection_mode": "ALL_CHRONOLOGICAL_SPLIT_ROWS_AFTER_ADAPTER_STRIDE_AND_DECISION_CLOSE_FILTER",
+                "decision_timeframe": "4h", "stride_bars": 1,
+                "ordinal_order": "CHRONOLOGICAL",
+                "ordinal_scope": "BEFORE_REGIME_SIGNAL_CANDIDATE_OR_OUTCOME_FILTERING",
+                "decision_candle_id": "SOURCE_OPEN_TIME_EPOCH_SECONDS",
+                "decision_close_policy": "STRICTLY_BEFORE_SPLIT_END",
+            },
+        },
+    }
+    events = adapter(rows[55:64], hypothesis, split)
+    assert len(events) == 9
+    for event in events:
+        source_events = event["source_events"]
+        envelope = {
+            "reconciliation_contract": CONTRACT_ID,
+            "adapter_id": WAVE02_V2_GATE_MANIFEST["adapter_id"],
+            "adapter_version": WAVE02_V2_GATE_MANIFEST["adapter_version"],
+            "manifest_version": WAVE02_V2_GATE_MANIFEST["manifest_version"],
+            "manifest_sha256": gate_manifest_digest(WAVE02_V2_GATE_MANIFEST),
+            "occurrence_key": event["candidate_occurrence_key"],
+            "decision_candle_id": event["decision_candle_id"],
+            "evaluation_ordinal": event["evaluation_ordinal"],
+            "source_event_time_s": source_events[0]["source_event_time_s"],
+        }
+        reconciled = reconcile_source_events(
+            source_events, manifest=WAVE02_V2_GATE_MANIFEST, envelope=envelope,
+        )
+        assert reconciled["valid"] is True
+        statuses = {row["check_id"]: row["status"] for row in reconciled["journal_gate_rows"]}
+        if event["evaluation_ordinal"] < 8:
+            assert statuses["EXPECTED_REGIME"] == "NOT_APPLICABLE"
+            assert statuses["SIGNAL_WARMUP"] == "FAIL"
+        else:
+            assert statuses["REFERENCE_WINDOWS_COMPLETE"] == "FAIL"
+            for check_id in (
+                "BULL_HYPOTHESIS_SELECTED", "BEAR_HYPOTHESIS_SELECTED",
+                "QUOTE_VOLUME_SPIKE", "BULL_BREAKOUT", "BEAR_BREAKDOWN",
+            ):
+                assert statuses[check_id] == "NOT_APPLICABLE"
 
 
 def test_wave02_full_manifest_reconciles_one_real_adapter_occurrence_and_journal_v2():
@@ -365,8 +434,12 @@ def test_sde_adapter_emits_full_no_trade_funnel_inside_split():
         if any(row.get("event_type") == "APPLICABILITY_DECIDED" and row.get("check_id") == "ADAPTER_NEXT_OPEN_RISK_POSITIVE" for row in control):
             applicability = next(row for row in control if row.get("event_type") == "APPLICABILITY_DECIDED" and row.get("check_id") == "ADAPTER_NEXT_OPEN_RISK_POSITIVE")
             assert "ADAPTER_NEXT_OPEN_RISK_POSITIVE" not in by_check
-            assert applicability["controller_identity"]["check_id"] == "CANDIDATE_CONSTRUCTION_ATTEMPTED"
+            assert applicability["controller_identity"]["check_id"] in {
+                "SIGNAL_AVAILABLE", "CANDIDATE_CONSTRUCTION_ATTEMPTED",
+            }
             assert applicability["controller_result"] == "FAIL"
+            if applicability["controller_identity"]["check_id"] == "SIGNAL_AVAILABLE":
+                assert "CANDIDATE_CONSTRUCTION_ATTEMPTED" not in by_check
         if "ADAPTER_NEXT_OPEN_RISK_POSITIVE" in by_check:
             risk_branch = adapter_branches["NEXT_OPEN_RISK_POSITIVE"]
             assert risk_branch["controller_witnesses"][0]["identity"]["check_id"] == "ADAPTER_NEXT_OPEN_RISK_POSITIVE"
@@ -689,3 +762,60 @@ def test_wave02_range_volume_profile_full_manifest_many_scan_reconciles_to_journ
     )
     assert journal["valid"] is True
     assert journal["scope"] == "STRUCTURAL_JOURNAL_V2_ONLY"
+
+
+def test_shared_replay_runner_persists_reconciled_journal_v2(tmp_path):
+    rows = [
+        {**row, "source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "4h"}
+        for row in _rows(100)
+    ]
+    dataset_path = tmp_path / "sde-4h.jsonl"
+    dataset_path.write_text(
+        "".join(json.dumps(row, sort_keys=True) + "\n" for row in rows),
+        encoding="utf-8",
+    )
+    selected, dataset_manifest = inventory_candle_jsonl(
+        tmp_path, "sde-4h.jsonl", dataset_id="sde-writer-v2-test",
+        venue="gateio_public_spot", market="SPOT", symbol="BTC_USDT",
+        timeframe="4h", timeframe_seconds=TF, access_class="DEVELOPMENT",
+        max_rows=len(rows),
+    )
+    split = ChronologicalSplit(
+        "dev", selected[63]["open_time"], selected[-1]["open_time"] + TF,
+        "DEVELOPMENT", 0,
+    )
+    frozen = freeze_hypothesis({
+        "schema": HYPOTHESIS_SCHEMA,
+        "hypothesis_id": "SDE-WRITER-V2-TEST",
+        "hypothesis_version": "test-v1",
+        "source_system": "SDE",
+        "adapter_id": "sde_wave02_v2",
+        "status": "DISCOVERED",
+        "definition": {"sde_hypothesis_id": "BULL-VOLATILITY-01"},
+        "source_hashes": {"test_fixture": "a" * 64},
+    })
+    adapter = build_sde_wave02_adapter(
+        authorized_context_rows=selected, trace_enabled=True,
+    )
+    output_dir = tmp_path / "sde-runs"
+    report = run_historical_replay(
+        frozen_hypothesis=frozen, rows=selected, manifest=dataset_manifest,
+        splits=[split], adapters={"sde_wave02_v2": adapter},
+        output_dir=output_dir, write_journal_v2=True,
+    )
+    journal_info = report["journal_v2_by_split"]["dev"]
+    journal_path = output_dir / journal_info["path"]
+    decision_ids = [str(row["open_time"]) for row in selected[63:-1]]
+    v2_manifest = build_journal_v2_run_manifest(
+        run_id=report["run_id"],
+        adapter_gate_manifest=WAVE02_V2_GATE_MANIFEST,
+        selection_manifest_sha256=report["evaluation_selection_manifest_sha256_by_split"]["dev"],
+        selected_decision_candle_ids=decision_ids,
+    )
+    verified = ReplayJournalWriterV2.read_back_validate(
+        journal_path, run_manifest=v2_manifest,
+    )
+    assert verified["valid"] is True
+    assert verified["occurrence_count"] == len(decision_ids)
+    assert journal_info["integrity_root_sha256"] == verified["integrity_root_sha256"]
+    assert verified["gate_record_count"] > verified["occurrence_count"]

@@ -73,6 +73,48 @@ def _trace_branch_decision(trace_out, *, branch_id, controller_check_id=None, co
     return bool(selected)
 
 
+def _trace_applicability_decision(trace_out, *, check_id, controller_check_id,
+                                  controller_result, evaluated_at, evidence, decision_index):
+    if trace_out is None:
+        return
+    if not isinstance(trace_out, list):
+        raise TypeError("SDE_CONTROL_TRACE_SINK_MUST_BE_LIST")
+    if controller_result not in {"PASS", "FAIL"}:
+        raise ValueError("SDE_APPLICABILITY_CONTROLLER_RESULT_INVALID")
+    controller_identity = {
+        "provenance_namespace": "STRATEGY_LOCAL_CHECK",
+        "source_function": "CausalRegimeLabelerV2.label",
+        "check_id": controller_check_id,
+        "check_version": "v1",
+    }
+    evidence_row = {
+        "check_id": check_id,
+        "controller_identity": controller_identity,
+        "controller_result": controller_result,
+        "applicable": False,
+        "decision_index": int(decision_index),
+        **dict(evidence),
+    }
+    evidence_sha = hashlib.sha256(
+        json.dumps(evidence_row, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    ).hexdigest()
+    event_id = hashlib.sha256(
+        json.dumps({"source_version": VERSION, "evaluated_at": int(evaluated_at), **evidence_row},
+                   sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    ).hexdigest()[:24]
+    trace_out.append({
+        "schema": "hes_sde_wave02_control_flow_v1", "event_type": "APPLICABILITY_DECIDED",
+        "event_ordinal": len(trace_out), "event_id": event_id,
+        "provenance_namespace": "STRATEGY_LOCAL_CHECK",
+        "source_function": "CausalRegimeLabelerV2.label",
+        "source_version": VERSION, "trace_contract_version": TRACE_VERSION,
+        "evaluated_at": int(evaluated_at), "decision_index": int(decision_index),
+        "check_id": check_id, "check_version": "v1", "applicable": False,
+        "controller_identity": controller_identity, "controller_result": controller_result,
+        "input_evidence_sha256": evidence_sha,
+    })
+
+
 def _trace_predicate(trace_out, *, check_id, passed, reason_code, evaluated_at, evidence, decision_index):
     if trace_out is None:
         return bool(passed)
@@ -230,6 +272,12 @@ class CausalRegimeLabelerV2:
                 evidence={"window_start":start,"window_bars":self.window_bars}, decision_index=index)
             if not warmup_passed:
                 evidence = {"window_start":start,"window_bars":self.window_bars}
+                _trace_applicability_decision(
+                    control_trace_out, check_id="REGIME_BEAR_CLASSIFIER",
+                    controller_check_id="REGIME_WINDOW_WARMUP", controller_result="FAIL",
+                    evaluated_at=timestamp + self.interval_seconds,
+                    evidence=evidence, decision_index=index,
+                )
                 for check_id, branch_id in (
                     ("REGIME_RANGE_BRANCH_SELECTED","RANGE_CLASSIFIER_BRANCH_SELECTED"),
                     ("REGIME_TRANSITION_BRANCH_SELECTED","TRANSITION_FALLBACK_SELECTED"),
