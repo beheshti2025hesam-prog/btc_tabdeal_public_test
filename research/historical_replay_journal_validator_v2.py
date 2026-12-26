@@ -288,7 +288,7 @@ def validate_journal_v2(records: Sequence[Mapping[str, Any]], *,
             cid = row.get("candidate_event_id")
             _fail(isinstance(cid, str) and cid, "JOURNAL_V2_CANDIDATE_ID_REQUIRED")
             candidates[cid].append(row)
-        elif typ in {"ENTRY_SIMULATED", "EXIT_RESOLVED", "CENSORED", "ERROR"}:
+        elif typ in {"ENTRY_SIMULATED", "EXIT_RESOLVED", "CENSORED"}:
             key = payload.get("occurrence_key")
             _fail(key in expected, "JOURNAL_V2_LIFECYCLE_WITHOUT_OCCURRENCE")
             cid = row.get("candidate_event_id")
@@ -301,7 +301,6 @@ def validate_journal_v2(records: Sequence[Mapping[str, Any]], *,
                 "ENTRY_SIMULATED": "ENTRY",
                 "EXIT_RESOLVED": "RESOLVED",
                 "CENSORED": "CENSORED",
-                "ERROR": "ERROR",
             }[typ]
             _fail(payload.get("source_event_type") == expected_source_type,
                   "JOURNAL_V2_LIFECYCLE_SOURCE_TYPE_MISMATCH")
@@ -412,7 +411,7 @@ def validate_journal_v2(records: Sequence[Mapping[str, Any]], *,
                   "JOURNAL_V2_LIFECYCLE_CANDIDATE_LINK_MISMATCH")
             lifecycle_types = [row["record_type"] for row in lifecycle_rows]
             _fail(lifecycle_types.count("ENTRY_SIMULATED") == 1
-                  and sum(kind in {"EXIT_RESOLVED", "CENSORED", "ERROR"}
+                  and sum(kind in {"EXIT_RESOLVED", "CENSORED"}
                           for kind in lifecycle_types) == 1,
                   "JOURNAL_V2_LIFECYCLE_CARDINALITY_INVALID")
             lifecycle_indices = [
@@ -424,7 +423,7 @@ def validate_journal_v2(records: Sequence[Mapping[str, Any]], *,
                   "JOURNAL_V2_LIFECYCLE_CHRONOLOGY_INVALID")
             entry_row, terminal_row = (records[i] for i in lifecycle_indices)
             _fail(entry_row["record_type"] == "ENTRY_SIMULATED"
-                  and terminal_row["record_type"] in {"EXIT_RESOLVED", "CENSORED", "ERROR"},
+                  and terminal_row["record_type"] in {"EXIT_RESOLVED", "CENSORED"},
                   "JOURNAL_V2_LIFECYCLE_ORDER_INVALID")
             _fail(entry_row["event_time_ms"] <= terminal_row["event_time_ms"],
                   "JOURNAL_V2_LIFECYCLE_EVENT_TIME_ORDER_INVALID")
