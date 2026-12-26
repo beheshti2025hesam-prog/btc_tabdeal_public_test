@@ -344,7 +344,7 @@ def test_wave02_manifest_v12_is_admissible_to_existing_reconciler():
     indexed = _validate_manifest(WAVE02_V2_GATE_MANIFEST)
     entries = {entry["check_id"]: entry for entry in WAVE02_V2_GATE_MANIFEST["entries"]}
     assert len(indexed) == len(WAVE02_V2_GATE_MANIFEST["entries"])
-    assert WAVE02_V2_GATE_MANIFEST["manifest_version"] == "SDE-WAVE02-GATE-MANIFEST-v19"
+    assert WAVE02_V2_GATE_MANIFEST["manifest_version"] == "SDE-WAVE02-GATE-MANIFEST-v20"
     assert all(
         entry["branch_id"] == "ALWAYS" or entry.get("branch_controller")
         for entry in WAVE02_V2_GATE_MANIFEST["entries"]
