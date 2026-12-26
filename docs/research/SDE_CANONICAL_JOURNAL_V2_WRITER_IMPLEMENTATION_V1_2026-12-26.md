@@ -10,7 +10,7 @@ The existing append-only `ReplayJournalWriterV1` implementation from PR #740 is 
 
 ## v2 input contract
 
-The v2 writer requires a frozen run manifest containing the exact ordered selected-occurrence list, adapter identity, selection-manifest digest, and ordered Journal v2 gate manifest. For each occurrence it receives the adapter event, the actual source trace events, and the adapter's source gate manifest.
+The v2 writer is now wired into `run_historical_replay` for the SDE Wave02 and Blackbox Range adapters when `write_journal_v2=True`. The shared research replay script explicitly enables source tracing and this persistence path for each SDE and Range run. Each chronological split gets its own immutable Journal v2 file because the selection-manifest digest is split-specific. The v2 writer requires a frozen run manifest containing the exact ordered selected-occurrence list, adapter identity, selection-manifest digest, and ordered Journal v2 gate manifest. For each occurrence it receives the adapter event, the actual source trace events, and the adapter's source gate manifest.
 
 Before writing any occurrence records, the writer:
 - binds the occurrence key to run ID, adapter ID/version, decision candle ID and evaluation ordinal;
@@ -19,7 +19,7 @@ Before writing any occurrence records, the writer:
 - compares the reconciled gate manifest to the frozen Journal v2 gate manifest, including MANY loop identity/order;
 - rejects unsupported source dispositions and incomplete candidate/censor metadata before appending occurrence records.
 
-The persisted lifecycle is `OCCURRENCE_OBSERVED`, every reconciled `GATE_EVALUATED` row (including source-backed `NOT_EVALUATED` / `NOT_APPLICABLE`), optional `CANDIDATE_OBSERVED`, and `OCCURRENCE_FINALIZED`. Every record retains source trace references, source evaluation ordinals, evidence digests, source timestamps, and provenance.
+The persisted lifecycle is `OCCURRENCE_OBSERVED`, every reconciled `GATE_EVALUATED` row (including source-backed `NOT_EVALUATED` / `NOT_APPLICABLE`), optional `CANDIDATE_OBSERVED`, and `OCCURRENCE_FINALIZED`. Candidate lifecycles additionally persist `ENTRY_SIMULATED` and exactly one `EXIT_RESOLVED` or `CENSORED` terminal source event. Censor records require an explicit adapter-supplied canonical censor class and source reason. Every gate record retains source trace references, source evaluation ordinals, evidence digests, source timestamps, and provenance.
 
 ## Durability and completion
 
@@ -29,7 +29,7 @@ The persisted lifecycle is `OCCURRENCE_OBSERVED`, every reconciled `GATE_EVALUAT
 - Each record is linked to the prior record by SHA-256; payload and record hashes use the Journal v2 canonical JSON contract.
 - `RUN_COMPLETED` is sealed and checked by the independent `validate_journal_v2` before it is appended.
 - `read_back_validate` reads the persisted bytes and validates the stored records independently; a missing final newline or malformed JSON is rejected.
-- An interrupted run remains incomplete. The writer does not synthesize a completion record, overwrite an existing path, or automatically resume a partially written run.
+- An interrupted run remains incomplete. The writer does not synthesize a completion record, overwrite an existing path, or automatically resume a partially written run. A previously completed split file may be reused only after independent read-back validation against the exact reconstructed run manifest; an incomplete or mismatched file fails closed.
 
 ## Explicit non-authority
 
