@@ -93,6 +93,8 @@ def main() -> None:
     )))
     parser.add_argument("--minimum-support", type=int, default=20)
     parser.add_argument("--range-stride", type=int, choices=(1, 2, 3, 4), default=4)
+    parser.add_argument("--mode", choices=("all", "sde", "range"), default="all")
+    parser.add_argument("--sde-hypothesis", default=None)
     parser.add_argument("--keep-workdir", action="store_true")
     args = parser.parse_args()
     if args.minimum_support < 20:
@@ -122,7 +124,11 @@ def main() -> None:
         from research.sde_wave02_evaluator_v2 import HYP as SDE_HYP
         from research.blackbox_range_replay_adapter_v1 import build_blackbox_range_v2_adapter
 
-        for timeframe, row_cap in ROW_CAPS.items():
+        if args.sde_hypothesis is not None and args.sde_hypothesis not in SDE_HYP:
+            raise ValueError(f"UNKNOWN_SDE_HYPOTHESIS:{args.sde_hypothesis}")
+        active_timeframes = ("4h",) if args.mode == "sde" else tuple(ROW_CAPS)
+        for timeframe in active_timeframes:
+            row_cap = ROW_CAPS[timeframe]
             source = args.source_dir / f"BTC_USDT_{timeframe}.jsonl"
             target = input_root / f"BTC_USDT_{timeframe}_2021_2023.jsonl"
             counts[timeframe] = _copy_exact_prefix(source, target, row_cap)
@@ -130,7 +136,8 @@ def main() -> None:
 
         rows: dict[str, list[dict[str, Any]]] = {}
         manifests = {}
-        for timeframe, row_cap in ROW_CAPS.items():
+        for timeframe in active_timeframes:
+            row_cap = ROW_CAPS[timeframe]
             rows[timeframe], manifests[timeframe] = inventory_candle_jsonl(
                 project_root, relpaths[timeframe],
                 dataset_id=f"gateio-btc-usdt-{timeframe}-2021-2023",
@@ -144,44 +151,67 @@ def main() -> None:
             ):
                 raise ValueError(f"AUTHORIZED_2021_2023_TIME_BOUNDARY_MISMATCH:{timeframe}")
 
-        # SDE Wave02: all three frozen hypotheses on the authorized 2021-2023 4h slice.
-        sde_source_hashes = {
-            "dataset_manifest": manifests["4h"].manifest_sha256,
-            "sde_evaluator": _sha(code_root / "research/sde_wave02_evaluator_v2.py"),
-            "regime_policy": _sha(code_root / "research/sde_causal_regime_labeler_v2.py"),
-            "sde_replay_adapter": _sha(code_root / "research/sde_blackbox_replay_adapter_v1.py"),
-            "replay_runner": _sha(Path(__file__)),
-        }
-        sde_split = ChronologicalSplit(
-            "development_2021_2023", manifests["4h"].first_open_time,
-            manifests["4h"].last_open_time + SECONDS["4h"], "DEVELOPMENT", 0,
-        )
         sde_results = {}
-        for hypothesis_id in sorted(SDE_HYP):
-            frozen = freeze_hypothesis({
-                "schema": HYPOTHESIS_SCHEMA,
-                "hypothesis_id": f"SDE-WAVE02-{hypothesis_id}",
-                "hypothesis_version": "wave02-v2-frozen",
-                "source_system": "SDE", "adapter_id": "sde_wave02_v2",
-                "status": "DISCOVERED",
-                "definition": {"sde_hypothesis_id": hypothesis_id},
-                "source_hashes": sde_source_hashes,
-            })
-            adapter = build_sde_wave02_adapter(
-                authorized_context_rows=rows["4h"], trace_enabled=True,
-            )
-            report = run_historical_replay(
-                frozen_hypothesis=frozen, rows=rows["4h"], manifest=manifests["4h"],
-                splits=[sde_split], adapters={"sde_wave02_v2": adapter},
-                output_dir=output_root / "sde", write_journal_v2=True,
-            )
-            ledger = output_root / "sde" / f"{report['run_id']}.events.jsonl"
-            events = [json.loads(line) for line in ledger.read_text().splitlines() if line.strip()]
-            sde_results[hypothesis_id] = {
-                "run_id": report["run_id"], "events_sha256": report["events_sha256"],
-                "row_count": report["row_count"], **_metrics(events),
-                "costs_verified": False, "performance_eligible": False,
+        if args.mode != "range":
+            # SDE Wave02: hypotheses can be isolated into separate bounded processes.
+            sde_source_hashes = {
+                "dataset_manifest": manifests["4h"].manifest_sha256,
+                "sde_evaluator": _sha(code_root / "research/sde_wave02_evaluator_v2.py"),
+                "regime_policy": _sha(code_root / "research/sde_causal_regime_labeler_v2.py"),
+                "sde_replay_adapter": _sha(code_root / "research/sde_blackbox_replay_adapter_v1.py"),
+                "replay_runner": _sha(Path(__file__)),
             }
+            sde_split = ChronologicalSplit(
+                "development_2021_2023", manifests["4h"].first_open_time,
+                manifests["4h"].last_open_time + SECONDS["4h"], "DEVELOPMENT", 0,
+            )
+            sde_results = {}
+            selected_sde_hypotheses = (
+                [args.sde_hypothesis] if args.sde_hypothesis is not None
+                else sorted(SDE_HYP)
+            )
+            for hypothesis_id in selected_sde_hypotheses:
+                frozen = freeze_hypothesis({
+                    "schema": HYPOTHESIS_SCHEMA,
+                    "hypothesis_id": f"SDE-WAVE02-{hypothesis_id}",
+                    "hypothesis_version": "wave02-v2-frozen",
+                    "source_system": "SDE", "adapter_id": "sde_wave02_v2",
+                    "status": "DISCOVERED",
+                    "definition": {"sde_hypothesis_id": hypothesis_id},
+                    "source_hashes": sde_source_hashes,
+                })
+                adapter = build_sde_wave02_adapter(
+                    authorized_context_rows=rows["4h"], trace_enabled=True,
+                )
+                report = run_historical_replay(
+                    frozen_hypothesis=frozen, rows=rows["4h"], manifest=manifests["4h"],
+                    splits=[sde_split], adapters={"sde_wave02_v2": adapter},
+                    output_dir=output_root / "sde", write_journal_v2=True,
+                )
+                ledger = output_root / "sde" / f"{report['run_id']}.events.jsonl"
+                events = [json.loads(line) for line in ledger.read_text().splitlines() if line.strip()]
+                sde_results[hypothesis_id] = {
+                    "run_id": report["run_id"], "events_sha256": report["events_sha256"],
+                    "row_count": report["row_count"], **_metrics(events),
+                    "costs_verified": False, "performance_eligible": False,
+                }
+
+        if args.mode == "sde":
+            print(json.dumps({
+                "status": "SDE_ONLY_COMPLETED",
+                "data_scope": "Gate.io Public Spot BTC_USDT 2021-01-01 through 2023-12-31 only",
+                "authorized_prefix_rows_copied_and_inventoried": counts,
+                "2024_rows_read": False, "2025_rows_read": False,
+                "sde_wave02": sde_results,
+                "elapsed_seconds": round(time.time() - started, 2),
+                "authority": {
+                    "research_only": True, "costs_verified": False,
+                    "performance_eligible": False, "training_eligible": False,
+                    "paper_activation": False, "execution_enabled": False,
+                    "orders_placed": False,
+                },
+            }, sort_keys=True, indent=2, ensure_ascii=False))
+            return
 
         # Range discovery: only 2021-2022. 2023 is held for a later chronological screen.
         range_source_hashes = {

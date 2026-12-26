@@ -43,6 +43,17 @@ The v23 SDE run sealed a complete Journal (411,704 records; 6,569 occurrences; 3
 
 The read-back path now uses _JsonlRecordSequence: it indexes newline byte offsets and lazily decodes one record for each iteration/access. The validator's repeatable iteration and slice contract is preserved without a second in-memory decoded Journal. A dedicated regression verifies lazy offset-backed access. Full research tests passed before that additional regression was added; full repository CI remains the gate before another bounded run.
 
+## First successful v23 bounded SDE result
+
+With the disk-backed lazy-offset read-back, the isolated BEAR Wave02 run completed and its report was written. Independent read-back succeeded, and the report's Journal root exactly matched the persisted RUN_COMPLETED seal:
+- hypothesis: SDE-WAVE02-BEAR-VOLATILITY-01
+- Journal: 411,705 records; 6,569 occurrences; 398,520 gate rows; 15 candidates
+- integrity root: 724c043e7deb564315aa9e8fbe666cf4ea49442cb5a6fe4730f96e2668333deb
+- event ledger: 6,599 events (6,554 NO_TRADE, 15 CANDIDATE, 15 ENTRY, 15 RESOLVED)
+- costs_verified=false; performance_eligible=false; Mother decision remains NOT_PRESENT.
+
+The combined wrapper was then stopped as its next SDE hypothesis started and available memory fell below 500 MiB. The BEAR report and complete Journal are valid structural research artifacts; the next hypothesis' partial Journal is diagnostic only. To prevent cumulative memory retention across hypothesis families, the runner now supports isolated --mode sde --sde-hypothesis invocations and --mode range; SDE-only mode inventories only the 4h authorized prefix. These runner changes must pass exact-head CI before the isolated BULL/RANGE and Range-only runs.
+
 ## Next action
 
 1. Complete the full tests/research suite with the linear-time validator.
