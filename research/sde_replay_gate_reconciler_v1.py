@@ -558,10 +558,14 @@ def reconcile_source_events(
                     == controller_keys
             ]
             _fail(bool(matching), "RECONCILIATION_BRANCH_FLOW_ENTRY_MISSING")
-            # A branch witness is emitted immediately after its controller
-            # predicates, not at the later target gate's flow position. This
-            # matters when an adapter-level branch controls a downstream engine.
-            flow_order = max(entries[identity]["flow_order"] for identity in controller_keys)
+            # Branch witnesses have no standalone predicate flow slot: the
+            # source emits them after their controllers and sometimes after
+            # additional adapter checks. Preserve that observed position while
+            # still requiring every declared controller to precede the witness.
+            flow_order = max(
+                previous_flow_order,
+                max(entries[identity]["flow_order"] for identity in controller_keys),
+            )
         else:
             spec = entries.get(_identity(event))
             _fail(spec is not None, "RECONCILIATION_EVENT_FLOW_ENTRY_MISSING")
