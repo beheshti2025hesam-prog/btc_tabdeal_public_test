@@ -504,6 +504,8 @@ def test_shared_runner_binds_sde_selection_manifest_and_occurrence_ids(tmp_path)
 
 
 def test_wave02_range_volume_profile_full_manifest_many_scan_reconciles_to_journal_v2():
+    # Alternating closed candles form a bounded value area; the final three bars
+    # create a real upper-cross then re-entry without future-data dependence.
     rows = []
     previous_close = 100.0
     for i in range(100):
