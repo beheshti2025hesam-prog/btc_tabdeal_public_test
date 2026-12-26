@@ -26,3 +26,20 @@ The exact full Wave02 adapter -> existing Reconciler -> in-memory Journal v2 pro
 ## Safety
 
 Research-only. No Journal writer, Scorecard, Semantic Admission, worker, scheduler, Mother, Confirmation, News, Risk, Paper, Live, execution, order, production dataset or capital state is activated or changed. The 2025 archive remains sealed.
+
+
+
+## Family selection versus engine readiness — 2026-12-26
+
+The Range → Reconciler → Journal v2 proof exposed a second absence boundary: selecting a strategy family/regime does not prove that the signal engine actually ran. The adapter can select the family but short-circuit before the engine because its closed-candle warmup or ATR prerequisite is not ready.
+
+The manifest now distinguishes two levels:
+
+- `RANGE_SIGNAL_WARMUP_APPLICABLE` / `SIGNAL_WARMUP_APPLICABLE`: family-and-regime selection for the adapter-level warmup gate itself.
+- `RANGE_ENGINE_APPLICABLE` / `COMPRESSION_ENGINE_APPLICABLE`: actual downstream signal-engine readiness, including the relevant warmup and ATR prerequisite.
+
+Every downstream Range or Compression signal gate is controlled by its engine-readiness witness. Therefore, a failed adapter warmup is recorded as a failed adapter predicate while downstream signal-function gates become source-backed `NOT_APPLICABLE`; they are not mislabeled as failed or silently omitted.
+
+The Compression breakout gates retain both valid non-applicability paths using versioned `ANY` applicability: the adapter may not dispatch the Compression engine, or the Compression engine may execute and reject its compression-range prerequisite. The Reconciler accepts exactly one matching, source-bound witness for this `ANY` expression and still rejects ambiguous or fabricated evidence.
+
+This is evidence-contract-only. Signal formulas, regime labels, candidate geometry, costs, risk policy, strategy authority and execution permissions are unchanged.
