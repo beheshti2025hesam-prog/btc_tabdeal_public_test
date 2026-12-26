@@ -599,3 +599,33 @@ class HesUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
         queryDownloadStatus(id) in setOf(
             DownloadManager.STATUS_PENDING,
             DownloadManager.STATUS_RUNNING,
+            DownloadManager.STATUS_PAUSED
+        )
+
+    private fun statusObject(state: String, id: Long, version: String?): JSObject =
+        JSObject()
+            .put("state", state)
+            .put("downloadId", id)
+            .put("version", version ?: JSONObject.NULL)
+            .put("canInstall", state == "verified")
+            .put("installedVersionName", packageInfo(PACKAGE_ID).versionName ?: "")
+
+    private fun normalizeFingerprint(value: String): String =
+        value.replace(":", "").replace(" ", "").uppercase(Locale.ROOT)
+
+    override fun onDestroy() {
+        try {
+            activity.unregisterReceiver(downloadReceiver)
+        } catch (_: Exception) {
+        }
+        io.shutdown()
+        super.onDestroy()
+    }
+}
+
+private object PendingIntentFlags {
+    fun mutableUpdateCurrent(): Int {
+        val update = android.app.PendingIntent.FLAG_UPDATE_CURRENT
+        return if (Build.VERSION.SDK_INT >= 31) update or android.app.PendingIntent.FLAG_MUTABLE else update
+    }
+}
