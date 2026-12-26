@@ -306,7 +306,7 @@ def test_wave02_adapter_manifest_binds_candidate_overlap_and_next_open_branches(
     assert entries["ADAPTER_NEXT_OPEN_RISK_POSITIVE"]["branch_id"] == "OVERLAP_LOCK_CLEAR"
     assert entries["ADAPTER_NEXT_OPEN_RISK_POSITIVE"]["applicability_controller"]["check_id"] == "CANDIDATE_CONSTRUCTION_ATTEMPTED"
     assert entries["ADAPTER_NEXT_OPEN_RISK_POSITIVE"]["branch_controller"]["check_id"] == "ADAPTER_OVERLAP_LOCK_CLEAR"
-    assert entries["EXPECTED_RANGE_REGIME"]["applicability_controller"]["check_id"] == "RANGE_SIGNAL_WARMUP_APPLICABLE"
+    assert entries["EXPECTED_RANGE_REGIME"]["applicability_controller"]["check_id"] == "RANGE_ENGINE_APPLICABLE"
     assert entries["EXPECTED_RANGE_REGIME"]["conditional"] is True
     assert entries["ADAPTER_OUTCOME_EVALUATION_STARTED"]["branch_id"] == "NEXT_OPEN_RISK_POSITIVE"
     assert entries["ADAPTER_OUTCOME_EVALUATION_STARTED"]["branch_controller"] == {
