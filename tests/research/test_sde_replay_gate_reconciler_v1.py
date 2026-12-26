@@ -353,8 +353,14 @@ def test_wave02_manifest_v12_is_admissible_to_existing_reconciler():
     assert entries["ADAPTER_OVERLAP_LOCK_CLEAR"]["branch_controller"]["check_id"] == "CANDIDATE_CONSTRUCTION_ATTEMPTED"
     assert entries["CANDIDATE_GEOMETRY_PASSED"]["branch_id"] == "ALWAYS"
     assert entries["ADAPTER_NEXT_OPEN_RISK_POSITIVE"]["branch_id"] == "OVERLAP_LOCK_CLEAR"
-    assert entries["ADAPTER_NEXT_OPEN_RISK_POSITIVE"]["applicability_controller"]["check_id"] == "CANDIDATE_CONSTRUCTION_ATTEMPTED"
+    next_open_applicability = entries["ADAPTER_NEXT_OPEN_RISK_POSITIVE"]["applicability_controller"]
+    assert next_open_applicability["version"] == "v2"
+    assert next_open_applicability["mode"] == "ANY"
+    assert entries["SIGNAL_AVAILABLE"]["flow_order"] == 225
+    assert entries["CANDIDATE_CONSTRUCTION_ATTEMPTED"]["branch_id"] == "SIGNAL_AVAILABLE"
+    assert entries["CANDIDATE_GEOMETRY_PASSED"]["applicability_controller"]["check_id"] == "SIGNAL_AVAILABLE"
     assert entries["ADAPTER_OUTCOME_EVALUATION_STARTED"]["branch_controller"]["check_id"] == "ADAPTER_NEXT_OPEN_RISK_POSITIVE"
+    assert entries["ADAPTER_OUTCOME_EVALUATION_STARTED"]["applicability_controller"]["mode"] == "ANY"
 
 
 def _multi_applicability_manifest(mode="ALL"):
