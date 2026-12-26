@@ -203,7 +203,8 @@ def test_v2_writer_rejects_censored_candidate_without_source_reason(tmp_path):
             event=event, source_events=source_events,
             adapter_gate_manifest=adapter_manifest, lifecycle_events=lifecycle,
         )
-    assert writer.records == []
+    assert len(writer.records) == 1
+    assert writer.records[0]["record_type"] == "RUN_STARTED"
     writer.close()
 
 
