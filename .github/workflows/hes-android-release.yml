@@ -58,6 +58,10 @@ jobs:
             printf '\n# EdDSA provider references this JDK-internal type optionally on Android.\n-dontwarn sun.security.x509.X509Key\n' >> "$RULES"
           fi
           grep -Fx -- '-dontwarn sun.security.x509.X509Key' "$RULES"
+          if ! grep -Fxq -- '-keep class androidx.work.impl.WorkDatabase_Impl { *; }' "$RULES"; then
+            printf '\\n# Room creates WorkDatabase_Impl reflectively during WorkManager startup; preserve its no-arg constructor in minified Release APKs.\\n-keep class androidx.work.impl.WorkDatabase_Impl { *; }\\n' >> "$RULES"
+          fi
+          grep -Fx -- '-keep class androidx.work.impl.WorkDatabase_Impl { *; }' "$RULES"
       - name: Generate application icons
         working-directory: apps/hes-client
         run: tauri icon assets/hes-app-icon.svg
@@ -68,7 +72,13 @@ jobs:
         working-directory: apps/hes-client
         env:
           CARGO_PROFILE_RELEASE_DEBUG: "0"
-        run: tauri android build --apk --ci --target aarch64
+        run: |
+          set -euo pipefail
+          tauri android build --apk --ci --target aarch64
+          MAPPING="$(find src-tauri/gen/android/app/build/outputs/mapping -type f -name mapping.txt -print -quit)"
+          test -n "$MAPPING"
+          grep -Fq 'androidx.work.impl.WorkDatabase_Impl -> androidx.work.impl.WorkDatabase_Impl:' "$MAPPING"
+          echo "R8 mapping confirms WorkDatabase_Impl is retained in the Release build."
       - name: Prepare signing key
         env:
           ANDROID_KEY_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
