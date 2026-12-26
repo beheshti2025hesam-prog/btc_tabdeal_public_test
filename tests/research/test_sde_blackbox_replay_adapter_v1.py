@@ -500,3 +500,138 @@ def test_shared_runner_binds_sde_selection_manifest_and_occurrence_ids(tmp_path)
         event["evaluation_ordinal"] for event in events
     }) == list(range(99))
     assert all(len(event["candidate_occurrence_key"]) == 64 for event in events)
+
+
+
+def test_wave02_range_volume_profile_full_manifest_many_scan_reconciles_to_journal_v2():
+    rows = []
+    previous_close = 100.0
+    for i in range(100):
+        opening = previous_close
+        close = 100.0
+        high = max(opening, close) + 0.2
+        low = min(opening, close) - 0.2
+        if i == 79:
+            close = 102.0
+            high = 102.2
+            low = 99.8
+        elif i == 80:
+            close = 100.1
+            high = 102.2
+            low = 99.8
+        rows.append({
+            "open_time": 1_609_459_200 + i * TF, "closed": True,
+            "open": opening, "high": high, "low": low, "close": close,
+            "quote_volume": 100.0, "volume": 10.0,
+        })
+        previous_close = close
+
+    split = ChronologicalSplit(
+        "dev", rows[0]["open_time"], rows[-1]["open_time"] + TF, "DEVELOPMENT", 0,
+    )
+    hypothesis = {
+        "adapter_id": "sde_wave02_v2",
+        "definition": {"sde_hypothesis_id": "RANGE-VOLUME-PROFILE-01"},
+        "_replay_context": {
+            "run_id": "HES-TEST-RUN",
+            "dataset_manifest_sha256": "a" * 64,
+            "selection_policy": {
+                "selection_mode": "ALL_CHRONOLOGICAL_SPLIT_ROWS_AFTER_DECISION_CLOSE_FILTER",
+                "decision_timeframe": "4h", "stride_bars": 1,
+                "ordinal_order": "CHRONOLOGICAL",
+                "ordinal_scope": "BEFORE_REGIME_SIGNAL_CANDIDATE_OR_OUTCOME_FILTERING",
+                "decision_candle_id": "SOURCE_OPEN_TIME_EPOCH_SECONDS",
+                "decision_close_policy": "STRICTLY_BEFORE_SPLIT_END",
+            },
+        },
+    }
+
+    traced_adapter = build_sde_wave02_adapter(
+        authorized_context_rows=rows, trace_enabled=True,
+    )
+    events = traced_adapter(rows[80:81], hypothesis, split)
+    event = next((row for row in events if row["event_type"] == "CANDIDATE"), None)
+    assert event is not None, [(row.get("event_type"), row.get("reason_code")) for row in events]
+    assert event["market_regime"] == "RANGE"
+    source_events = event["source_events"]
+
+    plain_events = build_sde_wave02_adapter(
+        authorized_context_rows=rows, trace_enabled=False,
+    )(rows[80:81], hypothesis, split)
+    trace_free_events = [
+        {key: value for key, value in row.items()
+         if key not in {"predicate_trace", "control_flow_trace", "source_events"}}
+        for row in events
+    ]
+    assert trace_free_events == plain_events
+
+    reconciled = reconcile_source_events(
+        source_events,
+        manifest=WAVE02_V2_GATE_MANIFEST,
+        envelope={
+            "reconciliation_contract": CONTRACT_ID,
+            "adapter_id": WAVE02_V2_GATE_MANIFEST["adapter_id"],
+            "adapter_version": WAVE02_V2_GATE_MANIFEST["adapter_version"],
+            "manifest_version": WAVE02_V2_GATE_MANIFEST["manifest_version"],
+            "manifest_sha256": gate_manifest_digest(WAVE02_V2_GATE_MANIFEST),
+            "occurrence_key": event["candidate_occurrence_key"],
+            "decision_candle_id": event["decision_candle_id"],
+            "evaluation_ordinal": event["evaluation_ordinal"],
+            "source_event_time_s": source_events[0]["source_event_time_s"],
+        },
+    )
+    assert reconciled["valid"] is True
+    assert len(reconciled["journal_gate_rows"]) >= len(WAVE02_V2_GATE_MANIFEST["entries"])
+
+    # Both value-area scans are genuine MANY loops; source order and indexes
+    # must survive the existing Reconciler and Journal v2 without repair.
+    for check_id in ("VALUE_AREA_UPPER_CROSS", "VALUE_AREA_LOWER_CROSS"):
+        source_rows = [
+            row for row in source_events
+            if row["event_type"] == "PREDICATE_EVALUATED" and row["check_id"] == check_id
+        ]
+        journal_rows = [
+            row for row in reconciled["journal_gate_rows"]
+            if row["check_id"] == check_id and "source_loop_index" in row
+        ]
+        assert [row["loop_index"] for row in source_rows] == [77, 78, 79]
+        assert [row["source_loop_index"] for row in journal_rows] == [77, 78, 79]
+        boundaries = [
+            row for row in source_events
+            if row["event_type"] == "LOOP_BOUNDARY" and row["check_id"] == check_id
+        ]
+        start = next(row for row in boundaries if row["marker"] == "START")
+        end = next(row for row in boundaries if row["marker"] == "END")
+        assert start["source_event_ordinal"] < source_rows[0]["source_event_ordinal"]
+        assert source_rows[-1]["source_event_ordinal"] < end["source_event_ordinal"]
+        assert end["declared_iteration_count"] == 3
+        assert end["iteration_indexes"] == [77, 78, 79]
+
+    tampered_events = [dict(row) for row in source_events]
+    tampered = next(
+        row for row in tampered_events
+        if row["event_type"] == "PREDICATE_EVALUATED"
+        and row["check_id"] == "VALUE_AREA_UPPER_CROSS"
+    )
+    tampered["loop_index"] += 1
+    with pytest.raises(ValueError, match="LOOP_INDEX_COVERAGE_MISMATCH"):
+        reconcile_source_events(
+            tampered_events, manifest=WAVE02_V2_GATE_MANIFEST,
+            envelope={
+                "reconciliation_contract": CONTRACT_ID,
+                "adapter_id": WAVE02_V2_GATE_MANIFEST["adapter_id"],
+                "adapter_version": WAVE02_V2_GATE_MANIFEST["adapter_version"],
+                "manifest_version": WAVE02_V2_GATE_MANIFEST["manifest_version"],
+                "manifest_sha256": gate_manifest_digest(WAVE02_V2_GATE_MANIFEST),
+                "occurrence_key": event["candidate_occurrence_key"],
+                "decision_candle_id": event["decision_candle_id"],
+                "evaluation_ordinal": event["evaluation_ordinal"],
+                "source_event_time_s": source_events[0]["source_event_time_s"],
+            },
+        )
+
+    journal = validate_reconciled_gate_rows_with_journal_v2(
+        event, WAVE02_V2_GATE_MANIFEST, reconciled["journal_gate_rows"], source_events,
+    )
+    assert journal["valid"] is True
+    assert journal["scope"] == "STRUCTURAL_JOURNAL_V2_ONLY"
