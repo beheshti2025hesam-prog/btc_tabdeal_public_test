@@ -37,6 +37,19 @@ class GitHubReleasePolicyTest {
     fun rejectsMissingOrDuplicateAssets() {
         val missing = """[{"tag_name":"hes-android-v1.0.0","published_at":"2026-01-01T00:00:00Z","draft":false,"prerelease":false,"assets":[]}]"""
         assertFalse(runCatching { GitHubReleasePolicy.latestManifestAssetUrl(missing) }.isSuccess)
+
+        val duplicate = """[{
+          "tag_name":"hes-android-v1.0.0",
+          "published_at":"2026-01-01T00:00:00Z",
+          "draft":false,
+          "prerelease":false,
+          "assets":[
+            {"name":"hes-android-manifest.json","state":"uploaded","browser_download_url":"https://github.com/beheshti2025hesam-prog/btc_tabdeal_public_test/releases/download/hes-android-v1.0.0/hes-android-manifest.json"},
+            {"name":"hes-android-manifest.json","state":"uploaded","browser_download_url":"https://github.com/beheshti2025hesam-prog/btc_tabdeal_public_test/releases/download/hes-android-v1.0.0/hes-android-manifest.json"},
+            {"name":"HES-Android-ARM64-Signed-Release.apk","state":"uploaded","browser_download_url":"https://github.com/beheshti2025hesam-prog/btc_tabdeal_public_test/releases/download/hes-android-v1.0.0/HES-Android-ARM64-Signed-Release.apk"}
+          ]
+        }]"""
+        assertFalse(runCatching { GitHubReleasePolicy.latestManifestAssetUrl(duplicate) }.isSuccess)
     }
 
     @Test
