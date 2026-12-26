@@ -59,7 +59,7 @@ jobs:
           fi
           grep -Fx -- '-dontwarn sun.security.x509.X509Key' "$RULES"
           if ! grep -Fxq -- '-keep class androidx.work.impl.WorkDatabase_Impl { *; }' "$RULES"; then
-            printf '\\n# Room creates WorkDatabase_Impl reflectively during WorkManager startup; preserve its no-arg constructor in minified Release APKs.\\n-keep class androidx.work.impl.WorkDatabase_Impl { *; }\\n' >> "$RULES"
+            printf '\n# Room creates WorkDatabase_Impl reflectively during WorkManager startup; preserve its no-arg constructor in minified Release APKs.\n-keep class androidx.work.impl.WorkDatabase_Impl { *; }\n' >> "$RULES"
           fi
           grep -Fx -- '-keep class androidx.work.impl.WorkDatabase_Impl { *; }' "$RULES"
       - name: Generate application icons
