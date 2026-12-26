@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - feat/hes-cross-platform-client-v1-20261215
+      - feat/hes-android-kotlin-updater-v1-20261223
     paths:
       - "apps/hes-client/src/**"
       - "apps/hes-client/src-tauri/**"
@@ -150,6 +151,9 @@ jobs:
       - name: Initialize Android project
         working-directory: apps/hes-client
         run: tauri android init --ci
+      - name: Run Android updater policy unit tests
+        working-directory: apps/hes-client/src-tauri/gen/android
+        run: ./gradlew testDebugUnitTest
       - name: Generate application icons
         working-directory: apps/hes-client
         run: tauri icon assets/hes-app-icon.svg
