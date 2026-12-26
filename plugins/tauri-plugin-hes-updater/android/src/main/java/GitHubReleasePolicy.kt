@@ -10,7 +10,7 @@ internal object GitHubReleasePolicy {
     const val MANIFEST_ASSET = "hes-android-manifest.json"
     const val APK_ASSET = "HES-Android-ARM64-Signed-Release.apk"
     private const val TAG_PREFIX = "hes-android-v"
-    private val stableTag = Regex("""^hes-android-v[0-9]+\\.[0-9]+\\.[0-9]+$""")
+    private val stableTag = Regex("""^hes-android-v[0-9]+\.[0-9]+\.[0-9]+$""")
 
     fun latestManifestAssetUrl(releasesJson: String): String {
         val releases = JSONArray(releasesJson)
@@ -47,7 +47,7 @@ internal object GitHubReleasePolicy {
     }
 
     fun validateApkAssetUrl(url: String, version: String): Boolean {
-        if (!version.matches(Regex("""^[0-9]+\\.[0-9]+\\.[0-9]+$"""))) return false
+        if (!version.matches(Regex("""^[0-9]+\.[0-9]+\.[0-9]+$"""))) return false
         return validateAssetUrl(url, TAG_PREFIX + version, APK_ASSET)
     }
 
