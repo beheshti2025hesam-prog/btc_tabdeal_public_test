@@ -1,6 +1,7 @@
 from __future__ import annotations
 import argparse, hashlib, importlib.util, json, math, random, statistics, sys
 from collections import Counter, defaultdict
+from research.sde_source_event_order_v1 import SourceEventOrderList, normalize_source_trace_events
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -28,6 +29,134 @@ COSTS = {"20bps":{"fee_bps_per_side":10.0,"slippage_bps_per_side":0.0},
  "50bps":{"fee_bps_per_side":15.0,"slippage_bps_per_side":10.0}}
 
 def digest(b): return hashlib.sha256(b).hexdigest()
+
+TRACE_SCHEMA = "hes_sde_wave02_predicate_trace_v1"
+TRACE_VERSION = "SDE-WAVE02-PREDICATE-TRACE-v1"
+
+
+def trace_predicate(trace_out, *, check_id, passed, reason_code, source_function,
+                    evaluated_at, evidence, provenance="STRATEGY_LOCAL_CHECK",
+                    decision_index=None, evaluation_index=None):
+ if trace_out is None: return bool(passed)
+ if not isinstance(trace_out, list): raise TypeError("SDE_TRACE_SINK_MUST_BE_LIST")
+ evidence_sha = digest(json.dumps(evidence, sort_keys=True, separators=(",", ":"), allow_nan=True).encode("utf-8"))
+ row = {"schema":TRACE_SCHEMA,"trace_version":TRACE_VERSION,"provenance":provenance,
+        "check_id":check_id,"check_version":"v1","evaluation_order":len(trace_out),
+        "result":"PASS" if passed else "FAIL","reason_code":None if passed else reason_code,
+        "evaluated_at":int(evaluated_at),"input_evidence_sha256":evidence_sha,
+        "source_function":source_function,"source_version":"SDE-WAVE02-v2"}
+ if decision_index is not None: row["decision_index"]=int(decision_index)
+ if evaluation_index is not None: row["evaluation_index"]=int(evaluation_index)
+ trace_out.append(row)
+ return bool(passed)
+def trace_loop_boundary(trace_out, *, loop_id, check_id, marker, source_function, evaluated_at,
+                        iteration_indexes=None, decision_index=None):
+ """Record actual source loop boundaries; this is control-flow evidence, not a gate predicate."""
+ if trace_out is None: return
+ if not isinstance(trace_out,list): raise TypeError("SDE_CONTROL_TRACE_SINK_MUST_BE_LIST")
+ if marker not in {"START","END"}: raise ValueError("SDE_CONTROL_TRACE_MARKER_INVALID")
+ evidence={"loop_id":loop_id,"check_id":check_id,"marker":marker}
+ if marker=="END":
+  if not isinstance(iteration_indexes,list): raise ValueError("SDE_CONTROL_TRACE_INDEXES_REQUIRED")
+  evidence["iteration_indexes"]=list(iteration_indexes)
+ row={"schema":"hes_sde_wave02_control_flow_v1","event_type":"LOOP_BOUNDARY",
+  "event_ordinal":len(trace_out),"event_id":digest(json.dumps({"source_function":source_function,
+  "evaluated_at":int(evaluated_at),**evidence},sort_keys=True,separators=(",",":")).encode())[:24],
+  "provenance_namespace":"STRATEGY_LOCAL_CHECK","check_id":check_id,"check_version":"v1",
+  "source_function":source_function,"source_version":"SDE-WAVE02-v2",
+  "trace_contract_version":TRACE_VERSION,"evaluated_at":int(evaluated_at),
+  "loop_id":loop_id,"marker":marker,
+  "input_evidence_sha256":digest(json.dumps(evidence,sort_keys=True,separators=(",",":")).encode())}
+ if decision_index is not None: row["decision_index"]=int(decision_index)
+ if marker=="END":
+  row["declared_iteration_count"]=len(iteration_indexes)
+  row["iteration_indexes"]=list(iteration_indexes)
+ trace_out.append(row)
+
+
+def trace_branch_decision(control_trace_out, *, branch_id, source_function,
+                          controller_identity=None, controller_result=None,
+                          controller_witnesses=None, selected, evaluated_at,
+                          decision_index):
+ if control_trace_out is None: return
+ if not isinstance(control_trace_out,list): raise TypeError("SDE_CONTROL_TRACE_SINK_MUST_BE_LIST")
+ if (controller_witnesses is None) == (controller_identity is None):
+  raise ValueError("SDE_BRANCH_CONTROLLER_SHAPE_INVALID")
+ if controller_witnesses is not None:
+  witnesses=[{"identity":dict(row["identity"]),"result":row["result"]} for row in controller_witnesses]
+  if not witnesses or any(row["result"] not in {"PASS","FAIL"} for row in witnesses):
+   raise ValueError("SDE_BRANCH_CONTROLLER_WITNESSES_INVALID")
+  payload={"controller_witnesses":witnesses}
+ else:
+  if controller_result not in {"PASS","FAIL"}: raise ValueError("SDE_BRANCH_CONTROLLER_RESULT_INVALID")
+  payload={"controller_identity":dict(controller_identity),"controller_result":controller_result}
+ evidence={"branch_id":branch_id,**payload,"selected":bool(selected),"decision_index":int(decision_index)}
+ evidence_sha=digest(json.dumps(evidence,sort_keys=True,separators=(",",":"),allow_nan=False).encode("utf-8"))
+ control_trace_out.append({
+  "schema":"hes_sde_wave02_control_flow_v1","event_type":"BRANCH_DECIDED",
+  "event_ordinal":len(control_trace_out),
+  "event_id":digest(json.dumps({"source_version":"SDE-WAVE02-v2","evaluated_at":int(evaluated_at),**evidence},
+   sort_keys=True,separators=(",",":"),allow_nan=False).encode("utf-8"))[:24],
+  "provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":source_function,
+  "source_version":"SDE-WAVE02-v2","trace_contract_version":TRACE_VERSION,
+  "evaluated_at":int(evaluated_at),"decision_index":int(decision_index),
+  **evidence,"input_evidence_sha256":evidence_sha})
+
+
+
+def trace_applicability_decision(control_trace_out, *, check_id, source_function,
+                                 controller_identity, controller_result,
+                                 evaluated_at, decision_index):
+ if control_trace_out is None: return
+ if not isinstance(control_trace_out,list): raise TypeError("SDE_CONTROL_TRACE_SINK_MUST_BE_LIST")
+ if controller_result not in {"PASS","FAIL"}: raise ValueError("SDE_APPLICABILITY_CONTROLLER_RESULT_INVALID")
+ evidence={"check_id":check_id,"controller_identity":dict(controller_identity),
+           "controller_result":controller_result,"applicable":False,"decision_index":int(decision_index)}
+ evidence_sha=digest(json.dumps(evidence,sort_keys=True,separators=(",",":"),allow_nan=False).encode("utf-8"))
+ control_trace_out.append({
+  "schema":"hes_sde_wave02_control_flow_v1","event_type":"APPLICABILITY_DECIDED",
+  "event_ordinal":len(control_trace_out),
+  "event_id":digest(json.dumps({"source_version":"SDE-WAVE02-v2","evaluated_at":int(evaluated_at),**evidence},
+   sort_keys=True,separators=(",",":"),allow_nan=False).encode("utf-8"))[:24],
+  "provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":source_function,
+  "source_version":"SDE-WAVE02-v2","trace_contract_version":TRACE_VERSION,
+  "evaluated_at":int(evaluated_at),"decision_index":int(decision_index),
+  "check_id":check_id,"check_version":"v1","applicable":False,
+  "controller_identity":dict(controller_identity),"controller_result":controller_result,
+  "input_evidence_sha256":evidence_sha})
+
+
+def wave02_occurrence_key(*, hypothesis_id, split_id, decision_candle_id,
+                          evaluation_ordinal, preregistration_sha256, data_manifest_sha256):
+ material = {
+  "adapter_id":"sde_wave02_v2","adapter_version":"sde_wave02_v2",
+  "hypothesis_id":hypothesis_id,"split_id":split_id,
+  "decision_candle_id":decision_candle_id,"evaluation_ordinal":int(evaluation_ordinal),
+  "preregistration_sha256":preregistration_sha256,
+  "data_manifest_sha256":data_manifest_sha256,
+ }
+ return digest(json.dumps(material,sort_keys=True,separators=(",",":"),allow_nan=False).encode("utf-8"))
+
+
+def normalize_wave02_decision_trace(regime_predicate_trace, regime_control_trace,
+                                    predicate_trace, control_trace, *,
+                                    decision_index, occurrence_key,
+                                    decision_candle_id, evaluation_ordinal):
+ def selected(rows):
+  return [dict(row) for row in rows if row.get("decision_index") == decision_index]
+ predicates = selected(regime_predicate_trace) + selected(predicate_trace)
+ controls = selected(regime_control_trace) + selected(control_trace)
+ for index,row in enumerate(predicates):
+  row["evaluation_order"] = index
+ for index,row in enumerate(controls):
+  if "event_ordinal" in row:
+   row["event_ordinal"] = index
+ return normalize_source_trace_events(
+  predicates, controls, occurrence_key=occurrence_key,
+  decision_candle_id=decision_candle_id, evaluation_ordinal=evaluation_ordinal,
+ )
+
+
 def sha_file(p): return digest(p.read_bytes())
 def ts(row): return int(row.get("open_time", row.get("timestamp")))
 def load_module(path, name):
@@ -83,70 +212,249 @@ def value_area(rows,t):
   else: right+=1; included+=bins[right]
  return {"val":lo+left*width,"vah":lo+(right+1)*width,"poc":lo+(poc+.5)*width,
          "profile_low":lo,"profile_high":hi,"poc_bin":poc,"value_area_volume_fraction":included/total}
-def compression_signal(rows,t,regime,atr,expected_regime):
- # t is signal candle index; use t-8..t-1 compression and reference end t-9..t-63
- if regime != expected_regime: return None,"REGIME_OR_WARMUP"
- if t<63 or atr[t] is None: return None,"REGIME_OR_WARMUP"
+def compression_signal(rows,t,regime,atr,expected_regime,trace_out=None,control_trace_out=None):
+ if trace_out is not None and not isinstance(trace_out,list): raise TypeError("SDE_TRACE_SINK_MUST_BE_LIST")
+ if control_trace_out is not None and not isinstance(control_trace_out,list): raise TypeError("SDE_CONTROL_TRACE_SINK_MUST_BE_LIST")
+ if control_trace_out is not None and trace_out is None: raise ValueError("SDE_CONTROL_TRACE_REQUIRES_PREDICATE_TRACE")
+ stamp=ts(rows[t])+TF
+ def check(cid,passed,reason,evidence,ix=None):
+  return trace_predicate(trace_out,check_id=cid,passed=passed,reason_code=reason,source_function="compression_signal",evaluated_at=stamp,evidence=evidence,evaluation_index=ix,decision_index=t)
+ expected_match=check("EXPECTED_REGIME",regime==expected_regime,"REGIME_NOT_MATCHED",{"regime":regime,"expected_regime":expected_regime})
+ trace_branch_decision(control_trace_out,branch_id="COMPRESSION_REGIME_MATCH",source_function="compression_signal",
+  controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"compression_signal","check_id":"EXPECTED_REGIME","check_version":"v1"},
+  controller_result="PASS" if expected_match else "FAIL",selected=expected_match,evaluated_at=stamp,decision_index=t)
+ if not expected_match: return None,"REGIME_OR_WARMUP"
+ warmup_ready=check("SIGNAL_WARMUP_AND_ATR",t>=63 and atr[t] is not None,"SIGNAL_WARMUP_OR_ATR_UNAVAILABLE",{"index":t,"atr_available":atr[t] is not None})
+ trace_branch_decision(control_trace_out,branch_id="COMPRESSION_REFERENCE_LOOP",source_function="compression_signal",
+  controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"compression_signal","check_id":"SIGNAL_WARMUP_AND_ATR","check_version":"v1"},
+  controller_result="PASS" if warmup_ready else "FAIL",selected=warmup_ready,evaluated_at=stamp,decision_index=t)
+ if not warmup_ready: return None,"REGIME_OR_WARMUP"
  comp=rows[t-8:t]
  cr=max(float(x["high"]) for x in comp)-min(float(x["low"]) for x in comp)
  refs=[]
- for end in range(t-9,t-64,-1):
+ reference_indexes=list(range(t-9,t-64,-1)); executed_reference_indexes=[]
+ trace_loop_boundary(control_trace_out,loop_id="COMPRESSION_REFERENCE_WINDOWS",check_id="REFERENCE_WINDOW_COMPLETE",marker="START",
+  source_function="compression_signal",evaluated_at=stamp,decision_index=t)
+ reference_loop_failed=False
+ for end in reference_indexes:
+  executed_reference_indexes.append(end)
   window=rows[end-7:end+1]
-  if len(window)!=8: return None,"REGIME_OR_WARMUP"
+  if not check("REFERENCE_WINDOW_COMPLETE",len(window)==8,"REGIME_OR_WARMUP",{"window_end_index":end,"window_length":len(window)},end):
+   reference_loop_failed=True
+   break
   refs.append(max(float(x["high"]) for x in window)-min(float(x["low"]) for x in window))
- if cr>nearest_rank(refs,.20): return None,"COMPRESSION_NOT_LOW"
- med=statistics.median(float(x["quote_volume"]) for x in rows[t-20:t])
- if float(rows[t]["quote_volume"])<1.5*med: return None,"QUOTE_VOLUME_NOT_CONFIRMED"
+ trace_loop_boundary(control_trace_out,loop_id="COMPRESSION_REFERENCE_WINDOWS",check_id="REFERENCE_WINDOW_COMPLETE",marker="END",
+  source_function="compression_signal",evaluated_at=stamp,iteration_indexes=executed_reference_indexes,decision_index=t)
+ reference_complete=not reference_loop_failed
+ check("REFERENCE_WINDOWS_COMPLETE",reference_complete,"REFERENCE_WINDOWS_INCOMPLETE",
+  {"declared_indexes":reference_indexes,"executed_indexes":executed_reference_indexes})
+ trace_branch_decision(control_trace_out,branch_id="REFERENCE_LOOP_COMPLETE",source_function="compression_signal",
+  controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"compression_signal","check_id":"REFERENCE_WINDOWS_COMPLETE","check_version":"v1"},
+  controller_result="PASS" if reference_complete else "FAIL",selected=reference_complete,evaluated_at=stamp,decision_index=t)
+ if not reference_complete: return None,"REGIME_OR_WARMUP"
+ threshold=nearest_rank(refs,.20)
+ compression_passed=check("COMPRESSION_RANGE_AT_OR_BELOW_Q20",not (cr>threshold),"COMPRESSION_NOT_LOW",{"compression_range":cr,"reference_q20":threshold})
+ if not compression_passed:
+  trace_branch_decision(control_trace_out,branch_id="COMPRESSION_PASSED_FOR_HYPOTHESES",source_function="compression_signal",
+   controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"compression_signal","check_id":"COMPRESSION_RANGE_AT_OR_BELOW_Q20","check_version":"v1"},
+   controller_result="FAIL",selected=False,evaluated_at=stamp,decision_index=t)
+  trace_branch_decision(control_trace_out,branch_id="COMPRESSION_RANGE_PASSED",source_function="compression_signal",
+   controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"compression_signal","check_id":"COMPRESSION_RANGE_AT_OR_BELOW_Q20","check_version":"v1"},
+   controller_result="FAIL",selected=False,evaluated_at=stamp,decision_index=t)
+  for check_id in ("BULL_BREAKOUT","BEAR_BREAKDOWN"):
+   trace_applicability_decision(control_trace_out,check_id=check_id,source_function="compression_signal",
+    controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"compression_signal",
+     "check_id":"COMPRESSION_RANGE_AT_OR_BELOW_Q20","check_version":"v1"},
+    controller_result="FAIL",evaluated_at=stamp,decision_index=t)
+  return None,"COMPRESSION_NOT_LOW"
+ trace_branch_decision(control_trace_out,branch_id="COMPRESSION_PASSED_FOR_HYPOTHESES",source_function="compression_signal",
+  controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"compression_signal","check_id":"COMPRESSION_RANGE_AT_OR_BELOW_Q20","check_version":"v1"},
+  controller_result="PASS",selected=True,evaluated_at=stamp,decision_index=t)
+ bull_selected=regime=="BULL"; bear_selected=regime=="BEAR"
+ check("BULL_HYPOTHESIS_SELECTED",bull_selected,"BULL_HYPOTHESIS_NOT_SELECTED",{"regime":regime})
+ check("BEAR_HYPOTHESIS_SELECTED",bear_selected,"BEAR_HYPOTHESIS_NOT_SELECTED",{"regime":regime})
+ trace_branch_decision(control_trace_out,branch_id="COMPRESSION_RANGE_PASSED",source_function="compression_signal",
+  controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"compression_signal","check_id":"COMPRESSION_RANGE_AT_OR_BELOW_Q20","check_version":"v1"},
+  controller_result="PASS",selected=True,evaluated_at=stamp,decision_index=t)
+ med=statistics.median(float(x["quote_volume"]) for x in rows[t-20:t]); volume=float(rows[t]["quote_volume"])
+ volume_spike=check("QUOTE_VOLUME_SPIKE",not (volume<1.5*med),"QUOTE_VOLUME_NOT_CONFIRMED",{"current_quote_volume":volume,"prior_median_quote_volume":med,"required_multiple":1.5})
+ for branch_id,controller_id,controller_result in (
+  ("BULL_HYPOTHESIS","BULL_HYPOTHESIS_SELECTED","PASS" if bull_selected else "FAIL"),
+  ("BEAR_HYPOTHESIS","BEAR_HYPOTHESIS_SELECTED","PASS" if bear_selected else "FAIL")):
+  selected=volume_spike and controller_result=="PASS"
+  trace_branch_decision(control_trace_out,branch_id=branch_id,source_function="compression_signal",
+   controller_witnesses=[
+    {"identity":{"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"compression_signal","check_id":controller_id,"check_version":"v1"},"result":controller_result},
+    {"identity":{"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"compression_signal","check_id":"QUOTE_VOLUME_SPIKE","check_version":"v1"},"result":"PASS" if volume_spike else "FAIL"}],
+   selected=selected,evaluated_at=stamp,decision_index=t)
+ if not volume_spike: return None,"QUOTE_VOLUME_NOT_CONFIRMED"
  comp_high=max(float(x["high"]) for x in comp); comp_low=min(float(x["low"]) for x in comp)
  if regime=="BULL":
-  if float(rows[t]["close"])<=comp_high: return None,"NO_BREAKOUT"
+  if not check("BULL_BREAKOUT",not (float(rows[t]["close"])<=comp_high),"NO_BREAKOUT",{"signal_close":float(rows[t]["close"]),"compression_high":comp_high}): return None,"NO_BREAKOUT"
   return {"direction":"LONG","stop":comp_low-.10*atr[t],"target_r":2.0,"compression_low":comp_low,"compression_high":comp_high},None
- if float(rows[t]["close"])>=comp_low: return None,"NO_BREAKDOWN"
+ if not check("BEAR_BREAKDOWN",not (float(rows[t]["close"])>=comp_low),"NO_BREAKDOWN",{"signal_close":float(rows[t]["close"]),"compression_low":comp_low}): return None,"NO_BREAKDOWN"
  return {"direction":"SHORT","stop":comp_high+.10*atr[t],"target_r":2.0,"compression_low":comp_low,"compression_high":comp_high},None
-def range_signal(rows,t,regime,atr):
- if regime!="RANGE": return None,"REGIME_OR_WARMUP"
- if t<58 or atr[t] is None: return None,"REGIME_OR_WARMUP"
+
+
+def range_signal(rows,t,regime,atr,trace_out=None,control_trace_out=None):
+ if trace_out is not None and not isinstance(trace_out,list): raise TypeError("SDE_TRACE_SINK_MUST_BE_LIST")
+ if control_trace_out is not None and not isinstance(control_trace_out,list): raise TypeError("SDE_CONTROL_TRACE_SINK_MUST_BE_LIST")
+ if control_trace_out is not None and trace_out is None: raise ValueError("SDE_CONTROL_TRACE_REQUIRES_PREDICATE_TRACE")
+ stamp=ts(rows[t])+TF
+ def check(cid,passed,reason,evidence,ix=None):
+  return trace_predicate(trace_out,check_id=cid,passed=passed,reason_code=reason,source_function="range_signal",evaluated_at=stamp,evidence=evidence,evaluation_index=ix,decision_index=t)
+ expected_range=check("EXPECTED_RANGE_REGIME",regime=="RANGE","REGIME_NOT_MATCHED",{"regime":regime})
+ trace_branch_decision(control_trace_out,branch_id="RANGE_REGIME_MATCH",source_function="range_signal",
+  controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"range_signal","check_id":"EXPECTED_RANGE_REGIME","check_version":"v1"},
+  controller_result="PASS" if expected_range else "FAIL",selected=expected_range,evaluated_at=stamp,decision_index=t)
+ if not expected_range: return None,"REGIME_OR_WARMUP"
+ warmup_ready=check("RANGE_SIGNAL_WARMUP_AND_ATR",t>=58 and atr[t] is not None,"SIGNAL_WARMUP_OR_ATR_UNAVAILABLE",{"index":t,"atr_available":atr[t] is not None})
+ trace_branch_decision(control_trace_out,branch_id="RANGE_WARMUP_PASSED",source_function="range_signal",
+  controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"range_signal","check_id":"RANGE_SIGNAL_WARMUP_AND_ATR","check_version":"v1"},
+  controller_result="PASS" if warmup_ready else "FAIL",selected=warmup_ready,evaluated_at=stamp,decision_index=t)
+ if not warmup_ready: return None,"REGIME_OR_WARMUP"
  va=value_area(rows,t)
- if va is None: return None,"PROFILE_INVALID"
- prev=float(rows[t-1]["close"]); cur=float(rows[t]["close"])
- short_cross=None; long_cross=None
- # most recent close crossing in bars t-3..t-1
+ value_area_available=check("VALUE_AREA_AVAILABLE",va is not None,"PROFILE_INVALID",{"index":t})
+ trace_branch_decision(control_trace_out,branch_id="VALUE_AREA_CROSS_SCAN",source_function="range_signal",
+  controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"range_signal","check_id":"VALUE_AREA_AVAILABLE","check_version":"v1"},
+  controller_result="PASS" if value_area_available else "FAIL",selected=value_area_available,evaluated_at=stamp,decision_index=t)
+ if not value_area_available: return None,"PROFILE_INVALID"
+ prev=float(rows[t-1]["close"]); cur=float(rows[t]["close"]); short_cross=None; long_cross=None
+ cross_indexes=[]
+ trace_loop_boundary(control_trace_out,loop_id="VALUE_AREA_CROSS_SCAN",check_id="VALUE_AREA_UPPER_CROSS",marker="START",
+  source_function="range_signal",evaluated_at=stamp,decision_index=t)
+ trace_loop_boundary(control_trace_out,loop_id="VALUE_AREA_CROSS_SCAN",check_id="VALUE_AREA_LOWER_CROSS",marker="START",
+  source_function="range_signal",evaluated_at=stamp,decision_index=t)
  for k in range(t-3,t):
   if k<1: continue
-  if float(rows[k-1]["close"])<=va["vah"] and float(rows[k]["close"])>va["vah"]: short_cross=k
-  if float(rows[k-1]["close"])>=va["val"] and float(rows[k]["close"])<va["val"]: long_cross=k
- # signal candle t-1 remains outside; t re-enters and remains within VA
- if short_cross is not None and prev>va["vah"] and va["val"]<cur<=va["vah"]:
+  cross_indexes.append(k)
+  upper=float(rows[k-1]["close"])<=va["vah"] and float(rows[k]["close"])>va["vah"]
+  if check("VALUE_AREA_UPPER_CROSS",upper,"NO_VALUE_AREA_REENTRY",{"prior_close":float(rows[k-1]["close"]),"close":float(rows[k]["close"]),"vah":va["vah"]},k): short_cross=k
+  lower=float(rows[k-1]["close"])>=va["val"] and float(rows[k]["close"])<va["val"]
+  if check("VALUE_AREA_LOWER_CROSS",lower,"NO_VALUE_AREA_REENTRY",{"prior_close":float(rows[k-1]["close"]),"close":float(rows[k]["close"]),"val":va["val"]},k): long_cross=k
+ trace_loop_boundary(control_trace_out,loop_id="VALUE_AREA_CROSS_SCAN",check_id="VALUE_AREA_UPPER_CROSS",marker="END",
+  source_function="range_signal",evaluated_at=stamp,iteration_indexes=cross_indexes,decision_index=t)
+ trace_loop_boundary(control_trace_out,loop_id="VALUE_AREA_CROSS_SCAN",check_id="VALUE_AREA_LOWER_CROSS",marker="END",
+  source_function="range_signal",evaluated_at=stamp,iteration_indexes=cross_indexes,decision_index=t)
+ check("VALUE_AREA_CROSS_SCAN_COMPLETE",True,None,{"executed_indexes":cross_indexes})
+ trace_branch_decision(control_trace_out,branch_id="SHORT_CROSS_SCAN_COMPLETE",source_function="range_signal",
+  controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"range_signal","check_id":"VALUE_AREA_CROSS_SCAN_COMPLETE","check_version":"v1"},
+  controller_result="PASS",selected=True,evaluated_at=stamp,decision_index=t)
+ short_reentry=short_cross is not None and prev>va["vah"] and va["val"]<cur<=va["vah"]
+ short_reentry_passed=check("SHORT_VALUE_AREA_REENTRY",short_reentry,"NO_VALUE_AREA_REENTRY",{"short_cross_index":short_cross,"previous_close":prev,"current_close":cur,"val":va["val"],"vah":va["vah"]})
+ trace_branch_decision(control_trace_out,branch_id="SHORT_REENTRY_PASSED",source_function="range_signal",
+  controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"range_signal","check_id":"SHORT_VALUE_AREA_REENTRY","check_version":"v1"},
+  controller_result="PASS" if short_reentry_passed else "FAIL",selected=short_reentry_passed,evaluated_at=stamp,decision_index=t)
+ if short_reentry_passed:
   stop=max(float(x["high"]) for x in rows[short_cross:t+1])+.10*atr[t]
-  if va["poc"]>=0: return {"direction":"SHORT","stop":stop,"target":va["poc"],"cross_index":short_cross,**va},None
- if long_cross is not None and prev<va["val"] and va["val"]<=cur<va["vah"]:
+  short_target_valid=check("SHORT_POC_TARGET_VALID",va["poc"]>=0,"PROFILE_INVALID",{"poc":va["poc"]})
+  if short_target_valid:
+   check("LONG_REENTRY_PATH_SELECTED",False,"SHORT_CANDIDATE_SELECTED",{"short_reentry":True,"short_target_valid":True})
+   trace_branch_decision(control_trace_out,branch_id="LONG_REENTRY_PATH_SELECTED",source_function="range_signal",
+    controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"range_signal","check_id":"LONG_REENTRY_PATH_SELECTED","check_version":"v1"},
+    controller_result="FAIL",selected=False,evaluated_at=stamp,decision_index=t)
+   return {"direction":"SHORT","stop":stop,"target":va["poc"],"cross_index":short_cross,**va},None
+ check("LONG_REENTRY_PATH_SELECTED",True,None,{"short_reentry":short_reentry_passed})
+ trace_branch_decision(control_trace_out,branch_id="LONG_REENTRY_PATH_SELECTED",source_function="range_signal",
+  controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"range_signal","check_id":"LONG_REENTRY_PATH_SELECTED","check_version":"v1"},
+  controller_result="PASS",selected=True,evaluated_at=stamp,decision_index=t)
+ long_reentry=long_cross is not None and prev<va["val"] and va["val"]<=cur<va["vah"]
+ if check("LONG_VALUE_AREA_REENTRY",long_reentry,"NO_VALUE_AREA_REENTRY",{"long_cross_index":long_cross,"previous_close":prev,"current_close":cur,"val":va["val"],"vah":va["vah"]}):
   stop=min(float(x["low"]) for x in rows[long_cross:t+1])-.10*atr[t]
   return {"direction":"LONG","stop":stop,"target":va["poc"],"cross_index":long_cross,**va},None
  return None,"NO_VALUE_AREA_REENTRY"
-def candidate_for(hid, signal, t, rows, split_end):
+
+
+def evaluate_hypothesis_signal(hid, rows, t, regime, atr, trace_out=None, control_trace_out=None):
+ """Route one hypothesis through its existing signal function and optional trace sink."""
+ if hid == "RANGE-VOLUME-PROFILE-01":
+  return range_signal(rows, t, regime, atr, trace_out=trace_out, control_trace_out=control_trace_out)
+ expected_regime = HYP[hid][0]
+ return compression_signal(rows, t, regime, atr, expected_regime, trace_out=trace_out, control_trace_out=control_trace_out)
+
+
+def evaluate_hypothesis_candidate(hid, signal, t, rows, split_end, trace_out=None, control_trace_out=None):
+ """Build a candidate through the existing builder with the same optional trace sink."""
+ return candidate_for(hid, signal, t, rows, split_end, trace_out=trace_out, control_trace_out=control_trace_out)
+
+
+def candidate_for(hid,signal,t,rows,split_end,trace_out=None,control_trace_out=None):
+ if trace_out is not None and not isinstance(trace_out,list): raise TypeError("SDE_TRACE_SINK_MUST_BE_LIST")
+ if control_trace_out is not None and not isinstance(control_trace_out,list): raise TypeError("SDE_CONTROL_TRACE_SINK_MUST_BE_LIST")
+ if control_trace_out is not None and trace_out is None: raise ValueError("SDE_CONTROL_TRACE_REQUIRES_PREDICATE_TRACE")
+ stamp=ts(rows[t])+TF
+ def check(cid,passed,reason,evidence):
+  return trace_predicate(trace_out,check_id=cid,passed=passed,reason_code=reason,source_function="candidate_for",evaluated_at=stamp,evidence=evidence,decision_index=t)
+ direction=signal.get("direction")
+ def geometry_witness(passed):
+  geometry_passed=check("CANDIDATE_GEOMETRY_PASSED",passed,"CANDIDATE_GEOMETRY_REJECTED",
+   {"hypothesis_id":hid,"direction":direction,"geometry_passed":bool(passed)})
+  trace_branch_decision(control_trace_out,branch_id="GEOMETRY_PASSED",source_function="candidate_for",
+   controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"candidate_for",
+    "check_id":"CANDIDATE_GEOMETRY_PASSED","check_version":"v1"},
+   controller_result="PASS" if geometry_passed else "FAIL",selected=geometry_passed,
+   evaluated_at=stamp,decision_index=t)
+  return geometry_passed
+ direction_valid=check("SIGNAL_DIRECTION_VALID",direction in {"LONG","SHORT"},"SIGNAL_DIRECTION_INVALID",{"direction":direction,"hypothesis_id":hid})
+ long_selected=check("SIGNAL_DIRECTION_IS_LONG",direction=="LONG","SIGNAL_DIRECTION_NOT_LONG",{"direction":direction,"hypothesis_id":hid})
+ short_selected=check("SIGNAL_DIRECTION_IS_SHORT",direction=="SHORT","SIGNAL_DIRECTION_NOT_SHORT",{"direction":direction,"hypothesis_id":hid})
  entry_i=t+1
- if entry_i>=split_end: return None,"NEXT_OPEN_OUTSIDE_SPLIT"
- if ts(rows[entry_i])!=ts(rows[t])+TF: return None,"NEXT_OPEN_NOT_CONTIGUOUS"
- entry=float(rows[entry_i]["open"]); stop=float(signal["stop"]); direction=signal["direction"]
+ within_split=check("NEXT_OPEN_WITHIN_SPLIT",entry_i<split_end,"NEXT_OPEN_OUTSIDE_SPLIT",{"entry_index":entry_i,"split_end_index":split_end})
+ contiguous=within_split and ts(rows[entry_i])==ts(rows[t])+TF
+ contiguous_reason="NEXT_OPEN_OUTSIDE_SPLIT" if not within_split else "NEXT_OPEN_NOT_CONTIGUOUS"
+ contiguous_passed=check("NEXT_OPEN_CONTIGUOUS",contiguous,contiguous_reason,
+  {"signal_open_time":ts(rows[t]),"entry_index":entry_i,"within_split":within_split,
+   "entry_open_time":ts(rows[entry_i]) if within_split else None})
+ for branch_id,direction_check_id,direction_passed in (
+     ("LONG_SIGNAL","SIGNAL_DIRECTION_IS_LONG",long_selected),
+     ("SHORT_SIGNAL","SIGNAL_DIRECTION_IS_SHORT",short_selected)):
+  trace_branch_decision(control_trace_out,branch_id=branch_id,source_function="candidate_for",
+   controller_witnesses=[
+    {"identity":{"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"candidate_for",
+      "check_id":direction_check_id,"check_version":"v1"},"result":"PASS" if direction_passed else "FAIL"},
+    {"identity":{"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"candidate_for",
+      "check_id":"NEXT_OPEN_CONTIGUOUS","check_version":"v1"},"result":"PASS" if contiguous_passed else "FAIL"}],
+   selected=direction_passed and contiguous_passed,evaluated_at=stamp,decision_index=t)
+ if not within_split:
+  geometry_witness(False)
+  return None,"NEXT_OPEN_OUTSIDE_SPLIT"
+ if not contiguous_passed:
+  geometry_witness(False)
+  return None,"NEXT_OPEN_NOT_CONTIGUOUS"
+ entry=float(rows[entry_i]["open"]); stop=float(signal["stop"])
+ if not direction_valid:
+  geometry_witness(False)
+  return None,"SIGNAL_DIRECTION_INVALID"
  if direction=="LONG":
   risk=entry-stop
-  if risk<=0: return None,"ENTRY_GAP_THROUGH_STOP"
+  if not check("LONG_RISK_POSITIVE",not (risk<=0),"ENTRY_GAP_THROUGH_STOP",{"entry":entry,"stop":stop,"risk":risk}):
+   trace_applicability_decision(control_trace_out,check_id="LONG_TARGET_ABOVE_ENTRY",source_function="candidate_for",
+    controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"candidate_for",
+     "check_id":"LONG_RISK_POSITIVE","check_version":"v1"},controller_result="FAIL",evaluated_at=stamp,decision_index=t)
+   geometry_witness(False)
+   return None,"ENTRY_GAP_THROUGH_STOP"
   target=float(signal.get("target",entry+2*risk))
   if "target" not in signal: target=entry+2*risk
-  if target<=entry: return None,"ENTRY_GAP_THROUGH_TARGET"
+  if not check("LONG_TARGET_ABOVE_ENTRY",not (target<=entry),"ENTRY_GAP_THROUGH_TARGET",{"entry":entry,"target":target}):
+   geometry_witness(False)
+   return None,"ENTRY_GAP_THROUGH_TARGET"
  else:
   risk=stop-entry
-  if risk<=0: return None,"ENTRY_GAP_THROUGH_STOP"
+  if not check("SHORT_RISK_POSITIVE",not (risk<=0),"ENTRY_GAP_THROUGH_STOP",{"entry":entry,"stop":stop,"risk":risk}):
+   trace_applicability_decision(control_trace_out,check_id="SHORT_TARGET_BELOW_ENTRY",source_function="candidate_for",
+    controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"candidate_for",
+     "check_id":"SHORT_RISK_POSITIVE","check_version":"v1"},controller_result="FAIL",evaluated_at=stamp,decision_index=t)
+   geometry_witness(False)
+   return None,"ENTRY_GAP_THROUGH_STOP"
   target=float(signal.get("target",entry-2*risk))
   if "target" not in signal: target=entry-2*risk
-  if target<=0 or target>=entry: return None,"ENTRY_GAP_THROUGH_TARGET"
- # no next-open already through target/stop (geometry above catches)
+  if not check("SHORT_TARGET_BELOW_ENTRY",not (target<=0 or target>=entry),"ENTRY_GAP_THROUGH_TARGET",{"entry":entry,"target":target}):
+   geometry_witness(False)
+   return None,"ENTRY_GAP_THROUGH_TARGET"
+ geometry_witness(True)
  event=digest(f"{hid}|{ts(rows[t])+TF}|{direction}".encode())[:24]
- return {"candidate_event_id":event,"strategy_family_id":hid,"independence_group_id":hid,
-  "strategy_variant_id":hid,"strategy_family_version":"V1","candidate_time":ts(rows[t])+TF,
-  "entry_timestamp":ts(rows[entry_i]),"entry":entry,"direction":direction,"stop_loss":stop,
-  "take_profit":target,"quantity":1.0,"symbol":"BTC_USDT","timeframe":"4h",
-  "market_regime":HYP[hid][0],"split":None,"research_only":True,"execution_enabled":False},None
+ check("CANDIDATE_RECORD_CONSTRUCTED",True,None,{"hypothesis_id":hid,"candidate_event_id":event,"direction":direction})
+ return {"candidate_event_id":event,"strategy_family_id":hid,"independence_group_id":hid,"strategy_variant_id":hid,"strategy_family_version":"V1","candidate_time":ts(rows[t])+TF,"entry_timestamp":ts(rows[entry_i]),"entry":entry,"direction":direction,"stop_loss":stop,"take_profit":target,"quantity":1.0,"symbol":"BTC_USDT","timeframe":"4h","market_regime":HYP[hid][0],"split":None,"research_only":True,"execution_enabled":False},None
 def wilson(w,n):
  if n==0:return None
  z=1.959963984540054;p=w/n;d=1+z*z/n;c=(p+z*z/(2*n))/d
@@ -214,7 +522,7 @@ def verify_chain(path):
  return n,prev
 def main():
  ap=argparse.ArgumentParser()
- ap.add_argument("--out",default=str(OUT)); ap.add_argument("--bootstrap",type=int,default=5000)
+ ap.add_argument("--out",default=str(OUT)); ap.add_argument("--bootstrap",type=int,default=5000); ap.add_argument("--predicate-trace",action="store_true",help="Include optional source predicate observations in each decision event")
  args=ap.parse_args(); global BOOTSTRAP_REPLICATES; BOOTSTRAP_REPLICATES=args.bootstrap; out=Path(args.out)
  if out.exists() and any(out.iterdir()): raise RuntimeError("OUTPUT_DIR_NOT_EMPTY_REFUSING_TO_OVERWRITE_EVIDENCE")
  out.mkdir(parents=True,exist_ok=True)
@@ -241,10 +549,43 @@ def main():
   # candidates and per-candle decisions; all event rows kept until chain writer
   for hid,(regime,_,horizon,_) in HYP.items():
    cand=[]; decision_events=[]; funnel=Counter()
+   decision_orders={}
+   if args.predicate_trace:
+    regime_predicates=SourceEventOrderList(order_by_key=decision_orders)
+    regime_controls=SourceEventOrderList(order_by_key=decision_orders)
+    hypothesis_labels=labeler.label(rows,trace_out=regime_predicates,control_trace_out=regime_controls)
+    if hypothesis_labels != labels: raise RuntimeError("REGIME_TRACE_ON_OFF_PARITY_MISMATCH")
+    regime_predicates_by_index=defaultdict(list)
+    regime_controls_by_index=defaultdict(list)
+    for row in regime_predicates: regime_predicates_by_index[row["decision_index"]].append(row)
+    for row in regime_controls: regime_controls_by_index[row["decision_index"]].append(row)
+   else:
+    regime_predicates=[]; regime_controls=[]
+    regime_predicates_by_index=defaultdict(list); regime_controls_by_index=defaultdict(list)
+    hypothesis_labels=labels
    for t in range(si,ei):
-    label=labels[t].label
-    if hid=="RANGE-VOLUME-PROFILE-01": sig,reason=range_signal(rows,t,label,atr)
-    else: sig,reason=compression_signal(rows,t,label,atr,regime)
+    label=hypothesis_labels[t].label
+    predicate_trace=SourceEventOrderList(order=decision_orders[t]) if args.predicate_trace else None
+    control_trace=SourceEventOrderList(order=decision_orders[t]) if args.predicate_trace else None
+    decision_candle_id=str(ts(rows[t]))
+    evaluation_ordinal=t-si
+    occurrence_key=wave02_occurrence_key(
+     hypothesis_id=hid,split_id=split,decision_candle_id=decision_candle_id,
+     evaluation_ordinal=evaluation_ordinal,preregistration_sha256=prereg_hash[hid],
+     data_manifest_sha256=MANIFEST_SHA)
+    def attach_trace_fields(event):
+     if predicate_trace is None: return
+     event["predicate_trace"]=[
+      dict(row) for row in regime_predicates_by_index[t]
+     ] + [dict(row) for row in predicate_trace]
+     event["control_flow_trace"]=[
+      dict(row) for row in regime_controls_by_index[t]
+     ] + [dict(row) for row in control_trace]
+     event["source_events"]=normalize_wave02_decision_trace(
+      regime_predicates_by_index[t],regime_controls_by_index[t],predicate_trace,control_trace,
+      decision_index=t,occurrence_key=occurrence_key,
+      decision_candle_id=decision_candle_id,evaluation_ordinal=evaluation_ordinal)
+    sig,reason=evaluate_hypothesis_signal(hid,rows,t,label,atr,trace_out=predicate_trace,control_trace_out=control_trace)
     decision_slice=digest(json.dumps(rows[max(0,t-63):t+1],sort_keys=True,separators=(",",":"),allow_nan=False).encode())
     base={"schema":"hes.sde_wave02_event.v2","event_type":"NO_TRADE","hypothesis_id":hid,
      "split":split,"signal_candle_open_time":ts(rows[t]),"signal_time":ts(rows[t])+TF,
@@ -253,13 +594,17 @@ def main():
      "data_manifest_sha256":MANIFEST_SHA,"regime_policy_sha256":POLICY_SHA,
      "candle_slice_sha256":decision_slice,**AUTH}
     if sig is None:
+     attach_trace_fields(base)
      funnel[reason]+=1; decision_events.append({**base,"reason":reason}); continue
-    candidate,rej=candidate_for(hid,sig,t,rows,ei)
+    candidate,rej=evaluate_hypothesis_candidate(
+     hid,sig,t,rows,ei,trace_out=predicate_trace,control_trace_out=control_trace)
     if candidate is None:
+     attach_trace_fields(base)
      funnel[rej]+=1; decision_events.append({**base,"event_type":"REJECTED","status":"REJECTED","reason":rej,"signal_details":sig}); continue
     candidate["split"]=split; candidate["decision_candle_slice_sha256"]=decision_slice
     funnel["SIGNAL"]+=1; funnel["CANDIDATES"]+=1
     cand.append(candidate)
+    attach_trace_fields(base)
     decision_events.append({**base,"event_type":"SIGNAL","status":"SIGNAL","reason":None,
      "candidate_event_id":candidate["candidate_event_id"],"candidate_record":candidate,
      "signal_details":sig,"candle_slice_sha256":decision_slice,"entry_timestamp":candidate["entry_timestamp"],

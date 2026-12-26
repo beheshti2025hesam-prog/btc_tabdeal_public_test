@@ -175,11 +175,18 @@ def test_range_engine_emits_symmetric_research_only_short_candidate(monkeypatch)
             values = {"atr_14": 2.0, "adx_14": 15.0, "ema_50": 100.0}
         return {key: SimpleNamespace(value=value) for key, value in values.items()}
     monkeypatch.setattr(engine, "calculate_indicators", short_indicators)
+    trace, control = [], []
     result = evaluate_range_strategy(source="gateio_public_spot", symbol="BTC_USDT",
         timeframe="15m", observed_at=observed, bars_15m=b15, bars_1h=b1h,
-        bars_4h=b4h, cost_model=CostModel("TEST_15BP", 0.0015, False))
+        bars_4h=b4h, cost_model=CostModel("TEST_15BP", 0.0015, False),
+        trace_out=trace, control_trace_out=control)
     assert result.state == "RESEARCH_CANDIDATE"
     assert result.direction == "SHORT"
+    assert [row["branch_id"] for row in control] == ["UNAMBIGUOUS_SWEEP_RECLAIM_PASSED", "LONG_SETUP_SELECTED", "SHORT_SETUP_SELECTED"]
+    assert [row["selected"] for row in control] == [True, False, True]
+    assert [row["controller_result"] for row in control] == ["PASS", "FAIL", "PASS"]
+    assert len({row["event_id"] for row in control}) == 3
+    assert [row["check_id"] for row in trace if row["check_id"].endswith("_SETUP_SELECTED")] == ["LONG_SETUP_SELECTED", "SHORT_SETUP_SELECTED"]
     assert result.execution_enabled is False and result.orders_placed is False
 
 
@@ -237,3 +244,133 @@ def test_frozen_policy_json_matches_engine_and_router_versions():
         "risk_approved", "execution_enabled", "orders_placed", "historical_tuning_allowed",
         "live_activation_allowed"):
         assert policy["controls"][key] is (key == "research_only")
+
+
+def test_range_predicate_trace_is_observational_and_matches_candidate(monkeypatch):
+    observed, b15, b1h, b4h = _inputs()
+    monkeypatch.setattr(engine, "calculate_indicators", _fake_indicators)
+    kwargs = dict(source="gateio_public_spot", symbol="BTC_USDT", timeframe="15m",
+        observed_at=observed, bars_15m=b15, bars_1h=b1h, bars_4h=b4h,
+        cost_model=CostModel("TEST_15BP", 0.0015, False))
+    plain = evaluate_range_strategy(**kwargs)
+    with pytest.raises(ValueError, match="RANGE_CONTROL_TRACE_REQUIRES_PREDICATE_TRACE"):
+        evaluate_range_strategy(**kwargs, control_trace_out=[])
+    trace = []
+    control = []
+    traced = evaluate_range_strategy(**kwargs, trace_out=trace, control_trace_out=control)
+    from research.sde_replay_gate_manifests_v1 import RANGE_V2_GATE_MANIFEST, validate_predicate_trace
+    assert validate_predicate_trace(trace, manifest=RANGE_V2_GATE_MANIFEST)["valid"] is True
+    assert traced.as_dict() == plain.as_dict()
+    assert [row["branch_id"] for row in control] == ["UNAMBIGUOUS_SWEEP_RECLAIM_PASSED", "LONG_SETUP_SELECTED", "SHORT_SETUP_SELECTED"]
+    assert [row["selected"] for row in control] == [True, True, False]
+    assert all(row["input_evidence_sha256"] for row in control)
+    assert [row["event_ordinal"] for row in control] == [0, 1, 2]
+    assert len({row["event_id"] for row in control}) == 3
+    assert all(row["event_type"] == "BRANCH_DECIDED" for row in control)
+    assert trace
+    assert [row["ordinal"] for row in trace] == list(range(len(trace)))
+    assert all(row["schema"] == "hes_range_engine_predicate_trace_v1" for row in trace)
+    assert all(row["provenance"] == "STRATEGY_LOCAL_CHECK" for row in trace)
+    assert all(row["trace_version"] == "RANGE-ENGINE-PREDICATE-TRACE-v1" for row in trace)
+    assert [row["evaluation_order"] for row in trace] == list(range(len(trace)))
+    assert all(row["result"] in {"PASS", "FAIL"} and row["input_evidence_sha256"] for row in trace)
+    assert all(row["source_function"] == "evaluate_range_strategy" for row in trace)
+    assert trace[-1]["gate_id"] == "RESEARCH_CANDIDATE_FINALIZED"
+    assert trace[-1]["passed"] is True
+
+
+def test_range_predicate_trace_records_only_evaluated_checks_on_early_rejection():
+    observed, b15, b1h, b4h = _inputs()
+    trace = []
+    result = evaluate_range_strategy(source="wrong_source", symbol="BTC_USDT", timeframe="15m",
+        observed_at=observed, bars_15m=b15, bars_1h=b1h, bars_4h=b4h,
+        cost_model=CostModel("TEST", 0.001, False), trace_out=trace)
+    assert result.reason_codes == ("SCOPE_MISMATCH",)
+    assert [row["gate_id"] for row in trace] == ["INPUT_SCOPE"]
+    assert trace[0]["passed"] is False
+
+
+def test_range_predicate_trace_rejection_is_output_equivalent(monkeypatch):
+    observed, b15, b1h, b4h = _inputs()
+    monkeypatch.setattr(engine, "calculate_indicators", _fake_indicators)
+    kwargs = dict(source="gateio_public_spot", symbol="BTC_USDT", timeframe="15m",
+        observed_at=observed, bars_15m=b15, bars_1h=b1h, bars_4h=b4h,
+        cost_model=CostModel("TEST", 0.05, False))
+    plain = evaluate_range_strategy(**kwargs)
+    trace = []
+    traced = evaluate_range_strategy(**kwargs, trace_out=trace)
+    assert traced.as_dict() == plain.as_dict()
+    assert trace[-1]["gate_id"] == "COST_ADJUSTED_NET_RR_FLOOR"
+    assert trace[-1]["passed"] is False
+
+@pytest.mark.parametrize(
+    ("failure", "expected_reason", "expected_checks"),
+    [
+        ("scope", "SCOPE_MISMATCH", ["INPUT_SCOPE"]),
+        ("observation_time", "OBSERVATION_TIME_NOT_TIMEZONE_AWARE",
+         ["INPUT_SCOPE", "OBSERVATION_TIME_AWARE"]),
+        ("cost_model", "COST_MODEL_REQUIRED",
+         ["INPUT_SCOPE", "OBSERVATION_TIME_AWARE", "COST_MODEL_PRESENT"]),
+        ("series_15m", "CLOSED_CANDLE_REQUIRED",
+         ["INPUT_SCOPE", "OBSERVATION_TIME_AWARE", "COST_MODEL_PRESENT", "SERIES_15M_VALID"]),
+        ("series_1h", "HTF_1H_CANDLE_GAP_OR_NONCANONICAL_CADENCE",
+         ["INPUT_SCOPE", "OBSERVATION_TIME_AWARE", "COST_MODEL_PRESENT",
+          "SERIES_15M_VALID", "SERIES_1H_VALID"]),
+        ("series_4h", "HTF_4H_CANDLE_GAP_OR_NONCANONICAL_CADENCE",
+         ["INPUT_SCOPE", "OBSERVATION_TIME_AWARE", "COST_MODEL_PRESENT",
+          "SERIES_15M_VALID", "SERIES_1H_VALID", "SERIES_4H_VALID"]),
+        ("observation_binding", "OBSERVATION_NOT_BOUND_TO_LAST_15M_CLOSE",
+         ["INPUT_SCOPE", "OBSERVATION_TIME_AWARE", "COST_MODEL_PRESENT",
+          "SERIES_15M_VALID", "SERIES_1H_VALID", "SERIES_4H_VALID",
+          "OBSERVATION_BOUND_TO_LAST_15M_CLOSE"]),
+        ("core_features", "CORE_RANGE_FEATURE_UNAVAILABLE",
+         ["INPUT_SCOPE", "OBSERVATION_TIME_AWARE", "COST_MODEL_PRESENT",
+          "SERIES_15M_VALID", "SERIES_1H_VALID", "SERIES_4H_VALID",
+          "OBSERVATION_BOUND_TO_LAST_15M_CLOSE", "CORE_RANGE_FEATURES_AVAILABLE"]),
+    ],
+)
+def test_range_engine_early_rejections_emit_only_real_ordered_prefix(
+    monkeypatch, failure, expected_reason, expected_checks,
+):
+    observed, b15, b1h, b4h = _inputs()
+    kwargs = dict(
+        source="gateio_public_spot", symbol="BTC_USDT", timeframe="15m",
+        observed_at=observed, bars_15m=b15, bars_1h=b1h, bars_4h=b4h,
+        cost_model=CostModel("TEST_15BP", 0.0015, False),
+    )
+    if failure == "scope":
+        kwargs["source"] = "not_canonical"
+    elif failure == "observation_time":
+        kwargs["observed_at"] = observed.replace(tzinfo=None)
+    elif failure == "cost_model":
+        kwargs["cost_model"] = None
+    elif failure == "series_15m":
+        bar = b15[-1]
+        b15[-1] = OHLCVBar(bar.timestamp, bar.open, bar.high, bar.low,
+            bar.close, bar.volume, bar.quote_volume, False)
+    elif failure == "series_1h":
+        del b1h[100]
+    elif failure == "series_4h":
+        del b4h[100]
+    elif failure == "observation_binding":
+        kwargs["observed_at"] = observed.replace(
+            second=(observed.second + 1) % 60
+        )
+    elif failure == "core_features":
+        monkeypatch.setattr(engine, "calculate_indicators", lambda bars, volume_semantics_qualified=True: {})
+    else:
+        raise AssertionError(f"unknown fixture: {failure}")
+
+    plain = evaluate_range_strategy(**kwargs)
+    trace = []
+    traced = evaluate_range_strategy(**kwargs, trace_out=trace)
+
+    assert traced.as_dict() == plain.as_dict()
+    assert traced.state == "NO_CANDIDATE"
+    assert traced.reason_codes == (expected_reason,)
+    assert [row["check_id"] for row in trace] == expected_checks
+    assert [row["evaluation_order"] for row in trace] == list(range(len(trace)))
+    assert all(row["result"] in {"PASS", "FAIL"} for row in trace)
+    assert trace[-1]["result"] == "FAIL"
+    assert trace[-1]["reason_code"] == expected_checks[-1]
+    assert traced.execution_enabled is False and traced.orders_placed is False

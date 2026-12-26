@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import pytest
 from datetime import datetime, timezone
 from math import sin
 
 from forward.range_strategy_diagnostics_v1 import diagnose_range_candidate
+from research.sde_source_event_order_v1 import SourceEventOrder, SourceEventOrderList, normalize_source_trace_events
 from forward.range_strategy_engine_v2 import (
     BOUNDARY_HIGH_QUANTILE,
     BOUNDARY_LOW_QUANTILE,
@@ -212,3 +214,173 @@ def test_diagnostics_detects_first_failure_parity_drift():
 
     assert result["status"] == "INCONSISTENT"
     assert result["reason_codes"] == ["ENGINE_DIAGNOSTIC_PARITY_MISMATCH"]
+
+
+def test_diagnostic_predicate_trace_is_observational_and_manifest_bound():
+    from research.sde_replay_gate_manifests_v1 import (
+        RANGE_V2_GATE_MANIFEST, validate_predicate_trace,
+    )
+
+    bars, candidate, _ = _fixture()
+    plain = diagnose_range_candidate(candidate, bars)
+    trace = []
+    traced = diagnose_range_candidate(candidate, bars, trace_out=trace)
+    assert traced == plain
+    assert trace
+    assert [row["evaluation_order"] for row in trace] == list(range(len(trace)))
+    assert all(row["schema"] == "hes_range_diagnostic_predicate_trace_v1" for row in trace)
+    assert all(row["provenance"] == "ADAPTER_EXECUTION_CHECK" for row in trace)
+    assert all(row["source_function"] == "diagnose_range_candidate" for row in trace)
+    assert trace[-1]["check_id"] == "DIAG_ENGINE_FIRST_FAILURE_PARITY"
+    assert validate_predicate_trace(trace, manifest=RANGE_V2_GATE_MANIFEST)["valid"] is True
+
+
+
+def test_diagnostics_emit_applicability_witness_for_unavailable_net_rr():
+    bars, candidate, features = _fixture()
+    features = dict(features)
+    features["net_rr_estimate"] = None
+    unavailable = RangeCandidate(**{
+        **candidate.__dict__, "feature_snapshot": features, "net_rr_estimate": None
+    })
+    order = SourceEventOrder()
+    predicates = SourceEventOrderList(order=order)
+    controls = SourceEventOrderList(order=order)
+    plain = diagnose_range_candidate(unavailable, bars)
+    traced = diagnose_range_candidate(
+        unavailable, bars, trace_out=predicates, control_trace_out=controls
+    )
+    assert traced == plain
+    normalized = normalize_source_trace_events(
+        predicates, controls, occurrence_key="range-occurrence",
+        decision_candle_id="range-candle", evaluation_ordinal=0,
+    )
+    applicability = [row for row in normalized if row["event_type"] == "APPLICABILITY_DECIDED"]
+    assert [row["check_id"] for row in applicability] == [
+        "DIAG_COST_ADJUSTED_RESEARCH_GEOMETRY"
+    ]
+    assert applicability[0]["applicable"] is False
+    assert applicability[0]["controller_result"] == "FAIL"
+    assert any(row["event_type"] == "PREDICATE_EVALUATED"
+               and row["check_id"] == "DIAG_NET_RR_AVAILABLE"
+               and row["result"] == "FAIL" for row in normalized)
+    assert [row["source_event_ordinal"] for row in normalized] == list(range(len(normalized)))
+    assert plain["status"] == "COMPLETE"
+
+
+
+def test_touch_separation_is_marked_not_applicable_below_source_threshold(monkeypatch):
+    import forward.range_strategy_diagnostics_v1 as diagnostics
+
+    bars, candidate, _ = _fixture()
+    monkeypatch.setattr(diagnostics, "MIN_TOUCHES_PER_SIDE", 10_000)
+    order = SourceEventOrder()
+    predicates = SourceEventOrderList(order=order)
+    controls = SourceEventOrderList(order=order)
+    result = diagnostics.diagnose_range_candidate(
+        candidate, bars, trace_out=predicates, control_trace_out=controls
+    )
+    assert result["checks"]["lower_boundary_touch_separation"]["status"] == "NOT_EVALUATED"
+    assert result["checks"]["upper_boundary_touch_separation"]["status"] == "NOT_EVALUATED"
+    normalized = normalize_source_trace_events(
+        predicates, controls, occurrence_key="range-touch-occurrence",
+        decision_candle_id="range-touch-candle", evaluation_ordinal=0,
+    )
+    applicability = {
+        row["check_id"]: row for row in normalized
+        if row["event_type"] == "APPLICABILITY_DECIDED"
+    }
+    assert set(applicability) == {
+        "DIAG_LOWER_BOUNDARY_TOUCH_SEPARATION",
+        "DIAG_UPPER_BOUNDARY_TOUCH_SEPARATION",
+    }
+    assert all(row["applicable"] is False for row in applicability.values())
+    assert all(row["controller_result"] == "FAIL" for row in applicability.values())
+
+
+def test_directional_diagnostic_geometry_emits_source_branch_witnesses():
+    bars, candidate, _ = _fixture()
+    order = SourceEventOrder()
+    predicates = SourceEventOrderList(order=order)
+    controls = SourceEventOrderList(order=order)
+    plain = diagnose_range_candidate(candidate, bars)
+    traced = diagnose_range_candidate(
+        candidate, bars, trace_out=predicates, control_trace_out=controls
+    )
+    assert traced == plain
+    normalized = normalize_source_trace_events(
+        predicates, controls, occurrence_key="range-geometry-occurrence",
+        decision_candle_id="range-geometry-candle", evaluation_ordinal=0,
+    )
+    branch_events = [row for row in normalized if row["event_type"] == "BRANCH_DECIDED"]
+    by_branch = {row["branch_id"]: row for row in branch_events}
+    assert by_branch["LONG_SETUP_SELECTED"]["selected"] is True
+    assert by_branch["SHORT_SETUP_SELECTED"]["selected"] is False
+    assert by_branch["LONG_SETUP_SELECTED"]["controller_identity"]["check_id"] == "DIAG_LONG_SETUP_SELECTED"
+    assert by_branch["SHORT_SETUP_SELECTED"]["controller_identity"]["check_id"] == "DIAG_SHORT_SETUP_SELECTED"
+    assert [row["source_event_ordinal"] for row in normalized] == list(range(len(normalized)))
+
+
+@pytest.mark.parametrize(
+    ("failure", "expected_reason", "expected_last_check"),
+    [
+        ("candidate_type", "RANGE_CANDIDATE_TYPE_INVALID", "DIAG_CANDIDATE_TYPE_VALID"),
+        ("features", "RANGE_FEATURE_SNAPSHOT_OR_WINDOW_INCOMPLETE", "DIAG_FEATURES_AND_WINDOW_AVAILABLE"),
+        ("closed_window", "RANGE_DIAGNOSTIC_CLOSED_CANDLES_REQUIRED", "DIAG_CLOSED_15M_WINDOW_VALID"),
+        ("atr", "RANGE_DIAGNOSTIC_ATR_INVALID", "DIAG_ATR_VALID"),
+        ("snapshot", "FEATURE_SNAPSHOT_DOES_NOT_MATCH_CLOSED_15M_WINDOW", "DIAG_FEATURE_SNAPSHOT_MATCHES_WINDOW"),
+    ],
+)
+def test_diagnostic_early_errors_emit_only_source_observed_prefix(failure, expected_reason, expected_last_check):
+    bars, candidate, features = _fixture()
+    if failure == "candidate_type":
+        candidate = object()
+    elif failure == "features":
+        candidate = RangeCandidate(**{**candidate.__dict__, "feature_snapshot": {}})
+    elif failure == "closed_window":
+        current = bars[-1]
+        bars[-1] = OHLCVBar(
+            current.timestamp, current.open, current.high, current.low, current.close,
+            current.volume, current.quote_volume, False,
+        )
+    elif failure == "atr":
+        invalid = dict(features)
+        invalid["atr_14"] = 0.0
+        candidate = RangeCandidate(**{**candidate.__dict__, "feature_snapshot": invalid})
+    elif failure == "snapshot":
+        invalid = dict(features)
+        invalid["range_lower"] += 0.25
+        candidate = RangeCandidate(**{**candidate.__dict__, "feature_snapshot": invalid})
+
+    plain = diagnose_range_candidate(candidate, bars)
+    order = SourceEventOrder()
+    predicates = SourceEventOrderList(order=order)
+    controls = SourceEventOrderList(order=order)
+    traced = diagnose_range_candidate(
+        candidate, bars, trace_out=predicates, control_trace_out=controls,
+    )
+
+    assert traced == plain
+    assert traced["status"] in {"INCOMPLETE", "INCONSISTENT"}
+    assert traced["reason_codes"] == [expected_reason]
+    assert predicates
+    assert predicates[-1]["check_id"] == expected_last_check
+    assert [row["source_event_ordinal"] for row in predicates] == list(range(len(predicates)))
+    from forward.range_strategy_diagnostics_v1 import _DIAGNOSTIC_CHECK_ORDER
+    skipped_checks = list(_DIAGNOSTIC_CHECK_ORDER[
+        _DIAGNOSTIC_CHECK_ORDER.index(expected_last_check) + 1:
+    ])
+    assert [row["check_id"] for row in controls] == skipped_checks
+    assert all(row["controller_identity"]["check_id"] == expected_last_check
+               and row["controller_result"] == "FAIL"
+               and row["applicable"] is False for row in controls)
+    normalized = normalize_source_trace_events(
+        predicates, controls, occurrence_key=f"range-diagnostic-{failure}",
+        decision_candle_id="range-diagnostic-error-candle", evaluation_ordinal=0,
+    )
+    assert [row["source_event_ordinal"] for row in normalized] == list(range(len(normalized)))
+    assert normalized[-1]["check_id"] == skipped_checks[-1]
+    assert [row["check_id"] for row in normalized
+            if row["event_type"] == "APPLICABILITY_DECIDED"] == skipped_checks
+    assert all(row["event_type"] == "PREDICATE_EVALUATED"
+               for row in normalized[:len(predicates)])

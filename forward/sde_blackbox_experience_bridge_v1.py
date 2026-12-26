@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from .blackbox_experience_memory_v1 import append_experience_events, build_experience_event
+from research.historical_hypothesis_replay_v1 import canonical_sha256, verify_event_chain
 
 REPORT_SCHEMA = "hes.sde_wave02_evaluation.v2"
 EVENT_SCHEMA = "hes.sde_wave02_event.v2"
@@ -276,6 +277,7 @@ def summarize_persisted_sde_research_memory(data_root: str | Path) -> dict[str, 
         rows = read_jsonl_records(memory_path)
 
     sde_rows = [row for row in rows if row.get("research_origin") == "SDE_WAVE_02"]
+    shared_rows = [row for row in rows if row.get("research_origin") == "SDE_SHARED_REPLAY"]
     split_counts: dict[str, int] = {}
     hypothesis_counts: dict[str, int] = {}
     for index, row in enumerate(sde_rows, 1):
@@ -309,10 +311,71 @@ def summarize_persisted_sde_research_memory(data_root: str | Path) -> dict[str, 
         split_counts[row["research_split"]] = split_counts.get(row["research_split"], 0) + 1
         hypothesis_counts[hypothesis] = hypothesis_counts.get(hypothesis, 0) + 1
 
+    shared_run_ids: set[str] = set()
+    for index, row in enumerate(shared_rows, 1):
+        if row.get("schema") != "hes_blackbox_experience_event_v1" or row.get("experience_type") != "FAMILY_RESEARCH":
+            raise ValueError(f"SDE_SHARED_MEMORY_SCHEMA_INVALID:{index}")
+        required_false = (
+            "research_eligible", "training_eligible", "matured",
+            "provenance_complete", "costs_verified", "counterfactual",
+            "candidate_generation_authorized", "decision_authority",
+            "mother_decision_authority", "confirmation_approved", "risk_approved",
+            "risk_gate_bypass", "execution_enabled", "orders_placed", "paper_activation",
+        )
+        if any(row.get(key) is not False for key in required_false) or row.get("research_only") is not True:
+            raise ValueError(f"SDE_SHARED_MEMORY_AUTHORITY_OR_ELIGIBILITY_ESCALATION:{index}")
+        if row.get("net_r") is not None or row.get("outcome_class") is not None:
+            raise ValueError(f"SDE_SHARED_MEMORY_OUTCOME_LABEL_FORBIDDEN:{index}")
+        if row.get("research_origin") != "SDE_SHARED_REPLAY":
+            raise ValueError(f"SDE_SHARED_MEMORY_ORIGIN_INVALID:{index}")
+        if row.get("research_adapter_id") not in REPLAY_ADAPTERS:
+            raise ValueError(f"SDE_SHARED_MEMORY_ADAPTER_INVALID:{index}")
+        if row.get("research_split") not in ("DEVELOPMENT", "EXPLORATORY"):
+            raise ValueError(f"SDE_SHARED_MEMORY_SPLIT_INVALID:{index}")
+        if not isinstance(row.get("research_split_id"), str) or not row["research_split_id"]:
+            raise ValueError(f"SDE_SHARED_MEMORY_SPLIT_ID_INVALID:{index}")
+        if row.get("research_event_type") not in (
+            "WINDOW_EVALUATED", "NO_TRADE", "REJECTED", "CANDIDATE",
+            "ENTRY", "RESOLVED", "CENSORED", "DATA_EXCLUDED",
+        ):
+            raise ValueError(f"SDE_SHARED_MEMORY_EVENT_TYPE_INVALID:{index}")
+        identity = row.get("research_dataset_identity")
+        if (
+            not isinstance(identity, dict)
+            or identity.get("venue") != "gateio"
+            or identity.get("market") != "SPOT"
+            or identity.get("symbol") != "BTC_USDT"
+            or identity.get("timeframe") not in REPLAY_TIMEFRAMES
+            or identity.get("timeframe_seconds") != REPLAY_TIMEFRAMES.get(identity.get("timeframe"))
+        ):
+            raise ValueError(f"SDE_SHARED_MEMORY_DATASET_IDENTITY_INVALID:{index}")
+        if row.get("research_adapter_id") == "sde_wave02_v2" and identity.get("timeframe") != "4h":
+            raise ValueError(f"SDE_SHARED_MEMORY_WAVE02_TIMEFRAME_INVALID:{index}")
+        for key in (
+            "research_event_sha256", "research_data_manifest_sha256",
+            "research_report_sha256", "research_hypothesis_sha256", "source_sha256",
+        ):
+            value = row.get(key)
+            if not isinstance(value, str) or len(value) != 64 or any(c not in "0123456789abcdef" for c in value):
+                raise ValueError(f"SDE_SHARED_MEMORY_PROVENANCE_INVALID:{index}:{key}")
+        if (
+            not isinstance(row.get("research_run_id"), str) or not row["research_run_id"]
+            or not isinstance(row.get("research_hypothesis_id"), str) or not row["research_hypothesis_id"]
+            or not isinstance(row.get("source_ref"), str) or not row["source_ref"]
+        ):
+            raise ValueError(f"SDE_SHARED_MEMORY_IDENTITY_INVALID:{index}")
+        if row.get("gate_decision") is not None and row.get("gate_decision") != "NO_TRADE":
+            raise ValueError(f"SDE_SHARED_MEMORY_GATE_DECISION_INVALID:{index}")
+        shared_run_ids.add(row["research_run_id"])
+
+
     return {
         "schema": "hes.sde_blackbox_persisted_memory_audit_v1",
-        "status": "VERIFIED_RESEARCH_ONLY" if sde_rows else "NO_SDE_RESEARCH_EXPERIENCES",
-        "events": len(sde_rows),
+        "status": "VERIFIED_RESEARCH_ONLY",
+        "events": len(sde_rows) + len(shared_rows),
+        "wave02_events": len(sde_rows),
+        "shared_replay_events": len(shared_rows),
+        "shared_replay_runs": len(shared_run_ids),
         "split_counts": split_counts,
         "hypothesis_counts": hypothesis_counts,
         "training_eligible": 0,
@@ -368,6 +431,257 @@ def append_sde_wave02_experiences(
         "append_performed": True,
         "append_result": append_result,
         "memory_path": str(memory_path),
+        "training_eligible_count": 0,
+        "research_eligible_count": 0,
+        "paper_activation": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+
+
+REPLAY_REGIME_MAP = {
+    "BULL": "BULLISH", "BULLISH": "BULLISH",
+    "BEAR": "BEARISH", "BEARISH": "BEARISH",
+    "RANGE": "RANGE",
+}
+
+REPLAY_ADAPTERS = frozenset({"sde_wave02_v2", "blackbox_range_v2"})
+REPLAY_TIMEFRAMES = {"15m": 900, "1h": 3600, "4h": 14_400}
+REPLAY_START_2021 = 1_609_459_200
+REPLAY_END_2025 = 1_735_689_600
+REPLAY_AUTHORITY_FALSE = (
+    "candidate_generation_authorized", "decision_authority",
+    "mother_decision_authority", "confirmation_approved", "risk_approved",
+    "risk_gate_bypass", "training_eligible", "execution_enabled",
+    "orders_placed", "paper_activation",
+)
+
+
+def preview_sde_replay_experiences(
+    repository_root: str | Path,
+    report_relative_path: str,
+    ledger_relative_path: str,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Verify one immutable SDE replay and build compact Blackbox references only."""
+    root = Path(repository_root).resolve(strict=True)
+    report_path = _safe_repo_file(root, report_relative_path)
+    ledger_path = _safe_repo_file(root, ledger_relative_path)
+    report_raw = report_path.read_bytes()
+    ledger_raw = ledger_path.read_bytes()
+    report = json.loads(report_raw)
+    if not isinstance(report, dict) or report.get("evidence_class") != "HISTORICAL_RESEARCH_SIMULATION":
+        raise ValueError("SDE_REPLAY_REPORT_NOT_RESEARCH_SIMULATION")
+    adapter_id = report.get("adapter_id")
+    if adapter_id not in REPLAY_ADAPTERS:
+        raise ValueError("SDE_REPLAY_ADAPTER_NOT_ALLOWLISTED")
+    if report.get("costs_verified") is not False or report.get("performance_eligible") is not False:
+        raise ValueError("SDE_REPLAY_PERFORMANCE_AUTHORITY_INVALID")
+    if report.get("rows_2025_read", False) is not False:
+        raise ValueError("SDE_REPLAY_2025_BOUNDARY_INVALID")
+    if any(report.get(key) is not value for key, value in {
+        "research_only": True, **{key: False for key in REPLAY_AUTHORITY_FALSE},
+    }.items()):
+        raise ValueError("SDE_REPLAY_AUTHORITY_FLAGS_INVALID")
+
+    identity = report.get("dataset_identity")
+    if not isinstance(identity, dict):
+        raise ValueError("SDE_REPLAY_DATASET_IDENTITY_MISSING")
+    timeframe = identity.get("timeframe")
+    timeframe_seconds = REPLAY_TIMEFRAMES.get(timeframe)
+    if (
+        identity.get("venue") not in ("gateio", "gateio_public_spot")
+        or str(identity.get("market", "")).upper() != "SPOT"
+        or identity.get("symbol") != "BTC_USDT"
+        or timeframe_seconds is None
+        or identity.get("timeframe_seconds") != timeframe_seconds
+        or (adapter_id == "sde_wave02_v2" and timeframe != "4h")
+    ):
+        raise ValueError("SDE_REPLAY_DATASET_IDENTITY_INVALID")
+    manifest_sha = report.get("dataset_manifest_sha256")
+    hypothesis_sha = report.get("hypothesis_sha256")
+    for key, value in (("dataset_manifest_sha256", manifest_sha), ("hypothesis_sha256", hypothesis_sha)):
+        if not isinstance(value, str) or len(value) != 64 or any(ch not in "0123456789abcdef" for ch in value):
+            raise ValueError(f"SDE_REPLAY_PROVENANCE_HASH_INVALID:{key}")
+    if not report.get("run_id") or not report.get("hypothesis_id"):
+        raise ValueError("SDE_REPLAY_RUN_IDENTITY_MISSING")
+    digest = report.get("report_sha256")
+    body = {key: value for key, value in report.items() if key != "report_sha256"}
+    if digest != canonical_sha256(body):
+        raise ValueError("SDE_REPLAY_REPORT_HASH_MISMATCH")
+    splits = report.get("splits")
+    if not isinstance(splits, list) or not splits:
+        raise ValueError("SDE_REPLAY_SPLITS_INVALID")
+    split_by_id: dict[str, dict[str, Any]] = {}
+    for split in splits:
+        if not isinstance(split, dict):
+            raise ValueError("SDE_REPLAY_SPLIT_INVALID")
+        split_id = split.get("split_id")
+        start_time = split.get("start_open_time")
+        end_time = split.get("end_open_time_exclusive")
+        if (
+            not isinstance(split_id, str) or not split_id or split_id in split_by_id
+            or split.get("role") not in ("DEVELOPMENT", "EXPLORATORY")
+            or isinstance(start_time, bool) or not isinstance(start_time, int)
+            or isinstance(end_time, bool) or not isinstance(end_time, int)
+            or start_time < REPLAY_START_2021 or end_time > REPLAY_END_2025
+            or start_time >= end_time
+        ):
+            raise ValueError("SDE_REPLAY_SPLIT_OUTSIDE_AUTHORIZED_2021_2024")
+        split_by_id[split_id] = split
+
+    run_material_keys = (
+        "schema", "hypothesis_sha256", "dataset_manifest_sha256", "dataset_identity",
+        "splits", "adapter_id", "split_exit_close_policy", "evaluation_selection_policy",
+    )
+    if any(key not in report for key in run_material_keys):
+        raise ValueError("SDE_REPLAY_RUN_MATERIAL_INCOMPLETE")
+    run_material = {key: report[key] for key in run_material_keys}
+    expected_run_id = "HES-REPLAY-" + canonical_sha256(run_material)[:24]
+    if report.get("run_id") != expected_run_id:
+        raise ValueError("SDE_REPLAY_RUN_ID_DATASET_BINDING_MISMATCH")
+
+    events = [json.loads(line) for line in ledger_raw.decode("utf-8").splitlines() if line.strip()]
+    count, chain_sha = verify_event_chain(events)
+    if count != report.get("event_count") or chain_sha != report.get("events_sha256"):
+        raise ValueError("SDE_REPLAY_LEDGER_REPORT_MISMATCH")
+    if any(event.get("run_id") != report.get("run_id") for event in events):
+        raise ValueError("SDE_REPLAY_LEDGER_RUN_ID_MISMATCH")
+
+    source_sha = hashlib.sha256(ledger_raw).hexdigest()
+    source_ref = ledger_path.relative_to(root).as_posix()
+    normalized_identity = {
+        "venue": "gateio", "market": "SPOT", "symbol": identity["symbol"],
+        "timeframe": timeframe, "timeframe_seconds": timeframe_seconds,
+    }
+    experiences = []
+    counts: dict[str, int] = {}
+    for event in events:
+        event_type = event.get("event_type")
+        split_id = event.get("split_id")
+        split = split_by_id.get(split_id)
+        if split is None:
+            raise ValueError("SDE_REPLAY_EVENT_SPLIT_NOT_AUTHORIZED")
+        stamp = event.get("event_time")
+        if (
+            isinstance(stamp, bool) or not isinstance(stamp, int)
+            or stamp < REPLAY_START_2021 or stamp >= REPLAY_END_2025
+            or stamp < split["start_open_time"] or stamp >= split["end_open_time_exclusive"]
+        ):
+            raise ValueError("SDE_REPLAY_EVENT_TIME_OUTSIDE_AUTHORIZED_2021_2024")
+        regime = REPLAY_REGIME_MAP.get(event.get("market_regime"), "NO_TRADE")
+        gate_decision = "NO_TRADE" if event_type in ("NO_TRADE", "REJECTED", "DATA_EXCLUDED") else None
+        item = build_experience_event(
+            source_ref=source_ref,
+            source_sha256=source_sha,
+            source_event_id=event["event_id"],
+            experience_type="FAMILY_RESEARCH",
+            observed_at=datetime.fromtimestamp(stamp, timezone.utc).isoformat(),
+            venue=normalized_identity["venue"],
+            market=normalized_identity["market"],
+            symbol=normalized_identity["symbol"],
+            timeframe=normalized_identity["timeframe"],
+            regime=regime,
+            family_id=report["hypothesis_id"],
+            direction=event.get("direction") if event.get("direction") in ("LONG", "SHORT") else None,
+            gate_decision=gate_decision,
+            outcome_class=None,
+            matured=False,
+            provenance_complete=False,
+            costs_verified=False,
+            net_r=None,
+            counterfactual=False,
+        )
+        item.update({
+            "research_origin": "SDE_SHARED_REPLAY",
+            "research_adapter_id": adapter_id,
+            "research_dataset_identity": normalized_identity,
+            "research_run_id": report["run_id"],
+            "research_hypothesis_id": report["hypothesis_id"],
+            "research_hypothesis_sha256": hypothesis_sha,
+            "research_split": split["role"],
+            "research_split_id": split_id,
+            "research_event_type": event_type,
+            "research_event_sha256": event["event_sha256"],
+            "research_data_manifest_sha256": manifest_sha,
+            "research_report_sha256": digest,
+            "research_eligible": False,
+            "training_eligible": False,
+            "matured": False,
+            "provenance_complete": False,
+            "costs_verified": False,
+            "net_r": None,
+            "candidate_generation_authorized": False,
+            "decision_authority": False,
+            "mother_decision_authority": False,
+            "confirmation_approved": False,
+            "risk_approved": False,
+            "risk_gate_bypass": False,
+            "execution_enabled": False,
+            "orders_placed": False,
+            "paper_activation": False,
+            "research_only": True,
+            "eligibility_reason": "SDE_HISTORICAL_RESEARCH_NOT_PAPER_OR_OOS",
+        })
+        experiences.append(item)
+        counts[event_type] = counts.get(event_type, 0) + 1
+    return experiences, {
+        "schema": "hes.sde_blackbox_replay_preview_v1",
+        "status": "VERIFIED_RESEARCH_ONLY",
+        "run_id": report["run_id"],
+        "hypothesis_id": report["hypothesis_id"],
+        "adapter_id": adapter_id,
+        "dataset_identity": normalized_identity,
+        "hypothesis_sha256": hypothesis_sha,
+        "report_sha256": digest,
+        "ledger_sha256": source_sha,
+        "event_count": count,
+        "event_type_counts": dict(sorted(counts.items())),
+        "experience_count": len(experiences),
+        "training_eligible_count": 0,
+        "research_eligible_count": 0,
+        "decision_authority": False,
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+
+
+def append_sde_replay_experiences(
+    repository_root: str | Path,
+    report_relative_path: str,
+    ledger_relative_path: str,
+    memory_relative_path: str,
+    *,
+    confirm_research_only: bool = False,
+) -> dict[str, Any]:
+    """Explicit, idempotent Blackbox memory write; only FAMILY_RESEARCH references."""
+    if confirm_research_only is not True:
+        raise ValueError("EXPLICIT_RESEARCH_ONLY_CONFIRMATION_REQUIRED")
+    root = Path(repository_root).resolve(strict=True)
+    experiences, summary = preview_sde_replay_experiences(
+        root, report_relative_path, ledger_relative_path
+    )
+    target = Path(memory_relative_path)
+    if target.is_absolute() or not memory_relative_path or ".." in target.parts:
+        raise ValueError("BLACKBOX_MEMORY_PATH_UNSAFE")
+    current = root
+    for part in target.parts:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError("BLACKBOX_MEMORY_PATH_SYMLINK_FORBIDDEN")
+    resolved = (root / target).resolve(strict=False)
+    try:
+        resolved.relative_to(root)
+    except ValueError:
+        raise ValueError("BLACKBOX_MEMORY_PATH_OUTSIDE_REPOSITORY") from None
+    if resolved in { (root / value).resolve(strict=True) for value in (report_relative_path, ledger_relative_path) }:
+        raise ValueError("BLACKBOX_MEMORY_PATH_OVERLAPS_SDE_SOURCE")
+    resolved.parent.mkdir(parents=True, exist_ok=True)
+    appended = append_experience_events(resolved, experiences)
+    return {
+        **summary,
+        "append_performed": True,
+        "append_result": appended,
+        "memory_path": memory_relative_path,
         "training_eligible_count": 0,
         "research_eligible_count": 0,
         "paper_activation": False,

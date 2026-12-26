@@ -395,3 +395,66 @@ refreshPrecisionEntry();setInterval(refreshPrecisionEntry,15000);
  observer.observe(document.body,{subtree:true,childList:true,characterData:true});
  window.HESDashboardLocale={set:setLocale,get:()=>document.documentElement.lang||'en',supported:[...LOCALES]};
 })();
+
+
+/* Read-only SDE storage observability; growth is session-local and never persisted. */
+(()=>{
+ const ids=['storageStatus','storageHostFree','storageHostUsed','storageQueueBytes','storageQueueEvents','storageReplayBytes','storageReplayGrowth','storageObservedAt','storageScanState','storageAlerts'];
+ if(!ids.every(id=>$(id)))return;
+ const fmtBytes=value=>{if(!Number.isFinite(Number(value)))return '—';let n=Number(value),u=['B','KiB','MiB','GiB','TiB'],i=0;while(n>=1024&&i<u.length-1){n/=1024;i++;}return n.toFixed(i===0?0:1)+' '+u[i];};
+ const alertText={
+  SDE_QUEUE_LIMIT_EXCEEDED:'SDE queue quota exceeded — new intake must remain blocked.',
+  SDE_QUEUE_FREE_SPACE_LOW:'Queue volume is below the 512 MiB free-space reserve.',
+  SDE_QUEUE_INVALID_EVENTS:'Queue contains malformed events; investigate without rewriting evidence.',
+  SDE_REPLAY_OUTPUT_LIMIT_EXCEEDED:'Replay output exceeded its 1 GiB budget; do not start another run.',
+  SDE_REPLAY_FREE_SPACE_LOW:'Replay volume is below the 2 GiB free-space reserve.',
+  SDE_REPLAY_OUTPUT_SCAN_INCOMPLETE:'Replay output scan is incomplete; displayed size is a lower bound.',
+  SDE_QUEUE_TELEMETRY_UNAVAILABLE:'Configured queue path is unavailable; queue usage cannot be verified.',
+  SDE_REPLAY_TELEMETRY_UNAVAILABLE:'Configured replay path is unavailable; output usage cannot be verified.',
+  HOST_FILESYSTEM_FREE_SPACE_LOW:'Host filesystem is below the 2 GiB critical free-space reserve.',
+  HOST_FILESYSTEM_TELEMETRY_UNAVAILABLE:'Host filesystem capacity could not be measured.'
+ };
+ let previous=null;
+ async function refresh(){
+  $('storageStatus').textContent='Checking…';
+  try{
+   const response=await fetchWithTimeout('/api/storage-health',{cache:'no-store'},12000);
+   const data=await response.json();
+   if(!response.ok||data.schema!=='hes_storage_health_v1')throw new Error(data.error||'Storage telemetry unavailable');
+   const host=data.host_filesystem||{};
+   $('storageHostFree').textContent=fmtBytes(host.free_bytes);
+   $('storageHostUsed').textContent=Number.isFinite(host.total_bytes)?fmtBytes(host.used_bytes)+' / '+fmtBytes(host.total_bytes)+' · '+(100*host.used_bytes/host.total_bytes).toFixed(1)+'% used':'Host filesystem unavailable';
+   const queue=data.queue||{};
+   $('storageQueueBytes').textContent=queue.status==='NOT_CONFIGURED'?'Not configured':fmtBytes(queue.bytes)+' / '+fmtBytes(queue.max_bytes);
+   $('storageQueueEvents').textContent=queue.status==='NOT_CONFIGURED'?'Path not configured':(!Number.isFinite(queue.events)?'Event count unavailable · '+queue.status:String(queue.events)+' / '+String(queue.max_events)+' events · '+fmtBytes(queue.volume?.free_bytes)+' volume free · '+queue.status);
+   const replay=data.replay_output||{};
+   $('storageReplayBytes').textContent=replay.status==='NOT_CONFIGURED'?'Not configured':fmtBytes(replay.bytes)+' / '+fmtBytes(replay.max_bytes);
+   let growth='Growth: —';
+   const now=Date.parse(data.observed_at_utc);
+   if(previous&&Number.isFinite(now)&&now>previous.time&&Number.isFinite(replay.bytes)&&Number.isFinite(previous.bytes)){
+    const delta=replay.bytes-previous.bytes,rate=delta/((now-previous.time)/1000);
+    growth='Growth: '+(delta>=0?'+':'')+fmtBytes(delta)+' · '+fmtBytes(Math.abs(rate))+'/s';
+   }
+   if(Number.isFinite(replay.bytes)&&Number.isFinite(now))previous={bytes:replay.bytes,time:now};
+   $('storageReplayGrowth').textContent=growth+(Number.isFinite(replay.files)?' · '+replay.files+' files':'')+(Number.isFinite(replay.volume?.free_bytes)?' · '+fmtBytes(replay.volume.free_bytes)+' volume free':'');
+   $('storageObservedAt').textContent=Number.isFinite(now)?new Date(now).toLocaleTimeString():'—';
+   $('storageScanState').textContent='Queue: '+queue.status+' · Replay: '+replay.status;
+   const alerts=Array.isArray(data.alerts)?data.alerts:[];
+   $('storageAlerts').replaceChildren();
+   if(alerts.length){
+    for(const code of alerts){const li=document.createElement('li');li.textContent=alertText[code]||code;$('storageAlerts').appendChild(li);}
+   }else{
+    const li=document.createElement('li');li.textContent=(queue.status==='NOT_CONFIGURED'&&replay.status==='NOT_CONFIGURED')?'SDE paths are not configured for dashboard telemetry.':'No configured storage threshold violations reported.';$('storageAlerts').appendChild(li);
+   }
+   $('storageStatus').textContent=alerts.length?alerts.length+' alert(s)':(queue.status==='NOT_CONFIGURED'&&replay.status==='NOT_CONFIGURED'?'Not configured':'Read-only · OK');
+  }catch(error){
+   $('storageStatus').textContent='Unavailable';
+   $('storageAlerts').replaceChildren();
+   const li=document.createElement('li');li.textContent=String(error?.message||'Storage telemetry unavailable');$('storageAlerts').appendChild(li);
+  }
+ }
+ $('storageRefresh').addEventListener('click',refresh);
+ refresh();
+ window.setInterval(refresh,60000);
+ window.HESStorageHealth={refresh};
+})();

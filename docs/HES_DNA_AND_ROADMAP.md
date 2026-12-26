@@ -379,3 +379,172 @@ All five workflows for code/test head `35d33627a05b6115d72c542574503876c5d8374c`
 The SDE Wave02 adapter and shared research runner now bind the exact eligible 4h decision selection to a content-addressed evaluation manifest and run-scoped occurrence IDs. Ordinals are assigned before downstream signal/regime/candidate/outcome filtering. Every emitted event for a decision carries its candle ID, ordinal, occurrence key and selection-manifest hash. The runner enforces full ordered coverage, 4h timeframe, contiguous ordinals, unique keys and a single manifest hash per split; report stores the manifest hash and selected-row count. Exact code/test head `8b582efd6b7067d2cf78760bd5bc3dae94208934` passed 51 replay-contract tests, 47 Journal validator tests, full repository (2,294 passed / 1 skipped / 113 subtests), Dashboard Single Path and Browser Render Smoke.
 
 This completes the SDE-specific selection/occurrence-identity slice only. Range wiring, canonical Journal writer integration, structural opportunity IDs and later statistical/tournament stages remain separate work. PR #739 remains Draft/Open/Unmerged; no deployment/activation; 2025 remains sealed.
+
+
+### Permanent architecture rule — bounded storage, evidence preservation and dashboard visibility (2026-12-23)
+
+**Priority: P1 operational safety / storage governance.** This rule applies to SDE and, where relevant, all HES research workers and evidence-producing subsystems.
+
+- SDE append-only queue limits: 64 MiB total, 100,000 events, 256 KiB/event. Refuse new writes below 512 MiB filesystem-free reserve.
+- Historical replay dispatch must not start a new run below 2 GiB free disk. Replay output root maximum: 1 GiB. Maximum emitted events per replay: 250,000.
+- All limits fail closed with explicit, observable reason codes. Never silently truncate, compact, overwrite or automatically delete immutable research evidence, journals, replay outputs or provenance.
+- Avoid storage multiplication: do not persist duplicate raw market datasets, unnecessary downloaded archives, per-run Python environments, copied source trees or redundant result payloads. Prefer references, hashes and compact summaries where sufficient; preserve the authoritative evidence and reproducibility contract.
+- Dashboard requirements: expose filesystem capacity/free bytes and utilization; SDE queue bytes/event count; replay-output bytes/run count; growth rate and recent trend; active quota thresholds; last quota-stop timestamp/reason; and clear warning/critical states. Distinguish host-wide disk pressure from SDE-owned consumption. Do not imply the dashboard widget is implemented until separately built and tested.
+- Archive/cleanup is a separate governed operation: require explicit operator approval, verified content hashes, an auditable manifest and a recoverability check. No automatic retention expiry for immutable evidence.
+- Roadmap sequence: (1) enforce quotas in writers/dispatchers, (2) add dashboard telemetry/alerts, (3) validate behavior under low-disk and quota-exhaustion tests, (4) only then enable recurring workers. Storage pressure must pause research safely, never compromise capital controls or delete evidence.
+
+This policy is a permanent anti-regression constraint and must be carried forward into future SDE, Blackbox, Range/IMR, dashboard and worker changes.
+
+
+## SDE strategy research evolution — verified milestone and next priority (2026-12-23)
+
+PR #750 exact head `9f382a5307c3bf18abd3ef3d7a8fce8b62d3bc56` passed the manual and PR Universal Indicator Engine workflows plus Full Repository Regression, Dashboard Single Path and Browser Render Smoke. SDE variant generation is now fail-closed against adapter-consumed parameters: Range axes are validated and behaviorally exercised; SDE Wave02 currently exposes no optimizer tunables; Indicator remains excluded from SDE replay until an independent replay adapter exists. The next roadmap priority is the trusted external source registry and provenance-first discovery contract, not an unattended worker. See `docs/research/SDE_TRUSTED_EXTERNAL_SOURCE_DISCOVERY_CHARTER_V1_2026-12-23.md`. All existing data, Mother, Confirmation, Risk Gate, storage, no-merge/no-deploy and no-trading boundaries remain unchanged.
+
+
+## Trusted external source intake — first bounded implementation slice (2026-12-23)
+
+Implemented on the current research branch, pending exact-head CI:
+- Added `research/sde_trusted_source_registry_v1.py` with pure validation only; it performs no network access or source retrieval.
+- Requires an explicit caller-supplied enabled source registry record, exact host/path scope, approval reference, trust tier, retrieval method, approved license class, attribution, freshness policy and bounded response cap. No production source records/domains have been pre-approved or embedded.
+- Enforces HTTPS, rejects credentials, IP/private/local hosts, out-of-scope redirects and paths, encoded traversal/separators, sensitive or duplicate query keys, unsupported content types, oversized/mismatched bodies, stale timestamps and missing extractor identity.
+- Binds raw-content, normalized-text, registry and canonical-URL SHA-256 values into compact immutable provenance. Full source bodies are not copied into the SDE queue.
+- Added `ingest_external_discovery_batch`: validates and freezes the whole batch before the first append; exact hypothesis enqueue remains idempotent and uses the existing append-only hash-chain queue.
+- Closed the legacy bypass: generic internal discovery ingestion rejects `AUTO_EXTERNAL`; `freeze_intake` accepts external records only when called through the private validator token path and the provenance hashes match. Non-external hypotheses omit the optional provenance field to preserve their prior content hashes.
+- Added adversarial tests for URL scope, private hosts, token leakage, encoded traversal, stale/unlicensed sources, forged provenance, batch atomicity and provenance persistence.
+
+**Not implemented / not authorized:** no actual approved external domains, no HTTP client/fetcher, no web crawler, no scheduled worker, no automatic source retrieval, no recurring schedule. The fixture domain `research.example` exists only inside tests. Current code head `7ea98d0e0ac1c84eb6e043db3be98543ccec8336` has not yet passed CI; the earlier exact-head CI pass at `9f382a5...` does not validate these newer changes. Re-run the Universal Indicator Engine V1 workflow and full regression on this new head before treating this slice as accepted.
+
+
+## Exact-head CI closure for trusted external-source validation — 2026-12-23
+
+**Verified code/test head:** `a6388d0469ba08f3ac910fd0bfd405a2b0d31c41`. The syntax error observed on the preceding candidate was corrected in the URL canonicalizer before this revision. The following four exact-PR-revision GitHub Actions workflows all completed successfully:
+- Universal Indicator Engine V1 run #386 (`51408674542`): focused Indicator tests **27 passed**; full repository suite **2,346 passed, 1 skipped, 113 subtests passed**; Python compile; DOM/localization/fail-closed; desktop/Persian RTL/mobile browser acceptance; JavaScript syntax; artifact upload — all successful.
+- Gate.io Dashboard Full Repository Regression run #3348 (`51408674728`): **2,346 passed, 1 skipped, 113 subtests passed**.
+- Native OHLCV Browser Render Smoke run #3733 (`51408674582`): successful.
+- Native OHLCV Dashboard Single Path run #3601 (`51408674755`): successful.
+
+This verifies the new provenance-gated external-source intake code and its tests on this exact code/test revision. It does not authorize or imply that any real external source is approved, that network retrieval exists, or that a recurring worker is active. The only domain in fixtures is `research.example`; the production source registry remains empty/unapproved. No merge/deploy, scheduler, dataset expansion, Mother/Risk changes, promotion, Paper/Live activation or orders.
+
+
+## License-specific source hardening and candidate-source review — 2026-12-23
+
+A second review tightened the external-source contract so that generic `OPEN_ACCESS` or free-to-read status can never be treated as permission to reuse content. The validator now requires a per-item license status and an HTTPS license-evidence URL inside the allowlisted source host/path scope. Accepted classes are limited to `CC0`, `PUBLIC_DOMAIN`, `CC_BY_4_0`, and `PERMISSION_GRANTED` with recorded evidence. Unknown licenses, generic OA, NC/ND, and unapproved publisher-specific terms fail closed. Exact code/test head `c4a67b27741f3d9996569354aed9c25801e7b7c1` passed Universal Indicator Engine V1, Full Repository Regression, Dashboard Single Path and Browser Render Smoke: 27 focused tests; full suite 2,348 passed, 1 skipped, 113 subtests passed.
+
+External candidate review: `docs/research/SDE_EXTERNAL_RESEARCH_SOURCE_CANDIDATE_REVIEW_2026-12-23.md`. OpenAlex is recommended first for CC0 bibliographic metadata only; Crossref second for metadata/DOI enrichment only; abstracts and full text remain excluded unless the exact item has explicit reusable license evidence. arXiv is deferred pending commercial terms and per-item license review. No real source is enabled or allowlisted yet; `research.example` remains test-fixture-only. No network fetcher, full-text download, crawler or scheduler is active.
+
+
+## User-approved OpenAlex + Crossref metadata-only allowlist — 2026-12-23
+
+User explicitly authorized enabling OpenAlex and Crossref for bibliographic metadata only. Added `research/sde_external_metadata_sources_v1.py` and tests. The code-level allowlist contains exactly `api.openalex.org/works` and `api.crossref.org/works`, both HTTPS-only, 1 request/second, concurrency 1, max 25 records/batch and 256 KiB response. URL host/path/query scope is checked; credentials, fragments, duplicate query keys and unapproved query parameters are rejected. Normalization recursively rejects abstracts, abstract inverted indexes, snippets, descriptions, PDFs/PDF URLs, raw content and full text. It stores compact CC0 bibliographic metadata only, with response and metadata SHA-256, retrieval time, license/terms references; `metadata_only=true`, `full_text_ingested=false`. Core AUTO_EXTERNAL intake admits this separate metadata provenance schema only with CC0 + explicit metadata-only/no-full-text flags and matching hashes. Resulting hypotheses retain research-only/no-training/no-performance/no-execution/no-risk-bypass authority flags.
+
+This authorizes and enables the source registry entries, **not an active network fetcher**: no HTTP calls have been made by HES and no scheduler/worker exists yet. The caller must provide a bounded response plus byte count/hash and retrieval timestamp. A separately gated fetcher/worker is still required. arXiv remains deferred. 2025 stays sealed; Mother/Confirmation/Risk Gate untouched; no merge/deploy/orders/Paper/Live.
+
+Implementation details: `docs/research/SDE_EXTERNAL_METADATA_CONNECTOR_V1_2026-12-23.md`. CI for exact head is running; acceptance is pending green checks.
+
+
+## SDE metadata integrity review — 2026-12-23 (latest follow-up)
+
+Latest previously verified CI head `8f70f9fb23622b6352bfefd9a85265fd2ea891bc`: all four workflows passed; full suite `2363 passed, 1 skipped, 113 subtests passed`; Universal Indicator focused tests `27 passed`. This green result predates the following follow-up commits and must not be attributed to them.
+
+Follow-up hardening on the same isolated PR branch: canonical DOI normalization/validation; explicit normalized metadata/source/license/hash revalidation at freeze boundary; response byte-count and SHA-256 verification against exact bounded response bytes; OpenAlex select projection narrowed to omit primary_location (avoids incidental PDF/landing-page metadata); official OpenAlex CC0 evidence URI corrected. Added tests for DOI normalization, tampered metadata/license/source, response hash mismatch and byte-size mismatch. Full regression workflow now supports `workflow_dispatch` for exact branch verification.
+
+**Current acceptance status:** code review improvements committed, exact latest HEAD CI not yet run. Do not mark the new tests green based on prior HEAD. Next action: run `.github/workflows/gateio-dashboard-full-suite.yml` manually with branch `research/sde-strategy-research-evolution-v1-20261223`; fix only failures from that run, then record the exact tested SHA. No external API retrieval, recurring worker, scheduler or production activation has occurred. OpenAlex/Crossref remain code-allowlisted metadata-only, but automated retrieval is still absent. 2025 sealed; Mother/Confirmation/Risk Gate untouched; no merge/deploy/orders/Paper/Live.
+
+
+## SDE → Blackbox continuation checkpoint — 2026-12-25
+
+Latest verified code/test head on PR #750: `d0dc994586a37e6fdd3c7524cee26bd7eea92a0e`. All four CI workflows passed: full regression **2,450 passed / 1 skipped / 113 subtests**; Universal Indicator Engine **27 focused tests**; Dashboard Single Path **136 passed / 19 subtests**; Browser Render Smoke passed.
+
+A narrow integration improvement now preserves Wave02's existing source-emitted loop boundaries/indexes through the shared Blackbox replay adapter. Journal v2 MANY fixtures were corrected to preserve monotonic timestamps and distinguish actual loop evaluations from singleton absence proofs.
+
+Next priority remains source-faithful branch instrumentation and reconciliation, not enabling the Writer: add actual Wave02 regime-cascade and candidate-direction witnesses; add Range LONG/SHORT direction evidence; bind branch controllers into frozen manifests; create globally ordered source-event envelopes; then prove real Range/Wave02 output through the existing reconciler and Journal v2 validator.
+
+Permanent safety boundaries: no inferred branch/loop evidence, no duplicate reconciler/writer, no bypass of Mother/Confirmation/Risk, no production append, no merge/deployment/worker activation, no 2025 access, no Paper/Live or orders. PR #750 remains Draft/Open/Unmerged; Scorecard and Semantic Admission remain OFF.
+
+
+## SDE Wave02 actual regime branch evidence — 2026-12-25
+
+Latest code/test head: `a9d6ab4e260e7cd1e77bcc63e50b786e7d0c08d3`. The real causal regime labeler now emits opt-in source-local branch witnesses at its actual warmup/Bull/Bear/Range short-circuit points; the replay adapter preserves them per decision. Tests cover BULL, BEAR, RANGE and TRANSITION paths and adapter pass-through. This does not yet create globally ordered reconciler events.
+
+Exact-head CI has not yet been observed; do not mark this slice accepted until its tests run green. Next priority: exact-head CI, then actual candidate direction branch evidence (LONG/SHORT), Range branch/direction evidence, manifest controller binding, and complete source event envelopes before using the existing reconciler. Keep Writer, Scorecard and Semantic Admission OFF; PR #750 Draft/Open/Unmerged; no merge/deploy/runtime activation/production append/2025 access/Paper/Live/orders/capital changes.
+
+
+## SDE Wave02 candidate direction evidence — 2026-12-25
+
+The existing Wave02 candidate builder now emits opt-in source-local LONG/SHORT direction predicates and a BRANCH_DECIDED witness tied to the selected predicate. The existing adapter preserves the witness through its current control-flow trace sink. The frozen manifest adds the direction identities and explicit controller mappings for LONG/SHORT risk branches. Focused LONG/SHORT tests and trace parity assertions were added.
+
+Latest code/test HEAD: 885207d2c9a0c2a3d178291adddcd36786f1912e. Exact-head CI is pending/unavailable (no Actions runs or commit statuses returned); do not claim green.
+
+The existing pure reconciler is already implemented; do not rebuild it. Remaining blockers are the globally ordered occurrence/candle/evaluation envelope, complete production manifest controller metadata, Range source direction/branch evidence, and real-output end-to-end reconciliation. Source-local trace rows must not be sent directly to the reconciler or Journal. Shared Writer, Scorecard and Semantic Admission stay OFF; PR #750 stays Draft/Open/Unmerged; no merge/deploy/runtime activation/production append/2025 access/Paper/Live/orders/capital changes.
+
+
+## SDE Wave02 candidate direction — exact-head CI passed — 2026-12-25
+
+Code/test HEAD da01466039455c723d9cbb003df1dcc5b94ebbac passed all four PR workflows: Full Repository Regression 2,451 passed / 1 skipped / 113 subtests; Universal Indicator Engine V1 27 focused tests plus full regression/browser acceptance; Dashboard Single Path success; Browser Render Smoke success. The initial CI attempt exposed a test-only expected-sequence omission for SIGNAL_DIRECTION_VALID; the corrected follow-up exact-head run is green.
+
+The existing Wave02 candidate builder now emits opt-in source-local LONG/SHORT direction predicates and a branch witness tied to the selected predicate; the existing adapter preserves the witness. This remains short of reconciler readiness: global occurrence/candle/evaluation envelope and source-event ordering are missing; full manifest controller coverage, Range direction/branch evidence, and real-output end-to-end reconciliation remain open. Reuse the existing pure reconciler; do not build another. Shared Writer, Scorecard and Semantic Admission remain OFF. PR #750 remains Draft/Open/Unmerged, with all merge/deploy/activation/production append/2025/Paper/Live/orders/capital safety locks unchanged.
+
+
+## Wave02 + Range direction branch evidence — 2026-12-25
+
+Latest verified code/test HEAD: d264606a105399942cd43cd5c9463e25473cb71e.
+
+Both existing research source paths now emit evidence for selected and unselected direction branches. Wave02 records LONG/SHORT candidate selection; Range records the sweep/reclaim short-circuit and LONG/SHORT setup selection. The Range adapter preserves the existing control-flow trace. Direction evidence is bound to actual source predicates, with explicit controller mappings in the frozen manifests. Tests cover branch absence, invalid Wave02 direction, trace sink pairing, evidence digests and unchanged valid candidate outputs.
+
+Exact-head CI: Full Repository Regression 2,451 passed / 1 skipped / 113 subtests; Universal Indicator Engine V1 27 focused tests plus full regression/browser acceptance; Dashboard Single Path success; Browser Render Smoke success.
+
+Still research-only and not reconciler-ready. The source streams still need a globally monotonic interleaved source event ordinal/time and the occurrence/candle/evaluation envelope. Full manifest controller/applicability metadata and real-output end-to-end reconciliation remain open. Reuse the existing pure reconciler; do not build a parallel one. Shared Writer, Scorecard and Semantic Admission remain OFF. PR #750 remains Draft/Open/Unmerged; no merge/deploy/runtime activation/production append/2025/Paper/Live/orders/capital changes.
+
+
+## Source-to-reconciler readiness audit — 2026-12-25
+
+Audited the current PR #750 tree (documentation HEAD `32fb12fd4bb9750f8edb1cd84c45cdc81192aeef`; latest code/test HEAD `d264606a105399942cd43cd5c9463e25473cb71e`) against the existing `research/sde_replay_gate_reconciler_v1.py` contract.
+
+### Confirmed source facts
+- The SDE and Range adapters still keep predicate rows and control-flow rows in separate per-occurrence lists. Their source helpers assign only list-local `evaluation_order`; neither adapter nor source engine emits `source_event_ordinal` or `source_event_time_s`.
+- Wave02 loop-boundary evidence is emitted by `trace_loop_boundary` into the control-flow sink, while predicates are emitted by `trace_predicate` into a different sink. Their local list positions cannot establish the true interleaved order.
+- Range engine and Range diagnostic trace helpers likewise emit predicate-only local rows. Range engine/diagnostic do not yet emit the reconciler's canonical loop-boundary event envelope.
+- The adapters create decision identity at the replay layer (decision candle and evaluation ordinal, plus a candidate occurrence key when replay context exists), but that identity is not yet attached to each source trace row using the reconciler's exact `occurrence_key` field contract.
+- The reconciler itself requires strict event-level occurrence/candle/evaluation identity, monotonically increasing global source ordinal/time, stable event IDs and evidence digests, and source/trace identity. It must not be fed the current local arrays directly.
+- Manifest controller metadata remains incomplete for conditional entries; the source-grounded controller matrix must be completed from actual predicates and branch witnesses, including ordered multi-controller cascade cases. No missing controller may be guessed from final regime, candidate, or disposition.
+
+### Implementation gate — no shortcut
+1. Introduce one opt-in, evaluation-scoped ordering sink shared by every predicate, branch and loop emitter in that evaluation; allocate ordinals at the actual emission point, not by sorting or concatenating finished arrays.
+2. Thread that same sink through the existing Wave02 and Range source call graphs, including adapter, labeler, signal, candidate, diagnostic and loop-boundary emitters. Preserve trace-off behavior and trace-on/trace-off return parity.
+3. Normalize emitted observations into the reconciler's canonical event types and attach the complete occurrence/candle/evaluation envelope, deterministic event identity, actual source time and original evidence digest. Reject missing/duplicate ordinals, timestamps or identity rather than repairing them.
+4. Emit exact loop ID, START/END marker, declared iteration count and actual iteration indexes from source execution. Do not derive loop counts from manifest constants.
+5. Complete every conditional manifest controller/applicability mapping from source-level evidence, then test positive and hostile branch/loop cases.
+6. Only after these gates pass, send real adapter output through the existing reconciler and Journal v2 validator in memory. Do not build another reconciler or activate any writer.
+
+This audit is a source/contract inspection only: no historical replay, dataset read, runtime execution, Journal append or strategy decision change was performed. No source code was changed in this audit because the current connector session cannot execute the repository test suite locally; shipping an untested event-ordering refactor would create avoidable regression risk. The next code change must be one cohesive shared-ordering implementation with exact-head CI, not a second trace collector or adapter-side inferred ordering.
+
+PR #750 remains Draft/Open/Unmerged. Shared Writer, Scorecard and Semantic Admission remain OFF. No merge, deployment, runtime/worker activation, production Journal append, 2025 access, Paper/Live activation, orders, capital mutation, or Mother/Confirmation/Risk changes.
+
+
+## Shared source-event ordering and envelope — exact-head CI passed — 2026-12-25
+
+Code/test HEAD: `594854b91f2aeaed43509568aae465f913dcae3c`.
+
+Implemented one reusable `research/sde_source_event_order_v1.py` helper and threaded it through the existing Wave02 and Range adapter trace paths:
+- Predicate and control-flow sinks now share one evaluation-scoped ordinal allocator. Ordinals are assigned by the list-compatible sink at the actual source `append` point, not inferred from timestamps or from concatenating local arrays.
+- Wave02 regime-label traces use isolated per-decision counters; the adapter resumes that same decision's counter for signal, candidate and adapter checks. Range engine, diagnostic and adapter checks share one counter for each occurrence.
+- Each emitted trace row carries its actual `source_event_ordinal` and `source_event_time_s`. The adapter normalizer merges the two streams by the assigned ordinal and emits canonical `PREDICATE_EVALUATED`, `BRANCH_DECIDED` and `LOOP_BOUNDARY` source events with `occurrence_key`, `decision_candle_id`, `evaluation_ordinal`, source identity/version, trace contract, evidence digest and deterministic event ID.
+- Loop boundaries preserve the source loop ID, START/END marker, declared iteration count and actual iteration indexes. Missing timestamps, preassigned ordinals, duplicate/non-increasing ordinals, non-monotonic event times, missing provenance and incomplete occurrence identity fail closed. No synthetic applicability event is created.
+- Trace-off behavior and strategy decision/output parity remain covered by the existing adapter tests; new helper tests cover interleaving, per-occurrence isolation, invalid ordering/time and loop envelope preservation.
+
+Exact-head CI passed all four workflows:
+- Full Repository Regression: **2,456 passed, 1 skipped, 113 subtests passed**.
+- Universal Indicator Engine V1: **27 focused tests passed**, full regression/browser acceptance successful.
+- Native OHLCV Dashboard Single Path v1: success.
+- Native OHLCV Browser Render Smoke v1: success.
+
+**Remaining gate — still not reconciler-ready:** this milestone supplies globally ordered source observations and the complete event envelope, but full manifest branch-controller/applicability coverage is still incomplete. Some conditional source branches still lack explicit source-emitted branch witnesses; do not infer them from predicate rows or final outcomes. Therefore the normalized source events are not yet passed into the existing Reconciler, and no Journal v2 end-to-end certification is claimed. Next: complete controller/applicability witnesses from actual source control-flow, validate all frozen manifests, then run real adapter output through the existing `research/sde_replay_gate_reconciler_v1.py` and Journal v2 validator in memory. Do not build a parallel reconciler.
+
+No replay or historical dataset access was performed for this change. No production Journal append, writer activation, runtime/worker activation, or strategy decision/geometry change occurred. PR #750 remains Draft/Open/Unmerged. Shared Writer, Scorecard and Semantic Admission remain OFF. No merge/deploy, 2025 access, Paper/Live activation, orders, capital mutation, or Mother/Confirmation/Risk changes.
+
+
+## SDE source branch/applicability gate — 2026-12-25
+
+The shared source-event ordering/envelope milestone is verified, but source-to-Journal reconciliation is still blocked. The existing Range/Wave02 manifests have conditional entries without complete source-grounded controller metadata; Wave02 cascade branch witnesses are incomplete; Range diagnostic `NOT_EVALUATED` rows require explicit applicability evidence; and the canonical normalizer must map `APPLICABILITY_DECIDED` explicitly. Full audit and exact next steps: `docs/research/SDE_SOURCE_BRANCH_APPLICABILITY_COVERAGE_AUDIT_2026-12-25.md`.
+
+Priority: close this integration gap using the existing shared ordering sink, existing Reconciler and existing Journal v2 validator. No inferred branch evidence, no duplicate reconciler/writer, and no Shared Writer/Scorecard/Semantic Admission activation before real-output in-memory certification and hostile tests.

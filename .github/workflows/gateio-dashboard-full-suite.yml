@@ -1,6 +1,7 @@
 name: Gate.io Dashboard Full Repository Regression
 
 on:
+  workflow_dispatch:
   pull_request:
   push:
     branches:

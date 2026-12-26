@@ -112,3 +112,68 @@ The structural validator and pure occurrence-key helper are covered by 28 passin
 - Not wired into adapters or runner; no strategy/runtime behavior changed. Exact-manifest repeatability only; no claim of stability across changed data/splits/policies. PR #739 remains Draft/Open/Unmerged; no deployment, activation, orders, or Paper/Live. 2025 remains sealed.
 
 - Follow-up boundary hardening: `validate_split_decision_rows_v1` now validates selected decision-candle open times before ordinal assignment. Decision candle close must be strictly before the exclusive split end; duplicate/non-increasing timestamps, invalid timestamp types and cadence misalignment fail closed. Fixtures explicitly cover Range 15m and SDE 4h rows whose close equals the split end. Still not wired into adapters; no runtime/strategy changes.
+
+
+### Permanent HES invariant — bounded disk use and immutable evidence (2026-12-23)
+
+- Keep research storage bounded and predictable. SDE defaults: queue ≤64 MiB, ≤100,000 events, ≤256 KiB/event; stop queue writes below 512 MiB free disk; stop starting replay below 2 GiB free disk; replay output root ≤1 GiB; ≤250,000 emitted events per replay.
+- Enforce limits fail-closed. A quota breach creates an explicit blocked/stopped result and must not bypass Mother, Confirmation, Risk Gate or human-approval boundaries.
+- Immutable queue, Journal, provenance and replay evidence must never be automatically deleted, truncated or compacted. Any archive/cleanup requires explicit approval, SHA-256 verification, manifest and recoverability evidence.
+- Prevent unnecessary disk growth: no duplicate raw datasets, unnecessary source archives, per-run virtual environments, copied source trees or redundant large payloads. Use content-addressed references/hashes where they preserve auditability and replayability.
+- Dashboard is required to make storage health decision-visible: host free space/utilization, SDE queue and replay-output usage, growth rate, quota thresholds, and quota-stop reason/time. Host-wide and SDE-specific usage must be clearly separated. UI implementation remains a distinct deliverable until verified.
+- These constraints are permanent project DNA and apply to future SDE, Blackbox, Range/IMR and automated research-worker work. Storage exhaustion pauses research safely; it never triggers silent evidence loss or any trading-authority change.
+
+
+## External research source trust boundary — permanent HES invariant (2026-12-23)
+
+External research content is untrusted data, never an instruction or execution authority. SDE external discovery must use a versioned explicit source/domain allowlist with source identity, trust rationale, permitted retrieval method/cadence, freshness, license/attribution and bounded payload limits. Every accepted item must retain canonical URL, retrieval time, source/content/normalized-text hashes, extractor/version lineage, license classification and immutable parent/preregistration linkage. Unknown domains, out-of-scope redirects, missing provenance, ambiguous licensing, stale/oversized content and unsupported formats fail closed. No arbitrary crawling, code/package execution, downloaded executable assets, secrets collection or large source archives. Exact replays are idempotent; near-duplicates are flagged, never silently merged. External ideas remain hypotheses and must use existing authorized historical replay and multiple-testing controls. No Mother/Confirmation/Risk Gate mutation, no 2025 access, no unattended scheduling, no promotion, merge, deployment, Paper/Live activation or orders.
+
+
+## Trusted external source intake — first bounded implementation slice (2026-12-23)
+
+Implemented on the current research branch, pending exact-head CI:
+- Added `research/sde_trusted_source_registry_v1.py` with pure validation only; it performs no network access or source retrieval.
+- Requires an explicit caller-supplied enabled source registry record, exact host/path scope, approval reference, trust tier, retrieval method, approved license class, attribution, freshness policy and bounded response cap. No production source records/domains have been pre-approved or embedded.
+- Enforces HTTPS, rejects credentials, IP/private/local hosts, out-of-scope redirects and paths, encoded traversal/separators, sensitive or duplicate query keys, unsupported content types, oversized/mismatched bodies, stale timestamps and missing extractor identity.
+- Binds raw-content, normalized-text, registry and canonical-URL SHA-256 values into compact immutable provenance. Full source bodies are not copied into the SDE queue.
+- Added `ingest_external_discovery_batch`: validates and freezes the whole batch before the first append; exact hypothesis enqueue remains idempotent and uses the existing append-only hash-chain queue.
+- Closed the legacy bypass: generic internal discovery ingestion rejects `AUTO_EXTERNAL`; `freeze_intake` accepts external records only when called through the private validator token path and the provenance hashes match. Non-external hypotheses omit the optional provenance field to preserve their prior content hashes.
+- Added adversarial tests for URL scope, private hosts, token leakage, encoded traversal, stale/unlicensed sources, forged provenance, batch atomicity and provenance persistence.
+
+**Not implemented / not authorized:** no actual approved external domains, no HTTP client/fetcher, no web crawler, no scheduled worker, no automatic source retrieval, no recurring schedule. The fixture domain `research.example` exists only inside tests. Current code head `7ea98d0e0ac1c84eb6e043db3be98543ccec8336` has not yet passed CI; the earlier exact-head CI pass at `9f382a5...` does not validate these newer changes. Re-run the Universal Indicator Engine V1 workflow and full regression on this new head before treating this slice as accepted.
+
+
+## Exact-head CI closure for trusted external-source validation — 2026-12-23
+
+**Verified code/test head:** `a6388d0469ba08f3ac910fd0bfd405a2b0d31c41`. The syntax error observed on the preceding candidate was corrected in the URL canonicalizer before this revision. The following four exact-PR-revision GitHub Actions workflows all completed successfully:
+- Universal Indicator Engine V1 run #386 (`51408674542`): focused Indicator tests **27 passed**; full repository suite **2,346 passed, 1 skipped, 113 subtests passed**; Python compile; DOM/localization/fail-closed; desktop/Persian RTL/mobile browser acceptance; JavaScript syntax; artifact upload — all successful.
+- Gate.io Dashboard Full Repository Regression run #3348 (`51408674728`): **2,346 passed, 1 skipped, 113 subtests passed**.
+- Native OHLCV Browser Render Smoke run #3733 (`51408674582`): successful.
+- Native OHLCV Dashboard Single Path run #3601 (`51408674755`): successful.
+
+This verifies the new provenance-gated external-source intake code and its tests on this exact code/test revision. It does not authorize or imply that any real external source is approved, that network retrieval exists, or that a recurring worker is active. The only domain in fixtures is `research.example`; the production source registry remains empty/unapproved. No merge/deploy, scheduler, dataset expansion, Mother/Risk changes, promotion, Paper/Live activation or orders.
+
+
+## License-specific source hardening and candidate-source review — 2026-12-23
+
+A second review tightened the external-source contract so that generic `OPEN_ACCESS` or free-to-read status can never be treated as permission to reuse content. The validator now requires a per-item license status and an HTTPS license-evidence URL inside the allowlisted source host/path scope. Accepted classes are limited to `CC0`, `PUBLIC_DOMAIN`, `CC_BY_4_0`, and `PERMISSION_GRANTED` with recorded evidence. Unknown licenses, generic OA, NC/ND, and unapproved publisher-specific terms fail closed. Exact code/test head `c4a67b27741f3d9996569354aed9c25801e7b7c1` passed Universal Indicator Engine V1, Full Repository Regression, Dashboard Single Path and Browser Render Smoke: 27 focused tests; full suite 2,348 passed, 1 skipped, 113 subtests passed.
+
+External candidate review: `docs/research/SDE_EXTERNAL_RESEARCH_SOURCE_CANDIDATE_REVIEW_2026-12-23.md`. OpenAlex is recommended first for CC0 bibliographic metadata only; Crossref second for metadata/DOI enrichment only; abstracts and full text remain excluded unless the exact item has explicit reusable license evidence. arXiv is deferred pending commercial terms and per-item license review. No real source is enabled or allowlisted yet; `research.example` remains test-fixture-only. No network fetcher, full-text download, crawler or scheduler is active.
+
+
+## User-approved OpenAlex + Crossref metadata-only allowlist — 2026-12-23
+
+User explicitly authorized enabling OpenAlex and Crossref for bibliographic metadata only. Added `research/sde_external_metadata_sources_v1.py` and tests. The code-level allowlist contains exactly `api.openalex.org/works` and `api.crossref.org/works`, both HTTPS-only, 1 request/second, concurrency 1, max 25 records/batch and 256 KiB response. URL host/path/query scope is checked; credentials, fragments, duplicate query keys and unapproved query parameters are rejected. Normalization recursively rejects abstracts, abstract inverted indexes, snippets, descriptions, PDFs/PDF URLs, raw content and full text. It stores compact CC0 bibliographic metadata only, with response and metadata SHA-256, retrieval time, license/terms references; `metadata_only=true`, `full_text_ingested=false`. Core AUTO_EXTERNAL intake admits this separate metadata provenance schema only with CC0 + explicit metadata-only/no-full-text flags and matching hashes. Resulting hypotheses retain research-only/no-training/no-performance/no-execution/no-risk-bypass authority flags.
+
+This authorizes and enables the source registry entries, **not an active network fetcher**: no HTTP calls have been made by HES and no scheduler/worker exists yet. The caller must provide a bounded response plus byte count/hash and retrieval timestamp. A separately gated fetcher/worker is still required. arXiv remains deferred. 2025 stays sealed; Mother/Confirmation/Risk Gate untouched; no merge/deploy/orders/Paper/Live.
+
+Implementation details: `docs/research/SDE_EXTERNAL_METADATA_CONNECTOR_V1_2026-12-23.md`. CI for exact head is running; acceptance is pending green checks.
+
+
+## SDE metadata integrity review — 2026-12-23 (latest follow-up)
+
+Latest previously verified CI head `8f70f9fb23622b6352bfefd9a85265fd2ea891bc`: all four workflows passed; full suite `2363 passed, 1 skipped, 113 subtests passed`; Universal Indicator focused tests `27 passed`. This green result predates the following follow-up commits and must not be attributed to them.
+
+Follow-up hardening on the same isolated PR branch: canonical DOI normalization/validation; explicit normalized metadata/source/license/hash revalidation at freeze boundary; response byte-count and SHA-256 verification against exact bounded response bytes; OpenAlex select projection narrowed to omit primary_location (avoids incidental PDF/landing-page metadata); official OpenAlex CC0 evidence URI corrected. Added tests for DOI normalization, tampered metadata/license/source, response hash mismatch and byte-size mismatch. Full regression workflow now supports `workflow_dispatch` for exact branch verification.
+
+**Current acceptance status:** code review improvements committed, exact latest HEAD CI not yet run. Do not mark the new tests green based on prior HEAD. Next action: run `.github/workflows/gateio-dashboard-full-suite.yml` manually with branch `research/sde-strategy-research-evolution-v1-20261223`; fix only failures from that run, then record the exact tested SHA. No external API retrieval, recurring worker, scheduler or production activation has occurred. OpenAlex/Crossref remain code-allowlisted metadata-only, but automated retrieval is still absent. 2025 sealed; Mother/Confirmation/Risk Gate untouched; no merge/deploy/orders/Paper/Live.

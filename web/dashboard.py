@@ -3,8 +3,9 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Any
 from threading import Event, Lock, Thread
-import hashlib, json, os, time
+import hashlib, json, os, time, shutil
 from decimal import Decimal
 from math import isfinite
 from urllib.parse import parse_qs, urlparse
@@ -232,7 +233,7 @@ def _current_chart_batch_provenance():
 
 HTML = r'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>HES Trade Agent</title><link rel="icon" href="/static/hes-mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/dashboard.css"><link rel="stylesheet" href="/static/dashboard-visual-first.css"><script src="/static/third_party/lightweight-charts/5.0.8/lightweight-charts.standalone.production.js" integrity="sha384-8J8e9bGIwf7e9BLO5rwf4zJwNRKcypGnvuGzORD/t4TrFA1gWbl3Hsi/RvyWwBKl" crossorigin="anonymous"></script></head><body><a class="skip-link" href="#main-content">Skip to dashboard content</a><main id="main-content" tabindex="-1"><header><div class="brand-lockup"><img class="brand-mark" src="/static/hes-mark.svg" alt="" aria-hidden="true"><div><h1 class="brand">HES Trade Agent</h1><div class="sub">Gate.io Public Spot · validated closed candles</div></div></div><div class="header-actions"><label class="language-control" for="languageSelect"><span>Language</span><select id="languageSelect" aria-label="Dashboard language"><option value="en">English</option><option value="fa">فارسی</option><option value="de">Deutsch</option><option value="fr">Français</option></select></label><span class="pill">HOLD / NO_TRADE_ONLY</span></div></header>
-<nav class="section-nav" aria-label="Dashboard sections"><a href="#marketPanel">Market</a><a href="#precisionEntryPanel">Entry</a><a href="#strategyV2Panel">Strategy</a><a href="#motherChatPanel">Command Center</a><a class="sr-only" href="#motherChatPanel">HES Command Center</a><div class="sr-only"><a href="#technicalIntelligencePanel">Indicators</a><a href="#motherPanel">Mother</a><a href="#newsRadarPanel">News</a><a href="#safetyPanel">Safety</a><a href="#journalPanel">Journal</a><a href="#documentationPanel">Documentation</a></div></nav>
+<nav class="section-nav" aria-label="Dashboard sections"><a href="#marketPanel">Market</a><a href="#precisionEntryPanel">Entry</a><a href="#strategyV2Panel">Strategy</a><a href="#motherChatPanel">Command Center</a><a class="sr-only" href="#motherChatPanel">HES Command Center</a><div class="sr-only"><a href="#technicalIntelligencePanel">Indicators</a><a href="#motherPanel">Mother</a><a href="#newsRadarPanel">News</a><a href="#safetyPanel">Safety</a><a href="#journalPanel">Journal</a><a href="#storagePanel">Storage</a><a href="#documentationPanel">Documentation</a></div></nav>
 <section class="panel" id="marketPanel" aria-labelledby="marketTitle"><h2 class="panel-title" id="marketTitle">Market overview · Gate.io</h2><div class="toolbar"><label>Pair <select id="symbol"><option value="BTCUSDT">BTC / USDT</option><option value="ETHUSDT">ETH / USDT</option><option value="SOLUSDT">SOL / USDT</option></select></label><label>TF <select id="interval"><option>15m</option><option>1m</option><option>1h</option><option>4h</option></select></label><button id="refresh">Refresh</button><span class="muted" id="source">Validated Gate.io Public Spot feed</span><span class="muted">Market chart and indicators follow this symbol; Strategy/Mother decision panels remain BTC-canonical.</span></div>
 <div class="metrics"><div class="metric"><small>Last close</small><strong id="price" data-no-translate>—</strong></div><div class="metric"><small>UTC</small><strong id="stamp" data-no-translate class="stamp">—</strong></div><div class="metric"><small>Volume</small><strong id="volume" data-no-translate>—</strong></div><div class="metric"><small>Candles</small><strong id="count" data-no-translate>—</strong></div></div>
 <div class="panel chart-panel">
@@ -266,6 +267,16 @@ HTML = r'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name
 <section class="panel" id="motherChatPanel" aria-labelledby="motherChatTitle"><h2 class="panel-title" id="motherChatTitle">HES Trade AI · Private local AI — Mother Command Center</h2><p class="muted">Deterministic, multilingual, read-only access to the existing Mother specialists and evidence. No paid API or external LLM is used; the optional local model remains disabled unless separately accepted. Mother and Risk remain the only decision authorities. No account access, order tools, policy changes or journal writes.</p><div id="motherChatLogin"><form id="motherChatLoginForm"><label for="motherChatToken">Local access token</label><input id="motherChatToken" type="password" autocomplete="current-password" maxlength="256" required><button id="motherChatUnlock" type="submit">Unlock HES Command Center</button><p class="muted" id="motherChatLoginStatus" role="status" aria-live="polite">Access is disabled until the operator configures the local token file.</p></form></div><div id="motherChatWorkspace" hidden><p class="muted" id="motherChatMemoryStatus" role="status" aria-live="polite">Local model is disabled; deterministic Mother chat remains active.</p><div id="motherChatMessages" class="mother-chat-messages" role="log" aria-live="polite" aria-relevant="additions text"><p class="muted">Ask about Mother status, specialist stages, a decision, the market, journal, news or diagnostics.</p></div><form id="motherChatForm"><label for="motherChatLanguage">Response language</label><select id="motherChatLanguage" name="language" aria-label="Response language" data-no-translate><option value="auto">Auto · match message</option><option value="fa">فارسی</option><option value="en">English</option><option value="de">Deutsch</option><option value="fr">Français</option></select><label for="motherChatInput">Message HES Trade AI / Mother</label><textarea id="motherChatInput" rows="2" maxlength="1000" required placeholder="مثلاً: چرا تصمیم مادر عدم ترید است؟"></textarea><div class="mother-chat-actions"><button id="motherChatSend" type="submit">Send</button><button id="motherChatClearMemory" type="button" class="secondary" disabled>Clear local memory</button><button id="motherChatLogout" type="button" class="secondary">Lock</button></div></form></div><div class="gate"><strong>Safety boundary</strong><p class="muted">Mother explains recorded evidence; it does not create a new signal. Gate.io Public Spot BTC_USDT remains the sole analysis source. Execution, account access and all write actions remain disabled.</p></div></section>
 <section class="panel" id="newsRadarPanel" aria-labelledby="newsTitle"><h2 class="panel-title" id="newsTitle">News<span class="sr-only">News Radar · read-only evidence</span></h2><details class="panel-disclosure"><summary class="panel-disclosure-summary" aria-label="Show news details" title="Show news details"><span class="sr-only">Show news details</span></summary><div class="panel-disclosure-body"><div class="metrics"><div class="metric"><small>Monitor</small><strong id="newsStatus" data-no-translate role="status" aria-live="polite">BLOCKED</strong></div><div class="metric"><small>Qualified coverage</small><strong id="newsCoverage" data-no-translate>UNKNOWN</strong></div><div class="metric"><small>Sources OK / empty / failed</small><strong id="newsSources" data-no-translate>0 / 0 / 0</strong></div><div class="metric"><small>International / domestic / venue</small><strong id="newsScopes" data-no-translate>0 / 0 / 0</strong></div><div class="metric"><small>Fresh / aging / stale / future / empty / failed / unknown</small><strong id="newsFreshness" data-no-translate>0 / 0 / 0 / 0 / 0 / 0 / 0</strong></div><div class="metric"><small>Last poll (UTC)</small><strong id="newsLastPoll" data-no-translate>—</strong></div></div><p class="muted" id="newsSummary" data-no-translate>Waiting for verified news evidence…</p><p class="muted" id="newsFlags" data-no-translate>News does not originate trade direction or authorize execution.</p><ul id="newsItems" data-no-translate><li class="muted">No verified headlines loaded.</li></ul><h3>Per-source health and freshness</h3><ul id="newsSourceDetails" data-no-translate><li class="muted">No per-source health loaded.</li></ul><div class="gate"><strong>Context only · no trade authorization</strong><p class="muted">Gate.io remains the sole live market-data source. Gate.io announcements are venue-operational news only; candles, indicators and chart data never come from news feeds. News coverage is explicitly partial where shown.</p></div></div></details></section>
 <section class="panel" id="safetyPanel" aria-labelledby="safetyTitle"><h2 class="panel-title" id="safetyTitle">Safety<span class="sr-only">Decision and safety gates</span></h2><details class="panel-disclosure"><summary class="panel-disclosure-summary" aria-label="Show safety details" title="Show safety details"><span class="sr-only">Show safety details</span></summary><div class="panel-disclosure-body"><div class="gate"><strong>Execution: disabled</strong><p class="muted">This dashboard has no order-submit route. A global chart price is not an executable venue quote. Symbol mapping, venue filters, spread/slippage, risk approval, idempotency and fill reconciliation must pass before a venue adapter can be enabled.</p></div><div class="metrics"><div class="metric"><small>Decision mode</small><strong>NO_TRADE_ONLY</strong></div><div class="metric"><small>Account access</small><strong>None</strong></div><div class="metric"><small>Order actions</small><strong>Disabled</strong></div></div></div></details></section>
+<section class="panel storage-panel" id="storagePanel" aria-labelledby="storageTitle">
+<div class="toolbar"><div><h2 class="panel-title" id="storageTitle">Storage health</h2><p class="muted">Read-only · configured SDE paths only · no cleanup or deletion</p></div><div class="toolbar"><span class="pill" id="storageStatus" role="status" aria-live="polite">Checking…</span><button id="storageRefresh" type="button">Refresh</button></div></div>
+<div class="metrics storage-metrics">
+<div class="metric"><small>Host disk free</small><strong id="storageHostFree" data-no-translate>—</strong><span class="muted" id="storageHostUsed">—</span></div>
+<div class="metric"><small>SDE queue</small><strong id="storageQueueBytes" data-no-translate>—</strong><span class="muted" id="storageQueueEvents">—</span></div>
+<div class="metric"><small>Replay output</small><strong id="storageReplayBytes" data-no-translate>—</strong><span class="muted" id="storageReplayGrowth">Growth: —</span></div>
+<div class="metric"><small>Last check</small><strong id="storageObservedAt" data-no-translate>—</strong><span class="muted" id="storageScanState">—</span></div>
+</div>
+<ul class="storage-alerts" id="storageAlerts" aria-live="polite"><li>Storage telemetry has not been loaded.</li></ul>
+</section>
 <section class="panel" id="documentationPanel" aria-labelledby="documentationTitle" data-no-translate><div class="toolbar documentation-heading"><div><h2 class="panel-title" id="documentationTitle">Documentation</h2><p class="muted" id="documentationIntro">Project DNA, architecture, roadmap and operational knowledge in four languages.</p></div><span class="pill" id="documentationSafety">READ ONLY</span></div><details class="panel-disclosure"><summary class="panel-disclosure-summary" aria-label="Show documentation details" title="Show documentation details"><span class="sr-only">Show documentation details</span></summary><div class="panel-disclosure-body"><div class="documentation-controls"><label for="documentationSearch" id="documentationSearchLabel">Search documentation</label><input id="documentationSearch" type="search" maxlength="120" autocomplete="off" placeholder="Search titles and content"><label for="documentationCategory" id="documentationCategoryLabel">Category</label><select id="documentationCategory"><option value="">All categories</option></select><span class="muted" id="documentationStatus" role="status" aria-live="polite">Loading documentation…</span></div><div class="documentation-layout"><nav class="documentation-index" id="documentationIndex" aria-label="Documentation pages"><p class="muted">Loading…</p></nav><article class="documentation-article" id="documentationArticle" aria-live="polite"><p class="muted">Select a document.</p></article></div><div class="documentation-sources"><h3 id="documentationSourcesTitle">Source register</h3><ul id="documentationSources"></ul></div><p class="muted documentation-disclaimer" id="documentationDisclaimer">Reference material only. This section cannot change strategy, risk policy, journals or orders.</p></div></details></section>
 <section class="panel" id="journalPanel" aria-labelledby="journalTitle"><div class="toolbar"><div><h2 class="panel-title" id="journalTitle">Journal<span class="sr-only">Trade Journal · Decision & Learning Evidence</span></h2><div class="muted">Immutable forward decisions only. Executed trades and realized outcomes are not inferred from a signal.</div></div><button id="journalRefresh" type="button">Refresh</button></div><details class="panel-disclosure"><summary class="panel-disclosure-summary" aria-label="Show journal details" title="Show journal details"><span class="sr-only">Show journal details</span></summary><div class="panel-disclosure-body"><p class="muted" id="journalStatus" role="status" aria-live="polite" aria-atomic="true">Loading journal…</p><div class="journal-scroll"><table class="journal-table"><caption class="sr-only">Latest immutable forward decision events and their evidence references</caption><thead><tr><th scope="col">Time (UTC)</th><th scope="col">Market</th><th scope="col">Decision</th><th scope="col">Strategy family</th><th scope="col">Gate / reason</th><th scope="col">Outcome</th><th scope="col">Decision verification</th><th scope="col">Evidence</th></tr></thead><tbody id="journalRows" data-no-translate><tr><td colspan="8" class="muted">No journal entries loaded.</td></tr></tbody></table></div></div></details></section>
 <div class="footer"><span>Charts powered by</span> <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">TradingView Lightweight Charts™</a>. <span>Copyright (c) 2025 TradingView, Inc.</span> <span>BTC reads the validated persisted Gate.io candle feed; explicitly mapped ETH/SOL pairs reuse the shared native Gate.io Spot adapter. Chart and indicator calculations share the exact same batch and SHA-256 provenance. This is a single public venue source, not a cross-venue consolidated index. It is read-only; feature output is descriptive and does not authorize strategy or execution. Only fully closed, fresh, validated bars are displayed. Base and quote volume fields follow Gate.io's documented candlestick schema and are shown unchanged; trade count and taker-buy flow are unavailable. If the source is unavailable or stale, the chart fails closed.</span><span class="copyright" lang="en" dir="ltr" data-no-translate><span class="brand-footer-name">HES Trade Agent</span><span class="copyright-notice">Copyright © HES Trade Agent. All rights reserved.</span><span class="owner-name">SEYED HESAMEDDIN BEHESHTI SHIRAZI</span><span class="owner-role">Designer &amp; Owner</span></span></div></main>
@@ -454,6 +465,123 @@ def _mother_chat_readers(message: str = ""):
     }
 
 
+def _storage_volume(path: Path) -> dict[str, int]:
+    usage = shutil.disk_usage(path)
+    return {"total_bytes": usage.total, "used_bytes": usage.used, "free_bytes": usage.free}
+
+
+def _storage_tree_size(path: Path, *, max_files: int = 100_000) -> dict[str, Any]:
+    total = 0
+    files_seen = 0
+    complete = True
+    def _mark_incomplete(_error: OSError) -> None:
+        nonlocal complete
+        complete = False
+    for root, dirs, filenames in os.walk(path, followlinks=False, onerror=_mark_incomplete):
+        dirs[:] = [name for name in dirs if not (Path(root) / name).is_symlink()]
+        for name in filenames:
+            item = Path(root) / name
+            if item.is_symlink():
+                continue
+            files_seen += 1
+            if files_seen > max_files:
+                complete = False
+                return {"bytes": total, "files": files_seen - 1, "complete": complete}
+            try:
+                total += item.stat(follow_symlinks=False).st_size
+            except FileNotFoundError:
+                complete = False
+    return {"bytes": total, "files": files_seen, "complete": complete}
+
+
+def build_storage_health_payload() -> dict[str, Any]:
+    """Read-only, bounded storage telemetry. Paths are supplied only by service configuration."""
+    payload: dict[str, Any] = {
+        "schema": "hes_storage_health_v1",
+        "observed_at_utc": datetime.now(timezone.utc).isoformat(),
+        "execution_enabled": False,
+        "orders_placed": False,
+        "alerts": [],
+    }
+    try:
+        payload["host_filesystem"] = _storage_volume(Path(__file__).resolve().parents[1])
+        if payload["host_filesystem"]["free_bytes"] < 2 * 1024 * 1024 * 1024:
+            payload["alerts"].append("HOST_FILESYSTEM_FREE_SPACE_LOW")
+    except OSError:
+        payload["host_filesystem"] = {"status": "UNAVAILABLE"}
+        payload["alerts"].append("HOST_FILESYSTEM_TELEMETRY_UNAVAILABLE")
+
+    queue_raw = os.environ.get("HES_SDE_RESEARCH_QUEUE_PATH", "").strip()
+    if not queue_raw:
+        payload["queue"] = {"status": "NOT_CONFIGURED"}
+    else:
+        queue_path = Path(queue_raw)
+        try:
+            if queue_path.is_symlink() or not queue_path.is_file():
+                raise FileNotFoundError("queue_path_missing_or_not_regular_file")
+            queue_bytes = queue_path.stat().st_size
+            volume = _storage_volume(queue_path.parent)
+            event_count = 0
+            malformed = 0
+            if queue_bytes <= 64 * 1024 * 1024:
+                with queue_path.open("rb") as stream:
+                    for raw_line in stream:
+                        if not raw_line.strip():
+                            continue
+                        try:
+                            json.loads(raw_line)
+                            event_count += 1
+                        except (ValueError, UnicodeDecodeError):
+                            malformed += 1
+                status = "OK" if malformed == 0 else "INVALID_EVENTS"
+            else:
+                event_count = None
+                malformed = None
+                status = "LIMIT_EXCEEDED"
+            payload["queue"] = {
+                "status": status, "bytes": queue_bytes, "max_bytes": 64 * 1024 * 1024,
+                "events": event_count, "max_events": 100_000,
+                "malformed_events": malformed, "volume": volume,
+            }
+            if queue_bytes > 64 * 1024 * 1024 or (event_count is not None and event_count > 100_000):
+                payload["alerts"].append("SDE_QUEUE_LIMIT_EXCEEDED")
+            if volume["free_bytes"] < 512 * 1024 * 1024:
+                payload["alerts"].append("SDE_QUEUE_FREE_SPACE_LOW")
+            if malformed:
+                payload["alerts"].append("SDE_QUEUE_INVALID_EVENTS")
+        except OSError:
+            payload["queue"] = {"status": "UNAVAILABLE"}
+            payload["alerts"].append("SDE_QUEUE_TELEMETRY_UNAVAILABLE")
+
+    output_raw = os.environ.get("HES_SDE_REPLAY_OUTPUT_ROOT", "").strip()
+    if not output_raw:
+        payload["replay_output"] = {"status": "NOT_CONFIGURED"}
+    else:
+        output_path = Path(output_raw)
+        try:
+            if output_path.is_symlink() or not output_path.is_dir():
+                raise FileNotFoundError("replay_output_path_missing_or_not_directory")
+            usage = _storage_volume(output_path)
+            tree = _storage_tree_size(output_path)
+            status = "OK" if tree["complete"] else "PARTIAL_SCAN"
+            payload["replay_output"] = {
+                "status": status, "bytes": tree["bytes"], "max_bytes": 1024 * 1024 * 1024,
+                "files": tree["files"], "scan_complete": tree["complete"],
+                "volume": usage,
+            }
+            if tree["bytes"] > 1024 * 1024 * 1024:
+                payload["alerts"].append("SDE_REPLAY_OUTPUT_LIMIT_EXCEEDED")
+            if usage["free_bytes"] < 2 * 1024 * 1024 * 1024:
+                payload["alerts"].append("SDE_REPLAY_FREE_SPACE_LOW")
+            if not tree["complete"]:
+                payload["alerts"].append("SDE_REPLAY_OUTPUT_SCAN_INCOMPLETE")
+        except OSError:
+            payload["replay_output"] = {"status": "UNAVAILABLE"}
+            payload["alerts"].append("SDE_REPLAY_TELEMETRY_UNAVAILABLE")
+
+    return payload
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "HESReadOnlyDashboard/1.0"
     def _send(self,status,body,content_type,extra_headers=None):
@@ -468,6 +596,13 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers(); self.wfile.write(body)
     def do_GET(self):
         p=urlparse(self.path)
+        if p.path == "/api/storage-health":
+            try:
+                payload = build_storage_health_payload()
+                body = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+                return self._send(200, body, "application/json")
+            except Exception:
+                return self._send(503, b'{"error":"storage_health_unavailable","fail_closed":true}', "application/json")
         if p.path == "/api/mother-chat/history":
             try:
                 client = self.client_address[0] if self.client_address else "unknown"

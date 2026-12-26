@@ -3,9 +3,15 @@ from pathlib import Path
 
 import pytest
 
+from research.historical_replay_journal_validator_v1 import (
+    build_evaluation_selection_manifest_v1,
+    candidate_occurrence_key_v1,
+    evaluation_ordinal_map_v1,
+)
+
 from research.historical_hypothesis_replay_v1 import (
     ALLOWED_ADAPTERS, ChronologicalSplit, HYPOTHESIS_SCHEMA,
-    freeze_hypothesis, inventory_candle_jsonl, run_historical_replay,
+    canonical_sha256, freeze_hypothesis, inventory_candle_jsonl, run_historical_replay,
     validate_splits, verify_event_chain,
 )
 
@@ -43,6 +49,48 @@ def _manifest(tmp_path, rows, max_rows=8, access_class="DEVELOPMENT"):
         timeframe="15m", timeframe_seconds=900, access_class=access_class,
         max_rows=max_rows,
     )
+
+
+def _range_occurrence_adapter(selected, frozen, split):
+    context = frozen["_replay_context"]
+    policy = context["selection_policy"]
+    stride = policy["stride_bars"]
+    decision_open_times = [
+        int(row.get("open_time", row.get("timestamp")))
+        for offset, row in enumerate(selected)
+        if offset % stride == 0
+        and int(row.get("open_time", row.get("timestamp"))) + 900 < split.end_open_time_exclusive
+    ]
+    selection = build_evaluation_selection_manifest_v1(
+        dataset_manifest_sha256=context["dataset_manifest_sha256"],
+        split_id=split.split_id,
+        split_start_open_time_inclusive=split.start_open_time,
+        split_end_open_time_exclusive=split.end_open_time_exclusive,
+        timeframe="15m",
+        timeframe_seconds=900,
+        selection_policy=policy,
+        selected_decision_candle_ids=[str(stamp) for stamp in decision_open_times],
+    )
+    ordinals = evaluation_ordinal_map_v1([str(stamp) for stamp in decision_open_times])
+    return [
+        {
+            "event_type": "NO_TRADE",
+            "event_time": stamp + 900,
+            "reason_code": "FIXTURE_NO_TRADE",
+            "decision_candle_id": str(stamp),
+            "evaluation_ordinal": ordinal,
+            "candidate_occurrence_key": candidate_occurrence_key_v1(
+                run_id=context["run_id"],
+                adapter_id="blackbox_range_v2",
+                adapter_version="blackbox_range_v2",
+                decision_candle_id=str(stamp),
+                evaluation_ordinal=ordinal,
+            ),
+            "evaluation_selection_manifest_sha256": selection["manifest_sha256"],
+        }
+        for stamp in decision_open_times
+        for ordinal in [ordinals[str(stamp)]]
+    ]
 
 
 def test_inventory_hashes_only_authorized_prefix_and_preserves_sealed_tail(tmp_path):
@@ -107,7 +155,7 @@ def test_split_purge_rejects_overlap():
 
 def test_replay_logs_no_trade_and_is_idempotent(tmp_path):
     rows, manifest = _manifest(tmp_path, _rows())
-    hypothesis = _hyp()
+    hypothesis = _hyp("blackbox_indicator_v1")
     splits = [ChronologicalSplit("dev", rows[0]["open_time"], rows[-1]["open_time"] + 900, "DEVELOPMENT", 0)]
 
     adapter_calls = []
@@ -119,14 +167,14 @@ def test_replay_logs_no_trade_and_is_idempotent(tmp_path):
             {"event_type": "REJECTED", "event_time": selected[2]["open_time"], "reason_code": "COST_STRESS_FAIL"},
         ]
 
-    adapters = {"blackbox_range_v2": adapter}
+    adapters = {"blackbox_indicator_v1": adapter}
     first = run_historical_replay(
         frozen_hypothesis=hypothesis, rows=rows, manifest=manifest,
         splits=splits, adapters=adapters, output_dir=tmp_path / "runs",
     )
     second = run_historical_replay(
         frozen_hypothesis=hypothesis, rows=rows, manifest=manifest,
-        splits=splits, adapters={"blackbox_range_v2": lambda *_: pytest.fail("adapter must not rerun for verified immutable output")},
+        splits=splits, adapters={"blackbox_indicator_v1": lambda *_: pytest.fail("adapter must not rerun for verified immutable output")},
         output_dir=tmp_path / "runs",
     )
     assert first["event_counts"] == {"CANDIDATE": 1, "NO_TRADE": 1, "REJECTED": 1}
@@ -143,7 +191,7 @@ def test_replay_logs_no_trade_and_is_idempotent(tmp_path):
     with pytest.raises(ValueError, match="REPLAY_LEDGER_EVENT_HASH_MISMATCH"):
         run_historical_replay(
             frozen_hypothesis=hypothesis, rows=rows, manifest=manifest,
-            splits=splits, adapters={"blackbox_range_v2": lambda *_: pytest.fail("corrupt ledger must fail closed")},
+            splits=splits, adapters={"blackbox_indicator_v1": lambda *_: pytest.fail("corrupt ledger must fail closed")},
             output_dir=tmp_path / "runs",
         )
 
@@ -152,9 +200,9 @@ def test_replay_rejects_authority_escalation(tmp_path):
     rows, manifest = _manifest(tmp_path, _rows())
     with pytest.raises(ValueError, match="REPLAY_AUTHORITY_ESCALATION"):
         run_historical_replay(
-            frozen_hypothesis=_hyp(), rows=rows, manifest=manifest,
+            frozen_hypothesis=_hyp("blackbox_indicator_v1"), rows=rows, manifest=manifest,
             splits=[ChronologicalSplit("dev", rows[0]["open_time"], rows[-1]["open_time"] + 900, "DEVELOPMENT", 0)],
-            adapters={"blackbox_range_v2": lambda *_: [{
+            adapters={"blackbox_indicator_v1": lambda *_: [{
                 "event_type": "CANDIDATE", "event_time": rows[0]["open_time"], "execution_enabled": True,
             }]}, output_dir=tmp_path / "runs",
         )
@@ -164,14 +212,14 @@ def test_mixed_dataset_authorization_keeps_development_and_exploratory_splits_di
     rows, manifest = _manifest(
         tmp_path, _rows(), access_class="MIXED_DEVELOPMENT_EXPLORATORY",
     )
-    hypothesis = _hyp()
+    hypothesis = _hyp("blackbox_indicator_v1")
     splits = [
         ChronologicalSplit("dev", rows[0]["open_time"], rows[4]["open_time"], "DEVELOPMENT", 0),
         ChronologicalSplit("explore", rows[4]["open_time"], rows[-1]["open_time"] + 900, "EXPLORATORY", 0),
     ]
     result = run_historical_replay(
         frozen_hypothesis=hypothesis, rows=rows, manifest=manifest, splits=splits,
-        adapters={"blackbox_range_v2": lambda *_: []}, output_dir=tmp_path / "mixed-runs",
+        adapters={"blackbox_indicator_v1": lambda *_: []}, output_dir=tmp_path / "mixed-runs",
     )
     assert result["event_count"] == 0
     assert result["evidence_class"] == "HISTORICAL_RESEARCH_SIMULATION"
@@ -182,8 +230,8 @@ def test_development_manifest_cannot_be_relabelled_as_exploratory(tmp_path):
     split = ChronologicalSplit("explore", rows[0]["open_time"], rows[-1]["open_time"] + 900, "EXPLORATORY", 0)
     with pytest.raises(ValueError, match="REPLAY_SPLIT_ROLE_EXCEEDS_DATASET_AUTHORIZATION"):
         run_historical_replay(
-            frozen_hypothesis=_hyp(), rows=rows, manifest=manifest, splits=[split],
-            adapters={"blackbox_range_v2": lambda *_: []}, output_dir=tmp_path / "invalid-role",
+            frozen_hypothesis=_hyp("blackbox_indicator_v1"), rows=rows, manifest=manifest, splits=[split],
+            adapters={"blackbox_indicator_v1": lambda *_: []}, output_dir=tmp_path / "invalid-role",
         )
 
 
@@ -203,8 +251,8 @@ def test_runner_accepts_resolved_exit_close_equal_to_split_end(tmp_path):
         ]
 
     result = run_historical_replay(
-        frozen_hypothesis=_hyp(), rows=rows, manifest=manifest,
-        splits=[split], adapters={"blackbox_range_v2": adapter},
+        frozen_hypothesis=_hyp("blackbox_indicator_v1"), rows=rows, manifest=manifest,
+        splits=[split], adapters={"blackbox_indicator_v1": adapter},
         output_dir=tmp_path / "option-a-accepted",
     )
     ledger = tmp_path / "option-a-accepted" / f"{result['run_id']}.events.jsonl"
@@ -228,7 +276,109 @@ def test_runner_rejects_resolved_exit_close_after_split_end(tmp_path):
 
     with pytest.raises(ValueError, match="REPLAY_RESOLVED_EXIT_CLOSE_OUTSIDE_SPLIT"):
         run_historical_replay(
-            frozen_hypothesis=_hyp(), rows=rows, manifest=manifest,
-            splits=[split], adapters={"blackbox_range_v2": adapter},
+            frozen_hypothesis=_hyp("blackbox_indicator_v1"), rows=rows, manifest=manifest,
+            splits=[split], adapters={"blackbox_indicator_v1": adapter},
             output_dir=tmp_path / "option-a-reject-after-end",
         )
+
+def test_replay_report_binds_dataset_identity_to_immutable_run_id(tmp_path):
+    rows, manifest = _manifest(tmp_path, _rows())
+    hypothesis = _hyp("blackbox_indicator_v1")
+    split = ChronologicalSplit(
+        "dev", rows[0]["open_time"], rows[-1]["open_time"] + 900, "DEVELOPMENT", 0
+    )
+    report = run_historical_replay(
+        frozen_hypothesis=hypothesis, rows=rows, manifest=manifest,
+        splits=[split], adapters={"blackbox_indicator_v1": lambda *_: []},
+        output_dir=tmp_path / "dataset-identity-runs",
+    )
+    identity = {
+        "venue": manifest.venue,
+        "market": manifest.market,
+        "symbol": manifest.symbol,
+        "timeframe": manifest.timeframe,
+        "timeframe_seconds": manifest.timeframe_seconds,
+    }
+    assert report["dataset_identity"] == identity
+    run_material = {
+        "schema": report["schema"],
+        "hypothesis_sha256": hypothesis["hypothesis_sha256"],
+        "dataset_manifest_sha256": manifest.manifest_sha256,
+        "dataset_identity": identity,
+        "splits": [{
+            "split_id": split.split_id,
+            "start_open_time": split.start_open_time,
+            "end_open_time_exclusive": split.end_open_time_exclusive,
+            "role": split.role,
+            "purge_seconds": split.purge_seconds,
+        }],
+        "adapter_id": "blackbox_indicator_v1",
+        "split_exit_close_policy": report["split_exit_close_policy"],
+        "evaluation_selection_policy": report["evaluation_selection_policy"],
+    }
+    assert report["run_id"] == "HES-REPLAY-" + canonical_sha256(run_material)[:24]
+
+
+
+def test_range_runner_recomputes_occurrence_keys_and_selection_manifest(tmp_path):
+    rows, manifest = _manifest(tmp_path, _rows())
+    split = ChronologicalSplit(
+        "dev", rows[0]["open_time"], rows[-1]["open_time"] + 900, "DEVELOPMENT", 0
+    )
+    report = run_historical_replay(
+        frozen_hypothesis=_hyp(), rows=rows, manifest=manifest,
+        splits=[split], adapters={"blackbox_range_v2": _range_occurrence_adapter},
+        output_dir=tmp_path / "range-occurrence-runs",
+    )
+    ledger = tmp_path / "range-occurrence-runs" / f"{report['run_id']}.events.jsonl"
+    events = [json.loads(line) for line in ledger.read_text(encoding="utf-8").splitlines()]
+    assert report["evaluation_selection_row_count_by_split"] == {"dev": len(rows) - 1}
+    selection_hash = report["evaluation_selection_manifest_sha256_by_split"]["dev"]
+    assert [event["decision_candle_id"] for event in events] == [
+        str(row["open_time"]) for row in rows[:-1]
+    ]
+    assert [event["evaluation_ordinal"] for event in events] == list(range(len(rows) - 1))
+    assert all(event["evaluation_selection_manifest_sha256"] == selection_hash for event in events)
+    assert all(
+        event["candidate_occurrence_key"] == candidate_occurrence_key_v1(
+            run_id=report["run_id"],
+            adapter_id="blackbox_range_v2",
+            adapter_version="blackbox_range_v2",
+            decision_candle_id=event["decision_candle_id"],
+            evaluation_ordinal=event["evaluation_ordinal"],
+        )
+        for event in events
+    )
+
+
+@pytest.mark.parametrize(("mutation", "expected"), [
+    ("occurrence_key", "RANGE_REPLAY_OCCURRENCE_KEY_MISMATCH"),
+    ("selection_hash", "RANGE_REPLAY_SELECTION_MANIFEST_HASH_MISMATCH"),
+    ("missing_row", "RANGE_REPLAY_DECISION_SELECTION_COVERAGE_MISMATCH"),
+])
+def test_range_runner_rejects_tampered_or_incomplete_occurrence_provenance(
+    tmp_path, mutation, expected,
+):
+    rows, manifest = _manifest(tmp_path, _rows())
+    split = ChronologicalSplit(
+        "dev", rows[0]["open_time"], rows[-1]["open_time"] + 900, "DEVELOPMENT", 0
+    )
+
+    def tampered_adapter(selected, frozen, current_split):
+        events = _range_occurrence_adapter(selected, frozen, current_split)
+        if mutation == "occurrence_key":
+            events[0]["candidate_occurrence_key"] = "0" * 64
+        elif mutation == "selection_hash":
+            events[0]["evaluation_selection_manifest_sha256"] = "0" * 64
+        else:
+            events.pop()
+        return events
+
+    with pytest.raises(ValueError, match=expected):
+        run_historical_replay(
+            frozen_hypothesis=_hyp(), rows=rows, manifest=manifest,
+            splits=[split], adapters={"blackbox_range_v2": tampered_adapter},
+            output_dir=tmp_path / "tampered-range-occurrence",
+        )
+    assert not list((tmp_path / "tampered-range-occurrence").glob("*.events.jsonl"))
+
