@@ -687,6 +687,7 @@ for _candidate_entry in _WAVE_ENTRIES:
                 }, "result_to_applicable": _existing_applicability["result_to_applicable"]},
             ],
         }
+    _candidate_entry["conditional"] = True
 
 WAVE02_V2_GATE_MANIFEST = {
     "schema": MANIFEST_SCHEMA,
