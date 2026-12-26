@@ -3,7 +3,7 @@ import json
 import pytest
 
 from research.historical_replay_journal_validator_v2 import (
-    SCHEMA_VERSION, VALIDATOR_ID, JournalV2ValidationError, canonical_sha256,
+    GENESIS_SHA256, SCHEMA_VERSION, VALIDATOR_ID, JournalV2ValidationError, canonical_sha256,
     occurrence_key_v2,
 )
 from research.historical_replay_journal_writer_v1 import (
@@ -208,6 +208,25 @@ def test_v2_writer_rejects_censored_candidate_without_source_reason(tmp_path):
     writer.close()
 
 
+
+def _rechain_records(rows):
+    previous = GENESIS_SHA256
+    for sequence, row in enumerate(rows):
+        row["sequence_no"] = sequence
+        row["record_id"] = f'{row["run_id"]}:{sequence:012d}'
+        row["integrity"]["previous_record_sha256"] = previous
+        if row["record_type"] == "RUN_COMPLETED":
+            row["payload"]["integrity_root_sha256"] = previous
+        row["integrity"]["canonical_payload_sha256"] = canonical_sha256(row["payload"])
+        material = dict(row)
+        integrity = dict(row["integrity"])
+        integrity.pop("record_sha256", None)
+        material["integrity"] = integrity
+        row["integrity"]["record_sha256"] = canonical_sha256(material)
+        previous = row["integrity"]["record_sha256"]
+    return rows
+
+
 def test_v2_writer_rejects_tampered_persisted_record(tmp_path):
     run_manifest, adapter_manifest, source_events, event = _fixture()
     path = tmp_path / "tampered.jsonl"
@@ -224,6 +243,40 @@ def test_v2_writer_rejects_tampered_persisted_record(tmp_path):
     rows[2]["payload"]["status"] = "FAIL"
     path.write_text("".join(json.dumps(row, sort_keys=True, separators=(",", ":")) + "\n" for row in rows))
     with pytest.raises(JournalV2ValidationError):
+        ReplayJournalWriterV2.read_back_validate(path, run_manifest=run_manifest)
+
+
+
+def test_v2_readback_rejects_candidate_without_complete_lifecycle_even_with_valid_hash_chain(tmp_path):
+    run_manifest, adapter_manifest, source_events, event = _fixture()
+    event.update(event_type="CANDIDATE", candidate_event_id="candidate-v2-missing-lifecycle")
+    lifecycle = [
+        {
+            "event_type": "ENTRY", "event_time": 1_640_996_100,
+            "candidate_event_id": "candidate-v2-missing-lifecycle", "entry_price": 100.0,
+        },
+        {
+            "event_type": "RESOLVED", "event_time": 1_640_997_000,
+            "candidate_event_id": "candidate-v2-missing-lifecycle", "exit_time": 1_640_997_900,
+            "exit_price": 102.0, "gross_r": 1.0, "costs_verified": False,
+        },
+    ]
+    path = tmp_path / "candidate-missing-lifecycle.jsonl"
+    with ReplayJournalWriterV2(
+        path=path, run_manifest=run_manifest, started_at_event_time_s=1_640_995_200,
+        clock_ms=lambda: 1_800_000_000_000,
+    ) as writer:
+        writer.record_occurrence(
+            event=event, source_events=source_events,
+            adapter_gate_manifest=adapter_manifest, lifecycle_events=lifecycle,
+        )
+        writer.complete(event_time_s=1_640_998_000)
+
+    rows = [json.loads(line) for line in path.read_text().splitlines()]
+    rows = [row for row in rows if row["record_type"] not in {"ENTRY_SIMULATED", "EXIT_RESOLVED"}]
+    _rechain_records(rows)
+    path.write_text("".join(json.dumps(row, sort_keys=True, separators=(",", ":")) + "\n" for row in rows))
+    with pytest.raises(JournalV2ValidationError, match="JOURNAL_V2_LIFECYCLE_CARDINALITY_INVALID"):
         ReplayJournalWriterV2.read_back_validate(path, run_manifest=run_manifest)
 
 

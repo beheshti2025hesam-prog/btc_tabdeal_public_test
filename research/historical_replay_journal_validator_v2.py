@@ -404,6 +404,12 @@ def validate_journal_v2(records: Sequence[Mapping[str, Any]], *,
             _fail(not candidate_records, "JOURNAL_V2_CANDIDATE_FOR_NONCANDIDATE_OCCURRENCE")
 
         lifecycle_rows = candidate_lifecycle.get(key, [])
+        if final["disposition"] == "CANDIDATE_EMITTED":
+            _fail(len(lifecycle_rows) == 2,
+                  "JOURNAL_V2_LIFECYCLE_CARDINALITY_INVALID")
+        else:
+            _fail(not lifecycle_rows,
+                  "JOURNAL_V2_LIFECYCLE_FOR_NONCANDIDATE_OCCURRENCE")
         if lifecycle_rows:
             _fail(final["disposition"] == "CANDIDATE_EMITTED",
                   "JOURNAL_V2_LIFECYCLE_FOR_NONCANDIDATE_OCCURRENCE")

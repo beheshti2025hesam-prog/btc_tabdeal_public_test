@@ -29,6 +29,8 @@ The persisted lifecycle is `OCCURRENCE_OBSERVED`, every reconciled `GATE_EVALUAT
 
 The first authorized 2021-2023 execution exposed a real source-evidence gap at the initial regime warmup: REGIME_BEAR_CLASSIFIER was correctly not called before REGIME_WINDOW_WARMUP passed, but the trace had no explicit absence proof for that skipped classifier. The reconciler therefore failed closed with RECONCILIATION_BRANCH_WITNESS_MISSING before any occurrence was persisted. Manifest v22 now binds that gate to the actual warmup predicate as an applicability controller, and the labeler emits an evidence-digested APPLICABILITY_DECIDED witness on warmup failure. The warmed-up BULL_CLASSIFIER_FAILED branch remains unchanged. A regression now reconciles the complete regime source trace and verifies the expected NOT_EVALUATED / NOT_APPLICABLE statuses.
 
+The independent Journal v2 validator also requires every CANDIDATE_EMITTED occurrence to contain exactly one ENTRY_SIMULATED record and exactly one terminal EXIT_RESOLVED or CENSORED record. Missing lifecycle rows are rejected even if the remaining hash chain is internally recomputed; non-candidate occurrences must not carry lifecycle rows.
+
 ## Durability and completion
 
 - New run files use exclusive creation, no-follow where supported, and restrictive file permissions.
