@@ -400,6 +400,12 @@ def build_sde_wave02_adapter(
                     controller_check_id="RANGE_SIGNAL_WARMUP_APPLICABLE",
                     controller_result="FAIL", evaluated_at=signal_time, decision_index=t,
                 )
+            if not bull_bear_signal_applicable:
+                _trace_signal_family_applicability(
+                    control_flow_trace, source_function="compression_signal",
+                    controller_check_id="SIGNAL_WARMUP_APPLICABLE",
+                    controller_result="FAIL", evaluated_at=signal_time, decision_index=t,
+                )
             if signal is None:
                 events.append({
                     "event_type": "NO_TRADE", "event_time": signal_time,
