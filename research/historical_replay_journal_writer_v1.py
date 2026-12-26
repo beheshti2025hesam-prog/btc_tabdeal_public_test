@@ -471,6 +471,30 @@ class ReplayJournalWriterV2(ReplayJournalWriterV1):
         selection_hash = event.get("evaluation_selection_manifest_sha256")
         if selection_hash != self.run_manifest["selection_manifest_sha256"]:
             raise JournalWriterError("JOURNAL_V2_WRITER_SELECTION_HASH_MISMATCH")
+        event_type = event.get("event_type")
+        disposition_map = {
+            "NO_TRADE": "NO_TRADE",
+            "REJECTED": "REJECTED",
+            "DATA_EXCLUDED": "DATA_EXCLUDED",
+            "CANDIDATE": "CANDIDATE_EMITTED",
+            "CENSORED": "CENSORED",
+        }
+        if event_type not in disposition_map:
+            raise JournalWriterError("JOURNAL_V2_WRITER_SOURCE_DISPOSITION_UNSUPPORTED")
+        disposition = disposition_map[event_type]
+        final_time = event.get("event_time")
+        if type(final_time) is not int or final_time < 0:
+            raise JournalWriterError("JOURNAL_V2_WRITER_FINAL_TIME_INVALID")
+        if disposition == "CANDIDATE_EMITTED":
+            candidate_id = event.get("candidate_event_id")
+            if not isinstance(candidate_id, str) or not candidate_id:
+                raise JournalWriterError("JOURNAL_V2_WRITER_CANDIDATE_ID_REQUIRED")
+        if disposition == "CENSORED" and (
+            event.get("canonical_censor_class") not in
+            {"SPLIT_BOUNDARY", "DATA_END", "INVALID_FUTURE_DATA", "OTHER"}
+            or not event.get("reason_code")
+        ):
+            raise JournalWriterError("JOURNAL_V2_WRITER_CENSOR_PROVENANCE_REQUIRED")
 
         from research.sde_replay_gate_reconciler_v1 import reconcile_source_events
         source_time = source[0].get("source_event_time_s")
@@ -559,22 +583,8 @@ class ReplayJournalWriterV2(ReplayJournalWriterV1):
             )
             self._gate_record_count += 1
 
-        event_type = event.get("event_type")
-        disposition_map = {
-            "NO_TRADE": "NO_TRADE",
-            "REJECTED": "REJECTED",
-            "DATA_EXCLUDED": "DATA_EXCLUDED",
-            "CANDIDATE": "CANDIDATE_EMITTED",
-            "CENSORED": "CENSORED",
-        }
-        if event_type not in disposition_map:
-            raise JournalWriterError("JOURNAL_V2_WRITER_SOURCE_DISPOSITION_UNSUPPORTED")
-        disposition = disposition_map[event_type]
-        candidate_id = None
+        candidate_id = event.get("candidate_event_id") if disposition == "CANDIDATE_EMITTED" else None
         if disposition == "CANDIDATE_EMITTED":
-            candidate_id = event.get("candidate_event_id")
-            if not isinstance(candidate_id, str) or not candidate_id:
-                raise JournalWriterError("JOURNAL_V2_WRITER_CANDIDATE_ID_REQUIRED")
             self._append_v2_record(
                 "CANDIDATE_OBSERVED", event_time_s=event["event_time"],
                 payload={"occurrence_key": occurrence_key, "source_event_time_s": event["event_time"]},
@@ -592,15 +602,9 @@ class ReplayJournalWriterV2(ReplayJournalWriterV1):
             "source_event_time_s": event["event_time"],
         }
         if disposition == "CENSORED":
-            censor_class = event.get("canonical_censor_class")
-            if censor_class not in {"SPLIT_BOUNDARY", "DATA_END", "INVALID_FUTURE_DATA", "OTHER"}:
-                raise JournalWriterError("JOURNAL_V2_WRITER_CENSOR_CLASS_REQUIRED")
-            final_payload["canonical_censor_class"] = censor_class
-            final_payload["source_censor_reason"] = event.get("reason_code")
-            if not event.get("reason_code"):
-                raise JournalWriterError("JOURNAL_V2_WRITER_CENSOR_REASON_REQUIRED")
-        final_time = event.get("event_time")
-        if type(final_time) is not int or final_time < source_time:
+            final_payload["canonical_censor_class"] = event["canonical_censor_class"]
+            final_payload["source_censor_reason"] = event["reason_code"]
+        if final_time < source_time:
             raise JournalWriterError("JOURNAL_V2_WRITER_FINAL_TIME_INVALID")
         self._append_v2_record(
             "OCCURRENCE_FINALIZED", event_time_s=final_time,
