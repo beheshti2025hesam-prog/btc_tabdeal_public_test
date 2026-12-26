@@ -416,10 +416,20 @@ def _assert_source_function_reconciles(source_function, predicates, control, suf
                 row for row in controller["controllers"]
                 if row["identity"]["source_function"] != "sde_wave02_adapter"
             ]
-            if len(local) == 1:
+            observed = [
+                row.get("controller_identity")
+                for row in control
+                if row.get("event_type") == "APPLICABILITY_DECIDED"
+                and row.get("check_id") == entry["check_id"]
+            ]
+            selected = (
+                [row for row in local if row["identity"] == observed[0]]
+                if len(observed) == 1 else local if len(local) == 1 else []
+            )
+            if len(selected) == 1:
                 entry["applicability_controller"] = {
-                    **local[0]["identity"],
-                    "result_to_applicable": local[0]["result_to_applicable"],
+                    **selected[0]["identity"],
+                    "result_to_applicable": selected[0]["result_to_applicable"],
                 }
             else:
                 entry.pop("applicability_controller")
@@ -544,7 +554,7 @@ def test_wave02_regime_signal_candidate_share_one_occurrence_order_and_envelope(
 
 def test_wave02_next_open_continuity_branch_is_bound_to_exact_candidate_predicate():
     entries = {row["check_id"]: row for row in WAVE02_V2_GATE_MANIFEST["entries"]}
-    assert WAVE02_V2_GATE_MANIFEST["manifest_version"] == "SDE-WAVE02-GATE-MANIFEST-v22"
+    assert WAVE02_V2_GATE_MANIFEST["manifest_version"] == "SDE-WAVE02-GATE-MANIFEST-v23"
     entry = entries["NEXT_OPEN_CONTIGUOUS"]
     assert entry["branch_id"] == "ALWAYS"
     assert entry.get("branch_controller") is None

@@ -215,7 +215,10 @@ def test_wave02_many_entries_freeze_source_loop_identity_and_index_order():
         controller = by_id[check_id]["applicability_controller"]
         assert controller["version"] == "v2" and controller["mode"] == "ANY"
         controller_ids = [row["identity"]["check_id"] for row in controller["controllers"]]
-        assert controller_ids == ["COMPRESSION_ENGINE_APPLICABLE", "COMPRESSION_RANGE_AT_OR_BELOW_Q20"]
+        assert controller_ids == [
+            "COMPRESSION_ENGINE_APPLICABLE", "COMPRESSION_RANGE_AT_OR_BELOW_Q20",
+            "REFERENCE_WINDOWS_COMPLETE",
+        ]
     compression_entries = [
         entry for entry in WAVE02_V2_GATE_MANIFEST["entries"]
         if entry["source_function"] == "compression_signal"
@@ -294,7 +297,7 @@ def test_range_manifest_binds_diagnostic_completion_to_its_adapter_controller():
 
 def test_wave02_adapter_manifest_binds_candidate_overlap_and_next_open_branches():
     entries = {row["check_id"]: row for row in WAVE02_V2_GATE_MANIFEST["entries"]}
-    assert WAVE02_V2_GATE_MANIFEST["manifest_version"] == "SDE-WAVE02-GATE-MANIFEST-v22"
+    assert WAVE02_V2_GATE_MANIFEST["manifest_version"] == "SDE-WAVE02-GATE-MANIFEST-v23"
     assert entries["ADAPTER_OVERLAP_LOCK_CLEAR"]["branch_id"] == "CANDIDATE_CONSTRUCTED"
     assert entries["ADAPTER_OVERLAP_LOCK_CLEAR"]["branch_controller"] == {
         "provenance_namespace": "ADAPTER_EXECUTION_CHECK",

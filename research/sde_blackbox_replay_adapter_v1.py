@@ -114,10 +114,15 @@ def _trace_signal_family_applicability(control_trace, *, source_function: str,
                                         controller_check_id: str,
                                         controller_result: str,
                                         evaluated_at: int,
-                                        decision_index: int) -> None:
+                                        decision_index: int,
+                                        controller_identity: Mapping[str, Any] | None = None) -> None:
     if control_trace is None:
         return
-    controller = _adapter_controller_identity(controller_check_id)
+    controller = (
+        dict(controller_identity)
+        if isinstance(controller_identity, Mapping)
+        else _adapter_controller_identity(controller_check_id)
+    )
     for entry in WAVE02_V2_GATE_MANIFEST["entries"]:
         controller_spec = entry.get("applicability_controller")
         if entry["source_function"] != source_function or not isinstance(controller_spec, Mapping):
@@ -476,6 +481,11 @@ def build_sde_wave02_adapter(
                         provenance="ADAPTER_EXECUTION_CHECK", decision_index=t,
                     )
                     if not signal_warmup_passed:
+                        _trace_signal_family_applicability(
+                            control_flow_trace, source_function="compression_signal",
+                            controller_check_id="COMPRESSION_ENGINE_APPLICABLE",
+                            controller_result="FAIL", evaluated_at=signal_time, decision_index=t,
+                        )
                         signal, reason = None, "SIGNAL_WARMUP_OR_ATR_UNAVAILABLE"
                     elif trace_enabled:
                         signal, reason = sde.compression_signal(
@@ -484,6 +494,23 @@ def build_sde_wave02_adapter(
                         )
                     else:
                         signal, reason = sde.compression_signal(context, t, regime, atr, expected_regime)
+                    reference_windows_incomplete = any(
+                        row.get("check_id") == "REFERENCE_WINDOWS_COMPLETE"
+                        and row.get("result") == "FAIL"
+                        for row in (predicate_trace or [])
+                    )
+                    if reference_windows_incomplete:
+                        _trace_signal_family_applicability(
+                            control_flow_trace, source_function="compression_signal",
+                            controller_check_id="REFERENCE_WINDOWS_COMPLETE",
+                            controller_result="FAIL", evaluated_at=signal_time, decision_index=t,
+                            controller_identity={
+                                "provenance_namespace": "STRATEGY_LOCAL_CHECK",
+                                "source_function": "compression_signal",
+                                "check_id": "REFERENCE_WINDOWS_COMPLETE",
+                                "check_version": "v1",
+                            },
+                        )
             if not range_signal_applicable:
                 _trace_signal_family_applicability(
                     control_flow_trace, source_function="range_signal",

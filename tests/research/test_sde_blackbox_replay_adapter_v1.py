@@ -144,6 +144,71 @@ def test_adapter_regime_veto_applicability_reconciles_into_journal_v2():
     assert any(row["status"] == "NOT_APPLICABLE" for row in reconciled["journal_gate_rows"])
 
 
+
+def test_bull_regime_signal_warmup_and_reference_loop_short_circuits_reconcile():
+    rows = []
+    price = 100.0
+    for i in range(100):
+        opening = price
+        close = price + 0.45
+        rows.append({
+            "open_time": 1_609_459_200 + i * TF, "closed": True,
+            "open": opening, "high": close + 0.12, "low": opening - 0.12,
+            "close": close, "quote_volume": 1500.0, "volume": 12.0,
+        })
+        price = close
+    adapter = build_sde_wave02_adapter(authorized_context_rows=rows, trace_enabled=True)
+    split = ChronologicalSplit(
+        "dev", rows[55]["open_time"], rows[-1]["open_time"] + TF, "DEVELOPMENT", 0,
+    )
+    hypothesis = {
+        "adapter_id": "sde_wave02_v2",
+        "definition": {"sde_hypothesis_id": "BULL-VOLATILITY-01"},
+        "_replay_context": {
+            "run_id": "HES-TEST-BULL-WARMUP",
+            "dataset_manifest_sha256": "b" * 64,
+            "selection_policy": {
+                "selection_mode": "ALL_CHRONOLOGICAL_SPLIT_ROWS_AFTER_ADAPTER_STRIDE_AND_DECISION_CLOSE_FILTER",
+                "decision_timeframe": "4h", "stride_bars": 1,
+                "ordinal_order": "CHRONOLOGICAL",
+                "ordinal_scope": "BEFORE_REGIME_SIGNAL_CANDIDATE_OR_OUTCOME_FILTERING",
+                "decision_candle_id": "SOURCE_OPEN_TIME_EPOCH_SECONDS",
+                "decision_close_policy": "STRICTLY_BEFORE_SPLIT_END",
+            },
+        },
+    }
+    events = adapter(rows[55:64], hypothesis, split)
+    assert len(events) == 9
+    for event in events:
+        source_events = event["source_events"]
+        envelope = {
+            "reconciliation_contract": CONTRACT_ID,
+            "adapter_id": WAVE02_V2_GATE_MANIFEST["adapter_id"],
+            "adapter_version": WAVE02_V2_GATE_MANIFEST["adapter_version"],
+            "manifest_version": WAVE02_V2_GATE_MANIFEST["manifest_version"],
+            "manifest_sha256": gate_manifest_digest(WAVE02_V2_GATE_MANIFEST),
+            "occurrence_key": event["candidate_occurrence_key"],
+            "decision_candle_id": event["decision_candle_id"],
+            "evaluation_ordinal": event["evaluation_ordinal"],
+            "source_event_time_s": source_events[0]["source_event_time_s"],
+        }
+        reconciled = reconcile_source_events(
+            source_events, manifest=WAVE02_V2_GATE_MANIFEST, envelope=envelope,
+        )
+        assert reconciled["valid"] is True
+        statuses = {row["check_id"]: row["status"] for row in reconciled["journal_gate_rows"]}
+        if event["evaluation_ordinal"] < 8:
+            assert statuses["EXPECTED_REGIME"] == "NOT_APPLICABLE"
+            assert statuses["SIGNAL_WARMUP"] == "FAIL"
+        else:
+            assert statuses["REFERENCE_WINDOWS_COMPLETE"] == "FAIL"
+            for check_id in (
+                "BULL_HYPOTHESIS_SELECTED", "BEAR_HYPOTHESIS_SELECTED",
+                "QUOTE_VOLUME_SPIKE", "BULL_BREAKOUT", "BEAR_BREAKDOWN",
+            ):
+                assert statuses[check_id] == "NOT_APPLICABLE"
+
+
 def test_wave02_full_manifest_reconciles_one_real_adapter_occurrence_and_journal_v2():
     rows = []
     previous_close = 100.0

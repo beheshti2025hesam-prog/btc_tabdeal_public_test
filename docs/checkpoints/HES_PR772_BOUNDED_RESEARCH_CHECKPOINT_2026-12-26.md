@@ -25,6 +25,14 @@ The validator now builds occurrence-indexed positions and row groups in one pass
 
 The third attempt successfully wrote a sealed SDE Journal v2 for all 6,569 selected 4h occurrences (398,520 gate rows; 15 candidates), but the process exited during independent read-back while the in-memory writer rows and a bulk raw-file/split-lines copy were simultaneously retained. The completed Journal is preserved as an artifact, but no report binding or end-to-end run completion is claimed yet. The independent read-back now streams JSONL lines, and the replay integration releases writer row objects after sealing and before read-back. A regression forbids bulk read_bytes() in read-back.
 
+## SDE Wave02 manifest v23 correction
+
+The sealed BEAR-VOLATILITY SDE Journal v22 passed independent read-back (411,705 records; 6,569 occurrences; 398,520 gate rows; 15 candidates; 15 resolved lifecycle pairs). Its recovered report bound the exact same integrity root. During the next BULL-VOLATILITY recovery, a real source trace exposed two additional short-circuit cases: (1) regime matched but signal warmup/ATR was not yet ready, so EXPECTED_REGIME needed an explicit applicability witness; (2) compression reference windows were incomplete, so downstream BULL/BEAR hypothesis, quote-volume, breakout and breakdown gates needed explicit NOT_APPLICABLE proof from REFERENCE_WINDOWS_COMPLETE=FAIL.
+
+Manifest v23 now binds those downstream gates to the reference-window completion controller through versioned ANY applicability expressions. The adapter emits the source applicability witness after the reference-loop failure, preserving source flow chronology. The earlier centralization experiment was rejected because it placed late compression-gate witnesses before earlier adapter predicates; the final fix keeps witnesses at the exact source branch boundary. A real 9-occurrence BULL fixture now reconciles all occurrences, including both warmup and incomplete-reference-loop paths. Focused source/manifest/reconciler tests: 45 passed.
+
+The v22 BEAR report and partial BULL v22 journal are retained as historical diagnostics. They are not the final v23 bounded research result. A fresh complete 2021–2023 run must be generated on the v23 head, with SDE and Range reports and Journal roots independently reconciled.
+
 ## Next action
 
 1. Complete the full tests/research suite with the linear-time validator.

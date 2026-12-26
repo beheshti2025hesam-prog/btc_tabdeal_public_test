@@ -35,6 +35,8 @@ Journal v2 durability is checkpointed once per complete occurrence rather than o
 
 Independent read-back streams JSONL records line by line rather than holding a full raw-file byte buffer and a second split-lines copy. After the writer has sealed and validated the in-memory chain, the replay integration releases its in-memory record objects before the independent on-disk read-back. This controls peak memory on multi-hundred-megabyte journals without weakening full-record/hash validation.
 
+SDE Wave02 manifest v23 also closes the BULL/BEAR compression short-circuit evidence gap: when the compression reference loop is incomplete, downstream hypothesis-selection, quote-volume, breakout and breakdown gates receive explicit applicability proof controlled by the source REFERENCE_WINDOWS_COMPLETE=FAIL witness. The adapter emits this proof only after that predicate, preserving the manifest's source-flow chronology.
+
 ## Durability and completion
 
 - New run files use exclusive creation, no-follow where supported, and restrictive file permissions.
