@@ -152,9 +152,6 @@ jobs:
       - name: Initialize Android project
         working-directory: apps/hes-client
         run: tauri android init --ci
-      - name: Run Android updater policy unit tests
-        working-directory: apps/hes-client/src-tauri/gen/android
-        run: ./gradlew testDebugUnitTest
       - name: Generate application icons
         working-directory: apps/hes-client
         run: tauri icon assets/hes-app-icon.svg
@@ -196,6 +193,9 @@ jobs:
         env:
           CARGO_PROFILE_DEV_DEBUG: "0"
         run: tauri android build --apk --debug --ci --target aarch64
+      - name: Run Android updater policy unit tests
+        working-directory: apps/hes-client/src-tauri/gen/android
+        run: ./gradlew testDebugUnitTest
       - name: Verify APK architecture and size
         working-directory: apps/hes-client
         shell: bash
