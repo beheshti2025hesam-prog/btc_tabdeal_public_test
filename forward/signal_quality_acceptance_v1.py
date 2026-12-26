@@ -7,6 +7,7 @@ import math
 from datetime import datetime, timezone
 from pathlib import Path
 from .sealed_jsonl_segments_v1 import read_jsonl_records, logical_sha256, has_sealed_segments
+from core.risk.decimal_math import as_finite_decimal, ratio_meets_minimum
 
 CONTRACT_RELATIVE_PATH = Path("docs/execution/SIGNAL_QUALITY_ACCEPTANCE_CONTRACT_V1.json")
 PRECISION_15M_SETUP_CANDIDATES = Path("data/forward/strategy_policy_v2_eval_candidates.jsonl")
@@ -19,6 +20,20 @@ PRECISION_OOS = Path("data/forward/precision_entry_independent_oos_evidence_v1.j
 
 def _finite_number(value) -> bool:
     return type(value) in (int, float) and math.isfinite(value)
+
+
+
+
+def _rr_meets_minimum(target, entry, stop, minimum=3.0) -> bool:
+    """Compare price geometry with Decimal operands, avoiding float subtraction drift."""
+    try:
+        target_d = as_finite_decimal(target)
+        entry_d = as_finite_decimal(entry)
+        stop_d = as_finite_decimal(stop)
+        risk_d = abs(entry_d - stop_d)
+        return risk_d > 0 and ratio_meets_minimum(abs(target_d - entry_d), risk_d, minimum)
+    except (TypeError, ValueError, OverflowError):
+        return False
 
 
 def _valid_sha256(value) -> bool:
@@ -168,7 +183,7 @@ def _precision_candidate_valid(row: dict) -> bool:
     elif not target < entry < stop:
         return False
     risk = abs(entry - stop)
-    if risk <= 0 or abs(target - entry) / risk < 3.0:
+    if risk <= 0 or not _rr_meets_minimum(target, entry, stop):
         return False
     return _valid_setup_context(
         row.get("setup_context"),
@@ -249,7 +264,7 @@ def _valid_setup_context(
             return False
         if direction == "SHORT" and not target < low == planned <= high < stop:
             return False
-        if abs(target - planned) / risk < 3.0:
+        if not _rr_meets_minimum(target, planned, stop):
             return False
         if not _finite_number(context.get("planned_rr")) or not math.isclose(float(context["planned_rr"]), abs(target - planned) / risk, rel_tol=1e-9, abs_tol=1e-9):
             return False
@@ -260,7 +275,7 @@ def _valid_setup_context(
             if not low <= entry <= high or not math.isclose(stop_value, stop, rel_tol=1e-10, abs_tol=1e-9) or not math.isclose(target_value, target, rel_tol=1e-10, abs_tol=1e-9):
                 return False
             entry_risk = abs(entry - stop)
-            if entry_risk <= 0 or abs(target - entry) / entry_risk < 3.0:
+            if entry_risk <= 0 or not _rr_meets_minimum(target, entry, stop):
                 return False
         return True
     except (KeyError, TypeError, ValueError, OverflowError, ZeroDivisionError):
@@ -417,6 +432,13 @@ def _precision_ledger_metrics(root: str | Path) -> dict:
     for setup_row in raw_15m_setups:
         if not isinstance(setup_row, dict):
             invalid_15m_setup_records += 1
+            continue
+        # Exclude valid Mother family observations from the canonical Precision
+        # setup index; do not misclassify these projections as malformed setups.
+        if (
+            setup_row.get("family_candidate_origin") == "MOTHER_STRATEGY_FAMILY_PAPER_LANE"
+            or str(setup_row.get("candidate_event_id") or "").startswith("family-paper:")
+        ):
             continue
         if setup_row.get("preapproval_paper_eligible") is not True:
             continue

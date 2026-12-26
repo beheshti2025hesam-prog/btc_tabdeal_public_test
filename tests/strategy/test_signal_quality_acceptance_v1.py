@@ -7,6 +7,9 @@ from forward.signal_quality_acceptance_v1 import (
     daily_signal_counts,
     evaluate_acceptance,
     load_contract,
+    _precision_candidate_valid,
+    _precision_event_valid,
+    _valid_setup_context,
 )
 
 
@@ -536,3 +539,221 @@ def test_strategy_and_learning_helpers_preserve_strictly_greater_than_90_percent
     assert learning_target(resolved=100, win_rate_pct=90.01, unmatched_outcomes=0,
                            ambiguous_outcomes=0, unscorable_outcomes=0,
                            minimum_resolved=100, target_pct=90.0) is True
+
+
+def test_family_paper_projection_is_excluded_from_precision_setup_validation(tmp_path):
+    base, _, _ = write_artifacts(tmp_path)
+    ledger = base / "strategy_policy_v2_eval_candidates.jsonl"
+    family_projection = {
+        "schema": "hes_strategy_policy_v2_paper_candidate",
+        "candidate_event_id": "family-paper:mother-lane-acceptance-001",
+        "event_id": "family-paper:mother-lane-acceptance-001",
+        "candidate_time": START,
+        "evaluation_mode": "PREAPPROVAL_PAPER_ONLY",
+        "preapproval_paper_eligible": True,
+        "family_candidate_origin": "MOTHER_STRATEGY_FAMILY_PAPER_LANE",
+        "entry_context": {
+            "entry_semantics": "CLOSED_15M_REFERENCE_NOT_EXECUTION_FILL",
+            "fill_model": "15M_CLOSED_REFERENCE_NOT_EXECUTION_FILL",
+        },
+        "gate_evidence": {"confirmation": {"state": "CONFIRMED_LONG"}},
+        "source": "gateio_public_spot",
+        "symbol": "BTC_USDT",
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+    with ledger.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(family_projection, sort_keys=True) + "\n")
+
+    result = evaluate(tmp_path)
+    assert result["status"] == "PASS", result
+    assert result["precision_entry_ledger"]["invalid_15m_setup_records"] == 0
+    assert result["resolved_closed_trade_count"] == 100
+
+
+def test_non_family_malformed_preapproval_setup_still_fails_closed(tmp_path):
+    base, _, _ = write_artifacts(tmp_path)
+    ledger = base / "strategy_policy_v2_eval_candidates.jsonl"
+    malformed = {
+        "schema": "hes_strategy_policy_v2_paper_candidate",
+        "candidate_event_id": "hes-v2-candidate-BTC_USDT-15m-9999999999",
+        "event_id": "hes-v2-candidate-BTC_USDT-15m-9999999999",
+        "candidate_time": 9999999999,
+        "evaluation_mode": "PREAPPROVAL_PAPER_ONLY",
+        "preapproval_paper_eligible": True,
+        "entry_context": {"schema": "not-an-entry-context"},
+        "gate_evidence": {"entry_context": {"schema": "not-an-entry-context"}},
+        "source": "gateio_public_spot",
+        "symbol": "BTC_USDT",
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+    with ledger.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(malformed, sort_keys=True) + "\n")
+
+    result = evaluate(tmp_path)
+    assert result["status"] == "NOT_MET"
+    assert result["precision_entry_ledger"]["invalid_15m_setup_records"] == 1
+    assert "INVALID_15M_SETUP_CONTEXT_RECORDS" in result["reasons"]
+
+
+def test_unprovenanced_family_paper_projection_is_excluded_from_precision_setup_validation(tmp_path):
+    base, _, _ = write_artifacts(tmp_path)
+    ledger = base / "strategy_policy_v2_eval_candidates.jsonl"
+    legacy_projection = {
+        "schema": "hes_strategy_policy_v2_paper_candidate",
+        "candidate_event_id": "family-paper:legacy-unprovenanced-acceptance-001",
+        "event_id": "family-paper:legacy-unprovenanced-acceptance-001",
+        "candidate_time": START,
+        "evaluation_mode": "PREAPPROVAL_PAPER_ONLY",
+        "preapproval_paper_eligible": True,
+        "entry_context": {
+            "entry_semantics": "legacy_compact_projection",
+            "fill_model": "unknown",
+            "precision_entry_1m_feed_ready": True,
+        },
+        "gate_evidence": {"confirmation": {"state": "CONFIRMED_SHORT"}},
+        "source": "gateio_public_spot",
+        "symbol": "BTC_USDT",
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+    with ledger.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(legacy_projection, sort_keys=True) + "\n")
+
+    result = evaluate(tmp_path)
+    assert result["status"] == "PASS", result
+    assert result["precision_entry_ledger"]["invalid_15m_setup_records"] == 0
+    assert result["resolved_closed_trade_count"] == 100
+
+
+def _short_decimal_boundary_context():
+    base = {
+        "schema": "hes_strategy_entry_context_v1",
+        "setup_id": "hes-setup-BTC_USDT-15m-1797374700-SHORT",
+        "source": "strategy_policy_v2",
+        "market_data_source": "gateio_public_spot",
+        "symbol": "BTC_USDT",
+        "timeframe": "15m",
+        "direction": "SHORT",
+        "observed_at": 1797374700,
+        "valid_until": 1797375600,
+        "planned_entry_price": 44971.2,
+        "entry_zone_low": 44971.2,
+        "entry_zone_high": 45051.6241125,
+        "entry_zone_policy": "FAVORABLE_SIDE_RISK_FRACTION_V1",
+        "entry_zone_fraction_of_risk": 0.25,
+        "stop_price": 45292.89645,
+        "target_price": 44006.110649999995,
+        "planned_rr": 3.0000000000000155,
+        "risk_gate_state": "RISK_APPROVED",
+        "confirmation_state": "CONFIRMED_SHORT",
+        "market_regime": "DOWNTREND",
+        "policy_version": "test-policy-v1",
+        "gate_evidence_sha256": "a" * 64,
+        "setup_validated_15m": True,
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+    digest = hashlib.sha256(
+        json.dumps(base, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode()
+    ).hexdigest()
+    return {**base, "evidence_sha256": digest}
+
+
+def test_decimal_rr_boundary_is_consistent_across_setup_event_and_candidate_validators():
+    context = _short_decimal_boundary_context()
+    setup_id = context["setup_id"]
+    digest = context["evidence_sha256"]
+    direction = context["direction"]
+    regime = context["market_regime"]
+    entry_time = 1797374940
+    entry_price = 45002.3
+    stop_price = context["stop_price"]
+    target_price = context["target_price"]
+
+    # Float subtraction rounds this exact Decimal 3R setup slightly below 3.0.
+    assert abs(target_price - context["planned_entry_price"]) / abs(
+        context["planned_entry_price"] - stop_price
+    ) < 3.0
+
+    assert _valid_setup_context(
+        context,
+        setup_id=setup_id,
+        digest=digest,
+        direction=direction,
+        market_regime=regime,
+        timestamp=entry_time,
+        entry_price=entry_price,
+        stop_price=stop_price,
+        target_price=target_price,
+    )
+
+    event = {
+        "schema": "hes_precision_entry_event_v1",
+        "event_id": f"hes-precision-event:{setup_id}:{entry_time}",
+        "setup_id": setup_id,
+        "setup_context": context,
+        "setup_context_sha256": digest,
+        "source": "gateio_public_spot",
+        "symbol": "BTC_USDT",
+        "timeframe": "1m",
+        "candle_close_time": entry_time,
+        "decision": "READY",
+        "direction": direction,
+        "market_regime": regime,
+        "evidence_sha256": "f" * 64,
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+    assert _precision_event_valid(event)
+
+    candidate = {
+        "schema": "hes_precision_entry_paper_candidate_v1",
+        "event_id": "hes-precision-paper:decimal-boundary",
+        "candidate_event_id": "hes-precision-paper:decimal-boundary",
+        "setup_id": setup_id,
+        "setup_context": context,
+        "setup_context_sha256": digest,
+        "source": "gateio_public_spot",
+        "symbol": "BTC_USDT",
+        "timeframe": "1m",
+        "direction": direction,
+        "market_regime": regime,
+        "entry_time": entry_time,
+        "entry_price": entry_price,
+        "stop_price": stop_price,
+        "target_price": target_price,
+        "max_hold_seconds": 86400,
+        "paper_only": True,
+        "preapproval_paper_eligible": True,
+        "execution_enabled": False,
+        "orders_placed": False,
+    }
+    assert _precision_candidate_valid(candidate)
+
+
+def test_decimal_rr_validator_still_rejects_a_genuinely_below_floor_setup():
+    context = _short_decimal_boundary_context()
+    context["target_price"] = 44006.111
+    context["planned_rr"] = abs(
+        context["target_price"] - context["planned_entry_price"]
+    ) / abs(context["planned_entry_price"] - context["stop_price"])
+    context["evidence_sha256"] = hashlib.sha256(
+        json.dumps(
+            {k: v for k, v in context.items() if k != "evidence_sha256"},
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=True,
+            allow_nan=False,
+        ).encode()
+    ).hexdigest()
+
+    assert not _valid_setup_context(
+        context,
+        setup_id=context["setup_id"],
+        digest=context["evidence_sha256"],
+        direction="SHORT",
+        market_regime="DOWNTREND",
+        timestamp=context["observed_at"],
+    )
