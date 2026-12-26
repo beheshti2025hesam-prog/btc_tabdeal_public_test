@@ -696,7 +696,10 @@ def test_wave02_range_volume_profile_full_manifest_many_scan_reconciles_to_journ
 
 
 def test_shared_replay_runner_persists_reconciled_journal_v2(tmp_path):
-    rows = _rows(100)
+    rows = [
+        {**row, "source": "gateio_public_spot", "symbol": "BTC_USDT", "timeframe": "4h"}
+        for row in _rows(100)
+    ]
     dataset_path = tmp_path / "sde-4h.jsonl"
     dataset_path.write_text(
         "".join(json.dumps(row, sort_keys=True) + "\n" for row in rows),
