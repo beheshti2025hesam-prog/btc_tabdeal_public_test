@@ -595,7 +595,7 @@ def reconcile_source_events(
                 output.append(_proof_row(spec, witness, "NOT_APPLICABLE", "applicability_witness_ref"))
             else:
                 _fail(branch is not None and branch["selected"] is False,
-                      "RECONCILIATION_ONE_ABSENCE_UNPROVEN")
+                      f"RECONCILIATION_ONE_ABSENCE_UNPROVEN:{spec['check_id']}")
                 output.append(_proof_row(spec, branch, "NOT_EVALUATED", "branch_witness_ref"))
         else:
             if key in applicability:
