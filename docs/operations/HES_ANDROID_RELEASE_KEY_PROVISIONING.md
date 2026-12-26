@@ -74,7 +74,7 @@ After confirming the environment secret exists, securely remove the temporary pl
 
 On the physical Android device, record the installed package versionName, versionCode, and signer certificate SHA-256 for package `com.hes.tradeagent`. The first release must have a strictly greater versionCode than the installed package and a stable semantic version greater than the installed versionName.
 
-Do not use the workflow's default minimum versionCode as proof of the installed version. Supply the actual captured installed versionCode when dispatching the publisher.
+Do not infer either installed version value. The manual publisher requires both the exact captured `versionCode` and stable `versionName` as inputs, and rejects a release unless both the numeric versionCode and semantic versionName are strictly newer.
 
 ## Step 5 — Release gate
 
