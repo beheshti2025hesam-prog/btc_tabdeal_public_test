@@ -147,9 +147,6 @@ jobs:
             echo "::error::Missing protected environment secret HES_UPDATE_MANIFEST_SIGNING_KEY_HEX"
             exit 1
           fi
-          PUBLIC_KEY="$(python3 - <<'PY'
-          import json
-          from pathlib import Path
           CONFIG_VALUES="$(python3 - <<'PY'
           import json
           from pathlib import Path
