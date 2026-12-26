@@ -294,7 +294,7 @@ def test_range_manifest_binds_diagnostic_completion_to_its_adapter_controller():
 
 def test_wave02_adapter_manifest_binds_candidate_overlap_and_next_open_branches():
     entries = {row["check_id"]: row for row in WAVE02_V2_GATE_MANIFEST["entries"]}
-    assert WAVE02_V2_GATE_MANIFEST["manifest_version"] == "SDE-WAVE02-GATE-MANIFEST-v20"
+    assert WAVE02_V2_GATE_MANIFEST["manifest_version"] == "SDE-WAVE02-GATE-MANIFEST-v21"
     assert entries["ADAPTER_OVERLAP_LOCK_CLEAR"]["branch_id"] == "CANDIDATE_CONSTRUCTED"
     assert entries["ADAPTER_OVERLAP_LOCK_CLEAR"]["branch_controller"] == {
         "provenance_namespace": "ADAPTER_EXECUTION_CHECK",
