@@ -6,6 +6,7 @@ from research.historical_replay_journal_validator_v2 import (
     GENESIS_SHA256, SCHEMA_VERSION, VALIDATOR_ID, JournalV2ValidationError, canonical_sha256,
     occurrence_key_v2,
 )
+import research.historical_replay_journal_writer_v1 as writer_module
 from research.historical_replay_journal_writer_v1 import (
     JournalWriterError, ReplayJournalWriterV2,
 )
@@ -121,6 +122,26 @@ def test_v2_writer_reconciles_persists_and_readback_validates(tmp_path):
     assert rows[2]["payload"]["source_trace_ref"] == "trace-0001"
     assert rows[3]["payload"]["decision_authority"] == "ADAPTER_REPLAY_SIMULATION"
     assert rows[3]["payload"]["mother_decision"] == "NOT_PRESENT"
+
+
+
+def test_v2_writer_fsyncs_once_per_occurrence_and_again_on_completion(tmp_path, monkeypatch):
+    run_manifest, adapter_manifest, source_events, event = _fixture()
+    path = tmp_path / "fsync-boundaries.jsonl"
+    writer = ReplayJournalWriterV2(
+        path=path, run_manifest=run_manifest, started_at_event_time_s=1_640_995_200,
+        clock_ms=lambda: 1_800_000_000_000,
+    )
+    calls = []
+    monkeypatch.setattr(writer_module.os, "fsync", lambda fd: calls.append(fd))
+    fd = writer._fd
+    writer.record_occurrence(
+        event=event, source_events=source_events,
+        adapter_gate_manifest=adapter_manifest,
+    )
+    assert calls == [fd]
+    writer.complete(event_time_s=1_640_995_201)
+    assert calls == [fd, fd]
 
 
 def test_v2_writer_leaves_crashed_run_incomplete_and_detectable(tmp_path):

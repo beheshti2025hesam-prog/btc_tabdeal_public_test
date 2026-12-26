@@ -41,7 +41,9 @@ def _fsync_directory(path: Path) -> None:
         os.close(fd)
 
 
-def _write_jsonl_record(fd: int, row: Mapping[str, Any], error_code: str) -> None:
+def _write_jsonl_record(
+    fd: int, row: Mapping[str, Any], error_code: str, *, sync: bool = True,
+) -> None:
     data = (json.dumps(row, sort_keys=True, separators=(",", ":"),
                        ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
     view = memoryview(data)
@@ -50,7 +52,8 @@ def _write_jsonl_record(fd: int, row: Mapping[str, Any], error_code: str) -> Non
         if written <= 0:
             raise OSError(error_code)
         view = view[written:]
-    os.fsync(fd)
+    if sync:
+        os.fsync(fd)
 
 
 class ReplayJournalWriterV1:
@@ -483,7 +486,9 @@ class ReplayJournalWriterV2(ReplayJournalWriterV1):
             },
         }
         row["integrity"]["record_sha256"] = journal_v2_canonical_sha256(row)
-        _write_jsonl_record(self._fd, row, "JOURNAL_V2_WRITER_SHORT_WRITE")
+        _write_jsonl_record(
+            self._fd, row, "JOURNAL_V2_WRITER_SHORT_WRITE", sync=False,
+        )
         self.records.append(row)
         self._last_recorded_at = recorded_at
         return row
@@ -718,6 +723,11 @@ class ReplayJournalWriterV2(ReplayJournalWriterV1):
                 candidate_event_id=candidate_id, identity_refs=ref,
                 provenance=provenance,
             )
+        # One durable checkpoint per complete occurrence keeps the append-only
+        # journal crash-detectable without forcing a filesystem journal commit
+        # for every individual gate row. A crash mid-occurrence remains unsealed
+        # and is rejected by read-back; completed occurrences are fsynced here.
+        os.fsync(self._fd)
         self._observed.add(occurrence_key)
         return {
             "valid": True, "occurrence_key": occurrence_key,

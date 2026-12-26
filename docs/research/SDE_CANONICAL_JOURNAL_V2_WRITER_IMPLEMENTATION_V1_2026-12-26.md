@@ -31,6 +31,8 @@ The first authorized 2021-2023 execution exposed a real source-evidence gap at t
 
 The independent Journal v2 validator also requires every CANDIDATE_EMITTED occurrence to contain exactly one ENTRY_SIMULATED record and exactly one terminal EXIT_RESOLVED or CENSORED record. Missing lifecycle rows are rejected even if the remaining hash chain is internally recomputed; non-candidate occurrences must not carry lifecycle rows.
 
+Journal v2 durability is checkpointed once per complete occurrence rather than once per individual gate row: all rows for the occurrence are appended in sequence and then the file descriptor is fsynced. The completed-run seal is independently fsynced. If a crash interrupts an occurrence before its checkpoint, the unsealed run is not resumable and read-back rejects it; previously checkpointed occurrences remain durable. This avoids a filesystem journal commit for every gate row while retaining fail-closed crash semantics.
+
 ## Durability and completion
 
 - New run files use exclusive creation, no-follow where supported, and restrictive file permissions.
