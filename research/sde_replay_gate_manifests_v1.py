@@ -357,10 +357,17 @@ _WAVE_SIGNAL_RANGE = "range_signal"
 _WAVE_CANDIDATE = "candidate_for"
 _WAVE_ADAPTER = "sde_wave02_adapter"
 _WAVE_ADAPTER_VERSION = "sde_wave02_v2"
-_WAVE_SIGNAL_FAMILY_APPLICABILITY = {
+_WAVE_COMPRESSION_ENGINE_APPLICABILITY = {
     "provenance_namespace": _ADAPTER,
     "source_function": _WAVE_ADAPTER,
-    "check_id": "SIGNAL_WARMUP_APPLICABLE",
+    "check_id": "COMPRESSION_ENGINE_APPLICABLE",
+    "check_version": "v1",
+    "result_to_applicable": {"PASS": True, "FAIL": False},
+}
+_WAVE_RANGE_ENGINE_APPLICABILITY = {
+    "provenance_namespace": _ADAPTER,
+    "source_function": _WAVE_ADAPTER,
+    "check_id": "RANGE_ENGINE_APPLICABLE",
     "check_version": "v1",
     "result_to_applicable": {"PASS": True, "FAIL": False},
 }
@@ -372,7 +379,7 @@ _WAVE_COMPRESSION_ANY_APPLICABILITY = {
             "identity": {
                 "provenance_namespace": _ADAPTER,
                 "source_function": _WAVE_ADAPTER,
-                "check_id": "SIGNAL_WARMUP_APPLICABLE",
+                "check_id": "COMPRESSION_ENGINE_APPLICABLE",
                 "check_version": "v1",
             },
             "result_to_applicable": {"PASS": True, "FAIL": False},
@@ -428,6 +435,8 @@ _wave("HYPOTHESIS_IS_BULL_OR_BEAR", _WAVE_ADAPTER, _ADAPTER, 56)
 _wave("REGIME_LABEL_AVAILABLE", _WAVE_ADAPTER, _ADAPTER, 60)
 _wave("RANGE_SIGNAL_WARMUP_APPLICABLE", _WAVE_ADAPTER, _ADAPTER, 61)
 _wave("SIGNAL_WARMUP_APPLICABLE", _WAVE_ADAPTER, _ADAPTER, 62)
+_wave("RANGE_ENGINE_APPLICABLE", _WAVE_ADAPTER, _ADAPTER, 63)
+_wave("COMPRESSION_ENGINE_APPLICABLE", _WAVE_ADAPTER, _ADAPTER, 64)
 _wave("RANGE_REGIME_MATCH", _WAVE_ADAPTER, _ADAPTER, 70, branch="RANGE_HYPOTHESIS",
       branch_controller={"mode":"ALL","controllers":[
           {"identity":{"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
@@ -469,39 +478,39 @@ _wave("SIGNAL_WARMUP", _WAVE_ADAPTER, _ADAPTER, 80, branch="BULL_OR_BEAR_HYPOTHE
 
 # Compression hypothesis predicates.
 _wave("EXPECTED_REGIME", _WAVE_SIGNAL_COMP, _LOCAL, 90,
-      applicability_controller=_WAVE_SIGNAL_FAMILY_APPLICABILITY)
+      applicability_controller=_WAVE_COMPRESSION_ENGINE_APPLICABILITY)
 _wave("SIGNAL_WARMUP_AND_ATR", _WAVE_SIGNAL_COMP, _LOCAL, 100, branch="COMPRESSION_REGIME_MATCH",
       branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_COMP,
           "check_id":"EXPECTED_REGIME","check_version":"v1",
           "result_to_selected":{"PASS":True,"FAIL":False}},
-      applicability_controller=_WAVE_SIGNAL_FAMILY_APPLICABILITY)
+      applicability_controller=_WAVE_COMPRESSION_ENGINE_APPLICABILITY)
 _wave("REFERENCE_WINDOW_COMPLETE", _WAVE_SIGNAL_COMP, _LOCAL, 110, cardinality="MANY", branch="COMPRESSION_REFERENCE_LOOP", loop_id="COMPRESSION_REFERENCE_WINDOWS", loop_index_order="DESCENDING",
       branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_COMP,
           "check_id":"SIGNAL_WARMUP_AND_ATR","check_version":"v1",
           "result_to_selected":{"PASS":True,"FAIL":False}},
-      applicability_controller=_WAVE_SIGNAL_FAMILY_APPLICABILITY)
+      applicability_controller=_WAVE_COMPRESSION_ENGINE_APPLICABILITY)
 _wave("REFERENCE_WINDOWS_COMPLETE", _WAVE_SIGNAL_COMP, _LOCAL, 115,
-      applicability_controller=_WAVE_SIGNAL_FAMILY_APPLICABILITY)
+      applicability_controller=_WAVE_COMPRESSION_ENGINE_APPLICABILITY)
 _wave("COMPRESSION_RANGE_AT_OR_BELOW_Q20", _WAVE_SIGNAL_COMP, _LOCAL, 120, branch="REFERENCE_LOOP_COMPLETE",
       branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_COMP,
           "check_id":"REFERENCE_WINDOWS_COMPLETE","check_version":"v1",
           "result_to_selected":{"PASS":True,"FAIL":False}},
-      applicability_controller=_WAVE_SIGNAL_FAMILY_APPLICABILITY)
+      applicability_controller=_WAVE_COMPRESSION_ENGINE_APPLICABILITY)
 _wave("BULL_HYPOTHESIS_SELECTED", _WAVE_SIGNAL_COMP, _LOCAL, 125, branch="COMPRESSION_PASSED_FOR_HYPOTHESES",
       branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_COMP,
           "check_id":"COMPRESSION_RANGE_AT_OR_BELOW_Q20","check_version":"v1",
           "result_to_selected":{"PASS":True,"FAIL":False}},
-      applicability_controller=_WAVE_SIGNAL_FAMILY_APPLICABILITY)
+      applicability_controller=_WAVE_COMPRESSION_ENGINE_APPLICABILITY)
 _wave("BEAR_HYPOTHESIS_SELECTED", _WAVE_SIGNAL_COMP, _LOCAL, 126, branch="COMPRESSION_PASSED_FOR_HYPOTHESES",
       branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_COMP,
           "check_id":"COMPRESSION_RANGE_AT_OR_BELOW_Q20","check_version":"v1",
           "result_to_selected":{"PASS":True,"FAIL":False}},
-      applicability_controller=_WAVE_SIGNAL_FAMILY_APPLICABILITY)
+      applicability_controller=_WAVE_COMPRESSION_ENGINE_APPLICABILITY)
 _wave("QUOTE_VOLUME_SPIKE", _WAVE_SIGNAL_COMP, _LOCAL, 130, branch="COMPRESSION_RANGE_PASSED",
       branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_COMP,
           "check_id":"COMPRESSION_RANGE_AT_OR_BELOW_Q20","check_version":"v1",
           "result_to_selected":{"PASS":True,"FAIL":False}},
-      applicability_controller=_WAVE_SIGNAL_FAMILY_APPLICABILITY)
+      applicability_controller=_WAVE_COMPRESSION_ENGINE_APPLICABILITY)
 _wave("BULL_BREAKOUT", _WAVE_SIGNAL_COMP, _LOCAL, 140, branch="BULL_HYPOTHESIS",
       branch_controller={"mode":"ALL","controllers":[
           {"identity":{"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_COMP,"check_id":"BULL_HYPOTHESIS_SELECTED","check_version":"v1"},"result_to_selected":{"PASS":True,"FAIL":False}},
@@ -516,64 +525,64 @@ _wave("BEAR_BREAKDOWN", _WAVE_SIGNAL_COMP, _LOCAL, 140, branch="BEAR_HYPOTHESIS"
 # Range volume-profile hypothesis predicates; cross checks are loop cardinality.
 _wave("EXPECTED_RANGE_REGIME", _WAVE_SIGNAL_RANGE, _LOCAL, 150,
       applicability_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
-          "check_id":"RANGE_SIGNAL_WARMUP_APPLICABLE","check_version":"v1",
+          "check_id":"RANGE_ENGINE_APPLICABLE","check_version":"v1",
           "result_to_applicable":{"PASS":True,"FAIL":False}})
 _wave("RANGE_SIGNAL_WARMUP_AND_ATR", _WAVE_SIGNAL_RANGE, _LOCAL, 160, branch="RANGE_REGIME_MATCH",
       branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_RANGE,
           "check_id":"EXPECTED_RANGE_REGIME","check_version":"v1",
           "result_to_selected":{"PASS":True,"FAIL":False}},
       applicability_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
-          "check_id":"RANGE_SIGNAL_WARMUP_APPLICABLE","check_version":"v1",
+          "check_id":"RANGE_ENGINE_APPLICABLE","check_version":"v1",
           "result_to_applicable":{"PASS":True,"FAIL":False}})
 _wave("VALUE_AREA_AVAILABLE", _WAVE_SIGNAL_RANGE, _LOCAL, 170, branch="RANGE_WARMUP_PASSED",
       branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_RANGE,
           "check_id":"RANGE_SIGNAL_WARMUP_AND_ATR","check_version":"v1",
           "result_to_selected":{"PASS":True,"FAIL":False}},
       applicability_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
-          "check_id":"RANGE_SIGNAL_WARMUP_APPLICABLE","check_version":"v1",
+          "check_id":"RANGE_ENGINE_APPLICABLE","check_version":"v1",
           "result_to_applicable":{"PASS":True,"FAIL":False}})
 _wave("VALUE_AREA_UPPER_CROSS", _WAVE_SIGNAL_RANGE, _LOCAL, 180, cardinality="MANY", branch="VALUE_AREA_CROSS_SCAN", loop_id="VALUE_AREA_CROSS_SCAN", loop_index_order="ASCENDING",
       branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_RANGE,
           "check_id":"VALUE_AREA_AVAILABLE","check_version":"v1",
           "result_to_selected":{"PASS":True,"FAIL":False}},
       applicability_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
-          "check_id":"RANGE_SIGNAL_WARMUP_APPLICABLE","check_version":"v1",
+          "check_id":"RANGE_ENGINE_APPLICABLE","check_version":"v1",
           "result_to_applicable":{"PASS":True,"FAIL":False}})
 _wave("VALUE_AREA_LOWER_CROSS", _WAVE_SIGNAL_RANGE, _LOCAL, 180, cardinality="MANY", branch="VALUE_AREA_CROSS_SCAN", loop_id="VALUE_AREA_CROSS_SCAN", loop_index_order="ASCENDING",
       branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_RANGE,
           "check_id":"VALUE_AREA_AVAILABLE","check_version":"v1",
           "result_to_selected":{"PASS":True,"FAIL":False}},
       applicability_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
-          "check_id":"RANGE_SIGNAL_WARMUP_APPLICABLE","check_version":"v1",
+          "check_id":"RANGE_ENGINE_APPLICABLE","check_version":"v1",
           "result_to_applicable":{"PASS":True,"FAIL":False}})
 _wave("VALUE_AREA_CROSS_SCAN_COMPLETE", _WAVE_SIGNAL_RANGE, _LOCAL, 190,
       applicability_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
-          "check_id":"RANGE_SIGNAL_WARMUP_APPLICABLE","check_version":"v1",
+          "check_id":"RANGE_ENGINE_APPLICABLE","check_version":"v1",
           "result_to_applicable":{"PASS":True,"FAIL":False}})
 _wave("SHORT_VALUE_AREA_REENTRY", _WAVE_SIGNAL_RANGE, _LOCAL, 200, branch="SHORT_CROSS_SCAN_COMPLETE",
       branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_RANGE,
           "check_id":"VALUE_AREA_CROSS_SCAN_COMPLETE","check_version":"v1",
           "result_to_selected":{"PASS":True,"FAIL":False}},
       applicability_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
-          "check_id":"RANGE_SIGNAL_WARMUP_APPLICABLE","check_version":"v1",
+          "check_id":"RANGE_ENGINE_APPLICABLE","check_version":"v1",
           "result_to_applicable":{"PASS":True,"FAIL":False}})
 _wave("SHORT_POC_TARGET_VALID", _WAVE_SIGNAL_RANGE, _LOCAL, 210, branch="SHORT_REENTRY_PASSED",
       branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_RANGE,
           "check_id":"SHORT_VALUE_AREA_REENTRY","check_version":"v1",
           "result_to_selected":{"PASS":True,"FAIL":False}},
       applicability_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
-          "check_id":"RANGE_SIGNAL_WARMUP_APPLICABLE","check_version":"v1",
+          "check_id":"RANGE_ENGINE_APPLICABLE","check_version":"v1",
           "result_to_applicable":{"PASS":True,"FAIL":False}})
 _wave("LONG_REENTRY_PATH_SELECTED", _WAVE_SIGNAL_RANGE, _LOCAL, 215,
       applicability_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
-          "check_id":"RANGE_SIGNAL_WARMUP_APPLICABLE","check_version":"v1",
+          "check_id":"RANGE_ENGINE_APPLICABLE","check_version":"v1",
           "result_to_applicable":{"PASS":True,"FAIL":False}})
 _wave("LONG_VALUE_AREA_REENTRY", _WAVE_SIGNAL_RANGE, _LOCAL, 220, branch="LONG_REENTRY_PATH_SELECTED",
       branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_SIGNAL_RANGE,
           "check_id":"LONG_REENTRY_PATH_SELECTED","check_version":"v1",
           "result_to_selected":{"PASS":True,"FAIL":False}},
       applicability_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
-          "check_id":"RANGE_SIGNAL_WARMUP_APPLICABLE","check_version":"v1",
+          "check_id":"RANGE_ENGINE_APPLICABLE","check_version":"v1",
           "result_to_applicable":{"PASS":True,"FAIL":False}})
 
 # Candidate construction and adapter execution checks.
