@@ -631,37 +631,43 @@ def run_historical_replay(
                 filename = f"{run_id}.{canonical_sha256(split.split_id)[:12]}.journal-v2.jsonl"
                 journal_path = destination / "journal_v2" / filename
                 journal_path.parent.mkdir(parents=True, exist_ok=True)
-                with ReplayJournalWriterV2(
-                    path=journal_path, run_manifest=v2_manifest,
-                    started_at_event_time_s=split.start_open_time,
-                ) as journal_writer:
-                    for occurrence_event in occurrence_events:
-                        source_events = occurrence_event.get("source_events")
-                        if not isinstance(source_events, list) or not source_events:
-                            raise ValueError(f"{prefix}_JOURNAL_V2_SOURCE_TRACE_REQUIRED")
-                        candidate_id = occurrence_event.get("candidate_event_id")
-                        lifecycle = (
-                            lifecycle_by_candidate.get(candidate_id, [])
-                            if occurrence_event.get("event_type") == "CANDIDATE" else []
-                        )
-                        journal_writer.record_occurrence(
-                            event=occurrence_event, source_events=source_events,
-                            adapter_gate_manifest=journal_source_manifest,
-                            lifecycle_events=lifecycle,
-                            provenance={
-                                "hypothesis_sha256": frozen_hypothesis["hypothesis_sha256"],
-                                "dataset_manifest_sha256": manifest.manifest_sha256,
-                                "selection_manifest_sha256": selection_manifest["manifest_sha256"],
-                                "split_id": split.split_id,
-                                "evidence_class": "HISTORICAL_RESEARCH_SIMULATION",
-                            },
-                        )
-                    completed = journal_writer.complete(
-                        event_time_s=split.end_open_time_exclusive,
+                if journal_path.exists():
+                    verified = ReplayJournalWriterV2.read_back_validate(
+                        journal_path, run_manifest=v2_manifest,
                     )
-                verified = ReplayJournalWriterV2.read_back_validate(
-                    journal_path, run_manifest=v2_manifest,
-                )
+                    completed = verified
+                else:
+                    with ReplayJournalWriterV2(
+                        path=journal_path, run_manifest=v2_manifest,
+                        started_at_event_time_s=split.start_open_time,
+                    ) as journal_writer:
+                        for occurrence_event in occurrence_events:
+                            source_events = occurrence_event.get("source_events")
+                            if not isinstance(source_events, list) or not source_events:
+                                raise ValueError(f"{prefix}_JOURNAL_V2_SOURCE_TRACE_REQUIRED")
+                            candidate_id = occurrence_event.get("candidate_event_id")
+                            lifecycle = (
+                                lifecycle_by_candidate.get(candidate_id, [])
+                                if occurrence_event.get("event_type") == "CANDIDATE" else []
+                            )
+                            journal_writer.record_occurrence(
+                                event=occurrence_event, source_events=source_events,
+                                adapter_gate_manifest=journal_source_manifest,
+                                lifecycle_events=lifecycle,
+                                provenance={
+                                    "hypothesis_sha256": frozen_hypothesis["hypothesis_sha256"],
+                                    "dataset_manifest_sha256": manifest.manifest_sha256,
+                                    "selection_manifest_sha256": selection_manifest["manifest_sha256"],
+                                    "split_id": split.split_id,
+                                    "evidence_class": "HISTORICAL_RESEARCH_SIMULATION",
+                                },
+                            )
+                        completed = journal_writer.complete(
+                            event_time_s=split.end_open_time_exclusive,
+                        )
+                    verified = ReplayJournalWriterV2.read_back_validate(
+                        journal_path, run_manifest=v2_manifest,
+                    )
                 if verified["integrity_root_sha256"] != completed["integrity_root_sha256"]:
                     raise ValueError("REPLAY_JOURNAL_V2_READBACK_ROOT_MISMATCH")
                 journal_v2_by_split[split.split_id] = {
