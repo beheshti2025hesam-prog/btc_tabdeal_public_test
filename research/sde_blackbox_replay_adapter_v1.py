@@ -121,12 +121,22 @@ def _trace_signal_family_applicability(control_trace, *, source_function: str,
         controller_spec = entry.get("applicability_controller")
         if entry["source_function"] != source_function or not isinstance(controller_spec, Mapping):
             continue
-        declared_controller = {
-            key: controller_spec[key]
-            for key in ("provenance_namespace", "source_function", "check_id", "check_version")
-            if key in controller_spec
-        }
-        if declared_controller != controller:
+        if "provenance_namespace" in controller_spec:
+            declared_controllers = [{
+                key: controller_spec[key]
+                for key in ("provenance_namespace", "source_function", "check_id", "check_version")
+            }]
+        elif (controller_spec.get("version") == "v2"
+              and controller_spec.get("mode") == "ANY"
+              and isinstance(controller_spec.get("controllers"), list)):
+            declared_controllers = [
+                dict(item.get("identity", {}))
+                for item in controller_spec["controllers"]
+                if isinstance(item, Mapping)
+            ]
+        else:
+            continue
+        if not any(declared_controller == controller for declared_controller in declared_controllers):
             continue
         sde.trace_applicability_decision(
             control_trace, check_id=entry["check_id"],
