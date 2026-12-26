@@ -319,15 +319,28 @@ def run_historical_replay(
     *, frozen_hypothesis: Mapping[str, Any], rows: Sequence[Mapping[str, Any]],
     manifest: DatasetManifest, splits: Sequence[ChronologicalSplit],
     adapters: Mapping[str, Callable[[Sequence[Mapping[str, Any]], Mapping[str, Any], ChronologicalSplit], Iterable[Mapping[str, Any]]]],
-    output_dir: str | Path,
+    output_dir: str | Path, write_journal_v2: bool = False,
 ) -> dict[str, Any]:
-    """Run one allowlisted adapter per chronological split and persist immutable evidence."""
+    """Run one allowlisted adapter per split and persist immutable research evidence."""
     validate_splits(splits)
+    if type(write_journal_v2) is not bool:
+        raise ValueError("REPLAY_JOURNAL_V2_FLAG_INVALID")
     if frozen_hypothesis.get("schema") != HYPOTHESIS_SCHEMA:
         raise ValueError("HYPOTHESIS_NOT_FROZEN")
     adapter_id = frozen_hypothesis.get("adapter_id")
     if adapter_id not in ALLOWED_ADAPTERS or adapter_id not in adapters:
         raise ValueError("REPLAY_ADAPTER_NOT_AVAILABLE")
+    if write_journal_v2 and adapter_id not in {"sde_wave02_v2", "blackbox_range_v2"}:
+        raise ValueError("REPLAY_JOURNAL_V2_ADAPTER_NOT_SUPPORTED")
+    journal_source_manifest = None
+    if write_journal_v2:
+        from research.sde_replay_gate_manifests_v1 import (
+            RANGE_V2_GATE_MANIFEST, WAVE02_V2_GATE_MANIFEST,
+        )
+        journal_source_manifest = (
+            WAVE02_V2_GATE_MANIFEST if adapter_id == "sde_wave02_v2"
+            else RANGE_V2_GATE_MANIFEST
+        )
     if adapter_id == "sde_wave02_v2" and (
         manifest.timeframe != "4h" or manifest.timeframe_seconds != 14_400
     ):
@@ -424,10 +437,67 @@ def run_historical_replay(
             raise ValueError("REPLAY_EXISTING_LEDGER_COUNT_INVALID")
         if verify_event_chain(existing_events)[1] != existing_report.get("events_sha256"):
             raise ValueError("REPLAY_EXISTING_LEDGER_HASH_INVALID")
+        if write_journal_v2:
+            from research.historical_replay_journal_writer_v1 import (
+                ReplayJournalWriterV2, build_journal_v2_run_manifest,
+            )
+            verified_journals = {}
+            for split in splits:
+                selected_rows = [
+                    row for row in rows
+                    if split.start_open_time <= int(row.get("open_time", row.get("timestamp")))
+                    < split.end_open_time_exclusive
+                ]
+                if adapter_id == "sde_wave02_v2":
+                    decision_ids = [
+                        str(int(row.get("open_time", row.get("timestamp"))))
+                        for row in selected_rows
+                        if int(row.get("open_time", row.get("timestamp"))) + manifest.timeframe_seconds
+                        < split.end_open_time_exclusive
+                    ]
+                else:
+                    stride = evaluation_selection_policy["stride_bars"]
+                    decision_ids = [
+                        str(int(row.get("open_time", row.get("timestamp"))))
+                        for offset, row in enumerate(selected_rows)
+                        if offset % stride == 0
+                        and int(row.get("open_time", row.get("timestamp"))) + manifest.timeframe_seconds
+                        < split.end_open_time_exclusive
+                    ]
+                if not decision_ids:
+                    continue
+                selection = build_evaluation_selection_manifest_v1(
+                    dataset_manifest_sha256=manifest.manifest_sha256,
+                    split_id=split.split_id,
+                    split_start_open_time_inclusive=split.start_open_time,
+                    split_end_open_time_exclusive=split.end_open_time_exclusive,
+                    timeframe=manifest.timeframe, timeframe_seconds=manifest.timeframe_seconds,
+                    selection_policy=evaluation_selection_policy,
+                    selected_decision_candle_ids=decision_ids,
+                )
+                v2_manifest = build_journal_v2_run_manifest(
+                    run_id=run_id, adapter_gate_manifest=journal_source_manifest,
+                    selection_manifest_sha256=selection["manifest_sha256"],
+                    selected_decision_candle_ids=decision_ids,
+                )
+                filename = f"{run_id}.{canonical_sha256(split.split_id)[:12]}.journal-v2.jsonl"
+                journal_path = destination / "journal_v2" / filename
+                verified = ReplayJournalWriterV2.read_back_validate(
+                    journal_path, run_manifest=v2_manifest,
+                )
+                verified_journals[split.split_id] = {
+                    "path": journal_path.relative_to(destination).as_posix(),
+                    "integrity_root_sha256": verified["integrity_root_sha256"],
+                    "occurrence_count": verified["occurrence_count"],
+                    "gate_record_count": verified["gate_record_count"],
+                }
+            if existing_report.get("journal_v2_by_split") != verified_journals:
+                raise ValueError("REPLAY_EXISTING_JOURNAL_V2_REPORT_BINDING_MISMATCH")
         return {**existing_report, "idempotent_replay": True}
     raw_events = []
     selection_manifest_sha256_by_split: dict[str, str] = {}
     selection_row_count_by_split: dict[str, int] = {}
+    journal_v2_by_split: dict[str, dict[str, Any]] = {}
     for split in splits:
         selected = [row for row in rows
                     if split.start_open_time <= int(row.get("open_time", row.get("timestamp")))
@@ -528,6 +598,79 @@ def run_historical_replay(
                 raise ValueError(f"{prefix}_OCCURRENCE_KEY_COLLISION")
             selection_manifest_sha256_by_split[split.split_id] = next(iter(manifest_hashes))
             selection_row_count_by_split[split.split_id] = len(by_ordinal)
+            if write_journal_v2:
+                from research.historical_replay_journal_writer_v1 import (
+                    ReplayJournalWriterV2, build_journal_v2_run_manifest,
+                )
+                occurrence_types = {"NO_TRADE", "REJECTED", "DATA_EXCLUDED", "CANDIDATE"}
+                occurrence_events = [row for row in produced if row.get("event_type") in occurrence_types]
+                if (len(occurrence_events) != len(expected_decision_ids)
+                        or [row.get("decision_candle_id") for row in occurrence_events] != expected_decision_ids):
+                    raise ValueError(f"{prefix}_JOURNAL_V2_OCCURRENCE_EVENT_COVERAGE_MISMATCH")
+                selection_manifest = build_evaluation_selection_manifest_v1(
+                    dataset_manifest_sha256=manifest.manifest_sha256,
+                    split_id=split.split_id,
+                    split_start_open_time_inclusive=split.start_open_time,
+                    split_end_open_time_exclusive=split.end_open_time_exclusive,
+                    timeframe=manifest.timeframe,
+                    timeframe_seconds=manifest.timeframe_seconds,
+                    selection_policy=evaluation_selection_policy,
+                    selected_decision_candle_ids=expected_decision_ids,
+                )
+                v2_manifest = build_journal_v2_run_manifest(
+                    run_id=run_id, adapter_gate_manifest=journal_source_manifest,
+                    selection_manifest_sha256=selection_manifest["manifest_sha256"],
+                    selected_decision_candle_ids=expected_decision_ids,
+                )
+                lifecycle_by_candidate: dict[str, list[dict[str, Any]]] = {}
+                for row in produced:
+                    if row.get("event_type") in {"ENTRY", "RESOLVED", "CENSORED"}:
+                        candidate_id = row.get("candidate_event_id")
+                        if isinstance(candidate_id, str) and candidate_id:
+                            lifecycle_by_candidate.setdefault(candidate_id, []).append(row)
+                filename = f"{run_id}.{canonical_sha256(split.split_id)[:12]}.journal-v2.jsonl"
+                journal_path = destination / "journal_v2" / filename
+                journal_path.parent.mkdir(parents=True, exist_ok=True)
+                with ReplayJournalWriterV2(
+                    path=journal_path, run_manifest=v2_manifest,
+                    started_at_event_time_s=split.start_open_time,
+                ) as journal_writer:
+                    for occurrence_event in occurrence_events:
+                        source_events = occurrence_event.get("source_events")
+                        if not isinstance(source_events, list) or not source_events:
+                            raise ValueError(f"{prefix}_JOURNAL_V2_SOURCE_TRACE_REQUIRED")
+                        candidate_id = occurrence_event.get("candidate_event_id")
+                        lifecycle = (
+                            lifecycle_by_candidate.get(candidate_id, [])
+                            if occurrence_event.get("event_type") == "CANDIDATE" else []
+                        )
+                        journal_writer.record_occurrence(
+                            event=occurrence_event, source_events=source_events,
+                            adapter_gate_manifest=journal_source_manifest,
+                            lifecycle_events=lifecycle,
+                            provenance={
+                                "hypothesis_sha256": frozen_hypothesis["hypothesis_sha256"],
+                                "dataset_manifest_sha256": manifest.manifest_sha256,
+                                "selection_manifest_sha256": selection_manifest["manifest_sha256"],
+                                "split_id": split.split_id,
+                                "evidence_class": "HISTORICAL_RESEARCH_SIMULATION",
+                            },
+                        )
+                    completed = journal_writer.complete(
+                        event_time_s=split.end_open_time_exclusive,
+                    )
+                verified = ReplayJournalWriterV2.read_back_validate(
+                    journal_path, run_manifest=v2_manifest,
+                )
+                if verified["integrity_root_sha256"] != completed["integrity_root_sha256"]:
+                    raise ValueError("REPLAY_JOURNAL_V2_READBACK_ROOT_MISMATCH")
+                journal_v2_by_split[split.split_id] = {
+                    "path": journal_path.relative_to(destination).as_posix(),
+                    "integrity_root_sha256": verified["integrity_root_sha256"],
+                    "occurrence_count": verified["occurrence_count"],
+                    "gate_record_count": verified["gate_record_count"],
+                    "candidate_count": verified["candidate_count"],
+                }
         last = split.start_open_time
         for event in produced:
             event = dict(event)
@@ -556,6 +699,7 @@ def run_historical_replay(
         "event_count": len(chained), "event_counts": dict(sorted(counts.items())),
         "evaluation_selection_manifest_sha256_by_split": dict(sorted(selection_manifest_sha256_by_split.items())),
         "evaluation_selection_row_count_by_split": dict(sorted(selection_row_count_by_split.items())),
+        "journal_v2_by_split": dict(sorted(journal_v2_by_split.items())),
         "events_sha256": verify_event_chain(chained)[1],
         "costs_verified": False, "evidence_class": "HISTORICAL_RESEARCH_SIMULATION",
         "performance_eligible": False, **AUTHORITY,
