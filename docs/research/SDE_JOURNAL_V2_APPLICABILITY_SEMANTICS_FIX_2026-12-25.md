@@ -42,4 +42,6 @@ Every downstream Range or Compression signal gate is controlled by its engine-re
 
 The Compression breakout gates retain both valid non-applicability paths using versioned `ANY` applicability: the adapter may not dispatch the Compression engine, or the Compression engine may execute and reject its compression-range prerequisite. The Reconciler accepts exactly one matching, source-bound witness for this `ANY` expression and still rejects ambiguous or fabricated evidence.
 
+The Wave02 gate manifest advances from `SDE-WAVE02-GATE-MANIFEST-v19` to `SDE-WAVE02-GATE-MANIFEST-v20` for the additional engine-readiness controllers and changed applicability bindings; its digest therefore changes.
+
 This is evidence-contract-only. Signal formulas, regime labels, candidate geometry, costs, risk policy, strategy authority and execution permissions are unchanged.
