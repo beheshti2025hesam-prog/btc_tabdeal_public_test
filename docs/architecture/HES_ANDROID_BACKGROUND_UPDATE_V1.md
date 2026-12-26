@@ -134,7 +134,9 @@ Implemented on the isolated follow-up branch:
 - Exact manifest/APK asset-name, release-state, tag, repository path, and HTTPS URL checks.
 - Manual redirect resolution with a four-request cap and exact `release-assets.githubusercontent.com` allowlist; unapproved hosts and HTTP downgrade fail closed.
 - Bounded API/manifest responses and APK redirect preflight before DownloadManager.
-- Kotlin unit tests for stable-release selection, wrong asset/repository paths, and redirect host policy.
+- Kotlin unit tests for stable-release selection, wrong asset/repository paths, duplicate/missing assets, and redirect host policy.
+- Added `apps/hes-client/scripts/create_android_update_manifest.py`: it signs the exact Rust-compatible manifest payload with a 32-byte Ed25519 seed supplied only through a protected environment variable, and refuses to sign unless the derived public key matches the app-pinned public key.
+- Added Python tests for manifest signature verification, APK SHA-256, invalid versions/versionCodes, empty artifacts, and key mismatch.
 - App configuration now pins the non-secret transport origin `github.com`; the Ed25519 public key and APK signer fingerprint remain empty, intentionally keeping production update checks disabled.
 
 Still not complete:
