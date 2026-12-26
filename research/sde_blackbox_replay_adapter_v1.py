@@ -360,6 +360,14 @@ def build_sde_wave02_adapter(
                     decision_candle_id=occurrence["decision_candle_id"],
                     evaluation_ordinal=occurrence["evaluation_ordinal"],
                 )}
+            # Compression gates occupy the earlier manifest flow segment (90-140).
+            # Record their non-applicability before any later Range source events.
+            if not bull_bear_signal_applicable:
+                _trace_signal_family_applicability(
+                    control_flow_trace, source_function="compression_signal",
+                    controller_check_id="SIGNAL_WARMUP_APPLICABLE",
+                    controller_result="FAIL", evaluated_at=signal_time, decision_index=t,
+                )
             if regime == "INSUFFICIENT_DATA":
                 signal, reason = None, "REGIME_WARMUP_INSUFFICIENT_55_BARS"
             elif hid == "RANGE-VOLUME-PROFILE-01":
@@ -408,12 +416,6 @@ def build_sde_wave02_adapter(
                 _trace_signal_family_applicability(
                     control_flow_trace, source_function="range_signal",
                     controller_check_id="RANGE_SIGNAL_WARMUP_APPLICABLE",
-                    controller_result="FAIL", evaluated_at=signal_time, decision_index=t,
-                )
-            if not bull_bear_signal_applicable:
-                _trace_signal_family_applicability(
-                    control_flow_trace, source_function="compression_signal",
-                    controller_check_id="SIGNAL_WARMUP_APPLICABLE",
                     controller_result="FAIL", evaluated_at=signal_time, decision_index=t,
                 )
             if signal is None:
