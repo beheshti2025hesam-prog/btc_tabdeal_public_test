@@ -150,12 +150,21 @@ jobs:
           PUBLIC_KEY="$(python3 - <<'PY'
           import json
           from pathlib import Path
+          CONFIG_VALUES="$(python3 - <<'PY'
+          import json
+          from pathlib import Path
           config = json.loads(Path("apps/hes-client/src-tauri/tauri.conf.json").read_text(encoding="utf-8"))
-          print(config["plugins"]["hes-updater"]["manifestPublicKeyHex"])
+          updater = config["plugins"]["hes-updater"]
+          print(updater["manifestPublicKeyHex"])
+          print(updater["trustedSignerSha256"].replace(":", "").replace(" ", "").upper())
+          print(updater["releaseHost"])
           PY
           )"
-          if [[ -z "$PUBLIC_KEY" ]]; then
-            echo "::error::App-pinned Ed25519 public key is empty; refusing to publish."
+          PUBLIC_KEY="$(printf '%s\\n' "$CONFIG_VALUES" | sed -n '1p')"
+          CONFIG_SIGNER="$(printf '%s\\n' "$CONFIG_VALUES" | sed -n '2p')"
+          CONFIG_HOST="$(printf '%s\\n' "$CONFIG_VALUES" | sed -n '3p')"
+          if [[ -z "$PUBLIC_KEY" || "$CONFIG_SIGNER" != "$EXPECTED_SIGNER_SHA256" || "$CONFIG_HOST" != "github.com" ]]; then
+            echo "::error::Pinned update public key, signer fingerprint, or GitHub origin is missing/mismatched; refusing to publish."
             exit 1
           fi
           VERSION="${{ steps.version.outputs.version }}"
