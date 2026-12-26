@@ -32,6 +32,27 @@ def _object(value: Any, code: str) -> dict[str, Any]:
     return dict(value)
 
 
+def _fsync_directory(path: Path) -> None:
+    flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+    fd = os.open(path, flags)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def _write_jsonl_record(fd: int, row: Mapping[str, Any], error_code: str) -> None:
+    data = (json.dumps(row, sort_keys=True, separators=(",", ":"),
+                       ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
+    view = memoryview(data)
+    while view:
+        written = os.write(fd, view)
+        if written <= 0:
+            raise OSError(error_code)
+        view = view[written:]
+    os.fsync(fd)
+
+
 class ReplayJournalWriterV1:
     """Write one immutable JSONL run; existing paths are never overwritten.
 
@@ -70,6 +91,7 @@ class ReplayJournalWriterV1:
             flags |= os.O_NOFOLLOW
         self._fd = os.open(self.path, flags, 0o600)
         try:
+            _fsync_directory(self.path.parent)
             payload = {"run_id": run_id, "gate_manifest": self.gate_manifest}
             if split_exit_close_policy is not None:
                 payload["split_exit_close_policy"] = dict(split_exit_close_policy)
@@ -121,15 +143,7 @@ class ReplayJournalWriterV1:
         return body
 
     def _write_line(self, row: Mapping[str, Any]) -> None:
-        data = (json.dumps(row, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
-                           allow_nan=False) + "\n").encode("utf-8")
-        view = memoryview(data)
-        while view:
-            written = os.write(self._fd, view)
-            if written <= 0:
-                raise OSError("JOURNAL_WRITER_SHORT_WRITE")
-            view = view[written:]
-        os.fsync(self._fd)
+        _write_jsonl_record(self._fd, row, "JOURNAL_WRITER_SHORT_WRITE")
 
     def _append_record(self, record_type: str, **kwargs: Any) -> dict[str, Any]:
         if self._completed or self._fd < 0:
@@ -368,6 +382,7 @@ class ReplayJournalWriterV2(ReplayJournalWriterV1):
             flags |= os.O_NOFOLLOW
         self._fd = os.open(self.path, flags, 0o600)
         try:
+            _fsync_directory(self.path.parent)
             self._append_v2_record(
                 "RUN_STARTED", event_time_s=started_at_event_time_s,
                 payload={"run_manifest_sha256": journal_v2_canonical_sha256(manifest)},
@@ -416,15 +431,7 @@ class ReplayJournalWriterV2(ReplayJournalWriterV1):
             },
         }
         row["integrity"]["record_sha256"] = journal_v2_canonical_sha256(row)
-        data = (json.dumps(row, sort_keys=True, separators=(",", ":"),
-                           ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
-        view = memoryview(data)
-        while view:
-            written = os.write(self._fd, view)
-            if written <= 0:
-                raise OSError("JOURNAL_V2_WRITER_SHORT_WRITE")
-            view = view[written:]
-        os.fsync(self._fd)
+        _write_jsonl_record(self._fd, row, "JOURNAL_V2_WRITER_SHORT_WRITE")
         self.records.append(row)
         self._last_recorded_at = recorded_at
         return row
@@ -673,15 +680,7 @@ class ReplayJournalWriterV2(ReplayJournalWriterV1):
         return row
 
     def _write_v2_line(self, row: Mapping[str, Any]) -> None:
-        data = (json.dumps(row, sort_keys=True, separators=(",", ":"),
-                           ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
-        view = memoryview(data)
-        while view:
-            written = os.write(self._fd, view)
-            if written <= 0:
-                raise OSError("JOURNAL_V2_WRITER_SHORT_WRITE")
-            view = view[written:]
-        os.fsync(self._fd)
+        _write_jsonl_record(self._fd, row, "JOURNAL_V2_WRITER_SHORT_WRITE")
 
     @staticmethod
     def read_back_validate(path: str | os.PathLike[str], *,
