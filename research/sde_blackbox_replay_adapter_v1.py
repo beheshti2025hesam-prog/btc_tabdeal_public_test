@@ -25,6 +25,7 @@ from research.historical_replay_journal_validator_v1 import (
 TF_SECONDS = 14_400
 SEALED_2025_START = 1_735_689_600
 ADAPTER_VERSION = "sde_wave02_v2"
+_WAVE_CANDIDATE = "candidate_for"
 
 
 def _adapter_controller_identity(check_id: str) -> dict[str, str]:
