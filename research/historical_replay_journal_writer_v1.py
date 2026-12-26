@@ -417,7 +417,7 @@ class ReplayJournalWriterV2(ReplayJournalWriterV1):
         }
         row["integrity"]["record_sha256"] = journal_v2_canonical_sha256(row)
         data = (json.dumps(row, sort_keys=True, separators=(",", ":"),
-                           ensure_ascii=False, allow_nan=False) + "\\n").encode("utf-8")
+                           ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
         view = memoryview(data)
         while view:
             written = os.write(self._fd, view)
@@ -674,7 +674,7 @@ class ReplayJournalWriterV2(ReplayJournalWriterV1):
 
     def _write_v2_line(self, row: Mapping[str, Any]) -> None:
         data = (json.dumps(row, sort_keys=True, separators=(",", ":"),
-                           ensure_ascii=False, allow_nan=False) + "\\n").encode("utf-8")
+                           ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
         view = memoryview(data)
         while view:
             written = os.write(self._fd, view)
@@ -688,7 +688,7 @@ class ReplayJournalWriterV2(ReplayJournalWriterV1):
                            run_manifest: Mapping[str, Any]) -> dict[str, Any]:
         source = Path(path)
         raw = source.read_bytes()
-        if not raw.endswith(b"\\n"):
+        if not raw.endswith(b"\n"):
             raise JournalWriterError("JOURNAL_V2_WRITER_TRAILING_PARTIAL_RECORD")
         try:
             records = [json.loads(line) for line in raw.splitlines()]
