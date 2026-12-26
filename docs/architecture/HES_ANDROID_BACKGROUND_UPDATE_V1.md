@@ -142,8 +142,9 @@ Implemented on the isolated follow-up branch:
 Still not complete:
 - Run Android Gradle unit tests and full CI on a CI-enabled PR target.
 - Confirm the exact GitHub asset redirect chain with a published HES test release before enabling the channel; the allowlist intentionally supports only the reviewed CDN hostname.
-- Add protected-secret manifest signing and GitHub Release publishing automation. The existing Android release workflow's keystore secrets are known, but no Ed25519 manifest-signing secret has been provisioned.
+- Added a manual-only publisher scaffold at `.github/workflows/hes-android-github-release.yml`. It builds/signs ARM64 Release, checks the existing APK signer fingerprint, enforces a caller-supplied minimum installed versionCode, requires the app-pinned Ed25519 public key and protected `HES_UPDATE_MANIFEST_SIGNING_KEY_HEX` secret, then creates the stable GitHub Release. It is restricted to manual dispatch from `main` and the `hes-android-release` environment; it has not been run.
+- Owner must configure/protect the `hes-android-release` environment and provision the Ed25519 private seed as an environment secret. No secret was created or exposed by this work.
 - Capture the installed app's signer fingerprint/versionCode on the physical device, then test upgrade, cancel, interrupted download, integrity failures, and data preservation.
 - Do not publish a release or populate production trust anchors until these gates pass.
 
-This implementation slice does not publish an APK, alter the installed app, or make the updater production-ready.
+This implementation slice does not publish an APK, alter the installed app, or make the updater production-ready. The publisher workflow cannot be run until this PR is integrated into the default branch and the owner-controlled public/private Ed25519 trust anchors and versionCode are prepared.
