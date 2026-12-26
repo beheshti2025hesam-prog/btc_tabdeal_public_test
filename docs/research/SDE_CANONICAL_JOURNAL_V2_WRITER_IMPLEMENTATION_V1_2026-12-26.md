@@ -37,7 +37,7 @@ The finalization records identify the source disposition as `ADAPTER_REPLAY_SIMU
 
 ## Current limitations
 
-This implementation persists occurrence/gate evidence and candidate observation, not a complete economic entry/exit outcome lifecycle. It does not certify source predicate semantics, structural opportunity equivalence, target-market costs, outcome validity, statistical eligibility, or strategy performance. Those remain separate acceptance gates. Censored occurrences require an explicit source reason and canonical censor class; the writer does not infer either.
+This implementation persists occurrence/gate evidence and source candidate lifecycle facts (simulated entry and resolved/censored terminal event). It does not independently certify entry/exit price semantics, structural opportunity equivalence, target-market costs, outcome validity, statistical eligibility, or strategy performance. Those remain separate acceptance gates. Censored events require an explicit source reason and canonical censor class; the writer does not infer either.
 
 ## Verification required
 
