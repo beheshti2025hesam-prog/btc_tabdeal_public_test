@@ -13,10 +13,18 @@ Journal v2 now appends all rows for one reconciled occurrence and performs one f
 
 A regression test asserts one fsync per occurrence and a second fsync for the completion seal. This change addresses the measured I/O bottleneck without weakening the fail-closed incomplete-run contract.
 
+## Execution attempt 2: stopped before completion
+
+The occurrence-fsync improvement removed the per-row filesystem commit bottleneck and generated the full SDE journal prefix through 2023-12-31 (approximately 633 MB / 411k records). Before accepting the run, a source audit of the independent validator found repeated full-journal scans inside the per-occurrence loop (including observed/finalized/gate/candidate/lifecycle lookups), making validation quadratic in occurrence count. The process was stopped before the completion seal and before Range output; this journal is also incomplete diagnostic evidence, not a result.
+
+## Second corrective change
+
+The validator now builds occurrence-indexed positions and row groups in one pass, then checks each occurrence using those indexes. This removes repeated whole-journal scans while preserving all chronology, gate, candidate, lifecycle, hash-chain and manifest checks. A 1,200-occurrence regression fixture now validates in approximately 1.6 seconds locally (33 focused writer/validator tests pass).
+
 ## Next action
 
-1. Complete the full tests/research suite.
-2. Commit and push the durability optimization to PR #772; require exact-head CI green.
+1. Complete the full tests/research suite with the linear-time validator.
+2. Commit and push both performance corrections to PR #772; require exact-head CI green.
 3. Re-run the bounded 2021–2023 research on the updated PR head.
 4. Only after successful completion, independently validate SDE and Range Journal v2 read-back, report-to-journal roots, occurrence/gate coverage, and candidate lifecycle coverage.
 5. Keep economic/cost and out-of-sample validation separate. No profitability or strategy-readiness claim is permitted at this stage.

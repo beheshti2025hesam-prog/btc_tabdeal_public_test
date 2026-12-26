@@ -207,8 +207,12 @@ def validate_journal_v2(records: Sequence[Mapping[str, Any]], *,
     finalized: dict[str, Mapping[str, Any]] = {}
     gate_rows: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
     candidates: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
-    candidate_lifecycle: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
-    for row in records[1:-1]:
+    candidate_lifecycle: dict[str, list[tuple[int, Mapping[str, Any]]]] = defaultdict(list)
+    observed_indices: dict[str, int] = {}
+    finalized_indices: dict[str, int] = {}
+    gate_record_indices: dict[str, list[int]] = defaultdict(list)
+    candidate_occurrence_rows: dict[str, list[tuple[int, Mapping[str, Any]]]] = defaultdict(list)
+    for record_index, row in enumerate(records[1:-1], start=1):
         typ, payload = row["record_type"], row["payload"]
         if typ == "OCCURRENCE_OBSERVED":
             key = payload.get("occurrence_key")
@@ -227,6 +231,7 @@ def validate_journal_v2(records: Sequence[Mapping[str, Any]], *,
                   and row["event_time_ms"] == payload["source_event_time_s"] * 1000,
                   "JOURNAL_V2_SOURCE_TIMESTAMP_CONVERSION_INVALID")
             observed[key] = row
+            observed_indices[key] = record_index
         elif typ == "GATE_EVALUATED":
             key = payload.get("occurrence_key")
             _fail(key in expected, "JOURNAL_V2_GATE_WITHOUT_OCCURRENCE")
@@ -254,6 +259,7 @@ def validate_journal_v2(records: Sequence[Mapping[str, Any]], *,
                 _fail(bool(payload.get("not_applicable_reason")),
                       "JOURNAL_V2_NOT_APPLICABLE_REASON_REQUIRED")
             gate_rows[key].append(payload)
+            gate_record_indices[key].append(record_index)
         elif typ == "OCCURRENCE_FINALIZED":
             key = payload.get("occurrence_key")
             _fail(key in expected, "JOURNAL_V2_FINALIZATION_WITHOUT_OCCURRENCE")
@@ -282,12 +288,14 @@ def validate_journal_v2(records: Sequence[Mapping[str, Any]], *,
                 _fail(payload.get("source_censor_reason") == payload.get("source_reason_code"),
                       "JOURNAL_V2_CENSOR_REASON_NOT_LOSSLESS")
             finalized[key] = row
+            finalized_indices[key] = record_index
         elif typ == "CANDIDATE_OBSERVED":
             key = payload.get("occurrence_key")
             _fail(key in expected, "JOURNAL_V2_CANDIDATE_WITHOUT_OCCURRENCE")
             cid = row.get("candidate_event_id")
             _fail(isinstance(cid, str) and cid, "JOURNAL_V2_CANDIDATE_ID_REQUIRED")
             candidates[cid].append(row)
+            candidate_occurrence_rows[key].append((record_index, row))
         elif typ in {"ENTRY_SIMULATED", "EXIT_RESOLVED", "CENSORED"}:
             key = payload.get("occurrence_key")
             _fail(key in expected, "JOURNAL_V2_LIFECYCLE_WITHOUT_OCCURRENCE")
@@ -317,7 +325,7 @@ def validate_journal_v2(records: Sequence[Mapping[str, Any]], *,
                       and payload["source_censor_reason"]
                       and payload["source_censor_reason"] == facts.get("reason_code"),
                       "JOURNAL_V2_LIFECYCLE_CENSOR_REASON_INVALID")
-            candidate_lifecycle[key].append(row)
+            candidate_lifecycle[key].append((record_index, row))
         else:
             _fail(False, "JOURNAL_V2_RECORD_TYPE_UNSUPPORTED")
 
@@ -333,18 +341,14 @@ def validate_journal_v2(records: Sequence[Mapping[str, Any]], *,
             _fail(_is_int(ordinal) and 0 <= ordinal < len(gates),
                   "JOURNAL_V2_GATE_ORDINAL_MISMATCH")
             by_ordinal[ordinal].append(payload)
-        observed_index = next(i for i, row in enumerate(records) if row is observed[key])
-        finalized_index = next(i for i, row in enumerate(records) if row is finalized[key])
-        gate_indices = [i for i, row in enumerate(records)
-                        if row["record_type"] == "GATE_EVALUATED"
-                        and row["payload"].get("occurrence_key") == key]
+        observed_index = observed_indices[key]
+        finalized_index = finalized_indices[key]
+        gate_indices = gate_record_indices.get(key, [])
         _fail(bool(gate_indices) and observed_index < min(gate_indices)
               and max(gate_indices) < finalized_index,
               "JOURNAL_V2_OCCURRENCE_GATE_CHRONOLOGY_INVALID")
         expected_ordinals = [spec["ordinal"] for spec in gates]
-        actual_ordinals = [row["payload"]["ordinal"] for row in records
-                           if row["record_type"] == "GATE_EVALUATED"
-                           and row["payload"].get("occurrence_key") == key]
+        actual_ordinals = [payload["ordinal"] for payload in rows]
         _fail(actual_ordinals == sorted(actual_ordinals),
               "JOURNAL_V2_GATE_ORDER_OR_ID_MISMATCH")
         for spec in gates:
@@ -390,14 +394,12 @@ def validate_journal_v2(records: Sequence[Mapping[str, Any]], *,
                     _fail(spec["conditional"], "JOURNAL_V2_UNCONDITIONAL_GATE_NOT_APPLICABLE")
         final = finalized[key]["payload"]
         candidate_id = final.get("candidate_event_id")
-        candidate_records = [r for r in records if r["record_type"] == "CANDIDATE_OBSERVED"
-                             and r["payload"].get("occurrence_key") == key]
+        candidate_records = candidate_occurrence_rows.get(key, [])
         if final["disposition"] == "CANDIDATE_EMITTED":
             _fail(len(candidate_records) == 1
-                  and candidate_records[0].get("candidate_event_id") == candidate_id,
+                  and candidate_records[0][1].get("candidate_event_id") == candidate_id,
                   "JOURNAL_V2_CANDIDATE_OCCURRENCE_LINK_MISMATCH")
-            candidate_index = next(i for i, row in enumerate(records)
-                                   if row is candidate_records[0])
+            candidate_index = candidate_records[0][0]
             _fail(observed_index < candidate_index < finalized_index,
                   "JOURNAL_V2_CANDIDATE_CHRONOLOGY_INVALID")
         else:
@@ -413,21 +415,19 @@ def validate_journal_v2(records: Sequence[Mapping[str, Any]], *,
         if lifecycle_rows:
             _fail(final["disposition"] == "CANDIDATE_EMITTED",
                   "JOURNAL_V2_LIFECYCLE_FOR_NONCANDIDATE_OCCURRENCE")
-            _fail(all(row.get("candidate_event_id") == candidate_id for row in lifecycle_rows),
+            lifecycle_records = [row for _, row in lifecycle_rows]
+            _fail(all(row.get("candidate_event_id") == candidate_id for row in lifecycle_records),
                   "JOURNAL_V2_LIFECYCLE_CANDIDATE_LINK_MISMATCH")
-            lifecycle_types = [row["record_type"] for row in lifecycle_rows]
+            lifecycle_types = [row["record_type"] for row in lifecycle_records]
             _fail(lifecycle_types.count("ENTRY_SIMULATED") == 1
                   and sum(kind in {"EXIT_RESOLVED", "CENSORED"}
                           for kind in lifecycle_types) == 1,
                   "JOURNAL_V2_LIFECYCLE_CARDINALITY_INVALID")
-            lifecycle_indices = [
-                i for i, row in enumerate(records)
-                if row in lifecycle_rows
-            ]
+            lifecycle_indices = [i for i, _ in lifecycle_rows]
             _fail(len(lifecycle_indices) == 2
                   and finalized_index < lifecycle_indices[0] < lifecycle_indices[1],
                   "JOURNAL_V2_LIFECYCLE_CHRONOLOGY_INVALID")
-            entry_row, terminal_row = (records[i] for i in lifecycle_indices)
+            entry_row, terminal_row = lifecycle_records
             _fail(entry_row["record_type"] == "ENTRY_SIMULATED"
                   and terminal_row["record_type"] in {"EXIT_RESOLVED", "CENSORED"},
                   "JOURNAL_V2_LIFECYCLE_ORDER_INVALID")
