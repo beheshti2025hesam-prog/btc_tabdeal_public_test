@@ -360,6 +360,20 @@ def build_sde_wave02_adapter(
                     decision_candle_id=occurrence["decision_candle_id"],
                     evaluation_ordinal=occurrence["evaluation_ordinal"],
                 )}
+            # Adapter-level family gates occupy flow order 80. Emit their
+            # non-applicability before the downstream family manifests (90+).
+            if hid == "RANGE-VOLUME-PROFILE-01" and not range_signal_applicable:
+                _trace_adapter_applicability(
+                    control_flow_trace, check_id="RANGE_SIGNAL_WARMUP",
+                    controller_identity=_adapter_controller_identity("RANGE_SIGNAL_WARMUP_APPLICABLE"),
+                    controller_result="FAIL", evaluated_at=signal_time, decision_index=t,
+                )
+            elif is_bull_bear_hypothesis and not bull_bear_signal_applicable:
+                _trace_adapter_applicability(
+                    control_flow_trace, check_id="SIGNAL_WARMUP",
+                    controller_identity=_adapter_controller_identity("SIGNAL_WARMUP_APPLICABLE"),
+                    controller_result="FAIL", evaluated_at=signal_time, decision_index=t,
+                )
             # Compression gates occupy the earlier manifest flow segment (90-140).
             # Record their non-applicability before any later Range source events.
             if not bull_bear_signal_applicable:
@@ -375,11 +389,6 @@ def build_sde_wave02_adapter(
                     reason_code=f"REGIME_NOT_MATCHED:{regime}",source_function="sde_wave02_adapter",
                     evaluated_at=signal_time,evidence={"regime":regime,"expected_regime":"RANGE"},
                     provenance="ADAPTER_EXECUTION_CHECK",decision_index=t):
-                    _trace_adapter_applicability(
-                        control_flow_trace, check_id="RANGE_SIGNAL_WARMUP",
-                        controller_identity=_adapter_controller_identity("RANGE_SIGNAL_WARMUP_APPLICABLE"),
-                        controller_result="FAIL", evaluated_at=signal_time, decision_index=t,
-                    )
                     signal, reason = None, f"REGIME_NOT_MATCHED:{regime}"
                 elif not sde.trace_predicate(predicate_trace,check_id="RANGE_SIGNAL_WARMUP",passed=t>=58 and atr[t] is not None,
                     reason_code="SIGNAL_WARMUP_OR_ATR_UNAVAILABLE",source_function="sde_wave02_adapter",
@@ -396,11 +405,6 @@ def build_sde_wave02_adapter(
                     reason_code=f"REGIME_NOT_MATCHED:{regime}",source_function="sde_wave02_adapter",
                     evaluated_at=signal_time,evidence={"regime":regime,"expected_regime":expected_regime},
                     provenance="ADAPTER_EXECUTION_CHECK",decision_index=t):
-                    _trace_adapter_applicability(
-                        control_flow_trace, check_id="SIGNAL_WARMUP",
-                        controller_identity=_adapter_controller_identity("SIGNAL_WARMUP_APPLICABLE"),
-                        controller_result="FAIL", evaluated_at=signal_time, decision_index=t,
-                    )
                     signal, reason = None, f"REGIME_NOT_MATCHED:{regime}"
                 elif not sde.trace_predicate(predicate_trace,check_id="SIGNAL_WARMUP",passed=t>=63 and atr[t] is not None,
                     reason_code="SIGNAL_WARMUP_OR_ATR_UNAVAILABLE",source_function="sde_wave02_adapter",
