@@ -146,7 +146,7 @@ jobs:
           assert current_parts > installed_parts, f"APK versionName {version} must be newer than installed versionName {minimum_name}"
           with open(sys.argv[4], "a", encoding="utf-8") as output:
               output.write(f"version={version}\nversion_code={code}\n")
-          PYY
+          PY
       - name: Create signed Ed25519 update manifest
         id: manifest
         env:
