@@ -558,16 +558,16 @@ def reconcile_source_events(
                     == controller_keys
             ]
             _fail(bool(matching), "RECONCILIATION_BRANCH_FLOW_ENTRY_MISSING")
-            # Composite branch decisions are emitted only after all controller
-            # predicates. Their effective flow position is therefore the last
-            # controller, not the first controller in the manifest.
-            flow_order = max(spec["flow_order"] for spec in matching)
+            # A branch witness is emitted immediately after its controller
+            # predicates, not at the later target gate's flow position. This
+            # matters when an adapter-level branch controls a downstream engine.
+            flow_order = max(entries[identity]["flow_order"] for identity in controller_keys)
         else:
             spec = entries.get(_identity(event))
             _fail(spec is not None, "RECONCILIATION_EVENT_FLOW_ENTRY_MISSING")
             flow_order = spec["flow_order"]
         _fail(type(flow_order) is int and flow_order >= previous_flow_order,
-              "RECONCILIATION_SOURCE_FLOW_ORDER_REGRESSION")
+              f"RECONCILIATION_SOURCE_FLOW_ORDER_REGRESSION:{previous_flow_order}->{flow_order}:{kind}:{event.get('branch_id', event.get('check_id', 'UNKNOWN'))}")
         previous_flow_order = flow_order
 
     output: list[dict[str, Any]] = []
