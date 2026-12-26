@@ -207,6 +207,7 @@ def validate_journal_v2(records: Sequence[Mapping[str, Any]], *,
     finalized: dict[str, Mapping[str, Any]] = {}
     gate_rows: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
     candidates: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
+    candidate_lifecycle: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
     for row in records[1:-1]:
         typ, payload = row["record_type"], row["payload"]
         if typ == "OCCURRENCE_OBSERVED":
@@ -287,9 +288,39 @@ def validate_journal_v2(records: Sequence[Mapping[str, Any]], *,
             cid = row.get("candidate_event_id")
             _fail(isinstance(cid, str) and cid, "JOURNAL_V2_CANDIDATE_ID_REQUIRED")
             candidates[cid].append(row)
+        elif typ in {"ENTRY_SIMULATED", "EXIT_RESOLVED", "CENSORED", "ERROR"}:
+            key = payload.get("occurrence_key")
+            _fail(key in expected, "JOURNAL_V2_LIFECYCLE_WITHOUT_OCCURRENCE")
+            cid = row.get("candidate_event_id")
+            _fail(isinstance(cid, str) and cid,
+                  "JOURNAL_V2_LIFECYCLE_CANDIDATE_ID_REQUIRED")
+            _fail(_is_int(payload.get("source_event_time_s"))
+                  and row["event_time_ms"] == payload["source_event_time_s"] * 1000,
+                  "JOURNAL_V2_LIFECYCLE_TIMESTAMP_CONVERSION_INVALID")
+            expected_source_type = {
+                "ENTRY_SIMULATED": "ENTRY",
+                "EXIT_RESOLVED": "RESOLVED",
+                "CENSORED": "CENSORED",
+                "ERROR": "ERROR",
+            }[typ]
+            _fail(payload.get("source_event_type") == expected_source_type,
+                  "JOURNAL_V2_LIFECYCLE_SOURCE_TYPE_MISMATCH")
+            facts = payload.get("source_facts")
+            _fail(isinstance(facts, Mapping)
+                  and facts.get("event_type") == expected_source_type
+                  and facts.get("candidate_event_id") == cid
+                  and facts.get("event_time") == payload["source_event_time_s"],
+                  "JOURNAL_V2_LIFECYCLE_SOURCE_FACTS_INVALID")
+            if typ == "CENSORED":
+                _fail(payload.get("canonical_censor_class") in CENSOR_CLASSES,
+                      "JOURNAL_V2_LIFECYCLE_CENSOR_CLASS_INVALID")
+                _fail(isinstance(payload.get("source_censor_reason"), str)
+                      and payload["source_censor_reason"]
+                      and payload["source_censor_reason"] == facts.get("reason_code"),
+                      "JOURNAL_V2_LIFECYCLE_CENSOR_REASON_INVALID")
+            candidate_lifecycle[key].append(row)
         else:
-            _fail(typ in {"ENTRY_SIMULATED", "EXIT_RESOLVED", "CENSORED", "ERROR"},
-                  "JOURNAL_V2_RECORD_TYPE_UNSUPPORTED")
+            _fail(False, "JOURNAL_V2_RECORD_TYPE_UNSUPPORTED")
 
     _fail(all(len(rows) == 1 for rows in candidates.values()),
           "JOURNAL_V2_DUPLICATE_CANDIDATE_ID")
@@ -372,6 +403,31 @@ def validate_journal_v2(records: Sequence[Mapping[str, Any]], *,
                   "JOURNAL_V2_CANDIDATE_CHRONOLOGY_INVALID")
         else:
             _fail(not candidate_records, "JOURNAL_V2_CANDIDATE_FOR_NONCANDIDATE_OCCURRENCE")
+
+        lifecycle_rows = candidate_lifecycle.get(key, [])
+        if lifecycle_rows:
+            _fail(final["disposition"] == "CANDIDATE_EMITTED",
+                  "JOURNAL_V2_LIFECYCLE_FOR_NONCANDIDATE_OCCURRENCE")
+            _fail(all(row.get("candidate_event_id") == candidate_id for row in lifecycle_rows),
+                  "JOURNAL_V2_LIFECYCLE_CANDIDATE_LINK_MISMATCH")
+            lifecycle_types = [row["record_type"] for row in lifecycle_rows]
+            _fail(lifecycle_types.count("ENTRY_SIMULATED") == 1
+                  and sum(kind in {"EXIT_RESOLVED", "CENSORED", "ERROR"}
+                          for kind in lifecycle_types) == 1,
+                  "JOURNAL_V2_LIFECYCLE_CARDINALITY_INVALID")
+            lifecycle_indices = [
+                i for i, row in enumerate(records)
+                if row in lifecycle_rows
+            ]
+            _fail(len(lifecycle_indices) == 2
+                  and finalized_index < lifecycle_indices[0] < lifecycle_indices[1],
+                  "JOURNAL_V2_LIFECYCLE_CHRONOLOGY_INVALID")
+            entry_row, terminal_row = (records[i] for i in lifecycle_indices)
+            _fail(entry_row["record_type"] == "ENTRY_SIMULATED"
+                  and terminal_row["record_type"] in {"EXIT_RESOLVED", "CENSORED", "ERROR"},
+                  "JOURNAL_V2_LIFECYCLE_ORDER_INVALID")
+            _fail(entry_row["event_time_ms"] <= terminal_row["event_time_ms"],
+                  "JOURNAL_V2_LIFECYCLE_EVENT_TIME_ORDER_INVALID")
 
     tip = _validate_hash_chain(records)
     completed = records[-1]["payload"]
