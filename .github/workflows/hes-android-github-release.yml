@@ -160,9 +160,9 @@ jobs:
           print(updater["releaseHost"])
           PY
           )"
-          PUBLIC_KEY="$(printf '%s\\n' "$CONFIG_VALUES" | sed -n '1p')"
-          CONFIG_SIGNER="$(printf '%s\\n' "$CONFIG_VALUES" | sed -n '2p')"
-          CONFIG_HOST="$(printf '%s\\n' "$CONFIG_VALUES" | sed -n '3p')"
+          PUBLIC_KEY="$(printf '%s\n' "$CONFIG_VALUES" | sed -n '1p')"
+          CONFIG_SIGNER="$(printf '%s\n' "$CONFIG_VALUES" | sed -n '2p')"
+          CONFIG_HOST="$(printf '%s\n' "$CONFIG_VALUES" | sed -n '3p')"
           if [[ -z "$PUBLIC_KEY" || "$CONFIG_SIGNER" != "$EXPECTED_SIGNER_SHA256" || "$CONFIG_HOST" != "github.com" ]]; then
             echo "::error::Pinned update public key, signer fingerprint, or GitHub origin is missing/mismatched; refusing to publish."
             exit 1
