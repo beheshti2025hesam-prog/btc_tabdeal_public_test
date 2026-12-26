@@ -567,6 +567,22 @@ def test_wave02_range_volume_profile_full_manifest_many_scan_reconciles_to_journ
     ]
     assert trace_free_events == plain_events
 
+    # Assert that every conditional ONE gate has its source branch witness
+    # (or explicit applicability proof) before invoking the reconciler.
+    branch_ids = {row.get("branch_id") for row in source_events if row["event_type"] == "BRANCH_DECIDED"}
+    applicability_ids = {row.get("check_id") for row in source_events if row["event_type"] == "APPLICABILITY_DECIDED"}
+    missing_branch_entries = [
+        entry["check_id"] for entry in WAVE02_V2_GATE_MANIFEST["entries"]
+        if entry["cardinality"] == "ONE"
+        and entry["branch_id"] != "ALWAYS"
+        and entry["check_id"] not in applicability_ids
+        and entry["branch_id"] not in branch_ids
+    ]
+    assert not missing_branch_entries, {
+        "missing_branch_entries": missing_branch_entries,
+        "observed_branch_ids": sorted(branch_ids),
+    }
+
     reconciled = reconcile_source_events(
         source_events,
         manifest=WAVE02_V2_GATE_MANIFEST,
