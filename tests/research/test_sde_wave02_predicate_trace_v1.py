@@ -519,6 +519,23 @@ def test_candidate_for_actual_source_events_reconcile_for_success_and_short_circ
     ]
     assert entries
     for ordinal, entry in enumerate(entries):
+        controller = entry.get("applicability_controller")
+        if (isinstance(controller, Mapping) and controller.get("version") == "v2"
+                and controller.get("mode") == "ANY"):
+            local = [
+                item for item in controller["controllers"]
+                if item["identity"]["source_function"] != "sde_wave02_adapter"
+            ]
+            if len(local) == 1:
+                entry["applicability_controller"] = {
+                    **local[0]["identity"],
+                    "result_to_applicable": local[0]["result_to_applicable"],
+                }
+            else:
+                entry.pop("applicability_controller")
+        elif (isinstance(controller, Mapping)
+              and controller.get("source_function") == "sde_wave02_adapter"):
+            entry.pop("applicability_controller")
         entry["ordinal"] = ordinal
     scoped_manifest = {
         "schema": WAVE02_V2_GATE_MANIFEST["schema"],
