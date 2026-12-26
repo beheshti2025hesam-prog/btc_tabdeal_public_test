@@ -536,6 +536,10 @@ def test_candidate_for_actual_source_events_reconcile_for_success_and_short_circ
         elif (isinstance(controller, dict)
               and controller.get("source_function") == "sde_wave02_adapter"):
             entry.pop("applicability_controller")
+        entry["conditional"] = (
+            entry["branch_id"] != "ALWAYS"
+            or entry.get("applicability_controller") is not None
+        )
         entry["ordinal"] = ordinal
     scoped_manifest = {
         "schema": WAVE02_V2_GATE_MANIFEST["schema"],
