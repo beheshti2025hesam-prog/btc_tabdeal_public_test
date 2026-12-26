@@ -26,6 +26,7 @@ on:
       - "tests/test_mother_chat_v1.py"
       - "tests/test_dashboard_localization_v1.py"
       - ".github/workflows/hes-client-build.yml"
+      - ".github/workflows/hes-android-github-release.yml"
 
 permissions:
   contents: read
