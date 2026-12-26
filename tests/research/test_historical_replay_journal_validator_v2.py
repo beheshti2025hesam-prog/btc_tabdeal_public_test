@@ -138,10 +138,30 @@ def _fixture():
             "source_reason_code": "NO_SIGNAL" if ordinal == 0 else "CANDIDATE_CREATED",
             "source_event_time_s": event_s,
         }, event_s=event_s))
+        if candidate_id is not None:
+            entry_time = event_s + 900
+            entry_facts = {
+                "event_type": "ENTRY", "event_time": entry_time,
+                "candidate_event_id": candidate_id, "entry_price": 100.0,
+            }
+            rows.append(_row(run_id, "ENTRY_SIMULATED", len(rows), {
+                "occurrence_key": key, "source_event_type": "ENTRY",
+                "source_event_time_s": entry_time, "source_facts": entry_facts,
+            }, candidate_id=candidate_id, event_s=entry_time))
+            terminal_time = entry_time + 900
+            terminal_facts = {
+                "event_type": "RESOLVED", "event_time": terminal_time,
+                "candidate_event_id": candidate_id, "exit_time": terminal_time,
+                "exit_price": 100.0, "gross_r": 0.0, "costs_verified": False,
+            }
+            rows.append(_row(run_id, "EXIT_RESOLVED", len(rows), {
+                "occurrence_key": key, "source_event_type": "RESOLVED",
+                "source_event_time_s": terminal_time, "source_facts": terminal_facts,
+            }, candidate_id=candidate_id, event_s=terminal_time))
     rows.append(_row(run_id, "RUN_COMPLETED", len(rows), {
         "occurrence_count": 2, "candidate_count": 1, "gate_record_count": 4,
         "integrity_root_sha256": "",
-    }))
+    }, event_s=1735692300))
     return _seal(rows), manifest
 
 
