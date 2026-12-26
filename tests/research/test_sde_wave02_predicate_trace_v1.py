@@ -520,7 +520,7 @@ def test_candidate_for_actual_source_events_reconcile_for_success_and_short_circ
     assert entries
     for ordinal, entry in enumerate(entries):
         controller = entry.get("applicability_controller")
-        if (isinstance(controller, Mapping) and controller.get("version") == "v2"
+        if (isinstance(controller, dict) and controller.get("version") == "v2"
                 and controller.get("mode") == "ANY"):
             local = [
                 item for item in controller["controllers"]
@@ -533,7 +533,7 @@ def test_candidate_for_actual_source_events_reconcile_for_success_and_short_circ
                 }
             else:
                 entry.pop("applicability_controller")
-        elif (isinstance(controller, Mapping)
+        elif (isinstance(controller, dict)
               and controller.get("source_function") == "sde_wave02_adapter"):
             entry.pop("applicability_controller")
         entry["ordinal"] = ordinal
