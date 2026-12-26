@@ -1,0 +1,44 @@
+# SDE Canonical Replay Journal v2 Writer — implementation note
+
+Date: 2026-12-26  
+Status: Draft implementation on stacked PR #772, based on PR #750.  
+Scope: research-only persistence; no Mother or trading authority.
+
+## Reuse and compatibility
+
+The existing append-only `ReplayJournalWriterV1` implementation from PR #740 is retained in its existing module and its v1 API/tests remain unchanged. The same module now adds `ReplayJournalWriterV2`, using shared JSONL append/fsync and parent-directory fsync primitives. This avoids a second writer module and keeps the established v1 writer available to its current callers.
+
+## v2 input contract
+
+The v2 writer requires a frozen run manifest containing the exact ordered selected-occurrence list, adapter identity, selection-manifest digest, and ordered Journal v2 gate manifest. For each occurrence it receives the adapter event, the actual source trace events, and the adapter's source gate manifest.
+
+Before writing any occurrence records, the writer:
+- binds the occurrence key to run ID, adapter ID/version, decision candle ID and evaluation ordinal;
+- confirms the occurrence and selection digest are declared by the frozen run manifest;
+- re-runs `reconcile_source_events` against the supplied source events and source gate manifest;
+- compares the reconciled gate manifest to the frozen Journal v2 gate manifest, including MANY loop identity/order;
+- rejects unsupported source dispositions and incomplete candidate/censor metadata before appending occurrence records.
+
+The persisted lifecycle is `OCCURRENCE_OBSERVED`, every reconciled `GATE_EVALUATED` row (including source-backed `NOT_EVALUATED` / `NOT_APPLICABLE`), optional `CANDIDATE_OBSERVED`, and `OCCURRENCE_FINALIZED`. Every record retains source trace references, source evaluation ordinals, evidence digests, source timestamps, and provenance.
+
+## Durability and completion
+
+- New run files use exclusive creation, no-follow where supported, and restrictive file permissions.
+- The containing directory is fsynced after file creation.
+- Each complete JSONL record is written with a short-write loop and fsynced before the writer advances its in-memory sequence.
+- Each record is linked to the prior record by SHA-256; payload and record hashes use the Journal v2 canonical JSON contract.
+- `RUN_COMPLETED` is sealed and checked by the independent `validate_journal_v2` before it is appended.
+- `read_back_validate` reads the persisted bytes and validates the stored records independently; a missing final newline or malformed JSON is rejected.
+- An interrupted run remains incomplete. The writer does not synthesize a completion record, overwrite an existing path, or automatically resume a partially written run.
+
+## Explicit non-authority
+
+The finalization records identify the source disposition as `ADAPTER_REPLAY_SIMULATION` and `mother_decision=NOT_PRESENT`. This writer does not call Mother, Confirmation, News, Risk, Paper, Live, exchange, or order APIs. It does not promote research evidence into canonical performance memory.
+
+## Current limitations
+
+This implementation persists occurrence/gate evidence and candidate observation, not a complete economic entry/exit outcome lifecycle. It does not certify source predicate semantics, structural opportunity equivalence, target-market costs, outcome validity, statistical eligibility, or strategy performance. Those remain separate acceptance gates. Censored occurrences require an explicit source reason and canonical censor class; the writer does not infer either.
+
+## Verification required
+
+The stacked PR must pass exact-head full-repository CI, the new writer v2 tests, independent persisted read-back validation, tamper rejection, incomplete-run detection, and the existing v1 writer regression tests. No merge to main, deployment, Paper/Live activation, orders, or access to protected 2025 data is authorized by this implementation.
