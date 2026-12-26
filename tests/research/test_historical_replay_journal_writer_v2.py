@@ -138,7 +138,9 @@ def test_v2_writer_leaves_crashed_run_incomplete_and_detectable(tmp_path):
     with pytest.raises(JournalV2ValidationError, match="RUN_COMPLETED_NOT_LAST"):
         ReplayJournalWriterV2.read_back_validate(path, run_manifest=run_manifest)
     assert path.exists()
-    assert not path.read_bytes().endswith(b"RUN_COMPLETED")
+    persisted = [json.loads(line) for line in path.read_text().splitlines()]
+    assert persisted[0]["record_type"] == "RUN_STARTED"
+    assert persisted[-1]["record_type"] != "RUN_COMPLETED"
 
 
 def test_v2_writer_rejects_tampered_persisted_record(tmp_path):
@@ -155,7 +157,7 @@ def test_v2_writer_rejects_tampered_persisted_record(tmp_path):
         writer.complete(event_time_s=1_640_995_201)
     rows = [json.loads(line) for line in path.read_text().splitlines()]
     rows[2]["payload"]["status"] = "FAIL"
-    path.write_text("".join(json.dumps(row, sort_keys=True, separators=(",", ":")) + "\\n" for row in rows))
+    path.write_text("".join(json.dumps(row, sort_keys=True, separators=(",", ":")) + "\n" for row in rows))
     with pytest.raises(JournalV2ValidationError):
         ReplayJournalWriterV2.read_back_validate(path, run_manifest=run_manifest)
 
