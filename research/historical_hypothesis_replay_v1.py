@@ -499,6 +499,7 @@ def run_historical_replay(
     selection_manifest_sha256_by_split: dict[str, str] = {}
     selection_row_count_by_split: dict[str, int] = {}
     journal_v2_by_split: dict[str, dict[str, Any]] = {}
+    journal_v2_validation_inputs: dict[str, tuple[Path, Mapping[str, Any], str | None]] = {}
     for split in splits:
         selected = [row for row in rows
                     if split.start_open_time <= int(row.get("open_time", row.get("timestamp")))
@@ -633,10 +634,7 @@ def run_historical_replay(
                 journal_path = destination / "journal_v2" / filename
                 journal_path.parent.mkdir(parents=True, exist_ok=True)
                 if journal_path.exists():
-                    verified = ReplayJournalWriterV2.read_back_validate(
-                        journal_path, run_manifest=v2_manifest,
-                    )
-                    completed = verified
+                    completed = None
                 else:
                     with ReplayJournalWriterV2(
                         path=journal_path, run_manifest=v2_manifest,
@@ -667,21 +665,8 @@ def run_historical_replay(
                             event_time_s=split.end_open_time_exclusive,
                         )
                         # The complete() call has already validated and sealed
-                        # the in-memory chain. Release those large row objects
-                        # before independent on-disk read-back to cap peak RSS.
+                        # the in-memory chain; release those large row objects.
                         journal_writer.records.clear()
-                    verified = ReplayJournalWriterV2.read_back_validate(
-                        journal_path, run_manifest=v2_manifest,
-                    )
-                if verified["integrity_root_sha256"] != completed["integrity_root_sha256"]:
-                    raise ValueError("REPLAY_JOURNAL_V2_READBACK_ROOT_MISMATCH")
-                journal_v2_by_split[split.split_id] = {
-                    "path": journal_path.relative_to(destination).as_posix(),
-                    "integrity_root_sha256": verified["integrity_root_sha256"],
-                    "occurrence_count": verified["occurrence_count"],
-                    "gate_record_count": verified["gate_record_count"],
-                    "candidate_count": verified["candidate_count"],
-                }
         last = split.start_open_time
         for event in produced:
             event = dict(event)
@@ -702,21 +687,51 @@ def run_historical_replay(
                     raise ValueError("REPLAY_RESOLVED_EXIT_CLOSE_OUTSIDE_SPLIT")
             last = stamp
             raw_events.append(event)
+        produced.clear()
+        if write_journal_v2:
+            occurrence_events.clear()
+            lifecycle_by_candidate.clear()
+            journal_v2_validation_inputs[split.split_id] = (
+                journal_path, v2_manifest,
+                completed["integrity_root_sha256"] if completed is not None else None,
+            )
     chained = _event_chain(raw_events, run_id)
     counts = Counter(event["event_type"] for event in chained)
+    event_count = len(chained)
+    event_counts = dict(sorted(counts.items()))
+    events_sha256 = verify_event_chain(chained)[1]
+    ledger_bytes = "".join(json.dumps(e, sort_keys=True, ensure_ascii=False) + "\n" for e in chained).encode()
+    # Release the event graph before parsing the much larger persisted Journal.
+    raw_events.clear()
+    chained.clear()
+    del raw_events, chained
+    import gc
+    gc.collect()
+    for split_id, (journal_path, v2_manifest, completed_root) in journal_v2_validation_inputs.items():
+        verified = ReplayJournalWriterV2.read_back_validate(
+            journal_path, run_manifest=v2_manifest,
+        )
+        if completed_root is not None and verified["integrity_root_sha256"] != completed_root:
+            raise ValueError("REPLAY_JOURNAL_V2_READBACK_ROOT_MISMATCH")
+        journal_v2_by_split[split_id] = {
+            "path": journal_path.relative_to(destination).as_posix(),
+            "integrity_root_sha256": verified["integrity_root_sha256"],
+            "occurrence_count": verified["occurrence_count"],
+            "gate_record_count": verified["gate_record_count"],
+            "candidate_count": verified["candidate_count"],
+        }
     report = {
         **run_material, "run_id": run_id, "hypothesis_id": frozen_hypothesis["hypothesis_id"],
         "dataset_id": manifest.dataset_id, "row_count": manifest.row_count,
-        "event_count": len(chained), "event_counts": dict(sorted(counts.items())),
+        "event_count": event_count, "event_counts": event_counts,
         "evaluation_selection_manifest_sha256_by_split": dict(sorted(selection_manifest_sha256_by_split.items())),
         "evaluation_selection_row_count_by_split": dict(sorted(selection_row_count_by_split.items())),
         "journal_v2_by_split": dict(sorted(journal_v2_by_split.items())),
-        "events_sha256": verify_event_chain(chained)[1],
+        "events_sha256": events_sha256,
         "costs_verified": False, "evidence_class": "HISTORICAL_RESEARCH_SIMULATION",
         "performance_eligible": False, **AUTHORITY,
     }
     report["report_sha256"] = canonical_sha256(report)
-    ledger_bytes = "".join(json.dumps(e, sort_keys=True, ensure_ascii=False) + "\n" for e in chained).encode()
     report_bytes = (json.dumps(report, sort_keys=True, ensure_ascii=False, indent=2) + "\n").encode()
     if ledger_path.exists() or report_path.exists():
         if not ledger_path.exists() or not report_path.exists():

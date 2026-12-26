@@ -33,6 +33,10 @@ Manifest v23 now binds those downstream gates to the reference-window completion
 
 The v22 BEAR report and partial BULL v22 journal are retained as historical diagnostics. They are not the final v23 bounded research result. A fresh complete 2021–2023 run must be generated on the v23 head, with SDE and Range reports and Journal roots independently reconciled.
 
+## Read-back peak-memory follow-up
+
+A fresh v23 SDE attempt sealed its first 6,569-occurrence Journal (398,520 gate rows; 15 candidates), but read-back still peaked around 3.2 GB because the adapter's produced event graph remained referenced while the parsed Journal was resident. The process was stopped before the existing HES learning service was put at risk; the sealed Journal remains diagnostic, without an accepted report. The replay now defers all Journal read-back until after it has built the event ledger chain, cleared the produced/occurrence/lifecycle collections, and released the event graph. It retains only the serialized ledger bytes and small manifest descriptors during read-back. The full research suite passes after this control-flow change.
+
 ## Next action
 
 1. Complete the full tests/research suite with the linear-time validator.
