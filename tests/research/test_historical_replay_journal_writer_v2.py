@@ -177,3 +177,40 @@ def test_v2_writer_rejects_unsupported_disposition_before_appending_occurrence(t
         )
     assert len(writer.records) == 1
     writer.close()
+
+
+def test_v2_writer_preserves_candidate_entry_and_resolved_outcome_lifecycle(tmp_path):
+    run_manifest, adapter_manifest, source_events, event = _fixture()
+    event.update(event_type="CANDIDATE", candidate_event_id="candidate-v2-001")
+    lifecycle = [
+        {
+            "event_type": "ENTRY", "event_time": 1_640_996_100,
+            "candidate_event_id": "candidate-v2-001", "entry_price": 100.0,
+        },
+        {
+            "event_type": "RESOLVED", "event_time": 1_640_997_000,
+            "candidate_event_id": "candidate-v2-001", "exit_time": 1_640_997_900,
+            "exit_price": 102.0, "gross_r": 1.0, "costs_verified": False,
+        },
+    ]
+    path = tmp_path / "candidate-lifecycle.jsonl"
+    with ReplayJournalWriterV2(
+        path=path, run_manifest=run_manifest, started_at_event_time_s=1_640_995_200,
+        clock_ms=lambda: 1_800_000_000_000,
+    ) as writer:
+        writer.record_occurrence(
+            event=event, source_events=source_events,
+            adapter_gate_manifest=adapter_manifest, lifecycle_events=lifecycle,
+        )
+        result = writer.complete(event_time_s=1_640_998_000)
+    verified = ReplayJournalWriterV2.read_back_validate(
+        path, run_manifest=run_manifest,
+    )
+    rows = [json.loads(line) for line in path.read_text().splitlines()]
+    lifecycle_types = [row["record_type"] for row in rows]
+    assert result["candidate_count"] == verified["candidate_count"] == 1
+    assert "CANDIDATE_OBSERVED" in lifecycle_types
+    assert "ENTRY_SIMULATED" in lifecycle_types
+    assert "EXIT_RESOLVED" in lifecycle_types
+    assert rows[-3]["payload"]["source_event_type"] == "ENTRY"
+    assert rows[-2]["payload"]["source_event_type"] == "RESOLVED"
