@@ -649,6 +649,9 @@ def build_sde_wave02_adapter(
                     "event_type": "CENSORED", "event_time": sde.ts(last),
                     "candidate_event_id": candidate["candidate_event_id"],
                     "reason_code": "SPLIT_OR_DATA_END_BEFORE_RESOLUTION",
+                    "canonical_censor_class": (
+                        "SPLIT_BOUNDARY" if split_end_index < len(context) else "DATA_END"
+                    ),
                     "hypothesis_id": hid,
                     "decision_window_sha256": decision_window_sha,
                     "outcome_window_sha256": hashlib.sha256(json.dumps(
