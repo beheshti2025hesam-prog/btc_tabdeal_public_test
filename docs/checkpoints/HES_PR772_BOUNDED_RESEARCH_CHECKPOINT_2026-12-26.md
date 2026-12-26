@@ -37,6 +37,12 @@ The v22 BEAR report and partial BULL v22 journal are retained as historical diag
 
 A fresh v23 SDE attempt sealed its first 6,569-occurrence Journal (398,520 gate rows; 15 candidates), but read-back still peaked around 3.2 GB because the adapter's produced event graph remained referenced while the parsed Journal was resident. The process was stopped before the existing HES learning service was put at risk; the sealed Journal remains diagnostic, without an accepted report. The replay now defers all Journal read-back until after it has built the event ledger chain, cleared the produced/occurrence/lifecycle collections, and released the event graph. It retains only the serialized ledger bytes and small manifest descriptors during read-back. The full research suite passes after this control-flow change.
 
+## Read-back memory correction (v23)
+
+The v23 SDE run sealed a complete Journal (411,704 records; 6,569 occurrences; 398,520 gate rows; 15 candidates), but independent validation still peaked near 3.1 GB because read_back_validate decoded the entire JSONL into a Python list before the validator built its occurrence/gate indexes. The process was stopped before the existing learning service was harmed; the sealed artifact is diagnostic only and no report was accepted.
+
+The read-back path now uses _JsonlRecordSequence: it indexes newline byte offsets and lazily decodes one record for each iteration/access. The validator's repeatable iteration and slice contract is preserved without a second in-memory decoded Journal. A dedicated regression verifies lazy offset-backed access. Full research tests passed before that additional regression was added; full repository CI remains the gate before another bounded run.
+
 ## Next action
 
 1. Complete the full tests/research suite with the linear-time validator.

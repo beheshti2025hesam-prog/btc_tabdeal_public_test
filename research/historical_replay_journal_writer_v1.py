@@ -391,6 +391,64 @@ def build_journal_v2_run_manifest(
     return {**body, "manifest_sha256": journal_v2_canonical_sha256(body)}
 
 
+class _JsonlRecordSequence(Sequence[Mapping[str, Any]]):
+    """Disk-backed immutable JSONL sequence with compact byte-offset indexing.
+
+    The validator needs repeatable iteration and first/last/slice access. This
+    sequence keeps only integer offsets in memory and decodes one record at a
+    time, so read-back does not retain a second full copy of a large Journal.
+    """
+
+    def __init__(self, path: str | os.PathLike[str]) -> None:
+        self._path = Path(path)
+        self._offsets: list[int] = []
+        offset = 0
+        with self._path.open("rb") as stream:
+            for line in stream:
+                if not line.endswith(b"\n"):
+                    raise JournalWriterError("JOURNAL_V2_WRITER_TRAILING_PARTIAL_RECORD")
+                self._offsets.append(offset)
+                offset += len(line)
+        if not self._offsets:
+            raise JournalWriterError("JOURNAL_V2_RECORDS_EMPTY_OR_INVALID")
+
+    def __len__(self) -> int:
+        return len(self._offsets)
+
+    def _read_at(self, index: int) -> Mapping[str, Any]:
+        with self._path.open("rb") as stream:
+            stream.seek(self._offsets[index])
+            line = stream.readline()
+        try:
+            value = json.loads(line)
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise JournalWriterError("JOURNAL_V2_WRITER_READBACK_INVALID_JSON") from exc
+        if not isinstance(value, Mapping):
+            raise JournalWriterError("JOURNAL_V2_RECORD_NOT_OBJECT")
+        return value
+
+    def __getitem__(self, index: int | slice) -> Any:
+        if isinstance(index, slice):
+            indices = range(*index.indices(len(self)))
+            return (self._read_at(i) for i in indices)
+        if index < 0:
+            index += len(self)
+        if index < 0 or index >= len(self):
+            raise IndexError(index)
+        return self._read_at(index)
+
+    def __iter__(self):
+        with self._path.open("rb") as stream:
+            for line in stream:
+                try:
+                    value = json.loads(line)
+                except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                    raise JournalWriterError("JOURNAL_V2_WRITER_READBACK_INVALID_JSON") from exc
+                if not isinstance(value, Mapping):
+                    raise JournalWriterError("JOURNAL_V2_RECORD_NOT_OBJECT")
+                yield value
+
+
 class ReplayJournalWriterV2(ReplayJournalWriterV1):
     """Append-only durable writer for Reconciler-backed Journal v2 occurrences.
 
@@ -796,16 +854,7 @@ class ReplayJournalWriterV2(ReplayJournalWriterV1):
     @staticmethod
     def read_back_validate(path: str | os.PathLike[str], *,
                            run_manifest: Mapping[str, Any]) -> dict[str, Any]:
-        source = Path(path)
-        records = []
-        try:
-            with source.open("rb") as stream:
-                for line in stream:
-                    if not line.endswith(b"\n"):
-                        raise JournalWriterError("JOURNAL_V2_WRITER_TRAILING_PARTIAL_RECORD")
-                    records.append(json.loads(line))
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise JournalWriterError("JOURNAL_V2_WRITER_READBACK_INVALID_JSON") from exc
+        records = _JsonlRecordSequence(path)
         return validate_journal_v2(records, run_manifest=run_manifest)
 
     def close(self) -> None:

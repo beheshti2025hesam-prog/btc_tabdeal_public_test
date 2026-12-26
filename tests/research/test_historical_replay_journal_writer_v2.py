@@ -9,7 +9,7 @@ from research.historical_replay_journal_validator_v2 import (
 )
 import research.historical_replay_journal_writer_v1 as writer_module
 from research.historical_replay_journal_writer_v1 import (
-    JournalWriterError, ReplayJournalWriterV2,
+    JournalWriterError, ReplayJournalWriterV2, _JsonlRecordSequence,
 )
 
 
@@ -166,6 +166,31 @@ def test_v2_readback_streams_jsonl_without_bulk_read_bytes(tmp_path, monkeypatch
     verified = ReplayJournalWriterV2.read_back_validate(path, run_manifest=run_manifest)
     assert verified["valid"] is True
     assert verified["occurrence_count"] == 1
+
+
+def test_v2_readback_uses_lazy_offset_sequence_not_decoded_record_list(tmp_path):
+    run_manifest, adapter_manifest, source_events, event = _fixture()
+    path = tmp_path / "offset-readback.jsonl"
+    with ReplayJournalWriterV2(
+        path=path, run_manifest=run_manifest, started_at_event_time_s=1_640_995_200,
+        clock_ms=lambda: 1_800_000_000_000,
+    ) as writer:
+        writer.record_occurrence(
+            event=event, source_events=source_events,
+            adapter_gate_manifest=adapter_manifest,
+        )
+        writer.complete(event_time_s=1_640_995_201)
+
+    records = _JsonlRecordSequence(path)
+    assert len(records) >= 4
+    assert isinstance(records._offsets, list)
+    assert all(type(offset) is int for offset in records._offsets)
+    assert records[0]["record_type"] == "RUN_STARTED"
+    assert records[-1]["record_type"] == "RUN_COMPLETED"
+    middle = records[1:-1]
+    assert iter(middle) is middle
+    assert sum(1 for _ in middle) == len(records) - 2
+    assert not hasattr(records, "decoded_records")
 
 
 def test_v2_writer_leaves_crashed_run_incomplete_and_detectable(tmp_path):
