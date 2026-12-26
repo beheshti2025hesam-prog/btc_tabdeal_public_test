@@ -360,62 +360,107 @@ def build_sde_wave02_adapter(
                     decision_candle_id=occurrence["decision_candle_id"],
                     evaluation_ordinal=occurrence["evaluation_ordinal"],
                 )}
-            # Adapter-level family gates occupy flow order 80. Emit their
-            # non-applicability before the downstream family manifests (90+).
-            if hid == "RANGE-VOLUME-PROFILE-01" and not range_signal_applicable:
-                _trace_adapter_applicability(
-                    control_flow_trace, check_id="RANGE_SIGNAL_WARMUP",
-                    controller_identity=_adapter_controller_identity("RANGE_SIGNAL_WARMUP_APPLICABLE"),
-                    controller_result="FAIL", evaluated_at=signal_time, decision_index=t,
-                )
-            elif is_bull_bear_hypothesis and not bull_bear_signal_applicable:
-                _trace_adapter_applicability(
-                    control_flow_trace, check_id="SIGNAL_WARMUP",
-                    controller_identity=_adapter_controller_identity("SIGNAL_WARMUP_APPLICABLE"),
-                    controller_result="FAIL", evaluated_at=signal_time, decision_index=t,
-                )
-            # Compression gates occupy the earlier manifest flow segment (90-140).
-            # Record their non-applicability before any later Range source events.
-            if not bull_bear_signal_applicable:
-                _trace_signal_family_applicability(
-                    control_flow_trace, source_function="compression_signal",
-                    controller_check_id="SIGNAL_WARMUP_APPLICABLE",
-                    controller_result="FAIL", evaluated_at=signal_time, decision_index=t,
-                )
             if regime == "INSUFFICIENT_DATA":
+                if hid == "RANGE-VOLUME-PROFILE-01":
+                    _trace_adapter_applicability(
+                        control_flow_trace, check_id="RANGE_SIGNAL_WARMUP",
+                        controller_identity=_adapter_controller_identity("RANGE_SIGNAL_WARMUP_APPLICABLE"),
+                        controller_result="FAIL", evaluated_at=signal_time, decision_index=t,
+                    )
+                elif is_bull_bear_hypothesis:
+                    _trace_adapter_applicability(
+                        control_flow_trace, check_id="SIGNAL_WARMUP",
+                        controller_identity=_adapter_controller_identity("SIGNAL_WARMUP_APPLICABLE"),
+                        controller_result="FAIL", evaluated_at=signal_time, decision_index=t,
+                    )
+                if not bull_bear_signal_applicable:
+                    _trace_signal_family_applicability(
+                        control_flow_trace, source_function="compression_signal",
+                        controller_check_id="SIGNAL_WARMUP_APPLICABLE",
+                        controller_result="FAIL", evaluated_at=signal_time, decision_index=t,
+                    )
                 signal, reason = None, "REGIME_WARMUP_INSUFFICIENT_55_BARS"
             elif hid == "RANGE-VOLUME-PROFILE-01":
-                if not sde.trace_predicate(predicate_trace,check_id="RANGE_REGIME_MATCH",passed=regime=="RANGE",
-                    reason_code=f"REGIME_NOT_MATCHED:{regime}",source_function="sde_wave02_adapter",
-                    evaluated_at=signal_time,evidence={"regime":regime,"expected_regime":"RANGE"},
-                    provenance="ADAPTER_EXECUTION_CHECK",decision_index=t):
+                range_regime_match = sde.trace_predicate(
+                    predicate_trace, check_id="RANGE_REGIME_MATCH", passed=regime == "RANGE",
+                    reason_code=f"REGIME_NOT_MATCHED:{regime}", source_function="sde_wave02_adapter",
+                    evaluated_at=signal_time, evidence={"regime":regime,"expected_regime":"RANGE"},
+                    provenance="ADAPTER_EXECUTION_CHECK", decision_index=t,
+                )
+                if not range_regime_match:
+                    _trace_adapter_applicability(
+                        control_flow_trace, check_id="RANGE_SIGNAL_WARMUP",
+                        controller_identity=_adapter_controller_identity("RANGE_SIGNAL_WARMUP_APPLICABLE"),
+                        controller_result="FAIL", evaluated_at=signal_time, decision_index=t,
+                    )
+                    _trace_signal_family_applicability(
+                        control_flow_trace, source_function="compression_signal",
+                        controller_check_id="SIGNAL_WARMUP_APPLICABLE",
+                        controller_result="FAIL", evaluated_at=signal_time, decision_index=t,
+                    )
                     signal, reason = None, f"REGIME_NOT_MATCHED:{regime}"
-                elif not sde.trace_predicate(predicate_trace,check_id="RANGE_SIGNAL_WARMUP",passed=t>=58 and atr[t] is not None,
-                    reason_code="SIGNAL_WARMUP_OR_ATR_UNAVAILABLE",source_function="sde_wave02_adapter",
-                    evaluated_at=signal_time,evidence={"index":t,"atr_available":atr[t] is not None},
-                    provenance="ADAPTER_EXECUTION_CHECK",decision_index=t):
-                    signal, reason = None, "SIGNAL_WARMUP_OR_ATR_UNAVAILABLE"
                 else:
-                    if trace_enabled:
-                        signal, reason = sde.range_signal(context,t,regime,atr,trace_out=predicate_trace,control_trace_out=control_flow_trace)
+                    range_warmup_passed = sde.trace_predicate(
+                        predicate_trace, check_id="RANGE_SIGNAL_WARMUP",
+                        passed=t >= 58 and atr[t] is not None,
+                        reason_code="SIGNAL_WARMUP_OR_ATR_UNAVAILABLE",
+                        source_function="sde_wave02_adapter", evaluated_at=signal_time,
+                        evidence={"index":t,"atr_available":atr[t] is not None},
+                        provenance="ADAPTER_EXECUTION_CHECK", decision_index=t,
+                    )
+                    _trace_signal_family_applicability(
+                        control_flow_trace, source_function="compression_signal",
+                        controller_check_id="SIGNAL_WARMUP_APPLICABLE",
+                        controller_result="FAIL", evaluated_at=signal_time, decision_index=t,
+                    )
+                    if not range_warmup_passed:
+                        signal, reason = None, "SIGNAL_WARMUP_OR_ATR_UNAVAILABLE"
+                    elif trace_enabled:
+                        signal, reason = sde.range_signal(
+                            context, t, regime, atr,
+                            trace_out=predicate_trace, control_trace_out=control_flow_trace,
+                        )
                     else:
-                        signal, reason = sde.range_signal(context,t,regime,atr)
+                        signal, reason = sde.range_signal(context, t, regime, atr)
             else:
-                if not sde.trace_predicate(predicate_trace,check_id="EXPECTED_REGIME_MATCH",passed=regime==expected_regime,
-                    reason_code=f"REGIME_NOT_MATCHED:{regime}",source_function="sde_wave02_adapter",
-                    evaluated_at=signal_time,evidence={"regime":regime,"expected_regime":expected_regime},
-                    provenance="ADAPTER_EXECUTION_CHECK",decision_index=t):
+                expected_regime_match = sde.trace_predicate(
+                    predicate_trace, check_id="EXPECTED_REGIME_MATCH",
+                    passed=regime == expected_regime,
+                    reason_code=f"REGIME_NOT_MATCHED:{regime}", source_function="sde_wave02_adapter",
+                    evaluated_at=signal_time,
+                    evidence={"regime":regime,"expected_regime":expected_regime},
+                    provenance="ADAPTER_EXECUTION_CHECK", decision_index=t,
+                )
+                if not expected_regime_match:
+                    _trace_adapter_applicability(
+                        control_flow_trace, check_id="SIGNAL_WARMUP",
+                        controller_identity=_adapter_controller_identity("SIGNAL_WARMUP_APPLICABLE"),
+                        controller_result="FAIL", evaluated_at=signal_time, decision_index=t,
+                    )
+                    _trace_signal_family_applicability(
+                        control_flow_trace, source_function="compression_signal",
+                        controller_check_id="SIGNAL_WARMUP_APPLICABLE",
+                        controller_result="FAIL", evaluated_at=signal_time, decision_index=t,
+                    )
                     signal, reason = None, f"REGIME_NOT_MATCHED:{regime}"
-                elif not sde.trace_predicate(predicate_trace,check_id="SIGNAL_WARMUP",passed=t>=63 and atr[t] is not None,
-                    reason_code="SIGNAL_WARMUP_OR_ATR_UNAVAILABLE",source_function="sde_wave02_adapter",
-                    evaluated_at=signal_time,evidence={"index":t,"atr_available":atr[t] is not None},
-                    provenance="ADAPTER_EXECUTION_CHECK",decision_index=t):
-                    signal, reason = None, "SIGNAL_WARMUP_OR_ATR_UNAVAILABLE"
                 else:
-                    if trace_enabled:
-                        signal, reason = sde.compression_signal(context,t,regime,atr,expected_regime,trace_out=predicate_trace,control_trace_out=control_flow_trace)
+                    signal_warmup_passed = sde.trace_predicate(
+                        predicate_trace, check_id="SIGNAL_WARMUP",
+                        passed=t >= 63 and atr[t] is not None,
+                        reason_code="SIGNAL_WARMUP_OR_ATR_UNAVAILABLE",
+                        source_function="sde_wave02_adapter", evaluated_at=signal_time,
+                        evidence={"index":t,"atr_available":atr[t] is not None},
+                        provenance="ADAPTER_EXECUTION_CHECK", decision_index=t,
+                    )
+                    if not signal_warmup_passed:
+                        signal, reason = None, "SIGNAL_WARMUP_OR_ATR_UNAVAILABLE"
+                    elif trace_enabled:
+                        signal, reason = sde.compression_signal(
+                            context, t, regime, atr, expected_regime,
+                            trace_out=predicate_trace, control_trace_out=control_flow_trace,
+                        )
                     else:
-                        signal, reason = sde.compression_signal(context,t,regime,atr,expected_regime)
+                        signal, reason = sde.compression_signal(context, t, regime, atr, expected_regime)
             if not range_signal_applicable:
                 _trace_signal_family_applicability(
                     control_flow_trace, source_function="range_signal",
