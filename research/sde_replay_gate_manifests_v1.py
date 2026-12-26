@@ -371,6 +371,13 @@ _WAVE_RANGE_ENGINE_APPLICABILITY = {
     "check_version": "v1",
     "result_to_applicable": {"PASS": True, "FAIL": False},
 }
+_WAVE_SIGNAL_AVAILABLE_APPLICABILITY = {
+    "provenance_namespace": _ADAPTER,
+    "source_function": _WAVE_ADAPTER,
+    "check_id": "SIGNAL_AVAILABLE",
+    "check_version": "v1",
+    "result_to_applicable": {"PASS": True, "FAIL": False},
+}
 _WAVE_COMPRESSION_ANY_APPLICABILITY = {
     "version": "v2",
     "mode": "ANY",
@@ -586,6 +593,7 @@ _wave("LONG_VALUE_AREA_REENTRY", _WAVE_SIGNAL_RANGE, _LOCAL, 220, branch="LONG_R
           "result_to_applicable":{"PASS":True,"FAIL":False}})
 
 # Candidate construction and adapter execution checks.
+_wave("SIGNAL_AVAILABLE", _WAVE_ADAPTER, _ADAPTER, 225)
 _wave("NEXT_OPEN_WITHIN_SPLIT", _WAVE_CANDIDATE, _LOCAL, 240)
 _wave("NEXT_OPEN_CONTIGUOUS", _WAVE_CANDIDATE, _LOCAL, 250)
 _wave("SIGNAL_DIRECTION_VALID", _WAVE_CANDIDATE, _LOCAL, 230)
@@ -615,28 +623,76 @@ _wave("SHORT_TARGET_BELOW_ENTRY", _WAVE_CANDIDATE, _LOCAL, 270, branch="SHORT_SI
           "result_to_applicable":{"PASS":True,"FAIL":False}})
 _wave("CANDIDATE_GEOMETRY_PASSED", _WAVE_CANDIDATE, _LOCAL, 275)
 _wave("CANDIDATE_RECORD_CONSTRUCTED", _WAVE_CANDIDATE, _LOCAL, 280, branch="GEOMETRY_PASSED", branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_CANDIDATE,"check_id":"CANDIDATE_GEOMETRY_PASSED","check_version":"v1","result_to_selected":{"PASS":True,"FAIL":False}})
-_wave("CANDIDATE_CONSTRUCTION_ATTEMPTED", _WAVE_ADAPTER, _ADAPTER, 285)
+_wave("CANDIDATE_CONSTRUCTION_ATTEMPTED", _WAVE_ADAPTER, _ADAPTER, 285,
+      branch="SIGNAL_AVAILABLE",
+      branch_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
+          "check_id":"SIGNAL_AVAILABLE","check_version":"v1",
+          "result_to_selected":{"PASS":True,"FAIL":False}})
 _wave("ADAPTER_OVERLAP_LOCK_CLEAR", _WAVE_ADAPTER, _ADAPTER, 290, branch="CANDIDATE_CONSTRUCTED",
       branch_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
           "check_id":"CANDIDATE_CONSTRUCTION_ATTEMPTED","check_version":"v1",
-          "result_to_selected":{"PASS":True,"FAIL":False}})
+          "result_to_selected":{"PASS":True,"FAIL":False}},
+      applicability_controller=_WAVE_SIGNAL_AVAILABLE_APPLICABILITY)
 _wave("ADAPTER_NEXT_OPEN_RISK_POSITIVE", _WAVE_ADAPTER, _ADAPTER, 300, branch="OVERLAP_LOCK_CLEAR",
       branch_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
           "check_id":"ADAPTER_OVERLAP_LOCK_CLEAR","check_version":"v1",
           "result_to_selected":{"PASS":True,"FAIL":False}},
-      applicability_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
-          "check_id":"CANDIDATE_CONSTRUCTION_ATTEMPTED","check_version":"v1",
-          "result_to_applicable":{"PASS":True,"FAIL":False}})
+      applicability_controller={"version":"v2","mode":"ANY","controllers":[
+          {"identity":{"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
+              "check_id":"SIGNAL_AVAILABLE","check_version":"v1"},
+           "result_to_applicable":{"PASS":True,"FAIL":False}},
+          {"identity":{"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
+              "check_id":"CANDIDATE_CONSTRUCTION_ATTEMPTED","check_version":"v1"},
+           "result_to_applicable":{"PASS":True,"FAIL":False}}]})
 _wave("ADAPTER_OUTCOME_EVALUATION_STARTED", _WAVE_ADAPTER, _ADAPTER, 310, branch="NEXT_OPEN_RISK_POSITIVE",
       branch_controller={"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
           "check_id":"ADAPTER_NEXT_OPEN_RISK_POSITIVE","check_version":"v1",
-          "result_to_selected":{"PASS":True,"FAIL":False}})
+          "result_to_selected":{"PASS":True,"FAIL":False}},
+      applicability_controller={"version":"v2","mode":"ANY","controllers":[
+          {"identity":{"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
+              "check_id":"SIGNAL_AVAILABLE","check_version":"v1"},
+           "result_to_applicable":{"PASS":True,"FAIL":False}},
+          {"identity":{"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
+              "check_id":"CANDIDATE_CONSTRUCTION_ATTEMPTED","check_version":"v1"},
+           "result_to_applicable":{"PASS":True,"FAIL":False}},
+          {"identity":{"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
+              "check_id":"ADAPTER_OVERLAP_LOCK_CLEAR","check_version":"v1"},
+           "result_to_applicable":{"PASS":True,"FAIL":False}},
+          {"identity":{"provenance_namespace":_ADAPTER,"source_function":_WAVE_ADAPTER,
+              "check_id":"ADAPTER_NEXT_OPEN_RISK_POSITIVE","check_version":"v1"},
+           "result_to_applicable":{"PASS":True,"FAIL":False}}]})
+
+# Every candidate-family predicate is conditional on an actual signal reaching candidate_for.
+for _candidate_entry in _WAVE_ENTRIES:
+    if _candidate_entry["source_function"] != _WAVE_CANDIDATE:
+        continue
+    _existing_applicability = _candidate_entry.get("applicability_controller")
+    if _existing_applicability is None:
+        _candidate_entry["applicability_controller"] = _WAVE_SIGNAL_AVAILABLE_APPLICABILITY
+    else:
+        _candidate_entry["applicability_controller"] = {
+            "version": "v2", "mode": "ANY",
+            "controllers": [
+                {"identity": {
+                    "provenance_namespace": _ADAPTER,
+                    "source_function": _WAVE_ADAPTER,
+                    "check_id": "SIGNAL_AVAILABLE",
+                    "check_version": "v1",
+                }, "result_to_applicable": {"PASS": True, "FAIL": False}},
+                {"identity": {
+                    "provenance_namespace": _existing_applicability["provenance_namespace"],
+                    "source_function": _existing_applicability["source_function"],
+                    "check_id": _existing_applicability["check_id"],
+                    "check_version": _existing_applicability["check_version"],
+                }, "result_to_applicable": _existing_applicability["result_to_applicable"]},
+            ],
+        }
 
 WAVE02_V2_GATE_MANIFEST = {
     "schema": MANIFEST_SCHEMA,
     "adapter_id": "sde_wave02_v2",
     "adapter_version": _WAVE_ADAPTER_VERSION,
-    "manifest_version": "SDE-WAVE02-GATE-MANIFEST-v20",
+    "manifest_version": "SDE-WAVE02-GATE-MANIFEST-v21",
     "entries": sorted(_WAVE_ENTRIES, key=lambda row: row["flow_order"]),
 }
 for _ordinal, _row in enumerate(WAVE02_V2_GATE_MANIFEST["entries"]):
