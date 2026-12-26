@@ -489,7 +489,39 @@ def build_sde_wave02_adapter(
                     controller_check_id="RANGE_ENGINE_APPLICABLE",
                     controller_result="FAIL", evaluated_at=signal_time, decision_index=t,
                 )
-            if signal is None:
+            signal_available = signal is not None
+            sde.trace_predicate(
+                predicate_trace, check_id="SIGNAL_AVAILABLE",
+                passed=signal_available,
+                reason_code=None if signal_available else "SDE_SIGNAL_UNAVAILABLE",
+                source_function="sde_wave02_adapter", evaluated_at=signal_time,
+                evidence={"signal_available":signal_available,"reason":str(reason or "")},
+                provenance="ADAPTER_EXECUTION_CHECK", decision_index=t,
+            )
+            _trace_adapter_branch(
+                control_flow_trace, branch_id="SIGNAL_AVAILABLE",
+                controller_witnesses=[{
+                    "identity": _adapter_controller_identity("SIGNAL_AVAILABLE"),
+                    "result": "PASS" if signal_available else "FAIL",
+                }],
+                selected=signal_available, evaluated_at=signal_time, decision_index=t,
+            )
+            if not signal_available:
+                _trace_signal_family_applicability(
+                    control_flow_trace, source_function=_WAVE_CANDIDATE,
+                    controller_check_id="SIGNAL_AVAILABLE",
+                    controller_result="FAIL", evaluated_at=signal_time, decision_index=t,
+                )
+                for downstream_check in (
+                    "ADAPTER_OVERLAP_LOCK_CLEAR",
+                    "ADAPTER_NEXT_OPEN_RISK_POSITIVE",
+                    "ADAPTER_OUTCOME_EVALUATION_STARTED",
+                ):
+                    _trace_adapter_applicability(
+                        control_flow_trace, check_id=downstream_check,
+                        controller_identity=_adapter_controller_identity("SIGNAL_AVAILABLE"),
+                        controller_result="FAIL", evaluated_at=signal_time, decision_index=t,
+                    )
                 events.append({
                     "event_type": "NO_TRADE", "event_time": signal_time,
                     "reason_code": str(reason or "SDE_NO_SIGNAL"),
@@ -529,6 +561,11 @@ def build_sde_wave02_adapter(
                     controller_identity=_adapter_controller_identity("CANDIDATE_CONSTRUCTION_ATTEMPTED"),
                     controller_result="FAIL", evaluated_at=signal_time, decision_index=t,
                 )
+                _trace_adapter_applicability(
+                    control_flow_trace, check_id="ADAPTER_OUTCOME_EVALUATION_STARTED",
+                    controller_identity=_adapter_controller_identity("CANDIDATE_CONSTRUCTION_ATTEMPTED"),
+                    controller_result="FAIL", evaluated_at=signal_time, decision_index=t,
+                )
                 events.append({
                     "event_type": "REJECTED", "event_time": signal_time,
                     "reason_code": str(reject_reason or "SDE_CANDIDATE_REJECTED"),
@@ -553,6 +590,11 @@ def build_sde_wave02_adapter(
                 selected=overlap_clear, evaluated_at=signal_time, decision_index=t,
             )
             if not overlap_clear:
+                _trace_adapter_applicability(
+                    control_flow_trace, check_id="ADAPTER_OUTCOME_EVALUATION_STARTED",
+                    controller_identity=_adapter_controller_identity("ADAPTER_OVERLAP_LOCK_CLEAR"),
+                    controller_result="FAIL", evaluated_at=signal_time, decision_index=t,
+                )
                 events.append({
                     "event_type": "REJECTED", "event_time": signal_time,
                     "reason_code": "OVERLAP_EXCLUDED",
@@ -584,6 +626,11 @@ def build_sde_wave02_adapter(
                 selected=next_open_risk_positive, evaluated_at=signal_time, decision_index=t,
             )
             if not next_open_risk_positive:
+                _trace_adapter_applicability(
+                    control_flow_trace, check_id="ADAPTER_OUTCOME_EVALUATION_STARTED",
+                    controller_identity=_adapter_controller_identity("ADAPTER_NEXT_OPEN_RISK_POSITIVE"),
+                    controller_result="FAIL", evaluated_at=signal_time, decision_index=t,
+                )
                 events.append({
                     "event_type": "REJECTED", "event_time": signal_time,
                     "reason_code": "NEXT_OPEN_INVALIDATES_RISK_GEOMETRY",
