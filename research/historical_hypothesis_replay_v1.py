@@ -490,6 +490,7 @@ def run_historical_replay(
                     "integrity_root_sha256": verified["integrity_root_sha256"],
                     "occurrence_count": verified["occurrence_count"],
                     "gate_record_count": verified["gate_record_count"],
+                    "candidate_count": verified["candidate_count"],
                 }
             if existing_report.get("journal_v2_by_split") != verified_journals:
                 raise ValueError("REPLAY_EXISTING_JOURNAL_V2_REPORT_BINDING_MISMATCH")
