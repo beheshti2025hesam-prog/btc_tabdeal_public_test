@@ -143,6 +143,70 @@ def test_v2_writer_leaves_crashed_run_incomplete_and_detectable(tmp_path):
     assert persisted[-1]["record_type"] != "RUN_COMPLETED"
 
 
+def test_v2_writer_persists_censored_candidate_with_source_reason_and_class(tmp_path):
+    run_manifest, adapter_manifest, source_events, event = _fixture()
+    event.update(event_type="CANDIDATE", candidate_event_id="candidate-v2-censored")
+    lifecycle = [
+        {
+            "event_type": "ENTRY", "event_time": 1_640_996_100,
+            "candidate_event_id": "candidate-v2-censored", "entry_price": 100.0,
+        },
+        {
+            "event_type": "CENSORED", "event_time": 1_640_997_000,
+            "candidate_event_id": "candidate-v2-censored",
+            "reason_code": "SPLIT_END_REACHED",
+            "canonical_censor_class": "SPLIT_BOUNDARY",
+        },
+    ]
+    path = tmp_path / "candidate-censored.jsonl"
+    with ReplayJournalWriterV2(
+        path=path, run_manifest=run_manifest, started_at_event_time_s=1_640_995_200,
+        clock_ms=lambda: 1_800_000_000_000,
+    ) as writer:
+        writer.record_occurrence(
+            event=event, source_events=source_events,
+            adapter_gate_manifest=adapter_manifest, lifecycle_events=lifecycle,
+        )
+        result = writer.complete(event_time_s=1_640_998_000)
+    verified = ReplayJournalWriterV2.read_back_validate(
+        path, run_manifest=run_manifest,
+    )
+    rows = [json.loads(line) for line in path.read_text().splitlines()]
+    terminal = next(row for row in rows if row["record_type"] == "CENSORED")
+    assert result["candidate_count"] == verified["candidate_count"] == 1
+    assert terminal["payload"]["canonical_censor_class"] == "SPLIT_BOUNDARY"
+    assert terminal["payload"]["source_censor_reason"] == "SPLIT_END_REACHED"
+    assert terminal["payload"]["source_facts"]["reason_code"] == "SPLIT_END_REACHED"
+
+
+def test_v2_writer_rejects_censored_candidate_without_source_reason(tmp_path):
+    run_manifest, adapter_manifest, source_events, event = _fixture()
+    event.update(event_type="CANDIDATE", candidate_event_id="candidate-v2-no-reason")
+    lifecycle = [
+        {
+            "event_type": "ENTRY", "event_time": 1_640_996_100,
+            "candidate_event_id": "candidate-v2-no-reason", "entry_price": 100.0,
+        },
+        {
+            "event_type": "CENSORED", "event_time": 1_640_997_000,
+            "candidate_event_id": "candidate-v2-no-reason",
+            "canonical_censor_class": "SPLIT_BOUNDARY",
+        },
+    ]
+    path = tmp_path / "candidate-censored-invalid.jsonl"
+    writer = ReplayJournalWriterV2(
+        path=path, run_manifest=run_manifest, started_at_event_time_s=1_640_995_200,
+        clock_ms=lambda: 1_800_000_000_000,
+    )
+    with pytest.raises(JournalWriterError, match="JOURNAL_V2_WRITER_CENSOR_PROVENANCE_REQUIRED"):
+        writer.record_occurrence(
+            event=event, source_events=source_events,
+            adapter_gate_manifest=adapter_manifest, lifecycle_events=lifecycle,
+        )
+    assert writer.records == []
+    writer.close()
+
+
 def test_v2_writer_rejects_tampered_persisted_record(tmp_path):
     run_manifest, adapter_manifest, source_events, event = _fixture()
     path = tmp_path / "tampered.jsonl"
