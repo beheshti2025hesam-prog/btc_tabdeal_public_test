@@ -96,6 +96,7 @@ def test_wave02_manifest_covers_regime_signal_candidate_and_adapter_predicates()
         "REGIME_TRANSITION_BRANCH_SELECTED", "REGIME_TRANSITION_FALLBACK",
         "HYPOTHESIS_IS_RANGE", "HYPOTHESIS_IS_BULL_OR_BEAR",
         "REGIME_LABEL_AVAILABLE", "RANGE_SIGNAL_WARMUP_APPLICABLE", "SIGNAL_WARMUP_APPLICABLE",
+        "RANGE_ENGINE_APPLICABLE", "COMPRESSION_ENGINE_APPLICABLE",
         "RANGE_REGIME_MATCH", "RANGE_SIGNAL_WARMUP", "EXPECTED_REGIME_MATCH", "SIGNAL_WARMUP", "EXPECTED_REGIME",
         "SIGNAL_WARMUP_AND_ATR", "REFERENCE_WINDOW_COMPLETE", "REFERENCE_WINDOWS_COMPLETE",
         "COMPRESSION_RANGE_AT_OR_BELOW_Q20", "BULL_HYPOTHESIS_SELECTED",
@@ -214,7 +215,7 @@ def test_wave02_many_entries_freeze_source_loop_identity_and_index_order():
         controller = by_id[check_id]["applicability_controller"]
         assert controller["version"] == "v2" and controller["mode"] == "ANY"
         controller_ids = [row["identity"]["check_id"] for row in controller["controllers"]]
-        assert controller_ids == ["SIGNAL_WARMUP_APPLICABLE", "COMPRESSION_RANGE_AT_OR_BELOW_Q20"]
+        assert controller_ids == ["COMPRESSION_ENGINE_APPLICABLE", "COMPRESSION_RANGE_AT_OR_BELOW_Q20"]
     compression_entries = [
         entry for entry in WAVE02_V2_GATE_MANIFEST["entries"]
         if entry["source_function"] == "compression_signal"
@@ -225,6 +226,16 @@ def test_wave02_many_entries_freeze_source_loop_identity_and_index_order():
     )
     assert by_id["RANGE_SIGNAL_WARMUP"]["applicability_controller"]["check_id"] == "RANGE_SIGNAL_WARMUP_APPLICABLE"
     assert by_id["SIGNAL_WARMUP"]["applicability_controller"]["check_id"] == "SIGNAL_WARMUP_APPLICABLE"
+    assert by_id["RANGE_ENGINE_APPLICABLE"]["flow_order"] == 63
+    assert by_id["COMPRESSION_ENGINE_APPLICABLE"]["flow_order"] == 64
+    range_entries = [
+        entry for entry in WAVE02_V2_GATE_MANIFEST["entries"]
+        if entry["source_function"] == "range_signal"
+    ]
+    assert all(
+        entry["applicability_controller"]["check_id"] == "RANGE_ENGINE_APPLICABLE"
+        for entry in range_entries
+    )
     assert by_id["SIGNAL_DIRECTION_IS_LONG"]["branch_id"] == "ALWAYS"
     assert by_id["SIGNAL_DIRECTION_IS_SHORT"]["branch_id"] == "ALWAYS"
     assert by_id["EXPECTED_RANGE_REGIME"]["branch_id"] == "ALWAYS"
