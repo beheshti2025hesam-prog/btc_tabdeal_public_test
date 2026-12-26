@@ -210,8 +210,19 @@ def test_wave02_many_entries_freeze_source_loop_identity_and_index_order():
         ]
     assert controller_ids("LONG_RISK_POSITIVE") == ["SIGNAL_DIRECTION_IS_LONG", "NEXT_OPEN_CONTIGUOUS"]
     assert controller_ids("SHORT_RISK_POSITIVE") == ["SIGNAL_DIRECTION_IS_SHORT", "NEXT_OPEN_CONTIGUOUS"]
-    assert by_id["BULL_BREAKOUT"]["applicability_controller"]["check_id"] == "COMPRESSION_RANGE_AT_OR_BELOW_Q20"
-    assert by_id["BEAR_BREAKDOWN"]["applicability_controller"]["check_id"] == "COMPRESSION_RANGE_AT_OR_BELOW_Q20"
+    for check_id in ("BULL_BREAKOUT", "BEAR_BREAKDOWN"):
+        controller = by_id[check_id]["applicability_controller"]
+        assert controller["version"] == "v2" and controller["mode"] == "ANY"
+        controller_ids = [row["identity"]["check_id"] for row in controller["controllers"]]
+        assert controller_ids == ["SIGNAL_WARMUP_APPLICABLE", "COMPRESSION_RANGE_AT_OR_BELOW_Q20"]
+    compression_entries = [
+        entry for entry in WAVE02_V2_GATE_MANIFEST["entries"]
+        if entry["source_function"] == "compression_signal"
+    ]
+    assert all(
+        entry.get("applicability_controller") is not None
+        for entry in compression_entries
+    )
     assert by_id["RANGE_SIGNAL_WARMUP"]["applicability_controller"]["check_id"] == "RANGE_SIGNAL_WARMUP_APPLICABLE"
     assert by_id["SIGNAL_WARMUP"]["applicability_controller"]["check_id"] == "SIGNAL_WARMUP_APPLICABLE"
     assert by_id["SIGNAL_DIRECTION_IS_LONG"]["branch_id"] == "ALWAYS"
