@@ -568,9 +568,16 @@ class ReplayJournalWriterV2(ReplayJournalWriterV1):
             if (any(type(stamp) is not int or stamp < final_time for stamp in lifecycle_times)
                     or lifecycle_times != sorted(lifecycle_times)):
                 raise JournalWriterError("JOURNAL_V2_WRITER_CANDIDATE_LIFECYCLE_TIME_INVALID")
-            if any(row.get("event_type") == "CENSORED" and not row.get("reason_code")
-                   for row in lifecycle):
-                raise JournalWriterError("JOURNAL_V2_WRITER_CENSOR_REASON_REQUIRED")
+            if any(
+                row.get("event_type") == "CENSORED"
+                and (
+                    not row.get("reason_code")
+                    or row.get("canonical_censor_class") not in
+                    {"SPLIT_BOUNDARY", "DATA_END", "INVALID_FUTURE_DATA", "OTHER"}
+                )
+                for row in lifecycle
+            ):
+                raise JournalWriterError("JOURNAL_V2_WRITER_CENSOR_PROVENANCE_REQUIRED")
         elif lifecycle:
             raise JournalWriterError("JOURNAL_V2_WRITER_LIFECYCLE_WITHOUT_CANDIDATE")
 
@@ -652,7 +659,7 @@ class ReplayJournalWriterV2(ReplayJournalWriterV1):
                 elif proof.get("event_type") == "LOOP_BOUNDARY":
                     payload["not_evaluated_reason"] = "SHORT_CIRCUITED_BY:" + str(proof.get("loop_id", "SOURCE_LOOP"))
                 else:
-                    payload["not_evaluated_reason"] = "SHORT_CIRCUITED_BY:SOURCE_APPLICABILITY"
+                    raise JournalWriterError("JOURNAL_V2_WRITER_ABSENCE_PROOF_TYPE_UNSUPPORTED")
             if gate["status"] == "NOT_APPLICABLE":
                 payload["not_applicable_reason"] = gate["not_applicable_reason"]
             self._append_v2_record(
@@ -696,14 +703,18 @@ class ReplayJournalWriterV2(ReplayJournalWriterV1):
                 "CENSORED": "CENSORED",
             }[lifecycle_type]
             lifecycle_time = lifecycle_event["event_time"]
+            lifecycle_payload = {
+                "occurrence_key": occurrence_key,
+                "source_event_type": lifecycle_type,
+                "source_event_time_s": lifecycle_time,
+                "source_facts": lifecycle_event,
+            }
+            if lifecycle_type == "CENSORED":
+                lifecycle_payload["canonical_censor_class"] = lifecycle_event["canonical_censor_class"]
+                lifecycle_payload["source_censor_reason"] = lifecycle_event["reason_code"]
             self._append_v2_record(
                 record_type, event_time_s=lifecycle_time,
-                payload={
-                    "occurrence_key": occurrence_key,
-                    "source_event_type": lifecycle_type,
-                    "source_event_time_s": lifecycle_time,
-                    "source_facts": lifecycle_event,
-                },
+                payload=lifecycle_payload,
                 candidate_event_id=candidate_id, identity_refs=ref,
                 provenance=provenance,
             )
