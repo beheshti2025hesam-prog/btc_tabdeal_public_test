@@ -424,7 +424,10 @@ _wave("REGIME_BULL_CLASSIFIER", _WAVE_REGIME, _LOCAL, 20, branch="WARMUP_PASSED"
 _wave("REGIME_BEAR_CLASSIFIER", _WAVE_REGIME, _LOCAL, 30, branch="BULL_CLASSIFIER_FAILED",
       branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_REGIME,
           "check_id":"REGIME_BULL_CLASSIFIER","check_version":"v1",
-          "result_to_selected":{"PASS":False,"FAIL":True}})
+          "result_to_selected":{"PASS":False,"FAIL":True}},
+      applicability_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_REGIME,
+          "check_id":"REGIME_WINDOW_WARMUP","check_version":"v1",
+          "result_to_applicable":{"PASS":True,"FAIL":False}})
 _wave("REGIME_RANGE_BRANCH_SELECTED", _WAVE_REGIME, _LOCAL, 35)
 _wave("REGIME_RANGE_CLASSIFIER", _WAVE_REGIME, _LOCAL, 40, branch="RANGE_CLASSIFIER_BRANCH_SELECTED",
       branch_controller={"provenance_namespace":_LOCAL,"source_function":_WAVE_REGIME,
@@ -693,7 +696,7 @@ WAVE02_V2_GATE_MANIFEST = {
     "schema": MANIFEST_SCHEMA,
     "adapter_id": "sde_wave02_v2",
     "adapter_version": _WAVE_ADAPTER_VERSION,
-    "manifest_version": "SDE-WAVE02-GATE-MANIFEST-v21",
+    "manifest_version": "SDE-WAVE02-GATE-MANIFEST-v22",
     "entries": sorted(_WAVE_ENTRIES, key=lambda row: row["flow_order"]),
 }
 for _ordinal, _row in enumerate(WAVE02_V2_GATE_MANIFEST["entries"]):

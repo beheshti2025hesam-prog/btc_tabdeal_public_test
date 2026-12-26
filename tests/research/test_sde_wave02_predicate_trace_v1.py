@@ -47,9 +47,18 @@ def test_regime_label_trace_is_observational_and_preserves_short_circuit_order()
     control = []
     controlled = labeler.label(rows, control_trace_out=control)
     assert controlled == plain
-    assert [row["branch_id"] for row in control if row["decision_index"] == 0] == [
+    warmup_control = [row for row in control if row["decision_index"] == 0]
+    assert [row["branch_id"] for row in warmup_control
+            if row["event_type"] == "BRANCH_DECIDED"] == [
         "WARMUP_PASSED", "RANGE_CLASSIFIER_BRANCH_SELECTED", "TRANSITION_FALLBACK_SELECTED",
     ]
+    applicability = [row for row in warmup_control
+                     if row["event_type"] == "APPLICABILITY_DECIDED"]
+    assert len(applicability) == 1
+    assert applicability[0]["check_id"] == "REGIME_BEAR_CLASSIFIER"
+    assert applicability[0]["controller_identity"]["check_id"] == "REGIME_WINDOW_WARMUP"
+    assert applicability[0]["controller_result"] == "FAIL"
+    assert applicability[0]["applicable"] is False
     warmed_control = [row for row in control if row["decision_index"] == 54]
     assert [row["branch_id"] for row in warmed_control] == [
         "WARMUP_PASSED", "BULL_CLASSIFIER_FAILED",
@@ -57,8 +66,30 @@ def test_regime_label_trace_is_observational_and_preserves_short_circuit_order()
     ]
     assert [row["selected"] for row in warmed_control] == [True, True, True, False]
     assert [row["controller_result"] for row in warmed_control] == ["PASS", "FAIL", "PASS", "FAIL"]
-    assert all(row["event_type"] == "BRANCH_DECIDED" for row in control)
+    assert all(row["event_type"] in {"BRANCH_DECIDED", "APPLICABILITY_DECIDED"} for row in control)
+    assert sum(row["event_type"] == "APPLICABILITY_DECIDED" for row in control) == 54
     assert all(row["input_evidence_sha256"] for row in control)
+
+
+
+def test_regime_warmup_short_circuit_has_explicit_bear_classifier_absence_proof():
+    rows = _rows(1)
+    order = SourceEventOrder()
+    predicates = SourceEventOrderList(order=order)
+    control = SourceEventOrderList(order=order)
+    labels = CausalRegimeLabelerV2(window_bars=55, interval_seconds=TF).label(
+        rows, trace_out=predicates, control_trace_out=control,
+    )
+    assert labels[0].label == "INSUFFICIENT_DATA"
+    result = _assert_source_function_reconciles(
+        "CausalRegimeLabelerV2.label", predicates, control,
+        "regime-warmup", str(rows[0]["open_time"]),
+    )
+    gates = {row["check_id"]: row for row in result["journal_gate_rows"]}
+    assert gates["REGIME_BULL_CLASSIFIER"]["status"] == "NOT_EVALUATED"
+    assert gates["REGIME_BEAR_CLASSIFIER"]["status"] == "NOT_APPLICABLE"
+    assert gates["REGIME_RANGE_CLASSIFIER"]["status"] == "NOT_EVALUATED"
+    assert gates["REGIME_TRANSITION_FALLBACK"]["status"] == "NOT_EVALUATED"
 
 
 def test_regime_branch_witnesses_cover_bull_bear_range_and_transition_paths():
@@ -453,6 +484,14 @@ def test_wave02_regime_cascade_manifest_binds_each_conditional_to_real_controlle
         assert (controller["provenance_namespace"], controller["check_version"]) == (
             "STRATEGY_LOCAL_CHECK", "v1"
         )
+    bear_applicability = entries["REGIME_BEAR_CLASSIFIER"]["applicability_controller"]
+    assert bear_applicability == {
+        "provenance_namespace": "STRATEGY_LOCAL_CHECK",
+        "source_function": "CausalRegimeLabelerV2.label",
+        "check_id": "REGIME_WINDOW_WARMUP",
+        "check_version": "v1",
+        "result_to_applicable": {"PASS": True, "FAIL": False},
+    }
 
 
 
@@ -505,7 +544,7 @@ def test_wave02_regime_signal_candidate_share_one_occurrence_order_and_envelope(
 
 def test_wave02_next_open_continuity_branch_is_bound_to_exact_candidate_predicate():
     entries = {row["check_id"]: row for row in WAVE02_V2_GATE_MANIFEST["entries"]}
-    assert WAVE02_V2_GATE_MANIFEST["manifest_version"] == "SDE-WAVE02-GATE-MANIFEST-v21"
+    assert WAVE02_V2_GATE_MANIFEST["manifest_version"] == "SDE-WAVE02-GATE-MANIFEST-v22"
     entry = entries["NEXT_OPEN_CONTIGUOUS"]
     assert entry["branch_id"] == "ALWAYS"
     assert entry.get("branch_controller") is None

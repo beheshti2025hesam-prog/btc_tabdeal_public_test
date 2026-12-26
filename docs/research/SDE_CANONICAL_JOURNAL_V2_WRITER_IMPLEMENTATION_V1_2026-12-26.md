@@ -25,6 +25,10 @@ Before writing any occurrence records, the writer:
 
 The persisted lifecycle is `OCCURRENCE_OBSERVED`, every reconciled `GATE_EVALUATED` row (including source-backed `NOT_EVALUATED` / `NOT_APPLICABLE`), optional `CANDIDATE_OBSERVED`, and `OCCURRENCE_FINALIZED`. Candidate lifecycles additionally persist `ENTRY_SIMULATED` and exactly one `EXIT_RESOLVED` or `CENSORED` terminal source event. Censor records require an explicit adapter-supplied canonical censor class and source reason. Every gate record retains source trace references, source evaluation ordinals, evidence digests, source timestamps, and provenance.
 
+## Bounded-run preflight correction (SDE manifest v22)
+
+The first authorized 2021-2023 execution exposed a real source-evidence gap at the initial regime warmup: REGIME_BEAR_CLASSIFIER was correctly not called before REGIME_WINDOW_WARMUP passed, but the trace had no explicit absence proof for that skipped classifier. The reconciler therefore failed closed with RECONCILIATION_BRANCH_WITNESS_MISSING before any occurrence was persisted. Manifest v22 now binds that gate to the actual warmup predicate as an applicability controller, and the labeler emits an evidence-digested APPLICABILITY_DECIDED witness on warmup failure. The warmed-up BULL_CLASSIFIER_FAILED branch remains unchanged. A regression now reconciles the complete regime source trace and verifies the expected NOT_EVALUATED / NOT_APPLICABLE statuses.
+
 ## Durability and completion
 
 - New run files use exclusive creation, no-follow where supported, and restrictive file permissions.
