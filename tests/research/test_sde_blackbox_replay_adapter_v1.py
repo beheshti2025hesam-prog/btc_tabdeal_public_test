@@ -1,3 +1,4 @@
+import json
 import random
 
 import pytest
@@ -689,3 +690,63 @@ def test_wave02_range_volume_profile_full_manifest_many_scan_reconciles_to_journ
     )
     assert journal["valid"] is True
     assert journal["scope"] == "STRUCTURAL_JOURNAL_V2_ONLY"
+
+
+def test_shared_replay_runner_persists_reconciled_journal_v2(tmp_path):
+    rows = _rows(100)
+    dataset_path = tmp_path / "sde-4h.jsonl"
+    dataset_path.write_text(
+        "".join(json.dumps(row, sort_keys=True) + "\n" for row in rows),
+        encoding="utf-8",
+    )
+    selected, dataset_manifest = inventory_candle_jsonl(
+        tmp_path, "sde-4h.jsonl", dataset_id="sde-writer-v2-test",
+        venue="gateio_public_spot", market="SPOT", symbol="BTC_USDT",
+        timeframe="4h", timeframe_seconds=TF, access_class="DEVELOPMENT",
+        max_rows=len(rows),
+    )
+    split = ChronologicalSplit(
+        "dev", selected[63]["open_time"], selected[-1]["open_time"] + TF,
+        "DEVELOPMENT", 0,
+    )
+    frozen = freeze_hypothesis({
+        "schema": HYPOTHESIS_SCHEMA,
+        "hypothesis_id": "SDE-WRITER-V2-TEST",
+        "hypothesis_version": "test-v1",
+        "source_system": "SDE",
+        "adapter_id": "sde_wave02_v2",
+        "status": "DISCOVERED",
+        "definition": {"sde_hypothesis_id": "BULL-VOLATILITY-01"},
+        "source_hashes": {"test_fixture": "a" * 64},
+    })
+    adapter = build_sde_wave02_adapter(
+        authorized_context_rows=selected, trace_enabled=True,
+    )
+    output_dir = tmp_path / "sde-runs"
+    report = run_historical_replay(
+        frozen_hypothesis=frozen, rows=selected, manifest=dataset_manifest,
+        splits=[split], adapters={"sde_wave02_v2": adapter},
+        output_dir=output_dir, write_journal_v2=True,
+    )
+    journal_info = report["journal_v2_by_split"]["dev"]
+    journal_path = output_dir / journal_info["path"]
+    decision_ids = [str(row["open_time"]) for row in selected[63:-1]]
+    v2_manifest = __import__(
+        "research.historical_replay_journal_writer_v1",
+        fromlist=["build_journal_v2_run_manifest"],
+    ).build_journal_v2_run_manifest(
+        run_id=report["run_id"],
+        adapter_gate_manifest=WAVE02_V2_GATE_MANIFEST,
+        selection_manifest_sha256=report["evaluation_selection_manifest_sha256_by_split"]["dev"],
+        selected_decision_candle_ids=decision_ids,
+    )
+    verified = __import__(
+        "research.historical_replay_journal_writer_v1",
+        fromlist=["ReplayJournalWriterV2"],
+    ).ReplayJournalWriterV2.read_back_validate(
+        journal_path, run_manifest=v2_manifest,
+    )
+    assert verified["valid"] is True
+    assert verified["occurrence_count"] == len(decision_ids)
+    assert journal_info["integrity_root_sha256"] == verified["integrity_root_sha256"]
+    assert verified["gate_record_count"] > verified["occurrence_count"]
