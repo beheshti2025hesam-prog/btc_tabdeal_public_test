@@ -558,7 +558,10 @@ def reconcile_source_events(
                     == controller_keys
             ]
             _fail(bool(matching), "RECONCILIATION_BRANCH_FLOW_ENTRY_MISSING")
-            flow_order = min(spec["flow_order"] for spec in matching)
+            # Composite branch decisions are emitted only after all controller
+            # predicates. Their effective flow position is therefore the last
+            # controller, not the first controller in the manifest.
+            flow_order = max(spec["flow_order"] for spec in matching)
         else:
             spec = entries.get(_identity(event))
             _fail(spec is not None, "RECONCILIATION_EVENT_FLOW_ENTRY_MISSING")
