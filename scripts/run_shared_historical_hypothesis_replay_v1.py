@@ -167,11 +167,13 @@ def main() -> None:
                 "definition": {"sde_hypothesis_id": hypothesis_id},
                 "source_hashes": sde_source_hashes,
             })
-            adapter = build_sde_wave02_adapter(authorized_context_rows=rows["4h"])
+            adapter = build_sde_wave02_adapter(
+                authorized_context_rows=rows["4h"], trace_enabled=True,
+            )
             report = run_historical_replay(
                 frozen_hypothesis=frozen, rows=rows["4h"], manifest=manifests["4h"],
                 splits=[sde_split], adapters={"sde_wave02_v2": adapter},
-                output_dir=output_root / "sde",
+                output_dir=output_root / "sde", write_journal_v2=True,
             )
             ledger = output_root / "sde" / f"{report['run_id']}.events.jsonl"
             events = [json.loads(line) for line in ledger.read_text().splitlines() if line.strip()]
@@ -218,7 +220,7 @@ def main() -> None:
                 bars_1h_rows=rows["1h"], bars_4h_rows=rows["4h"],
                 bars_15m_context_rows=rows["15m"],
                 discovery_sink=write_snapshot, evaluation_cache=cache,
-                window_cache=window_cache,
+                window_cache=window_cache, trace_enabled=True,
             )
             baseline = freeze_hypothesis({
                 "schema": HYPOTHESIS_SCHEMA,
@@ -236,7 +238,7 @@ def main() -> None:
             baseline_report = run_historical_replay(
                 frozen_hypothesis=baseline, rows=rows["15m"], manifest=manifests["15m"],
                 splits=[discovery_split], adapters={"blackbox_range_v2": discovery_adapter},
-                output_dir=output_root / "range-discovery-baseline",
+                output_dir=output_root / "range-discovery-baseline", write_journal_v2=True,
             )
         discovered = discover_canonical_shadow_hypotheses(project_root, minimum_support=args.minimum_support)
         range_motifs = [
@@ -251,7 +253,7 @@ def main() -> None:
         screen_adapter = build_blackbox_range_v2_adapter(
             bars_1h_rows=rows["1h"], bars_4h_rows=rows["4h"],
             bars_15m_context_rows=rows["15m"], evaluation_cache=cache,
-            window_cache=window_cache,
+            window_cache=window_cache, trace_enabled=True,
         )
         motif_results = []
         for item in range_motifs:
@@ -270,7 +272,7 @@ def main() -> None:
             report = run_historical_replay(
                 frozen_hypothesis=frozen, rows=rows["15m"], manifest=manifests["15m"],
                 splits=[screen_split], adapters={"blackbox_range_v2": screen_adapter},
-                output_dir=output_root / "range-motifs",
+                output_dir=output_root / "range-motifs", write_journal_v2=True,
             )
             ledger = output_root / "range-motifs" / f"{report['run_id']}.events.jsonl"
             events = [json.loads(line) for line in ledger.read_text().splitlines() if line.strip()]
