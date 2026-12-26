@@ -8,6 +8,10 @@ Scope: research-only persistence; no Mother or trading authority.
 
 The existing append-only `ReplayJournalWriterV1` implementation from PR #740 is retained in its existing module and its v1 API/tests remain unchanged. The same module now adds `ReplayJournalWriterV2`, using shared JSONL append/fsync and parent-directory fsync primitives. This avoids a second writer module and keeps the established v1 writer available to its current callers.
 
+## Branch integration boundary
+
+PR #772 is based on the SDE research branch (PR #750), while PR #740 is based on an older sibling integration branch. To avoid a second writer module, this branch carries the existing `ReplayJournalWriterV1` API in the same module path and extends that module with `ReplayJournalWriterV2`. The v1 class/API is retained; the only durability hardening to its shared file-creation path is parent-directory fsync. Do not integrate the two PRs as independent writer additions: if PR #740's non-writer changes are later retained, reconcile its writer file against this single combined module rather than adding a second implementation.
+
 ## v2 input contract
 
 The v2 writer is now wired into `run_historical_replay` for the SDE Wave02 and Blackbox Range adapters when `write_journal_v2=True`. The shared research replay script explicitly enables source tracing and this persistence path for each SDE and Range run. Each chronological split gets its own immutable Journal v2 file because the selection-manifest digest is split-specific. The v2 writer requires a frozen run manifest containing the exact ordered selected-occurrence list, adapter identity, selection-manifest digest, and ordered Journal v2 gate manifest. For each occurrence it receives the adapter event, the actual source trace events, and the adapter's source gate manifest.
