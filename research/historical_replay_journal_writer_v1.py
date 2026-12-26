@@ -307,3 +307,396 @@ class ReplayJournalWriterV1:
 
     def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
         self.close()
+
+
+# Journal v2 extends this existing append-only writer foundation.  The v1 API
+# remains stable for its existing callers; v2 records are reconciled from source
+# events and validated by the independent v2 validator before RUN_COMPLETED.
+from research.historical_replay_journal_validator_v2 import (
+    GENESIS_SHA256 as JOURNAL_V2_GENESIS_SHA256,
+    SCHEMA_VERSION as JOURNAL_V2_SCHEMA_VERSION,
+    VALIDATOR_ID as JOURNAL_V2_VALIDATOR_ID,
+    canonical_sha256 as journal_v2_canonical_sha256,
+    occurrence_key_v2,
+    validate_journal_v2,
+)
+
+
+class ReplayJournalWriterV2(ReplayJournalWriterV1):
+    """Append-only durable writer for Reconciler-backed Journal v2 occurrences.
+
+    It re-runs source-event reconciliation before persisting gate rows. Every
+    occurrence in the frozen run selection must be observed and finalized once.
+    An interrupted run is deliberately left incomplete and is never auto-sealed.
+    """
+
+    def __init__(
+        self, *, path: str | os.PathLike[str], run_manifest: Mapping[str, Any],
+        started_at_event_time_s: int,
+        clock_ms: Callable[[], int] | None = None,
+    ) -> None:
+        manifest = _object(run_manifest, "JOURNAL_V2_WRITER_MANIFEST_INVALID")
+        if manifest.get("journal_schema_version") != JOURNAL_V2_SCHEMA_VERSION:
+            raise JournalWriterError("JOURNAL_V2_WRITER_SCHEMA_INVALID")
+        if manifest.get("validator_id") != JOURNAL_V2_VALIDATOR_ID:
+            raise JournalWriterError("JOURNAL_V2_WRITER_VALIDATOR_ID_INVALID")
+        if manifest.get("manifest_sha256") != journal_v2_canonical_sha256({
+            k: v for k, v in manifest.items() if k != "manifest_sha256"
+        }):
+            raise JournalWriterError("JOURNAL_V2_WRITER_MANIFEST_HASH_INVALID")
+        if type(started_at_event_time_s) is not int or started_at_event_time_s < 0:
+            raise JournalWriterError("JOURNAL_V2_WRITER_START_TIME_INVALID")
+        selected = manifest.get("selected_occurrences")
+        gates = manifest.get("gate_manifest")
+        if not isinstance(selected, list) or not selected:
+            raise JournalWriterError("JOURNAL_V2_WRITER_SELECTION_REQUIRED")
+        if not isinstance(gates, list) or not gates:
+            raise JournalWriterError("JOURNAL_V2_WRITER_GATE_MANIFEST_REQUIRED")
+        self.path = Path(path)
+        self.run_manifest = manifest
+        self.run_id = manifest["run_id"]
+        self.records: list[dict[str, Any]] = []
+        self._clock_ms = clock_ms or (lambda: __import__("time").time_ns() // 1_000_000)
+        self._last_recorded_at = -1
+        self._completed = False
+        self._observed: set[str] = set()
+        self._candidate_count = 0
+        self._gate_record_count = 0
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
+        self._fd = os.open(self.path, flags, 0o600)
+        try:
+            self._append_v2_record(
+                "RUN_STARTED", event_time_s=started_at_event_time_s,
+                payload={"run_manifest_sha256": journal_v2_canonical_sha256(manifest)},
+            )
+        except Exception:
+            os.close(self._fd)
+            self._fd = -1
+            raise
+
+    def _append_v2_record(
+        self, record_type: str, *, event_time_s: int,
+        payload: Mapping[str, Any], candidate_event_id: str | None = None,
+        identity_refs: Mapping[str, Any] | None = None,
+        provenance: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        if self._completed or self._fd < 0:
+            raise JournalWriterError("JOURNAL_V2_WRITER_CLOSED")
+        if type(event_time_s) is not int or event_time_s < 0:
+            raise JournalWriterError("JOURNAL_V2_WRITER_EVENT_TIME_INVALID")
+        recorded_at = self._clock_ms()
+        if type(recorded_at) is not int or recorded_at < self._last_recorded_at:
+            raise JournalWriterError("JOURNAL_V2_WRITER_CLOCK_INVALID")
+        previous = (
+            self.records[-1]["integrity"]["record_sha256"]
+            if self.records else JOURNAL_V2_GENESIS_SHA256
+        )
+        row = {
+            "journal_schema_version": JOURNAL_V2_SCHEMA_VERSION,
+            "record_id": f"{self.run_id}:{len(self.records):012d}",
+            "run_id": self.run_id,
+            "candidate_event_id": candidate_event_id,
+            "record_type": record_type,
+            "event_time_ms": event_time_s * 1000,
+            "recorded_at_ms": recorded_at,
+            "sequence_no": len(self.records),
+            "identity_refs": dict(identity_refs or {
+                "identity_status": "UNRESOLVED",
+                "market_structure_id": None,
+                "structural_opportunity_id": None,
+            }),
+            "provenance": dict(provenance or {}),
+            "payload": dict(payload),
+            "integrity": {
+                "canonical_payload_sha256": journal_v2_canonical_sha256(dict(payload)),
+                "previous_record_sha256": previous,
+            },
+        }
+        row["integrity"]["record_sha256"] = journal_v2_canonical_sha256(row)
+        data = (json.dumps(row, sort_keys=True, separators=(",", ":"),
+                           ensure_ascii=False, allow_nan=False) + "\\n").encode("utf-8")
+        view = memoryview(data)
+        while view:
+            written = os.write(self._fd, view)
+            if written <= 0:
+                raise OSError("JOURNAL_V2_WRITER_SHORT_WRITE")
+            view = view[written:]
+        os.fsync(self._fd)
+        self.records.append(row)
+        self._last_recorded_at = recorded_at
+        return row
+
+    def record_occurrence(
+        self, *, event: Mapping[str, Any], source_events: Sequence[Mapping[str, Any]],
+        adapter_gate_manifest: Mapping[str, Any],
+        identity_refs: Mapping[str, Any] | None = None,
+        provenance: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Reconcile actual source trace events and persist one complete occurrence."""
+        if self._completed or self._fd < 0:
+            raise JournalWriterError("JOURNAL_V2_WRITER_CLOSED")
+        event = _object(event, "JOURNAL_V2_WRITER_EVENT_INVALID")
+        source = [dict(x) for x in source_events]
+        source_manifest = _object(adapter_gate_manifest, "JOURNAL_V2_WRITER_SOURCE_MANIFEST_INVALID")
+        if not source:
+            raise JournalWriterError("JOURNAL_V2_WRITER_SOURCE_EVENTS_REQUIRED")
+        adapter_id = self.run_manifest["adapter_id"]
+        adapter_version = self.run_manifest["adapter_version"]
+        if (source_manifest.get("adapter_id") != adapter_id
+                or source_manifest.get("adapter_version") != adapter_version):
+            raise JournalWriterError("JOURNAL_V2_WRITER_ADAPTER_IDENTITY_MISMATCH")
+        candle_id = event.get("decision_candle_id")
+        ordinal = event.get("evaluation_ordinal")
+        occurrence_key = event.get("candidate_occurrence_key")
+        if not isinstance(candle_id, str) or type(ordinal) is not int or ordinal < 0:
+            raise JournalWriterError("JOURNAL_V2_WRITER_OCCURRENCE_IDENTITY_INVALID")
+        expected_key = occurrence_key_v2(
+            run_id=self.run_id, adapter_id=adapter_id, adapter_version=adapter_version,
+            decision_candle_id=candle_id, evaluation_ordinal=ordinal,
+        )
+        if occurrence_key != expected_key:
+            raise JournalWriterError("JOURNAL_V2_WRITER_OCCURRENCE_KEY_MISMATCH")
+        selected = {
+            row["occurrence_key"]: row for row in self.run_manifest["selected_occurrences"]
+        }
+        if occurrence_key not in selected or occurrence_key in self._observed:
+            raise JournalWriterError("JOURNAL_V2_WRITER_OCCURRENCE_UNDECLARED_OR_DUPLICATE")
+        selected_row = selected[occurrence_key]
+        if (selected_row.get("decision_candle_id") != candle_id
+                or selected_row.get("evaluation_ordinal") != ordinal):
+            raise JournalWriterError("JOURNAL_V2_WRITER_SELECTION_BINDING_MISMATCH")
+        selection_hash = event.get("evaluation_selection_manifest_sha256")
+        if selection_hash != self.run_manifest["selection_manifest_sha256"]:
+            raise JournalWriterError("JOURNAL_V2_WRITER_SELECTION_HASH_MISMATCH")
+
+        from research.sde_replay_gate_reconciler_v1 import reconcile_source_events
+        source_time = source[0].get("source_event_time_s")
+        if type(source_time) is not int or source_time < 0:
+            raise JournalWriterError("JOURNAL_V2_WRITER_SOURCE_TIME_INVALID")
+        envelope = {
+            "reconciliation_contract": "hes.replay_gate_reconciliation.v1",
+            "adapter_id": adapter_id,
+            "adapter_version": adapter_version,
+            "manifest_version": source_manifest.get("manifest_version"),
+            "manifest_sha256": journal_v2_canonical_sha256(source_manifest),
+            "occurrence_key": occurrence_key,
+            "decision_candle_id": candle_id,
+            "evaluation_ordinal": ordinal,
+            "source_event_time_s": source_time,
+        }
+        reconciled = reconcile_source_events(
+            source, manifest=source_manifest, envelope=envelope,
+        )
+        if reconciled.get("valid") is not True:
+            raise JournalWriterError("JOURNAL_V2_WRITER_RECONCILIATION_NOT_VALID")
+        gate_rows = reconciled.get("journal_gate_rows")
+        if not isinstance(gate_rows, list) or not gate_rows:
+            raise JournalWriterError("JOURNAL_V2_WRITER_RECONCILED_GATES_REQUIRED")
+        expected_gates = self.run_manifest["gate_manifest"]
+        if len(expected_gates) != len(source_manifest.get("entries", [])):
+            raise JournalWriterError("JOURNAL_V2_WRITER_GATE_MANIFEST_CARDINALITY_MISMATCH")
+        for spec, source_spec in zip(expected_gates, source_manifest["entries"]):
+            if (spec.get("check_id") != source_spec.get("check_id")
+                    or spec.get("check_version") != source_spec.get("check_version")
+                    or spec.get("ordinal") != source_spec.get("ordinal")
+                    or spec.get("provenance_namespace") != source_spec.get("provenance_namespace")
+                    or spec.get("conditional") != source_spec.get("conditional")
+                    or spec.get("cardinality", "ONE") != source_spec.get("cardinality", "ONE")):
+                raise JournalWriterError("JOURNAL_V2_WRITER_GATE_MANIFEST_MISMATCH")
+
+        ref = dict(identity_refs or {
+            "identity_status": "UNRESOLVED",
+            "market_structure_id": None,
+            "structural_opportunity_id": None,
+        })
+        proof_by_id = {row["event_id"]: row for row in source}
+        self._append_v2_record(
+            "OCCURRENCE_OBSERVED", event_time_s=source_time,
+            payload={
+                "occurrence_key": occurrence_key,
+                "evaluation_ordinal": ordinal,
+                "decision_candle_id": candle_id,
+                "selection_manifest_sha256": selection_hash,
+                "candidate_event_id": None,
+                "source_event_time_s": source_time,
+            }, identity_refs=ref, provenance=provenance,
+        )
+        for gate in gate_rows:
+            payload = {
+                "occurrence_key": occurrence_key,
+                "check_id": gate["check_id"],
+                "check_version": gate["check_version"],
+                "ordinal": gate["ordinal"],
+                "provenance_namespace": gate["provenance_namespace"],
+                "status": gate["status"],
+                "source_trace_ref": gate["source_trace_ref"],
+                "source_evaluation_ordinal": gate["source_evaluation_ordinal"],
+                "input_evidence_sha256": gate["input_evidence_sha256"],
+                "source_event_time_s": gate["source_event_time_s"],
+            }
+            if "source_loop_index" in gate:
+                payload["source_loop_index"] = gate["source_loop_index"]
+            if gate["status"] == "NOT_EVALUATED":
+                proof = proof_by_id.get(gate["source_trace_ref"])
+                if proof is None:
+                    raise JournalWriterError("JOURNAL_V2_WRITER_ABSENCE_PROOF_MISSING")
+                if proof.get("event_type") == "BRANCH_DECIDED":
+                    payload["not_evaluated_reason"] = "BRANCH_NOT_ENTERED:" + str(proof.get("branch_id", "UNKNOWN"))
+                elif proof.get("event_type") == "LOOP_BOUNDARY":
+                    payload["not_evaluated_reason"] = "SHORT_CIRCUITED_BY:" + str(proof.get("loop_id", "SOURCE_LOOP"))
+                else:
+                    payload["not_evaluated_reason"] = "SHORT_CIRCUITED_BY:SOURCE_APPLICABILITY"
+            if gate["status"] == "NOT_APPLICABLE":
+                payload["not_applicable_reason"] = gate["not_applicable_reason"]
+            self._append_v2_record(
+                "GATE_EVALUATED", event_time_s=gate["source_event_time_s"],
+                payload=payload, identity_refs=ref, provenance=provenance,
+            )
+            self._gate_record_count += 1
+
+        event_type = event.get("event_type")
+        disposition_map = {
+            "NO_TRADE": "NO_TRADE",
+            "REJECTED": "REJECTED",
+            "DATA_EXCLUDED": "DATA_EXCLUDED",
+            "CANDIDATE": "CANDIDATE_EMITTED",
+            "CENSORED": "CENSORED",
+        }
+        if event_type not in disposition_map:
+            raise JournalWriterError("JOURNAL_V2_WRITER_SOURCE_DISPOSITION_UNSUPPORTED")
+        disposition = disposition_map[event_type]
+        candidate_id = None
+        if disposition == "CANDIDATE_EMITTED":
+            candidate_id = event.get("candidate_event_id")
+            if not isinstance(candidate_id, str) or not candidate_id:
+                raise JournalWriterError("JOURNAL_V2_WRITER_CANDIDATE_ID_REQUIRED")
+            self._append_v2_record(
+                "CANDIDATE_OBSERVED", event_time_s=event["event_time"],
+                payload={"occurrence_key": occurrence_key, "source_event_time_s": event["event_time"]},
+                candidate_event_id=candidate_id, identity_refs=ref, provenance=provenance,
+            )
+            self._candidate_count += 1
+        final_payload = {
+            "occurrence_key": occurrence_key,
+            "disposition": disposition,
+            "decision_authority": "ADAPTER_REPLAY_SIMULATION",
+            "mother_decision": "NOT_PRESENT",
+            "candidate_event_id": candidate_id,
+            "source_event_type": event_type,
+            "source_reason_code": event.get("reason_code") or "NONE",
+            "source_event_time_s": event["event_time"],
+        }
+        if disposition == "CENSORED":
+            censor_class = event.get("canonical_censor_class")
+            if censor_class not in {"SPLIT_BOUNDARY", "DATA_END", "INVALID_FUTURE_DATA", "OTHER"}:
+                raise JournalWriterError("JOURNAL_V2_WRITER_CENSOR_CLASS_REQUIRED")
+            final_payload["canonical_censor_class"] = censor_class
+            final_payload["source_censor_reason"] = event.get("reason_code")
+            if not event.get("reason_code"):
+                raise JournalWriterError("JOURNAL_V2_WRITER_CENSOR_REASON_REQUIRED")
+        final_time = event.get("event_time")
+        if type(final_time) is not int or final_time < source_time:
+            raise JournalWriterError("JOURNAL_V2_WRITER_FINAL_TIME_INVALID")
+        self._append_v2_record(
+            "OCCURRENCE_FINALIZED", event_time_s=final_time,
+            payload=final_payload, identity_refs=ref, provenance=provenance,
+        )
+        self._observed.add(occurrence_key)
+        return {
+            "valid": True, "occurrence_key": occurrence_key,
+            "gate_record_count": len(gate_rows), "disposition": disposition,
+            "source_event_count": len(source),
+            "reconciliation_contract": reconciled["contract"],
+        }
+
+    def complete(self, *, event_time_s: int) -> dict[str, Any]:
+        if self._completed or self._fd < 0:
+            raise JournalWriterError("JOURNAL_V2_WRITER_CLOSED")
+        expected = {row["occurrence_key"] for row in self.run_manifest["selected_occurrences"]}
+        if self._observed != expected:
+            raise JournalWriterError("JOURNAL_V2_WRITER_OCCURRENCE_COVERAGE_INCOMPLETE")
+        if type(event_time_s) is not int or event_time_s < 0:
+            raise JournalWriterError("JOURNAL_V2_WRITER_COMPLETION_TIME_INVALID")
+        root = self.records[-1]["integrity"]["record_sha256"]
+        final = self._seal_v2_record(
+            "RUN_COMPLETED", event_time_s=event_time_s,
+            payload={
+                "occurrence_count": len(self._observed),
+                "candidate_count": self._candidate_count,
+                "gate_record_count": self._gate_record_count,
+                "integrity_root_sha256": root,
+            },
+        )
+        result = validate_journal_v2([*self.records, final], run_manifest=self.run_manifest)
+        self._write_v2_line(final)
+        self.records.append(final)
+        self._last_recorded_at = final["recorded_at_ms"]
+        self._completed = True
+        os.close(self._fd)
+        self._fd = -1
+        return result
+
+    def _seal_v2_record(self, record_type: str, *, event_time_s: int,
+                        payload: Mapping[str, Any]) -> dict[str, Any]:
+        if type(event_time_s) is not int or event_time_s < 0:
+            raise JournalWriterError("JOURNAL_V2_WRITER_EVENT_TIME_INVALID")
+        recorded_at = self._clock_ms()
+        if type(recorded_at) is not int or recorded_at < self._last_recorded_at:
+            raise JournalWriterError("JOURNAL_V2_WRITER_CLOCK_INVALID")
+        previous = self.records[-1]["integrity"]["record_sha256"]
+        row = {
+            "journal_schema_version": JOURNAL_V2_SCHEMA_VERSION,
+            "record_id": f"{self.run_id}:{len(self.records):012d}",
+            "run_id": self.run_id, "candidate_event_id": None,
+            "record_type": record_type, "event_time_ms": event_time_s * 1000,
+            "recorded_at_ms": recorded_at, "sequence_no": len(self.records),
+            "identity_refs": {
+                "identity_status": "UNRESOLVED",
+                "market_structure_id": None, "structural_opportunity_id": None,
+            },
+            "provenance": {}, "payload": dict(payload),
+            "integrity": {
+                "canonical_payload_sha256": journal_v2_canonical_sha256(dict(payload)),
+                "previous_record_sha256": previous,
+            },
+        }
+        row["integrity"]["record_sha256"] = journal_v2_canonical_sha256(row)
+        return row
+
+    def _write_v2_line(self, row: Mapping[str, Any]) -> None:
+        data = (json.dumps(row, sort_keys=True, separators=(",", ":"),
+                           ensure_ascii=False, allow_nan=False) + "\\n").encode("utf-8")
+        view = memoryview(data)
+        while view:
+            written = os.write(self._fd, view)
+            if written <= 0:
+                raise OSError("JOURNAL_V2_WRITER_SHORT_WRITE")
+            view = view[written:]
+        os.fsync(self._fd)
+
+    @staticmethod
+    def read_back_validate(path: str | os.PathLike[str], *,
+                           run_manifest: Mapping[str, Any]) -> dict[str, Any]:
+        source = Path(path)
+        raw = source.read_bytes()
+        if not raw.endswith(b"\\n"):
+            raise JournalWriterError("JOURNAL_V2_WRITER_TRAILING_PARTIAL_RECORD")
+        try:
+            records = [json.loads(line) for line in raw.splitlines()]
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise JournalWriterError("JOURNAL_V2_WRITER_READBACK_INVALID_JSON") from exc
+        return validate_journal_v2(records, run_manifest=run_manifest)
+
+    def close(self) -> None:
+        if self._fd >= 0:
+            os.close(self._fd)
+            self._fd = -1
+
+    def __enter__(self) -> "ReplayJournalWriterV2":
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        self.close()
