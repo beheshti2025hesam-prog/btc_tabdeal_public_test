@@ -494,7 +494,7 @@ def test_range_adapter_trace_is_opt_in_and_binds_real_engine_trace_to_occurrence
 
 
 
-def test_range_real_candidate_full_manifest_reconciles_to_journal_v2(monkeypatch):
+def test_range_real_candidate_full_manifest_reconciles_to_journal_v2(monkeypatch, tmp_path):
     import math
     import forward.range_strategy_engine_v2 as engine
     from research.sde_replay_gate_manifests_v1 import RANGE_V2_GATE_MANIFEST, gate_manifest_digest
@@ -623,6 +623,39 @@ def test_range_real_candidate_full_manifest_reconciles_to_journal_v2(monkeypatch
     )
     assert reconciled["valid"] is True
     assert len(reconciled["journal_gate_rows"]) == len(RANGE_V2_GATE_MANIFEST["entries"])
+
+    from research.historical_replay_journal_writer_v1 import (
+        ReplayJournalWriterV2, build_journal_v2_run_manifest,
+    )
+    v2_manifest = build_journal_v2_run_manifest(
+        run_id=run_id, adapter_gate_manifest=RANGE_V2_GATE_MANIFEST,
+        selection_manifest_sha256=occurrence["evaluation_selection_manifest_sha256"],
+        selected_decision_candle_ids=[occurrence["decision_candle_id"]],
+    )
+    candidate_id = occurrence["candidate_event_id"]
+    lifecycle = [
+        row for row in events
+        if row.get("candidate_event_id") == candidate_id
+        and row.get("event_type") in {"ENTRY", "RESOLVED", "CENSORED"}
+    ]
+    journal_path = tmp_path / "range-candidate-journal-v2.jsonl"
+    with ReplayJournalWriterV2(
+        path=journal_path, run_manifest=v2_manifest,
+        started_at_event_time_s=split.start_open_time,
+        clock_ms=lambda: 1_800_000_000_000,
+    ) as writer:
+        persisted = writer.record_occurrence(
+            event=occurrence, source_events=source_events,
+            adapter_gate_manifest=RANGE_V2_GATE_MANIFEST,
+            lifecycle_events=lifecycle,
+        )
+        completed = writer.complete(event_time_s=split.end_open_time_exclusive)
+    readback = ReplayJournalWriterV2.read_back_validate(
+        journal_path, run_manifest=v2_manifest,
+    )
+    assert persisted["valid"] is True
+    assert completed["candidate_count"] == readback["candidate_count"] == 1
+    assert readback["occurrence_count"] == 1
     journal = validate_reconciled_gate_rows_with_journal_v2(
         occurrence, RANGE_V2_GATE_MANIFEST, reconciled["journal_gate_rows"],
         source_events, run_id=run_id,
