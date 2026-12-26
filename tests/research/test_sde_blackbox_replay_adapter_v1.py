@@ -621,6 +621,22 @@ def test_wave02_range_volume_profile_full_manifest_many_scan_reconciles_to_journ
     assert reconciled["valid"] is True
     assert len(reconciled["journal_gate_rows"]) >= len(WAVE02_V2_GATE_MANIFEST["entries"])
 
+    compression_gate_ids = {
+        entry["check_id"] for entry in WAVE02_V2_GATE_MANIFEST["entries"]
+        if entry["source_function"] == "compression_signal"
+    }
+    compression_journal_rows = [
+        row for row in reconciled["journal_gate_rows"]
+        if row["check_id"] in compression_gate_ids
+    ]
+    assert {row["check_id"] for row in compression_journal_rows} == compression_gate_ids
+    assert all(
+        row["status"] == "NOT_APPLICABLE"
+        and row["not_applicable_reason"] == "SOURCE_APPLICABILITY_WITNESS"
+        and row.get("applicability_witness_ref")
+        for row in compression_journal_rows
+    )
+
     # Both value-area scans are genuine MANY loops; source order and indexes
     # must survive the existing Reconciler and Journal v2 without repair.
     for check_id in ("VALUE_AREA_UPPER_CROSS", "VALUE_AREA_LOWER_CROSS"):
