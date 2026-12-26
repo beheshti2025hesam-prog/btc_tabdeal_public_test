@@ -24,7 +24,6 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
 import java.security.MessageDigest
-import java.net.URI
 import java.net.URL
 import java.io.ByteArrayOutputStream
 import java.util.Locale
@@ -229,8 +228,10 @@ class HesUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
         val visited = mutableSetOf<String>()
         for (hop in 0..3) {
             val uri = current.toURI()
+            val host = uri.host?.lowercase(Locale.ROOT)
+                ?: throw SecurityException("APK download URL has no valid host.")
             if (uri.scheme != "https" ||
-                uri.host?.lowercase(Locale.ROOT) !in setOf("github.com", "release-assets.githubusercontent.com") ||
+                host !in setOf("github.com", "release-assets.githubusercontent.com") ||
                 uri.userInfo != null ||
                 uri.fragment != null ||
                 (uri.port != -1 && uri.port != 443) ||
@@ -251,8 +252,8 @@ class HesUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
                 connection.setRequestProperty("User-Agent", "HES-Trade-Agent-Android-Updater")
                 val status = connection.responseCode
                 if (status == HttpsURLConnection.HTTP_OK || status == 206) {
-                    if (uri.host == "release-assets.githubusercontent.com" ||
-                        uri.host == "github.com"
+                    if (host == "release-assets.githubusercontent.com" ||
+                        host == "github.com"
                     ) {
                         return current.toExternalForm()
                     }
@@ -598,33 +599,3 @@ class HesUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
         queryDownloadStatus(id) in setOf(
             DownloadManager.STATUS_PENDING,
             DownloadManager.STATUS_RUNNING,
-            DownloadManager.STATUS_PAUSED
-        )
-
-    private fun statusObject(state: String, id: Long, version: String?): JSObject =
-        JSObject()
-            .put("state", state)
-            .put("downloadId", id)
-            .put("version", version ?: JSONObject.NULL)
-            .put("canInstall", state == "verified")
-            .put("installedVersionName", packageInfo(PACKAGE_ID).versionName ?: "")
-
-    private fun normalizeFingerprint(value: String): String =
-        value.replace(":", "").replace(" ", "").uppercase(Locale.ROOT)
-
-    override fun onDestroy() {
-        try {
-            activity.unregisterReceiver(downloadReceiver)
-        } catch (_: Exception) {
-        }
-        io.shutdown()
-        super.onDestroy()
-    }
-}
-
-private object PendingIntentFlags {
-    fun mutableUpdateCurrent(): Int {
-        val update = android.app.PendingIntent.FLAG_UPDATE_CURRENT
-        return if (Build.VERSION.SDK_INT >= 31) update or android.app.PendingIntent.FLAG_MUTABLE else update
-    }
-}
