@@ -304,8 +304,25 @@ def test_wave02_adapter_manifest_binds_candidate_overlap_and_next_open_branches(
         "result_to_selected": {"PASS": True, "FAIL": False},
     }
     assert entries["ADAPTER_NEXT_OPEN_RISK_POSITIVE"]["branch_id"] == "OVERLAP_LOCK_CLEAR"
-    assert entries["ADAPTER_NEXT_OPEN_RISK_POSITIVE"]["applicability_controller"]["check_id"] == "CANDIDATE_CONSTRUCTION_ATTEMPTED"
+    next_open_applicability = entries["ADAPTER_NEXT_OPEN_RISK_POSITIVE"]["applicability_controller"]
+    assert next_open_applicability["version"] == "v2"
+    assert next_open_applicability["mode"] == "ANY"
+    assert {
+        item["identity"]["check_id"] for item in next_open_applicability["controllers"]
+    } == {"SIGNAL_AVAILABLE", "CANDIDATE_CONSTRUCTION_ATTEMPTED"}
     assert entries["ADAPTER_NEXT_OPEN_RISK_POSITIVE"]["branch_controller"]["check_id"] == "ADAPTER_OVERLAP_LOCK_CLEAR"
+    assert entries["SIGNAL_AVAILABLE"]["flow_order"] == 225
+    assert entries["CANDIDATE_CONSTRUCTION_ATTEMPTED"]["branch_id"] == "SIGNAL_AVAILABLE"
+    assert entries["SIGNAL_DIRECTION_VALID"]["applicability_controller"]["check_id"] == "SIGNAL_AVAILABLE"
+    outcome_applicability = entries["ADAPTER_OUTCOME_EVALUATION_STARTED"]["applicability_controller"]
+    assert outcome_applicability["version"] == "v2"
+    assert outcome_applicability["mode"] == "ANY"
+    assert {
+        item["identity"]["check_id"] for item in outcome_applicability["controllers"]
+    } == {
+        "SIGNAL_AVAILABLE", "CANDIDATE_CONSTRUCTION_ATTEMPTED",
+        "ADAPTER_OVERLAP_LOCK_CLEAR", "ADAPTER_NEXT_OPEN_RISK_POSITIVE",
+    }
     assert entries["EXPECTED_RANGE_REGIME"]["applicability_controller"]["check_id"] == "RANGE_ENGINE_APPLICABLE"
     assert entries["EXPECTED_RANGE_REGIME"]["conditional"] is True
     assert entries["ADAPTER_OUTCOME_EVALUATION_STARTED"]["branch_id"] == "NEXT_OPEN_RISK_POSITIVE"
