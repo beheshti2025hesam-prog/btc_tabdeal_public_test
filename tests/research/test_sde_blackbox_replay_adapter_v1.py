@@ -10,6 +10,9 @@ from research.historical_hypothesis_replay_v1 import (
 from research.sde_blackbox_replay_adapter_v1 import build_sde_wave02_adapter
 from research.sde_wave02_evaluator_v2 import TF, HYP
 from research.historical_replay_journal_validator_v1 import candidate_occurrence_key_v1
+from research.historical_replay_journal_writer_v1 import (
+    ReplayJournalWriterV2, build_journal_v2_run_manifest,
+)
 from research.sde_replay_gate_manifests_v1 import WAVE02_V2_GATE_MANIFEST, gate_manifest_digest
 from research.sde_replay_gate_reconciler_v1 import CONTRACT_ID, reconcile_source_events
 from sde_replay_journal_v2_test_support import validate_reconciled_gate_rows_with_journal_v2
@@ -731,19 +734,13 @@ def test_shared_replay_runner_persists_reconciled_journal_v2(tmp_path):
     journal_info = report["journal_v2_by_split"]["dev"]
     journal_path = output_dir / journal_info["path"]
     decision_ids = [str(row["open_time"]) for row in selected[63:-1]]
-    v2_manifest = __import__(
-        "research.historical_replay_journal_writer_v1",
-        fromlist=["build_journal_v2_run_manifest"],
-    ).build_journal_v2_run_manifest(
+    v2_manifest = build_journal_v2_run_manifest(
         run_id=report["run_id"],
         adapter_gate_manifest=WAVE02_V2_GATE_MANIFEST,
         selection_manifest_sha256=report["evaluation_selection_manifest_sha256_by_split"]["dev"],
         selected_decision_candle_ids=decision_ids,
     )
-    verified = __import__(
-        "research.historical_replay_journal_writer_v1",
-        fromlist=["ReplayJournalWriterV2"],
-    ).ReplayJournalWriterV2.read_back_validate(
+    verified = ReplayJournalWriterV2.read_back_validate(
         journal_path, run_manifest=v2_manifest,
     )
     assert verified["valid"] is True
