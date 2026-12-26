@@ -153,7 +153,7 @@ jobs:
           config = json.loads(Path("apps/hes-client/src-tauri/tauri.conf.json").read_text(encoding="utf-8"))
           updater = config["plugins"]["hes-updater"]
           print(updater["manifestPublicKeyHex"])
-          print(updater["trustedSignerSha256"].replace(":", "").replace(" ", "").upper())
+          print(updater["trustedSignerSha256"].replace(":", "").replace(" ", "").lower())
           print(updater["releaseHost"])
           PY
           )"
