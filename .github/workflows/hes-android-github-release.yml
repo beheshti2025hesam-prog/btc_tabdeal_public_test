@@ -97,6 +97,7 @@ jobs:
           keytool -list -keystore "$RUNNER_TEMP/hes-android-release.p12" -storetype PKCS12 -storepass "$ANDROID_KEY_PASSWORD" > "$RUNNER_TEMP/keystore-list.txt"
           grep -Fq "Alias name: $ANDROID_KEY_ALIAS" "$RUNNER_TEMP/keystore-list.txt"
       - name: Align, sign, and verify ARM64 APK
+        id: version
         env:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
