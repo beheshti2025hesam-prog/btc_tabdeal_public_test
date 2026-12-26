@@ -336,6 +336,58 @@ from research.historical_replay_journal_validator_v2 import (
 )
 
 
+def build_journal_v2_run_manifest(
+    *, run_id: str, adapter_gate_manifest: Mapping[str, Any],
+    selection_manifest_sha256: str, selected_decision_candle_ids: Sequence[str],
+) -> dict[str, Any]:
+    """Freeze the v2 occurrence selection and source gate manifest for one split."""
+    source = _object(adapter_gate_manifest, "JOURNAL_V2_SOURCE_MANIFEST_INVALID")
+    ids = list(selected_decision_candle_ids)
+    if (not isinstance(run_id, str) or not run_id or not ids
+            or any(not isinstance(value, str) or not value for value in ids)
+            or len(ids) != len(set(ids))):
+        raise JournalWriterError("JOURNAL_V2_SELECTION_ROWS_INVALID")
+    if (not isinstance(selection_manifest_sha256, str)
+            or len(selection_manifest_sha256) != 64
+            or any(char not in "0123456789abcdef" for char in selection_manifest_sha256)):
+        raise JournalWriterError("JOURNAL_V2_SELECTION_HASH_INVALID")
+    selected = [{
+        "decision_candle_id": candle_id,
+        "evaluation_ordinal": ordinal,
+        "occurrence_key": occurrence_key_v2(
+            run_id=run_id, adapter_id=source["adapter_id"],
+            adapter_version=source["adapter_version"],
+            decision_candle_id=candle_id, evaluation_ordinal=ordinal,
+        ),
+    } for ordinal, candle_id in enumerate(ids)]
+    gates = []
+    for entry in source["entries"]:
+        gate = {
+            "check_id": entry["check_id"],
+            "check_version": entry["check_version"],
+            "ordinal": entry["ordinal"],
+            "provenance_namespace": entry["provenance_namespace"],
+            "conditional": entry["conditional"],
+            "cardinality": entry["cardinality"],
+        }
+        if entry["cardinality"] == "MANY":
+            gate["loop_id"] = entry["loop_id"]
+            gate["loop_index_order"] = entry["loop_index_order"]
+        gates.append(gate)
+    body = {
+        "run_id": run_id,
+        "journal_schema_version": JOURNAL_V2_SCHEMA_VERSION,
+        "validator_id": JOURNAL_V2_VALIDATOR_ID,
+        "adapter_id": source["adapter_id"],
+        "adapter_version": source["adapter_version"],
+        "source_timestamp_unit": "UNIX_EPOCH_SECONDS_INTEGER",
+        "selection_manifest_sha256": selection_manifest_sha256,
+        "selected_occurrences": selected,
+        "gate_manifest": gates,
+    }
+    return {**body, "manifest_sha256": journal_v2_canonical_sha256(body)}
+
+
 class ReplayJournalWriterV2(ReplayJournalWriterV1):
     """Append-only durable writer for Reconciler-backed Journal v2 occurrences.
 
@@ -441,8 +493,9 @@ class ReplayJournalWriterV2(ReplayJournalWriterV1):
         adapter_gate_manifest: Mapping[str, Any],
         identity_refs: Mapping[str, Any] | None = None,
         provenance: Mapping[str, Any] | None = None,
+        lifecycle_events: Sequence[Mapping[str, Any]] = (),
     ) -> dict[str, Any]:
-        """Reconcile actual source trace events and persist one complete occurrence."""
+        """Reconcile source trace events and persist one occurrence plus its outcome lifecycle."""
         if self._completed or self._fd < 0:
             raise JournalWriterError("JOURNAL_V2_WRITER_CLOSED")
         event = _object(event, "JOURNAL_V2_WRITER_EVENT_INVALID")
@@ -502,6 +555,24 @@ class ReplayJournalWriterV2(ReplayJournalWriterV1):
             or not event.get("reason_code")
         ):
             raise JournalWriterError("JOURNAL_V2_WRITER_CENSOR_PROVENANCE_REQUIRED")
+        lifecycle = [dict(row) for row in lifecycle_events]
+        if disposition == "CANDIDATE_EMITTED":
+            types = [row.get("event_type") for row in lifecycle]
+            if (types.count("ENTRY") != 1
+                    or sum(kind in {"RESOLVED", "CENSORED"} for kind in types) != 1
+                    or any(kind not in {"ENTRY", "RESOLVED", "CENSORED"} for kind in types)):
+                raise JournalWriterError("JOURNAL_V2_WRITER_CANDIDATE_LIFECYCLE_INCOMPLETE")
+            if any(row.get("candidate_event_id") != candidate_id for row in lifecycle):
+                raise JournalWriterError("JOURNAL_V2_WRITER_CANDIDATE_LIFECYCLE_ID_MISMATCH")
+            lifecycle_times = [row.get("event_time") for row in lifecycle]
+            if (any(type(stamp) is not int or stamp < final_time for stamp in lifecycle_times)
+                    or lifecycle_times != sorted(lifecycle_times)):
+                raise JournalWriterError("JOURNAL_V2_WRITER_CANDIDATE_LIFECYCLE_TIME_INVALID")
+            if any(row.get("event_type") == "CENSORED" and not row.get("reason_code")
+                   for row in lifecycle):
+                raise JournalWriterError("JOURNAL_V2_WRITER_CENSOR_REASON_REQUIRED")
+        elif lifecycle:
+            raise JournalWriterError("JOURNAL_V2_WRITER_LIFECYCLE_WITHOUT_CANDIDATE")
 
         from research.sde_replay_gate_reconciler_v1 import reconcile_source_events
         source_time = source[0].get("source_event_time_s")
@@ -617,6 +688,25 @@ class ReplayJournalWriterV2(ReplayJournalWriterV1):
             "OCCURRENCE_FINALIZED", event_time_s=final_time,
             payload=final_payload, identity_refs=ref, provenance=provenance,
         )
+        for lifecycle_event in lifecycle:
+            lifecycle_type = lifecycle_event["event_type"]
+            record_type = {
+                "ENTRY": "ENTRY_SIMULATED",
+                "RESOLVED": "EXIT_RESOLVED",
+                "CENSORED": "CENSORED",
+            }[lifecycle_type]
+            lifecycle_time = lifecycle_event["event_time"]
+            self._append_v2_record(
+                record_type, event_time_s=lifecycle_time,
+                payload={
+                    "occurrence_key": occurrence_key,
+                    "source_event_type": lifecycle_type,
+                    "source_event_time_s": lifecycle_time,
+                    "source_facts": lifecycle_event,
+                },
+                candidate_event_id=candidate_id, identity_refs=ref,
+                provenance=provenance,
+            )
         self._observed.add(occurrence_key)
         return {
             "valid": True, "occurrence_key": occurrence_key,
