@@ -92,21 +92,22 @@ Owner decision: use free GitHub Releases now; do not purchase a domain or hostin
 
 ### Required GitHub channel shape
 
-- Use a fixed public repository and a fixed stable channel/tag convention. Do not let a manifest choose its own repository, tag, or release channel.
-- Publish two named assets together in each stable release: a signed JSON manifest and the ARM64 signed APK. Resolve the release through GitHub's public Releases API; do not assume that `https://github.com/<owner>/<repo>/android/stable/manifest.json` exists.
+- Fixed public repository: `beheshti2025hesam-prog/btc_tabdeal_public_test`.
+- Stable release tags use `hes-android-vMAJOR.MINOR.PATCH`; draft and prerelease releases are ignored.
+- Each stable release must contain exactly one uploaded `hes-android-manifest.json` and exactly one uploaded `HES-Android-ARM64-Signed-Release.apk`.
+- The Android client queries the public GitHub Releases API (`api.github.com`) and selects the newest published stable release with both expected assets. The manifest asset is fetched from its exact GitHub release URL; the manifest's APK URL must identify the exact expected APK asset in the same tag.
 - The manifest signature remains Ed25519 and must be verified by the app-pinned public key before any version, artifact URL, or digest is trusted.
 - The signed APK URL must identify an asset in the configured repository and expected release/tag. Keep the SHA-256, package ID, ABI, versionName/versionCode, and installed-certificate checks unchanged.
 
 ### Redirect and download security
 
-GitHub release-asset downloads may redirect from GitHub's release/API origin to GitHub-operated asset CDN hosts. The current implementation disables redirects and accepts only one exact host; that transport cannot be enabled by merely setting `releaseHost=github.com`.
+The Kotlin implementation now resolves release metadata through the fixed public Releases API. Redirects are followed manually with a four-request maximum and HTTPS-only validation. The current exact redirect allowlist is `release-assets.githubusercontent.com`; wildcard suffix matching is not used. If GitHub changes its CDN hostname, the updater fails closed until that exact host is reviewed and added with tests.
 
-Before implementation is accepted:
-1. Resolve redirects manually with a small fixed hop limit; require HTTPS on every hop; reject user-info, unexpected ports, fragments, loops, malformed Location headers, and every host not in a reviewed exact allowlist.
-2. Do not use wildcard suffix checks such as `endsWith("githubusercontent.com")`. The allowlist must contain exact hostnames demonstrated by real GitHub release-asset responses and covered by tests.
-3. Validate the initial release/API URL against the configured fixed repository. Validate that the selected manifest/APK asset names and release tag match the channel contract.
-4. Only after redirect-chain validation may the final temporary asset URL be handed to the Android download mechanism. Treat CDN query parameters as opaque temporary transport credentials; never log them, persist them as trusted metadata, or let them alter the signed artifact identity.
-5. The downloaded APK still must pass SHA-256, package, ARM64, monotonic versionCode, and installed signer checks before Android's user-confirmed installer is opened.
+- The API response is bounded to 1 MiB; the signed manifest asset is bounded to 256 KiB.
+- The initial API host and repository path are fixed in the client. The manifest and APK browser URLs must match the exact repository, stable tag, and asset filenames.
+- The APK's GitHub redirect is resolved before the URL is handed to Android DownloadManager. The final CDN query string is treated as an opaque temporary token and is not copied into HES preferences or logs.
+- The signed manifest is still verified by Rust Ed25519 before the app trusts its version, digest, or APK URL.
+- APK SHA-256, package ID, ARM64 ABI, monotonic versionCode, and installed signer checks remain mandatory before Android's user-confirmed installer is opened.
 
 ### Release automation
 
@@ -124,3 +125,23 @@ Before implementation is accepted:
 - Real-device upgrade/cancel/data-preservation testing remains mandatory.
 
 Status: this section is the approved implementation contract only. It does not claim that GitHub Releases publishing, redirect handling, or end-to-end update installation has been implemented or tested.
+
+
+## GitHub Releases implementation slice — 2026-12-26
+
+Implemented on the isolated follow-up branch:
+- Public release discovery for the fixed repository and `hes-android-vX.Y.Z` stable tag convention.
+- Exact manifest/APK asset-name, release-state, tag, repository path, and HTTPS URL checks.
+- Manual redirect resolution with a four-request cap and exact `release-assets.githubusercontent.com` allowlist; unapproved hosts and HTTP downgrade fail closed.
+- Bounded API/manifest responses and APK redirect preflight before DownloadManager.
+- Kotlin unit tests for stable-release selection, wrong asset/repository paths, and redirect host policy.
+- App configuration now pins the non-secret transport origin `github.com`; the Ed25519 public key and APK signer fingerprint remain empty, intentionally keeping production update checks disabled.
+
+Still not complete:
+- Run Android Gradle unit tests and full CI on a CI-enabled PR target.
+- Confirm the exact GitHub asset redirect chain with a published HES test release before enabling the channel; the allowlist intentionally supports only the reviewed CDN hostname.
+- Add protected-secret manifest signing and GitHub Release publishing automation. The existing Android release workflow's keystore secrets are known, but no Ed25519 manifest-signing secret has been provisioned.
+- Capture the installed app's signer fingerprint/versionCode on the physical device, then test upgrade, cancel, interrupted download, integrity failures, and data preservation.
+- Do not publish a release or populate production trust anchors until these gates pass.
+
+This implementation slice does not publish an APK, alter the installed app, or make the updater production-ready.
