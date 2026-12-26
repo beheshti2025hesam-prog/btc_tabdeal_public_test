@@ -569,18 +569,38 @@ def test_wave02_range_volume_profile_full_manifest_many_scan_reconciles_to_journ
 
     # Assert that every conditional ONE gate has its source branch witness
     # (or explicit applicability proof) before invoking the reconciler.
-    branch_ids = {row.get("branch_id") for row in source_events if row["event_type"] == "BRANCH_DECIDED"}
+    branch_events = [row for row in source_events if row["event_type"] == "BRANCH_DECIDED"]
     applicability_ids = {row.get("check_id") for row in source_events if row["event_type"] == "APPLICABILITY_DECIDED"}
-    missing_branch_entries = [
-        entry["check_id"] for entry in WAVE02_V2_GATE_MANIFEST["entries"]
-        if entry["cardinality"] == "ONE"
-        and entry["branch_id"] != "ALWAYS"
-        and entry["check_id"] not in applicability_ids
-        and entry["branch_id"] not in branch_ids
-    ]
+    observed_branch_signatures = set()
+    for branch_event in branch_events:
+        witnesses = branch_event.get("controller_witnesses")
+        if witnesses is None:
+            witnesses = [{"identity": branch_event["controller_identity"]}]
+        observed_branch_signatures.add((
+            branch_event["branch_id"],
+            tuple(tuple(witness["identity"][key] for key in (
+                "provenance_namespace", "source_function", "check_id", "check_version"
+            )) for witness in witnesses),
+        ))
+    missing_branch_entries = []
+    for entry in WAVE02_V2_GATE_MANIFEST["entries"]:
+        controller = entry.get("branch_controller")
+        if entry["cardinality"] != "ONE" or entry["branch_id"] == "ALWAYS" or entry["check_id"] in applicability_ids or not controller:
+            continue
+        if "provenance_namespace" in controller:
+            identities = [tuple(controller[key] for key in (
+                "provenance_namespace", "source_function", "check_id", "check_version"
+            ))]
+        else:
+            identities = [tuple(item["identity"][key] for key in (
+                "provenance_namespace", "source_function", "check_id", "check_version"
+            )) for item in controller["controllers"]]
+        signature = (entry["branch_id"], tuple(identities))
+        if signature not in observed_branch_signatures:
+            missing_branch_entries.append({"check_id": entry["check_id"], "expected": signature})
     assert not missing_branch_entries, {
         "missing_branch_entries": missing_branch_entries,
-        "observed_branch_ids": sorted(branch_ids),
+        "observed_branch_signatures": sorted(observed_branch_signatures),
     }
 
     reconciled = reconcile_source_events(
