@@ -508,7 +508,7 @@ def test_wave02_range_volume_profile_full_manifest_many_scan_reconciles_to_journ
     previous_close = 100.0
     for i in range(100):
         opening = previous_close
-        close = 100.0
+        close = 99.9 if i % 2 == 0 else 100.1
         high = max(opening, close) + 0.2
         low = min(opening, close) - 0.2
         if i == 79:
@@ -516,7 +516,7 @@ def test_wave02_range_volume_profile_full_manifest_many_scan_reconciles_to_journ
             high = 102.2
             low = 99.8
         elif i == 80:
-            close = 100.1
+            close = 100.0
             high = 102.2
             low = 99.8
         rows.append({
