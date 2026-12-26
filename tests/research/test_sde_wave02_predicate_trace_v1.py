@@ -377,6 +377,21 @@ def _assert_source_function_reconciles(source_function, predicates, control, suf
         controller = entry.get("applicability_controller")
         if controller and controller.get("source_function") == "sde_wave02_adapter":
             entry.pop("applicability_controller")
+        elif (controller and controller.get("version") == "v2"
+              and controller.get("mode") == "ANY"):
+            # Isolate the source-local path while retaining its own short-circuit
+            # controller; the adapter-level alternative is outside this test.
+            local = [
+                row for row in controller["controllers"]
+                if row["identity"]["source_function"] != "sde_wave02_adapter"
+            ]
+            if len(local) == 1:
+                entry["applicability_controller"] = {
+                    **local[0]["identity"],
+                    "result_to_applicable": local[0]["result_to_applicable"],
+                }
+            else:
+                entry.pop("applicability_controller")
         entry["conditional"] = (
             entry["branch_id"] != "ALWAYS"
             or entry.get("applicability_controller") is not None
