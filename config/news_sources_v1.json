@@ -35,7 +35,8 @@
       "last_probe_utc": "2026-10-31T06:05:00Z",
       "last_probe_status": "VPS no-redirect HTTPS probe: HTTP 200; XML parsed; 20 items; newest pubDate 2026-10-29T20:30:00Z (33.59h old at probe); FOMC statement 60.09h old",
       "terms_note": "Official Federal Reserve Board RSS distribution page lists All Press Releases and describes RSS readers/aggregators as the intended access method. HES consumes feed metadata/headlines and links only, at one request per 300-second poll; no article scraping or full-text republishing.",
-      "source_scope": "international"
+      "source_scope": "international",
+      "timeout_seconds": 10
     },
     {
       "id": "fed_monetary_policy",
@@ -100,7 +101,8 @@
       "last_probe_utc": "2026-10-31T06:05:00Z",
       "last_probe_status": "VPS no-redirect HTTPS probe: HTTP 200; RSS parsed; 10 items; newest pubDate 2026-10-28T17:00:53Z (61.07h old at probe); low-frequency official feed",
       "terms_note": "Official CFTC government RSS feed; low-frequency publication means item freshness is evaluated per article.",
-      "source_scope": "international"
+      "source_scope": "international",
+      "timeout_seconds": 10
     },
     {
       "id": "ecb_press_releases",
@@ -123,7 +125,8 @@
       "last_probe_utc": "2026-10-31T06:05:00Z",
       "last_probe_status": "VPS no-redirect HTTPS probe: HTTP 200; XML parsed; 20 items; newest pubDate 2026-10-31T01:30:00Z (4.59h old at probe)",
       "terms_note": "ECB states MID content is public domain; RSS is the recommended polling channel.",
-      "source_scope": "international"
+      "source_scope": "international",
+      "timeout_seconds": 10
     },
     {
       "id": "coindesk_news",
@@ -188,7 +191,8 @@
         "page_size": 50
       },
       "terms_note": "Official Gate API announcement endpoint; public and no API key required. Venue operational announcements only, not a general crypto newswire.",
-      "source_scope": "venue"
+      "source_scope": "venue",
+      "timeout_seconds": 10
     },
     {
       "id": "bis_media_releases",
@@ -211,7 +215,8 @@
       "last_probe_utc": "2026-10-31T06:06:30Z",
       "last_probe_status": "VPS no-redirect HTTPS probe: HTTP 200; RSS parsed; 10 items; newest pubDate 2026-10-29T00:00:00Z (54.12h old at probe)",
       "terms_note": "Official BIS RSS page provides a dedicated media-release feed and describes RSS as the intended update channel. HES consumes feed metadata and summaries only; no article-page scraping.",
-      "source_scope": "international"
+      "source_scope": "international",
+      "timeout_seconds": 10
     },
     {
       "id": "boj_whats_new",
@@ -234,14 +239,15 @@
       "last_probe_utc": "2026-10-31T06:06:30Z",
       "last_probe_status": "VPS no-redirect HTTPS probe: HTTP 200; XML parsed; 51 items; newest published 2026-10-30T17:00:00+09:00 (22.12h old at probe)",
       "terms_note": "Official Bank of Japan page documents RSS distribution of dates and titles from its What's New section. English feed only; metadata and feed summaries are consumed, not article scraping.",
-      "source_scope": "international"
+      "source_scope": "international",
+      "timeout_seconds": 10
     },
     {
       "id": "boc_news",
       "name": "Bank of Canada — News RSS",
       "url": "https://www.bankofcanada.ca/utility/news/feed/",
       "host": "www.bankofcanada.ca",
-      "timeout_seconds": 15.0,
+      "timeout_seconds": 15,
       "tier": "official_primary",
       "markets": [
         "crypto",
@@ -278,7 +284,8 @@
       "last_probe_utc": "2026-11-03T06:52:00Z",
       "last_probe_status": "Authorized VPS no-redirect HTTPS GET: HTTP 200, 43,483 bytes; RSS 2.0 parsed; 5 sample entries; newest pubDate 2026-11-03T06:30:27Z; publisher source and AI summary category preserved; feed terms permit public RSS use with labels retained; 300-second poll interval.",
       "terms_note": "Secondary AI-summarized newswire. HES stores only RSS title, short summary, publication time, original publisher label and link; no article scraping or full-text republication. Preserve the AI summary label and original publisher. Secondary AI summaries are explicitly caveated and confidence-capped. Terms: https://investin.news/rss and https://investin.news/takedown.",
-      "source_scope": "international"
+      "source_scope": "international",
+      "timeout_seconds": 10
     },
     {
       "id": "decrypt_news",
@@ -298,7 +305,8 @@
       "last_probe_utc": "2026-11-03T06:56:00Z",
       "last_probe_status": "Authorized VPS no-redirect HTTPS GET: HTTP 200, 79,660 bytes; RSS 2.0 parsed; 5 sample items; newest pubDate 2026-11-02T23:10:25Z; 0 redirects. Private non-commercial use only.",
       "terms_note": "Direct publisher RSS; HES uses only headline, short RSS description, publication time and article link, not full article text. Decrypt Terms of Service include RSS/APIs and limit Services to non-commercial use. This source is qualified only for this private, non-commercial HES deployment; disable before any public/commercial distribution unless written permission is obtained. Terms: https://decrypt.co/terms-of-service.",
-      "source_scope": "international"
+      "source_scope": "international",
+      "timeout_seconds": 10
     }
   ],
   "market_profiles": {
