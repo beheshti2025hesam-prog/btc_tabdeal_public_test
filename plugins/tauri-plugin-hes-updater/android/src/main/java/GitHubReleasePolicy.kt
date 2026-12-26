@@ -39,7 +39,10 @@ internal object GitHubReleasePolicy {
                 apkAsset.optString("state") != "uploaded"
             ) continue
             val url = manifestAsset.optString("browser_download_url", "")
-            if (!validateAssetUrl(url, tag, MANIFEST_ASSET)) continue
+            val apkUrl = apkAsset.optString("browser_download_url", "")
+            if (!validateAssetUrl(url, tag, MANIFEST_ASSET) ||
+                !validateAssetUrl(apkUrl, tag, APK_ASSET)
+            ) continue
             candidates += publishedAt to url
         }
         return candidates.maxByOrNull { it.first }?.second
