@@ -84,3 +84,43 @@ The Rust client now has a pure verification primitive for a `SignedUpdateManifes
 - The signed metadata must be verified before validating or acting on its version, URL, or SHA-256 fields.
 
 This is a tested cryptographic primitive, not yet a complete update channel. The production public key and release origin are intentionally unset pending owner-controlled key generation and release infrastructure. No private key belongs in Git, CI logs, or APK contents. The Android app does not yet fetch this envelope, schedule downloads, verify the installed APK signing certificate, or hand off installation to Android.
+
+
+## Free distribution decision — GitHub Releases (2026-12-26)
+
+Owner decision: use free GitHub Releases now; do not purchase a domain or hosting at this stage. Keep the release-origin configuration abstract so a future owner-controlled HTTPS domain can replace GitHub without changing the app's update-verification contract.
+
+### Required GitHub channel shape
+
+- Use a fixed public repository and a fixed stable channel/tag convention. Do not let a manifest choose its own repository, tag, or release channel.
+- Publish two named assets together in each stable release: a signed JSON manifest and the ARM64 signed APK. Resolve the release through GitHub's public Releases API; do not assume that `https://github.com/<owner>/<repo>/android/stable/manifest.json` exists.
+- The manifest signature remains Ed25519 and must be verified by the app-pinned public key before any version, artifact URL, or digest is trusted.
+- The signed APK URL must identify an asset in the configured repository and expected release/tag. Keep the SHA-256, package ID, ABI, versionName/versionCode, and installed-certificate checks unchanged.
+
+### Redirect and download security
+
+GitHub release-asset downloads may redirect from GitHub's release/API origin to GitHub-operated asset CDN hosts. The current implementation disables redirects and accepts only one exact host; that transport cannot be enabled by merely setting `releaseHost=github.com`.
+
+Before implementation is accepted:
+1. Resolve redirects manually with a small fixed hop limit; require HTTPS on every hop; reject user-info, unexpected ports, fragments, loops, malformed Location headers, and every host not in a reviewed exact allowlist.
+2. Do not use wildcard suffix checks such as `endsWith("githubusercontent.com")`. The allowlist must contain exact hostnames demonstrated by real GitHub release-asset responses and covered by tests.
+3. Validate the initial release/API URL against the configured fixed repository. Validate that the selected manifest/APK asset names and release tag match the channel contract.
+4. Only after redirect-chain validation may the final temporary asset URL be handed to the Android download mechanism. Treat CDN query parameters as opaque temporary transport credentials; never log them, persist them as trusted metadata, or let them alter the signed artifact identity.
+5. The downloaded APK still must pass SHA-256, package, ARM64, monotonic versionCode, and installed signer checks before Android's user-confirmed installer is opened.
+
+### Release automation
+
+- Build the production ARM64 Release APK using the already-established Android signing identity; never rotate or regenerate that key for this work.
+- Generate the Ed25519 manifest signature in a protected GitHub Actions job. The private Ed25519 key must be read only from a protected Actions secret/environment and must never enter Git, artifacts, logs, or the APK.
+- Publish the APK and signed manifest as assets on the fixed stable GitHub Release only after all build/signature checks pass.
+- Keep publishing disabled until the owner provisions the Ed25519 private key as a protected secret and the app's reviewed config pins its corresponding public key plus the verified installed APK signer fingerprint.
+
+### Acceptance tests specific to GitHub
+
+- Public release lookup finds only the configured stable tag and exact expected assets.
+- Missing, draft, prerelease, wrong-tag, duplicate-name, or malformed assets fail closed.
+- Redirect tests cover each observed approved GitHub host, maximum-hop handling, loops, HTTP downgrade, unapproved host, malformed URL, and expired/invalid temporary CDN URL.
+- APK download interrupted/retried, digest mismatch, signer mismatch, package/ABI mismatch, and downgrade all fail safely without replacing the installed app or deleting app data.
+- Real-device upgrade/cancel/data-preservation testing remains mandatory.
+
+Status: this section is the approved implementation contract only. It does not claim that GitHub Releases publishing, redirect handling, or end-to-end update installation has been implemented or tested.
