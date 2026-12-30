@@ -9,7 +9,7 @@ from typing import Any, Mapping, Sequence
 
 SCHEMA = "hes_sde_strategy_research_cycle_v1"
 QUEUE_EVENT_SCHEMA = "hes_sde_research_queue_event_v1"
-ALLOWED_ADAPTERS = frozenset({"sde_wave02_v2", "blackbox_range_v2"})
+ALLOWED_ADAPTERS = frozenset({"sde_wave02_v2", "blackbox_range_v2", "dst01_donchian_trend_v1"})
 # Only fields read by the corresponding replay adapter may be optimizer axes.
 # SDE Wave02 is a frozen registry (not a parameterized strategy); Indicator has
 # no native replay adapter in this branch yet and is excluded from intake.
@@ -18,6 +18,7 @@ VARIANT_PARAMETER_ALLOWLIST = {
     "blackbox_range_v2": frozenset({
         "regime", "feature", "bucket", "operator", "value", "evaluation_stride_bars",
     }),
+    "dst01_donchian_trend_v1": frozenset(),
 }
 ALLOWED_SOURCES = frozenset({"MANUAL", "AUTO_EXTERNAL", "AUTO_MARKET", "BLACKBOX_FEEDBACK"})
 FORBIDDEN_DEFINITION_KEYS = frozenset({"net_r", "gross_r", "outcome", "win_rate", "profit_factor", "label", "target_label"})
