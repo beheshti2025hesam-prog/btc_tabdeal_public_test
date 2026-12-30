@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Mapping
 import json
 import math
+import re
 
 from forward.activation_gate_v1 import validate_activation
 from forward.integration_gate_v1 import ForwardIntegrationGateV1
@@ -34,6 +35,10 @@ RECOVERY_MAX_AGE_SECONDS = 30 * 24 * 60 * 60
 def _canonical_hash(value: Any) -> str:
     raw = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode("utf-8")
     return sha256(raw).hexdigest()
+
+
+def _recovery_run_scope_key(run_id: str) -> str:
+    return sha256(run_id.encode("utf-8")).hexdigest()[:24]
 
 
 def _strict_int(value: Any, minimum: int | None = None) -> bool:
@@ -116,7 +121,10 @@ def verify_gateio_1m_recovery_evidence(
     path = Path(evidence_path)
     if not path.is_absolute():
         path = root / path
-    evidence_root = (root / "data/forward").resolve()
+    forward_root = root / "data/forward"
+    if forward_root.is_symlink() or not forward_root.is_dir():
+        return {"status": "BLOCKED", "reason": "RECOVERY_EVIDENCE_FORWARD_ROOT_UNSAFE"}
+    evidence_root = forward_root.resolve()
     if (
         path.is_symlink() or not path.resolve().is_relative_to(evidence_root)
         or not path.is_file() or path.stat().st_mode & 0o222
@@ -258,27 +266,54 @@ def verify_gateio_1m_recovery_evidence(
     required_artifacts = {"candle_ledger", "sample_ledger", "collector_log", "soak_wrapper", "candidate_collector_manifest"}
     if not isinstance(artifacts, Mapping) or set(artifacts) != required_artifacts:
         return {"status": "BLOCKED", "reason": "RECOVERY_EVIDENCE_ARTIFACTS_MISSING_OR_UNKNOWN"}
-    allowed_root = (root / "data/forward/gateio_1m_recovery_24h").resolve()
-    if not allowed_root.is_dir() or allowed_root.is_symlink() or allowed_root.stat().st_mode & 0o222:
-        return {"status": "BLOCKED", "reason": "RECOVERY_ARTIFACT_DIRECTORY_NOT_IMMUTABLE"}
     artifact_paths: dict[str, Path] = {}
     artifact_hashes: dict[str, str] = {}
-    for name in ("candle_ledger", "sample_ledger", "collector_log", "soak_wrapper", "candidate_collector_manifest"):
+    expected_filenames = {
+        "candle_ledger": "candles_1m.jsonl",
+        "sample_ledger": "soak.jsonl",
+        "collector_log": "collector_1m.log",
+        "soak_wrapper": "soak_wrapper.py",
+        "candidate_collector_manifest": "candidate_collector_manifest.json",
+    }
+    artifact_relatives: dict[str, Path] = {}
+    for name in expected_filenames:
         item = artifacts.get(name)
         if not isinstance(item, Mapping) or not isinstance(item.get("path"), str):
             return {"status": "BLOCKED", "reason": f"RECOVERY_ARTIFACT_{name.upper()}_MISSING"}
-        unresolved = root / item["path"]
+        relative = Path(item["path"])
+        if relative.is_absolute() or ".." in relative.parts or relative.name != expected_filenames[name]:
+            return {"status": "BLOCKED", "reason": f"RECOVERY_ARTIFACT_{name.upper()}_PATH_UNSAFE"}
+        artifact_relatives[name] = relative
+
+    artifact_parent = artifact_relatives["sample_ledger"].parent
+    legacy_parent = Path("data/forward/gateio_1m_recovery_24h")
+    versioned_name = f"gateio_1m_recovery_24h_{_recovery_run_scope_key(str(payload['run_id']))}"
+    versioned_parent = Path("data/forward") / versioned_name
+    is_versioned_attempt = (
+        artifact_parent.parent == Path("data/forward")
+        and re.fullmatch(re.escape(versioned_name) + r"_attempt_(?:[2-9]|[1-9][0-9]+)", artifact_parent.name) is not None
+    )
+    if (artifact_parent != legacy_parent and artifact_parent != versioned_parent and not is_versioned_attempt) or any(
+        relative.parent != artifact_parent for relative in artifact_relatives.values()
+    ):
+        return {"status": "BLOCKED", "reason": "RECOVERY_ARTIFACT_RUN_SCOPE_MISMATCH"}
+    allowed_root_unresolved = root / artifact_parent
+    if (
+        allowed_root_unresolved.is_symlink()
+        or not allowed_root_unresolved.is_dir()
+        or allowed_root_unresolved.stat().st_mode & 0o222
+    ):
+        return {"status": "BLOCKED", "reason": "RECOVERY_ARTIFACT_DIRECTORY_NOT_IMMUTABLE"}
+    allowed_root = allowed_root_unresolved.resolve()
+    for name, relative in artifact_relatives.items():
+        unresolved = root / relative
         if unresolved.is_symlink():
             return {"status": "BLOCKED", "reason": f"RECOVERY_ARTIFACT_{name.upper()}_PATH_UNSAFE"}
         artifact_path = unresolved.resolve()
-        if (
-            not artifact_path.is_relative_to(allowed_root)
-            or not artifact_path.is_file()
-            or artifact_path.stat().st_mode & 0o222
-        ):
+        if artifact_path.parent != allowed_root or not artifact_path.is_file() or artifact_path.stat().st_mode & 0o222:
             return {"status": "BLOCKED", "reason": f"RECOVERY_ARTIFACT_{name.upper()}_PATH_UNSAFE"}
         digest = _file_sha256(artifact_path)
-        if digest != item.get("sha256"):
+        if digest != artifacts[name].get("sha256"):
             return {"status": "BLOCKED", "reason": f"RECOVERY_ARTIFACT_{name.upper()}_HASH_MISMATCH"}
         artifact_paths[name] = artifact_path
         artifact_hashes[name] = digest
