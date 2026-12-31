@@ -365,6 +365,53 @@ def test_compression_short_circuit_emits_applicability_for_unentered_breakouts()
     assert rows_by_check["QUOTE_VOLUME_SPIKE"]["status"] == "NOT_EVALUATED"
 
 
+
+def test_missing_quote_volume_fails_closed_for_compression_and_range():
+    rows = _rows(100)
+    t = 80
+    for row in rows[t - 20:t + 1]:
+        row.pop("quote_volume")
+    atr = [1.0] * len(rows)
+    order = SourceEventOrder()
+    predicates, control = SourceEventOrderList(order=order), SourceEventOrderList(order=order)
+    signal, reason = compression_signal(
+        rows, t, "BULL", atr, "BULL",
+        trace_out=predicates, control_trace_out=control,
+    )
+    assert signal is None
+    assert reason == "QUOTE_VOLUME_DATA_UNAVAILABLE"
+    quote_gate = next(row for row in predicates if row["check_id"] == "QUOTE_VOLUME_SPIKE")
+    assert quote_gate["result"] == "FAIL"
+    assert quote_gate["reason_code"] == "QUOTE_VOLUME_DATA_UNAVAILABLE"
+    reconciled = _assert_source_function_reconciles(
+        "compression_signal", predicates, control, "compression-missing-quote-volume",
+        str(rows[t]["open_time"]),
+    )
+    gates = {row["check_id"]: row for row in reconciled["journal_gate_rows"]}
+    assert gates["QUOTE_VOLUME_SPIKE"]["status"] == "FAIL"
+    assert gates["BULL_BREAKOUT"]["status"] == "NOT_APPLICABLE"
+    assert gates["BEAR_BREAKDOWN"]["status"] == "NOT_APPLICABLE"
+
+    range_rows = _rows(100)
+    for row in range_rows[t - 58:t - 3]:
+        row.pop("quote_volume")
+    order = SourceEventOrder()
+    predicates, control = SourceEventOrderList(order=order), SourceEventOrderList(order=order)
+    signal, reason = range_signal(
+        range_rows, t, "RANGE", atr,
+        trace_out=predicates, control_trace_out=control,
+    )
+    assert signal is None and reason == "PROFILE_INVALID"
+    value_area_gate = next(row for row in predicates if row["check_id"] == "VALUE_AREA_AVAILABLE")
+    assert value_area_gate["result"] == "FAIL"
+    reconciled = _assert_source_function_reconciles(
+        "range_signal", predicates, control, "range-missing-quote-volume",
+        str(range_rows[t]["open_time"]),
+    )
+    gates = {row["check_id"]: row for row in reconciled["journal_gate_rows"]}
+    assert gates["VALUE_AREA_AVAILABLE"]["status"] == "FAIL"
+
+
 def test_range_cross_scan_emits_exact_executed_indexes_without_behavior_change():
     rows = _rows(100)
     atr = [1.0] * len(rows)
