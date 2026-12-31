@@ -317,6 +317,11 @@ def compression_signal(rows,t,regime,atr,expected_regime,trace_out=None,control_
     {"identity":{"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"compression_signal","check_id":"QUOTE_VOLUME_SPIKE","check_version":"v1"},"result":"PASS" if volume_spike else "FAIL"}],
    selected=selected,evaluated_at=stamp,decision_index=t)
  if not volume_spike:
+  for check_id in ("BULL_BREAKOUT","BEAR_BREAKDOWN"):
+   trace_applicability_decision(control_trace_out,check_id=check_id,source_function="compression_signal",
+    controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"compression_signal",
+     "check_id":"QUOTE_VOLUME_SPIKE","check_version":"v1"},
+    controller_result="FAIL",evaluated_at=stamp,decision_index=t)
   if quote_volume_issue=="UNAVAILABLE": return None,"QUOTE_VOLUME_DATA_UNAVAILABLE"
   if quote_volume_issue=="INVALID": return None,"QUOTE_VOLUME_DATA_INVALID"
   return None,"QUOTE_VOLUME_NOT_CONFIRMED"
