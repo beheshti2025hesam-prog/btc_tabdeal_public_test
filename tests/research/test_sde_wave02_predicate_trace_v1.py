@@ -6,7 +6,7 @@ import pytest
 
 from research.sde_causal_regime_labeler_v2 import CausalRegimeLabelerV2
 from research.sde_replay_gate_manifests_v1 import WAVE02_V2_GATE_MANIFEST, gate_manifest_digest
-from research.sde_replay_gate_reconciler_v1 import CONTRACT_ID, reconcile_source_events
+from research.sde_replay_gate_reconciler_v1 import CONTRACT_ID, ReplayGateReconciliationError, reconcile_source_events
 from research.sde_wave02_evaluator_v2 import (
     TF, candidate_for, compression_signal, evaluate_hypothesis_candidate,
     evaluate_hypothesis_signal, normalize_wave02_decision_trace, range_signal,
@@ -404,12 +404,14 @@ def test_missing_quote_volume_fails_closed_for_compression_and_range():
     assert signal is None and reason == "PROFILE_INVALID"
     value_area_gate = next(row for row in predicates if row["check_id"] == "VALUE_AREA_AVAILABLE")
     assert value_area_gate["result"] == "FAIL"
-    reconciled = _assert_source_function_reconciles(
-        "range_signal", predicates, control, "range-missing-quote-volume",
-        str(range_rows[t]["open_time"]),
-    )
-    gates = {row["check_id"]: row for row in reconciled["journal_gate_rows"]}
-    assert gates["VALUE_AREA_AVAILABLE"]["status"] == "FAIL"
+    with pytest.raises(
+        ReplayGateReconciliationError,
+        match="RECONCILIATION_ONE_ABSENCE_UNPROVEN:VALUE_AREA_CROSS_SCAN_COMPLETE",
+    ):
+        _assert_source_function_reconciles(
+            "range_signal", predicates, control, "range-missing-quote-volume",
+            str(range_rows[t]["open_time"]),
+        )
 
 
 def test_range_cross_scan_emits_exact_executed_indexes_without_behavior_change():
