@@ -9,6 +9,7 @@ import hashlib
 import json
 import threading
 import time
+import uuid
 from datetime import datetime, timezone
 from typing import Any, Callable
 
@@ -40,6 +41,8 @@ class TabdealReadOnlyTransportV1:
         self.ignored = 0
         self.rejection_reasons: list[str] = []
         self.closed_by_budget = False
+        self.connection_epoch = str(uuid.uuid4())
+        self.receive_ordinal = 0
 
     def _open(self, ws: Any) -> None:
         ws.send(SYMBOL)
@@ -64,8 +67,16 @@ class TabdealReadOnlyTransportV1:
                 "side": trade.get("side", trade.get("side_name")),
                 "sequence": trade.get("sequence"),
                 "timestamp": trade.get("updated"),
+                "received_at": received_at,
+                "raw_payload_sha256": raw_frame_sha256,
+                "raw_payload": message if isinstance(message, str) else bytes(message).decode("utf-8", errors="replace"),
             }
             record = parse_trade_frame(frame, as_of=self.as_of_provider())
+            self.receive_ordinal += 1
+            record["received_at"] = received_at
+            record["receive_ordinal"] = self.receive_ordinal
+            record["connection_epoch"] = self.connection_epoch
+            record["raw_payload_sha256"] = raw_frame_sha256
             if self.on_frame_metadata is not None:
                 sequence_value = trade.get("sequence")
                 safe_sequence_value = (

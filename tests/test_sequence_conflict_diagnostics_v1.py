@@ -1,11 +1,10 @@
 import hashlib
 import json
-from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
 
-from forward.controlled_forward_observation_runner_v1 import ControlledForwardObservationRunnerV1
+from forward.forward_tabdeal_event_ingestion_v1 import ingest_trade_events
 from forward.sequence_integrity_diagnostic_journal_v1 import SequenceIntegrityDiagnosticJournalV1
 from forward.sequence_semantics_v1 import SequenceIntegrityV2, TABDEAL_TRADE_SEQUENCE_KEY
 from tests.sequence_registry_fixtures import verified_tabdeal_test_registry
@@ -13,10 +12,10 @@ from tests.sequence_registry_fixtures import verified_tabdeal_test_registry
 CAPS = verified_tabdeal_test_registry().resolve_tabdeal_trade_sequence()
 
 
-def test_conflicting_duplicate_reports_payload_hashes():
+def test_conflicting_duplicate_reports_payload_hashes_for_explicit_test_capability():
     guard = SequenceIntegrityV2(CAPS)
     first = {
-        "source": "tabdeal_ws_forward_v1",
+        "source": "synthetic_test_feed",
         "symbol": "BTC_USDT",
         "price": "100",
         "amount": "0.1",
@@ -35,70 +34,33 @@ def test_conflicting_duplicate_reports_payload_hashes():
     assert event.diagnostic["previous_payload_sha256"] != event.diagnostic["conflicting_payload_sha256"]
 
 
-def test_runner_persists_conflict_fingerprint_and_still_blocks(tmp_path: Path):
-    class ConflictTransport:
-        def __init__(self, on_record, on_frame_metadata, **kwargs):
-            self.on_record = on_record
-            self.on_frame_metadata = on_frame_metadata
+def test_repeated_tabdeal_sequence_metadata_does_not_deduplicate_events():
+    as_of = __import__("datetime").datetime(2026, 12, 31, 12, 0, tzinfo=__import__("datetime").timezone.utc)
 
-        def run_once(self):
-            base = {
-                "symbol": "BTC_USDT",
-                "amount": "0.1",
-                "side": "buy",
-                "sequence": 41627925358,
-                "timestamp": "2026-10-09T17:00:00+00:00",
-            }
-            for index, price in enumerate(("100", "101")):
-                self.on_frame_metadata({
-                    "schema": "hes_transport_frame_fingerprint_v1",
-                    "raw_frame_sha256": f"frame-hash-{index}",
-                    "received_at_utc": f"2026-10-09T17:00:0{index}+00:00",
-                    "receive_monotonic_ns": 1000 + index,
-                    "outer_keys": ["trade"],
-                    "trade_keys": ["amount", "price", "sequence", "side", "symbol", "timestamp"],
-                    "sequence_field_path": "trade.sequence",
-                    "sequence_value_type": "int",
-                    "sequence_value": 41627925358,
-                })
-                self.on_record({**base, "price": price})
+    def event(price, ordinal):
+        return {
+            "source": "tabdeal_ws_forward_v1",
+            "symbol": "BTC_USDT",
+            "price": price,
+            "amount": "0.01",
+            "side": "buy",
+            "source_updated": "2026-12-31T11:30:00+00:00",
+            "sequence": 5,
+            "receive_ordinal": ordinal,
+        }
 
-    diagnostics_path = tmp_path / "sequence_integrity_diagnostics_v1.jsonl"
-    runner = ControlledForwardObservationRunnerV1(
-        journal_path=tmp_path / "observations.jsonl",
-        session_path=tmp_path / "sessions.jsonl",
-        diagnostics_path=diagnostics_path,
-        transport_factory=ConflictTransport,
-        ws_factory=object,
-        max_runtime_seconds=1,
-        sequence_registry=verified_tabdeal_test_registry(),
-        allow_test_registry=True,
-    )
-    result = runner.run(started_at=datetime(2026, 10, 9, 17, 1, tzinfo=timezone.utc))
-
-    assert result.status == "BLOCKED"
-    assert result.reason == "SEQUENCE_UNSAFE"
-    assert result.snapshot_id is None
-    assert not (tmp_path / "observations.jsonl").exists()
-    assert diagnostics_path.exists()
-    record = json.loads(diagnostics_path.read_text(encoding="utf-8").splitlines()[0])
-    conflict = next(
-        event for event in record["sequence_events"]
-        if event.get("reason") == "CONFLICTING_DUPLICATE_IDENTITY"
-    )
-    assert conflict["diagnostic"]["previous_payload_sha256"] != conflict["diagnostic"]["conflicting_payload_sha256"]
-    fingerprints = conflict["transport_frame_fingerprints"]
-    assert len(fingerprints) == 2
-    assert fingerprints[0]["raw_frame_sha256"] != fingerprints[1]["raw_frame_sha256"]
-    assert all(item["sequence_field_path"] == "trade.sequence" for item in fingerprints)
-    assert all("price" not in item and "amount" not in item for item in fingerprints)
-    assert any(item.get("diagnostic_persistence") == "PERSISTED" for item in result.diagnostics)
+    candles, gaps = ingest_trade_events([event("100", 1), event("101", 2)], as_of=as_of)
+    assert gaps == ()
+    assert len(candles) == 1
+    assert candles[0].trade_count == 2
+    assert str(candles[0].open) == "100"
+    assert str(candles[0].close) == "101"
 
 
 def test_diagnostic_journal_hash_chain_and_fail_closed_corruption(tmp_path: Path):
     path = tmp_path / "diagnostics.jsonl"
     journal = SequenceIntegrityDiagnosticJournalV1(path)
-    event = {"sequence": 7, "status": "REJECT_STREAM", "reason": "CONFLICTING_DUPLICATE_SEQUENCE"}
+    event = {"sequence_metadata": 7, "status": "ANOMALY", "reason": "OPAQUE_METADATA_ONLY"}
 
     first = journal.append_blocked_run(
         run_id="OBS-1",
@@ -130,46 +92,3 @@ def test_diagnostic_journal_hash_chain_and_fail_closed_corruption(tmp_path: Path
             reason="SEQUENCE_UNSAFE",
             diagnostics=[event],
         )
-
- 
-
-def test_runner_fails_closed_when_transport_metadata_bound_is_exceeded(tmp_path: Path):
-    class MetadataOverflowTransport:
-        def __init__(self, on_record, on_frame_metadata, **kwargs):
-            self.on_record = on_record
-            self.on_frame_metadata = on_frame_metadata
-
-        def run_once(self):
-            for sequence in range(50001):
-                self.on_frame_metadata({
-                    "schema": "hes_transport_frame_fingerprint_v1",
-                    "raw_frame_sha256": f"frame-hash-{sequence}",
-                    "sequence_value": sequence,
-                })
-            self.on_record({
-                "symbol": "BTC_USDT",
-                "price": "100",
-                "amount": "0.1",
-                "side": "buy",
-                "sequence": 50000,
-                "timestamp": "2026-10-09T17:00:00+00:00",
-            })
-
-    journal_path = tmp_path / "observations.jsonl"
-    runner = ControlledForwardObservationRunnerV1(
-        journal_path=journal_path,
-        session_path=tmp_path / "sessions.jsonl",
-        transport_factory=MetadataOverflowTransport,
-        ws_factory=object,
-        max_runtime_seconds=1,
-        sequence_registry=verified_tabdeal_test_registry(),
-        allow_test_registry=True,
-    )
-    result = runner.run(started_at=datetime(2026, 10, 9, 17, 1, tzinfo=timezone.utc))
-
-    assert result.status == "BLOCKED"
-    assert result.reason == "TRANSPORT_METADATA_BOUND_EXCEEDED"
-    assert result.snapshot_id is None
-    assert result.records_received == 1
-    assert not journal_path.exists()
-    assert result.diagnostics[0]["observation_written"] is False

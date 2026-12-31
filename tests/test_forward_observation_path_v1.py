@@ -22,7 +22,8 @@ def test_full_forward_observation_path(tmp_path):
     assert result.structure_bias=="UP_CONTEXT"
     assert result.regime=="UPTREND"
     assert result.quality=="HIGH"
-    assert result.gate_safe is True
+    assert result.gate_safe is False
+    assert result.reason == "SOURCE_COMPLETENESS_UNVERIFIED"
     assert result.snapshot_id
     assert len(ForwardObservationPathV1(tmp_path/"observations.jsonl").journal.read())==1
 
@@ -85,10 +86,22 @@ def test_adjacent_pair_structure_context_matches_prefix_semantics():
     assert [x.candles for x in pair_contexts] == [x.candles for x in prefix_contexts]
 
 
-def test_path_blocks_unknown_sequence_semantics_before_parsing_or_journal(tmp_path):
+def test_path_accepts_missing_or_opaque_sequence_but_never_marks_decision_grade(tmp_path):
     as_of=datetime(2026,10,7,12,31,tzinfo=timezone.utc)
+    event=frame(1,as_of-timedelta(minutes=30),100)
+    event.pop("sequence")
     result=ForwardObservationPathV1(tmp_path/"observations.jsonl").observe(
-        [frame(1,as_of-timedelta(minutes=30),100)],as_of=as_of,forward_run_id="OBS-UNKNOWN-SEQ")
-    assert result.status=="BLOCKED"
-    assert result.reason=="SEQUENCE_SEMANTICS_UNVERIFIED"
-    assert not (tmp_path/"observations.jsonl").exists()
+        [event],as_of=as_of,forward_run_id="OBS-OPAQUE-SEQ")
+    assert result.status=="WAITING"
+    assert result.reason=="INSUFFICIENT_CLOSED_CANDLES"
+    assert result.gate_safe is False
+
+
+def test_same_sequence_is_not_deduplicated_in_event_candles(tmp_path):
+    as_of=datetime(2026,10,7,12,31,tzinfo=timezone.utc)
+    frames=[frame(7,as_of-timedelta(minutes=30),100),
+            frame(7,as_of-timedelta(minutes=29),101)]
+    result=ForwardObservationPathV1(tmp_path/"observations.jsonl").observe(
+        frames,as_of=as_of,forward_run_id="OBS-REPEATED-SEQ")
+    assert result.status=="WAITING"
+    assert result.frames_accepted==2

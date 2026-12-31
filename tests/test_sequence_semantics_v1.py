@@ -61,8 +61,6 @@ def rec(sequence, *, price="100", session="s1", raw_hash=None):
     return value
 
 
-
-
 def test_capability_cannot_be_forged_by_public_constructor():
     forged = caps(_issuer_token=None)
     assert forged.verified is False
@@ -73,6 +71,7 @@ def test_registry_constructor_rejects_unbound_claimed_digest():
     payload = {"schema": "hes_sequence_semantics_registry_v1", "records": []}
     with pytest.raises(SequenceSemanticsError, match="SEQUENCE_REGISTRY_RAW_BYTES_HASH_MISMATCH"):
         SequenceSemanticsRegistryV1(payload, raw_sha256="a" * 64)
+
 
 def test_registry_rejects_payload_not_matching_hashed_bytes():
     raw_payload = {"schema": "hes_sequence_semantics_registry_v1", "records": []}
@@ -86,7 +85,7 @@ def test_registry_rejects_payload_not_matching_hashed_bytes():
         )
 
 
-def test_tabdeal_trade_sequence_is_explicitly_unknown_and_cannot_resolve():
+def test_tabdeal_trade_sequence_is_opaque_and_cannot_resolve():
     raw = REGISTRY_PATH.read_bytes()
     registry = SequenceSemanticsRegistryV1.load(
         REGISTRY_PATH, expected_sha256=hashlib.sha256(raw).hexdigest()
@@ -94,7 +93,7 @@ def test_tabdeal_trade_sequence_is_explicitly_unknown_and_cannot_resolve():
     record = registry.inspect("tabdeal_fapi_broadcast_trade_sequence_v1")
     assert record["status"] == "UNKNOWN"
     assert record["semantic_class"] == "OPAQUE_METADATA"
-    assert record["claims"]["ordered"] == "unknown"
+    assert record["claims"]["ordered"] == "not_guaranteed"
     assert record["capabilities"]["event_identity"] is False
     assert record["capabilities"]["contiguous_gap_detection"] is False
     with pytest.raises(SequenceSemanticsError, match="SEQUENCE_SEMANTICS_NOT_VERIFIED"):
@@ -148,13 +147,8 @@ def test_verified_ordered_sequence_requires_explicit_ordered_capability(tmp_path
     raw = json.dumps(payload).encode()
     path = tmp_path / "registry.json"
     path.write_bytes(raw)
-    with pytest.raises(
-        SequenceSemanticsError,
-        match="VERIFIED_ORDERED_SEQUENCE_CAPABILITY_MISSING",
-    ):
-        SequenceSemanticsRegistryV1.load(
-            path, expected_sha256=hashlib.sha256(raw).hexdigest()
-        )
+    with pytest.raises(SequenceSemanticsError, match="VERIFIED_ORDERED_SEQUENCE_CAPABILITY_MISSING"):
+        SequenceSemanticsRegistryV1.load(path, expected_sha256=hashlib.sha256(raw).hexdigest())
 
 
 def test_verified_record_requires_pinned_primary_source_hash():
@@ -280,9 +274,7 @@ def test_registry_rejects_duplicate_exact_scope_keys(tmp_path):
     path = tmp_path / "duplicate.json"
     path.write_bytes(raw)
     with pytest.raises(SequenceSemanticsError, match="SEQUENCE_REGISTRY_DUPLICATE_SCOPE_KEY"):
-        SequenceSemanticsRegistryV1.load(
-            path, expected_sha256=hashlib.sha256(raw).hexdigest()
-        )
+        SequenceSemanticsRegistryV1.load(path, expected_sha256=hashlib.sha256(raw).hexdigest())
 
 
 def test_registry_rejects_string_booleans_in_capability_flags(tmp_path):
@@ -292,9 +284,7 @@ def test_registry_rejects_string_booleans_in_capability_flags(tmp_path):
     path = tmp_path / "string-bool.json"
     path.write_bytes(raw)
     with pytest.raises(SequenceSemanticsError, match="SEQUENCE_REGISTRY_CAPABILITY_TYPE_INVALID"):
-        SequenceSemanticsRegistryV1.load(
-            path, expected_sha256=hashlib.sha256(raw).hexdigest()
-        )
+        SequenceSemanticsRegistryV1.load(path, expected_sha256=hashlib.sha256(raw).hexdigest())
 
 
 def test_exact_venue_product_channel_key_mismatch_blocks():
