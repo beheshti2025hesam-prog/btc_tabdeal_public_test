@@ -197,10 +197,18 @@ def value_area(rows,t):
  lo=min(float(x["low"]) for x in sample); hi=max(float(x["high"]) for x in sample)
  if not (0<lo<hi): return None
  width=(hi-lo)/20; bins=[0.0]*20
+ quote_volumes=[]
  for r in sample:
+  raw_volume=r.get("quote_volume")
+  if raw_volume is None or isinstance(raw_volume,bool): return None
+  try: quote_volume=float(raw_volume)
+  except (TypeError,ValueError): return None
+  if not math.isfinite(quote_volume) or quote_volume<0: return None
+  quote_volumes.append(quote_volume)
+ for r,quote_volume in zip(sample,quote_volumes):
   typical=(float(r["high"])+float(r["low"])+float(r["close"]))/3
   ix=19 if typical>=hi else max(0,min(19,int((typical-lo)/width)))
-  bins[ix]+=float(r["quote_volume"])
+  bins[ix]+=quote_volume
  total=sum(bins)
  if total<=0: return None
  poc=max(range(20),key=lambda j:(bins[j],-j))
@@ -276,8 +284,29 @@ def compression_signal(rows,t,regime,atr,expected_regime,trace_out=None,control_
  trace_branch_decision(control_trace_out,branch_id="COMPRESSION_RANGE_PASSED",source_function="compression_signal",
   controller_identity={"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"compression_signal","check_id":"COMPRESSION_RANGE_AT_OR_BELOW_Q20","check_version":"v1"},
   controller_result="PASS",selected=True,evaluated_at=stamp,decision_index=t)
- med=statistics.median(float(x["quote_volume"]) for x in rows[t-20:t]); volume=float(rows[t]["quote_volume"])
- volume_spike=check("QUOTE_VOLUME_SPIKE",not (volume<1.5*med),"QUOTE_VOLUME_NOT_CONFIRMED",{"current_quote_volume":volume,"prior_median_quote_volume":med,"required_multiple":1.5})
+ quote_volume_issue=None
+ quote_volume_values=[]
+ for offset,row in enumerate(rows[t-20:t+1],start=t-20):
+  raw_volume=row.get("quote_volume")
+  if raw_volume is None:
+   quote_volume_issue="UNAVAILABLE"; break
+  if isinstance(raw_volume,bool):
+   quote_volume_issue="INVALID"; break
+  try: quote_volume=float(raw_volume)
+  except (TypeError,ValueError):
+   quote_volume_issue="INVALID"; break
+  if not math.isfinite(quote_volume) or quote_volume<0:
+   quote_volume_issue="INVALID"; break
+  quote_volume_values.append(quote_volume)
+ if quote_volume_issue is not None:
+  volume_reason="QUOTE_VOLUME_DATA_UNAVAILABLE" if quote_volume_issue=="UNAVAILABLE" else "QUOTE_VOLUME_DATA_INVALID"
+  volume_spike=check("QUOTE_VOLUME_SPIKE",False,volume_reason,
+   {"availability":quote_volume_issue,"required_lookback_bars":20,
+    "missing_or_invalid_offset":offset-t})
+ else:
+  med=statistics.median(quote_volume_values[:-1]); volume=quote_volume_values[-1]
+  volume_spike=check("QUOTE_VOLUME_SPIKE",not (volume<1.5*med),"QUOTE_VOLUME_NOT_CONFIRMED",
+   {"current_quote_volume":volume,"prior_median_quote_volume":med,"required_multiple":1.5})
  for branch_id,controller_id,controller_result in (
   ("BULL_HYPOTHESIS","BULL_HYPOTHESIS_SELECTED","PASS" if bull_selected else "FAIL"),
   ("BEAR_HYPOTHESIS","BEAR_HYPOTHESIS_SELECTED","PASS" if bear_selected else "FAIL")):
@@ -287,7 +316,10 @@ def compression_signal(rows,t,regime,atr,expected_regime,trace_out=None,control_
     {"identity":{"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"compression_signal","check_id":controller_id,"check_version":"v1"},"result":controller_result},
     {"identity":{"provenance_namespace":"STRATEGY_LOCAL_CHECK","source_function":"compression_signal","check_id":"QUOTE_VOLUME_SPIKE","check_version":"v1"},"result":"PASS" if volume_spike else "FAIL"}],
    selected=selected,evaluated_at=stamp,decision_index=t)
- if not volume_spike: return None,"QUOTE_VOLUME_NOT_CONFIRMED"
+ if not volume_spike:
+  if quote_volume_issue=="UNAVAILABLE": return None,"QUOTE_VOLUME_DATA_UNAVAILABLE"
+  if quote_volume_issue=="INVALID": return None,"QUOTE_VOLUME_DATA_INVALID"
+  return None,"QUOTE_VOLUME_NOT_CONFIRMED"
  comp_high=max(float(x["high"]) for x in comp); comp_low=min(float(x["low"]) for x in comp)
  if regime=="BULL":
   if not check("BULL_BREAKOUT",not (float(rows[t]["close"])<=comp_high),"NO_BREAKOUT",{"signal_close":float(rows[t]["close"]),"compression_high":comp_high}): return None,"NO_BREAKOUT"
