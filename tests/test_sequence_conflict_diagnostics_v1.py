@@ -60,7 +60,7 @@ def test_repeated_tabdeal_sequence_metadata_does_not_deduplicate_events():
 def test_diagnostic_journal_hash_chain_and_fail_closed_corruption(tmp_path: Path):
     path = tmp_path / "diagnostics.jsonl"
     journal = SequenceIntegrityDiagnosticJournalV1(path)
-    event = {"sequence_metadata": 7, "status": "PRESERVED_AS_OPAQUE_METADATA"}
+    event = {"sequence_metadata": 7, "status": "ANOMALY", "reason": "OPAQUE_METADATA_ONLY"}
 
     first = journal.append_blocked_run(
         run_id="OBS-1",
