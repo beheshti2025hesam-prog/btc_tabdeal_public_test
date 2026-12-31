@@ -389,8 +389,8 @@ def test_missing_quote_volume_fails_closed_for_compression_and_range():
     )
     gates = {row["check_id"]: row for row in reconciled["journal_gate_rows"]}
     assert gates["QUOTE_VOLUME_SPIKE"]["status"] == "FAIL"
-    assert gates["BULL_BREAKOUT"]["status"] == "NOT_APPLICABLE"
-    assert gates["BEAR_BREAKDOWN"]["status"] == "NOT_APPLICABLE"
+    assert gates["BULL_BREAKOUT"]["status"] == "NOT_EVALUATED"
+    assert gates["BEAR_BREAKDOWN"]["status"] == "NOT_EVALUATED"
 
     range_rows = _rows(100)
     for row in range_rows[t - 58:t - 3]:
