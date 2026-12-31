@@ -84,7 +84,7 @@ def test_diagnostic_journal_hash_chain_and_fail_closed_corruption(tmp_path: Path
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
     assert hashlib.sha256(canonical).hexdigest() == digest
 
-    path.write_text(path.read_text(encoding="utf-8") + "{broken}\\n", encoding="utf-8")
+    path.write_text(path.read_text(encoding="utf-8") + "{broken}\n", encoding="utf-8")
     with pytest.raises(RuntimeError, match="invalid JSON"):
         journal.append_blocked_run(
             run_id="OBS-3",
