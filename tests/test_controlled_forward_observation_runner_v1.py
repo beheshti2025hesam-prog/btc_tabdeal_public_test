@@ -1,6 +1,7 @@
 from tests.sequence_registry_fixtures import verified_tabdeal_test_registry
 from datetime import datetime, timezone
 from pathlib import Path
+import hashlib, json
 
 from forward.controlled_forward_observation_runner_v1 import (
     ControlledForwardObservationRunnerV1,
@@ -15,7 +16,7 @@ class FakeWS:
 
     def run_forever(self, **kwargs):
         self.on_open(self)
-        for seq, price in ((100, "100.0"), (101, "101.0"), (102, "102.0")):
+        for seq, price in ((100, "100.0"), (100, "101.0"), (100, "102.0")):
             self.on_message(self, '{"trade": {"symbol":"BTC_USDT","price":"%s","amount":"0.1","side":"buy","sequence":%d,"updated":"2026-10-07T13:00:00Z"}}' % (price, seq))
 
     def send(self, symbol):
@@ -42,18 +43,25 @@ def test_runner_uses_transport_and_writes_observation(tmp_path: Path):
     assert result.status == "WAITING"
     assert result.reason == "INSUFFICIENT_CLOSED_CANDLES"
     assert session.exists()
+    raw_events = (tmp_path / "raw_trade_events_v1.jsonl").read_text().splitlines()
+    assert len(raw_events) == 3
     assert not journal.exists()
 
 
-def test_runner_accepts_non_contiguous_monotonic_sequence(tmp_path: Path):
+def test_runner_accepts_sequence_jumps_without_interpreting_gap(tmp_path: Path):
     class GapTransport:
         def __init__(self, on_record, **kwargs):
             self.on_record = on_record
 
         def run_once(self):
             for seq in (100, 102):
+                raw = json.dumps({"trade":{"symbol":"BTC_USDT","price":"100","amount":"0.1","side":"buy",
+                                            "sequence":seq,"updated":"2026-10-07T13:00:00Z"}}, separators=(",", ":"))
                 self.on_record({"symbol":"BTC_USDT","price":"100","amount":"0.1","side":"buy",
-                                "sequence":seq,"timestamp":"2026-10-07T13:00:00Z"})
+                                "sequence":seq,"timestamp":"2026-10-07T13:00:00Z",
+                                "source":"tabdeal_ws_forward_v1","source_updated":"2026-10-07T13:00:00Z",
+                                "raw_payload":raw,"raw_payload_sha256":hashlib.sha256(raw.encode()).hexdigest(),
+                                "received_at":"2026-10-07T13:00:01Z"})
 
     runner = ControlledForwardObservationRunnerV1(
         journal_path=tmp_path / "journal.jsonl",
@@ -155,8 +163,13 @@ def test_runner_fails_closed_when_record_bound_is_exceeded(tmp_path: Path):
 
         def run_once(self):
             for seq in range(4):
+                raw = json.dumps({"trade":{"symbol":"BTC_USDT","price":"100","amount":"0.1","side":"buy",
+                                            "sequence":seq,"updated":"2026-10-07T13:00:00Z"}}, separators=(",", ":"))
                 self.on_record({"symbol":"BTC_USDT","price":"100","amount":"0.1","side":"buy",
-                                "sequence":seq,"timestamp":"2026-10-07T13:00:00Z"})
+                                "sequence":seq,"timestamp":"2026-10-07T13:00:00Z",
+                                "source":"tabdeal_ws_forward_v1","source_updated":"2026-10-07T13:00:00Z",
+                                "raw_payload":raw,"raw_payload_sha256":hashlib.sha256(raw.encode()).hexdigest(),
+                                "received_at":"2026-10-07T13:00:01Z"})
 
     journal = tmp_path / "journal.jsonl"
     runner = ControlledForwardObservationRunnerV1(
@@ -177,63 +190,47 @@ def test_runner_fails_closed_when_record_bound_is_exceeded(tmp_path: Path):
     assert not journal.exists()
 
 
-def test_runner_blocks_before_network_or_session_without_verified_sequence_contract(tmp_path: Path):
-    class MustNotRunTransport:
-        def __init__(self, **kwargs):
-            raise AssertionError("transport must not be constructed before sequence contract verification")
-
+def test_runner_no_longer_requires_sequence_capability_to_start_observation(tmp_path: Path):
     journal = tmp_path / "journal.jsonl"
     session = tmp_path / "session.jsonl"
     runner = ControlledForwardObservationRunnerV1(
         journal_path=journal,
         session_path=session,
-        transport_factory=MustNotRunTransport,
         ws_factory=FakeWS,
         max_runtime_seconds=1,
     )
     result = runner.run(started_at=datetime(2026, 10, 7, 13, 1, tzinfo=timezone.utc))
-    assert result.status == "BLOCKED"
-    assert result.reason == "UPSTREAM_SEQUENCE_CONTRACT_UNVERIFIED"
-    assert result.run_id == "NOT_STARTED"
-    assert result.records_received == 0
-    assert result.diagnostics[0]["network_started"] is False
-    assert result.diagnostics[0]["session_written"] is False
-    assert result.diagnostics[0]["registry_reason"] == "SEQUENCE_SEMANTICS_NOT_VERIFIED"
-    assert not session.exists()
+    assert result.status == "WAITING"
+    assert result.reason == "INSUFFICIENT_CLOSED_CANDLES"
+    assert result.run_id != "NOT_STARTED"
+    assert result.records_received == 3
+    assert session.exists()
     assert not journal.exists()
 
 
-def test_runner_uses_pinned_default_registry_and_blocks_unknown_tabdeal_contract(tmp_path: Path):
+def test_runner_uses_default_read_only_observation_path_without_sequence_registry(tmp_path: Path):
     runner = ControlledForwardObservationRunnerV1(
         journal_path=tmp_path / "journal.jsonl",
         session_path=tmp_path / "session.jsonl",
         ws_factory=FakeWS,
     )
     result = runner.run(started_at=datetime(2026, 10, 7, 13, 1, tzinfo=timezone.utc))
-    assert result.status == "BLOCKED"
-    assert result.reason == "UPSTREAM_SEQUENCE_CONTRACT_UNVERIFIED"
-    assert not (tmp_path / "session.jsonl").exists()
+    assert result.status == "WAITING"
+    assert result.reason == "INSUFFICIENT_CLOSED_CANDLES"
+    assert (tmp_path / "session.jsonl").exists()
 
 
 
-def test_runner_rejects_injected_registry_without_explicit_test_mode(tmp_path: Path):
-    class MustNotRunTransport:
-        def __init__(self, **kwargs):
-            raise AssertionError("injected registry must not authorize transport in production mode")
-
-    journal = tmp_path / "journal.jsonl"
-    session = tmp_path / "session.jsonl"
+def test_sequence_registry_injection_has_no_effect_on_event_ingestion(tmp_path: Path):
     runner = ControlledForwardObservationRunnerV1(
-        journal_path=journal,
-        session_path=session,
-        transport_factory=MustNotRunTransport,
+        journal_path=tmp_path / "journal.jsonl",
+        session_path=tmp_path / "session.jsonl",
+        ws_factory=FakeWS,
         sequence_registry=verified_tabdeal_test_registry(),
     )
     result = runner.run(started_at=datetime(2026, 10, 7, 13, 1, tzinfo=timezone.utc))
-    assert result.status == "BLOCKED"
-    assert result.reason == "TEST_REGISTRY_INJECTION_NOT_ALLOWED"
-    assert result.diagnostics[0]["network_started"] is False
-    assert result.diagnostics[0]["session_written"] is False
-    assert not session.exists()
-    assert not journal.exists()
+    assert result.status == "WAITING"
+    assert result.reason == "INSUFFICIENT_CLOSED_CANDLES"
+    assert result.records_received == 3
+    assert (tmp_path / "raw_trade_events_v1.jsonl").exists()
 

@@ -21,7 +21,8 @@ class TradeObservation:
     amount: Decimal
     side: str
     updated: datetime
-    sequence: int
+    sequence: str | int | None = None  # opaque metadata only; never an identity/order key
+    receive_ordinal: int = 0
 
 
 @dataclass(frozen=True)
@@ -36,8 +37,8 @@ class Candle15m:
     close: Decimal
     volume: Decimal
     trade_count: int
-    first_sequence: int
-    last_sequence: int
+    first_sequence: str | int | None  # opaque metadata at first event-time row
+    last_sequence: str | int | None   # opaque metadata at last event-time row
     source_first_observed_at: datetime
     source_last_observed_at: datetime
 
@@ -74,7 +75,7 @@ def normalize_trades(
         raise ValueError("as_of must be timezone-aware")
     as_of = as_of.astimezone(timezone.utc)
 
-    unique: dict[int, TradeObservation] = {}
+    accepted: list[TradeObservation] = []
     symbol = expected_symbol
 
     for trade in trades:
@@ -93,15 +94,15 @@ def normalize_trades(
                 f"mixed symbols are not allowed: expected {symbol}, got {trade.symbol}"
             )
 
-        if trade.sequence in unique:
-            if unique[trade.sequence] != trade:
-                raise ValueError(f"Conflicting duplicate sequence: {trade.sequence}")
-            continue
-        unique[trade.sequence] = trade
+        # Every received trade is an independent observation. The venue's
+        # trade.sequence is opaque metadata: never deduplicate or order by it.
+        if type(trade.receive_ordinal) is not int or trade.receive_ordinal < 0:
+            raise ValueError("receive_ordinal must be a nonnegative local integer")
+        accepted.append(trade)
 
     ordered = sorted(
-        unique.values(),
-        key=lambda x: (x.updated.astimezone(timezone.utc), x.sequence),
+        accepted,
+        key=lambda x: (x.updated.astimezone(timezone.utc), x.receive_ordinal),
     )
     if not ordered:
         return (), ()
@@ -135,7 +136,7 @@ def normalize_trades(
         else:
             rows = sorted(
                 rows,
-                key=lambda x: (x.updated.astimezone(timezone.utc), x.sequence),
+                key=lambda x: (x.updated.astimezone(timezone.utc), x.receive_ordinal),
             )
             prices = [x.price for x in rows]
             candles.append(

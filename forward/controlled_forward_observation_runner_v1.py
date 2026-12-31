@@ -11,10 +11,9 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .forward_observation_path_v1 import ForwardObservationPathV1
+from .raw_trade_event_journal_v1 import RawTradeEventJournalV1
 from .observation_session_manager_v1 import ObservationSessionManagerV1
-from .sequence_integrity_diagnostic_journal_v1 import SequenceIntegrityDiagnosticJournalV1
 from .tabdeal_transport_v1 import TabdealReadOnlyTransportV1
-from .sequence_semantics_v1 import SequenceSemanticsRegistryV1, SequenceSemanticsError
 
 
 @dataclass(frozen=True)
@@ -46,8 +45,9 @@ class ControlledForwardObservationRunnerV1:
         ws_factory: Callable[..., Any] | None = None,
         max_runtime_seconds: float = 60.0,
         diagnostics_path: str | Path | None = None,
+        raw_event_journal_path: str | Path | None = None,
         max_records: int = 100_000,
-        sequence_registry: SequenceSemanticsRegistryV1 | None = None,
+        sequence_registry: Any | None = None,
         allow_test_registry: bool = False,
     ) -> None:
         if max_runtime_seconds <= 0:
@@ -55,6 +55,8 @@ class ControlledForwardObservationRunnerV1:
         if max_records <= 0:
             raise ValueError("max_records must be positive")
         self.max_records = max_records
+        # Legacy arguments retained for caller compatibility; sequence registries
+        # do not authorize or block opaque-event ingestion.
         self.sequence_registry = sequence_registry
         self.allow_test_registry = allow_test_registry is True
         self.journal_path = Path(journal_path)
@@ -62,6 +64,9 @@ class ControlledForwardObservationRunnerV1:
         self.diagnostics_path = (
             Path(diagnostics_path) if diagnostics_path is not None
             else self.session_path.with_name("sequence_integrity_diagnostics_v1.jsonl")
+        )
+        self.raw_event_journal = RawTradeEventJournalV1(
+            raw_event_journal_path or self.session_path.with_name("raw_trade_events_v1.jsonl")
         )
         self.session_manager = ObservationSessionManagerV1(
             policy_id=policy_id,
@@ -77,63 +82,31 @@ class ControlledForwardObservationRunnerV1:
             raise ValueError("started_at must be timezone-aware")
         now = now.astimezone(timezone.utc)
 
-        # Production always uses the code-pinned registry. Synthetic registry injection
-        # is an explicit test-only escape hatch and is denied by default.
-        if self.sequence_registry is not None and not self.allow_test_registry:
-            return ControlledObservationRunnerResult(
-                run_id="NOT_STARTED", status="BLOCKED", records_received=0,
-                journal_path=str(self.journal_path),
-                reason="TEST_REGISTRY_INJECTION_NOT_ALLOWED", snapshot_id=None,
-                diagnostics=({"network_started": False, "session_written": False},),
-            )
-        # Resolve exact-scope semantics from the code-pinned registry before any socket/session.
-        try:
-            registry = self.sequence_registry or SequenceSemanticsRegistryV1.load_default()
-            sequence_capabilities = registry.resolve_tabdeal_trade_sequence()
-        except SequenceSemanticsError as exc:
-            return ControlledObservationRunnerResult(
-                run_id="NOT_STARTED", status="BLOCKED", records_received=0,
-                journal_path=str(self.journal_path),
-                reason="UPSTREAM_SEQUENCE_CONTRACT_UNVERIFIED", snapshot_id=None,
-                diagnostics=({"network_started": False, "session_written": False,
-                             "sequence_contract_evidence_required": True,
-                             "registry_reason": str(exc)},),
-            )
-
         session = self.session_manager.start(started_at=now)
         self.session_manager.write_once(session, self.session_path)
 
         records: list[dict[str, Any]] = []
         record_bound_exceeded = False
-        frame_metadata_by_sequence: dict[str, list[dict[str, Any]]] = {}
-        metadata_bound_exceeded = False
+        receive_ordinal = 0
+        raw_journal_error: str | None = None
 
         def collect_frame_metadata(metadata: dict[str, Any]) -> None:
-            nonlocal metadata_bound_exceeded
-            value = metadata.get("normalized_sequence", metadata.get("sequence_value"))
-            if type(value) not in (int, str):
-                return
-            key = str(value)
-            if key not in frame_metadata_by_sequence and len(frame_metadata_by_sequence) >= 50000:
-                # Avoid raising inside a WebSocket callback, where client libraries
-                # may swallow callback exceptions and leave a partial run looking successful.
-                metadata_bound_exceeded = True
-                return
-            entries = frame_metadata_by_sequence.setdefault(key, [])
-            if len(entries) < 2:
-                entries.append(dict(metadata))
+            # Sequence metadata is retained for audit only; never keyed or bounded by it.
+            return
 
         def collect(record: dict[str, Any]) -> None:
-            nonlocal record_bound_exceeded
+            nonlocal record_bound_exceeded, receive_ordinal, raw_journal_error
             if len(records) >= self.max_records:
                 record_bound_exceeded = True
                 return
-            # Transport records are already normalized and fresh. Re-wrap only
-            # to satisfy the path adapter's explicit frame contract.
-            records.append({
-                "type": "trade",
-                **record,
-            })
+            receive_ordinal += 1
+            event = {"type": "trade", "receive_ordinal": receive_ordinal, **record}
+            try:
+                self.raw_event_journal.append(event)
+            except Exception as exc:
+                raw_journal_error = type(exc).__name__
+                return
+            records.append(event)
 
         kwargs: dict[str, Any] = {
             "as_of_provider": lambda: datetime.now(timezone.utc),
@@ -158,19 +131,11 @@ class ControlledForwardObservationRunnerV1:
                 snapshot_id=None,
             )
 
-        if metadata_bound_exceeded:
+        if raw_journal_error is not None:
             return ControlledObservationRunnerResult(
-                run_id=session.run_id,
-                status="BLOCKED",
-                records_received=len(records),
-                journal_path=str(self.journal_path),
-                reason="TRANSPORT_METADATA_BOUND_EXCEEDED",
-                snapshot_id=None,
-                diagnostics=({
-                    "reason": "TRANSPORT_METADATA_BOUND_EXCEEDED",
-                    "distinct_sequence_limit": 50000,
-                    "observation_written": False,
-                },),
+                run_id=session.run_id, status="BLOCKED", records_received=len(records),
+                journal_path=str(self.journal_path), reason="RAW_EVENT_JOURNAL_WRITE_FAILED",
+                snapshot_id=None, diagnostics=({"error_type": raw_journal_error},),
             )
 
         if record_bound_exceeded:
@@ -197,41 +162,12 @@ class ControlledForwardObservationRunnerV1:
         observed_at = datetime.now(timezone.utc)
         result = ForwardObservationPathV1(
             self.journal_path, max_records=self.max_records,
-            sequence_capabilities=sequence_capabilities,
         ).observe(
             records,
             as_of=observed_at,
             forward_run_id=session.run_id,
         )
-        diagnostics = tuple(
-            {
-                **event,
-                "transport_frame_fingerprints": frame_metadata_by_sequence.get(str(event.get("sequence")), []),
-            }
-            if event.get("reason") == "CONFLICTING_DUPLICATE_IDENTITY"
-            else event
-            for event in result.diagnostics
-        )
-        if result.status == "BLOCKED" and result.reason == "SEQUENCE_UNSAFE":
-            try:
-                persisted = SequenceIntegrityDiagnosticJournalV1(self.diagnostics_path).append_blocked_run(
-                    run_id=session.run_id,
-                    observed_at_utc=observed_at.isoformat(),
-                    reason=result.reason,
-                    diagnostics=diagnostics,
-                )
-                if persisted is not None:
-                    diagnostics = (*diagnostics, {
-                        "diagnostic_journal": str(self.diagnostics_path),
-                        "diagnostic_record_sha256": persisted["record_sha256"],
-                        "diagnostic_persistence": "PERSISTED",
-                    })
-            except Exception as exc:
-                # Preserve the safety block even if diagnostics storage is unavailable.
-                diagnostics = (*diagnostics, {
-                    "diagnostic_persistence": "FAILED",
-                    "diagnostic_error_type": type(exc).__name__,
-                })
+        diagnostics = tuple(result.diagnostics)
 
         return ControlledObservationRunnerResult(
             run_id=session.run_id,

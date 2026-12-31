@@ -1,6 +1,6 @@
 """End-to-end forward observation path.
 
-Tabdeal read-only frame -> sequence -> closed candle -> structure -> regime
+Tabdeal read-only frame -> independent trade event -> closed candle -> structure -> regime
 -> quality -> deterministic snapshot -> append-only journal.
 
 Observation-only and fail-closed: no signals, trades, execution, historical
@@ -14,8 +14,7 @@ from typing import Any, Iterable
 from itertools import islice
 
 from .tabdeal_readonly_adapter_v1 import parse_trade_frame
-from .sequence_candle_integration_v1 import SequenceAwareCandleIngestionV1
-from .sequence_semantics_v1 import SequenceCapabilitiesV1
+from .forward_tabdeal_event_ingestion_v1 import ingest_trade_events
 from .clean_structure_context_v1 import CleanStructureContextV1
 from .clean_structure_stability_v1 import CleanStructureStabilityV1
 from .clean_regime_observation_v1 import CleanRegimeObservationV1
@@ -41,11 +40,11 @@ class ForwardObservationPathResult:
 
 class ForwardObservationPathV1:
     def __init__(self, journal_path: str | Path, *, max_records: int = 100_000,
-                 sequence_capabilities: SequenceCapabilitiesV1 | None = None):
+                 sequence_capabilities: Any | None = None):
         if max_records <= 0:
             raise ValueError("max_records must be positive")
         self.max_records = max_records
-        self.sequence_capabilities = sequence_capabilities
+        # Kept as a compatibility-only argument; opaque trade.sequence never gates ingestion.
         self.journal = ObservationJournalV1(journal_path)
         self.writer = ObservationJournalIntegrationV1(self.journal)
 
@@ -56,8 +55,8 @@ class ForwardObservationPathV1:
                 "close_time": c.close_time.astimezone(timezone.utc).isoformat(),
                 "open": str(c.open), "high": str(c.high), "low": str(c.low),
                 "close": str(c.close), "volume": str(c.volume),
-                "trade_count": c.trade_count, "first_sequence": c.first_sequence,
-                "last_sequence": c.last_sequence}
+                "trade_count": c.trade_count, "first_sequence_metadata": c.first_sequence,
+                "last_sequence_metadata": c.last_sequence}
 
     def observe(self, frames: Iterable[dict[str, Any]], *, as_of: datetime,
                 forward_run_id: str) -> ForwardObservationPathResult:
@@ -65,14 +64,6 @@ class ForwardObservationPathV1:
             raise ValueError("as_of must be timezone-aware")
         if not forward_run_id.strip():
             raise ValueError("forward_run_id required")
-        if (self.sequence_capabilities is None
-                or not self.sequence_capabilities.supports_scalar_sequence_integrity):
-            return ForwardObservationPathResult(
-                "BLOCKED", forward_run_id, 0, 0, 0, None, None, None,
-                False, None, "SEQUENCE_SEMANTICS_UNVERIFIED",
-                ({"network_started": False, "journal_written": False},),
-            )
-
         bounded_frames = list(islice(frames, self.max_records + 1))
         if len(bounded_frames) > self.max_records:
             return ForwardObservationPathResult(
@@ -81,34 +72,28 @@ class ForwardObservationPathV1:
                 ({"max_records": self.max_records},),
             )
         parsed = [parse_trade_frame(frame, as_of=as_of) for frame in bounded_frames]
-        for record in parsed:
-            contract_key = record["sequence_contract_key"]
-            record.update(contract_key)
-            record["connection_id"] = forward_run_id
-            record["session_id"] = forward_run_id
-        result = SequenceAwareCandleIngestionV1(capabilities=self.sequence_capabilities, max_sequence_records=self.max_records).ingest(parsed, as_of=as_of)
-        if not result.safe_for_decision:
-            return ForwardObservationPathResult("BLOCKED", forward_run_id, len(parsed), 0, 0,
-                                                None, None, None, False, None, "SEQUENCE_UNSAFE",
-                                                tuple({
-                                                    "sequence": e.sequence,
-                                                    "status": e.status,
-                                                    "reason": e.reason,
-                                                    **({"diagnostic": e.diagnostic} if e.diagnostic is not None else {}),
-                                                } for e in result.events))
-        if result.gaps:
+        for index, record in enumerate(parsed, start=1):
+            # Arrival ordinal is local to this connection/run, not venue ordering.
+            record.setdefault("receive_ordinal", index)
+            record["connection_epoch"] = forward_run_id
+        candles, gaps = ingest_trade_events(parsed, as_of=as_of)
+        sequence_events = tuple(
+            {"sequence_metadata": record.get("sequence"), "status": "PRESERVED_AS_OPAQUE_METADATA"}
+            for record in parsed
+        )
+        if gaps:
             return ForwardObservationPathResult("BLOCKED", forward_run_id, len(parsed),
-                                                len(result.candles), len(result.gaps),
+                                                len(candles), len(gaps),
                                                 None, None, None, False, None, "CANDLE_INTERVAL_GAP")
-        if len(result.candles) < 2:
+        if len(candles) < 2:
             return ForwardObservationPathResult("WAITING", forward_run_id, len(parsed),
-                                                len(result.candles), 0, None, None, None,
+                                                len(candles), 0, None, None, None,
                                                 False, None, "INSUFFICIENT_CLOSED_CANDLES")
 
         candle_dicts = [{"symbol": c.symbol, "timeframe": c.timeframe,
                          "status": "CANDLE_CLOSED_OBSERVED", "open": str(c.open),
                          "high": str(c.high), "low": str(c.low), "close": str(c.close)}
-                        for c in result.candles]
+                        for c in candles]
         # StructureContextV1 derives its bias only from the final two candles.
         # Each candle has already been built by the validated candle normalizer, so
         # validate/compare adjacent pairs rather than re-validating every growing
@@ -134,26 +119,36 @@ class ForwardObservationPathV1:
                                                   transition="NO_CHANGE")
         gate = CleanRegimeQualityGateV1().evaluate(quality.quality)
         payload = {
-            "sequence_events": [{"sequence": e.sequence, "status": e.status, "reason": e.reason}
-                                for e in result.events],
-            "candles": [self._candle_payload(c) for c in result.candles],
+            "trade_sequence_policy": "OPAQUE_METADATA_NOT_USED_FOR_IDENTITY_ORDER_DEDUP_OR_GAP_DETECTION",
+            "sequence_events": list(sequence_events),
+            "source_completeness": {
+                "status": "UNKNOWN",
+                "replay_supported": False,
+                "gap_recovery_supported": False,
+                "rest_reconciliation": "APPROXIMATE_SNAPSHOT_ONLY_NOT_IMPLEMENTED",
+                "decision_grade": False,
+            },
+            "candles": [self._candle_payload(c) for c in candles],
             "structure": {"contexts": [c.bias for c in contexts],
                           "stable_bias": stability.stable_bias,
                           "observations": stability.observations},
             "regime": {"value": regime.regime, "confidence_state": regime.confidence_state},
             "quality": {"value": quality.quality, "reason": quality.reason},
-            "gate": {"safe_for_observation": gate.safe_for_observation, "reason": gate.reason},
+            "gate": {"safe_for_observation": False,
+                     "reason": "SOURCE_COMPLETENESS_UNVERIFIED",
+                     "descriptive_quality_gate": gate.reason},
         }
         report, snapshot = self.writer.record(
             forward_run_id=forward_run_id,
             observed_at=as_of.astimezone(timezone.utc),
             regime=regime.regime,
             quality=quality.quality,
-            gate_safe=gate.safe_for_observation,
+            # Regime/structure are descriptive only while source completeness is unknown.
+            gate_safe=False,
             observation_payload=payload,
         )
         return ForwardObservationPathResult("OBSERVED", forward_run_id, len(parsed),
-                                            len(result.candles), 0, contexts[-1].bias,
+                                            len(candles), 0, contexts[-1].bias,
                                             regime.regime, quality.quality,
-                                            gate.safe_for_observation, snapshot.snapshot_id,
-                                            report.report_state)
+                                            False, snapshot.snapshot_id,
+                                            "SOURCE_COMPLETENESS_UNVERIFIED")

@@ -16,8 +16,12 @@ It does **not** contain:
 
 ## Integrity rules
 
-- Source sequence identity is preserved.
-- Duplicate sequences are rejected when conflicting and ignored when identical.
+- `trade.sequence` is preserved only as opaque metadata.
+- Every received trade is an independent event; no sequence-based deduplication.
+- Event-time ordering uses the venue event timestamp, with local receive ordinal as a tie-breaker only.
+- Local receive ordinal does not prove venue ordering or completeness.
+- Source completeness remains UNKNOWN because Broadcast replay/gap recovery is undocumented.
+- REST reconciliation is an approximate snapshot only and is not implemented as guaranteed recovery.
 - Timestamps must be timezone-aware.
 - Closed-candle construction must only use observations available by the candle close.
 - Missing intervals are never silently fabricated.
@@ -25,4 +29,4 @@ It does **not** contain:
 
 ## Important
 
-The current implementation is a normalization contract/reference implementation. It is not yet wired into the live collector and therefore does not change collection behavior.
+The event-based normalizer is wired to the read-only observation path in staging. It does not enable the collector or any service. Snapshots are descriptive only: `decision_grade=false` and the observation gate remains false while source completeness is unknown.

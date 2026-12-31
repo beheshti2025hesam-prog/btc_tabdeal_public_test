@@ -47,6 +47,10 @@ def parse_trade_frame(frame: dict[str,Any], *, as_of: datetime) -> dict[str,Any]
         "side": str(side),
         "source_updated": updated,
         **({"sequence": sequence} if "sequence" in frame else {}),
+        **({"receive_ordinal": frame["receive_ordinal"]} if "receive_ordinal" in frame else {}),
+        **({"received_at": frame["received_at"]} if "received_at" in frame else {}),
+        **({"raw_payload_sha256": frame["raw_payload_sha256"]} if "raw_payload_sha256" in frame else {}),
+        **({"raw_payload": frame["raw_payload"]} if "raw_payload" in frame else {}),
         "sequence_contract_key": {
             "venue": "tabdeal",
             "product": "fapi_margin",

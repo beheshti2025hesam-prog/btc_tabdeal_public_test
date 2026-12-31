@@ -56,11 +56,14 @@ def test_mixed_symbols_are_rejected():
         )
 
 
-def test_conflicting_duplicate_sequence_is_rejected():
-    with pytest.raises(ValueError, match="Conflicting duplicate sequence"):
-        normalize_trades(
-            [t("2026-10-07T01:01:00", 1, "100"),
-             t("2026-10-07T01:02:00", 1, "101")],
-            as_of=datetime(2026, 10, 7, 1, 15, tzinfo=timezone.utc),
-            expected_symbol="BTC_USDT",
-        )
+def test_repeated_sequence_is_never_used_to_deduplicate_or_reject():
+    candles, gaps = normalize_trades(
+        [t("2026-10-07T01:01:00", 1, "100"),
+         t("2026-10-07T01:02:00", 1, "101")],
+        as_of=datetime(2026, 10, 7, 1, 15, tzinfo=timezone.utc),
+        expected_symbol="BTC_USDT",
+    )
+    assert gaps == ()
+    assert candles[0].trade_count == 2
+    assert candles[0].open == Decimal("100")
+    assert candles[0].close == Decimal("101")

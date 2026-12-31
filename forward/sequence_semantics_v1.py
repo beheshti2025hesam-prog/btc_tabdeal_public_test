@@ -185,7 +185,7 @@ class SequenceIntegrityV2:
         self._count = 0
 
 
-DEFAULT_REGISTRY_SHA256 = "e24b501ff93cc93ebe50e3794f98975250ddc22e5b391da6efc0fd2b30f02f9d"
+DEFAULT_REGISTRY_SHA256 = "fcb9a95f2b8109b69455e3642847a862ebb32f117e8c3bfa972563860a00efaa"
 DEFAULT_TABDEAL_TRADE_RECORD_ID = "tabdeal_fapi_broadcast_trade_sequence_v1"
 TABDEAL_TRADE_SEQUENCE_KEY = {
     "venue": "tabdeal",

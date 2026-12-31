@@ -25,13 +25,13 @@
         "session_id"
       ],
       "claims": {
-        "unique": "unknown",
-        "monotonic": "unknown",
-        "contiguous": "unknown",
-        "ordered": "unknown",
-        "comparable_across_reconnect": "unknown",
-        "comparable_across_symbols": "unknown",
-        "comparable_across_channels": "unknown"
+        "unique": "not_guaranteed",
+        "monotonic": "not_guaranteed",
+        "contiguous": "not_guaranteed",
+        "ordered": "not_guaranteed",
+        "comparable_across_reconnect": "not_guaranteed",
+        "comparable_across_symbols": "not_guaranteed",
+        "comparable_across_channels": "not_guaranteed"
       },
       "capabilities": {
         "event_identity": false,
@@ -43,19 +43,19 @@
         "snapshot_bootstrap": false,
         "exact_payload_replay_only": false
       },
-      "reconnect_rule": "NEW_SESSION_EPOCH_NO_CROSS_SESSION_COMPARISON",
-      "duplicate_rule": "ONLY_IDENTICAL_RAW_PAYLOAD_MAY_BE_IDEMPOTENT; REPEATED_FIELD_VALUE_IS_NOT_IDENTITY",
-      "gap_rule": "NEVER_INFER_MISSING_EVENTS_FROM_NUMERIC_DIFFERENCES",
+      "reconnect_rule": "RECONNECT_RESUBSCRIBE_NEW_LOCAL_EPOCH; NO_REPLAY; REST_ONLY_APPROXIMATE_SNAPSHOT",
+      "duplicate_rule": "NEVER_DEDUPLICATE_BY_SEQUENCE; EACH_RECEIVED_TRADE_IS_AN_INDEPENDENT_EVENT",
+      "gap_rule": "NEVER_INFER_MISSING_TRADES_FROM_SEQUENCE_JUMPS; NO_DOCUMENTED_BROADCAST_GAP_RECOVERY",
       "source_evidence": {
         "url": "https://docs.tabdeal.org/",
-        "source_kind": "primary",
-        "retrieved_at": "2026-10-10",
+        "source_kind": "primary_written_exchange_clarification_and_public_docs",
+        "retrieved_at": "2026-12-31",
         "source_content_sha256": null,
-        "evidence_status": "INNER_TRADE_SCHEMA_NOT_DOCUMENTED",
-        "evidence_note": "The public documentation describes a trade envelope but does not define the inner trade object or trade.sequence semantics."
+        "evidence_status": "WRITTEN_CLARIFICATION_CONFIRMS_OPAQUE_METADATA_ONLY",
+        "evidence_note": "Exchange clarification supplied by the project owner: trade.sequence has no documented global/per-market/per-connection uniqueness, strict ordering or continuity, replay, reconnect/reset guarantees; equal values must not be deduplicated; numeric jumps must not imply missing trades. Broadcast has no documented replay or gap recovery. REST reconciliation is only an approximate recent snapshot. Depth sequence is independent and must not be compared with trade.sequence. Source response is user-supplied; no source snapshot hash or independent capture is attached."
       },
       "status": "UNKNOWN",
-      "last_verified": "2026-10-10",
+      "last_verified": "2026-12-31",
       "confidence": "high_for_reviewed_public_contract_absence_low_for_runtime_semantics",
       "normalized_field_path": "sequence"
     },

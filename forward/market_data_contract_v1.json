@@ -4,24 +4,52 @@
   "purpose": "Normalize fresh raw trade observations into deterministic candle inputs without embedding strategy rules.",
   "input": {
     "source": "Tabdeal public trade stream",
-    "required_fields": ["symbol", "price", "amount", "side", "updated", "sequence"]
+    "required_fields": [
+      "symbol",
+      "price",
+      "amount",
+      "side",
+      "updated"
+    ],
+    "optional_fields": [
+      "trade.sequence"
+    ]
   },
   "output_timeframe": "15m",
   "candle_fields": [
-    "symbol","timeframe","open_time","close_time","open","high","low","close",
-    "volume","trade_count","first_sequence","last_sequence","source_first_observed_at","source_last_observed_at"
+    "symbol",
+    "timeframe",
+    "open_time",
+    "close_time",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "trade_count",
+    "first_sequence_metadata",
+    "last_sequence_metadata",
+    "source_first_observed_at",
+    "source_last_observed_at"
   ],
   "invariants": [
+    "Every received trade frame is an independent observation.",
+    "trade.sequence is opaque optional metadata; it is not an event identity, order key, deduplication key, or gap detector.",
+    "Event-time ordering uses event timestamp; local receive ordinal is only a deterministic tie-breaker and is not venue ordering proof.",
+    "Repeated sequence values are retained independently, including when payloads differ or match.",
+    "Numeric sequence jumps never prove missing trades.",
     "Only observations available at candle close may be used for a closed candle.",
     "No future observation may alter a closed candle.",
-    "Sequence identity must be preserved.",
     "Candle ordering must be monotonic by open_time.",
-    "Duplicate sequence observations must not be double-counted.",
-    "Missing intervals must be represented explicitly, not silently fabricated.",
+    "Missing candle intervals must be represented explicitly, not silently fabricated.",
     "No indicators, thresholds, signals, outcomes, or strategy decisions belong in this layer.",
     "Historical Winner/Survivor data is not an input."
   ],
   "missing_interval_policy": "EXPLICIT_GAP",
   "price_precision_policy": "PRESERVE_SOURCE_VALUE",
-  "volume_precision_policy": "PRESERVE_SOURCE_VALUE"
+  "volume_precision_policy": "PRESERVE_SOURCE_VALUE",
+  "sequence_policy": "OPAQUE_METADATA_ONLY_NOT_REQUIRED_NOT_USED_FOR_IDENTITY_ORDER_DEDUP_OR_GAP_DETECTION",
+  "event_ordering": "EVENT_TIMESTAMP_THEN_LOCAL_RECEIVE_ORDINAL_TIE_BREAKER",
+  "source_completeness": "UNKNOWN_WITHOUT_DOCUMENTED_BROADCAST_REPLAY_OR_GAP_RECOVERY",
+  "decision_grade": false
 }
