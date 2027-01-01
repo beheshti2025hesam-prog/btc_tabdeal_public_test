@@ -21,7 +21,7 @@ Frozen policy: 55 closed 4h bars; trend return threshold 5%; trend efficiency mi
 
 - 36 official monthly 4h archive files; 6564/6570 expected bars.
 - Six bars are missing on 2021-08-31 (00:00–20:00 UTC, every four hours); no duplicate or extra timestamps. The labeler was run over the two contiguous segments and reset warmup at the gap.
-- The existing January 2021 trade-derived sidecar is rounded to six decimal places: 1 OHLC field mismatch and NaN/186 base-volume rows exceed 1e-8 relative difference. Its rounded OHLC/base-volume fields are not accepted as canonical.
+- The existing January 2021 trade-derived sidecar is rounded to six decimal places: 1 OHLC field mismatch and 125/186 base-volume rows exceed 1e-8 relative difference. Its rounded OHLC/base-volume fields are not accepted as canonical.
 - The source-complete trade archive rebuild is incomplete. The July 2021 official archive download timed out from the VPS; the official REST endpoint rejects 2021 history beyond its 10,000-point age limit.
 - The canonical replay runner still requires normalized 15m, 1h and 4h JSONL datasets with complete quote volume. Those inputs are not present; SDE and Range historical replay remain blocked.
 
