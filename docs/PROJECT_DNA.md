@@ -177,3 +177,45 @@ Latest previously verified CI head `8f70f9fb23622b6352bfefd9a85265fd2ea891bc`: a
 Follow-up hardening on the same isolated PR branch: canonical DOI normalization/validation; explicit normalized metadata/source/license/hash revalidation at freeze boundary; response byte-count and SHA-256 verification against exact bounded response bytes; OpenAlex select projection narrowed to omit primary_location (avoids incidental PDF/landing-page metadata); official OpenAlex CC0 evidence URI corrected. Added tests for DOI normalization, tampered metadata/license/source, response hash mismatch and byte-size mismatch. Full regression workflow now supports `workflow_dispatch` for exact branch verification.
 
 **Current acceptance status:** code review improvements committed, exact latest HEAD CI not yet run. Do not mark the new tests green based on prior HEAD. Next action: run `.github/workflows/gateio-dashboard-full-suite.yml` manually with branch `research/sde-strategy-research-evolution-v1-20261223`; fix only failures from that run, then record the exact tested SHA. No external API retrieval, recurring worker, scheduler or production activation has occurred. OpenAlex/Crossref remain code-allowlisted metadata-only, but automated retrieval is still absent. 2025 sealed; Mother/Confirmation/Risk Gate untouched; no merge/deploy/orders/Paper/Live.
+
+
+## Exchange sequence semantics and cross-venue event-ordering safety — permanent HES DNA
+
+**Decision date:** 2027-01-01  
+**Status:** Accepted architectural requirement; implementation completion is NOT claimed.
+
+HES must never infer event identity, ordering, contiguity, gap detection, or cross-reconnect comparability from a field name or numeric value such as `sequence`, `seq`, `id`, `tradeId`, `u`, or `updateId`. Semantics are specific to the exact venue, product, endpoint, channel, message type, field path, protocol version and session scope.
+
+### Non-negotiable invariants
+
+1. **Capability-driven, versioned registry:** every adapter consumes an append-only registry record keyed by `(venue, product, endpoint, channel, message_type, field_path, protocol_version)`, with explicit scope, evidence class, source URL/snapshot hash, review revision, `last_verified`, freshness and capability values. `unknown` is a first-class state and grants no capability.
+2. **Identity is not ordering:** event identity, within-scope ordering, contiguity, book update linkage, gap detection, snapshot bootstrap and cross-reconnect comparability are independent capabilities. No generic numeric comparator may substitute for them.
+3. **Tabdeal remains conservative:** FAPI/Margin broadcast `trade.sequence` is opaque metadata unless a newer authoritative contract proves its meaning. Do not deduplicate, reject, reorder, infer gaps, or compare it across reconnects. Tabdeal Spot depth, FAPI depth stream, FAPI aggregate-depth REST and broadcast trades are separate contracts; never conflate their fields or sequence domains.
+4. **Exact replay is separate:** exact raw-payload replay may be treated idempotently only under the adapter contract and payload hash. Repeated opaque values with different payloads are not automatically identity conflicts. Conflicting reuse is actionable only for a proven identity key in the exact scope.
+5. **Fail closed:** missing required fields, unknown/changed schemas, stale feeds, heartbeat timeout, clock/unit anomalies, ambiguous duplicates, invalid checkpoints, checksum mismatch, broken documented book linkage, or protocol drift invalidate the affected state. Dependent strategy decisions become `NO_TRADE_ONLY` until recovery and validation complete.
+6. **Session and recovery boundaries:** reconnect/resubscribe creates a new session epoch. Never compare identifiers across epochs unless explicitly documented. Stateful books must follow the exact channel's snapshot/buffer/delta/checksum procedure; when no procedure is documented, do not pretend continuity is known.
+7. **Evidence maintenance:** pin primary-source snapshots/hashes and retrieval metadata; run scheduled and event-triggered drift checks; use schema fingerprints only when grounded in authoritative schemas or provenance-bearing captures. A live observation is evidence of what was seen, not proof of a protocol guarantee.
+8. **No parallel subsystem:** extend the existing sequence registry, adapter, collector, supervisor, drift-watch workflow and tests. Do not create a second registry, collector, supervisor or recovery path.
+
+### Required implementation and acceptance roadmap
+
+- **P0 — Baseline audit:** on the exact target branch/head, map the existing registry, `forward/sequence_semantics_v1.py`, `forward/sequence_semantics_registry_v1.py`, Tabdeal collector/adapter, observation supervisor and drift-watch workflow to these invariants. Reuse completed tests/evidence; identify only genuine gaps. No duplicate implementation.
+- **P0 — Scope and identity enforcement:** prove registry lookup cannot cross venue/product/endpoint/channel/message/field/protocol/session scope. Prove opaque Tabdeal `trade.sequence` cannot trigger deduplication, ordering, conflict, gap or reconnect rules.
+- **P0 — Fail-closed lifecycle:** validate explicit states `UNKNOWN → OBSERVING → SYNCHRONIZED → DEGRADED → NO_TRADE_ONLY` (with recovery only through the exact adapter contract). Unknown capability, stale evidence or failed synchronization must block dependent decisions.
+- **P0 — Replay correctness:** distinguish byte-identical replay from same-ID/different-payload reuse; preserve raw bytes/hash, receive time, venue time, connection/session epoch and registry revision.
+- **P1 — Recovery proof:** for each stateful book adapter, test the documented snapshot bootstrap, buffering, delta linkage, checksum, reset and reconnect procedure. If the venue does not document one, the adapter remains observation-only and dependent strategy path remains `NO_TRADE_ONLY`.
+- **P1 — Adversarial regression:** retain and extend deterministic SEQ vectors for repeated opaque values, exact replay, proven identity conflict, missing/type-changed fields, numeric gaps, backward/reset IDs, keepalives, batched trades, timestamp units, reconnect epochs, corrupt checkpoints and checksum failures. Add property-based tests proving unknown/non-contiguous IDs never infer event loss.
+- **P1 — Drift and freshness:** reuse the existing protocol drift-watch and capability-staleness controls. Pin source content hashes, alert on schema/changelog drift, enforce review expiry, and never auto-promote an unknown capability.
+- **P1 — Tabdeal evidence closure:** obtain authoritative clarification for the inner broadcast trade schema, `trade.sequence` meaning/scope, duplicate/replay/reconnect behavior and any relationship to REST depth sequence. Approved raw captures may supplement but cannot replace protocol guarantees.
+- **P2 — Operational acceptance:** require exact-head CI, adapter-specific replay fixtures, bounded reconnect/soak evidence, alert visibility, documented rollback and proof that invalid feeds cannot reach strategy/execution decisions.
+
+### Explicit release gate
+
+This is a data-integrity and risk boundary, not merely a documentation improvement. No affected adapter or dependent strategy path may be promoted to synchronized/execution-capable until its registry evidence, recovery procedure, adversarial tests, freshness and exact-head CI all pass. Research-only documentation or tests do not authorize live collection, Paper/Live activation, orders, deployment, capital changes or modification of Mother/Confirmation/Risk Gate.
+
+The existing research digest, registry, capability-freshness checkpoint, drift-watch workflow and sequence tests remain the starting point. This addendum is a gap-closing roadmap, not a claim that the entire design is already implemented.
+
+
+## SDE → Blackbox data-source boundary — 2027-01-01
+
+The exact Tabdeal Broadcast clarification is binding: `trade.sequence` is opaque metadata, every received trade is an independent event, numeric jumps do not prove gaps, equal values do not prove duplicates, and REST reconciliation is approximate rather than lossless. Tabdeal Broadcast remains separate from the Gate.io Public Spot historical replay dataset and is not admissible to SDE/Blackbox historical performance research while source completeness is unknown. Detailed source and admission gates: `docs/checkpoints/SDE_BLACKBOX_TABDEAL_SOURCE_BOUNDARY_2027-01-01.md`. Reuse the existing Gate.io SDE replay → Reconciler → Journal v2 Validator → Blackbox bridge; do not add a parallel data or memory path.

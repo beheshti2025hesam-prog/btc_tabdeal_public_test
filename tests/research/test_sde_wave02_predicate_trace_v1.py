@@ -6,7 +6,7 @@ import pytest
 
 from research.sde_causal_regime_labeler_v2 import CausalRegimeLabelerV2
 from research.sde_replay_gate_manifests_v1 import WAVE02_V2_GATE_MANIFEST, gate_manifest_digest
-from research.sde_replay_gate_reconciler_v1 import CONTRACT_ID, reconcile_source_events
+from research.sde_replay_gate_reconciler_v1 import CONTRACT_ID, ReplayGateReconciliationError, reconcile_source_events
 from research.sde_wave02_evaluator_v2 import (
     TF, candidate_for, compression_signal, evaluate_hypothesis_candidate,
     evaluate_hypothesis_signal, normalize_wave02_decision_trace, range_signal,
@@ -47,9 +47,18 @@ def test_regime_label_trace_is_observational_and_preserves_short_circuit_order()
     control = []
     controlled = labeler.label(rows, control_trace_out=control)
     assert controlled == plain
-    assert [row["branch_id"] for row in control if row["decision_index"] == 0] == [
+    warmup_control = [row for row in control if row["decision_index"] == 0]
+    assert [row["branch_id"] for row in warmup_control
+            if row["event_type"] == "BRANCH_DECIDED"] == [
         "WARMUP_PASSED", "RANGE_CLASSIFIER_BRANCH_SELECTED", "TRANSITION_FALLBACK_SELECTED",
     ]
+    applicability = [row for row in warmup_control
+                     if row["event_type"] == "APPLICABILITY_DECIDED"]
+    assert len(applicability) == 1
+    assert applicability[0]["check_id"] == "REGIME_BEAR_CLASSIFIER"
+    assert applicability[0]["controller_identity"]["check_id"] == "REGIME_WINDOW_WARMUP"
+    assert applicability[0]["controller_result"] == "FAIL"
+    assert applicability[0]["applicable"] is False
     warmed_control = [row for row in control if row["decision_index"] == 54]
     assert [row["branch_id"] for row in warmed_control] == [
         "WARMUP_PASSED", "BULL_CLASSIFIER_FAILED",
@@ -57,8 +66,30 @@ def test_regime_label_trace_is_observational_and_preserves_short_circuit_order()
     ]
     assert [row["selected"] for row in warmed_control] == [True, True, True, False]
     assert [row["controller_result"] for row in warmed_control] == ["PASS", "FAIL", "PASS", "FAIL"]
-    assert all(row["event_type"] == "BRANCH_DECIDED" for row in control)
+    assert all(row["event_type"] in {"BRANCH_DECIDED", "APPLICABILITY_DECIDED"} for row in control)
+    assert sum(row["event_type"] == "APPLICABILITY_DECIDED" for row in control) == 54
     assert all(row["input_evidence_sha256"] for row in control)
+
+
+
+def test_regime_warmup_short_circuit_has_explicit_bear_classifier_absence_proof():
+    rows = _rows(1)
+    order = SourceEventOrder()
+    predicates = SourceEventOrderList(order=order)
+    control = SourceEventOrderList(order=order)
+    labels = CausalRegimeLabelerV2(window_bars=55, interval_seconds=TF).label(
+        rows, trace_out=predicates, control_trace_out=control,
+    )
+    assert labels[0].label == "INSUFFICIENT_DATA"
+    result = _assert_source_function_reconciles(
+        "CausalRegimeLabelerV2.label", predicates, control,
+        "regime-warmup", str(rows[0]["open_time"]),
+    )
+    gates = {row["check_id"]: row for row in result["journal_gate_rows"]}
+    assert gates["REGIME_BULL_CLASSIFIER"]["status"] == "NOT_EVALUATED"
+    assert gates["REGIME_BEAR_CLASSIFIER"]["status"] == "NOT_APPLICABLE"
+    assert gates["REGIME_RANGE_CLASSIFIER"]["status"] == "NOT_EVALUATED"
+    assert gates["REGIME_TRANSITION_FALLBACK"]["status"] == "NOT_EVALUATED"
 
 
 def test_regime_branch_witnesses_cover_bull_bear_range_and_transition_paths():
@@ -334,6 +365,55 @@ def test_compression_short_circuit_emits_applicability_for_unentered_breakouts()
     assert rows_by_check["QUOTE_VOLUME_SPIKE"]["status"] == "NOT_EVALUATED"
 
 
+
+def test_missing_quote_volume_fails_closed_for_compression_and_range():
+    rows = _rows(100)
+    t = 80
+    for row in rows[t - 20:t + 1]:
+        row.pop("quote_volume")
+    atr = [1.0] * len(rows)
+    order = SourceEventOrder()
+    predicates, control = SourceEventOrderList(order=order), SourceEventOrderList(order=order)
+    signal, reason = compression_signal(
+        rows, t, "BULL", atr, "BULL",
+        trace_out=predicates, control_trace_out=control,
+    )
+    assert signal is None
+    assert reason == "QUOTE_VOLUME_DATA_UNAVAILABLE"
+    quote_gate = next(row for row in predicates if row["check_id"] == "QUOTE_VOLUME_SPIKE")
+    assert quote_gate["result"] == "FAIL"
+    assert quote_gate["reason_code"] == "QUOTE_VOLUME_DATA_UNAVAILABLE"
+    reconciled = _assert_source_function_reconciles(
+        "compression_signal", predicates, control, "compression-missing-quote-volume",
+        str(rows[t]["open_time"]),
+    )
+    gates = {row["check_id"]: row for row in reconciled["journal_gate_rows"]}
+    assert gates["QUOTE_VOLUME_SPIKE"]["status"] == "FAIL"
+    assert gates["BULL_BREAKOUT"]["status"] == "NOT_EVALUATED"
+    assert gates["BEAR_BREAKDOWN"]["status"] == "NOT_EVALUATED"
+
+    range_rows = _rows(100)
+    for row in range_rows[t - 58:t - 3]:
+        row.pop("quote_volume")
+    order = SourceEventOrder()
+    predicates, control = SourceEventOrderList(order=order), SourceEventOrderList(order=order)
+    signal, reason = range_signal(
+        range_rows, t, "RANGE", atr,
+        trace_out=predicates, control_trace_out=control,
+    )
+    assert signal is None and reason == "PROFILE_INVALID"
+    value_area_gate = next(row for row in predicates if row["check_id"] == "VALUE_AREA_AVAILABLE")
+    assert value_area_gate["result"] == "FAIL"
+    with pytest.raises(
+        ReplayGateReconciliationError,
+        match="RECONCILIATION_ONE_ABSENCE_UNPROVEN:VALUE_AREA_CROSS_SCAN_COMPLETE",
+    ):
+        _assert_source_function_reconciles(
+            "range_signal", predicates, control, "range-missing-quote-volume",
+            str(range_rows[t]["open_time"]),
+        )
+
+
 def test_range_cross_scan_emits_exact_executed_indexes_without_behavior_change():
     rows = _rows(100)
     atr = [1.0] * len(rows)
@@ -385,10 +465,20 @@ def _assert_source_function_reconciles(source_function, predicates, control, suf
                 row for row in controller["controllers"]
                 if row["identity"]["source_function"] != "sde_wave02_adapter"
             ]
-            if len(local) == 1:
+            observed = [
+                row.get("controller_identity")
+                for row in control
+                if row.get("event_type") == "APPLICABILITY_DECIDED"
+                and row.get("check_id") == entry["check_id"]
+            ]
+            selected = (
+                [row for row in local if row["identity"] == observed[0]]
+                if len(observed) == 1 else local if len(local) == 1 else []
+            )
+            if len(selected) == 1:
                 entry["applicability_controller"] = {
-                    **local[0]["identity"],
-                    "result_to_applicable": local[0]["result_to_applicable"],
+                    **selected[0]["identity"],
+                    "result_to_applicable": selected[0]["result_to_applicable"],
                 }
             else:
                 entry.pop("applicability_controller")
@@ -453,6 +543,14 @@ def test_wave02_regime_cascade_manifest_binds_each_conditional_to_real_controlle
         assert (controller["provenance_namespace"], controller["check_version"]) == (
             "STRATEGY_LOCAL_CHECK", "v1"
         )
+    bear_applicability = entries["REGIME_BEAR_CLASSIFIER"]["applicability_controller"]
+    assert bear_applicability == {
+        "provenance_namespace": "STRATEGY_LOCAL_CHECK",
+        "source_function": "CausalRegimeLabelerV2.label",
+        "check_id": "REGIME_WINDOW_WARMUP",
+        "check_version": "v1",
+        "result_to_applicable": {"PASS": True, "FAIL": False},
+    }
 
 
 
@@ -505,7 +603,7 @@ def test_wave02_regime_signal_candidate_share_one_occurrence_order_and_envelope(
 
 def test_wave02_next_open_continuity_branch_is_bound_to_exact_candidate_predicate():
     entries = {row["check_id"]: row for row in WAVE02_V2_GATE_MANIFEST["entries"]}
-    assert WAVE02_V2_GATE_MANIFEST["manifest_version"] == "SDE-WAVE02-GATE-MANIFEST-v20"
+    assert WAVE02_V2_GATE_MANIFEST["manifest_version"] == "SDE-WAVE02-GATE-MANIFEST-v23"
     entry = entries["NEXT_OPEN_CONTIGUOUS"]
     assert entry["branch_id"] == "ALWAYS"
     assert entry.get("branch_controller") is None
@@ -519,6 +617,27 @@ def test_candidate_for_actual_source_events_reconcile_for_success_and_short_circ
     ]
     assert entries
     for ordinal, entry in enumerate(entries):
+        controller = entry.get("applicability_controller")
+        if (isinstance(controller, dict) and controller.get("version") == "v2"
+                and controller.get("mode") == "ANY"):
+            local = [
+                item for item in controller["controllers"]
+                if item["identity"]["source_function"] != "sde_wave02_adapter"
+            ]
+            if len(local) == 1:
+                entry["applicability_controller"] = {
+                    **local[0]["identity"],
+                    "result_to_applicable": local[0]["result_to_applicable"],
+                }
+            else:
+                entry.pop("applicability_controller")
+        elif (isinstance(controller, dict)
+              and controller.get("source_function") == "sde_wave02_adapter"):
+            entry.pop("applicability_controller")
+        entry["conditional"] = (
+            entry["branch_id"] != "ALWAYS"
+            or entry.get("applicability_controller") is not None
+        )
         entry["ordinal"] = ordinal
     scoped_manifest = {
         "schema": WAVE02_V2_GATE_MANIFEST["schema"],

@@ -723,6 +723,12 @@ def build_blackbox_range_v2_adapter(
                 {
                     **occurrence,
                     "event_type": outcome["status"], "event_time": outcome["exit_event_time"],
+                    **({
+                        "canonical_censor_class": (
+                            "SPLIT_BOUNDARY" if split_end_index < len(b15) else "DATA_END"
+                        ),
+                        "reason_code": outcome["exit_reason"],
+                    } if outcome["status"] == "CENSORED" else {}),
                     "candidate_event_id": candidate_event_id,
                     "exit_reason": outcome["exit_reason"], "exit_time": outcome["exit_time"],
                     "exit_price": outcome["exit_price"], "gross_r": gross_r,

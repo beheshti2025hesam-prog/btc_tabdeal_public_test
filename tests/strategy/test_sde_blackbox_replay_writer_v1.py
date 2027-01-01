@@ -111,6 +111,23 @@ def test_range_replay_preview_accepts_supported_timeframes_and_preserves_identit
     assert all(row["research_origin"] == "SDE_SHARED_REPLAY" for row in events)
 
 
+def test_replay_preview_rejects_tabdeal_broadcast_dataset_identity(tmp_path):
+    report, ledger = _replay_fixture(tmp_path)
+    data = json.loads((tmp_path / report).read_text())
+    data["dataset_identity"]["venue"] = "tabdeal"
+    run_material_keys = (
+        "schema", "hypothesis_sha256", "dataset_manifest_sha256", "dataset_identity",
+        "splits", "adapter_id", "split_exit_close_policy", "evaluation_selection_policy",
+    )
+    run_material = {key: data[key] for key in run_material_keys}
+    data["run_id"] = "HES-REPLAY-" + canonical_sha256(run_material)[:24]
+    data.pop("report_sha256")
+    data["report_sha256"] = canonical_sha256(data)
+    (tmp_path / report).write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ValueError, match="SDE_REPLAY_DATASET_IDENTITY_INVALID"):
+        preview_sde_replay_experiences(tmp_path, report, ledger)
+
+
 def test_replay_preview_rejects_timeframe_seconds_mismatch(tmp_path):
     report, ledger = _replay_fixture(
         tmp_path, adapter_id="blackbox_range_v2", timeframe="15m", timeframe_seconds=3600,

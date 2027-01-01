@@ -13,11 +13,12 @@ from research.historical_replay_journal_validator_v2 import (
 )
 
 
-def _manifest():
+def _manifest(count=2):
     run_id = "run-v2-hostile"
     adapter_id, adapter_version = "range", "2.0"
     rows = []
-    for ordinal, candle in enumerate(("BTC_USDT:15m:1735689600", "BTC_USDT:15m:1735690500")):
+    for ordinal in range(count):
+        candle = f"BTC_USDT:15m:{1735689600 + ordinal * 900}"
         rows.append({
             "decision_candle_id": candle,
             "evaluation_ordinal": ordinal,
@@ -93,8 +94,8 @@ def _seal(records):
     return records
 
 
-def _fixture():
-    manifest = _manifest()
+def _fixture(count=2):
+    manifest = _manifest(count)
     run_id = manifest["run_id"]
     rows = [_row(run_id, "RUN_STARTED", 0, {
         "run_manifest_sha256": canonical_sha256(manifest),
@@ -138,16 +139,47 @@ def _fixture():
             "source_reason_code": "NO_SIGNAL" if ordinal == 0 else "CANDIDATE_CREATED",
             "source_event_time_s": event_s,
         }, event_s=event_s))
+        if candidate_id is not None:
+            entry_time = event_s + 900
+            entry_facts = {
+                "event_type": "ENTRY", "event_time": entry_time,
+                "candidate_event_id": candidate_id, "entry_price": 100.0,
+            }
+            rows.append(_row(run_id, "ENTRY_SIMULATED", len(rows), {
+                "occurrence_key": key, "source_event_type": "ENTRY",
+                "source_event_time_s": entry_time, "source_facts": entry_facts,
+            }, candidate_id=candidate_id, event_s=entry_time))
+            terminal_time = entry_time + 900
+            terminal_facts = {
+                "event_type": "RESOLVED", "event_time": terminal_time,
+                "candidate_event_id": candidate_id, "exit_time": terminal_time,
+                "exit_price": 100.0, "gross_r": 0.0, "costs_verified": False,
+            }
+            rows.append(_row(run_id, "EXIT_RESOLVED", len(rows), {
+                "occurrence_key": key, "source_event_type": "RESOLVED",
+                "source_event_time_s": terminal_time, "source_facts": terminal_facts,
+            }, candidate_id=candidate_id, event_s=terminal_time))
     rows.append(_row(run_id, "RUN_COMPLETED", len(rows), {
-        "occurrence_count": 2, "candidate_count": 1, "gate_record_count": 4,
+        "occurrence_count": count, "candidate_count": 1,
+        "gate_record_count": count * len(manifest["gate_manifest"]),
         "integrity_root_sha256": "",
-    }))
+    }, event_s=1735689600 + (count - 1) * 900 + 2700))
     return _seal(rows), manifest
 
 
 def _assert_rejected(records, manifest, code):
     with pytest.raises(JournalV2ValidationError, match=code):
         validate_journal_v2(_seal(records), run_manifest=manifest)
+
+
+
+def test_v2_validator_handles_large_occurrence_journal_with_indexed_grouping():
+    records, manifest = _fixture(count=1200)
+    result = validate_journal_v2(records, run_manifest=manifest)
+    assert result["valid"] is True
+    assert result["occurrence_count"] == 1200
+    assert result["candidate_count"] == 1
+    assert result["gate_record_count"] == 2400
 
 
 def test_v2_validates_full_pre_candidate_and_candidate_occurrence_coverage():

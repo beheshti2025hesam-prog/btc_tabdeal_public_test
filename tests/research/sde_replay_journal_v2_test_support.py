@@ -149,12 +149,34 @@ def validate_reconciled_gate_rows_with_journal_v2(event, manifest, gate_rows, so
         "source_reason_code": event.get("reason_code") or "SOURCE_EVENT_NO_REASON",
         "source_event_time_s": event["event_time"],
     }, event["event_time"]))
+    completion_time = event["event_time"]
+    if candidate_event_id is not None:
+        entry_time = event["event_time"] + 1
+        entry_facts = {
+            "event_type": "ENTRY", "event_time": entry_time,
+            "candidate_event_id": candidate_event_id, "entry_price": 100.0,
+        }
+        records.append(_journal_v2_row(run_id, "ENTRY_SIMULATED", len(records), {
+            "occurrence_key": occurrence_key, "source_event_type": "ENTRY",
+            "source_event_time_s": entry_time, "source_facts": entry_facts,
+        }, entry_time, candidate_event_id=candidate_event_id))
+        terminal_time = entry_time + 1
+        terminal_facts = {
+            "event_type": "RESOLVED", "event_time": terminal_time,
+            "candidate_event_id": candidate_event_id, "exit_time": terminal_time,
+            "exit_price": 100.0, "gross_r": 0.0, "costs_verified": False,
+        }
+        records.append(_journal_v2_row(run_id, "EXIT_RESOLVED", len(records), {
+            "occurrence_key": occurrence_key, "source_event_type": "RESOLVED",
+            "source_event_time_s": terminal_time, "source_facts": terminal_facts,
+        }, terminal_time, candidate_event_id=candidate_event_id))
+        completion_time = terminal_time
     records.append(_journal_v2_row(run_id, "RUN_COMPLETED", len(records), {
         "occurrence_count": 1,
         "candidate_count": 1 if event["event_type"] == "CANDIDATE" else 0,
         "gate_record_count": len(gate_rows),
         "integrity_root_sha256": "",
-    }, event["event_time"]))
+    }, completion_time))
     return validate_journal_v2(_seal_journal_v2(records), run_manifest=run_manifest)
 
 
@@ -289,6 +311,27 @@ def validate_reconciled_occurrences_with_journal_v2(
             "source_event_time_s": event["event_time"],
         }, event["event_time"]))
         last_event_time = event["event_time"]
+        if candidate_event_id is not None:
+            entry_time = event["event_time"] + 1
+            entry_facts = {
+                "event_type": "ENTRY", "event_time": entry_time,
+                "candidate_event_id": candidate_event_id, "entry_price": 100.0,
+            }
+            records.append(_journal_v2_row(run_id, "ENTRY_SIMULATED", len(records), {
+                "occurrence_key": occurrence_key, "source_event_type": "ENTRY",
+                "source_event_time_s": entry_time, "source_facts": entry_facts,
+            }, entry_time, candidate_event_id=candidate_event_id))
+            terminal_time = entry_time + 1
+            terminal_facts = {
+                "event_type": "RESOLVED", "event_time": terminal_time,
+                "candidate_event_id": candidate_event_id, "exit_time": terminal_time,
+                "exit_price": 100.0, "gross_r": 0.0, "costs_verified": False,
+            }
+            records.append(_journal_v2_row(run_id, "EXIT_RESOLVED", len(records), {
+                "occurrence_key": occurrence_key, "source_event_type": "RESOLVED",
+                "source_event_time_s": terminal_time, "source_facts": terminal_facts,
+            }, terminal_time, candidate_event_id=candidate_event_id))
+            last_event_time = terminal_time
     records.append(_journal_v2_row(run_id, "RUN_COMPLETED", len(records), {
         "occurrence_count": len(occurrences),
         "candidate_count": candidate_count,
