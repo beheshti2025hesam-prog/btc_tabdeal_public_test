@@ -1,0 +1,364 @@
+{
+  "approx_days_by_regime": {
+    "BEAR": 135.2,
+    "BULL": 173.8,
+    "INSUFFICIENT_DATA": 18,
+    "RANGE": 300.7,
+    "TRANSITION": 466.3
+  },
+  "audit_date_utc": "2027-01-01",
+  "authority": {
+    "decision_authority": false,
+    "execution_enabled": false,
+    "orders_placed": false,
+    "paper_activation": false,
+    "performance_eligible": false,
+    "research_only": true,
+    "training_eligible": false
+  },
+  "by_year_4h_bars": {
+    "2021": {
+      "BEAR": 181,
+      "BULL": 369,
+      "INSUFFICIENT_DATA": 108,
+      "RANGE": 357,
+      "TRANSITION": 1169
+    },
+    "2022": {
+      "BEAR": 429,
+      "BULL": 202,
+      "RANGE": 603,
+      "TRANSITION": 956
+    },
+    "2023": {
+      "BEAR": 201,
+      "BULL": 472,
+      "RANGE": 844,
+      "TRANSITION": 673
+    }
+  },
+  "cost_scope": {
+    "analysis_data_venue": "Gate.io Public Spot BTC_USDT",
+    "execution_venue": "Tabdeal Perpetual Futures BTC_USDT",
+    "existing_tabdeal_stress_assumption_bps_per_side": {
+      "fee": 11,
+      "slippage_floor": 5
+    },
+    "funding_cashflows_verified": false,
+    "maintenance_margin_and_liquidation_costs_verified": false,
+    "personal_fee_tier_verified": false,
+    "realized_slippage_verified": false,
+    "stress_cost_as_initial_margin_pct_if_margin_fixed": {
+      "15x": 4.8,
+      "20x": 6.4
+    },
+    "stress_is_not_actual_cost": true,
+    "stress_round_trip_bps": 32
+  },
+  "dataset": {
+    "complete": false,
+    "contiguous_segments": 2,
+    "duplicate_open_time_rows": 0,
+    "end_exclusive_utc": "2024-01-01T00:00:00Z",
+    "expected_rows": 6570,
+    "extra_rows": 0,
+    "market": "SPOT",
+    "missing_open_times_utc": [
+      "2021-08-31T00:00:00+00:00",
+      "2021-08-31T04:00:00+00:00",
+      "2021-08-31T08:00:00+00:00",
+      "2021-08-31T12:00:00+00:00",
+      "2021-08-31T16:00:00+00:00",
+      "2021-08-31T20:00:00+00:00"
+    ],
+    "missing_rows": 6,
+    "observed_rows": 6564,
+    "source_files": [
+      {
+        "bytes": 5097,
+        "file": "BTC_USDT-202101.csv.gz",
+        "sha256": "e96ef9d0905b3791a2b71bba2735a636661a062dd8b36536d3f8d9d643f2f6b2"
+      },
+      {
+        "bytes": 4651,
+        "file": "BTC_USDT-202102.csv.gz",
+        "sha256": "1b1390c9f82fdab5f0474d7279253c053ea3a2ce7d738392a415cad86e264827"
+      },
+      {
+        "bytes": 5032,
+        "file": "BTC_USDT-202103.csv.gz",
+        "sha256": "f87740ea02f6219726d844b00b7c6ddcfec496425a9e1c4b0a617822b8d14c08"
+      },
+      {
+        "bytes": 4818,
+        "file": "BTC_USDT-202104.csv.gz",
+        "sha256": "ea271d4ed3272677aca0dcd1aff345ff7584574bf72356d5b62a5510e9c1799b"
+      },
+      {
+        "bytes": 5180,
+        "file": "BTC_USDT-202105.csv.gz",
+        "sha256": "0dd99c7b0798cf783bd1cb9bb5f761b3d696f4674a63ee010547813a46ec10f9"
+      },
+      {
+        "bytes": 5082,
+        "file": "BTC_USDT-202106.csv.gz",
+        "sha256": "1d00687d5fa7635301dddbf323cabb8cc5922c02c2eda9ee272bac4294e7d347"
+      },
+      {
+        "bytes": 5122,
+        "file": "BTC_USDT-202107.csv.gz",
+        "sha256": "5df5f300f1f05caa0b976666bfb521dadcc7153bc8d22cc6987d4cfa666b0ae2"
+      },
+      {
+        "bytes": 5022,
+        "file": "BTC_USDT-202108.csv.gz",
+        "sha256": "52b38dffd16107378da9f94404f23021ee68225d40bfa92c8ad7283e5bdec074"
+      },
+      {
+        "bytes": 4979,
+        "file": "BTC_USDT-202109.csv.gz",
+        "sha256": "590d1403e181fa640d32ef505b7f4408fc1a5ad331ae286e8ea4c67fe44cc496"
+      },
+      {
+        "bytes": 5225,
+        "file": "BTC_USDT-202110.csv.gz",
+        "sha256": "01f1b11342ac5538a65131a462e45606a5ddb437b1d7101a142897a6518c3272"
+      },
+      {
+        "bytes": 4945,
+        "file": "BTC_USDT-202111.csv.gz",
+        "sha256": "29cc5db1d87f010c66ec83372d1f59e4bdb1530b9609fd05f4ea3488cf3fdf98"
+      },
+      {
+        "bytes": 5114,
+        "file": "BTC_USDT-202112.csv.gz",
+        "sha256": "b16f3c3647ff8e811e233e81659af3380475d1643470303cdd0340da24725d9f"
+      },
+      {
+        "bytes": 5127,
+        "file": "BTC_USDT-202201.csv.gz",
+        "sha256": "13e882e1f0f3e09a99efbca47108102b396566a68eebe9bdcecf7f9b38b1f566"
+      },
+      {
+        "bytes": 4649,
+        "file": "BTC_USDT-202202.csv.gz",
+        "sha256": "14fc769ae16f819f945afd89b093c7e7d0a775f56d76dd0fbd0ce0730434c13c"
+      },
+      {
+        "bytes": 5182,
+        "file": "BTC_USDT-202203.csv.gz",
+        "sha256": "cf8b5019e1cd5b638c62eabf8158f0635235bbdc1fc97c7ab708f093f65cd680"
+      },
+      {
+        "bytes": 4965,
+        "file": "BTC_USDT-202204.csv.gz",
+        "sha256": "91956f70e36baea38783c624acb756d05192732aaba58d7cccc95a4497164291"
+      },
+      {
+        "bytes": 5151,
+        "file": "BTC_USDT-202205.csv.gz",
+        "sha256": "5652d6728ad80748811f7179be16a248d16378680af5043bcf1a8c35be62a3c0"
+      },
+      {
+        "bytes": 5067,
+        "file": "BTC_USDT-202206.csv.gz",
+        "sha256": "78de349bd58d92558a1c77f7a9807ba759abc20d29240f80765623fc98bf5f59"
+      },
+      {
+        "bytes": 5104,
+        "file": "BTC_USDT-202207.csv.gz",
+        "sha256": "e51aeb3963c904491ef292ff8886f88ed7773dfcc5e2fa8bf18992843ed37a1d"
+      },
+      {
+        "bytes": 5023,
+        "file": "BTC_USDT-202208.csv.gz",
+        "sha256": "2575e572b154af771956ea47e8fd34d3bc87a219b955d63d4cf75c8668c8c9e3"
+      },
+      {
+        "bytes": 4957,
+        "file": "BTC_USDT-202209.csv.gz",
+        "sha256": "596255f484e04749184dd770c5a7c2face30860faf17f3e3d01721ff6a0fe21a"
+      },
+      {
+        "bytes": 4888,
+        "file": "BTC_USDT-202210.csv.gz",
+        "sha256": "f6c9302da681ee561254878b758f57ad8946a199db80fd1be5d6f8968b50057b"
+      },
+      {
+        "bytes": 4532,
+        "file": "BTC_USDT-202211.csv.gz",
+        "sha256": "66fbd0fe3bd62642d233c19204fc739398352806eb55e2801cd16bce4b4673ba"
+      },
+      {
+        "bytes": 4508,
+        "file": "BTC_USDT-202212.csv.gz",
+        "sha256": "7ea737dc5a94f074fdac3f691d2c64b0127a2f2e4341002fd90162a182feadc0"
+      },
+      {
+        "bytes": 4622,
+        "file": "BTC_USDT-202301.csv.gz",
+        "sha256": "633b34e9644a1189bf4da23141fe794d69dd7ac9926362fe156a41ede99aed11"
+      },
+      {
+        "bytes": 4160,
+        "file": "BTC_USDT-202302.csv.gz",
+        "sha256": "77c76a77c9ba2342cb675a756e5db0d434ceed8a49c4821d81bcd72392c203b2"
+      },
+      {
+        "bytes": 4717,
+        "file": "BTC_USDT-202303.csv.gz",
+        "sha256": "b5ad822f96a8cbb681ec277dc35a56d838e06c03d764cafcd7660f1fe0051da8"
+      },
+      {
+        "bytes": 4456,
+        "file": "BTC_USDT-202304.csv.gz",
+        "sha256": "965e8f0f1fa5bc35b81c62a74fa6b6cf24b123c417cdce11a5763255ca128548"
+      },
+      {
+        "bytes": 4551,
+        "file": "BTC_USDT-202305.csv.gz",
+        "sha256": "ca7892a7c3b86e07fd4d4bc81c84bee78c035e496ee28715dd3ad3facdc9cedf"
+      },
+      {
+        "bytes": 4465,
+        "file": "BTC_USDT-202306.csv.gz",
+        "sha256": "9e531ba4c022b476412abb611d678e128b5e19d2018285043bcef072b23f0d0d"
+      },
+      {
+        "bytes": 4494,
+        "file": "BTC_USDT-202307.csv.gz",
+        "sha256": "a09cb850e1114f90f96294fcb7a9348acc7fc0e327f19dc40d434c62cb55e1a3"
+      },
+      {
+        "bytes": 4509,
+        "file": "BTC_USDT-202308.csv.gz",
+        "sha256": "aa5cbc1f7e07e2251500cd911a9a807aaba2f7dd99811e0452c97bac0c0d87b5"
+      },
+      {
+        "bytes": 4346,
+        "file": "BTC_USDT-202309.csv.gz",
+        "sha256": "da79be29a91d555d1a145626e276cfeda24558caddd83d5f1b6cb97e21a44ef8"
+      },
+      {
+        "bytes": 4644,
+        "file": "BTC_USDT-202310.csv.gz",
+        "sha256": "a68ed496ad030ebf128c805d5d1b3ae6cea31b0adfa9dd8472b1fe2794b558ec"
+      },
+      {
+        "bytes": 4476,
+        "file": "BTC_USDT-202311.csv.gz",
+        "sha256": "e48510045d2e12cad64f002f87c823697208d181bbfc1488ccc4b1182cccba69"
+      },
+      {
+        "bytes": 4697,
+        "file": "BTC_USDT-202312.csv.gz",
+        "sha256": "e6cf83dc122cea7fa184b37043b53f4dffcc4282007cb8e44b4aa7b5e7b1cca5"
+      }
+    ],
+    "source_manifest_sha256": "9edcfb08bd1a09f1005517e96d4c8d5ca382754e9c919e97ab6b39f57666774b",
+    "start_utc": "2021-01-01T00:00:00Z",
+    "symbol": "BTC_USDT",
+    "timeframe": "4h",
+    "venue": "Gate.io"
+  },
+  "episodes_by_year": {
+    "2021": {
+      "BEAR": 35,
+      "BULL": 37,
+      "INSUFFICIENT_DATA": 2,
+      "RANGE": 123,
+      "TRANSITION": 195
+    },
+    "2022": {
+      "BEAR": 47,
+      "BULL": 26,
+      "RANGE": 127,
+      "TRANSITION": 200
+    },
+    "2023": {
+      "BEAR": 20,
+      "BULL": 38,
+      "RANGE": 119,
+      "TRANSITION": 169
+    }
+  },
+  "interpretation": "This proves that the frozen causal 4h regime labeler sees BULL, BEAR and RANGE in each year of 2021-2023. It is a regime-coverage audit only, not a strategy replay, profitability result, complete dataset acceptance, or execution-cost certification. 2024 and 2025 were not read by this audit.",
+  "june_2021_trade_archive": {
+    "bytes": 88153009,
+    "gzip_integrity_checked": true,
+    "present": true
+  },
+  "partial_trade_sidecars": [
+    {
+      "bytes": 33197,
+      "file": "deals_202101.json",
+      "sha256": "cacf50c89323486b4d2d21f070e8b9c75362b8320c00c802f8ac36e1d72a0acd"
+    },
+    {
+      "bytes": 30269,
+      "file": "deals_202102.json",
+      "sha256": "55feeec047ed164b0e8c21ce18f8421a424622880671cf015f1b0d6a6cfa6c02"
+    },
+    {
+      "bytes": 33200,
+      "file": "deals_202103.json",
+      "sha256": "68258db4e96de3625fadc58f582ba10ae596d1f650fc9ea49e04fdbfd7e22f23"
+    },
+    {
+      "bytes": 32076,
+      "file": "deals_202104.json",
+      "sha256": "ff26cb505f7d01ca8bded3e0b253c9ca9cb3e10ffb9e80a050c5603c297fc2dc"
+    },
+    {
+      "bytes": 33158,
+      "file": "deals_202105.json",
+      "sha256": "6b820f54c85e8bcd409d8aa2afbd46e690c0afd477df63373dd60ffa2ab6e63f"
+    }
+  ],
+  "regime_counts_4h_bars": {
+    "BEAR": 811,
+    "BULL": 1043,
+    "INSUFFICIENT_DATA": 108,
+    "RANGE": 1804,
+    "TRANSITION": 2798
+  },
+  "regime_episodes": {
+    "BEAR": 102,
+    "BULL": 101,
+    "INSUFFICIENT_DATA": 2,
+    "RANGE": 369,
+    "TRANSITION": 564
+  },
+  "regime_labeler_source_sha256": "bae67aab70b70c545ea1064840f54f5b9fccd9339a269cd7bd4fe1a4263ac1d0",
+  "regime_policy": {
+    "interval_seconds": 14400,
+    "range_efficiency_max": 0.15,
+    "range_return_max": 0.025,
+    "schema": "hes.sde_causal_regime_label.v2",
+    "transition_policy": "all_other_warmed_up_observations",
+    "trend_efficiency_min": 0.2,
+    "trend_return_threshold": 0.05,
+    "version": "SDE-REGIME-02-v2",
+    "window_bars": 55
+  },
+  "regime_policy_sha256": "fd7bb65c5264d6739b7ced53b80833a0b86b92568be65f324f1d7191937ebcb4",
+  "schema": "hes_sde_regime_coverage_audit_v1",
+  "sidecar_precision_audit_2021_01": {
+    "base_volume_rows_relative_diff_over_1e-8": 125,
+    "interpretation": "The existing sidecar rounds OHLC/base_volume to 6 decimal places; do not use these rounded fields as canonical.",
+    "matched_timestamps": 186,
+    "max_base_volume_abs_diff": "0.00003169",
+    "max_base_volume_relative_diff": "1.091403125231021766133122014E-7",
+    "official_archive_bars": 186,
+    "ohlc_field_mismatches": 1,
+    "sidecar_bars": 186
+  },
+  "source_completion_blockers": {
+    "july_2021_official_rest_4h": "REJECTED_MAX_10000_POINTS_AGE",
+    "july_2021_official_trade_archive_download": "TIMEOUT_30S_FROM_VPS",
+    "normalized_15m_1h_4h_jsonl_inputs_present": false,
+    "quote_volume_complete": false,
+    "range_replay_ready": false,
+    "sde_replay_ready": false
+  }
+}
