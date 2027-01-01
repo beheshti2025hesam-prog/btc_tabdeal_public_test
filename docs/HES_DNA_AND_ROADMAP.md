@@ -548,3 +548,16 @@ No replay or historical dataset access was performed for this change. No product
 The shared source-event ordering/envelope milestone is verified, but source-to-Journal reconciliation is still blocked. The existing Range/Wave02 manifests have conditional entries without complete source-grounded controller metadata; Wave02 cascade branch witnesses are incomplete; Range diagnostic `NOT_EVALUATED` rows require explicit applicability evidence; and the canonical normalizer must map `APPLICABILITY_DECIDED` explicitly. Full audit and exact next steps: `docs/research/SDE_SOURCE_BRANCH_APPLICABILITY_COVERAGE_AUDIT_2026-12-25.md`.
 
 Priority: close this integration gap using the existing shared ordering sink, existing Reconciler and existing Journal v2 validator. No inferred branch evidence, no duplicate reconciler/writer, and no Shared Writer/Scorecard/Semantic Admission activation before real-output in-memory certification and hostile tests.
+
+
+## Exchange sequence semantics — permanent safety and roadmap requirement (2027-01-01)
+
+HES must treat sequence-like fields as opaque until an exact venue/product/endpoint/channel/message/field/protocol contract and evidence-backed registry capability proves otherwise. Identity, ordering, contiguity, book-range linkage, gap detection and cross-reconnect comparability are separate capabilities. Unknown grants none.
+
+**Tabdeal hard boundary:** FAPI/Margin broadcast `trade.sequence` remains opaque. No deduplication, conflict rejection, ordering, gap inference or cross-reconnect comparison may rely on it. Spot depth, FAPI stream depth, aggregate-depth REST and broadcast trades remain separate contracts.
+
+**Roadmap:** (P0) audit and reuse the existing sequence registry/adapter/collector/supervisor; enforce full scope and session epochs; distinguish exact-payload replay from event identity; fail closed to `NO_TRADE_ONLY`. (P1) prove venue-specific snapshot/reconnect/checksum recovery; extend adversarial/property tests; reuse existing drift-watch and freshness gates; obtain authoritative Tabdeal clarification. (P2) exact-head CI, bounded soak/alerts and rollback proof before any adapter promotion.
+
+**Architecture rule:** no parallel registry, collector, supervisor or recovery subsystem. This requirement must be checked against the existing code before implementation so completed work is reused and only proven gaps are changed. Unknown or stale semantics remain non-authorizing. No Paper/Live, orders, deployment or capital changes follow from this documentation decision.
+
+Canonical detailed acceptance criteria: `docs/checkpoints/EXCHANGE_SEQUENCE_SAFETY_UPGRADE_2027-01-01.md`.
