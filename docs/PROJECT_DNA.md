@@ -214,3 +214,8 @@ HES must never infer event identity, ordering, contiguity, gap detection, or cro
 This is a data-integrity and risk boundary, not merely a documentation improvement. No affected adapter or dependent strategy path may be promoted to synchronized/execution-capable until its registry evidence, recovery procedure, adversarial tests, freshness and exact-head CI all pass. Research-only documentation or tests do not authorize live collection, Paper/Live activation, orders, deployment, capital changes or modification of Mother/Confirmation/Risk Gate.
 
 The existing research digest, registry, capability-freshness checkpoint, drift-watch workflow and sequence tests remain the starting point. This addendum is a gap-closing roadmap, not a claim that the entire design is already implemented.
+
+
+## SDE → Blackbox data-source boundary — 2027-01-01
+
+The exact Tabdeal Broadcast clarification is binding: `trade.sequence` is opaque metadata, every received trade is an independent event, numeric jumps do not prove gaps, equal values do not prove duplicates, and REST reconciliation is approximate rather than lossless. Tabdeal Broadcast remains separate from the Gate.io Public Spot historical replay dataset and is not admissible to SDE/Blackbox historical performance research while source completeness is unknown. Detailed source and admission gates: `docs/checkpoints/SDE_BLACKBOX_TABDEAL_SOURCE_BOUNDARY_2027-01-01.md`. Reuse the existing Gate.io SDE replay → Reconciler → Journal v2 Validator → Blackbox bridge; do not add a parallel data or memory path.
