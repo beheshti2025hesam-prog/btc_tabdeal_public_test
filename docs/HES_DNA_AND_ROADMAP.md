@@ -561,3 +561,8 @@ HES must treat sequence-like fields as opaque until an exact venue/product/endpo
 **Architecture rule:** no parallel registry, collector, supervisor or recovery subsystem. This requirement must be checked against the existing code before implementation so completed work is reused and only proven gaps are changed. Unknown or stale semantics remain non-authorizing. No Paper/Live, orders, deployment or capital changes follow from this documentation decision.
 
 Canonical detailed acceptance criteria: `docs/checkpoints/EXCHANGE_SEQUENCE_SAFETY_UPGRADE_2027-01-01.md`.
+
+
+## SDE → Blackbox data-source boundary — 2027-01-01
+
+The exact Tabdeal Broadcast clarification is binding: `trade.sequence` is opaque metadata, every received trade is an independent event, numeric jumps do not prove gaps, equal values do not prove duplicates, and REST reconciliation is approximate rather than lossless. Tabdeal Broadcast remains separate from the Gate.io Public Spot historical replay dataset and is not admissible to SDE/Blackbox historical performance research while source completeness is unknown. Detailed source and admission gates: `docs/checkpoints/SDE_BLACKBOX_TABDEAL_SOURCE_BOUNDARY_2027-01-01.md`. Reuse the existing Gate.io SDE replay → Reconciler → Journal v2 Validator → Blackbox bridge; do not add a parallel data or memory path.
